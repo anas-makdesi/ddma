@@ -21,10 +21,13 @@ running the program on numbers."""
 from __future__ import annotations
 
 import itertools
+import numbers
 import threading
 from collections.abc import Callable, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+
+import numpy as np
 
 __all__ = [
     "IntegerProgram",
@@ -56,26 +59,62 @@ _GUARD = threading.RLock()
 @contextmanager
 def no_python_branches():
     """While a function is called with solver terms: ``if``, ``and``, ``or``, ``not`` and chained
-    comparisons on a term raise ``TypeError``. (By itself Z3 lets ``if x == 5`` pass and takes
-    the second branch.)"""
-    z3 = _z3()
+    comparisons on a term, and looking a term up in a table, raise ``TypeError`` in this thread.
+    (By itself Z3 lets ``if x == 5`` pass and takes the second branch.)"""
+    z3, me = _z3(), threading.get_ident()
 
     def refuse(self):
+        if threading.get_ident() != me:
+            return z3.AstRef.__bool__(self)
         raise TypeError(
             f"'{self}' was used as a yes or no; write ite, both, either and negate in place of "
             "if, and, or, not (and of chained comparisons)"
         )
 
+    def refuse_table(self):
+        if threading.get_ident() != me:
+            return z3.AstRef.__hash__(self)
+        raise TypeError(f"'{self}' was looked up in a table; write ite in place of the table")
+
     with _GUARD:
-        old = z3.BoolRef.__dict__.get("__bool__")
-        z3.BoolRef.__bool__ = refuse
+        old = [
+            (c, k, c.__dict__.get(k))
+            for c, k in [(z3.BoolRef, "__bool__"), (z3.ArithRef, "__hash__")]
+        ]
+        z3.BoolRef.__bool__, z3.ArithRef.__hash__ = refuse, refuse_table
         try:
             yield
         finally:
-            if old is None:
-                del z3.BoolRef.__bool__
-            else:
-                z3.BoolRef.__bool__ = old
+            for c, k, v in old:
+                if v is None:
+                    delattr(c, k)
+                else:
+                    setattr(c, k, v)
+
+
+def _is_truth(v) -> bool:
+    return isinstance(v, (bool, np.bool_))
+
+
+def _integer_term(v):
+    """A value returned by a program's function as an integer term (true is 1)."""
+    z3 = _z3()
+    if isinstance(v, z3.BoolRef):
+        return z3.If(v, 1, 0)
+    return z3.IntVal(int(v)) if _is_truth(v) or isinstance(v, numbers.Integral) else v
+
+
+def feature_values(features, x) -> tuple:
+    """The features of a state, as exact integers, or as integer terms when ``x`` are terms."""
+    if features is None:
+        return tuple(x)
+    if _symbolic(*x):
+        with no_python_branches():
+            return tuple(_integer_term(v) for v in features(x))
+    out = tuple(features(x))
+    if not all(_is_truth(v) or isinstance(v, numbers.Integral) for v in out):
+        raise ValueError(f"features must be integers, at {x} they are {out}")
+    return tuple(int(v) for v in out)
 
 
 def _symbolic(*values) -> bool:
@@ -125,9 +164,9 @@ class IntegerProgram:
     - ``name``: a name for reports.
 
     Write the functions with :func:`ite`, :func:`both`, :func:`either`, :func:`negate`, never
-    with ``if``, ``and``, ``or``, ``not``: on solver terms these raise an error. Construction
-    also compares the two readings of every function on small states and raises when they differ
-    (:meth:`compare_readings`; a test, not a proof)."""
+    with ``if``, ``and``, ``or``, ``not`` or a table lookup: on solver terms
+    these raise an error. Construction also compares the two readings of every function on small
+    states and raises when they differ (:meth:`compare_readings`; a test, not a proof)."""
 
     variables: tuple
     steps: Callable | tuple
@@ -210,12 +249,12 @@ class IntegerProgram:
 
             def boolean(p):
                 v = true if p is None else p(x)
-                return z3.BoolVal(v) if isinstance(v, bool) else v
+                return v if isinstance(v, z3.BoolRef) else z3.BoolVal(bool(v))
 
             with no_python_branches():
                 steps = []
                 for f in self.steps:
-                    y = tuple(z3.IntVal(v) if isinstance(v, int) else v for v in f(x))
+                    y = tuple(_integer_term(v) for v in f(x))
                     if len(y) != self.dim:
                         raise ValueError(f"a successor function returned {len(y)} values")
                     steps.append(y)
@@ -263,8 +302,7 @@ class IntegerProgram:
         terms = [t["domain"], *t["labels"].values(), t["initial"]]
         terms += [v for y in t["steps"] for v in y]
         if features is not None:
-            with no_python_branches():
-                terms += [z3.IntVal(v) if isinstance(v, int) else v for v in features(t["x"])]
+            terms += feature_values(features, t["x"])
         for p in points:
             p = self._state(p)
             sub = [(v, z3.IntVal(q)) for v, q in zip(t["x"], p)]
@@ -272,10 +310,10 @@ class IntegerProgram:
             pairs = [(inside, self.in_domain(p))]
             if self.in_domain(p):
                 obs = self.observation(p)
-                numbers = [k in obs for k in t["labels"]] + [self.is_initial(p)]
-                numbers += [v for y in self.successors(p) for v in y]
-                numbers += [] if features is None else [int(v) for v in features(p)]
-                pairs += list(zip(read, numbers))
+                values = [k in obs for k in t["labels"]] + [self.is_initial(p)]
+                values += [v for y in self.successors(p) for v in y]
+                values += [] if features is None else feature_values(features, p)
+                pairs += list(zip(read, values, strict=True))
             for a, b in pairs:
                 same = z3.is_true(a) == b if isinstance(b, bool) else str(a) == str(b)
                 if not same:

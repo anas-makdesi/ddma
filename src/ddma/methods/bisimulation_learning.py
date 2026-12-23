@@ -58,7 +58,7 @@ import numpy as np
 from ..core import Citation, Guarantee
 from ..core.guarantees import Assumption
 from ..core.ltl import Formula, parse_ltl
-from .integer_program import IntegerProgram, SolverUndecided, _z3, no_python_branches
+from .integer_program import IntegerProgram, SolverUndecided, _z3, feature_values
 
 __all__ = [
     "LTLVerdict",
@@ -178,7 +178,7 @@ class LearnedBisimulation:
         if not self.program.in_domain(x):
             raise ValueError(f"{x} lies outside the state set of {self.program.name}")
         obs = self.program.observation(x)
-        phi = _features(self.features, x)
+        phi = feature_values(self.features, x)
         for tree in self.trees:
             if tree.observation == obs:
                 return tree.leaf(phi)
@@ -188,7 +188,7 @@ class LearnedBisimulation:
         """:math:`h_c(x)` with :math:`c = f(x)`."""
         x = self.program._state(x)
         c = self.class_of(x)
-        return _affine(self.rank_weights[c], self.rank_offsets[c], _features(self.features, x))
+        return _affine(self.rank_weights[c], self.rank_offsets[c], feature_values(self.features, x))
 
     def region(self, classes):
         """The states of the given classes (numbers) as a Z3 term over the variables of the
@@ -244,6 +244,12 @@ class LearnedBisimulation:
     def _check_shape(self) -> None:
         """The premises of Thm. 3 that need no solver: every leaf and every next class is a class
         of the record, and a class has the observation of its only tree."""
+        if not self.program.deterministic:
+            raise ValueError(f"{self.program.name} has several successors per state")
+        rows = [self.rank_offsets, *self.rank_weights]
+        rows += [v for t in self.trees for v in (t.offsets, *t.weights)]
+        if not all(isinstance(v, (int, np.integer)) for row in rows for v in row):
+            raise ValueError("the parameters of a record are integers")
         n = self.n_classes
         per_class = (self.rank_weights, self.rank_offsets, self.observations, self.members)
         if any(len(v) != n for v in (*per_class, self.initial_members)):
@@ -307,10 +313,6 @@ class LearnedBisimulation:
 
 def _affine(weights, offset, phi):
     return sum((int(w) * p for w, p in zip(weights, phi) if w), 0) + offset
-
-
-def _features(features, x) -> tuple:
-    return tuple(x) if features is None else tuple(features(x))
 
 
 def _feature_names(program, features) -> tuple:
@@ -409,9 +411,8 @@ class _Verifier:
         self.z3, self.program, self.strong = z3, program, strong
         t = program.terms()
         self.x, self.next = t["x"], t["steps"][0]
-        with no_python_branches():
-            self.phi = _features(features, self.x)
-            self.phi_next = _features(features, self.next)
+        self.phi = feature_values(features, self.x)
+        self.phi_next = feature_values(features, self.next)
         self.labels = t["labels"]
         self.labels_next = {
             k: z3.substitute(v, *zip(self.x, self.next)) for k, v in t["labels"].items()
@@ -562,7 +563,7 @@ class _Learner:
         s.set("random_seed", int(seed))
         s.set("core.minimize", True)
         self.bounded = z3.Bool("bounded")
-        n_phi = len(_features(features, (0,) * program.dim))
+        n_phi = len(feature_values(features, (0,) * program.dim))
         W, B = budget
 
         def parameter(name, bound):
@@ -598,7 +599,7 @@ class _Learner:
     def _inside(self, x):
         """Class index -> term "x lies in it", for the classes of the observation of x."""
         z3, obs = self.z3, self.program.observation(x)
-        phi = _features(self.features, x)
+        phi = feature_values(self.features, x)
         depth, k = self.sizes[obs]
         tests = [
             z3.Sum([p * w for p, w in zip(phi, ws)] + [o]) >= 0
@@ -622,7 +623,7 @@ class _Learner:
         z3 = self.z3
         y = self.program.step(x)
         now, then = self._inside(x), self._inside(y)
-        px, py = _features(self.features, x), _features(self.features, y)
+        px, py = feature_values(self.features, x), feature_values(self.features, y)
         parts = []
         for c, here in now.items():
             ok = [z3.And(there, self.g[c][d]) for d, there in then.items()]
@@ -884,6 +885,10 @@ def learn_bisimulation(
                     cand.rank_offsets, obs, members, initial, strong, tuple(data), rounds,
                     time.perf_counter() - start,
                 )  # fmt: skip
+            if all(x in data for x in new):  # the learner met the conditions there
+                raise ValueError(
+                    f"{program.name}: numbers and solver terms differ near {next(iter(new))}"
+                )
             for x in list(new)[:2]:
                 new.update(dict.fromkeys(runs.follow(x)[0]))
             program.compare_readings(new, features)

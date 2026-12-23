@@ -3,6 +3,7 @@ and Schnitzer 2024)."""
 
 import dataclasses
 import itertools
+import threading
 import time
 
 import numpy as np
@@ -23,6 +24,7 @@ from ddma.methods.integer_program import (
     either,
     ite,
     negate,
+    no_python_branches,
 )
 
 pytest.importorskip("z3")
@@ -100,6 +102,53 @@ def test_readings_are_compared():
     p = countdown(lambda s: s[0] <= 0, lambda s: s[0] <= 0)
     with pytest.raises(ValueError, match="on numbers"):
         p.compare_readings([(4,)], features=odd)
+
+
+def test_table_lookup_is_caught():
+    """A table compares hashes first and would miss every solver term."""
+    with pytest.raises(TypeError, match="table"):
+        IntegerProgram(
+            ("x",),
+            lambda s: ({5000: 5000}.get(s[0], ite(s[0] > 0, s[0] - 1, s[0])),),
+            {"goal": lambda s: s[0] <= 0},
+        )
+
+
+def test_guard_leaves_other_threads_alone():
+    z3 = pytest.importorskip("z3")
+    out = []
+
+    def other():
+        c = z3.Context()
+        out.append((z3.Int("u", c) == 1) in [z3.Int("u", c) == 2])
+        out.append(bool(z3.Int("u", c) == 1))
+        out.append(len({z3.Int("u", c)}))
+
+    with no_python_branches():
+        t = threading.Thread(target=other)
+        t.start()
+        t.join()
+    assert len(out) == 3 and out[1:] == [False, 1]
+
+
+def test_kinds_of_features():
+    """Truth values and NumPy constants are integers; fractions are refused."""
+    p = countdown(lambda s: s[0] <= 0, lambda s: s[0] <= 0)
+    for f in (lambda s: (s[0], s[0] > 5), lambda s: (s[0], np.int64(3))):
+        learn_bisimulation(p, features=f).verify()
+    with pytest.raises(ValueError, match="integers"):
+        learn_bisimulation(p, features=lambda s: (s[0] / 2,))
+
+
+def test_verify_needs_one_successor_and_integers():
+    p = countdown(lambda s: s[0] <= 0, lambda s: s[0] <= 0)
+    B = learn_bisimulation(p)
+    up = lambda s: (s[0] + 1,)  # noqa: E731
+    with pytest.raises(ValueError, match="several successors"):
+        two = IntegerProgram(("x",), (p.steps[0], up), p.labels)
+        dataclasses.replace(B, program=two).verify()
+    with pytest.raises(ValueError, match="integers"):
+        dataclasses.replace(B, rank_offsets=(0.5,) * B.n_classes).verify()
 
 
 def test_successor_as_a_list_and_numpy_states():

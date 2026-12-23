@@ -77,7 +77,8 @@ some programs have no finite bisimulation (Fig. 9).
 So the "term" version of each program always ends, and the "not term" version does not. The programs
 follow the C files (bound 10,000 for the cubic one, as in `non-linear-2-nonterm.c`). The authors' Python
 file writes four of them differently, and there ddma proves: audio-compr ends exactly when $x \ne 0$,
-quadratic when $x \ge 2$, cubic (with $4x^3$) when $x \ge 1$, nlr-cond when $x \ge 2$.
+quadratic when $x \ge 2$, cubic (with $4x^3$) when $x \ge 1$, nlr-cond when $x \ge 2$. Their term-loop-1 also
+has a flag for "finished" as a second variable.
 
 **Table 1.** Two clocks with rates 1 and 2, six values of $r$, up to $2.5 \cdot 10^8$ states:
 
@@ -87,14 +88,14 @@ quadratic when $x \ge 2$, cubic (with $4x^3$) when $x \ge 1$, nlr-cond when $x \
 | usf (no reset) | no | no |
 
 The source prints only times and no answers, so the table shows ddma's own answers for the authors'
-Python models. Starting values are $y = 0$ with $0 \le x \le 0.8\,r$ (sf) and $0 \le x \le r/10$ (usf), taken
-from the authors' files `synch_tte/tte_*.smv`; the second is a part of theirs, so "no" holds for theirs too. The
+Python models. Starting values are $y = 0$ with $0 \le x \le 0.8\,r$ (sf) and $0 \le x \le r/10$ (usf), as
+in the authors' files `synch_tte/tte_*.smv` (for $r = 5000$ theirs go to $0.6\,r$); the second is a part of theirs, so "no" holds for theirs too. The
 "no" for G(safe) comes from the single start $(0, 0)$. For the starting values of the `con_usf` files
-($x \ge r/10$, $y \le r/10 + 2$) and $r \ge 100$ the same model stays safe (see below).
+($x \ge r/10$, $y \le r/10 + 2$; for $r = 5000$: 400 and 402) and $r \ge 100$ the same model stays safe (see below).
 
 ddma keeps both propositions in one bisimulation (6 classes); the authors' templates keep only "safe".
 For usf $S$ is restricted to $0 \le 2x - y \le r/5$, which no step changes. On all $x, y \ge 0$ the
-answers are the same and the search took 14 to 34 s.
+answers are the same and the search takes up to about half a minute.
 
 Each instance usually takes 0.1 to 8 s in a cloud session (once 36 s, for disjunction), against 0.2 to 4.2 s printed for the authors' tool on
 their machine with hand-made templates.
@@ -122,7 +123,7 @@ In the authors' files (read, not run):
 - **The two clock protocols are one function.** For $x, y \ge 0$ the Python models of the TTEthernet and
   the interactive convergence protocol agree (proven), so Table 1 has 12 different instances, not 24.
 - **"Unsafe" is safe from most starts.** Without the reset the safe set is left exactly from
-  $y \ge 2x$ (or when it is already left). From other starts both clocks stop at $x = r + 1$. Example:
+  $y \ge 2x$ (or when it is already left). From other starts with $x \le r$ both clocks stop at $x = r + 1$. Example:
   $r = 1000$, start $(1, 0)$ stops at $(1001, 2000)$ with difference 999.
 - `con.smv` (interactive convergence for nuXmv; also `synch_tte/con_sf_1000_*.smv`) is another system than the Python model: it also
   resets at $x = r/2$, and only when the clocks differ by at most $r/2$. From its own start $(760, 0)$ the
