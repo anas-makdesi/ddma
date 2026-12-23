@@ -61,8 +61,8 @@ every step.
 
 On the same grid the usual treatment (disturbance) gave lower bounds at least as large in every case tried.
 Van der Pol, $48 \times 48$ cells, from $(0, 0)$: 0.30 against 0.21 for $N = 10^4$, and 0.51 against 0.49 for
-$N = 10^6$. Package delivery without a time limit, $24 \times 24$ cells, $N = 10^6$: @DIST@ against @OVER@. With
-the overlap the adversary may send the share $\delta$ anywhere, for example out of the grid, in each step,
+$N = 10^6$. Package delivery without a time limit, $24 \times 24$ cells, $N = 10^6$: at least 0.997
+against 0.63 from every start. With the overlap the adversary may send the share $\delta$ anywhere, for example out of the grid, in each step,
 although the real shift of the mean is tiny. The disturbance only shifts the mean. In favour of the
 overlap: it needs a finite model of one system only, whatever the number of unknown parameters is, and it
 fits together with the grid of the source, which has far more cells.
@@ -112,15 +112,15 @@ The data of the source are not published, so ddma draws its own; the figures are
 
 | package delivery | $N = 10^4$ | $N = 10^5$ | $N = 10^6$ |
 |---|---|---|---|
-| largest $\delta_1$: figure / printed / corrected | 0.18 / 0.18 / 0.05 | not read / 0.06 / 0.02 | not read / 0.02 / 0.005 |
+| largest $\delta_1$: figure / printed / corrected | 0.18 / 0.18 / 0.05 | 0.05 / 0.06 / 0.02 | 0.02 / 0.02 / 0.005 |
 | smallest probability: figure / printed / corrected | 0 / 0 / 0 | 0.21 / 0.24 / 0.54 | 0.66 / 0.66 / 0.76 |
 | largest probability: figure / printed / corrected | 0.04 / 0.18 / 0.32 | 0.47 / 0.56 / 0.73 | 0.77 / 0.80 / 0.86 |
 
 The largest $\delta_1$ agrees. The probabilities agree within 0.03 for $N = 10^6$; for less data ddma's largest
 values are higher, 0.56 against 0.47 and 0.18 against 0.04. A possible cause: the source divides the inputs
 "into 5 partitions", ddma's grid has 5 values per axis, 25 in all. With only 5 inputs (the corners and 0) the
-largest values are 0.09, 0.45 and 0.75, closer to the figure, but the smallest ones are 0, 0.10 and 0.60,
-further from it ($100 \times 100$ points).
+largest values are 0.12, 0.50 and 0.78, closer to the figure, but the smallest ones are 0, 0.15 and 0.63,
+further from it.
 
 In simulation the controller for $N = 10^6$ delivers in 94 % to 98 % of the runs within 60 steps, and in
 at least 99 % within 100 steps (source: 99 of 100 runs from $(-5, -5)$, "over infinite-horizon runs").
