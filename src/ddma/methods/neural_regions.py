@@ -1,4 +1,4 @@
-"""ReLU networks as piecewise affine systems (Abate, Edwards and Giacobbe 2022).
+"""Networks as piecewise affine or constant systems (Abate, Edwards and Giacobbe 2022, 2023).
 
 A network with ReLU (or leaky ReLU) hidden layers is affine on polyhedral regions: each
 region is the set of points at which every neuron keeps its sign, and on it the network is
@@ -9,10 +9,12 @@ system with a bounded disturbance, or a hybrid automaton whose modes are the reg
 
 - :func:`linear_regions` finds the regions by the source's tree search over the neurons
   (Sec. 4.2, App. C.2): a neuron splits a region only if its hyperplane cuts it.
+  With a step as last hidden layer the pieces are constant ([edwards2023tradeoff], Sec. 2.5).
 - :func:`certify_region_errors` proves an error bound per region, which is often much smaller
   than the bound on the whole domain ([edwards2023tradeoff], Sec. 3.3, eq. (11)).
 - :func:`mesh_regions` gives the same kind of pieces without a network, by interpolation on a
-  simplicial mesh ([asarin2007hybridization]), the source's baseline.
+  simplicial mesh ([asarin2007hybridization]), the source's baseline;
+  :func:`grid_regions` gives constant pieces on a grid.
 - :class:`PiecewiseAffineAbstraction` holds the regions with their proven errors, as a
   :class:`ddma.core.PiecewiseSystem` (:meth:`~PiecewiseAffineAbstraction.system`), as affine
   bounds on boxes (:meth:`~PiecewiseAffineAbstraction.linear_bounds`, what
@@ -57,6 +59,7 @@ __all__ = [
     "PiecewiseAffineAbstraction",
     "RegionErrors",
     "certify_region_errors",
+    "grid_regions",
     "linear_regions",
     "mesh_regions",
     "read_spaceex",
@@ -111,10 +114,14 @@ def linear_regions(
     (default 1e-6 times the largest half-width of the box, above the tolerance of the linear
     programs); otherwise the region stays whole, so the regions always cover the box. Raises
     ``ValueError`` above ``max_regions``.
+
+    With a step as last hidden layer the pieces are constant ([edwards2023tradeoff], Secs. 2.5 and
+    4): ``A`` is zero. The network jumps between them; on a common face it has the value
+    of one side, while the closed pieces here each carry their own.
     """
     lo, hi = np.asarray(lo, float).reshape(-1), np.asarray(hi, float).reshape(-1)
     n = network.n_in
-    if network.activation != "relu":
+    if network.activation not in ("relu", "step"):
         raise ValueError(f"a {network.activation} network has no linear pieces")
     _boxes(lo, hi, n)
     if np.any(lo >= hi):
@@ -126,7 +133,8 @@ def linear_regions(
     c0, r0 = _ball(H0, k0)
     # rows, offsets, pattern, ball, and the affine map from x to the current layer's input
     todo = [(H0, k0, (), c0, r0, eye, np.zeros(n))]
-    for W, w in zip(network.weights[:-1], network.biases[:-1]):
+    for layer, (W, w) in enumerate(zip(network.weights[:-1], network.biases[:-1])):
+        step = network._kind(layer) == "step"
         done = []
         for H, k, sign, c, r, M, m in todo:
             G, g = W @ M, W @ m + w  # the layer's neurons as functions of x, on this region
@@ -153,6 +161,9 @@ def linear_regions(
                 if len(done) + len(pieces) > max_regions:
                     raise ValueError(f"more than {max_regions} regions")
             for Hp, kp, sp, cp, rp in pieces:
+                if step:  # the layer's output is its pattern
+                    done.append((Hp, kp, sign + sp, cp, rp, 0.0 * G, np.array(sp, float)))
+                    continue
                 D = np.where(np.array(sp, bool), 1.0, network.slope)
                 done.append((Hp, kp, sign + sp, cp, rp, D[:, None] * G, D * g))
         todo = done
@@ -197,6 +208,33 @@ def mesh_regions(f: Callable, lo, hi, cells) -> list[LinearRegion]:
             norm = np.linalg.norm(H, axis=1)
             H, k = H / norm[:, None], k / norm
             out.append(LinearRegion(Polytope(H, k), A, Y[0] - A @ V[0], (), *_ball(H, k)))
+    return out
+
+
+def grid_regions(f: Callable, lo, hi, cells) -> list[LinearRegion]:
+    """Constant pieces without a network: ``cells`` equal boxes per axis (a number, or one per
+    axis), each with the middle of the values of f at its corners and centre. The simplest
+    hybridization with constant flows, a baseline for the networks with a step
+    [elementary]; errors come from :func:`certify_region_errors`."""
+    lo, hi = np.asarray(lo, float).reshape(-1), np.asarray(hi, float).reshape(-1)
+    n = lo.size
+    q = np.broadcast_to(np.asarray(cells, int), (n,))
+    if np.any(lo >= hi) or np.any(q < 1):
+        raise ValueError("give lo < hi and at least one cell per axis")
+    cuts = [np.linspace(a, b, int(c) + 1) for a, b, c in zip(lo, hi, q)]
+    signs = np.array([*itertools.product((-1.0, 1.0), repeat=n), (0.0,) * n])
+    eye = np.eye(n)
+    H = np.vstack([eye, -eye])
+    out = []
+    for cell in itertools.product(*map(range, q)):
+        a = np.array([c[i] for c, i in zip(cuts, cell)])
+        b = np.array([c[i + 1] for c, i in zip(cuts, cell)])
+        points = np.clip(0.5 * (a + b) + 0.5 * (b - a) * signs, a, b)
+        Y = np.asarray(f(points), float).reshape(len(points), -1)
+        value = 0.5 * (Y.min(axis=0) + Y.max(axis=0))
+        P = Polytope(H, np.concatenate([b, -a]))
+        A = np.zeros((value.size, n))
+        out.append(LinearRegion(P, A, value, (), 0.5 * (a + b), 0.5 * float(np.min(b - a))))
     return out
 
 
