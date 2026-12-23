@@ -32,6 +32,7 @@ Tables 3 to 5: yes = from every start, no = from none, some = depends on the sta
     some  EG AF x == 0
     some  G F x == 0
     no    E G (F x == 0 & F G x != 0)
+    some  AF (AG x <= 1 & AG x >= -1)
   quadratic-nd
     yes   x > 1 -> F terminated
     some  F terminated
@@ -193,6 +194,12 @@ What the authors' files show
   P26 from c = 6, r = 0, cs = 6, does c > 5 and always r <= 5 hold?
     C file: no
     Python file: yes
+  P3: AG (a != 1 | EF r == 1)
+    C file: no
+    Python file: yes
+  P18: EF EG x < 1
+    C file: no
+    Python file: some
   P17: a bisimulation for x <= 5 has 2 classes; 0 and 2 share one: True,
     but x <= 1 -> G x <= 1 holds at 0 and at 2: False True
   two-robots-actions.c, the random number -2 twice: (2, 0) -> (1, 0) -> (0, 0)
