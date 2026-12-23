@@ -859,13 +859,15 @@ Linear pieces of a network (``ddma.methods.neural_regions``)
 ------------------------------------------------------------
 
 ReLU networks as piecewise affine systems with an error per piece (Abate et al. 2022; R-0112); see
-:doc:`../methods/abate2022neural`.
+:doc:`../methods/abate2022neural`. Networks with a step as last hidden layer have constant pieces; see
+:doc:`../methods/edwards2023tradeoff`.
 
 .. automodule:: ddma.methods.neural_regions
    :no-members:
 
 .. autofunction:: ddma.methods.neural_regions.linear_regions
 .. autofunction:: ddma.methods.neural_regions.mesh_regions
+.. autofunction:: ddma.methods.neural_regions.grid_regions
 .. autofunction:: ddma.methods.neural_regions.certify_region_errors
 .. autoclass:: ddma.methods.neural_regions.LinearRegion
 .. autoclass:: ddma.methods.neural_regions.RegionErrors
@@ -899,6 +901,7 @@ Networks with certified bounds (``ddma.methods.neural_network``)
 .. autoclass:: ddma.methods.neural_network.LinearBounds
    :members:
 .. autofunction:: ddma.methods.neural_network.fit_network
+.. autofunction:: ddma.methods.neural_network.fit_step_network
 
 Data-driven reachability from noisy measurements (``ddma.methods.matrix_zonotope_measurement_noise``)
 -----------------------------------------------------------------------------------------------------

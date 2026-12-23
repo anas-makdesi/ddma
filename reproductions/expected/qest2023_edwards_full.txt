@@ -1,0 +1,108 @@
+Table 1: error bound (1-norm; min, mean, max) and number of pieces M (min, mean, max)
+PWC*: PWC with the best output layer (ddma). Networks per row in the last column
+system         shape     W |   source: error            M         |    ddma: error             M         | n
+Water Tank     PWC      15 |  0.16  0.22  0.27   4.0   5.3   6.0 |  0.15  0.20  0.27   6.0   8.4  11.0 | 10
+Water Tank     PWC*     15 |  0.16  0.22  0.27   4.0   5.3   6.0 |  0.15  0.19  0.27   6.0   8.4  11.0 | 10
+Water Tank     PWA      12 |  0.08  0.09  0.10   6.0   7.0   8.0 |  0.06  0.08  0.10   3.0   7.1  10.0 | 10
+Water Tank     Sig       4 |  0.07  0.07  0.07   1.0   1.0   1.0 |  0.09  0.10  0.11   1.0   1.0   1.0 | 10
+Non-Lipschitz1 PWC      20 |  0.97  1.21  1.47  14.0  26.5  45.0 |  1.00  1.45  1.98  44.0  63.8  82.0 | 10
+Non-Lipschitz1 PWC*     20 |  0.97  1.21  1.47  14.0  26.5  45.0 |  0.74  0.87  1.00  44.0  63.8  82.0 | 10
+Non-Lipschitz1 PWA      10 |  0.10  0.12  0.14   6.0  14.0  20.0 |  0.07  0.09  0.14   6.0  18.9  30.0 | 10
+Non-Lipschitz1 Sig       4 |  0.05  0.08  0.10   1.0   1.0   1.0 |  0.08  0.10  0.12   1.0   1.0   1.0 | 10
+Non-Lipschitz2 PWC      24 |  1.58  1.97  2.25  55.0  73.4  94.0 |  1.91  2.63  3.26  37.0  70.1 128.0 | 10
+Non-Lipschitz2 PWC*     24 |  1.58  1.97  2.25  55.0  73.4  94.0 |  1.42  1.86  2.60  37.0  70.1 128.0 | 10
+Non-Lipschitz2 PWA   12x10 |  0.11  0.12  0.13  11.0  23.8  62.0 |  0.05  0.09  0.14  17.0  42.0  77.0 | 10
+Non-Lipschitz2 Sig      10 |  0.06  0.08  0.10   1.0   1.0   1.0 |  0.08  0.14  0.16   1.0   1.0   1.0 | 10
+Water Tank 4D  PWC      25 |  2.47  2.57  2.69   1.0   1.5   4.0 |  4.72  4.72  4.72 2645.0 2645.0 2645.0 | 1
+Water Tank 4D  PWC*     25 |  2.47  2.57  2.69   1.0   1.5   4.0 |  1.90  1.90  1.90 2645.0 2645.0 2645.0 | 1
+Water Tank 4D  PWA      12 |  0.80  0.80  0.80   4.0   8.1  18.0 |  0.11  0.14  0.19  34.0  84.4 195.0 | 10
+Water Tank 4D  Sig       7 |  0.35  0.35  0.35   1.0   1.0   1.0 |  0.13  0.14  0.16   1.0   1.0   1.0 | 10
+Water Tank 6D  PWA      16 |  1.30  1.30  1.30  11.0  16.0  25.0 |  0.31  0.37  0.44 124.0 535.4 1712.0 | 10
+NODE1          PWC      20 |  1.59  1.83  2.12  33.0  63.1  86.0 |  1.87  2.63  3.56  38.0  66.3 118.0 | 10
+NODE1          PWC*     20 |  1.59  1.83  2.12  33.0  63.1  86.0 |  1.01  1.27  1.44  38.0  66.3 118.0 | 10
+NODE1          PWA       5 |  0.20  0.20  0.20   4.0   5.8   7.0 |  0.02  0.03  0.04   4.0   5.6   7.0 | 10
+NODE1          Sig       3 |  0.20  0.20  0.20   1.0   1.0   1.0 |  0.02  0.03  0.03   1.0   1.0   1.0 | 10
+
+Constant pieces without a network (ddma): largest error, 1-norm
+system          one piece | grid, pieces  error
+Water Tank           0.71 |            5   0.32
+Non-Lipschitz1       1.50 |           24   0.43
+Non-Lipschitz2       2.50 |           72   0.67
+Water Tank 4D        2.00 |           16   1.21
+NODE1                2.98 |           63   0.38
+NODE1 by interpolation on 2 triangles: error 0.026 (Table 1: 0.20 with 4 to 7 pieces)
+
+Table 3 (App. B), Non-Lipschitz2: one error for all pieces, and mean over the pieces
+shape      W |    source     |     ddma      | ratio source, ddma
+PWC       20 |  1.89   1.20  |  2.23   1.12  | 0.63, 0.50
+PWC*      20 |  1.89   1.20  |  1.61   0.94  | 0.63, 0.59
+PWA    14x12 |  0.14   0.07  |  0.09   0.04  | 0.50, 0.48
+
+Sets reached within 1 time unit (network 0 of each row): box around all of them
+Water Tank     PWC         [0.00, 1.18]  (meets the border of X)
+(timing) Water Tank PWC: <t> s
+Water Tank     PWC*        [0.00, 1.10]  (meets the border of X)
+(timing) Water Tank PWC*: <t> s
+Water Tank     PWA         [0.00, 0.86]  (meets the border of X)
+(timing) Water Tank PWA: <t> s
+Water Tank     Sig         [0.00, 0.92]  (meets the border of X)
+(timing) Water Tank Sig: <t> s
+Water Tank     grid        [0.00, 1.25]  (meets the border of X)
+(timing) Water Tank grid: <t> s
+Water Tank     no network  [0.00, 0.84]  (meets the border of X)
+(timing) Water Tank no network: <t> s
+Non-Lipschitz1 PWC         [0.00, 1.00] x [-0.98, 1.00]  (meets the border of X)
+(timing) Non-Lipschitz<t> PWC: <t> s
+Non-Lipschitz1 PWC*        [0.00, 0.94] x [-0.01, 0.73]  (meets the border of X)
+(timing) Non-Lipschitz<t> PWC*: <t> s
+Non-Lipschitz1 PWA         [0.00, 0.12] x [-0.00, 0.28]  (meets the border of X)
+(timing) Non-Lipschitz<t> PWA: <t> s
+Non-Lipschitz1 Sig         [0.00, 0.15] x [-0.00, 0.29]  (meets the border of X)
+(timing) Non-Lipschitz<t> Sig: <t> s
+Non-Lipschitz1 grid        [0.00, 0.47] x [-0.01, 0.58]  (meets the border of X)
+(timing) Non-Lipschitz<t> grid: <t> s
+Non-Lipschitz1 no network  [0.00, 0.10] x [-0.00, 0.21]  (meets the border of X)
+(timing) Non-Lipschitz<t> no network: <t> s
+Non-Lipschitz2 PWC         [-1.00, 1.00] x [-1.00, 1.00]  (meets the border of X)
+(timing) Non-Lipschitz<t> PWC: <t> s
+Non-Lipschitz2 PWC*        [-1.00, 1.00] x [-0.55, 1.00]  (meets the border of X)
+(timing) Non-Lipschitz<t> PWC*: <t> s
+Non-Lipschitz2 PWA         [-0.32, 0.01] x [-0.50, 0.08]
+(timing) Non-Lipschitz<t> PWA: <t> s
+Non-Lipschitz2 Sig         [-0.31, 0.01] x [-0.50, 0.07]
+(timing) Non-Lipschitz<t> Sig: <t> s
+Non-Lipschitz2 grid        [-0.56, 0.25] x [-0.51, 0.49]
+(timing) Non-Lipschitz<t> grid: <t> s
+Non-Lipschitz2 no network  [-0.27, 0.01] x [-0.50, 0.00]
+(timing) Non-Lipschitz<t> no network: <t> s
+Water Tank 4D  PWC         [0.00, 1.00] x [0.00, 1.00] x [0.00, 1.00] x [0.00, 1.00]  (meets the border of X)
+(timing) Water Tank <t>D PWC: <t> s
+Water Tank 4D  PWC*        [0.00, 0.59] x [0.00, 0.92] x [0.00, 1.00] x [0.00, 0.81]  (meets the border of X)
+(timing) Water Tank <t>D PWC*: <t> s
+Water Tank 4D  PWA         [0.00, 0.07] x [0.29, 0.81] x [0.29, 0.81] x [0.39, 0.81]  (meets the border of X)
+(timing) Water Tank <t>D PWA: <t> s
+Water Tank 4D  Sig         [0.00, 0.08] x [0.28, 0.81] x [0.28, 0.81] x [0.37, 0.81]  (meets the border of X)
+(timing) Water Tank <t>D Sig: <t> s
+Water Tank 4D  grid        [0.00, 0.25] x [0.00, 0.81] x [0.00, 0.81] x [0.00, 0.81]  (meets the border of X)
+(timing) Water Tank <t>D grid: <t> s
+Water Tank 4D  no network  [0.00, 0.04] x [0.29, 0.81] x [0.29, 0.81] x [0.39, 0.81]  (meets the border of X)
+(timing) Water Tank <t>D no network: <t> s
+Water Tank 6D  PWA         [0.00, 0.09] x [0.23, 0.81] x [0.23, 0.81] x [0.24, 0.81] x [0.21, 0.71] x [0.19, 0.66]  (meets the border of X)
+(timing) Water Tank <t>D PWA: <t> s
+Water Tank 6D  no network  [0.00, 0.04] x [0.29, 0.81] x [0.29, 0.81] x [0.29, 0.81] x [0.26, 0.71] x [0.24, 0.66]  (meets the border of X)
+(timing) Water Tank <t>D no network: <t> s
+NODE1          PWC         [-1.00, 1.00] x [-1.00, 1.00]  (meets the border of X)
+(timing) NODE<t> PWC: <t> s
+NODE1          PWC*        [-1.00, 1.00] x [-0.91, 1.00]  (meets the border of X)
+(timing) NODE<t> PWC*: <t> s
+NODE1          PWA         [0.36, 0.51] x [0.18, 0.51]
+(timing) NODE<t> PWA: <t> s
+NODE1          Sig         [0.35, 0.51] x [0.17, 0.51]
+(timing) NODE<t> Sig: <t> s
+NODE1          grid        [-0.23, 1.00] x [-0.06, 0.51]  (meets the border of X)
+(timing) NODE<t> grid: <t> s
+NODE1          no network  [0.37, 0.51] x [0.18, 0.51]
+(timing) NODE<t> no network: <t> s
+Fig. 3, Non-Lipschitz2, read off the pictures: PWC [-0.6, 0.45] x [-0.8, 0.65],
+PWA [-0.3, 0] x [-0.5, 0.2], Sig [-0.3, 0] x [-0.5, 0.1]
+(timing) longest proof: <t> s
