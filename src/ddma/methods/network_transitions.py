@@ -530,7 +530,8 @@ def cell_transitions(
             y_lo, y_hi = model.box_bounds(z[s : s + chunk], z[s : s + chunk])
             known = np.isfinite(y_lo).all(axis=1) & np.isfinite(y_hi).all(axis=1)
             # on a jump of the network the bounds span values that it does not take
-            slack = 1e-6 * weight + 4 * _MARGIN * (1 + np.maximum(np.abs(y_lo), np.abs(y_hi)))
+            rounding = 4 * _MARGIN * (1 + np.maximum(np.abs(y_lo), np.abs(y_hi)))
+            slack = 1e-6 * weight + np.minimum(rounding, 0.25 * weight)
             known &= (y_hi - y_lo <= point_width + slack).all(axis=1)
             hit = reached(y_lo, y_hi) & known[:, None]
             np.logical_or.at(confirmed, (q, p), hit)

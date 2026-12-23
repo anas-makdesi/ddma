@@ -102,6 +102,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0113](R-0113.md) | networks with random noise as interval models: smallest landing probability over the convex hull of the image, one product per corner of the cell; two iterations for goals on finite runs that are valid wherever they stop; why the printed rule for the side to halve can stall [items 2 to 4 elementary] | Adams, Lahijanian and Laurenti 2022, Prop. 1, Lemma 1, Thms. 1, 2; De Giacomo and Vardi 2013, Secs. 2, 6 | {mod}`ddma.methods.stochastic_network`, {mod}`ddma.synthesis.finite_traces` |
 | [R-0117](R-0117.md) | a finite classifier of the states of a deterministic system, with one successor per class and one ranking function per class, is a bisimulation up to repeated observations, and keeps temporal logic without the next operator; ranking functions with negative values, the exact set of first states for a formula, why each stage of the learning loop ends [items 4 to 6 elementary] | Abate, Giacobbe and Schnitzer 2024 (CAV), Thms. 1 to 3, Remark 3 | {mod}`ddma.methods.bisimulation_learning` |
 | [R-0118](R-0118.md) | the graph of cells and proven edges of a network simulates it, and any system within a proven error of it; formulas of computation tree logic on the graph: which answers hold for every state of a cell; a set of cells that every run leaves within a known number of steps [elementary]; two steps of the source that lose the guarantee | Yang, Mo, Tran and Xiang 2024 (ACC), Defs. 1, 6, Algs. 1, 2, Prop. 1; Baier and Katoen 2008, Thms. 6.23, 7.76; Fecher, Leucker and Wolf 2006; Batt, Belta and Weiss 2007, Prop. 3 | {func}`ddma.methods.network_transitions.cell_transitions`, {func}`ddma.methods.network_transitions.leaving_proof`, {func}`ddma.synthesis.ctl.check_ctl` |
+| [R-0120](R-0120.md) | an abstraction on cells of a learned latent space, sound through a cover of the state set; when a latent cell stands for goal states only; errors of a Gaussian process on boxes for a known norm bound; counterexamples to three published statements [elementary] | published, corrected | `reed2025verification`, `reissig2017feedback`, `reed2025error` |
 
 ## New results (statements kept private until published)
 
@@ -220,4 +221,5 @@ R-0112
 R-0113
 R-0117
 R-0118
+R-0120
 ```

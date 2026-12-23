@@ -235,6 +235,10 @@ def test_a_jump_at_a_test_point_confirms_nothing_in_between():
     assert T.confirmed[0, 0].tolist() == [True, False, False, True, False]
     assert T.possible[0, 0].tolist() == [True] * 4 + [False] and T.undecided == 2
     assert (T.confirmed[1:4, 0].argmax(axis=1) == 3).all()
+    # the same far from zero, where the margin for rounding is wider than the jump
+    far = NeuralNetwork([[[1.0]], [[3.0]]], [[0.5 - 1e12], [1e12 + 0.5]], activation="step")
+    T = cell_transitions(far, RectangularPartition.uniform([1e12 - 1], [1e12 + 7], [8]))
+    assert not T.confirmed[0, 0, 2:4].any() and T.possible[0, 0, [1, 4]].all()
 
 
 def test_an_output_without_bounds_does_not_stop_the_others():
