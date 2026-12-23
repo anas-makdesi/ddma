@@ -226,6 +226,9 @@ class NeuralNetwork:
                     B = self._backward(np.eye(b.size)[free], j, out, c, r)
                     nl[:, free] = np.maximum(nl[:, free], B.b_lo - np.abs(B.A_lo).sum(-1))
                     nu[:, free] = np.minimum(nu[:, free], B.b_hi + np.abs(B.A_hi).sum(-1))
+            # an end that overflowed says nothing (a sum of huge terms may be finite after all)
+            nl = np.where(np.isnan(nl) | (nl == np.inf), -np.inf, nl)
+            nu = np.where(np.isnan(nu) | (nu == -np.inf), np.inf, nu)
             nl = np.minimum(nl, nu)  # crossed by rounding only
             size = size @ np.abs(W).T + np.abs(b)
             if self._kind(j) == "step":
@@ -249,7 +252,7 @@ class NeuralNetwork:
         kind = self._kind(layer)
         if kind == "step":
             flat = np.zeros(np.broadcast(lo, up).shape)
-            return flat, (up > 0).astype(float), flat, (lo > 0).astype(float)
+            return flat, (~(up <= 0)).astype(float), flat, (lo > 0).astype(float)
         if kind != "relu":
             return _s_lines(self._activate, self._rate, lo, up)
         a = self.slope

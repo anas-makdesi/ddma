@@ -56,6 +56,7 @@ from ..core.random_abstraction import CellOrOutside
 from ..core.relations import Equal, InputPoints, Relation
 from ..core.sets import IndexSet
 from ..core.systems import FiniteTransitionSystem, with_output
+from .neural_network import NeuralNetwork
 
 __all__ = [
     "CellTransitions",
@@ -212,12 +213,24 @@ def _widest(model, lo, hi, weight):
 
 def _idle(model, lo, hi, y_lo, y_hi, weight, wide):
     """Per box whether halving the axes in ``wide`` gains nothing: with these axes shrunk to their
-    midpoint the image ``[y_lo, y_hi]`` stays the same up to 1e-6 of ``weight``, or has no finite
-    bounds even then."""
+    midpoint every end of the image ``[y_lo, y_hi]`` stays the same up to 1e-6 of ``weight`` or is
+    infinite even then, or the image is unknown (NaN). One of the pieces contains the midpoint, so
+    it would keep the same edges."""
     mid = 0.5 * (lo + hi)
     a, b = _images(model, np.where(wide, mid, lo), np.where(wide, mid, hi))
-    same = np.all((a - y_lo <= 1e-6 * weight) & (y_hi - b <= 1e-6 * weight), axis=1)
-    return same | ~(np.isfinite(a) & np.isfinite(b)).all(axis=1)
+    with np.errstate(invalid="ignore"):  # inf - inf
+        low = (a - y_lo <= 1e-6 * weight) | np.isinf(a)
+        high = (y_hi - b <= 1e-6 * weight) | np.isinf(b)
+    return (low & high).all(axis=1) | (np.isnan(a) | np.isnan(b)).any(axis=1)
+
+
+def _point_width(model):
+    """Per output how wide the set of next values at one point is: 0 for a network, the width of
+    the disturbance for a model that has one, else inf (the box of the point is the set)."""
+    if isinstance(model, NeuralNetwork):
+        return 0.0
+    D = getattr(model, "disturbance", None)
+    return np.inf if D is None else np.asarray(D.hi, float) - np.asarray(D.lo, float)
 
 
 def _halve(lo, hi, axis):
@@ -473,8 +486,9 @@ def cell_transitions(
     - ``partition``: cells that are exactly boxes;
     - ``inputs``: ``(lo, hi)`` (|P|, n_u), a box of inputs per abstract input; an edge is possible
       when some input of the box may lead there. Equal rows are input points;
-    - ``max_boxes``: budget. Then, and where every side that matters for the image is at most
-      ``finest`` times that of the cell, edges stay undecided and are kept;
+    - ``max_boxes``: budget (the boxes already waiting are still bounded). Then, and where every
+      side that matters for the image is at most ``finest`` times that of the cell, edges stay
+      undecided and are kept;
     - ``points``: points per axis tried first in each cell to confirm edges.
 
     Each cell (times its input box) is bounded on boxes that are halved as long as their image meets
@@ -495,6 +509,7 @@ def cell_transitions(
     # a cell is half-open, [a, b), and closed at the upper end of the partitioned box
     c_end = np.where(c_hi >= top, np.nextafter(c_hi, np.inf), c_hi)
     weight = np.maximum((c_hi - c_lo).min(axis=0), 1e-300)
+    point_width = _point_width(model)
     confirmed = np.zeros((K, P, K + 1), bool)
     kept = np.zeros((K, P, K + 1), bool)
 
@@ -512,6 +527,8 @@ def cell_transitions(
             q, p = np.divmod(pair[s : s + chunk], P)
             y_lo, y_hi = model.box_bounds(z[s : s + chunk], z[s : s + chunk])
             known = np.isfinite(y_lo).all(axis=1) & np.isfinite(y_hi).all(axis=1)
+            # on a jump of the network the bounds span values that it does not take
+            known &= (y_hi - y_lo <= point_width + 1e-6 * weight).all(axis=1)
             hit = reached(y_lo, y_hi) & known[:, None]
             np.logical_or.at(confirmed, (q, p), hit)
 
@@ -682,7 +699,8 @@ def leaving_proof(
     low, high = _sampled_motion(A, lo, hi, points)
     if direction is None:
         c = -_nearest_to_zero(0.5 * (low + high).reshape(-1, n))
-        if not np.linalg.norm(c) > 0:
+        norm = np.linalg.norm(c)
+        if not (np.isfinite(norm) and norm > 0):  # no motion, or bounds that overflow
             return None
         c = _unit(c, n)
     else:

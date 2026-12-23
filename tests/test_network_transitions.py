@@ -184,6 +184,62 @@ def test_overflow_in_a_tanh_layer_rules_nothing_out():
     assert T.possible[0, 0].all()
 
 
+def test_partial_overflow_rules_nothing_out():
+    # tanh: the terms of the range sum to inf - 1.7e308 although the neuron is negative
+    # step: the range is not a number
+    P, u = RectangularPartition.uniform([0.0], [4.0], [4]), ([[1.0] * 3], [[1.0] * 3])
+    tanh = NeuralNetwork(
+        [[[1e308, -1e308, 0.85e308, -0.7e308]], [[1.5]]], [[-1.7e308], [2.0]], activation="tanh"
+    )
+    step = NeuralNetwork(
+        [[[1e308, -1e308, 1e308, -1e308]], [[1.5]]], [[1.0], [2.0]], activation="step"
+    )
+    for net, y in ((tanh, 0.5), (step, 3.5)):
+        with np.errstate(all="ignore"):
+            a, b = net.box_bounds(np.ones((1, 4)), np.ones((1, 4)))
+            T = cell_transitions(net, P, inputs=u, max_boxes=100)
+        assert not a[0, 0] > y and not b[0, 0] < y
+        assert T.possible[1, 0, int(y)]
+
+
+def test_a_jump_at_a_test_point_confirms_nothing_in_between():
+    # the network takes only the values 0.5 and 3.5; it jumps in the middle of the first cell
+    net = NeuralNetwork([[[1.0]], [[3.0]]], [[-0.5], [0.5]], activation="step")
+    T = cell_transitions(net, RectangularPartition.uniform([0.0], [4.0], [4]))
+    assert T.confirmed[0, 0].tolist() == [True, False, False, True, False]
+    assert T.possible[0, 0].tolist() == [True] * 4 + [False] and T.undecided == 2
+    assert (T.confirmed[1:4, 0].argmax(axis=1) == 3).all()
+
+
+def test_an_output_without_bounds_does_not_stop_the_others():
+    class Model:
+        n_in = 2
+
+        def __init__(self, width):
+            self.width = width
+
+        def box_bounds(self, lo, hi):  # x (1 - x), too wide on a box; and an unknown output
+            y_lo, y_hi = lo[:, 0] * (1 - hi[:, 0]), hi[:, 0] * (1 - lo[:, 0])
+            w = np.full(len(lo), self.width)
+            return np.stack([y_lo, -w], axis=1), np.stack([y_hi, w], axis=1)
+
+    P = RectangularPartition.uniform([0.0, 0.0], [1.0, 1.0], [8, 1])
+    a, b = (cell_transitions(Model(w), P, max_boxes=5_000).possible for w in (np.inf, 1e3))
+    assert (a == b).all() and not a[:-1].all()
+
+
+def test_no_leaving_proof_from_motions_without_bounds():
+    class OneSided:
+        n_in = 1
+
+        def box_bounds(self, lo, hi):
+            return np.full_like(lo, -np.inf), hi - 0.1
+
+    T = cell_transitions(OneSided(), grid(2, 1), max_boxes=100)
+    with np.errstate(all="ignore"):
+        assert leaving_proof(T, T.mask([0])) is None
+
+
 def test_a_weak_input_does_not_cost_the_strong_one():
     # x+ = x + 0.5 + 1e-5 u: the state decides the edges, the input hardly matters
     net = NeuralNetwork([[[1.0, 1e-5]]], [[0.5]])
