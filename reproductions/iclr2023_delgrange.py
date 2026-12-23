@@ -54,7 +54,12 @@ OWN = dict(
     scale=True, activation="relu", slope=0.2, hidden=(128, 128), rate=1e-3, critic_rate=1e-3,
     rate_end=1e-5, weight_transition=50.0, weight_stationary=50.0, critic_updates=2, mix=0.0,
 )  # fmt: skip
-OWN_FOR = {"cartpole": dict(weight_transition=25.0, weight_stationary=100.0, critic_updates=5)}
+OWN_FOR = {
+    "cartpole": dict(weight_transition=25.0, weight_stationary=100.0, critic_updates=5),
+    "pendulum": dict(
+        weight_transition=25.0, steps_per_update=4, temperatures=(0.333, 0.333, 0.5, 0.333)
+    ),
+}  # fmt: skip
 OWN_BITS = {k: dict(bits=v["bits"], latent_actions=v.get("latent_actions", 0))
             for k, v in OPTIONS.items()}  # fmt: skip
 
@@ -72,11 +77,11 @@ def evaluate(key, controller, transitions, rng, build=200_000, check=200_000):
 
 def model_of(controller, transitions):
     """The latent model with the learned transitions, the restart as last state; probabilities
-    below 1e-6 are left out. It has all latent states: it also visits some that no run saw."""
+    below 1e-7 are left out. It has all latent states: it also visits some that no run saw."""
     A = transitions.n_actions
     policy = np.vstack([controller.policy, np.eye(A)[0]])
     rewards = np.vstack([controller.rewards, np.zeros(A)])
-    return lm.LatentModel(transitions.table(prune=1e-6), policy, rewards)
+    return lm.LatentModel(transitions.table(prune=1e-7), policy, rewards)
 
 
 def pack(prefix, controller, transitions):
@@ -165,6 +170,8 @@ def collect(folder):
         key, name, seed = f.stem.split("-")
         d = np.load(f)
         history = json.loads(str(d["history"]))
+        if name == "own" and history[-1]["steps"] < 400_000:
+            raise SystemExit(f"{f} is not finished")
         if name == "own" and seed == "0":
             out[f"{key}.history"] = json.dumps(history)
             t = before.choose(

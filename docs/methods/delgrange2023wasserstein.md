@@ -81,26 +81,56 @@ only needs runs that were not used to build the model. New are the statements ab
 |---|---|
 | settings per system (Table 3 of the appendix) | own settings, `OWN` and `OWN_FOR` in the reproduction script, see below; the printed ones are kept there as `OPTIONS` |
 | states and inputs in their own units | scaled to spread 1 (`scale`) |
-| constant step size; a falling one is called good practice, not necessary (B.8) | falls linearly, to $3.5 \cdot 10^{-5}$ after 400,000 steps |
+| step sizes of Table 3, no schedule given; a falling one is called good practice, not necessary (B.8) | falls linearly, to $3.5 \cdot 10^{-5}$ after 400,000 steps |
 | pendulum trained on its own runs | on runs of 50 steps from any angle and speed, as for 2022 |
 | TensorFlow | NumPy, one core, 10 to 25 minutes for 400,000 steps |
-| the restart is a state, left with probability 1/4 per step (B.2); how the learned probabilities are used from there in the verification is not described | in the finished model it is left at once, with the learned probabilities given that it is left |
+| the restart is a state, left with probability 1/4 per step (B.2, B.8); how the learned probabilities are used from there in the verification is not described | in the finished model it is left at once, with the learned probabilities given that it is left |
 
 ## Reproduced results
 
 The original controllers are those of the 2022 reproduction (trained in ddma; the source's were not looked for in the authors' repository).
-RESULTS
+One training run of 400,000 steps per system, seed 0, with settings found in ddma. The stored model is the best report: the smallest loss of the learned
+probabilities among the reports whose return is close to the best one. Losses are measured on 200,000 fresh steps, frequencies counted on 200,000 others. "Learned" is the model with
+the learned transition probabilities, "counted" the one with frequencies on the same latent states.
+
+| System (step) | words, used | $L_P$ learned | $L_P$ counted | $L_P$ source | $L_R$ (source) | return: given, learned controller | 2022 method: return, $L_P$ counted |
+|---|---|---|---|---|---|---|---|
+| CartPole (250,000) | 512, 65 | 0.738 | 0.666 | 0.400 | 0.005 (0.005) | 200, 200 | 183, 0.591 |
+| MountainCar (200,000) | 1024, 70 | 0.318 | 0.360 | 0.382 | 0.002 (0.014) | -124, -119 | -124, 0.294 |
+| Acrobot (200,000) | 8192, 674 | 0.787 | 0.690 | 0.649 | 0.007 (0.035) | -102, -88 | -98, 0.600 |
+| Pendulum (300,000) | 8192, 248 | 0.582 | 0.459 | 0.540 | 0.032 (0.027) | -149, -399 | -166, 0.432 |
+
+What the models say, against the runs of the learned controller (discount 0.99 and one run in the first three columns; the source gives the difference of the returns for its own controllers):
+
+| System | discounted return: runs, learned, counted | difference in the source | probability to fail: runs, learned, counted | question | answer: runs, learned, counted |
+|---|---|---|---|---|---|
+| CartPole | 43.3, 29.1, 34.2 | 3.7 | 0.001, 0.742, 0.001 | pole reaches 0.15 within 100 steps | 0.000, 0.588, 0.001 |
+| MountainCar | -34.9, -49.2, -34.1 | 2.8 | 0.000, 0.012, 0.000 | goal within 130 steps | 1.000, 0.006, 0.692 |
+| Acrobot | -28.9, -32.4, -24.7 | 2.2 | 0.000, 0.211, 0.000 | goal within 100 steps | 0.849, 0.214, 0.678 |
+| Pendulum | 30.1, 19.4, 24.3 | 4.3 | 0.019, 0.006, 0.049 | within 60 degrees of upright in 40 steps | 0.897, 0.991, 0.914 |
+
+ddma stops at the end of the run. The source's formulas for the return, and for the Pendulum's failure, can also be read as going on through later runs, so these columns compare only roughly.
+
+- **Claim that holds: faster learning.** CartPole reaches 200 and MountainCar -122 or better at the first report, after 50,000 steps. With the method of 2022 CartPole jumped above 160 only after about 300,000 steps. A second
+  run each with other random draws gives the same picture (CartPole 196 to 200 in all reports, MountainCar -119 to -130). MountainCar gets a little worse later in the first run (-141 at the end).
+- **Claim that does not hold in ddma: a good model without counting.** The learned probabilities answer questions badly, although their losses look like the counted ones. For MountainCar the learned model has the smaller loss (0.318 against 0.360),
+  but says that the goal is reached in 0.6 % of the runs instead of all. The step into the goal happens once per run, that is in 1 of 120 steps, and the learned model gives each of these steps a probability below 0.00002. The average loss
+  hardly sees this. Count the transitions ({func}`~ddma.methods.latent_model.estimate_transitions`) before asking such questions.
+- **Pendulum: only in part.** The learned controller swings up, but its return is -399 against -149 of the given one, and -166 with the method of 2022. More than ten settings were tried, most ended between -550 and -1100.
+- **Printed settings.** With Table 3 and unscaled states the learned controller of CartPole stays between 56 and 140 of 200 for 400,000 steps, and $L_P$ of the learned probabilities at 0.96 to 1.00. Scaling the states to spread 1 alone brings 200 from the first report, with $L_P$ still at 0.98; the other weights and
+  the falling step size bring it down.
+- **What the bounds say.** At $\gamma = 0.99$ the long-run bounds are 36 to 92 for a probability. They are below 1 only for discounts up to 0.52 to 0.73.
 
 ## Known issues
 
 - **The losses of Table 1 are probably not those of the learned model.** The text says that these methods "do not require this additional reconstruction step to obtain losses that can be leveraged to assess the
   quality of the model" (Sec. 4), but for Acrobot and Pendulum the printed $L_P$ (0.649 and 0.540) lie near the curves for *frequencies* in Fig. 4b (about 0.65 and 0.50), not with the curves for the learned
-  probabilities (about 0.96 and 0.80, read off the figure). This is an inference from the figure. In ddma, too, the printed differences of the returns can only be approached with frequencies.
+  probabilities (about 0.96 and 0.80, read off the figure). This is an inference from the figure.
 - **The steady state $\bar\xi$ is not one.** The text calls it the stationary distribution of the latent model, but its bits, except the labels, are
   fixed as fair and independent (Sec. 3.2). It is stationary only by chance, and the cost can then never be 0 (R-0131).
-- **"Posterior collapse is not observed, naturally avoided in WAEs"** (Sec. 4). In ddma it is the steady-state term with its fair bits that prevents
-  a collapse. In one run with the weight 10 for this term in place of 100, all states that CartPole visits under the given controller had the same latent state
-  (three reports checked; more than 60 latent states with weight 100), and the learned controller fell after 9 steps.
+- **"Posterior collapse is not observed, naturally avoided in WAEs"** (Sec. 4). In ddma it is the steady-state term with its fair bits that seems to prevent
+  a collapse. In the one run made with the weight 10 for this term in place of 100, more than 99.9 % of the states that CartPole visits under the given controller had the same latent state
+  (six reports checked; more than 60 latent states in use with weight 100), and the learned controller fell after 9 steps.
 - **Penalised critics overestimate.** For two latent steps that differ in one bit the best critic of the printed setting reports 2.9 times (CartPole) and 6 times
   (MountainCar) the distance (R-0131, item 4).
 - **The bounds say nothing at $\gamma = 0.99$:** with the printed losses of Table 1 they are 38 to 64 for a probability on the four systems treated here (13 for LunarLander). A bound below 1
@@ -109,3 +139,8 @@ RESULTS
 - **Confidence.** As in 2022, the steps of one run are counted as independent draws (R-0121).
 - **Slips:** MountainCar's label is printed as "position > 1.5" (its positions end at 0.6; the goal is at 0.5) and its number of inputs as 2 (Gym has 3); appendix C gives the entropy of 6 fair
   bits (for the method of 2022) as 4.188, it is $6 \ln 2 = 4.159$; Fig. 6 shows a value difference that rises for MountainCar, where the text says that it decreases.
+
+## Not reproduced
+
+LunarLander (needs the simulator Box2D), the Pendulum's good return, the small losses and return differences of Table 1 for CartPole, a useful model from the learned probabilities alone, the exact curves of the figures (the original controllers used here are ddma's own), and training with the
+printed settings. Listed in `docs/REPRODUCTION.md`.

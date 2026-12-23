@@ -349,13 +349,13 @@ def test_table_without_ordinary_states():
     assert P.probability([8], [0], [6])[0] == pytest.approx(T.probability([8], [0], [6])[0])
 
 
-def test_probability_from_the_restart_is_at_most_one():
-    """One word almost sure: rounding in single precision must not give more than 1."""
-    for seed in range(30):
-        T = learned(seed)
-        for b in T.model.b[-1]:
-            b.value = b.value - 25.0
-        assert T.probability([8], [0], [0])[0] <= 1
+def test_probability_from_the_restart_is_at_most_one(monkeypatch):
+    """The two network evaluations it divides can round differently."""
+    T = learned(0)
+    monkeypatch.setattr(
+        T.model, "probability", lambda c, w, last=None: np.full(len(w), 0.3 + 1e-7 * (last is None))
+    )
+    assert T.probability([8], [0], [0])[0] == 1
 
 
 class Whole(Line):
