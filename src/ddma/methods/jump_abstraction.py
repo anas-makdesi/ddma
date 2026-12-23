@@ -89,9 +89,10 @@ def _equal_sets(a, b) -> bool:
         return True
     if isinstance(a, ProductSet) and isinstance(b, ProductSet):
         return len(a.factors) == len(b.factors) and all(map(_equal_sets, a.factors, b.factors))
-    if type(a) is not type(b) or not hasattr(a, "to_dict"):
+    try:
+        return type(a) is type(b) and bool(a.to_dict() == b.to_dict())
+    except (AttributeError, ValueError):  # a set, or a part of one, without a plain-data form
         return False
-    return a.to_dict() == b.to_dict()
 
 
 def _any_jump(n: int) -> IntervalTransitions:
@@ -278,7 +279,8 @@ class JumpTransitions(StochasticTransitions):
       all modes, which is sharper than an interval for each state. Otherwise it is used for each
       state.
 
-    Goals without a time limit need :meth:`to_intervals` first."""
+    Goals without a time limit need :meth:`to_intervals` first (they stop with
+    ``NotImplementedError`` otherwise)."""
 
     def __init__(self, switching, parts: Sequence, product: str = "factored"):
         if product not in PRODUCTS:
@@ -408,8 +410,9 @@ class JumpTransitions(StochasticTransitions):
         spare = 1.0 - lo.sum(axis=1)
         before = np.cumsum(gap, axis=1) - gap
         given = np.clip(spare[:, None] - before, 0.0, gap)
-        # mass that finds no room by rounding is counted against the side asked for
-        given[:, 0] += spare - given.sum(axis=1)
+        # mass that is missing or in excess by rounding is counted against the side asked for
+        given[:, 0] += np.maximum(spare - given.sum(axis=1), 0.0)
+        given[:, -1] += np.minimum(spare, 0.0)
         return ((lo + given) * value).sum(axis=1)
 
     def _contains(self, pair: int, gamma, tol: float) -> bool:
@@ -502,7 +505,12 @@ class ModeAndCell:
             return cells
         on = np.ones(self.n_modes, bool) if modes is None else np.zeros(self.n_modes, bool)
         if modes is not None:
-            on[np.asarray(modes, int)] = True
+            modes = np.asarray(modes)
+            if modes.size and (
+                modes.dtype.kind not in "iu" or not 0 <= modes.min() <= modes.max() < on.size
+            ):
+                raise ValueError(f"modes must list mode numbers from 0 to {on.size - 1}")
+            on[modes.astype(int)] = True
         return (on[:, None] & cells).ravel()
 
     def to_dict(self) -> dict:
@@ -565,6 +573,8 @@ def _checked_parts(system, parts) -> tuple:
             raise ValueError("the abstractions of the modes must have the same cells")
         if not _is_model_of(part, mode):
             raise ValueError("an abstraction belongs to another system than its mode")
+        if not _equal_sets(part.concrete.input_space, mode.input_space):
+            raise ValueError("an abstraction was built for another input set than its mode has")
     return parts, grid
 
 
@@ -573,10 +583,8 @@ def _record(system, X, model, interface, see_mode, parts, note, method) -> Abstr
     labels = IndexSet(model.n_states)
     relation = Relation(KIND, "abstract", Equal(), Precision(), witness, interface)
     held = [g for p in parts for g in p.guarantees if isinstance(g.claim, RelationHolds)]
-    confidence = max(0.0, 1.0 - sum(1.0 - g.confidence for g in held))
     guarantee = Guarantee(
         RelationHolds(relation),
-        confidence=confidence,
         sources=(
             Citation(RICKARD, "Thm. 2" if see_mode else "Thm. 3"),
             Citation("badings2025probabilistic", "Def. 7 (the relation)"),
@@ -608,8 +616,9 @@ def jump_abstraction(
     - ``product``: ``"factored"`` or the source's ``"intervals"``, see :class:`JumpTransitions`.
 
     Use the result with :func:`ddma.core.probability_bounds` or :mod:`ddma.synthesis.pctl`; sets
-    are given as masks, which :meth:`ModeAndCell.lift` makes. The confidence is 1 minus the sum of
-    the failure probabilities of the parts; this holds also when modes share samples."""
+    are given as masks, which :meth:`ModeAndCell.lift` makes. The confidence
+    (:meth:`ddma.core.Guarantee.overall_confidence`) is 1 minus the sum of the failure probabilities
+    of the parts; this holds also when modes share samples."""
     parts, X = _checked_parts(system, parts)
     models = [p.abstract.stochastic_transitions() for p in parts]
     model = JumpTransitions(system.switching, models, product)

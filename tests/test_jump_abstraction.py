@@ -262,18 +262,21 @@ def test_simulated_runs_reach_the_guaranteed_number():
 def test_confidence_adds_up_over_the_modes():
     s = _system(n=400)
     a = jump_target_abstraction(s, GRID, alpha=0.1, pilot=100)
-    assert a.guarantees[0].confidence == pytest.approx(0.9)
+    assert a.guarantees[0].overall_confidence() == pytest.approx(0.9)
     assert [g.confidence for g in a.guarantees[0].depends_on] == pytest.approx([0.95, 0.95])
     zero = jump_target_abstraction(
         s, GRID, beta=0.01, interval="scenario", unseen="zero", product="intervals"
     )
-    assert zero.guarantees[0].confidence == 0
+    assert zero.guarantees[0].overall_confidence() == 0
     safe = a.relation.witness.lift(np.ones(GRID.n_cells, bool))
     exact = core.probability_bounds(jump_target_abstraction(_system(KNOWN), GRID), 3, safe=safe)
     sampled = core.probability_bounds(a, 3, safe=safe)
     # holds for this draw: every interval of the model contains the true probability
     assert np.all(sampled.lower <= exact.lower + 1e-9)
     assert np.all(sampled.upper >= exact.upper - 1e-9)
+    # the failure probability of a mode is counted once
+    assert a.guarantees[0].confidence == 1
+    assert sampled.guarantee.overall_confidence() == pytest.approx(0.9)
     json.dumps(a.to_dict())
 
 
@@ -284,7 +287,7 @@ def test_one_noise_law_known_and_one_from_samples(options):
     safe, low = np.ones(GRID.n_cells, bool), []
     for product in ("factored", "intervals"):
         a = jump_target_abstraction(s, GRID, alpha=0.1, product=product, **options)
-        assert a.guarantees[0].confidence == pytest.approx(0.9)
+        assert a.guarantees[0].overall_confidence() == pytest.approx(0.9)
         assert [g.confidence for g in a.guarantees[0].depends_on] == pytest.approx([1.0, 0.9])
         low.append(core.probability_bounds(a, 3, safe=a.relation.witness.lift(safe)).lower)
     assert np.all(low[0] >= low[1] - 1e-9)
@@ -314,7 +317,9 @@ def test_unknown_jumps_watching_the_mode_is_never_worse(options):
     aware = jump_target_abstraction(s, GRID, **options)
     blind = mode_blind_abstraction(s, GRID, **options)
     assert _model(blind).n_states * 2 == _model(aware).n_states
-    assert blind.guarantees[0].confidence == pytest.approx(aware.guarantees[0].confidence)
+    assert blind.guarantees[0].overall_confidence() == pytest.approx(
+        aware.guarantees[0].overall_confidence()
+    )
     cells = np.ones(GRID.n_cells, bool)
     low = [
         core.probability_bounds(a, 4, safe=a.relation.witness.lift(cells)).lower
@@ -459,3 +464,44 @@ def test_wrong_arguments():
         w.abstract_state([0.5, 0, 0])
     with pytest.raises(ValueError, match="does not record"):
         ModeAndCell(GRID, 2, see_mode=False).lift(np.ones(GRID.n_cells, bool), modes=[0])
+
+
+# ------------------------------------------------------------------ late review of PR 271
+def test_a_part_for_another_input_set_is_refused():
+    modes = _modes()
+    wide = [replace(m, input_space=core.Box([-5, -5], [5, 5])) for m in modes]
+    parts = [target_point_abstraction(m, GRID) for m in wide]
+    with pytest.raises(ValueError, match="another input set"):
+        jump_abstraction(JumpSystem(modes, SOME, KNOWN), parts)
+    equal = [replace(m, input_space=core.Box([-0.6, -0.6], [0.6, 0.6])) for m in modes]
+    parts = [target_point_abstraction(m, GRID) for m in equal]
+    jump_abstraction(JumpSystem(modes, SOME, KNOWN), parts)
+
+
+def test_lower_bounds_above_one_count_against_the_side_asked_for():
+    t = np.full((3, 1, 3), 1 / 3 + 1e-10)  # the sum is above 1, within the tolerance
+    stay = MarkovTransitions.from_dense(np.ones((1, 1, 1)))
+    model = JumpTransitions(IntervalTransitions.from_dense(t, t), [stay] * 3)
+    for V in ([0.0, 1.0, 1.0], [0.0, 0.0, 1.0], [0.2, 0.5, 0.9]):
+        assert np.all(model.mean(np.array(V)) <= np.mean(V) + 1e-15)
+        assert np.all(model.mean(np.array(V), highest=True) >= np.mean(V) - 1e-15)
+
+
+def test_modes_are_given_as_numbers():
+    lift = ModeAndCell(GRID, 2).lift
+    cells = np.ones(GRID.n_cells, bool)
+    assert lift(cells, modes=[1]).sum() == GRID.n_cells
+    assert lift(cells, modes=[]).sum() == 0
+    for wrong in (np.array([True, False]), [-1], [2], [0.7]):
+        with pytest.raises(ValueError, match="mode numbers"):
+            lift(cells, modes=wrong)
+
+
+def test_a_union_of_sets_without_a_plain_form_is_not_known_to_be_equal():
+    class Ball:
+        dim = 2
+
+    from ddma.methods.jump_abstraction import _equal_sets
+
+    ball = Ball()
+    assert not _equal_sets(core.UnionSet([ball]), core.UnionSet([ball]))
