@@ -43,7 +43,7 @@ from #40 on with its item.
 | M2 External methods, deterministic | 34 of 35 items done (M2.1, M2.3 to M2.31, M2.33 to M2.36); open: sampling interface in the core (M2.2) | waves 1 to 4, 7 to 9 |
 | MS Specifications and synthesis | MS.1 done; games for any automaton acceptance in Python ([#109](https://github.com/anas-makdesi/ddma/pull/109)); next: the patrol problem of Reissig et al. (MS.6) | — |
 | M3 Sets beyond boxes | in progress: zonotopes ([#88](https://github.com/anas-makdesi/ddma/pull/88)) the partition core ([#97](https://github.com/anas-makdesi/ddma/pull/97)) and polytopes ([#120](https://github.com/anas-makdesi/ddma/pull/120)); next: wave 5 | wave 4 (partition core), wave 5 |
-| M4 Stochastic systems | in progress: M4.2, M4.4 to M4.11, M4.13 to M4.25 done | waves 6 and 9 |
+| M4 Stochastic systems | in progress: M4.2, M4.4 to M4.11, M4.13 to M4.25, M4.27 and M4.28 done | waves 6 and 9 |
 | M5 Relations without a partition | 5 of 11 items done (M5.1, M5.6 to M5.9) | waves 2, 3, 5 |
 | M6 Breadth | switched systems ([#94](https://github.com/anas-makdesi/ddma/pull/94)) and compositional networks ([#98](https://github.com/anas-makdesi/ddma/pull/98)) arrived through wave 3 | — |
 | Long-term targets | not started; kept open by every design choice | — |
@@ -161,6 +161,8 @@ join the wave whose machinery they need.
 | 9 Models learned from noisy data | 176 (methods catalogue) | Delimpaltadakis, Lahijanian, Mazo, Laurenti 2023 | M4.23 | done [#270](https://github.com/anas-makdesi/ddma/pull/270) |
 | 9 Models learned from noisy data | core change | input vectors for finite random models | M4.24 | done for goals within N steps [#274](https://github.com/anas-makdesi/ddma/pull/274) |
 | 9 Models learned from noisy data | 167, with 166 (methods catalogue) | Gracia, Laurenti, Mazo, Abate, Lahijanian 2025; Gracia, Lahijanian 2025, 2026 | M4.25 | done [#283](https://github.com/anas-makdesi/ddma/pull/283) |
+| 9 Models learned from noisy data | 207 (methods catalogue) | Riccardi, Badings, Laurenti, Abate, De Schutter 2026 | M4.27 | done [#279](https://github.com/anas-makdesi/ddma/pull/279) |
+| 9 Models learned from noisy data | 267 (methods catalogue) | Jafarpour, Liu, Chen 2025 | M4.28 | done [#277](https://github.com/anas-makdesi/ddma/pull/277) |
 | not yet placed | 28 | Saoud et al. 2026, complete abstractions | M5.3 | planned |
 
 ## M0: Foundations
@@ -420,6 +422,8 @@ time, when a reproduction needs them.
 | M4.23 | **Delimpaltadakis, Lahijanian, Mazo, Laurenti (HSCC 2023)**: finite random models whose input is a vector from a continuous set. Wave 9, methods catalogue #176. | Loss of sampled inputs against the whole set reproduced; numbers with a proof of what the optimiser can have missed. | done: Python [#270](https://github.com/anas-makdesi/ddma/pull/270) (`ddma.methods.continuous_inputs`, R-0136), for finite models and a fixed number of steps, no core change: same order of losses as Table 1 on own random models; not reproduced: Fig. 1 and Table 1 as printed, the comparison of times; input vectors in the core, for goals without a time limit and for real systems, come separately; not in the comparison harness (its answers are probabilities or rewards); MATLAB planned |
 | M4.24 | **Core: input vectors for finite random models.** The N-step solvers ask a model for its best input, so inputs can come from a continuous set. | Numbered inputs give the same results to the last bit; a bound on what an inexact best input can lose. | done: Python [#274](https://github.com/anas-makdesi/ddma/pull/274) (`ddma.core.StochasticModel`, R-0137), goals within N steps. Open: goals without a time limit, guarantees for a real system, temporal logic, expected costs; MATLAB planned. |
 | M4.25 | **Gracia, Laurenti, Mazo, Abate, Lahijanian (L4DC 2025)** with **Gracia, Lahijanian (2025, 2026)**: bounds for clusters of cells, and noise cut into pieces that keep their probability. Wave 9, methods catalogue #167 and #166. | Paper results reproduced; the bounds hold for noise samples with one confidence for all steps. | done: Python [#283](https://github.com/anas-makdesi/ddma/pull/283) (`ddma.methods.polytopic_abstraction`, R-0138), no core change: the order of the models and the trends of Table 1 agree, most gaps are smaller than printed; the multi-interval model is not built; not in the comparison harness yet (needs a task whose answer is a probability); MATLAB later |
+| M4.27 | **Riccardi, Badings, Laurenti, Abate, De Schutter (2026)**: a box of inputs per cell with one proven probability, the input picked online by predicted cost. Wave 9, methods catalogue #207. | The paper's three examples run with their settings; best boxes checked against the solver without a time limit. | done: Python [#279](https://github.com/anas-makdesi/ddma/pull/279) (`ddma.methods.verified_input_sets`, R-0140), no core change: higher probabilities than printed in 11 of 12 rows; not reproduced: the printed probabilities, several costs, the cost curve of Fig. 3, run times; not in the comparison harness yet (needs a task whose answer is a probability); MATLAB planned |
+| M4.28 | **Jafarpour, Liu, Chen (TAC 2025)**: gap between a random system and its noise-free copy, with high probability. Wave 9, methods catalogue #267. | Paper results reproduced; compared with the bounds of M4.11. | done: Python [#277](https://github.com/anas-makdesi/ddma/pull/277) (`ddma.methods.stochastic_deviation`, R-0141): Figs. 3 to 5; Fig. 6 not reproduced (its reference trajectory is not printed). MATLAB open |
 
 ## M5: Relations without a partition, and ddma's own unpackaged results
 
@@ -576,3 +580,5 @@ linked in the M0 and M1 tables.
 | [#270](https://github.com/anas-makdesi/ddma/pull/270) | M4.23 |
 | [#274](https://github.com/anas-makdesi/ddma/pull/274) | M4.24 |
 | [#283](https://github.com/anas-makdesi/ddma/pull/283) | M4.25 |
+| [#279](https://github.com/anas-makdesi/ddma/pull/279) | M4.27 |
+| [#277](https://github.com/anas-makdesi/ddma/pull/277) | M4.28 |
