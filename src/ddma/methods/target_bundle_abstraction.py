@@ -56,6 +56,7 @@ from ..core.systems import with_output
 from .target_point_abstraction import (
     SharedRowTransitions,
     _check_options,
+    _input_terms,
     _steered,
     _target_points,
     _target_rows,
@@ -342,7 +343,7 @@ def _covered(low, high, slope, tol: float) -> bool:
     side per member are tried, and dropped as soon as some of the sides exclude each other."""
     sides = np.vstack([slope, -slope])  # violated: slope z - high > 0 or low - slope z > 0
     offsets = np.hstack([-high, low])
-    can = offsets + np.abs(sides).sum(axis=1) > tol  # sides that some state violates
+    can = ~(offsets + np.abs(sides).sum(axis=1) <= tol)  # sides that some state violates
     open_ = [()]
     for i in range(len(low)):
         longer = []
@@ -350,7 +351,7 @@ def _covered(low, high, slope, tol: float) -> bool:
             for side in np.flatnonzero(can[i]).tolist():
                 pick = [*chosen, side]
                 b = offsets[np.arange(i + 1), pick]
-                if _lp_value(b, sides[pick]) > tol:
+                if not _lp_value(b, sides[pick]) <= tol:
                     longer.append((*chosen, side))
         open_ = longer
     return not open_
@@ -496,7 +497,12 @@ def target_bundle_abstraction(
     bundles = _bundle_arrays(bundles, X, k, centres)
     units = _units(U, B, np.array([np.diff(e).min() for e in X.edges]))
     first, ptr, member = _enabled_bundles(X, targets, bundles, B_inv @ A, c, B_inv, U, units, chunk)
-    slack = np.abs(B) @ (2 * _TOL * units)
+    # The rule compares computed inputs. Their rounding errors, in units, can be above the tolerance
+    # when an input is a small difference of large numbers, and then the point it selects may be
+    # missed by as much, in any input.
+    terms = _input_terms(X, targets, A, B_inv, c)
+    error = float((8 * (sum(B.shape) + 3) * np.finfo(float).eps * terms / units).max(initial=0))
+    slack = np.abs(B) @ (max(2 * _TOL, _TOL + error) * units)
     rows = _target_rows(
         X, targets, system.law, linear, alpha, beta, pilot, interval, unseen, chunk, slack
     )

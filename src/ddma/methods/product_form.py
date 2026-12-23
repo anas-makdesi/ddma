@@ -24,7 +24,8 @@ mean over the larger set
           \\in \\Gamma_i(q, p) \\},
 
 which lies between the products and the intervals that one gets by multiplying the bounds. (In
-imprecise probability it is the forward irrelevant product, `decooman2009forward`.) ddma takes this set as the definition. Then the model fulfils the contract of
+imprecise probability it is known as the forward irrelevant product, `decooman2009forward`.) ddma
+takes this set as the definition. Then the model fulfils the contract of
 :class:`~ddma.core.StochasticTransitions` exactly, and every solver of ddma applies, with or
 without a time limit. The set depends on the order of the coordinates (``order``); every order is
 correct.
