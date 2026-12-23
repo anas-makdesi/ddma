@@ -280,6 +280,36 @@ def test_outside_the_grid_every_input_answers():
         f.target(0, 10_000)
 
 
+def test_inputs_must_lie_in_any_kind_of_input_set():
+    few = core.FiniteSet([[0.0, 0.0], [0.5, 0.0]])
+    with pytest.raises(ValueError, match="outside the input set"):
+        reachable_targets(_system(box=few), GRID, SLOPES, inputs=INPUTS, states=3)
+    r = reachable_targets(_system(box=few), GRID, SLOPES, inputs=few.points, states=3)
+    assert set(np.unique(r.chosen)) <= {0, 1}
+    with pytest.raises(ValueError, match="outside the input set"):
+        sampled_target_abstraction(_system(box=few), GRID, reach=REACH)
+
+
+def test_factors_of_another_system_are_noticed():
+    other = _system(f=lambda x, u, w=None: _f(x, -np.atleast_2d(u)))
+    with pytest.raises(ValueError, match="do not belong to this system"):
+        sampled_target_abstraction(other, GRID, reach=REACH)
+    with pytest.raises(ValueError, match="do not belong to this system"):  # wrong slopes
+        sampled_target_abstraction(_system(), GRID, 0 * SLOPES, inputs=INPUTS, pieces=3)
+
+
+def test_choice_of_the_cells_does_not_depend_on_the_counted_samples():
+    s = LAW.sample(np.random.default_rng(0), 200)
+    far = s.copy()
+    far[-1] = 1e9
+    a, b = (
+        sampled_target_abstraction(_system(SampledNoise(v)), GRID, reach=REACH, alpha=0.1)
+        for v in (s, far)
+    )
+    for x, y in zip(_model(a).table()[:2], _model(b).table()[:2]):
+        np.testing.assert_array_equal(x, y)
+
+
 def test_refusals():
     s = _sampled(20)
     for change, message in [

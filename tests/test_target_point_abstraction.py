@@ -155,6 +155,38 @@ def test_confined_moves_of_a_joint_bound_agree_with_linear_programs():
     assert seen == {True, False}
 
 
+def test_long_lists_of_moves_come_in_parts_and_have_a_limit(monkeypatch):
+    from ddma.methods import target_point_abstraction as module
+
+    rng = np.random.default_rng(14)
+    m = next(
+        m
+        for m, _ in (_random_model(rng, True) for _ in range(1000))
+        if m.n_states > 5 and m.enabled_mask.sum() > 9 and m.confined(np.zeros(m.n_states))[1][-1]
+    )
+    whole = m.confined(np.zeros(m.n_states, int))
+    monkeypatch.setattr(module, "_AT_ONCE", 7)
+    for a, b in zip(whole, m.confined(np.zeros(m.n_states, int))):
+        np.testing.assert_array_equal(a, b)
+    monkeypatch.setattr(module, "_MOST_LISTED", 3)
+    with pytest.raises(ValueError, match="coarser grid"):
+        m.confined(np.zeros(m.n_states, int))
+
+
+def test_rounding_errors_of_extreme_do_not_grow_with_the_model():
+    rng = np.random.default_rng(15)
+    rows, size, n = 20_000, 20, 50
+    idx = np.sort(np.argsort(rng.random((rows, n)), axis=1)[:, :size], axis=1)
+    law = rng.dirichlet(np.ones(size), rows)
+    lower, upper = 0.7 * law, np.minimum(1, 1.4 * law)
+    m = SharedRowTransitions(
+        n, np.arange(rows + 1) * size, idx.ravel(), lower.ravel(), upper.ravel(),
+        rest=np.full(rows, 0.1), first=np.arange(n + 1) * (rows // n), row=np.arange(rows), joint=True,
+    )  # fmt: skip
+    ptr, _, prob = m.extreme(rng.random(n))
+    assert np.abs(np.add.reduceat(prob, ptr[:-1]) - 1).max() < 5e-15
+
+
 def test_without_a_time_limit_separate_bounds_need_the_written_out_model():
     row = dict(ptr=[0, 1], idx=[0], lower=[0.5], upper=[1.0], rest=[0.2])
     m = SharedRowTransitions(3, **row, first=[0, 1, 1, 1], row=[0])

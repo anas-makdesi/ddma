@@ -68,8 +68,8 @@ is never multiplied with a probability.
    factor is 0.55. A guarantee built on it can be wrong (R-0132, item 2). ddma computes the factor exactly, for each
    coordinate.
 2. **Cells without samples** got the probability 0 in the experiments, and the error 5 % was split over the transitions seen. The
-   paper's own Thm. 9 gives such cells a positive upper bound. So the reported numbers do not have the stated 95 %
-   confidence. This is the same rule as in the group's earlier papers ([R-0101](../theory/R-0101.md)). ddma lets a first batch of
+   paper's own Thm. 9 gives such cells a positive upper bound. So the stated 95 % confidence is not justified for the
+   reported numbers. This is the same rule as in the group's earlier papers ([R-0101](../theory/R-0101.md)). ddma lets a first batch of
    samples (`pilot`) choose the cells that get an interval each, and gives all others one common bound.
 3. **The pendulum and the oscillator are not described completely.** With the printed equations no input at all is enabled
    for $\Lambda = 1$, but Fig. 5 shows clearly positive probabilities. The angle after one step does not

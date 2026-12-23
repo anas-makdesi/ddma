@@ -330,20 +330,26 @@ class SharedRowTransitions(StochasticTransitions):
         value = -V[state] if highest else V[state]
         by = np.lexsort((state, value, row))  # rows best first
         state, prob, gap = state[by], lower[by], (upper - lower)[by]
-        left = self._left(pairs).copy()
+        left, size = self._left(pairs).copy(), np.diff(ptr)
         prob = prob / np.maximum(1.0 - np.minimum(left, 0), 1.0)[row]
-        before = np.append(0.0, np.cumsum(gap))
-        before = before[:-1] - before[ptr[:-1]][row]  # room of the better entries of the row
-        take = np.clip(np.maximum(left, 0)[row] - before, 0.0, gap)
-        prob += take
+        # as in IntervalTransitions: the j-th best entry of every row, so that the rounding
+        # error depends on the length of a row only, not on the size of the model
+        r = np.flatnonzero(left > 0)
+        for j in range(int(size.max())):
+            r = r[(size[r] > j) & (left[r] > 0)]
+            if not r.size:
+                break
+            take = np.minimum(gap[ptr[r] + j], left[r])
+            prob[ptr[r] + j] += take
+            left[r] -= take
         # upper bounds that miss 1 by rounding: against the side asked for
-        short = np.maximum(left, 0) - np.bincount(row, take, pairs.size)
-        prob[ptr[:-1]] += np.maximum(short, 0)
+        prob[ptr[:-1]] += np.maximum(left, 0)
         return ptr, state, prob
 
     def confined(self, label, pairs=None):
         """See :meth:`ddma.core.StochasticTransitions.confined`. The states without an entry are
-        listed one by one where they can be reached. For ``joint=True``, or where ``rest`` is 0."""
+        listed one by one where they can be reached, so the list can have as many entries as the
+        written-out model (refused above ``2e8``). For ``joint=True``, or where ``rest`` is 0."""
         pairs, label = self._pairs(pairs), np.asarray(label)
         if label.shape != (self._n,):
             raise ValueError(f"label must have {self._n} entries")
@@ -367,15 +373,23 @@ class SharedRowTransitions(StochasticTransitions):
         if not block.size:
             key = r[on] * n + s[on]
         else:  # all states of the label except the entries, plus the entries that are reached
-            hit = np.zeros((block.size, n), bool)
-            hit[:] = label[None] == own[block, None]
-            number = np.full(pairs.size, -1)
-            number[block] = np.arange(block.size)
-            at = number[r] >= 0
-            hit[number[r[at]], s[at]] = on[at]
-            i, t = np.nonzero(hit)
-            key = np.concatenate([r[on & ~at] * n + s[on & ~at], block[i] * n + t])
-            key.sort()
+            if total[block].sum() > _MOST_LISTED:
+                raise ValueError(
+                    f"without a time limit this model needs a list of {total[block].sum():.3g} "
+                    "moves, because any state may be reached: use a coarser grid or a time limit"
+                )
+            is_block = np.zeros(pairs.size, bool)
+            is_block[block] = True
+            at = is_block[r]
+            keys = [r[on & ~at] * n + s[on & ~at]]
+            r, s, on = r[at], s[at], on[at]  # sorted by r
+            for some in np.array_split(block, block.size * n // _AT_ONCE + 1):
+                hit = label[None] == own[some, None]
+                part = slice(*np.searchsorted(r, [some[0], some[-1] + 1]))
+                hit[np.searchsorted(some, r[part]), s[part]] = on[part]
+                i, t = np.nonzero(hit)
+                keys.append(some[i] * n + t)
+            key = np.sort(np.concatenate(keys))
         count = np.bincount(key // n, minlength=pairs.size)[can]
         return can, np.append(0, np.cumsum(count)), key % n
 
@@ -413,6 +427,12 @@ class SharedRowTransitions(StochasticTransitions):
 
 
 # ------------------------------------------------------------------ the interface
+#: longest list of single moves that :meth:`SharedRowTransitions.confined` makes
+_MOST_LISTED = 200_000_000
+#: how many pairs of a move and a state it looks at together
+_AT_ONCE = 50_000_000
+
+
 @dataclass(frozen=True, eq=False)
 class TargetPointInputs:
     """The input that answers the ``p``-th enabled target point :math:`d` of cell ``q`` at the

@@ -198,6 +198,35 @@ def _input_rows(inputs, n_u: int) -> np.ndarray:
     return u
 
 
+def _check_inputs(system, U: np.ndarray) -> None:
+    U = np.unique(U, axis=0)
+    ok = np.asarray(system.input_space.contains(U))
+    if ok.shape != (len(U),):  # a set that answers for one point at a time
+        ok = [bool(np.all(system.input_space.contains(u))) for u in U]
+    if not np.all(ok):
+        raise ValueError("an input lies outside the input set")
+
+
+def _check_reach(step: Callable, system, reach: ReachableTargets, band) -> None:
+    """One state per number (the centre of a piece): the system must bring it into the scaled
+    target cell. Finds samples, slopes or a ``reach`` that belong to another system."""
+    if not reach.scale.size:
+        return
+    _check_inputs(system, reach.inputs[np.unique(reach.chosen)])
+    e = np.arange(reach.scale.size)
+    middle = _middles(reach.pieces)
+    v = e % len(middle)
+    c_lo, c_hi = reach.X.cell_boxes(reach.cell_of)
+    x = c_lo + middle[v] * (c_hi - c_lo)
+    y = step(x, reach.inputs[reach.chosen[e, v]])
+    lo, hi = reach.boxes()
+    if not np.all((y >= lo - band) & (y <= hi + band)):
+        raise ValueError(
+            "the system does not bring a cell into its scaled target cell: the slopes, the data "
+            "or reach do not belong to this system"
+        )
+
+
 def reachable_targets(
     system: StochasticSystem, X: RectangularPartition, slopes, *, inputs=None, states=None,
     data: TransitionData | None = None, pieces=None, max_scale: float = 1.5,
@@ -255,8 +284,7 @@ def reachable_targets(
         inside = inside[np.argsort(home, kind="stable")]
         at = np.append(0, np.cumsum(np.bincount(home, minlength=K)))
         pieces = 1 if pieces is None else pieces
-    if isinstance(system.input_space, Box) and not np.all(system.input_space.contains(U)):
-        raise ValueError("an input lies outside the input set")
+    _check_inputs(system, U)
     pieces = _per_axis(pieces, n, "pieces")
     middle = _middles(pieces)
     t_lo, t_hi = T.cell_boxes(np.arange(T.n_cells))
@@ -360,7 +388,8 @@ def sampled_target_abstraction(
       a law whose box probabilities are known (then no confidence is involved);
     - ``X``, ``slopes`` and ``sampling`` (``inputs``, ``states``, ``data``, ``pieces``,
       ``max_scale``, ``targets``, ``scale``): see :func:`reachable_targets`. A result of that
-      function can be given as ``reach`` instead, for several models with the same inputs;
+      function can be given as ``reach`` instead, for several models of the same system (checked
+      at one state per input);
     - ``alpha``: the probability over the noise samples that some bound of the model is wrong. It is
       split evenly over the :math:`M` intervals of the model;
     - ``pilot``: how many of the samples, taken from the front, only choose cells (default: a
@@ -384,7 +413,7 @@ def sampled_target_abstraction(
         raise ValueError("interval must be 'clopper_pearson' or 'scenario'")
     if unseen not in ("bounded", "zero"):
         raise ValueError("unseen must be 'bounded' or 'zero'")
-    _nominal_step(system)
+    step = _nominal_step(system)
     if reach is None:
         if slopes is None:
             raise ValueError("give slopes, or reach")
@@ -407,7 +436,6 @@ def sampled_target_abstraction(
         if alpha is not None or pilot or unseen != "bounded" or merge:
             raise ValueError("alpha, pilot, unseen and merge are for noise known from samples")
     else:
-        size = size + np.abs(samples).max(axis=0)
         if alpha is None or not 0 < alpha < 1:
             raise ValueError("noise known from samples needs alpha strictly between 0 and 1")
         if pilot is None:
@@ -416,8 +444,12 @@ def sampled_target_abstraction(
             raise ValueError("pilot must leave at least one sample for counting")
         if pilot and unseen == "zero":
             raise ValueError("pilot is for unseen='bounded'")
-    # the boxes grow by a small part of a cell, more than the rounding errors
+    # The boxes grow by a small part of a cell, more than the rounding errors. The band must not
+    # depend on the samples, since it takes part in the choice of the cells. It covers the sums with
+    # them: a sample larger than twice ``size`` moves every box far outside the grid.
     band = np.maximum(_BAND * np.array([np.diff(e).min() for e in X.edges]), 1e-9 * size)
+    if reach.rule != "secant":
+        _check_reach(step, system, reach, band)
     lo, hi = lo - band, hi + band
 
     parameters = {"scale": reach.rule, "pieces": reach.pieces}
@@ -459,8 +491,15 @@ def sampled_target_abstraction(
             "beta": beta, "intervals": intervals, "samples": N, "pilot": pilot,
             "interval": interval, "unseen": unseen, "merge": merge,
         }  # fmt: skip
-    assumption = Assumption(
-        "jacobian_bounds", "|f(x, u) - f(y, u)| <= J_q |x - y| for x, y in cell q, all sampled u"
+    assumptions = (
+        Assumption(
+            "jacobian_bounds",
+            "|f(x, u) - f(y, u)| <= J_q |x - y| for x, y in cell q, all sampled u",
+        ),
+        Assumption(
+            "noise_free_samples",
+            "the samples used for the inputs are exact values f(x, u) of this system",
+        ),
     )
     if reach.rule == "secant":
         confidence = 0.0
@@ -488,7 +527,7 @@ def sampled_target_abstraction(
                         SampledTargetInputs(reach, system.input_space))  # fmt: skip
     guarantee = Guarantee(
         RelationHolds(relation),
-        assumptions=(assumption,),
+        assumptions=assumptions,
         confidence=confidence,
         sources=(
             Citation(SOURCE, "Def. 11, Lemma 13, Thms. 5, 7, 9"),
