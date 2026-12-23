@@ -344,9 +344,9 @@ def train(key, replay, seed, folder, steps=1_000_000):
     opt = lt.TrainingOptions(**options)
     saved, steps_done = {}, []
 
-    def save():
-        """After every report, so that a run that is cut off is not lost."""
-        path = Path(folder) / f"{key}-{replay}-{seed}.npz"
+    def save(where):
+        where.mkdir(parents=True, exist_ok=True)
+        path = where / f"{key}-{replay}-{seed}.npz"
         np.savez_compressed(path, history=json.dumps(steps_done), **saved)
 
     def report(c, t):
@@ -360,14 +360,14 @@ def train(key, replay, seed, folder, steps=1_000_000):
         print(key, replay, seed, t, {k: round(v, 4) for k, v in out.items()}, flush=True)
         saved.update(pack_controller(f"{key}.{t}", c))
         steps_done.append({"steps": t, "report": out})
-        save()
+        save(Path(folder) / "unfinished")  # for a run that is cut off; collect() skips it
         return out
 
     rec = lt.train_latent_model(
         TRAIN_ON.get(key, SYSTEMS[key]), original(key, net), opt, report=report
     )
     steps_done[:] = rec.history
-    save()
+    save(Path(folder))
     return rec
 
 
