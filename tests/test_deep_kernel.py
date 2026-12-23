@@ -309,6 +309,18 @@ def test_no_statement_outside_the_cover_and_a_trivial_one_without_a_bound():
     r = sparse_trace_bounds(fixed_error_system([m], states, noise, **kw), cover, "F d", goal)
     q = r.index_of(np.array([[-0.9], [0.9]]))
     assert np.allclose(r.lower[q], [0, 1]) and np.allclose(r.upper[q], 1)
+    # also when the mean is huge between the centres of the cells, or the noise is
+    fine = RectangularPartition.uniform(states.lo, states.hi, [200])
+    kw["cover"] = RectangularPartition.uniform(states.lo, states.hi, [1])
+    huge = DeepKernelModel(np.array([[0.5]]), np.array([[1e8]]), [0.01], [1e8], [0.1])
+    system = fixed_error_system([huge], states, noise, **kw)
+    r = sparse_trace_bounds(system, fine, "F d", {"d": [core.Box([-1.0], [-0.5])]})
+    q = r.index_of(np.array([[0.4995]]))
+    assert r.lower[q] == 0 and r.upper[q] > 0.99
+    loud = core.GaussianNoise(0.0, std=[1e7])
+    m = DeepKernelModel(x, 0 * x, [0.01], [1.0], [1e7])
+    r = sparse_trace_bounds(fixed_error_system([m], states, loud, **kw), cover, "F d", goal)
+    assert r.lower[r.index_of(np.array([[-0.9]]))] == 0
 
 
 def test_many_features():

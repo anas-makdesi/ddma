@@ -199,8 +199,9 @@ def _rows(system, cells: _Cells, laws, x_lo, x_hi, u, reach, drop):
         # how far the noise reaches below and above its nominal value, before scaling
         down, up = law.lower, law.upper
         if hasattr(law, "std"):
-            down = max(down, law.mean - reach * law.std)
-            up = min(up, law.mean + reach * law.std)
+            centre = min(max(law.mean, law.lower), law.upper)
+            down = max(down, centre - reach * law.std)
+            up = min(up, centre + reach * law.std)
         start = row[0] + np.minimum(down * row[2], down * row[3])
         end = row[1] + np.maximum(up * row[2], up * row[3])
         first[:, i] = np.clip(np.searchsorted(e, start, "right") - 1, 0, e.size - 2)

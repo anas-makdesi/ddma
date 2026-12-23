@@ -343,13 +343,7 @@ class _ErrorTable:
         lo, hi = cover.cell_boxes(np.arange(cover.n_cells))
         volume = np.prod(hi - lo, axis=1)
         share = delta * volume / volume.sum() / (len(models) * models[0].n_out)
-        table = np.stack([m.error_bound(lo, hi, share, pieces=pieces) for m in models])
-        # No bound (infinity) means that nothing is known about the next state. An interval of
-        # this length around the mean says the same: it holds the best and the worst place for
-        # every cell of the cover.
-        far = np.maximum(np.abs(cover.lo), np.abs(cover.hi)) + (cover.hi - cover.lo)
-        largest = max(np.abs(m.mean(0.5 * (lo + hi))).max() for m in models)
-        self.table = np.minimum(table, 1e6 * (far.max() + largest))
+        self.table = np.stack([m.error_bound(lo, hi, share, pieces=pieces) for m in models])
 
     def _inside(self, lo, hi):
         slack = 1e-9 * (self.cover.hi - self.cover.lo)
@@ -408,7 +402,8 @@ def fixed_error_system(
 
     - ``cover``: a :class:`~ddma.core.RectangularPartition` of ``states`` with one error bound per
       cell. Each cell gets the share of :math:`\\delta` of its volume.
-      The cells of the finite model may be other ones;
+      The cells of the finite model may be other ones. Outside the cover nothing is known, so a
+      state or a box there is refused (also when a simulated run leaves it);
     - ``pieces``: see :meth:`DeepKernelModel.box_moments`.
 
     :func:`model_assumption` states what this rests on."""
@@ -425,8 +420,16 @@ def fixed_error_system(
         )
     maps, error = _Modes(models, pieces), _ErrorTable(tuple(models), cover, delta, pieces)
     n = states.dim
+    # An infinite bound means that nothing is known about the next state. The cover and this much
+    # around it say the same: they hold the best and the worst place for every cell.
+    far = 1e6 * (cover.hi - cover.lo + std)
+
+    def step(x, u, w):
+        e = error.at(x, u)
+        return maps.mean(x, u) + np.where(np.isinf(e), far, e) * w
+
     nominal = DiscreteTimeSystem(
-        lambda x, u, w: maps.mean(x, u) + error.at(x, u) * w, states,
+        step, states,
         FiniteSet(np.arange(len(models), dtype=float)[:, None]),
         disturbance=Box(-np.ones(n), np.ones(n)), name="deep-kernel model with a fixed error",
         input_names=("input",),
@@ -435,6 +438,10 @@ def fixed_error_system(
     def box(x_lo, x_hi, u_lo, u_hi):
         lo, hi, _, _ = maps.moments(x_lo, x_hi, u_lo, u_hi)
         e = error.over(x_lo, x_hi, u_lo)
+        no = np.isinf(e)
+        e = np.where(no, far, e)
+        lo = np.where(no, np.minimum(lo, cover.lo), lo)
+        hi = np.where(no, np.maximum(hi, cover.hi), hi)
         return lo - e, hi + e
 
     return StochasticSystem.from_nominal(nominal, noise, nominal_box=box)

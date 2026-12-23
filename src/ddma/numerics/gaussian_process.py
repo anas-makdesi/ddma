@@ -241,7 +241,7 @@ class GaussianProcess:
             rho2 = (v**2).sum(axis=1)
             last = np.maximum(max(d, 6), np.ceil(8 * rho2))  # per box
             term, rest, n, count = 0.0, 0.0, 1, d
-            wide = last > 1000  # hopelessly wide boxes: the bound would exceed e^500
+            wide = last > 1000  # hopelessly wide boxes: the bound would exceed 1e28 signals
             log_power = np.log(np.maximum(rho2, 1e-300)) / 2  # log of rho^n / sqrt(n!)
             step = log_power.copy()
             while n < last[~wide].max(initial=0):
