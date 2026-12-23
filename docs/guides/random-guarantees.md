@@ -208,6 +208,12 @@ multiplies each coordinate, with laws such as a mixture of two uniform ones; eve
 {func}`~ddma.methods.noise_partitioning.cluster_bounds` improves the two numbers without a finer grid. See
 {doc}`/methods/skovbekk2023formal`.
 
+## Room to improve while the system runs
+
+{func}`~ddma.methods.verified_input_sets.reach_avoid_sets` proves one probability for a whole box of inputs per cell. Any
+input of the box may then be applied, for example the one that starts the cheapest predicted plan
+({class}`~ddma.methods.verified_input_sets.PredictiveSelector`). See {doc}`/methods/riccardi2026temporal`.
+
 ## Worst-case methods for a random system
 
 Cut the noise off at a box and treat it as a disturbance. Every method of ddma for bounded
