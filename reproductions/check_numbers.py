@@ -223,6 +223,8 @@ CHECKS = {
     ),
     "tac2024_schoen_quick": (["reproductions/tac2024_schoen.py"], "quick"),
     "tac2024_schoen": (["reproductions/tac2024_schoen.py", "--full"], "full"),
+    "arxiv2025_coppola_quick": (["reproductions/arxiv2025_coppola.py"], "quick"),
+    "arxiv2025_coppola": (["reproductions/arxiv2025_coppola.py", "--full"], "full"),
     "tac2021_dutreix_quick": (["reproductions/tac2021_dutreix.py", "--quick"], "quick"),
     "tac2021_dutreix": (["reproductions/tac2021_dutreix.py"], "full"),
     "sicon2009_pola": (["reproductions/sicon2009_pola.py"], "quick"),
