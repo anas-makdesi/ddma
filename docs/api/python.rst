@@ -900,6 +900,7 @@ Esmaeil Zadeh Soudjani et al. 2015; R-0144; see :doc:`../methods/soudjani2015dyn
 .. autofunction:: ddma.methods.bayesian_network.out_weights
 .. autoclass:: ddma.methods.bayesian_network.NetworkSafety
    :members: lower, upper
+
 Random systems that must stay safe at all times (``ddma.methods.switched_diffusion``)
 --------------------------------------------------------------------------------------
 
