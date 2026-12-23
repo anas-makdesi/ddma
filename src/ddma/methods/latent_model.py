@@ -154,7 +154,8 @@ class LatentModel:
 
     def reach(self, target, avoid=None, *, horizon=None, discount=None) -> np.ndarray:
         """Probability, per latent state, that the model under its controller reaches ``target``
-        without meeting ``avoid`` before (masks), within ``horizon`` steps, or with ``discount``
+        without meeting ``avoid`` before (masks; a state in both counts as ``avoid``), within
+        ``horizon`` steps, or with ``discount``
         :math:`\\gamma`: the average of :math:`\\gamma^k` over the first time :math:`k`, that is,
         the probability to get there when every step ends the run with probability
         :math:`1 - \\gamma`. Give exactly one of the two."""
@@ -346,8 +347,8 @@ def _long_run_guarantee(claim, losses, premise, where, note="", own=False):
         assumptions.append(
             Assumption(
                 "independent_draws",
-                "each loss belongs to an independent draw of the long-run state; the steps of one "
-                "run do not",
+                "each loss belongs to an independent draw of the long-run state, their number "
+                "fixed in advance; the steps of one run do not",
             )
         )
     if "cycles" in how:
@@ -522,7 +523,17 @@ def path_gap(
     G = Guarantee(
         AverageGap("latent_path_probability", value, "initial", N, g),
         assumptions=(
-            Assumption("independent_runs", "independent runs from the initial distribution"),
+            Assumption(
+                "independent_runs",
+                "independent runs of the model's controller from the initial distribution; their "
+                "number and the number of steps (or discount) fixed in advance, every started run "
+                "counted",
+            ),
+            Assumption(
+                "finished_stand_still",
+                "after a run listed as finished, the latent state no longer changes in the system "
+                "or in the model",
+            ),
             Assumption("model_fixed_before", "the runs were not used to build the model"),
         ),
         confidence=confidence,

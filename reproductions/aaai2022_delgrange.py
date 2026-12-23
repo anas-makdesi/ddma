@@ -163,12 +163,25 @@ class Pendulum:
         return np.hstack([y[:, :1] >= np.cos(np.pi / 3), y >= 0])
 
 
+class PendulumEverywhere(Pendulum):
+    """For training only: 50 steps from any angle and speed. The source trains on the pendulum
+    itself but notes (appendix, "globally-robust RL policy") that starts drawn from all states
+    help when the learned controller goes where the original never does."""
+
+    time_limit = 50
+
+    def reset(self, k, rng):
+        return rng.uniform([-np.pi, -8.0], [np.pi, 8.0], (k, 2))
+
+
 SYSTEMS = {
     "cartpole": CartPole(),
     "mountaincar": MountainCar(),
     "acrobot": Acrobot(),
     "pendulum": Pendulum(),
 }
+#: what the training runs on, where it is not the system itself
+TRAIN_ON = {"pendulum": PendulumEverywhere()}
 #: Table 1 of the source's appendix (temperatures and entropy weight are the defaults)
 OPTIONS = {
     "cartpole": dict(bits=9),
@@ -333,7 +346,9 @@ def train(key, replay, seed, folder, steps=1_000_000):
         saved.update(pack_controller(f"{key}.{t}", c))
         return out
 
-    rec = lt.train_latent_model(SYSTEMS[key], original(key, net), opt, report=report)
+    rec = lt.train_latent_model(
+        TRAIN_ON.get(key, SYSTEMS[key]), original(key, net), opt, report=report
+    )
     history = json.dumps(rec.history)
     np.savez_compressed(Path(folder) / f"{key}-{replay}-{seed}.npz", history=history, **saved)
     return rec

@@ -71,7 +71,7 @@ The training itself proves nothing. If the model is built from runs, the check n
 | constant $K_V$ in the bound for rewards | range of the model's returns (R-0121, item 2) |
 | Hoeffding's inequality for the steps of one run | for independent cycles between restarts (item 5); the source's rule stays available for independent draws |
 | TensorFlow, 8 cores | NumPy, one core, about 25 minutes for a million steps |
-| entropy of the latent states over all states | sum of the entropies of the bits over a batch, an upper bound |
+| entropy of the latent states over all states | sum of the entropies of the learned bits over a batch (labels left out); it is at least the entropy of the learned bits together |
 | spread of the decoders free | at least 0.05, states and inputs scaled to spread 1 |
 | memory with exact priorities | priorities up to 50 updates old |
 | restart: not described | a state of its own, reached after each run |
@@ -80,7 +80,7 @@ The training itself proves nothing. If the model is built from runs, the check n
 
 ## Known issues
 
-- **The constant $K_V$ (Thm. 3.5, Lemma B.4).** Its first branch $R_{\max}/(1-\gamma)$ fails on a system with two states: average gap 0.763, printed
+- **The constant $K_V$ (Lemma B.3, used in Lemma B.4 and Thm. 3.5).** Its first branch $R_{\max}/(1-\gamma)$ fails on a system with two states: average gap 0.763, printed
   bound 0.45. The confusion of two versions of the total variation distance comes from `gelada2019deepmdp`. Bounds for reaching a set are not affected.
 - **The number of steps in Lemma 3.4 and Thm. 3.5** is right for independent draws. For one run there is a chain with two states where the
   estimate is wrong by $\frac12$ with probability 0.978 while the lemma allows 0.045.
@@ -88,6 +88,6 @@ The training itself proves nothing. If the model is built from runs, the check n
   $\gamma/(1-\gamma)$, which for $\gamma = 0.99$ is 20 to 60, for a probability.
 - **Bounds for two single states with the same latent state** divide by the long-run probability of a state, which is 0 for continuous states.
   The authors use another argument in a later paper (arXiv 2510.12312).
-- **"$L_P$ is not sensitive to the entropy of $\bar P$"** (Sec. 5). For deterministic systems the sampled loss *is* $L_P$ (R-0121, item 3).
+- **The remark that $L_P$, unlike the sampled loss, is not sensitive to the entropy of $\bar P$** (Sec. 5). For deterministic systems the sampled loss *is* $L_P$ (R-0121, item 3).
 
 @@NOTREP@@

@@ -24,8 +24,9 @@ runs :func:`~ddma.methods.latent_model.estimate_transitions` builds the model an
 
 Differences from the source, whose text leaves these open: states and inputs are scaled to
 spread 1; the standard deviations of the Gaussian decoders are at least ``min_std``; the entropy
-of the latent states over a batch is replaced by the sum of the entropies of the single bits (an
-upper bound); the draws from the memory use priorities that are up to 50 updates old.
+of the latent states over all states is replaced by the sum of the entropies of the single learned
+bits over a batch (at least the entropy of these bits together); the draws from the memory use
+priorities that are up to 50 updates old.
 """
 
 from __future__ import annotations
@@ -183,7 +184,10 @@ class TrainingOptions:
     defaults are its CartPole column (`delgrange2022distillation`, Table 1 of the appendix).
 
     An annealed weight moves as :math:`(1 - \\tau)^{t - t_0}` after the first
-    :math:`t_0` = ``start`` steps."""
+    :math:`t_0` = ``start`` steps. ``entropy_of``: ``"marginal"`` rewards that the latent states
+    differ between states, as the text of the source says; ``"states"`` rewards that the latent
+    state of a single state is random, which is what its figure of the entropy shows (maximal at
+    the start, near 0 at the end)."""
 
     bits: int = 9
     latent_actions: int = 0
@@ -198,6 +202,7 @@ class TrainingOptions:
     temperatures: tuple = (2 / 3, 1 / 2)
     action_temperatures: tuple = (1 / 2, 1 / 3)
     entropy: float = 10.0
+    entropy_of: str = "marginal"
     action_entropy: float = 1.0
     tau_entropy: float = 1e-5
     tau_rate: float = 5e-5
@@ -381,14 +386,20 @@ class _Model:
             )
             rate = rate + concrete(code, s1) - concrete(log_pi, s2)
             log_code = code - ad.logsumexp(code, 1).reshape(-1, 1)
-            mean = ad.exp(log_code).sum(axis=0) * (1 / len(B.r))
-            H_action = -(mean * _log(mean)).sum()
+            if self.opt.entropy_of == "states":
+                H_action = -(ad.exp(log_code) * log_code).sum() * (1 / len(B.r))
+            else:
+                mean = ad.exp(log_code).sum(axis=0) * (1 / len(B.r))
+                H_action = -(mean * _log(mean)).sum()
         out = self.reward(z)
         distortion = distortion - _gauss(
             B.r[:, None], self._heads(out[:, :A], w, 1), self._heads(out[:, A:], w, 1), floor
         )
-        p = ad.sigmoid(logit).sum(axis=0) * (1 / len(B.r))
-        H = -(p * _log(p) + (1.0 - p) * _log(1.0 - p)).sum()
+        if self.opt.entropy_of == "states":  # of one bit: softplus(l) - l sigmoid(l)
+            H = (ad.softplus(logit) - logit * ad.sigmoid(logit)).sum() * (1 / len(B.r))
+        else:
+            p = ad.sigmoid(logit).sum(axis=0) * (1 / len(B.r))
+            H = -(p * _log(p) + (1.0 - p) * _log(1.0 - p)).sum()
         return distortion, rate, H, H_action
 
     def controller(self, shift, scale, u_shift, u_scale, chunk=4096) -> LatentController:
@@ -500,6 +511,8 @@ def train_latent_model(
 def _train(env, policy, opt, report, report_every) -> TrainingRecord:
     if opt.replay not in ("bucket", "loss", "uniform"):
         raise ValueError("replay must be 'bucket', 'loss' or 'uniform'")
+    if opt.entropy_of not in ("marginal", "states"):
+        raise ValueError("entropy_of must be 'marginal' or 'states'")
     rng = np.random.default_rng(opt.seed)
     k, f32 = opt.steps_per_update, np.float32
     x, age = env.reset(k, rng), np.zeros(k, int)

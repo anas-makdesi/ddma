@@ -60,10 +60,11 @@ def test_gradients_of_the_operations():
             assert v[i].grad[at] == pytest.approx(d, rel=1e-5, abs=1e-6)
 
 
+@pytest.mark.parametrize("entropy_of", ["marginal", "states"])
 @pytest.mark.parametrize("continuous", [False, True])
-def test_gradient_of_the_loss(continuous):
+def test_gradient_of_the_loss(continuous, entropy_of):
     """The gradient of the whole training loss in some weights of every network."""
-    env, opt = Line(continuous), small(latent_actions=3, hidden=(6, 5))
+    env, opt = Line(continuous), small(latent_actions=3, hidden=(6, 5), entropy_of=entropy_of)
     rng = np.random.default_rng(1)
     M = lt._Model(env, 1, opt, rng)
     for p in M.params:
@@ -185,5 +186,7 @@ def test_refusals():
         lt.train_latent_model(Line(True), lambda y, r: 0 * y, small())
     with pytest.raises(ValueError, match="replay"):
         lt.train_latent_model(Line(), lambda y, r: y, small(replay="x"))
+    with pytest.raises(ValueError, match="entropy_of"):
+        lt.train_latent_model(Line(), lambda y, r: y, small(entropy_of="x"))
     with pytest.raises(ValueError, match="exceed"):
         lt.train_latent_model(Line(), lambda y, r: np.zeros(len(y), int), small(steps=100))
