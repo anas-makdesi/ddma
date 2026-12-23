@@ -66,6 +66,7 @@ class BayesianLinearModel:
         scaled = covariance / np.outer(std, std)
         if np.abs(scaled - scaled.T).max(initial=0) > 1e-9:
             raise ValueError("covariance must be symmetric")
+        scaled = (scaled + scaled.T) / 2
         root = std[:, None] * self._cholesky(scaled, "covariance")
         self._finish(root, np.linalg.cond(scaled) if d else 1.0, n_data)
 
@@ -159,6 +160,7 @@ class BayesianLinearModel:
             scaled = prior_covariance / np.outer(std, std)
             if np.abs(scaled - scaled.T).max(initial=0) > 1e-9:
                 raise ValueError("prior_covariance must be symmetric")
+            scaled = (scaled + scaled.T) / 2
             low = cls._cholesky(scaled, "prior_covariance")
             condition = np.linalg.cond(scaled) if d else 1.0
             inverse = np.linalg.solve(low, np.eye(d)) / std

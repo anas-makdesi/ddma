@@ -236,3 +236,13 @@ def test_singular_prior_covariance_is_refused():
     z = 1e4 * np.random.default_rng(0).normal(size=(20, 3))
     with pytest.raises(ValueError, match="prior.covariance"):
         BayesianLinearModel.fit(z, z[:, :1], [[1.0]], prior_covariance=prior)
+
+
+def test_small_asymmetry_is_averaged_before_the_check():
+    prior = [[1, 1 + 9e-10], [1 - 1e-11, 1]]  # the symmetric part has a negative eigenvalue
+    z = np.random.default_rng(0).normal(size=(6, 2))
+    for p in (prior, np.transpose(prior)):
+        with pytest.raises(ValueError, match="positive definite"):
+            BayesianLinearModel.fit(z, z[:, :1], [[1.0]], prior_covariance=p)
+        with pytest.raises(ValueError, match="positive definite"):
+            BayesianLinearModel(np.zeros((2, 1)), p, [[1.0]])
