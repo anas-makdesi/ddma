@@ -30,8 +30,9 @@ __all__ = ["PrintedConditions", "grid_slack", "run_bound", "samples_needed"]
 
 def run_bound(v0, level: float, kappa: float, c: float, steps: int | None = None):
     """A bound on :math:`\\Pr[\\max_{0 \\le t \\le T} V_t \\ge \\ell]` for a process
-    :math:`V_t \\ge 0` with :math:`E[V_{t+1} \\mid \\text{past}] \\le \\kappa V_t + c` while :math:`V_t < \\ell`
-    (R-0115, item 2; `lavaei2019compositional`, Lemma 3.5, after Kushner 1967):
+    :math:`V_t \\ge 0` with :math:`E[V_{t+1} \\mid \\text{past}] \\le \\kappa V_t + c`
+    while :math:`V_t < \\ell` (R-0115, item 2;
+    `lavaei2019compositional`, Lemma 3.5, after Kushner 1967):
 
     - :math:`1 - (1 - v_0 / \\ell)(1 - c / \\ell)^T` for :math:`\\ell (1 - \\kappa) \\ge c`;
     - :math:`\\bigl(\\kappa^T v_0 + c \\sum_{i < T} \\kappa^i\\bigr) / \\ell` otherwise.
@@ -75,8 +76,8 @@ def grid_slack(
     L_{\\hat x} \\tfrac e2 + L_{\\hat u} \\tfrac{\\hat e}2\\} + \\kappa \\tfrac e2\\bigr)`.
 
     ``target = (L_x, L_u)``, ``source`` likewise, in the infinity norm; ``e`` and ``e_input`` are
-    the side lengths of the cells in the states and in the source input. The source's proof leaves out
-    that :math:`K` also depends on the source input.
+    the side lengths of the cells in the states and in the source input. The source's proof
+    leaves out that :math:`K` also depends on the source input.
     """
     lx, lu = target
     sx, su = source
@@ -88,7 +89,8 @@ def samples_needed(level: float, delta: float, beta: float, points: int) -> int:
     """Pairs of noise values so that, with confidence :math:`1 - \\beta`, the sample mean of
     :math:`\\min(V^+, \\ell)` is at most :math:`\\delta` below its expectation at all ``points``
     grid points together:
-    :math:`N \\ge \\ell^2 \\ln(\\text{points} / \\beta) / (2 \\delta^2)` (Hoeffding's inequality and a union bound, R-0115, item 3).
+    :math:`N \\ge \\ell^2 \\ln(\\text{points} / \\beta) / (2 \\delta^2)` (Hoeffding's
+    inequality and a union bound, R-0115, item 3).
 
     The same pairs may serve every point, but each pair must be used once: averaging over all
     combinations of :math:`N` target and :math:`\\hat N` source values, as the source does, does not
