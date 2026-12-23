@@ -24,9 +24,9 @@ it needs the probabilities, and numbers cannot tell probability 1 from slightly 
 *must* cells those that overlap :math:`D \\ominus (-R)`, the points that every state of the cell can
 reach (:math:`R` a box around the successors without noise, :math:`D` the values of the noise). This
 set is empty as soon as :math:`R` is wider than :math:`D`, also when a large cell is reached from
-everywhere. ddma keeps every cell :math:`q'` that some noise value reaches from each :math:`r \\in R`, with the value
-depending on :math:`r`; the source allows this in its condition for general systems (Sec. 4.2).
-Its printed results come out in this way, and not with the formula
+everywhere. ddma keeps every cell :math:`q'` that some noise value reaches from each :math:`r \\in
+R`, with the value depending on :math:`r`; the source allows this in its condition for general
+systems (Sec. 4.2). Its printed results come out in this way, and not with the formula
 (:doc:`/methods/majumdar2024symbolic`)."""
 
 from __future__ import annotations
