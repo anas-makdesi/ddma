@@ -854,6 +854,30 @@ Finite models of a system learned by Bayesian linear regression (Schön et al. 2
 .. autoclass:: ddma.methods.credible_set_abstraction.OverlapTransitions
    :members: mean, extreme, confined, support, embedded, to_intervals
 
+Control over a network with delays and lost packets (``ddma.methods.networked_control``)
+----------------------------------------------------------------------------------------
+
+Finite models of a plant whose states and inputs travel over a network, and controllers that run
+behind it (Zamani, Mazo, Khaled and Abate 2018; R-0149); see :doc:`../methods/zamani2018symbolic`.
+
+.. automodule:: ddma.methods.networked_control
+   :no-members:
+
+.. autoclass:: ddma.methods.networked_control.NetworkDelays
+   :members: sensor_steps, actuator_steps
+.. autofunction:: ddma.methods.networked_control.network_reach_avoid
+.. autofunction:: ddma.methods.networked_control.network_safety
+.. autofunction:: ddma.methods.networked_control.network_recurrence
+.. autoclass:: ddma.methods.networked_control.NetworkController
+   :members: start_cells, guarantee, contains, steps_bound, predict, decide
+.. autofunction:: ddma.methods.networked_control.simulate_network
+.. autofunction:: ddma.methods.networked_control.network_model
+.. autoclass:: ddma.methods.networked_control.NetworkModel
+.. autoclass:: ddma.methods.networked_control.DelayedInputTransitions
+   :members: number, lift, successors, all_in, n_transitions
+.. autofunction:: ddma.methods.networked_control.network_transition_count
+.. autofunction:: ddma.methods.networked_control.newest_arrived
+
 Systems whose mode jumps at random (``ddma.methods.jump_abstraction``)
 ----------------------------------------------------------------------
 
@@ -919,6 +943,30 @@ Esmaeil Zadeh Soudjani et al. 2015; R-0144; see :doc:`../methods/soudjani2015dyn
 .. autofunction:: ddma.methods.bayesian_network.out_weights
 .. autoclass:: ddma.methods.bayesian_network.NetworkSafety
    :members: lower, upper
+
+Systems with time delays (``ddma.methods.time_delay``)
+------------------------------------------------------
+
+Finite models whose states are pieces of trajectory (Pola et al. 2010; R-0151); see
+:doc:`../methods/pola2010symbolic`.
+
+.. automodule:: ddma.methods.time_delay
+   :no-members:
+
+.. autoclass:: ddma.methods.time_delay.DelaySystem
+   :members: horizon, delay_error, flow
+.. autofunction:: ddma.methods.time_delay.halanay_certificate
+.. autoclass:: ddma.methods.time_delay.HalanayCertificate
+   :members: beta, gain, gamma
+.. autofunction:: ddma.methods.time_delay.halanay_rate
+.. autofunction:: ddma.methods.time_delay.build_delay_symbolic_model
+.. autoclass:: ddma.methods.time_delay.DelaySymbolicModel
+   :members: n_states, n_inputs, points, least_eps, finite_transitions, history, history_box, step, sampled_system, relation, guarantee, as_abstraction
+.. autoclass:: ddma.methods.time_delay.Splines
+   :members: h, mesh_size, times, round, values
+.. autofunction:: ddma.methods.time_delay.spline_error
+.. autofunction:: ddma.methods.time_delay.cover_inputs
+.. autofunction:: ddma.methods.time_delay.source_input_lattice
 
 Random systems that must stay safe at all times (``ddma.methods.switched_diffusion``)
 --------------------------------------------------------------------------------------

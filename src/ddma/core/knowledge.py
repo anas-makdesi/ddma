@@ -44,7 +44,8 @@ Room left on purpose: the knowledge box is one family of over-approximations of 
 set; unions of boxes, zonotopes, the window of the last :math:`l` readings (Moor and Raisch's
 :math:`l`-complete abstractions, :mod:`ddma.core.behaviours`) or KAM's partition refinement
 ([majumdar2020abstraction] Alg. 2) are other families with the same invariant, and belief
-distributions are wave 6. Delays and dropped packets are a later step.
+distributions are wave 6. Delays and dropped packets, for exact states:
+:mod:`ddma.methods.networked_control`.
 """
 
 from __future__ import annotations

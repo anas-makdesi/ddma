@@ -169,6 +169,7 @@ own symbol is given in the last column.
 | $y = H(x) \in Y$ | output and output map | Tabuada 2009 | |
 | $v \in \mathcal{V}$ | measurement noise on the data, *planned* | | `Sampling.measured`, `Sampling.measurement_noise` (fields read through $v$) |
 | $\hat y = x_I + v$, $v \in V$ | what a controller reads: the measured coordinates $I$ with an error in the box $V$; coordinates outside $I$ are not measured; $\hat Q = Q \circ P_2$ relates $x$ to every reading cell it may be read in | Reissig et al. 2017, Sec. VI-B ($P_2$, $Q$); Liu and Ozay 2016, Sec. 4.2 ($\hat x$, $\varepsilon$) | {class}`~ddma.core.BoxMeasurement`, {class}`~ddma.core.ReadingConsistency` (R-0075) |
+| $N^{sc}_{\min}, N^{sc}_{\max}$, $N^{ca}_{\min}, N^{ca}_{\max}$ | least and largest delay, in sampling periods, of a state on its way from the sensor to the controller and of an input on its way from the controller to the actuator | Zamani et al. 2018, Sec. 4 ({class}`~ddma.methods.networked_control.NetworkDelays`) |
 | $z = (x, u) \in Z \subseteq \mathbb{R}^{n_z}$ | regressor of the learned map | TAC 2024 | `Z` (K, n_z) |
 | $\mathcal{D} = \{(x_i, u_i, x_i^+)\}_{i=1}^K$ | data set of transitions | TAC 2024 ($\mathcal{D}$, pairs $(z, y)$) | `X`, `U`, `Xnext`; {class}`~ddma.core.TransitionData` |
 | $z_i \sim \mu$ i.i.d.; runs with $x_k^+ = x_{k+1}$ | how the data were drawn: independent points of one law $\mu$ (Prop. 9 uses i.i.d. pairs of such points), or trajectories (any true transitions serve a worst-case model) | TAC 2024, Prop. 9; ADHS 2024 (`makdesi2024online`), Sec. 2 | {class}`~ddma.core.Sampling` (`"iid"`, `"trajectory"`, ...), {class}`~ddma.core.DataNeeds`; {doc}`../guides/data` |
@@ -499,6 +500,13 @@ system** $T_\tau$: its states are $\mathbb{R}^{n_x}$, its labels are pairs of in
 disturbance signals on $[0, \tau]$, and $x \to x'$ under a label if a trajectory of the system
 with these signals goes from $x$ to $x'$ in time $\tau$. Behaviour between sampling instants is
 not covered by $T_\tau$.
+
+**System with time delays** (Pola, Pepe, Di Benedetto and Tabuada 2010, Sec. 2,
+`pola2010symbolic`). For $\dot x(t) = f(x(t), x(t - d_1), \dots, x(t - d_p), u)$ with
+$0 < d_i \le \Delta$ the state is not the point $x(t)$ but the **history**
+$x_t : [-\Delta, 0] \to \mathbb{R}^{n_x}$, $x_t(s) = x(t + s)$. The sampled transition system
+$T_\tau$ then has the histories as states. (In this paragraph $\Delta$ is a time, not a
+transition map.)
 
 **Steps of different length** (Janssens, Banse, Calbert and Jungers 2025, eq. (6),
 `janssens2025agile`). When the controller also chooses how long to hold each input, from a
