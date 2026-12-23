@@ -111,6 +111,10 @@ b.at([0.0])  # (1, 1): both sets again and again, for certain
 xs, memory, us = b.controller.closed_loop([0.0], np.random.default_rng(0), steps=100)
 ```
 
+If only the values that the noise can take are known, or if exactly 1 must be told from nearly 1, use
+{func}`~ddma.methods.support_games.almost_sure_control`: it finds the cells where a controller meets
+such a goal with probability 1 ({doc}`/methods/majumdar2024symbolic`).
+
 **When a result carries over to the real system:**
 
 - *Interval models* ({func}`~ddma.core.interval_abstraction`): always. The model contains the exact law

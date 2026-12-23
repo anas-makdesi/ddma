@@ -18,7 +18,7 @@ The method of `majumdar2024symbolic` for a random system :math:`x^+ = f(x, u, \\
 The source goes on with a second step for the states outside ``sure``: maximise the probability of
 reaching ``sure``, with any method for that problem (Thm. 3.2). In ddma
 :func:`ddma.synthesis.random_goals.automaton_bounds` does both steps at once on an interval model;
-it needs the probabilities, and far more memory.
+it needs the probabilities, and numbers cannot tell probability 1 from slightly less.
 
 **Where ddma departs from the source.** For the *must* cells the source takes those that overlap
 :math:`D \\ominus (-R)`, the points that every state of the cell can reach (:math:`R` a box

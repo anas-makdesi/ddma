@@ -102,11 +102,11 @@ def main(quick: bool) -> None:
             t0 = time.perf_counter()
             r = results[number, n] = solve(number, n)
             seconds = time.perf_counter() - t0
-            narrow = error_with_source_formula(number, n) if n <= 32 else np.nan
+            narrow = f"{error_with_source_formula(number, n):.3f}" if n <= 32 else "-"
             inner, outer = r.volumes()
             print(
                 f"  {number:4d}  1/{n // 4:<3d} {inner:10.3f} {outer:10.3f} {r.error:8.3f}"
-                f" {printed[number - 1]:8.1f} {narrow:12.3f}"
+                f" {printed[number - 1]:8.1f} {narrow:>12}"
             )
             assert not np.any(r.sure & ~r.possible)
             print("(timing) seconds", round(seconds, 1))
@@ -122,9 +122,8 @@ def main(quick: bool) -> None:
         f, r = automaton_bounds(model, automaton, outside), results[number, 16]
         lower, upper = np.asarray(f.lower)[:-1], np.asarray(f.upper)[:-1]
         same = "the same" if np.array_equal(lower > 1 - 1e-6, r.sure) else "not the same"
-        print(
-            f"  goal {number}: lower bound 1 in {np.sum(lower > 1 - 1e-6)} cells, {same} as sure;"
-        )
+        ones = np.sum(lower > 1 - 1e-6)
+        print(f"  goal {number}: lower bound 1 in {ones} cells, {same} as sure;")
         print(f"          upper bound below 0.999 in {np.sum(r.possible & (upper < 0.999))} of the")
         print(f"          {r.possible.sum()} possible cells")
     good = runs_meet_goal_2(results[2, 32], np.random.default_rng(0))
