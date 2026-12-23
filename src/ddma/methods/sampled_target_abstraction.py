@@ -201,6 +201,8 @@ def _input_rows(inputs, n_u: int) -> np.ndarray:
 
 
 def _check_inputs(system, U: np.ndarray) -> None:
+    if not len(U):
+        return
     U = np.unique(U, axis=0)
     U = np.vstack([U, U[:1]]) if len(U) == U.shape[1] else U  # rows and columns differ in number
     ok = np.asarray(system.input_space.contains(U))
