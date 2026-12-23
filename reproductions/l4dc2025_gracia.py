@@ -201,7 +201,8 @@ def make(step, X, inputs, law):
 
 # ------------------------------------------------------------------ the numbers
 def regions(target, unsafe):
-    """The target, and all that is unsafe, are one state each in the papers, here a cluster."""
+    """The target, and all that is unsafe: one cluster each. (The unsafe set is one state in the
+    papers; the target seems to be one in the first of them.)"""
     return np.append(target, False), np.append(unsafe, True)
 
 

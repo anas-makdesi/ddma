@@ -67,13 +67,13 @@ and always have the same law.
 
 ## Choices of ddma
 
-- *Which bounds are counted.* All cells and clusters per pair, not only those that the samples reach (point 1
+- *Which bounds are counted.* All that any samples could ask for, not only those of the cells that these samples reach (point 1
   below).
 - *Clopper-Pearson.* The default bounds for samples. The source uses Hoeffding's inequality; `bounds="hoeffding"` gives it.
 - *Reach of the noise.* A box instead of a ball, with the smallest escaping mass that `alpha` allows.
 - *Escaping mass* goes to the worst state for lower bounds and to the best one for upper bounds.
 - *No time limit.* `horizon=None` gives bounds that are checked afterwards (R-0095).
-- *Overlapping clusters.* The multi-interval model of `gracia2025beyond` with one cluster per piece is not built. By Thms. 2 and 3
+- *Overlapping clusters.* The multi-interval model of `gracia2025beyond` with one cluster per piece is not built. By Thm. 2
   there the set-valued model is tighter, and in its Table 1 it is faster in every case.
 
 ## Known issues
@@ -81,23 +81,24 @@ and always have the same law.
 1. **The confidence argument has a gap** (`gracia2025temporal`, Thm. 4.6). The bounds that are counted belong to the cells that the
    samples reach, so the list depends on the samples. The source estimates the number of these bounds beforehand and checks it
    afterwards; a known number alone does not make a union bound valid. The gap can be closed (R-0138, item 1), and the
-   cost is small: on the 100 × 100 pendulum the Hoeffding width grows from about 0.0137 to 0.0144.
+   cost is small: on the 100 × 100 pendulum the Hoeffding width grows from about 0.0137 to 0.0145.
 2. **The changed model of Lemma 5.6 is for lower bounds only.** It sends the escaping mass to the unsafe state. The lemma claims no more
    than a lower bound. The source does not say which model gives the upper bounds in Table 1. If it is this one, they are not
    proven.
 3. **Sample size** (Cor. 4.7). With the two-sided bound of Prop. 4.2, $\epsilon = \sqrt{\log(2/\beta) / (2N)}$, the
-   first term has to be $\log(2 n_{learn} / \alpha) / (2 \epsilon^2)$; the factor 2 is missing in print.
+   two terms have to be $\log(2 n_{learn} / \alpha) / (2 \epsilon^2)$ and $\log(n_{learn} / \alpha) / \log(1 / (1 - \epsilon_c))$. In print both
+   divisions stand inside the logarithm, which gives a far too small $N$, and the factor 2 is missing.
 4. **Table 1, pendulum.** With $\epsilon_c = 0.001$ and $\beta_c = \alpha / 2 = 5 \cdot 10^{-10}$, Prop. 4.4 needs $N \ge 21{,}406$. The rows
    with $N = 5000$ and $10^4$ have fewer. The smallest $\epsilon_c$ there is 0.0043 and 0.0021.
    The average gap 0.003 for $N = 10^5$ is not possible with $\epsilon_c = 0.001$ in the setting of the
    text: from an average cell the target is at least 6.2 steps away (with the pendulum's length 1, which is not printed), and in the worst case 0.1 % of the mass is lost at each step, so
-   the mean lower bound is at most 0.994. How the numbers came about is not known.
+   the mean lower bound is at most 0.994, while the mean upper bound is 1.000 in ddma. How the numbers came about is not known.
 5. **Tighter model, higher upper bound** (`gracia2025beyond`, Thm. 4). The theorem compares the bounds of two models, each for the
    controller that it finds best. It is right for lower bounds, and for upper bounds over all controllers. It is false for the upper bounds
    of the two controllers found, because these can differ (example in R-0138, item 5). Its conclusion that the set-valued
    model is the better one stands.
-6. **Interval models and finer grids** (`gracia2026optimality`, Thm. 4). The theorem says that there are systems for which interval models never converge. It
-   does not say so for every system that stretches cells; its proof is one example.
+6. **Interval models and finer grids** (`gracia2026optimality`, Thm. 4). As worded, the theorem
+   covers every system that stretches cells: its interval models do not converge. The proof gives one such system.
 7. **Table 1 of `gracia2025beyond`, rows 1 and 2.** The average bounds of 100 random states (0.645 and 1.000 for intervals, 0.715 and 1.000 for
    clusters) leave gaps of 0.355 and 0.285, but the printed $e_{avg}$ are 0.156 and 0.129. For all other rows of this case the two fit. ddma
    gets 0.138 and 0.118 when target and obstacles are clusters of their own, and 0.366 and 0.295 when they are not. So the two
@@ -136,7 +137,8 @@ as the average over all states; for case 5 that average is 0.16 in ddma where th
 - *2-D unicycle with a temporal goal.* Every step moves the robot by at least 0.01, so from every cell where the goal can be met it is
   met with probability 1, and ddma proves it: the gap is 0.000 within 60 steps, and 0.063 within 30. The printed gap may come from
   an iteration that was stopped early (a guess).
-- *Target and obstacles.* The papers treat each as one state. Without `apart=` the gap of the interval model on $30^2$ cells is
+- *Target and obstacles.* Both papers take the unsafe set as one state. The first one seems to do so with the target as well (Sec. 4.2 calls it
+  bigger than the other regions); the second one does not say. Without `apart=` the gap of the interval model on $30^2$ cells is
   0.37 instead of 0.14.
 
 ## Complexity

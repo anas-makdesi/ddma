@@ -193,7 +193,23 @@ def test_refusals_of_the_form():
                 dict(cluster=(0, 1)), dict(escape=1.5), dict(c_lower=0.9, upper=0.4)):  # fmt: skip
         with pytest.raises(ValueError):
             make(**bad)
-    assert make(c_upper=0.9, escape=0.1).mean([1.0, 1.0])[0] == pytest.approx(1.0)
+    with pytest.raises(ValueError):  # the row holds every state, so there is nowhere to escape to
+        make(c_upper=0.9, escape=0.1)
+    # with a third state there is
+    more = ClusteredTransitions(1, [0, 2, 2, 2], [0, 1], [0, 0], [1, 1], [0, 1, 1, 1], [0, 0],
+                                [0.0], [0.9], 0.1)  # fmt: skip
+    assert more.mean([1.0, 1.0, 5.0], pairs=[0])[0] == pytest.approx(1.4)
+
+
+def test_limit_without_a_time_limit_covers_mass_that_comes_back():
+    # state 0 reaches the target 1 with probability 0.9 or more; the rest can go to state 2, from
+    # where the target is reached surely
+    model = ClusteredTransitions(1, [0, 1, 2, 3], [1, 1, 1], [0.9, 1, 1], [1, 1, 1], [0, 1, 2, 3],
+                                 [0, 1, 2], [0.9, 1, 1], [1, 1, 1], 0.1)  # fmt: skip
+    r = model.reach_avoid_probability([False, True, False], None, None)
+    most = model.reach_avoid_probability([False, True, False], None, 100).lower
+    assert most[0] == pytest.approx(1.0)
+    assert np.all(r.limit >= most - 1e-9) and r.lower[0] == pytest.approx(0.9)
 
 
 # ------------------------------------------------------------------ pieces of the noise
@@ -465,6 +481,67 @@ def test_refusals():
         polytopic_abstraction(system, X, U, law)  # no image
     with pytest.raises(ValueError):
         polytopic_abstraction(system, X, U, law, image=lambda *a: (a[1], a[0]))
+
+
+def test_pieces_must_come_from_the_law_of_the_system():
+    system, image, U = drift()
+    X = RectangularPartition.uniform([-1, -1], [1, 1], [4, 4])
+    cut = core.GaussianNoise(0.0, std=[0.3, 0.3], support=Box([-0.2, -0.2], [0.2, 0.2]))
+    pieces = NoisePieces.from_law(cut, cut.support, 3)
+    for make in (polytopic_abstraction, set_valued_abstraction):
+        with pytest.raises(ValueError, match="another law"):
+            make(system, X, U, pieces, image=image)
+    same = core.GaussianNoise(0.0, std=[0.3, 0.3], support=Box([-1, -1], [1, 1]))
+    polytopic_abstraction(system, X, U, NoisePieces.from_law(same, same.support, 3), image=image)
+
+
+def test_rounding_is_not_mass_outside_the_pieces():
+    law = core.GaussianNoise(0.0, std=[0.01, 0.01])
+    for n in (20, 21, 23):
+        pieces = NoisePieces.from_law(law, Box([-0.15, -0.15], [0.15, 0.15]), n)
+        assert pieces.rest == 0 and pieces.weight.sum() == 1
+    assert NoisePieces.from_law(law, Box([-0.05, -0.05], [0.05, 0.05]), 5).rest > 1e-7
+
+
+def test_support_without_an_end():
+    w = np.random.default_rng(0).exponential(0.1, (500, 1))
+    pieces = NoisePieces.from_samples(w, 50, support=Box([0], [np.inf]))
+    assert len(pieces.weight) > 15 and pieces.region.hi[0] == np.inf
+    U = core.FinitePointPartition([[0.1]])
+    system = core.StochasticSystem(
+        lambda x, u, w, s: np.mod(x + u + s, 1.0), Box([0], [1]), core.FiniteSet([[0.1]]),
+        noise=core.UniformNoise([0], [2]),
+    )  # fmt: skip
+    X = RectangularPartition.uniform([0], [1], [10])
+    with pytest.raises(ValueError, match="bounded along the periodic"):
+        polytopic_abstraction(
+            system, X, U, pieces, alpha=0.1, periodic=[0],
+            image=lambda a, b, ul, uh, wl, wh: (a + ul + wl, b + uh + wh),
+        )  # fmt: skip
+
+
+def test_cluster_that_is_reached_in_part():
+    """R-0138, item 1: the bound of a cluster has to hold for its reached part alone, so every
+    reached part counts as an event of its own."""
+    system, image, U = drift()
+    X = RectangularPartition.uniform([-1, -1], [1, 1], [10, 8])
+    N, alpha = 500, 0.1
+    w = system.law.sample(np.random.default_rng(0), N)
+    apart = np.append(X.cell_centers(X.all_indices())[:, 0] > 0, True)
+    model = polytopic_abstraction(
+        system, X, U, NoisePieces.from_samples(w, 20), alpha=alpha, image=image, apart=(apart,)
+    ).abstract.stochastic_transitions()
+    ptr, idx, *_, cptr, cluster, c_lower, _ = model.table()
+    pair = 2 * X.ravel_index([8, 4]) if hasattr(X, "ravel_index") else 2 * (8 * 8 + 4)
+    at = slice(ptr[pair], ptr[pair + 1])
+    own = cluster[at][apart[idx[at]]]
+    assert 0 < own.size < apart.sum() and np.all(own == own[0])
+    beta = alpha / 2 / (2 * 160 * 81)
+    counts = np.arange(N + 1.0)
+    assert (
+        np.min(np.abs(_fractions(counts, N, beta, "clopper-pearson")[0] - c_lower[own[0]])) < 1e-12
+    )
+    assert c_lower[own[0]] > 0.3
 
 
 def test_no_enabled_pair():

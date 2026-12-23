@@ -18,8 +18,9 @@ the box :math:`f(X_q, u, W, C_i)` meets. Three models read this:
   excludes a rare large value.
 - **Set-valued** (:func:`set_valued_abstraction`): every piece keeps its probability, and only the
   cell it lands in is open ([gracia2025beyond], Def. 6). Never looser than the other two for the
-  same pieces (Thms. 2, 3 there), and with finer cells and pieces its bounds converge to the
-  optimal probability ([gracia2026optimality], Thms. 1, 2). It needs a known law.
+  same pieces (Thm. 2 there). For goals with a time limit and smooth systems its bounds converge
+  to the optimal probability with finer cells and pieces ([gracia2026optimality], Thms. 1, 2). It
+  needs a known law.
 
 :class:`NoisePieces` makes the pieces. The results go to :func:`ddma.core.probability_bounds`.
 
@@ -27,7 +28,7 @@ the box :math:`f(X_q, u, W, C_i)` meets. Three models read this:
 
 1. *Confidence.* The source counts only the bounds of cells that the measured noise can reach. That
    set depends on the samples, and a union bound over it is not covered by its proof. Here all
-   cells are counted when the reach is measured; the bounds hardly grow.
+   bounds that any samples could ask for are counted; the bounds hardly grow.
 2. *Sharper bounds from samples.* ``bounds="clopper-pearson"`` (default) instead of the
    Hoeffding bounds of the source, which stay available. For cells that are rarely hit the gain
    is large.
@@ -81,6 +82,8 @@ __all__ = [
 SOURCE = "gracia2025temporal"
 PIECES = "gracia2025beyond"
 RESULT = "R-0138"
+#: probability outside the pieces that is taken for the rounding error of their sum
+REST_TOLERANCE = 1e-12
 BOUNDS = ("clopper-pearson", "hoeffding")
 #: largest number of entries that a model may get by writing out where escaping mass can land
 MAX_ENTRIES = 200_000_000
@@ -130,7 +133,8 @@ class ClusteredTransitions(_TableTransitions):
         )
         self._inner = inner
         low, up = np.maximum(c_lower, inner), np.minimum(c_upper, outer)
-        total_low, total_up = _sums(self._cptr, low), _sums(self._cptr, up) + self.escape
+        total_low, total_up = _sums(self._cptr, low), _sums(self._cptr, up)
+        total_up += self.escape * (np.diff(self._ptr) < self._n_states)  # somewhere to escape to
         bad = (np.diff(self._ptr) > 0) & (
             (total_low > 1 + SUM_TOLERANCE) | (total_up < 1 - SUM_TOLERANCE)
         )
@@ -356,11 +360,12 @@ class ClusteredTransitions(_TableTransitions):
                 policy = np.append(policy, np.zeros(2, policy.dtype))
         r = solve(self._decided(), policy)
         n = self._n_states
-        return ProbabilityResult(r.lower[:n], r.upper[:n], r.policy[:n], None, r.limit[:n])
+        # r.limit takes escaping mass as lost, but in the model proper it can still succeed
+        return ProbabilityResult(r.lower[:n], r.upper[:n], r.policy[:n], None, r.upper[:n].copy())
 
     def safety_probability(self, safe, horizon, policy=None, backend: str = "auto"):
         """As :meth:`ddma.core.StochasticTransitions.safety_probability`. Without a time limit the
-        upper bound counts escaping mass as safe for ever."""
+        upper bound counts escaping mass as safe for ever; ``limit`` is then this bound."""
         if horizon is not None or self.escape == 0:
             return super().safety_probability(safe, horizon, policy, backend)
         safe = np.append(np.asarray(safe, bool), [False, True])
@@ -427,7 +432,8 @@ class NoisePieces:
     - ``weight`` (C,): the probability of each box, or how many samples it holds;
     - ``region``: a box that holds the noise: surely, or as far as the samples tell (``learned``);
     - ``n_samples``: :math:`N`, or None when the weights are probabilities;
-    - ``rest``: the probability outside all boxes (known laws)."""
+    - ``rest``: the probability outside all boxes (known laws);
+    - ``law``: the known law; it has to be that of the system."""
 
     lo: np.ndarray
     hi: np.ndarray
@@ -436,13 +442,15 @@ class NoisePieces:
     n_samples: int | None = None
     learned: bool = False
     rest: float = 0.0
+    law: object = None
 
     @classmethod
     def from_law(cls, law, region: Box, cells) -> NoisePieces:
         """``region`` cut into ``cells`` equal boxes per coordinate, with their probabilities under
         the known ``law``, which may give no box a probability at a shared side. What the law
         gives to the outside of ``region`` becomes ``rest``: it can land anywhere, so for a law
-        without bounds take the region large, or cut the law off."""
+        without bounds take the region large, or cut the law off, in the system as well. A rest
+        below 1e-12 is taken for rounding."""
         grid = _pieces_grid(region, cells, law.dim)
         lo, hi = grid.cell_boxes(np.arange(grid.n_cells))
         weight = np.asarray(law.box_probability(lo, hi, np.zeros((1, law.dim)), None), float)
@@ -454,13 +462,13 @@ class NoisePieces:
         inside = isinstance(support, Box) and bool(
             np.all((support.lo >= region.lo) & (support.hi <= region.hi))
         )
-        if inside and abs(total - 1) <= SUM_TOLERANCE:
+        if abs(total - 1) <= (SUM_TOLERANCE if inside else REST_TOLERANCE):
             weight, rest = _exact(weight / total, 1.0), 0.0
         else:
             weight = _exact(weight, None)
             rest = max(1.0 - weight.sum(), 0.0)
         keep = weight > 0
-        return cls(lo[keep], hi[keep], weight[keep], region, rest=rest)
+        return cls(lo[keep], hi[keep], weight[keep], region, rest=rest, law=law)
 
     @classmethod
     def from_samples(cls, samples, cells, *, support: Box | None = None, centre=0.0,
@@ -492,8 +500,12 @@ class NoisePieces:
         shape = np.broadcast_to(np.asarray(cells, int), (d,))
         if np.any(shape < 1):
             raise ValueError("cells must be positive")
-        side = np.where(region.hi > region.lo, region.hi - region.lo, 1.0)
-        at = np.clip(((w - region.lo) / side * shape).astype(int), 0, shape - 1)
+        start, stop = (
+            np.where(np.isfinite(side), side, end)  # a support without an end: up to the samples
+            for side, end in ((region.lo, w.min(axis=0)), (region.hi, w.max(axis=0)))
+        )
+        side = np.where(stop > start, stop - start, 1.0)
+        at = np.clip(((w - start) / side * shape).astype(int), 0, shape - 1)
         _, group, count = np.unique(
             np.ravel_multi_index(tuple(at.T), shape), return_inverse=True, return_counts=True
         )
@@ -534,6 +546,8 @@ class _Landing:
         if X.ndim != system.n_x:
             raise ValueError(f"the grid needs {system.n_x} coordinates")
         _check_inputs(U, system.input_space)
+        if pieces.law is not None and not _same_law(pieces.law, system.law):
+            raise ValueError("the pieces come from another law than the noise of the system")
         self.image = _affine_image(system) if image is None else image
         self.X, self.U, self.pieces = X, U, pieces
         self.shape = np.array(X.shape, np.int64)
@@ -560,6 +574,8 @@ class _Landing:
         may, must = np.zeros((2, m * c), bool)
         for i, size in enumerate(self.shape):
             low, high = X.lo[i], X.hi[i]
+            if i in self.periodic and not np.all(np.isfinite(a[:, i]) & np.isfinite(b[:, i])):
+                raise ValueError(f"image must be bounded along the periodic coordinate {i}")
             for v, to in ((a[:, i], first), (b[:, i], last)):
                 turn = 0
                 if i in self.periodic:
@@ -615,6 +631,13 @@ class _Landing:
             at = np.lexsort((idx, _rows_of(ptr)))
             idx, sure, maybe, cluster = idx[at], sure[at], maybe[at], cluster[at]
         return ptr, idx, sure, maybe, cptr, cluster, c_sure, c_maybe
+
+
+def _same_law(a, b):
+    """False when the plain-data forms of two laws differ; laws without one count as the same."""
+    if a is b or not (hasattr(a, "to_dict") and hasattr(b, "to_dict")):
+        return True
+    return a.to_dict() == b.to_dict()
 
 
 def _box_entries(first, last):
@@ -796,8 +819,8 @@ def polytopic_abstraction(
         count[k], c_count[k] = np.diff(ptr), np.diff(cptr)
     if sampled:
         n_bounds = int(count.sum() + c_count.sum())
-        if pieces.learned:  # the cells that are reached depend on the samples: count all
-            n_bounds = land.pairs.size * (K + 1 + int(label.max()) + 1)
+        if pieces.learned:  # what is reached depends on the samples: count all that could be
+            n_bounds = 2 * land.pairs.size * (K + 1)  # R-0138, item 1
         beta = share / max(n_bounds, 1)
     count[K * P], c_count[K * P] = K + 1, 1
     ptr, cptr = np.append(0, np.cumsum(count)), np.append(0, np.cumsum(c_count))
@@ -866,7 +889,10 @@ def set_valued_abstraction(
     K, P, C = X.n_cells, U.n_cells, len(pieces.weight)
     anywhere = pieces.rest > 0
     if anywhere and land.pairs.size * (K + 1) > MAX_ENTRIES:
-        raise ValueError("the law has mass outside the pieces: cut it off, or use fewer cells")
+        raise ValueError(
+            "the law has mass outside the pieces: use a larger region, fewer cells, or a "
+            "system whose law is cut off"
+        )
     sizes, members = [], []
     for _, (first, last, flag), _ in land.blocks():
         gone = (flag & 2).ravel() > 0
