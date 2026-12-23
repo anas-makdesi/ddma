@@ -59,8 +59,11 @@ _GUARD = threading.RLock()
 @contextmanager
 def no_python_branches():
     """While a function is called with solver terms: ``if``, ``and``, ``or``, ``not`` and chained
-    comparisons on a term, and looking a term up in a table, raise ``TypeError`` in this thread.
-    (By itself Z3 lets ``if x == 5`` pass and takes the second branch.)"""
+    comparisons on a term, and looking up a term or a comparison in a table (a dictionary, a set,
+    a cache of earlier results), raise ``TypeError`` in this thread.
+    (By itself Z3 lets ``if x == 5`` pass and takes the second branch.) ``~`` on a
+    condition raises too: in Python ``~True`` is -2, which counts as true. Not caught: ``is``
+    and ``match`` with ``case True`` on a condition, and lookups by the text of a term."""
     z3, me = _z3(), threading.get_ident()
 
     def refuse(self):
@@ -74,14 +77,28 @@ def no_python_branches():
     def refuse_table(self):
         if threading.get_ident() != me:
             return z3.AstRef.__hash__(self)
-        raise TypeError(f"'{self}' was looked up in a table; write ite in place of the table")
+        raise TypeError(
+            f"'{self}' was looked up in a table (a dictionary, a set, or a cached function); "
+            "write ite in place of the table and leave out the cache"
+        )
+
+    def refuse_invert(self):
+        if threading.get_ident() != me:
+            return z3.Not(self)
+        raise TypeError(f"'~' was used on '{self}'; write negate, since ~True is -2 in Python")
 
     with _GUARD:
         old = [
             (c, k, c.__dict__.get(k))
-            for c, k in [(z3.BoolRef, "__bool__"), (z3.ArithRef, "__hash__")]
+            for c, k in [
+                (z3.BoolRef, "__bool__"),
+                (z3.BoolRef, "__hash__"),
+                (z3.BoolRef, "__invert__"),
+                (z3.ArithRef, "__hash__"),
+            ]
         ]
-        z3.BoolRef.__bool__, z3.ArithRef.__hash__ = refuse, refuse_table
+        z3.BoolRef.__bool__, z3.BoolRef.__invert__ = refuse, refuse_invert
+        z3.BoolRef.__hash__ = z3.ArithRef.__hash__ = refuse_table
         try:
             yield
         finally:
@@ -164,9 +181,11 @@ class IntegerProgram:
     - ``name``: a name for reports.
 
     Write the functions with :func:`ite`, :func:`both`, :func:`either`, :func:`negate`, never
-    with ``if``, ``and``, ``or``, ``not`` or a table lookup: on solver terms
-    these raise an error. Construction also compares the two readings of every function on small
-    states and raises when they differ (:meth:`compare_readings`; a test, not a proof)."""
+    with ``if``, ``and``, ``or``, ``not``, ``~``, a table lookup or a cached function: on solver
+    terms these raise an error. Never compare a condition with ``is`` or ``match`` it, and do not
+    divide with ``/``: these pass without an error and can mean something else to the solver.
+    Construction also compares the two readings of every function on small states and raises when
+    they differ (:meth:`compare_readings`; a test, not a proof)."""
 
     variables: tuple
     steps: Callable | tuple
@@ -247,9 +266,15 @@ class IntegerProgram:
             x = tuple(z3.Int(v) for v in self.variables)
             true = z3.BoolVal(True)
 
-            def boolean(p):
+            def boolean(p, what):
                 v = true if p is None else p(x)
-                return v if isinstance(v, z3.BoolRef) else z3.BoolVal(bool(v))
+                if isinstance(v, z3.BoolRef):
+                    return v
+                if not (_is_truth(v) or isinstance(v, numbers.Integral)):
+                    raise TypeError(
+                        f"{self.name}: {what} must return one condition, not {type(v).__name__}"
+                    )
+                return z3.BoolVal(bool(v))
 
             with no_python_branches():
                 steps = []
@@ -258,9 +283,9 @@ class IntegerProgram:
                     if len(y) != self.dim:
                         raise ValueError(f"a successor function returned {len(y)} values")
                     steps.append(y)
-                domain = boolean(self.domain)
-                labels = {k: boolean(p) for k, p in self.labels.items()}
-                initial = z3.And(domain, boolean(self.initial))
+                domain = boolean(self.domain, "the domain")
+                labels = {k: boolean(p, f"the label '{k}'") for k, p in self.labels.items()}
+                initial = z3.And(domain, boolean(self.initial, "the initial predicate"))
             self._terms.update(
                 x=x, steps=tuple(steps), labels=labels, domain=domain, initial=initial
             )
