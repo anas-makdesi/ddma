@@ -489,7 +489,9 @@ def train_latent_model(
     ``policy(y, rng)`` maps observations (rows) to inputs. ``report(controller, steps)`` is called
     every ``report_every`` steps; its result is kept in the history. With ``mix``
     :math:`= \\epsilon > 0` each step uses the latent controller with probability
-    :math:`\\epsilon` (falling), so that states it leads to are seen as well."""
+    :math:`\\epsilon` (falling), so that states it leads to are seen as well. As in the source, the
+    input that was used is also the one to imitate, so a large ``mix`` that does not fall makes
+    the controller imitate itself."""
     # the matrices are small: several threads per product only wait for each other
     with blas_threads(1):
         return _train(env, policy, options or TrainingOptions(), report, report_every)

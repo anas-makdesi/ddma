@@ -252,11 +252,15 @@ def load(key, data=None):
 
 
 def finite_model(controller, runs):
-    """The model with the restart as last state, transition frequencies from ``runs``."""
+    """The model with the restart as last state, transition frequencies from ``runs``. A latent
+    state that ``runs`` never met gets the average reward, so that its return (which the bound for
+    rewards uses, as it needs all of them) lies between those of the others."""
     A = controller.policy.shape[1]
     P = lm.estimate_transitions(runs.z, runs.a, runs.z_next, controller.n_codes + 1, A)
     policy = np.vstack([controller.policy, np.eye(A)[0]])
-    return lm.LatentModel(P, policy, np.vstack([controller.rewards, np.zeros(A)]))
+    rewards = np.vstack([controller.rewards, np.zeros(A)])
+    rewards[np.setdiff1d(np.arange(controller.n_codes + 1), runs.z)] = runs.reward.mean()
+    return lm.LatentModel(P, policy, rewards)
 
 
 def cycles_for(env, controller, steps, rng):
@@ -276,7 +280,7 @@ def evaluate(key, controller, rng, build=200_000, check=200_000):
     model = finite_model(controller, cycles_for(env, controller, build, rng))
     runs = cycles_for(env, controller, check, rng)
     match = model.probability(runs.z, runs.a, runs.z_next)
-    reward = np.abs(runs.reward - model.rewards[runs.z, runs.a]) * runs.inner
+    reward = np.abs(runs.reward - model.rewards[runs.z, runs.a])
     H = env.time_limit + 2
     return {
         "model": model,
@@ -309,6 +313,7 @@ def trusted_steps(match, runs, confidence=CONFIDENCE, limit=0.5):
 
 def train(key, replay, seed, folder, steps=1_000_000):
     """Train one map; writes ``folder/KEY-REPLAY-SEED.npz``."""
+    Path(folder).mkdir(parents=True, exist_ok=True)
     d = dict(np.load(DATA))
     net = _unpack(d, f"{key}.rl")
     opt = lt.TrainingOptions(**{**OPTIONS[key], "seed": seed, "steps": steps})
@@ -344,9 +349,11 @@ def choose(history):
 
 
 def collect(folder):
-    """Pack the training runs of ``folder`` into the data file (the original controllers stay)."""
-    out = {k: v for k, v in np.load(DATA).items() if ".rl." in k}
-    for f in sorted(Path(folder).glob("*.npz")):
+    """Pack the training runs of ``folder`` into the data file; what they do not replace stays."""
+    out, files = dict(np.load(DATA)), sorted(Path(folder).glob("*.npz"))
+    if not files:
+        raise SystemExit(f"no training runs in {folder}")
+    for f in files:
         key, replay, seed = f.stem.split("-")
         d = np.load(f)
         history = json.loads(str(d["history"]))
@@ -412,10 +419,9 @@ def main():
         raw = GAMMA * LP.upper / (1 - GAMMA)
         ok = lm.reach_gap(LP, GAMMA)
         V = model.returns(GAMMA)
-        used = np.unique(e["runs"].z)
         bounds.append([
             key, f"{raw:.1f}", "yes" if ok.trivial else "no",
-            f"{lm.return_gap(LR, LP, GAMMA, V[used]).value:.0f}", f"{1 / (1 - GAMMA):.0f}",
+            f"{lm.return_gap(LR, LP, GAMMA, V).value:.0f}", f"{1 / (1 - GAMMA):.0f}",
             f"{1 / (1 + LP.upper):.2f}",
         ])  # fmt: skip
         steps = trusted_steps(e["match"], e["runs"])

@@ -71,6 +71,30 @@ def test_long_run_bounds_hold_on_random_systems(seed):
     assert xi @ np.abs(W - Wb[phi]) <= lm.return_gap(L_R, L_P, g, Wb).value + 1e-12
 
 
+@pytest.mark.parametrize("seed", range(3))
+def test_bisimulation_distance(seed):
+    """The pseudometric by iteration, with transport costs from linear programs."""
+    from scipy.optimize import linprog
+
+    case = P, phi, lift, pi, Pb, R, Rb = random_case(seed, n=4, k=2, close=0.95)
+    C, xi, L_P, L_R, _ = exact(*case)
+    Q = np.zeros((6, 6))  # system and model side by side
+    Q[:4, :4], Q[4:, 4:] = C, np.einsum("za,zay->zy", pi, Pb)
+    r = np.r_[(pi[phi] * R).sum(axis=1), (pi * Rb).sum(axis=1)]
+    eq = np.vstack([np.kron(np.eye(6), np.ones(6)), np.kron(np.ones(6), np.eye(6))])
+    g, d = 0.6, np.zeros((6, 6))
+    for _ in range(14):
+        new = np.zeros((6, 6))
+        for i, j in itertools.combinations(range(6), 2):
+            cost = linprog(d.ravel(), A_eq=eq, b_eq=np.r_[Q[i], Q[j]]).fun
+            new[i, j] = new[j, i] = (1 - g) * abs(r[i] - r[j]) + g * cost
+        d = new
+    average = xi @ d[np.arange(4), 4 + phi]  # at most g**14 below the limit
+    bound = lm.bisimulation_gap(L_R, L_P, g, np.ptp(r[4:]))
+    assert 0 < average <= bound.value + 1e-9
+    assert bound.guarantee.status == "published"
+
+
 def test_printed_reward_constant_is_too_small():
     """Two states that switch with probability 0.01, a model that never switches."""
     P = np.array([[0.99, 0.01], [0.01, 0.99]])
@@ -223,8 +247,19 @@ def test_guarantee_labels_and_shares():
     assert lm.reach_gap(draws, 0.9).guarantee.overall_confidence() == pytest.approx(0.99)
     cycles = lm.loss_from_cycles(np.zeros(1000), np.arange(1000), 1, 0.99)
     assert lm.reach_gap(cycles, 0.9).guarantee.status == "new_unproven"
+    names = [{a.name for a in lm.reach_gap(b, 0.9).guarantee.assumptions} for b in (draws, cycles)]
+    assert "independent_draws" in names[0] and "independent_cycles" in names[1]
+    assert all("model_fixed_before" in n for n in names)
     assert lm.reach_gap(0.011, 0.99).trivial and not lm.reach_gap(0.0100, 0.99).trivial
     assert b.guarantee.to_dict()["claim"]["over"] == "long_run"
+
+
+def test_rounding_in_the_closed_loop():
+    """Policies over many actions that all lead to the same state."""
+    pi = np.random.default_rng(0).dirichlet(np.ones(7), 3000)
+    none = np.zeros(0, int)
+    M = lm.LatentModel(lm.estimate_transitions(none, none, none, 3000, 7), pi)
+    assert np.allclose(M.chain().table()[2], 1.0)
 
 
 def test_refusals():

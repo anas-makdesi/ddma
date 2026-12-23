@@ -1556,6 +1556,7 @@ Small random models learned from a controller, and checks of their error (wave 8
 .. autofunction:: ddma.methods.latent_model.loss_from_cycles
 .. autofunction:: ddma.methods.latent_model.reach_gap
 .. autofunction:: ddma.methods.latent_model.return_gap
+.. autofunction:: ddma.methods.latent_model.bisimulation_gap
 .. autofunction:: ddma.methods.latent_model.path_gap
 .. autoclass:: ddma.methods.latent_model.LossBound
 .. autoclass:: ddma.methods.latent_model.GapBound

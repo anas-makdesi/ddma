@@ -11,9 +11,10 @@ controller. Theory page ``R-0121``.
 
 What is proven, and what holds with a confidence only:
 
-- :func:`reach_gap` and :func:`return_gap` bound the difference of the values, **on average over
-  the states the running system visits in the long run**, from the average one-step error
-  :math:`L_P`. They are proven (`delgrange2022distillation`, Sec. 3 and appendix); the printed
+- :func:`reach_gap`, :func:`return_gap` and :func:`bisimulation_gap` bound the difference of the
+  values, **on average over the states the running system visits in the long run**, from the
+  average one-step error :math:`L_P`. They are proven (`delgrange2022distillation`, Sec. 3 and
+  appendix); the printed
   constant of the bound for rewards is wrong and corrected here.
 - :math:`L_P` itself is unknown. :func:`loss_from_draws` and :func:`loss_from_cycles` bound it from
   runs, **with a confidence level**. The source applies the first one to the steps of a single
@@ -40,6 +41,7 @@ __all__ = [
     "GapBound",
     "LatentModel",
     "LossBound",
+    "bisimulation_gap",
     "estimate_transitions",
     "loss_from_cycles",
     "loss_from_draws",
@@ -145,7 +147,8 @@ class LatentModel:
         key, back = np.unique(
             (self._rows[keep] // A) * S + self._key[keep] % S, return_inverse=True
         )
-        p = np.bincount(np.ravel(back), weights=w[keep])
+        # adding up may round a sum of 1 to just above it
+        p = np.minimum(np.bincount(np.ravel(back), weights=w[keep]), 1.0)
         ptr = np.concatenate([[0], np.cumsum(np.bincount(key // S, minlength=S))])
         return MarkovTransitions(1, ptr, key % S, p)
 
@@ -336,6 +339,25 @@ def _long_run_guarantee(claim, losses, premise, where, note="", own=False):
         Assumption("stationary", "the system under the controller has a long-run distribution"),
         premise,
     ]
+    how = {loss.how for _, loss in losses}
+    if how - {"given"}:
+        assumptions.append(Assumption("model_fixed_before", "the runs did not build the model"))
+    if "draws" in how:
+        assumptions.append(
+            Assumption(
+                "independent_draws",
+                "each loss belongs to an independent draw of the long-run state; the steps of one "
+                "run do not",
+            )
+        )
+    if "cycles" in how:
+        assumptions.append(
+            Assumption(
+                "independent_cycles",
+                "independent complete cycles, their number fixed in advance, none longer than "
+                "max_length",
+            )
+        )
     for name, loss in losses:
         own = own or loss.how == "cycles"
         assumptions.append(
@@ -376,6 +398,36 @@ def reach_gap(transition_loss, discount: float) -> GapBound:
     premise = Assumption("labels", "target and avoid sets are sets of latent states")
     G = _long_run_guarantee(
         claim, [("transition_loss", L)], premise, "Sec. 3, value difference bounds"
+    )
+    return GapBound(value, trivial, G)
+
+
+def bisimulation_gap(
+    reward_loss, transition_loss, discount: float, reward_range: float = 1.0
+) -> GapBound:
+    """Bound on the average distance between a state :math:`x` of the system and the state
+    :math:`\\phi(x)` of the model in the bisimulation pseudometric for rewards, the smallest
+    :math:`d` with :math:`d(x_1, x_2) = (1 - \\gamma) |R(x_1) - R(x_2)| + \\gamma W_d(P(\\cdot |
+    x_1), P(\\cdot | x_2))` (:math:`W_d`: transport cost; both systems under the controller):
+
+    .. math:: \\mathbb E_{x \\sim \\xi}\\, d(x, \\phi(x)) \\le
+              L_R + \\frac{\\gamma L_P K_R}{1 - \\gamma}
+
+    (`delgrange2022distillation`, Lemma B.1, with its :math:`K_P = 1`, which always holds).
+    Distance 0 means that the two states are bisimilar, and :math:`d / (1 - \\gamma)` bounds the
+    difference of their returns. ``reward_range`` is :math:`K_R`, the largest minus the smallest
+    average reward :math:`\\sum_a \\bar\\pi(a | z) \\bar R(z, a)` of the model. For the pseudometric
+    that compares labels instead of rewards the bound is that of :func:`reach_gap`."""
+    g, LR, LP = _discount(discount), _bound(reward_loss), _bound(transition_loss)
+    if not 0.0 <= reward_range <= 1.0:
+        raise ValueError("reward_range must lie in [0, 1]")
+    value = LR.upper + g * LP.upper * reward_range / (1.0 - g)
+    trivial, value = value >= 1.0, min(value, 1.0)
+    G = _long_run_guarantee(
+        AverageGap("bisimulation_distance", value, "long_run", discount=g),
+        [("reward_loss", LR), ("transition_loss", LP)],
+        Assumption("rewards", "all rewards lie in one interval of length 1"),
+        "Lemma B.1",
     )
     return GapBound(value, trivial, G)
 
