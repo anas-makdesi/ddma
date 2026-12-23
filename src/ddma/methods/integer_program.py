@@ -21,6 +21,7 @@ running the program on numbers."""
 from __future__ import annotations
 
 import itertools
+import math
 import numbers
 import threading
 from collections.abc import Callable, Mapping
@@ -300,7 +301,7 @@ class IntegerProgram:
         z3 = _z3()
         t = self.terms()
         s = z3.Solver()
-        s.set("timeout", int(1000 * timeout))
+        s.set("timeout", max(1, math.ceil(1000 * timeout)))  # 0 would mean no limit
         s.add(t["domain"])
         s.add(z3.Or([z3.Not(z3.substitute(t["domain"], *zip(t["x"], y))) for y in t["steps"]]))
         r = s.check()
