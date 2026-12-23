@@ -130,7 +130,8 @@ def heater(quick=False):
             a = jump_target_abstraction(system, X, product=product, **options)
         low, high = average(a, X)
         printed = f"   printed {PRINTED[figure]:.3f} ({figure})" if figure else ""
-        print(f"  {name:38s}{low:9.3f}{high:18.3f}{a.guarantees[0].confidence:18.2f}{printed}")
+        sure = a.guarantees[0].overall_confidence()
+        print(f"  {name:38s}{low:9.3f}{high:18.3f}{sure:18.2f}{printed}")
 
 
 # ------------------------------------------------------------------ the general formula

@@ -13,6 +13,7 @@ BIB = ROOT / "docs" / "references.bib"
 REQUIRED = {
     "article": {"author", "title", "journal", "year"},
     "inproceedings": {"author", "title", "booktitle", "year"},
+    "incollection": {"author", "title", "booktitle", "publisher", "year"},
     "phdthesis": {"author", "title", "school", "year"},
     "book": {"author", "title", "publisher", "year"},
     "misc": {"author", "title", "year"},

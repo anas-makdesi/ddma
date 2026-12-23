@@ -262,18 +262,21 @@ def test_simulated_runs_reach_the_guaranteed_number():
 def test_confidence_adds_up_over_the_modes():
     s = _system(n=400)
     a = jump_target_abstraction(s, GRID, alpha=0.1, pilot=100)
-    assert a.guarantees[0].confidence == pytest.approx(0.9)
+    assert a.guarantees[0].overall_confidence() == pytest.approx(0.9)
     assert [g.confidence for g in a.guarantees[0].depends_on] == pytest.approx([0.95, 0.95])
     zero = jump_target_abstraction(
         s, GRID, beta=0.01, interval="scenario", unseen="zero", product="intervals"
     )
-    assert zero.guarantees[0].confidence == 0
+    assert zero.guarantees[0].overall_confidence() == 0
     safe = a.relation.witness.lift(np.ones(GRID.n_cells, bool))
     exact = core.probability_bounds(jump_target_abstraction(_system(KNOWN), GRID), 3, safe=safe)
     sampled = core.probability_bounds(a, 3, safe=safe)
     # holds for this draw: every interval of the model contains the true probability
     assert np.all(sampled.lower <= exact.lower + 1e-9)
     assert np.all(sampled.upper >= exact.upper - 1e-9)
+    # the failure probability of a mode is counted once
+    assert a.guarantees[0].confidence == 1
+    assert sampled.guarantee.overall_confidence() == pytest.approx(0.9)
     json.dumps(a.to_dict())
 
 
@@ -284,7 +287,7 @@ def test_one_noise_law_known_and_one_from_samples(options):
     safe, low = np.ones(GRID.n_cells, bool), []
     for product in ("factored", "intervals"):
         a = jump_target_abstraction(s, GRID, alpha=0.1, product=product, **options)
-        assert a.guarantees[0].confidence == pytest.approx(0.9)
+        assert a.guarantees[0].overall_confidence() == pytest.approx(0.9)
         assert [g.confidence for g in a.guarantees[0].depends_on] == pytest.approx([1.0, 0.9])
         low.append(core.probability_bounds(a, 3, safe=a.relation.witness.lift(safe)).lower)
     assert np.all(low[0] >= low[1] - 1e-9)
@@ -314,7 +317,9 @@ def test_unknown_jumps_watching_the_mode_is_never_worse(options):
     aware = jump_target_abstraction(s, GRID, **options)
     blind = mode_blind_abstraction(s, GRID, **options)
     assert _model(blind).n_states * 2 == _model(aware).n_states
-    assert blind.guarantees[0].confidence == pytest.approx(aware.guarantees[0].confidence)
+    assert blind.guarantees[0].overall_confidence() == pytest.approx(
+        aware.guarantees[0].overall_confidence()
+    )
     cells = np.ones(GRID.n_cells, bool)
     low = [
         core.probability_bounds(a, 4, safe=a.relation.witness.lift(cells)).lower
@@ -459,3 +464,127 @@ def test_wrong_arguments():
         w.abstract_state([0.5, 0, 0])
     with pytest.raises(ValueError, match="does not record"):
         ModeAndCell(GRID, 2, see_mode=False).lift(np.ones(GRID.n_cells, bool), modes=[0])
+
+
+# ------------------------------------------------------------------ late review of PR 271
+def test_a_part_for_another_input_set_is_refused():
+    modes = _modes()
+    wide = [replace(m, input_space=core.Box([-5, -5], [5, 5])) for m in modes]
+    parts = [target_point_abstraction(m, GRID) for m in wide]
+    with pytest.raises(ValueError, match="another input set"):
+        jump_abstraction(JumpSystem(modes, SOME, KNOWN), parts)
+    equal = [replace(m, input_space=core.Box([-0.6, -0.6], [0.6, 0.6])) for m in modes]
+    parts = [target_point_abstraction(m, GRID) for m in equal]
+    jump_abstraction(JumpSystem(modes, SOME, KNOWN), parts)
+
+
+def test_an_input_set_that_misses_inputs_of_a_mode_is_refused():
+    modes, Box = _modes(), core.Box
+    s = JumpSystem(modes, SOME, KNOWN)
+    parts = [target_point_abstraction(m, GRID) for m in modes]
+    corners = [[b, x, y] for b in (0, 1) for x in (-0.6, 0.6) for y in (-0.6, 0.6)]
+    numbers, U = core.FiniteSet([[0.0], [1.0]]), Box([-0.6, -0.6], [0.6, 0.6])
+    for wrong in (
+        Box([0, -0.1, -0.1], [1, 0.1, 0.1]),
+        Box([0, -0.6, -0.6], [0, 0.6, 0.6]),  # one action only
+        core.FiniteSet(corners),
+        core.UnionSet([Box([0, -0.6, -0.6], [1, -0.5, 0.6]), Box([0, 0.5, -0.6], [1, 0.6, 0.6])]),
+        core.ProductSet((core.FiniteSet([[0.0]]), U)),
+        core.ProductSet((numbers, Box([-0.6, -0.6], [0.6, 0.5]))),
+        core.ProductSet((numbers, Box([-0.6], [0.6]))),  # one input too few
+        core.IndexSet(5),
+    ):
+        for bad in (
+            JumpSystem(modes, SOME, KNOWN, input_space=wrong),
+            replace(s, input_space=wrong),
+        ):
+            with pytest.raises(ValueError, match="not known to hold"):
+                jump_abstraction(bad, parts)
+            with pytest.raises(ValueError, match="not known to hold"):
+                jump_target_abstraction(bad, GRID)
+    with pytest.raises(ValueError, match="not known to hold"):
+        mode_blind_abstraction(JumpSystem(modes, input_space=Box([0, -0.1, -0.1], [0, 1, 1])), GRID)
+    for right in (
+        None,
+        Box([0, -0.6, -0.6], [1, 0.6, 0.6]),
+        core.ProductSet((numbers, U)),
+        core.ProductSet((Box([0], [1]), Box([-1, -1], [1, 1]))),
+        core.ProductSet((numbers, Box([-0.6], [0.6]), Box([-1], [1]))),
+        core.ProductSet((numbers, core.ProductSet((Box([-0.6], [0.6]), Box([-1], [1]))))),
+        core.UnionSet([Box([b, -0.6, -0.6], [b, 0.6, 0.6]) for b in (0, 1)]),
+    ):
+        jump_abstraction(JumpSystem(modes, SOME, KNOWN, input_space=right), parts)
+    jump_abstraction(replace(s, name="copy"), parts)
+
+
+def test_lower_bounds_above_one_count_against_the_side_asked_for():
+    t = np.full((3, 1, 3), 1 / 3 + 1e-10)  # the sum is above 1, within the tolerance
+    stay = MarkovTransitions.from_dense(np.ones((1, 1, 1)))
+    model = JumpTransitions(IntervalTransitions.from_dense(t, t), [stay] * 3)
+    for V in ([0.0, 1.0, 1.0], [0.0, 0.0, 1.0], [0.2, 0.5, 0.9]):
+        assert np.all(model.mean(np.array(V)) <= np.mean(V) + 1e-15)
+        assert np.all(model.mean(np.array(V), highest=True) >= np.mean(V) - 1e-15)
+
+
+def test_modes_are_given_as_numbers():
+    lift = ModeAndCell(GRID, 2).lift
+    cells = np.ones(GRID.n_cells, bool)
+    assert lift(cells, modes=[1]).sum() == GRID.n_cells
+    assert lift(cells, modes=[]).sum() == 0
+    for wrong in (np.array([True, False]), [-1], [2], [0.7]):
+        with pytest.raises(ValueError, match="mode numbers"):
+            lift(cells, modes=wrong)
+
+
+def test_what_is_known_about_sets():
+    from ddma.core.frames import Frame, FrameCell
+    from ddma.methods.jump_abstraction import _equal_sets, _surely_holds
+
+    class Ball:
+        dim = 2
+
+        def contains(self, u):
+            return True
+
+    a, b, unit = Ball(), Ball(), core.Box([-1, -1], [1, 1])
+    assert _equal_sets(core.UnionSet([a]), core.UnionSet([a]))
+    assert not _equal_sets(core.UnionSet([a]), core.UnionSet([b]))
+    assert not _equal_sets(core.ProductSet((a, unit)), core.ProductSet((b, unit)))
+    # sets whose plain form does not say everything
+    small = core.Box([0, 0], [1, 1])
+    cells = [FrameCell(Frame.identity(2), unit, domain=d) for d in (unit, small)]
+    assert not _equal_sets(*cells)
+    # finitely many inputs are compared without the tolerance of ``contains``
+    flat = core.Polytope([[1e-10], [-1.0]], [1e-10, 1.0])  # the interval [-1, 1]
+    numbers = core.FiniteSet([[0.0]])
+    assert not _surely_holds(core.ProductSet((numbers, flat)), 0, core.FiniteSet([[5.0]]))
+    # this polytope reaches 2 in its first coordinate, but a linear program finds only 1
+    long = core.Polytope([[1, 1e-10], [-1, 0], [0, 1], [0, -1]], [1, 1, 0, 1e10])
+    assert not _surely_holds(core.Box([0, -1, -1e10], [1, 1.0001, 0]), 0, long)
+    assert _surely_holds(core.ProductSet((numbers, long)), 0, long)
+    ball = core.Zonotope([0, 0], [[1, 0], [0, 1]])
+    assert _surely_holds(core.Box([0, -1.1, -1.1], [1, 1.1, 1.1]), 1, ball)
+    assert not _surely_holds(core.Box([0, -0.9, -1.1], [1, 1.1, 1.1]), 1, ball)
+
+    class Punctured(core.Box):
+        def contains(self, u):
+            return False
+
+    assert not _surely_holds(Punctured([0, -2, -2], [1, 2, 2]), 0, unit)
+    two = core.FiniteSet([[0.0, 0.0], [1.0, 1.0]])
+    assert _surely_holds(core.ProductSet((numbers, unit)), 0, two)
+    assert not _surely_holds(core.ProductSet((numbers, unit)), 1, two)
+    assert not _surely_holds(core.Box([0, 0], [1, 1]), 0, two)
+
+
+def test_a_hull_that_needs_a_missing_solver_is_not_decided(monkeypatch):
+    from ddma.methods.jump_abstraction import _surely_holds
+
+    def missing(self):
+        raise ImportError("SciPy is missing")
+
+    cut = core.ConstrainedZonotope([0, 0], np.eye(2), [[1, 1]], [0])
+    box = core.Box([0, -2, -2], [1, 2, 2])
+    assert _surely_holds(box, 0, cut)
+    monkeypatch.setattr(core.ConstrainedZonotope, "box_hull", missing)
+    assert not _surely_holds(box, 0, cut)

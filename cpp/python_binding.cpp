@@ -4,13 +4,16 @@
 #include <pybind11/stl.h>
 
 #include "ddma_abstraction.hpp"
+#include "ddma_clusters.hpp"
 #include "ddma_cones.hpp"
 #include "ddma_core.hpp"
 #include "ddma_games.hpp"
 #include "ddma_growth.hpp"
 #include "ddma_monitor.hpp"
+#include "ddma_product.hpp"
 #include "ddma_scaling.hpp"
 #include "ddma_small_lp.hpp"
+#include "ddma_box_noise.hpp"
 #include "ddma_stochastic.hpp"
 #include "ddma_transport.hpp"
 #include "ddma_synthesis.hpp"
@@ -769,6 +772,38 @@ static arr mean_clusters(arri64 ptr, arr prob, arri64 mptr, arri64 members, arr 
   return out;
 }
 
+// A box per row moved by independent noise on a uniform grid; V in C order over the grid.
+static arr mean_box_noise(arr lo, arr hi, arri64 rows, arr V, double outside, bool highest,
+                          arr origin, arr width, arri64 shape,
+                          py::array_t<std::uint8_t, py::array::c_style | py::array::forcecast> wraps,
+                          arri64 nptr, arr w_lo, arr w_hi, arr prob, double snap) {
+  const auto d = shape.size();
+  if (d < 1 || lo.ndim() != 2 || lo.shape(1) != d || hi.ndim() != 2 || hi.shape(1) != d ||
+      hi.shape(0) != lo.shape(0) || origin.size() != d || width.size() != d || wraps.size() != d ||
+      nptr.size() != d + 1)
+    throw std::invalid_argument("one entry per axis needed");
+  std::int64_t cells = 1;
+  for (py::ssize_t i = 0; i < d; ++i) {
+    cells *= shape.data()[i];
+    if (nptr.data()[i + 1] <= nptr.data()[i]) throw std::invalid_argument("axis without noise cell");
+  }
+  const auto m = nptr.data()[d];
+  if (nptr.data()[0] != 0 || w_lo.size() != m || w_hi.size() != m || prob.size() != m)
+    throw std::invalid_argument("noise arrays must have one size");
+  if (V.size() != cells) throw std::invalid_argument("V needs one value per cell");
+  for (py::ssize_t i = 0; i < rows.size(); ++i)
+    if (rows.data()[i] < 0 || rows.data()[i] >= lo.shape(0))
+      throw std::invalid_argument("row out of range");
+  const ddma::BoxNoiseGrid g{int(d), origin.data(), width.data(), shape.data(), wraps.data(),
+                             nptr.data(), w_lo.data(), w_hi.data(), prob.data(), snap};
+  arr out(rows.size());
+  double* o = out.mutable_data();
+  py::gil_scoped_release release;
+  ddma::mean_box_noise(g, lo.data(), hi.data(), rows.data(), rows.size(), V.data(), outside,
+                       highest, o);
+  return out;
+}
+
 static py::tuple smallest_scales(arri64 x, arri64 target, arr gain, arr dist, arr need,
                                  py::ssize_t n_targets) {
   if (need.ndim() != 3 || dist.ndim() != 2 || gain.ndim() != 2)
@@ -793,6 +828,35 @@ static py::tuple smallest_scales(arri64 x, arri64 target, arr gain, arr dist, ar
                           b, a);
   }
   return py::make_tuple(best, arg);
+}
+
+// One coordinate of the mean over product-form distributions (ddma_product.hpp).
+static arr product_step(arr W, arri64 next_offset, arri64 next_box, arri64 row, arri64 parent,
+                        arri64 offset, arri64 box, arri64 ptr, arri64 idx, arr lower, arr upper,
+                        arr rest, arr free, arr total, std::int64_t size, bool highest) {
+  static_assert(sizeof(ddma::SliceBox) == 3 * sizeof(std::int64_t), "a box is three integers");
+  if (box.ndim() != 3 || next_box.ndim() != 3 || box.shape(2) != 3 || next_box.shape(2) != 3 ||
+      next_box.shape(1) != box.shape(1) + 1)
+    throw std::invalid_argument("the boxes must have the shapes (G, n, 3) and (N, n + 1, 3)");
+  const std::int64_t G = row.size(), N = next_box.shape(0), R = rest.size();
+  if (parent.size() != G || box.shape(0) != G || offset.size() != G + 1 ||
+      next_offset.size() != N + 1 || next_offset.data()[N] != W.size() || ptr.size() != R + 1 ||
+      free.size() != R || total.size() != R || idx.size() != lower.size() || idx.size() != upper.size() || size < 1)
+    throw std::invalid_argument("the arrays do not fit each other");
+  for (std::int64_t g = 0; g < G; ++g)
+    if (row.data()[g] < 0 || row.data()[g] >= R || parent.data()[g] < 0 || parent.data()[g] >= N)
+      throw std::invalid_argument("a group refers to a row or group that is not there");
+  arr out(offset.data()[G]);
+  const ddma::ProductStep p{W.data(), next_offset.data(),
+                            reinterpret_cast<const ddma::SliceBox*>(next_box.data()), N, row.data(),
+                            parent.data(), offset.data(),
+                            reinterpret_cast<const ddma::SliceBox*>(box.data()), G, box.shape(1),
+                            ptr.data(), idx.data(), lower.data(), upper.data(), rest.data(),
+                            free.data(), total.data(), size, highest};
+  double* o = out.mutable_data();
+  py::gil_scoped_release release;
+  ddma::product_step(p, o);
+  return out;
 }
 
 // Lowest mean under a transport budget: (mean, prob, state); the last two are empty unless
@@ -827,6 +891,67 @@ static py::tuple mean_transport(arri64 ptr, arri64 idx, arr lower, arr upper, ar
   return py::make_tuple(out, prob, state);
 }
 
+// Lowest mean with bounds per state and per cluster: (mean, prob, state); the last two are empty
+// unless `plans` asks for distributions that attain the mean.
+static py::tuple mean_clustered(arri64 ptr, arri64 idx, arr lower, arr upper, arri64 cptr, arri64 cluster,
+                                arr need, arr room, arr left, double escape, arr V, arri64 order,
+                                arri64 rank, arri64 pairs, arri64 start, bool plans) {
+  if (rank.size() != V.size() || order.size() != V.size() || cptr.size() != ptr.size() ||
+      left.size() + 1 != ptr.size() || start.size() != pairs.size() + 1)
+    throw std::invalid_argument("sizes do not match");
+  const auto work = pair_work(ptr, pairs);
+  const std::ptrdiff_t size = plans ? start.data()[pairs.size()] : 0;
+  if (plans && size != std::ptrdiff_t(work) + pairs.size()) throw std::invalid_argument("sizes do not match");
+  arr out(pairs.size()), prob(size);
+  arri64 state(size);
+  const ddma::ClusterModel m{ptr.data(), idx.data(), lower.data(), upper.data(), cptr.data(),
+                             cluster.data(), need.data(), room.data(), left.data(), escape};
+  double *o = out.mutable_data(), *p = plans ? prob.mutable_data() : nullptr;
+  std::int64_t* s = state.mutable_data();
+  {
+    py::gil_scoped_release release;
+    ddma::mean_clustered(m, V.data(), order.data(), rank.data(), V.size(), pairs.data(), pairs.size(),
+                         8 * work, o, start.data(), p, s);
+  }
+  return py::make_tuple(out, prob, state);
+}
+
+// Weights of noise pieces per cell and per cluster of cells (ddma_clusters.hpp, Landing).
+static py::tuple landing_weights(arri64 first, arri64 last, arru8 flag, arr weight, arri64 whole_first,
+                                 arri64 whole_last, arru8 whole_flag, arri64 shape, arri64 label,
+                                 arri64 ptr) {
+  const std::ptrdiff_t n = shape.size(), pieces = weight.size(), pairs = whole_flag.size();
+  std::int64_t states = 1, labels = 0;
+  for (std::ptrdiff_t d = 0; d < n; ++d) states *= shape.data()[d];
+  if (n < 1 || label.size() != ++states || first.size() != pairs * pieces * n || last.size() != first.size() ||
+      flag.size() != pairs * pieces || whole_first.size() != pairs * n || whole_last.size() != pairs * n ||
+      ptr.size() != pairs + 1)
+    throw std::invalid_argument("sizes do not match");
+  for (std::int64_t s = 0; s < states; ++s) {
+    if (label.data()[s] < 0 || label.data()[s] >= states) throw std::invalid_argument("label out of range");
+    labels = std::max(labels, label.data()[s] + 1);
+  }
+  const auto entries = ptr.data()[pairs];
+  arri64 idx(entries), cluster(entries), cptr(pairs + 1);
+  const ddma::Landing g{first.data(), last.data(), flag.data(), weight.data(), whole_first.data(),
+                        whole_last.data(), whole_flag.data(), shape.data(), label.data(), states, labels,
+                        pieces, n, ptr.data()};
+  std::int64_t *i = idx.mutable_data(), *c = cluster.mutable_data(), *q = cptr.mutable_data();
+  {
+    py::gil_scoped_release release;
+    ddma::landing_rows(g, pairs, i, q);
+  }
+  arr sure(entries), maybe(entries), c_sure(q[pairs]), c_maybe(q[pairs]);
+  for (arr* a : {&sure, &maybe, &c_sure, &c_maybe}) std::fill_n(a->mutable_data(), a->size(), 0.0);
+  double *s = sure.mutable_data(), *m = maybe.mutable_data(), *cs = c_sure.mutable_data(),
+         *cm = c_maybe.mutable_data();
+  {
+    py::gil_scoped_release release;
+    ddma::landing_weights(g, pairs, i, q, s, m, c, cs, cm);
+  }
+  return py::make_tuple(idx, sure, maybe, cptr, cluster, c_sure, c_maybe);
+}
+
 // Lowest mean cost of moving all mass to the states with the label want[i] (one per pair).
 static arr cost_to_label(arri64 ptr, arri64 idx, arr lower, arr upper, arr free, arr lo, arr hi, arr out_lo,
                          arr out_hi, double order, double slack, arri64 label, arri64 want,
@@ -852,6 +977,12 @@ static arr cost_to_label(arri64 ptr, arri64 idx, arr lower, arr upper, arr free,
 }
 
 PYBIND11_MODULE(_core, mod) {
+  mod.def("mean_box_noise", &mean_box_noise,
+          "Extreme mean of V per row (a box moved by independent noise on a uniform grid)");
+  mod.def("product_step", &product_step,
+          "Lowest or highest mean over one coordinate of product-form distributions");
+  mod.def("mean_clustered", &mean_clustered, "Lowest mean of V per pair (bounds per state and cluster)");
+  mod.def("landing_weights", &landing_weights, "Weights of noise pieces per cell and per cluster of cells");
   mod.def("smallest_scales", &smallest_scales,
           "Smallest scale per target set and piece of a cell, and the sample that attains it");
   mod.def("cost_to_label", &cost_to_label, "Lowest mean cost of moving a pair's mass to a label");

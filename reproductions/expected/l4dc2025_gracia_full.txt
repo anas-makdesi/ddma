@@ -1,0 +1,77 @@
+Gracia, Laurenti, Mazo, Abate, Lahijanian 2025, Table 1 (samples drawn here)
+Pendulum, no time limit
+  100x100 cells, N = 5000, clusters, hoeffding: e_avg 0.115, without target and unsafe cells 0.120 (paper 0.552); mean lower bound 0.880
+    [<t> model, <t> bounds]
+  100x100 cells, N = 10000, clusters, hoeffding: e_avg 0.048, without target and unsafe cells 0.050 (paper 0.007); mean lower bound 0.950
+    [<t> model, <t> bounds]
+  100x100 cells, N = 100000, clusters, hoeffding: e_avg 0.018, without target and unsafe cells 0.019 (paper 0.003); mean lower bound 0.981
+    [<t> model, <t> bounds]
+  100x100 cells, N = 5000, clusters, clopper-pearson: e_avg 0.075, without target and unsafe cells 0.078 (paper 0.552); mean lower bound 0.922
+    [<t> model, <t> bounds]
+  fewest steps to the target, any luck: 6.2 on average, 11 at most; so e_avg is at least 0.0059 when 0.001 is lost at each step
+Noise that multiplies the state, no time limit
+  60x60 cells, N = 4705, clusters, hoeffding: e_avg 0.161, without target and unsafe cells 0.257 (paper 0.369); mean lower bound 0.515
+    [<t> model, <t> bounds]
+  60x60 cells, N = 4371, intervals, hoeffding: e_avg 0.177, without target and unsafe cells 0.283 (paper 0.377); mean lower bound 0.499
+    [<t> model, <t> bounds]
+  60x60 cells, N = 47250, clusters, hoeffding: e_avg 0.129, without target and unsafe cells 0.206 (paper 0.296); mean lower bound 0.541
+    [<t> model, <t> bounds]
+  60x60 cells, N = 472200, clusters, hoeffding: e_avg 0.115, without target and unsafe cells 0.185 (paper 0.258); mean lower bound 0.551
+    [<t> model, <t> bounds]
+  60x60 cells, N = 4705, clusters, clopper-pearson: e_avg 0.139, without target and unsafe cells 0.222 (paper 0.369); mean lower bound 0.533
+    [<t> model, <t> bounds]
+  96x96 cells, N = 472200, clusters, hoeffding: e_avg 0.097, without target and unsafe cells 0.155 (paper 0.243); mean lower bound 0.564
+    [<t> model, <t> bounds]
+  96x96 cells, N = 472200, intervals, hoeffding: e_avg 0.117, without target and unsafe cells 0.186 (paper 0.256); mean lower bound 0.551
+    [<t> model, <t> bounds]
+2-D unicycle with a temporal goal
+  60x60 cells, N = 5000, 30 step limit: e_avg 0.063, largest 0.856 (paper 0.087)
+  60x60 cells, N = 5000, 60 step limit: e_avg 0.000, largest 0.000 (paper 0.087)
+  60x60 cells, N = 10000, 30 step limit: e_avg 0.013, largest 0.337 (paper 0.038)
+  60x60 cells, N = 10000, 60 step limit: e_avg 0.000, largest 0.000 (paper 0.038)
+Pendulum with less torque, 300 steps
+  200x200 cells, N = 50000, clusters, hoeffding: e_avg 0.098, without target and unsafe cells 0.101 (paper 0.440); mean lower bound 0.899
+    [<t> model, <t> bounds]
+  200x200 cells, N = 1000000, clusters, hoeffding: e_avg 0.028, without target and unsafe cells 0.029 (paper 0.048); mean lower bound 0.971
+    [<t> model, <t> bounds]
+  200x200 cells, N = 10000000, clusters, hoeffding: e_avg 0.025, without target and unsafe cells 0.026 (paper 0.033); mean lower bound 0.974
+    [<t> model, <t> bounds]
+  200x200 cells, N = 10000000, intervals, hoeffding: e_avg 0.085, without target and unsafe cells 0.087 (paper 0.164); mean lower bound 0.913
+    [<t> model, <t> bounds]
+3-D unicycle, 100 steps
+  39x39x39 cells, N = 10000, clusters, hoeffding: e_avg 0.101, without target and unsafe cells 0.120 (paper 0.579); mean lower bound 0.766
+    [<t> model, <t> bounds]
+  39x39x39 cells, N = 100000, clusters, hoeffding: e_avg 0.088, without target and unsafe cells 0.105 (paper 0.267); mean lower bound 0.776
+    [<t> model, <t> bounds]
+  39x39x39 cells, N = 1000000, clusters, hoeffding: e_avg 0.085, without target and unsafe cells 0.101 (paper 0.156); mean lower bound 0.779
+    [<t> model, <t> bounds]
+  39x39x39 cells, N = 10000, clusters, clopper-pearson: e_avg 0.086, without target and unsafe cells 0.102 (paper 0.579); mean lower bound 0.778
+    [<t> model, <t> bounds]
+3-D unicycle, difficult version, 100 steps
+  39x39x39 cells, N = 1000000, clusters, hoeffding: e_avg 0.104, without target and unsafe cells 0.116 (paper 0.241); mean lower bound 0.824
+    [<t> model, <t> bounds]
+  39x39x39 cells, N = 1000000, intervals, hoeffding: e_avg 0.105, without target and unsafe cells 0.116 (paper not given for this size); mean lower bound 0.824
+    [<t> model, <t> bounds]
+Gracia, Lahijanian 2025, Table 1, 2-D unicycle, known law, 300 steps
+  30x30 cells, intervals: e_avg 0.119, without target and unsafe cells 0.138 (paper 0.156); mean lower bound 0.862
+    [<t> model, <t> bounds]
+  30x30 cells, clusters 2 x 2: e_avg 0.102, without target and unsafe cells 0.118 (paper 0.129); mean lower bound 0.881
+    [<t> model, <t> bounds]
+  30x30 cells, set-valued: e_avg 0.054, without target and unsafe cells 0.063 (paper 0.083); mean lower bound 0.937
+    [<t> model, <t> bounds]
+  60x60 cells, intervals: e_avg 0.061, without target and unsafe cells 0.070 (paper 0.064); mean lower bound 0.930
+    [<t> model, <t> bounds]
+  60x60 cells, clusters 2 x 2: e_avg 0.040, without target and unsafe cells 0.046 (paper 0.044); mean lower bound 0.954
+    [<t> model, <t> bounds]
+  60x60 cells, set-valued: e_avg 0.019, without target and unsafe cells 0.022 (paper 0.027); mean lower bound 0.977
+    [<t> model, <t> bounds]
+Gracia, Lahijanian 2026, Fig. 3 (b): largest gap, room temperature, 20 steps
+  round  cells  pieces  set-valued (figure)  intervals (figure)
+  1     12     2  1.000 (1)  1.000 (1)
+  2     24     4  1.000 (0.88)  1.000 (1)
+  3     48     8  0.544 (0.51)  1.000 (1)
+  4     96    16  0.156 (0.25)  1.000 (1)
+  5    192    32  0.098 (0.13)  1.000 (1)
+  6    384    64  0.054 (0.06)  1.000 (1)
+  7    768   128  0.030 (0.03)  1.000 (1)
+  8   1536   256  0.015 (0.02)  1.000 (1)
