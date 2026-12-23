@@ -108,6 +108,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0121](R-0121.md) | a small random model learned from a controller: the average difference of values is bounded by the average one-step error in the long run (constant for rewards corrected); confidence from independent draws, not from the steps of one run (counterexamples), and from independent restarts [elementary]; all properties of a path at once, from the initial states [elementary] | Delgrange, Nowé and Pérez 2022 (AAAI), Lemma 3.4, Thm. 3.5, Lemma B.3 (corrected); Gelada et al. 2019, Lemma 8; Hoeffding 1963, Thm. 2 | {mod}`ddma.methods.latent_model` |
 | [R-0123](R-0123.md) | Gaussian process regression with bounds that hold for sure (known norm bound and noise bound) and the grid abstraction built on it: any regulariser, range over a cell, norm of a polynomial on an interval, relation per cell, limits of what noisy data can teach [elementary]; the source's example has no invariant set as printed, and its safe exploration needs one more condition | Hashimoto et al. 2022 (Automatica), Lemmas 1 to 3, 5, Def. 5, Prop. 1, Thm. 1; Srinivas et al. 2012, Lemma 7.2; Reed et al. 2025 (AAAI), Thm. 2; Karvonen 2021, Thm. 2.4 | {class}`ddma.numerics.rkhs_regression.NoisyGaussianProcess`, {mod}`ddma.methods.gp_abstraction` |
 | [R-0136](R-0136.md) | finite random models with inputs from a continuous convex set: value iteration, one maximisation per state, proof of the numbers by tangent planes, why the vertices are not enough for the upper value, why the lowest mean is not concave in the input (corrects a later paper), inputs drawn at random with weights from a polytope [elementary] | Delimpaltadakis et al. 2023 (HSCC), Prop. 2.4, Thm. 3.2, Cors. 3.3-3.6; Jafarpour and Coogan 2023 (CDC), Thm. 4.2 (item 3); rest elementary, written out | {func}`ddma.methods.continuous_inputs.expected_reward`, {class}`ddma.methods.continuous_inputs.MixedInputs` |
+| [R-0137](R-0137.md) | bounds on N-step goals of a finite random model with any kind of inputs, when the best input of each step is found only approximately: what the controller found guarantees, what no controller guarantees, what no controller exceeds, and how far the first two can be apart [elementary] | exact recursion: Nilim and El Ghaoui 2005, Thm. 1; rest elementary, written out | {meth}`ddma.core.StochasticModel.safety_probability`, {meth}`ddma.core.StochasticModel.reach_avoid_probability` |
 
 ## New results (statements kept private until published)
 
@@ -232,4 +233,5 @@ R-0120
 R-0121
 R-0123
 R-0136
+R-0137
 ```

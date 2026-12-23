@@ -38,13 +38,15 @@ favour; the vertices are not enough for that, not even for affine bounds (item 4
   the members of :class:`InputBounds` works too;
 - :func:`expected_reward` (the goal of the source, eq. (1)), :func:`safety_probability` and
   :func:`reach_avoid_probability` (its Remark 2);
+- :class:`ContinuousInputTransitions`: such a model for the N-step solvers of the core, which
+  the three functions run;
 - :func:`vertex_model` and :func:`frozen_model`: ordinary finite models for every solver of
   :mod:`ddma.core`;
 - :class:`MixedInputs`: inputs that are drawn at random with weights from a polytope, the example
   of Sec. 5.1 of the source. Its sets of distributions are smaller than those of the averaged
   bounds of the modes (:func:`mixture_bounds`), and it is an ordinary finite model.
 
-The numbers are about the finite model. A finite model is numbered inputs for the rest of ddma, so
+The numbers are about the finite model. Relations to a real system need numbered inputs so far, so
 no :class:`~ddma.core.Abstraction` record with a continuous input set is built. Computed in double
 precision without outward rounding.
 """
@@ -57,12 +59,21 @@ from typing import Protocol, runtime_checkable
 
 import numpy as np
 
-from ..core import Box, IntervalTransitions, Polytope, ProductSet, StochasticTransitions
+from ..core import (
+    BestInput,
+    Box,
+    IntervalTransitions,
+    Polytope,
+    ProductSet,
+    StochasticModel,
+    StochasticTransitions,
+)
 from ..core.finite import ExplicitTransitions
 from .pwa_control import EuclideanBall
 
 __all__ = [
     "ContinuousInputResult",
+    "ContinuousInputTransitions",
     "InputBounds",
     "MixedInputs",
     "QuadraticBounds",
@@ -606,59 +617,101 @@ def frozen_model(model, policy) -> tuple[IntervalTransitions, np.ndarray]:
     return _rows(lower, upper), choice
 
 
-def _solve(model, last, settled, free, horizon, gain, reward, tol, upper) -> ContinuousInputResult:
-    """Backward recursion ``value = reward + gain * best mean`` on ``free``, ``settled``
-    elsewhere."""
-    if horizon != int(horizon) or horizon < 0:
-        raise ValueError("horizon must be a non-negative integer")
-    if model.shape not in SHAPES:
-        raise ValueError(f"shape must be one of {SHAPES}")
-    A, N, n = _Inputs(model.inputs), int(horizon), model.n_states
-    corners = A.vertices is not None and model.shape != "concave_convex"
-    if model.shape == "convex_concave" and not corners:
-        raise ValueError("convex_concave bounds need a polytope as input set")
-    rows = np.flatnonzero(free)
-    policy = np.full((N, n, A.dim), np.nan)
-    if N:
-        _refuse_missing(model, rows)
-    finite = _vertex_model(model, A, rows) if corners else None
-    if A.vertices is not None and not corners:
-        for q in rows:
-            _checked(model, np.full(len(A.vertices), q), A.vertices)
-    V, W, slack, solved = last, last, 0.0, 0
-    previous = np.tile(A.center, (n, 1))
-    for t in range(N - 1, -1, -1):
-        new, cap = settled.copy(), settled.copy()
-        if rows.size and corners:
+class ContinuousInputTransitions(StochasticModel):
+    """The finite random model whose input is a vector from the set ``bounds.inputs``, as the core
+    asks it (:class:`~ddma.core.StochasticModel`). All N-step solvers of the core work on it:
+    :meth:`~ddma.core.StochasticModel.safety_probability` and
+    :meth:`~ddma.core.StochasticModel.reach_avoid_probability`, also for a given controller of
+    input vectors.
+
+    - ``bounds``: an object with the members of :class:`InputBounds`;
+    - ``tol``: accuracy of each maximisation, as a share of the spread of the values;
+    - ``solved``: how many maximisations were run so far (0 when the vertices are enough)."""
+
+    def __init__(self, bounds, tol: float = 1e-7):
+        if bounds.shape not in SHAPES:
+            raise ValueError(f"shape must be one of {SHAPES}")
+        self.model, self.tol, self.solved = bounds, tol, 0
+        self._A = _Inputs(bounds.inputs)
+        self._corners = self._A.vertices is not None and bounds.shape != "concave_convex"
+        if bounds.shape == "convex_concave" and not self._corners:
+            raise ValueError("convex_concave bounds need a polytope as input set")
+        self._seen = np.zeros(bounds.n_states, bool)  # states whose vertices were looked at
+        self._finite = None
+
+    @property
+    def n_states(self) -> int:
+        """:math:`|Q|`."""
+        return self.model.n_states
+
+    @property
+    def input_set(self):
+        """The set :math:`\\mathcal A` of input vectors."""
+        return self.model.inputs
+
+    def _look(self, states):
+        """Checks the bounds at the vertices of the input set in new states, once. States that
+        nobody asks about need no valid bounds."""
+        _refuse_missing(self.model, states)
+        A, new = self._A, states[~self._seen[states]]
+        if A.vertices is None or not new.size:
+            return
+        self._seen[new] = True
+        if self._corners:
+            self._finite = _vertex_model(self.model, A, np.flatnonzero(self._seen))
+        else:
+            for q in new:
+                _checked(self.model, np.full(len(A.vertices), q), A.vertices)
+
+    def best_input(self, V, states, near=None, backend: str = "auto") -> BestInput:
+        """The best vertex where the vertices are enough (Cors. 3.4, 3.6 of
+        `delimpaltadakis2023interval`), else the best point found by one maximisation per next
+        state that can matter. ``mean`` is computed again on an ordinary interval model, and
+        ``limit`` comes from tangent planes (R-0136, item 2), not from the optimiser."""
+        V, states, A = self._values(V), np.asarray(states, np.int64), self._A
+        self._look(states)
+        if not states.size:
+            return BestInput(np.zeros((0, A.dim)), np.zeros(0), np.zeros(0))
+        if self._corners:
             k = len(A.vertices)
-            table = finite.mean(V, pairs=(rows[:, None] * k + np.arange(k)).ravel())
-            table = table.reshape(rows.size, k)
-            previous[rows] = A.vertices[table.argmax(axis=1)]
-            best = most = table.max(axis=1)
-        elif rows.size:
-            most = np.zeros(rows.size)
-            for i, q in enumerate(rows):
-                a, _, most[i], k = _best_concave(model, A, int(q), V, previous[q], tol)
-                previous[q], solved = a, solved + k
-            lo, hi = _checked(model, rows, previous[rows])
-            here = _rows(*(_fill(b, rows, n) for b in (lo, hi)))
-            best = here.mean(V, pairs=rows)
-            most = np.maximum(most, best)
-        if rows.size:
-            policy[t, rows] = previous[rows]
-            new[rows] = reward[rows] + gain * best
-            cap[rows] = reward[rows] + gain * (most + slack)
-        slack = max(float((cap - new).max()), 0.0)  # raising V by s raises every mean by s
-        if upper:
-            high = settled.copy()
-            for q in rows:
-                mean = _favourable(model, A, int(q), W, previous[q], tol)
-                high[q] = reward[q] + gain * mean
-            W = high
-        V, limit = new, cap
-    if N == 0:
-        limit = last
-    return ContinuousInputResult(V, limit, W if upper else None, policy, N, solved)
+            pairs = (states[:, None] * k + np.arange(k)).ravel()
+            table = self._finite.mean(V, pairs=pairs, backend=backend).reshape(-1, k)
+            best = table.max(axis=1)
+            return BestInput(A.vertices[table.argmax(axis=1)], best, best)
+        near = np.tile(A.center, (states.size, 1)) if near is None else np.asarray(near, float)
+        inputs, limit = np.zeros((states.size, A.dim)), np.zeros(states.size)
+        for i, q in enumerate(states):
+            inputs[i], _, limit[i], solved = _best_concave(
+                self.model, A, int(q), V, near[i], self.tol
+            )
+            self.solved += solved
+        mean = self.input_mean(V, states, inputs, backend=backend)
+        return BestInput(inputs, mean, np.maximum(limit, mean))
+
+    def highest_mean(self, V, states, near=None, backend: str = "auto") -> np.ndarray:
+        """Bounds from linear programs over tangent planes, or from the vertices (R-0136,
+        item 4)."""
+        V, states = self._values(V), np.asarray(states, np.int64)
+        self._look(states)
+        near = np.tile(self._A.center, (states.size, 1)) if near is None else np.asarray(near)
+        return np.array(
+            [
+                _favourable(self.model, self._A, int(q), V, a, self.tol)
+                for q, a in zip(states, near, strict=True)
+            ]
+        )
+
+    def input_mean(
+        self, V, states, inputs, highest: bool = False, backend: str = "auto"
+    ) -> np.ndarray:
+        """The mean on the ordinary interval model that has the given inputs only."""
+        V, states = self._values(V), np.asarray(states, np.int64)
+        _refuse_missing(self.model, states)
+        if not states.size:
+            return np.zeros(0)
+        n = self.n_states
+        here = _rows(*(_fill(b, states, n) for b in _checked(self.model, states, inputs)))
+        return here.mean(V, highest, states, backend)
 
 
 def _fill(b, rows, n: int) -> np.ndarray:
@@ -687,8 +740,11 @@ def expected_reward(
         raise ValueError(f"reward must hold {model.n_states} finite numbers >= 0")
     if not (np.isfinite(discount) and discount >= 0):
         raise ValueError("discount must be a finite number >= 0")
-    free = np.ones(R.size, bool)
-    return _solve(model, R, R, free, horizon, float(discount), R, tol, upper)
+    finite, free = ContinuousInputTransitions(model, tol), np.ones(R.size, bool)
+    lower, limit, high, policy = finite._recursion(
+        R, R, free, horizon, upper=upper, gain=float(discount), reward=R, probability=False
+    )
+    return ContinuousInputResult(lower, limit, high, policy, int(horizon), finite.solved)
 
 
 def _states(A, n: int, name: str) -> np.ndarray:
@@ -704,8 +760,9 @@ def safety_probability(
     """The probability that :math:`q_0, \\dots, q_N` all lie in ``safe`` (a mask), as
     :meth:`ddma.core.StochasticTransitions.safety_probability` but with inputs from the whole set
     :math:`\\mathcal A` (Remark 2 of `delimpaltadakis2023interval`; R-0136, item 1)."""
-    S, zero = _states(safe, model.n_states, "safe"), np.zeros(model.n_states)
-    return _clipped(_solve(model, S.astype(float), zero, S, horizon, 1.0, zero, tol, upper))
+    safe, finite = _states(safe, model.n_states, "safe"), ContinuousInputTransitions(model, tol)
+    r = finite.safety_probability(safe, _limited(horizon), upper=upper)
+    return ContinuousInputResult(r.lower, r.limit, r.upper, r.policy, r.horizon, finite.solved)
 
 
 def reach_avoid_probability(
@@ -715,18 +772,17 @@ def reach_avoid_probability(
     entered before, as :meth:`ddma.core.StochasticTransitions.reach_avoid_probability` but with
     inputs from the whole set :math:`\\mathcal A` (Remark 2 of `delimpaltadakis2023interval`;
     R-0136, item 1)."""
-    n = model.n_states
-    T = _states(target, n, "target")
-    bad = np.zeros(n, bool) if avoid is None else _states(avoid, n, "avoid")
-    goal, zero = (T & ~bad).astype(float), np.zeros(n)
-    return _clipped(_solve(model, goal, goal, ~T & ~bad, horizon, 1.0, zero, tol, upper))
+    target = _states(target, model.n_states, "target")
+    avoid = None if avoid is None else _states(avoid, model.n_states, "avoid")
+    finite = ContinuousInputTransitions(model, tol)
+    r = finite.reach_avoid_probability(target, avoid, _limited(horizon), upper=upper)
+    return ContinuousInputResult(r.lower, r.limit, r.upper, r.policy, r.horizon, finite.solved)
 
 
-def _clipped(r: ContinuousInputResult) -> ContinuousInputResult:
-    """Probabilities are at most 1 (rounding only)."""
-    lower, limit = np.clip(r.lower, 0.0, 1.0), np.clip(r.limit, 0.0, 1.0)
-    upper = None if r.upper is None else np.clip(r.upper, 0.0, 1.0)
-    return ContinuousInputResult(lower, limit, upper, r.policy, r.horizon, r.solved)
+def _limited(horizon) -> int:
+    if horizon is None:
+        raise ValueError("horizon must be a non-negative integer (a goal with a time limit)")
+    return horizon
 
 
 # ------------------------------------------------------------------ inputs drawn at random
