@@ -44,6 +44,7 @@ the comparison harness for every continuous-time entry it samples (the scheme gi
 | `all_times` | continuous time | at all times |
 | `sampling_instants` | discrete time linked to a continuous-time system by an `exact` or `numerical` scheme | at sampling instants (tau = ...; with the link's qualifiers: numerically integrated model, disturbance held constant over each period) |
 | `chosen_instants` | discrete time with `durations` (steps of different length chosen by the controller, below), linked by an `exact` or `numerical` scheme | at chosen instants (tau_k in {...}) |
+| `one_time` | a probability bound at one time fixed in advance, on a continuous-time random system ({mod}`ddma.methods.stochastic_deviation`) | says nothing about other times or several times together |
 | `steps` | discrete time with no link, or an `approximation` link | at every step (of the discretised model, not of the continuous-time system) |
 | `none` | a static map | no time |
 

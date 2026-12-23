@@ -85,5 +85,6 @@ dutreix2021specification
 laurenti2021formal
 majumdar2024symbolic
 zamani2014symbolic
+jafarpour2025probabilistic
 bound-estimators
 ```
