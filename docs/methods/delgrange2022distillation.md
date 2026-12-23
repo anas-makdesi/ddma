@@ -80,7 +80,8 @@ The training itself proves nothing. If the model is built from runs, the check n
 | constant $K_V$ in the bound for rewards | range of the model's returns (R-0121, item 2) |
 | Hoeffding's inequality for the steps of one run | for independent cycles between restarts (item 5); the source's rule stays available for independent draws |
 | TensorFlow, 8 cores | NumPy, one core, about 25 minutes for a million steps |
-| entropy of the latent states over all states | sum of the entropies of the learned bits over a batch (labels left out); it is at least the entropy of the learned bits together |
+| entropy term: over all states in the text, of single states in the figure | both (`entropy_of`), as the sum over the learned bits in a batch; the results below use the entropy of single states, which fits the figures |
+| pendulum trained on its own runs, learning rate $10^{-4}$ | trained on runs of 50 steps from any angle and speed, learning rate $10^{-3}$, entropy weight falling more slowly ($2 \cdot 10^{-5}$ for $7.5 \cdot 10^{-5}$), no mixing with the learned controller |
 | spread of the decoders free | at least 0.05, states and inputs scaled to spread 1 |
 | memory with exact priorities | priorities up to 50 updates old |
 | restart: not described | a state of its own, reached after each run |

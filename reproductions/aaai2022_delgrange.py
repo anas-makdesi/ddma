@@ -182,7 +182,9 @@ SYSTEMS = {
 }
 #: what the training runs on, where it is not the system itself
 TRAIN_ON = {"pendulum": PendulumEverywhere()}
-#: Table 1 of the source's appendix (temperatures and entropy weight are the defaults)
+#: Table 1 of the source's appendix (temperatures and entropy weight are the defaults), except
+#: for the pendulum: rate 1e-4, tau_entropy 7.5e-5 and mix 0.5 there; with them the learned
+#: controller did not swing up
 OPTIONS = {
     "cartpole": dict(bits=9),
     "mountaincar": dict(bits=10, tau_correction=7.5e-5),
@@ -190,7 +192,7 @@ OPTIONS = {
         bits=13, slope=0.0, rate=1e-4, tau_entropy=7.5e-5, tau_rate=7.5e-5, priority=0.3, mix=0.5
     ),
     "pendulum": dict(
-        bits=13, slope=0.0, rate=1e-3, tau_entropy=7.5e-5, tau_rate=7.5e-5, priority=0.3, mix=0.5,
+        bits=13, slope=0.0, rate=1e-3, tau_entropy=2e-5, tau_rate=7.5e-5, priority=0.3,
         latent_actions=3, replay="loss", tau_correction=1e-5,
     ),
 }  # fmt: skip
