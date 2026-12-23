@@ -59,7 +59,7 @@ __all__ = [
 ]
 
 
-ROUNDING = 1e3 * np.finfo(float).eps  # relative error that counts as rounding
+ROUNDING = 1e2 * np.finfo(float).eps  # relative error that counts as rounding
 
 
 def run_bound(v0, level: float, kappa: float, c: float, steps: int | None = None):
@@ -85,7 +85,9 @@ def run_bound(v0, level: float, kappa: float, c: float, steps: int | None = None
         if steps != int(steps) or steps < 0:
             raise ValueError("steps must be a whole number >= 0")
         T = int(steps)
-        if level * (1 - kappa) >= c:
+        if T == 0:
+            out = v0 / level
+        elif level * (1 - kappa) >= c:
             # 1 - (1 - v0 / level) (1 - c / level)^T, exact also for a very small c / level
             with np.errstate(divide="ignore"):
                 start = np.log1p(-np.minimum(v0 / level, 1.0))
@@ -218,7 +220,8 @@ class GapModel:
     followed while they stay inside), ``u_max`` and ``uh_max`` the inputs of target and source;
     all boxes are symmetric. ``R`` covers what is not linear, for states with a gap of at most the
     ``epsilon`` that is proved; :math:`r` may depend on the present state and inputs, not on the
-    noise of the step.
+    noise of the step. ``S`` is taken as given: when it is singular, remove rounding from it first
+    (a variance of -1e-18 is refused).
     """
 
     F: np.ndarray
@@ -247,6 +250,8 @@ class GapModel:
             raise ValueError("F, S, R, limits and n_out do not fit together")
         if self.G.shape[1] != self.u_max.size or self.G_hat.shape[1] != self.uh_max.size:
             raise ValueError("one input limit per column of G and G_hat is needed")
+        if not all(np.all(np.isfinite(M)) for M in (self.F, self.G, self.G_hat)):
+            raise ValueError("F, G and G_hat must be finite")
         if not np.all(r >= 0):
             raise ValueError("R must be >= 0")
         var = np.diag(self.S)
@@ -418,7 +423,9 @@ def check_model(
     ``uh_max``, the state sets go beyond ``limits``, the sampling periods differ, or a system
     also has a worst-case disturbance or measurement noise. The two noises are taken as
     independent. Only rounding is allowed for, since a small error adds up over a long run: put any
-    other error of the mean into ``R``. Values that are not finite are refused."""
+    other error of the mean into ``R``, also the rounding of large numbers inside the dynamics
+    (such as 273.15 added and taken away again). Values that are not finite are refused, and noise
+    too small beside the states to be measured."""
     if not (has(target, StochasticDynamics) and has(source, StochasticDynamics)):
         raise ValueError("both systems must be random systems in discrete time")
     for s in (target, source):
@@ -459,8 +466,15 @@ def check_model(
     pairs = np.concatenate(kept)[:k]
     x, xh, q = pairs[:, : X.dim], pairs[:, X.dim :], pairs @ joint.T
     size = np.abs(joint)
-    apart = np.asarray(target.output_map(x)) - np.asarray(source.output_map(xh))
-    tol = ROUNDING * (np.abs(pairs) @ size.T)[:, :n_out]
+    y, yh = np.asarray(target.output_map(x)), np.asarray(source.output_map(xh))
+    if y.shape != yh.shape:
+        raise ValueError("the first coordinates of the model are not the gap of the outputs")
+    apart = y - yh
+    if not np.all(np.isfinite(apart)):
+        raise ValueError("an output is not finite for a state in the sets")
+    # rounding, per coordinate: the largest over the pairs
+    tol = (np.abs(pairs) @ size.T).max(axis=0)[:n_out]
+    tol = ROUNDING * (tol + (np.abs(y) + np.abs(yh)).max(axis=0))
     if apart.shape != (k, n_out) or not np.all(np.abs(apart - q[:, :n_out]) <= tol):
         raise ValueError("the first coordinates of the model are not the gap of the outputs")
     u = rng.uniform(-model.u_max, model.u_max, (k, model.u_max.size))
@@ -475,9 +489,9 @@ def check_model(
         return z
 
     base = after(m)
-    # rounding of both sides, per pair and coordinate
     tol = np.abs(base) @ size.T + (np.abs(pairs) @ size.T) @ np.abs(model.F).T
-    tol = ROUNDING * (tol + np.abs(u) @ np.abs(model.G).T + np.abs(uh) @ np.abs(model.G_hat).T)
+    tol = tol + np.abs(u) @ np.abs(model.G).T + np.abs(uh) @ np.abs(model.G_hat).T
+    tol = ROUNDING * tol.max(axis=0)
     if not np.all(np.abs(base @ joint.T - model.mean(q, u, uh)) <= model.R + tol):
         raise ValueError("the model does not give the mean of the two systems")
     cov = np.zeros((m.size, m.size))
@@ -485,19 +499,24 @@ def check_model(
     std = np.sqrt(np.diag(cov))
     # rows: effect of one standard deviation of each noise value at the first point
     J = np.array([((after(m + e) - base) @ joint.T)[0] for e in np.diag(std)])
+    seen = np.abs(J).max(axis=0)
+    if np.any((seen > 0) & (seen < 1e4 * tol)):
+        raise ValueError("the noise is too small beside the states to be compared")
     for scale in (0.5, 1.0, 3.0):
         d = scale * rng.normal(size=(k, m.size))
         moved = after(m + d * std)
-        near = tol + ROUNDING * ((np.abs(moved) + np.abs(base).max(axis=0)) @ size.T)
+        near = tol + ROUNDING * (np.abs(moved) @ size.T).max(axis=0)
         # J carries the rounding of the first point, once per noise value
-        near = near + np.abs(d).sum(axis=1)[:, None] * near.max(axis=0)
+        near = near + np.abs(d).sum(axis=1)[:, None] * tol
         if not np.all(np.abs((moved - base) @ joint.T - d @ J) <= near):
             raise ValueError("the noise must be added, with the same size at every state")
     J = J / np.where(std > 0, std, 1.0)[:, None]
     S = J.T @ cov @ J
     spread = np.sqrt(np.maximum(np.diag(S), np.diag(model.S)))
-    slip = m.size * tol.max(axis=0) + ROUNDING * spread
-    if not np.all(np.abs(S - model.S) <= np.outer(spread, slip) + np.outer(slip, spread + slip)):
+    slip = m.size * tol + ROUNDING * spread
+    slip = np.outer(spread, slip) + np.outer(slip, spread + slip)
+    slip = slip + ROUNDING * np.abs(J).T @ np.abs(cov) @ np.abs(J)  # terms that cancel
+    if not np.all(np.abs(S - model.S) <= slip):
         raise ValueError("the model does not have the covariance of the two noises")
 
 

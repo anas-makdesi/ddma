@@ -456,3 +456,39 @@ def test_covariance_is_judged_in_its_own_units():
     ):
         with pytest.raises(ValueError, match="S must be"):
             model(S)
+
+
+def test_rounding_is_told_from_a_wrong_model():
+    model = GapModel([[1]], [[0]], [[0]], [[2e-4]], [1], [1], [])
+    walk = scalar_walk(lambda x: x, 0.01)
+    kelvin = dataclasses.replace(walk, output_map=lambda x: x + 273.15)
+    check_model(model, kelvin, kelvin, [[1, -1]], epsilon=1.0)
+    off = dataclasses.replace(walk, output_map=lambda x: x + 1e-9)
+    with pytest.raises(ValueError, match="gap of the outputs"):
+        check_model(model, off, walk, [[1, -1]], epsilon=1.0)
+    for S in (2e-4 * (1 + 1e-7), 2e-4 * (1 - 1e-7)):
+        with pytest.raises(ValueError, match="covariance"):
+            check_model(dataclasses.replace(model, S=[[S]]), walk, walk, [[1, -1]], epsilon=1.0)
+    faint = scalar_walk(lambda x: x, 1e-12)
+    with pytest.raises(ValueError, match="too small"):
+        check_model(dataclasses.replace(model, S=[[0]]), faint, faint, [[1, -1]], epsilon=1.0)
+    with pytest.raises(ValueError, match="must be finite"):
+        dataclasses.replace(model, F=[[np.inf]])
+    assert run_bound(0, 1, 1e-17, 1, 0) == 0
+
+
+def test_a_model_with_singular_noise_is_accepted():
+    # both noise values are multiples of one: the second coordinate gets none of it
+    b, X = np.array([0.1, 0.3]), core.Box([-1, -1], [1, 1])
+    joint = np.array([[1.0, 0, -1, 0], [3, -1, 0, 0], [0, 0, 3, -1], [0, 1, 0, 0]])
+    s = core.StochasticSystem(
+        lambda x, u, w, s: 0.5 * x + 0 * u + s, X, core.Box([-1], [1]),
+        noise=core.GaussianNoise(cov=np.outer(b, b)),
+        output_space=core.Box([-np.inf], [np.inf]), output_map=lambda x: x[..., :1],
+    )  # fmt: skip
+    J = joint @ np.r_[np.c_[b, 0 * b], np.c_[0 * b, b]]
+    J[1:3] = 0
+    model = GapModel(
+        0.5 * np.eye(4), np.zeros((4, 1)), np.zeros((4, 1)), J @ J.T, [1], [1], [4] * 3
+    )
+    check_model(model, s, s, joint, epsilon=0.5)
