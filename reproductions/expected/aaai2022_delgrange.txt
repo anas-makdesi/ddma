@@ -1,0 +1,38 @@
+One-step errors and returns (200,000 steps to build the model, 200,000 fresh to check)
+  system       words  used  L_P    95% bound  L_R     95% bound  return RL  return latent
+  cartpole     512    141   0.591  0.632      0.0034  0.0440     200.0      182.7
+  mountaincar  1024   129   0.294  0.343      0.0040  0.0528     -124.4     -124.4
+  acrobot      8192   395   0.600  0.733      0.0129  0.1460     -101.6     -97.9
+  pendulum     8192   541   0.432  0.471      0.0097  0.0484     -148.7     -166.4
+
+Bounds in the long run with discount 0.99
+  system       reach (always <= 1)  says nothing  rewards  range  largest discount with a bound below 1
+  cartpole     62.5                 yes           138      100    0.61
+  mountaincar  33.9                 yes           23       100    0.74
+  acrobot      72.5                 yes           72       100    0.58
+  pendulum     46.6                 yes           633      100    0.68
+
+Bounds from the initial states, all properties of the first N steps, confidence 0.95
+  system       N=1    N=2    N=3
+  cartpole     > 0.5  > 0.5  > 0.5
+  mountaincar  0.12   0.20   0.28
+  acrobot      > 0.5  > 0.5  > 0.5
+  pendulum     > 0.5  > 0.5  > 0.5
+
+One question asked on the model and answered by the fresh runs
+  system       question                                            model  runs
+  cartpole     pole angle reaches 0.15 within 100 steps            0.061  0.018
+  mountaincar  goal within 130 steps                               0.620  0.998
+  acrobot      goal within 100 steps                               0.622  0.699
+  pendulum     angle within 60 degrees of upright within 40 steps  0.910  0.911
+
+End of training: latent states used in the batches, and return of the learned controller
+  system       as trained above  plain memory  entropy over all states
+  cartpole     112, 180          118, 160      81, 137
+  mountaincar  145, -127         163, -127     85, -126
+  acrobot      383, -98          378, -104     321, -97
+  pendulum     742, -173         613, -301     -
+
+The two counterexamples of R-0121
+  rewards: gap 0.7627, printed bound 0.4500, corrected 0.9000
+  one run: 22437 steps, wrong by 1/2 with probability 0.978, claimed at most 0.045

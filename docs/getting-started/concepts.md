@@ -874,6 +874,13 @@ also for nested formulas ([R-0108](../theory/R-0108.md), {mod}`ddma.synthesis.pc
 Adams et al. 2022 do it for neural networks with Gaussian noise and goals in LTLf, temporal logic on
 finite runs ([R-0113](../theory/R-0113.md), {mod}`ddma.methods.stochastic_network`).
 
+**Latent model of a controlled system.** A map $\phi : X \to Z$ onto finitely many *latent states* $z$, a
+controller $\bar\pi(a \mid z)$ that sees only these, and a finite model $\bar P(z' \mid z, a)$ with rewards
+$\bar R(z, a)$ (Delgrange et al. 2022, who write $s, \bar s, \bar a$ for $x, z, a$). There is no relation that holds for
+every state. What is bounded is an average, over the long-run distribution $\xi$ of the controlled system or over the initial states:
+the transition loss $L_P$ and the reward loss $L_R$ are the average one-step errors, and they bound the average difference of
+the values with discount $\gamma$ ([R-0121](../theory/R-0121.md), {mod}`ddma.methods.latent_model`).
+
 ### Summary of directions
 
 | relation | written | game (controllers transfer) | order of the pair in the source | source |
