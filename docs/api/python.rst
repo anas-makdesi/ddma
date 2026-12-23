@@ -1666,6 +1666,20 @@ Networks with random noise as dynamics, for goals on finite runs (wave 8; see
 .. autofunction:: ddma.synthesis.finite_traces.holds_on_word
 .. autofunction:: ddma.synthesis.finite_traces.prefix_probability
 
+.. automodule:: ddma.methods.noise_partitioning
+   :no-members:
+.. autofunction:: ddma.methods.noise_partitioning.component_noise_system
+.. autoclass:: ddma.methods.noise_partitioning.ComponentNoiseSystem
+   :members: landing_probability, landing_range
+.. autoclass:: ddma.methods.noise_partitioning.Mixture1D
+   :members:
+.. autofunction:: ddma.methods.noise_partitioning.sure_noise
+.. autofunction:: ddma.methods.noise_partitioning.possible_noise
+.. autofunction:: ddma.methods.noise_partitioning.piecewise_landing_range
+.. autofunction:: ddma.methods.noise_partitioning.cluster_bounds
+.. autoclass:: ddma.methods.noise_partitioning.ClusterBounds
+   :members: improved
+
 Progress facts (core change CR-2):
 
 .. autoclass:: ddma.core.ProgressFact
