@@ -38,6 +38,34 @@ class FlowBounds:
 
 
 @dataclass(frozen=True)
+class PartlyKnown:
+    """A map whose affine part is known: :math:`x^+ = Ax + Bu + c + d(x) + w`, with
+    :math:`d_i` unknown for some coordinates only (the system class of
+    [hashimoto2022learning]).
+
+    ``residuals``: per unknown part ``(output, features, kernel, lengthscale, norm_bound)``:
+    the coordinate i, the state coordinates :math:`d_i` depends on, and a bound on its norm in
+    the function space (RKHS) of that kernel with variance 1 on the entry's state set.
+    """
+
+    A: np.ndarray
+    B: np.ndarray
+    c: np.ndarray
+    residuals: tuple
+
+
+def _polynomial_residual(output, feature, coefficients, X, lengthscale=1.0, margin=1.5):
+    """One entry of :attr:`PartlyKnown.residuals` for a polynomial of one state coordinate: the
+    Matern 3/2 kernel and ``margin`` times the exact norm on the coordinate's range (R-0123,
+    item 4). The source works with 1.2 times its estimate of the norm."""
+    from ..numerics.rkhs_regression import RadialKernel, polynomial_rkhs_norm
+
+    kernel = RadialKernel("matern32", lengthscale)
+    norm = polynomial_rkhs_norm(coefficients, X.lo[feature], X.hi[feature], kernel)
+    return (output, (feature,), "matern32", lengthscale, margin * norm)
+
+
+@dataclass(frozen=True)
 class Knowledge:
     """Assumptions about one benchmark, as methods use them.
 
@@ -78,6 +106,10 @@ class Knowledge:
       ``w_lo``, ``w_hi`` say. It is not in the store's keys (see ``__repr__``): when a
       declared degree changes, raise the version of the recipes that read it
       (:mod:`ddma.methods.matrix_zonotope_nonlinear_recipe`).
+    - ``partly_known``: the entry's affine part and what is known about the rest
+      (:class:`PartlyKnown`; ``None``: not declared). Like ``polynomial_degree`` it is not in
+      the store's keys: raise the version of the recipes that read it when it changes
+      (:mod:`ddma.methods.gp_abstraction_recipe`).
     - ``periodic``: state axes on which the unknown map is periodic, ``{axis: period}``
       (e.g. a heading angle: ``{2: 2 pi}``); the entry's state set spans one period on
       such an axis, and a state outside it stands for the same state shifted by whole
@@ -100,18 +132,20 @@ class Knowledge:
     periodic: Any = None
     offset: np.ndarray | None = None
     polynomial_degree: int | None = None
+    partly_known: PartlyKnown | None = None
 
     def __repr__(self) -> str:
-        """The dataclass repr without ``offset`` and ``polynomial_degree`` (part of the entry's
-        system, and leaving them out keeps stored runs valid), with the fields added after the
-        result store's keys were fixed (``state_order``, ``input_order``, ``periodic``) shown
+        """The dataclass repr without ``offset``, ``polynomial_degree`` and ``partly_known`` (part
+        of the entry's system, and leaving them out keeps stored runs valid), with the
+        fields added after the result store's keys were fixed (``state_order``, ``input_order``,
+        ``periodic``) shown
         only when set, so that stored runs of entries without them stay valid; an order is
         shown with its facets or generators (the repr of :class:`ddma.core.OrderCone` names
         only its kind)."""
         parts = []
         for f in fields(self):
             v = getattr(self, f.name)
-            if f.name in ("offset", "polynomial_degree"):
+            if f.name in ("offset", "polynomial_degree", "partly_known"):
                 continue
             if f.name in _LATER_FIELDS:
                 if v is None:
@@ -174,6 +208,12 @@ def _acc2d_l4dc(b):
         w_lo=np.zeros(2),
         w_hi=np.zeros(2),
         polynomial_degree=2,
+        partly_known=PartlyKnown(  # the friction is unknown
+            np.array([[1.0, T0], [0.0, 1.0]]),
+            np.array([[0.0], [T0]]),
+            np.array([-p["v_c"] * T0, 0.0]),
+            (_polynomial_residual(1, 1, [-T0 * q / M for q in (p["f0"], f1, f2)], b.sets["X"]),),
+        ),
         origin="derived from eq. (4) of L4DC 2021 on X x U (no disturbance); all partial "
         "derivatives are >= 0 there, so the map is increasing in (d, v, u)",
     )
@@ -723,6 +763,12 @@ def _jet_engine_lavaei(b):
         J_hi=J_hi,
         w_lo=np.zeros(2),
         w_hi=np.zeros(2),
+        partly_known=PartlyKnown(  # the terms in x1^2 and x1^3 are unknown
+            np.array([[1.0, -TAU], [TAU, 1.0]]),
+            np.array([[0.0], [-TAU]]),
+            np.zeros(2),
+            (_polynomial_residual(0, 0, [0, 0, -1.5 * TAU, -0.5 * TAU], b.sets["X"]),),
+        ),
         origin="derived from eq. (6.1) of Lavaei and Frazzoli 2023 on X (no disturbance)",
     )
 

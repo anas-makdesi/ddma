@@ -53,7 +53,7 @@ answer.value, answer.lower, answer.upper  # per cell
 | `"cell"` | (3.8) scaled by the cell's edges, (6.4) | same, after making the cell a cube |
 | `"directional"` | (3.9) | largest change along the cell |
 | `"range"` | (3.12) | largest minus smallest density, if smaller than (3.9) |
-| `"variation"` | half of the integral in (3.14), over the whole space | total variation distance, closed form; no volume, no slope |
+| `"variation"` | half of the integral in (3.14), over the whole space | total variation distance, closed form (shift of the mean: `vanhuijgevoort2020similarity`, Lemma 6); no volume, no slope |
 
 The source finds the maxima by numerical optimisation. ddma bounds them in closed form for
 Gaussian noise, so that the error is a bound also when an optimiser would miss the maximum; the
