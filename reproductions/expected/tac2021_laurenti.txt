@@ -1,0 +1,18 @@
+Case Study 1: one mode, cells 0.5, period 0.1, 10 steps
+  printed:          median 0.08, average 0.35, upper bounds >= 0.97, 1025 states
+  printed formula   median 0.08, average 0.35, upper bounds >= 0.998, 1025 states
+    largest lower bound minus true probability: +0.006 (56 cells above)
+    cell with outer corner [8.  0.5]: claimed 0.006, true 0.000
+    with the root   median 0.82, average 0.59, upper bounds >= 0.998, 1025 states
+    largest lower bound minus true probability: +0.000 (0 cells above)
+  ddma              median 0.03, average 0.24, upper bounds >= 0.998, 1025 states
+    largest lower bound minus true probability: +0.000 (0 cells above)
+Case Study 3: two modes, cells 0.5, across the border down to 0.1
+  printed:          first grid: median 0.01, average 0.28; upper bounds >= 0.93; cells 1024 and 1922
+  printed formula   first grid: median 0.002, average 0.26; upper bounds >= 0.97; cells 1024 and 1373 inside, 556 across the border
+  ddma              first grid: median 0.000, average 0.14; upper bounds >= 0.97; cells 1024 and 1373 inside, 556 across the border
+One coordinate: dx = -0.5 x dt + dw in [-2, 2], period 0.1, 10 steps, cells 0.1
+  printed formula   largest lower bound minus true probability: +0.020; true minus upper bound: -0.031; at 0: 0.76
+    with the root   largest lower bound minus true probability: +0.000; true minus upper bound: -0.036; at 0: 0.01
+  ddma              largest lower bound minus true probability: +0.000; true minus upper bound: -0.032; at 0: 0.78
+  true probability from 0: 0.963

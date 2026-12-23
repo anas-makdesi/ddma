@@ -96,6 +96,12 @@ strong wind), build an abstraction for each mode and put them together with
 {func}`~ddma.methods.jump_abstraction.jump_abstraction`
 ({doc}`Rickard et al. 2023 </methods/rickard2023formal>`).
 
+## Safe between the sampling instants too
+
+The bounds above speak about the instants $k \Delta t$. A random path can leave the safe set and come back in between. For a linear
+system in continuous time, with one or several modes, {func}`~ddma.methods.switched_diffusion.all_time_safety`
+({doc}`Laurenti et al. 2021 </methods/laurenti2021formal>`) bounds the probability of staying safe at all times.
+
 ## Unknown noise and a nonlinear system
 
 If the dynamics are nonlinear, and known from a simulator or from noise-free data together with bounds on their

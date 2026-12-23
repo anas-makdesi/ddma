@@ -96,6 +96,10 @@ instants. Published arguments (read at the source, 11 Dec 2026):
   outputs give a robust specification, so that properties of the sampled behaviour carry
   over to continuous time. Thm. VI.4 itself is about the sampled closed loop.
 
+- **Random systems**: for linear systems with Brownian noise the exits between the instants can be
+  bounded in probability ({doc}`/methods/laurenti2021formal`, [R-0143](../theory/R-0143.md)). The speed margin
+  does not apply to them, since a Brownian path has no bounded speed.
+
 The CORA and JuliaReach tube entries check the time between samples themselves (metric
 `proved_safe_dense_time`). For every other method the comparison harness offers the speed
 margin as an option (below).

@@ -122,6 +122,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0135](R-0135.md) | systems whose mode jumps at random: one finite model from those of the modes, jump and landing kept apart or multiplied as intervals, unknown jumps with and without the mode; one controller for all parts of a formula, pseudo-inverse inputs outside the input set, several steps as one [elementary] | Rickard et al. 2023 (`rickard2023formal`), Def. 4, Thms. 2, 3 (Secs. 5, 5.2, App. 2.1 corrected); Mathiesen et al. 2025 (`mathiesen2025scalable`), Thm. 4.3, eq. (15), Prop. 6.2 | {mod}`ddma.methods.jump_abstraction` |
 | [R-0136](R-0136.md) | finite random models with inputs from a continuous convex set: value iteration, one maximisation per state, proof of the numbers by tangent planes, why the vertices are not enough for the upper value, why the lowest mean is not concave in the input (corrects a later paper), inputs drawn at random with weights from a polytope [elementary] | Delimpaltadakis et al. 2023 (HSCC), Prop. 2.4, Thm. 3.2, Cors. 3.3-3.6; Jafarpour and Coogan 2023 (CDC), Thm. 4.2 (item 3); rest elementary, written out | {func}`ddma.methods.continuous_inputs.expected_reward`, {class}`ddma.methods.continuous_inputs.MixedInputs` |
 | [R-0137](R-0137.md) | bounds on N-step goals of a finite random model with any kind of inputs, when the best input of each step is found only approximately: what the controller found guarantees, what no controller guarantees, what no controller exceeds, and how far the first two can be apart [elementary] | Nilim and El Ghaoui 2005, Thm. 2 (finitely many inputs, errors in the adversary's step); rest elementary, written out | {meth}`ddma.core.StochasticModel.safety_probability`, {meth}`ddma.core.StochasticModel.reach_avoid_probability` |
+| [R-0143](R-0143.md) | switched linear diffusions that must stay in a polytope at all times: bound on leaving between two sampling instants, also with both ends given, from Sudakov-Fernique and concentration of Gaussian maxima; interval model with the memory of an exit; number of steps for times between the instants [elementary combination of published theorems] | corrects Laurenti et al. 2021 (`laurenti2021formal`), Thms. 3, 4, Prop. 3; Biskup 2020 (`biskup2020extrema`), Prop. 5.11, Lemma 6.4; Patil and Tanaka 2022 (`patil2022upper`), Sec. III (parts of the path) | {mod}`ddma.methods.switched_diffusion` |
 
 ## New results (statements kept private until published)
 
@@ -260,4 +261,5 @@ R-0134
 R-0135
 R-0136
 R-0137
+R-0143
 ```
