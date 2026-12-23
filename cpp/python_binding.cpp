@@ -810,30 +810,40 @@ static py::tuple mean_clustered(arri64 ptr, arri64 idx, arr lower, arr upper, ar
   return py::make_tuple(out, prob, state);
 }
 
-// Weights of noise pieces per cell and per block of cells (ddma_clusters.hpp, Landing).
+// Weights of noise pieces per cell and per cluster of cells (ddma_clusters.hpp, Landing).
 static py::tuple landing_weights(arri64 first, arri64 last, arru8 flag, arr weight, arri64 whole_first,
-                                 arri64 whole_last, arru8 whole_flag, arri64 shape, arri64 block,
-                                 arri64 ptr, arri64 cptr) {
+                                 arri64 whole_last, arru8 whole_flag, arri64 shape, arri64 label,
+                                 arri64 ptr) {
   const std::ptrdiff_t n = shape.size(), pieces = weight.size(), pairs = whole_flag.size();
-  if (n < 1 || block.size() != n || first.size() != pairs * pieces * n || last.size() != first.size() ||
+  std::int64_t states = 1, labels = 0;
+  for (std::ptrdiff_t d = 0; d < n; ++d) states *= shape.data()[d];
+  if (n < 1 || label.size() != ++states || first.size() != pairs * pieces * n || last.size() != first.size() ||
       flag.size() != pairs * pieces || whole_first.size() != pairs * n || whole_last.size() != pairs * n ||
-      ptr.size() != pairs + 1 || cptr.size() != pairs + 1)
+      ptr.size() != pairs + 1)
     throw std::invalid_argument("sizes do not match");
-  const auto entries = ptr.data()[pairs], clusters = cptr.data()[pairs];
-  arri64 idx(entries), cluster(entries);
-  arr sure(entries), maybe(entries), c_sure(clusters), c_maybe(clusters);
-  for (arr* a : {&sure, &maybe, &c_sure, &c_maybe}) std::fill_n(a->mutable_data(), a->size(), 0.0);
+  for (std::int64_t s = 0; s < states; ++s) {
+    if (label.data()[s] < 0 || label.data()[s] >= states) throw std::invalid_argument("label out of range");
+    labels = std::max(labels, label.data()[s] + 1);
+  }
+  const auto entries = ptr.data()[pairs];
+  arri64 idx(entries), cluster(entries), cptr(pairs + 1);
   const ddma::Landing g{first.data(), last.data(), flag.data(), weight.data(), whole_first.data(),
-                        whole_last.data(), whole_flag.data(), shape.data(), block.data(), pieces, n,
-                        ptr.data(), cptr.data()};
-  std::int64_t *i = idx.mutable_data(), *c = cluster.mutable_data();
+                        whole_last.data(), whole_flag.data(), shape.data(), label.data(), states, labels,
+                        pieces, n, ptr.data()};
+  std::int64_t *i = idx.mutable_data(), *c = cluster.mutable_data(), *q = cptr.mutable_data();
+  {
+    py::gil_scoped_release release;
+    ddma::landing_rows(g, pairs, i, q);
+  }
+  arr sure(entries), maybe(entries), c_sure(q[pairs]), c_maybe(q[pairs]);
+  for (arr* a : {&sure, &maybe, &c_sure, &c_maybe}) std::fill_n(a->mutable_data(), a->size(), 0.0);
   double *s = sure.mutable_data(), *m = maybe.mutable_data(), *cs = c_sure.mutable_data(),
          *cm = c_maybe.mutable_data();
   {
     py::gil_scoped_release release;
-    ddma::landing_weights(g, pairs, i, s, m, c, cs, cm);
+    ddma::landing_weights(g, pairs, i, q, s, m, c, cs, cm);
   }
-  return py::make_tuple(idx, sure, maybe, cluster, c_sure, c_maybe);
+  return py::make_tuple(idx, sure, maybe, cptr, cluster, c_sure, c_maybe);
 }
 
 // Lowest mean cost of moving all mass to the states with the label want[i] (one per pair).
@@ -862,7 +872,7 @@ static arr cost_to_label(arri64 ptr, arri64 idx, arr lower, arr upper, arr free,
 
 PYBIND11_MODULE(_core, mod) {
   mod.def("mean_clustered", &mean_clustered, "Lowest mean of V per pair (bounds per state and cluster)");
-  mod.def("landing_weights", &landing_weights, "Weights of noise pieces per cell and per block of cells");
+  mod.def("landing_weights", &landing_weights, "Weights of noise pieces per cell and per cluster of cells");
   mod.def("cost_to_label", &cost_to_label, "Lowest mean cost of moving a pair's mass to a label");
   mod.def("mean_transport", &mean_transport, "Lowest mean of V per pair (transport budget)");
   mod.def("mean_exact", &mean_exact, "Mean of V per pair (one distribution)");

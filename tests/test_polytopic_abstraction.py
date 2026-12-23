@@ -302,16 +302,52 @@ def test_known_law_lies_in_every_model(backend):
     np.testing.assert_allclose(single.mean(V), intervals.mean(V), atol=1e-12)
 
 
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_sets_of_cells_with_bounds_of_their_own(backend):
+    system, image, U = drift()
+    X = RectangularPartition.uniform([-1, -1], [1, 1], [10, 8])
+    pieces = NoisePieces.from_law(system.law, Box([-1, -1], [1, 1]), 6)
+    c = X.cell_centers(X.all_indices())
+    corner = np.append((c > 0).all(axis=1), False)
+    rest = np.append(np.abs(c).max(axis=1) > 0.75, True) & ~corner  # with the outside
+    kw = dict(block=2, image=image, backend=backend)
+    plain = polytopic_abstraction(system, X, U, pieces, **kw).abstract.stochastic_transitions()
+    apart = polytopic_abstraction(
+        system, X, U, pieces, apart=(corner, rest), **kw
+    ).abstract.stochastic_transitions()
+    # the bounds of a set: the weight of the pieces whose whole image, or part of it, lies in it
+    lo, hi = X.cell_boxes(np.arange(80))
+    for q in (0, 33, 37, 60, 79):
+        u = np.repeat(U.cell_boxes(np.array([1]))[0], len(pieces.lo), axis=0)
+        box = [np.repeat(v[None, q], len(pieces.lo), axis=0) for v in (lo, hi)]
+        a, b = image(*box, u, u, pieces.lo, pieces.hi)
+        meets = np.zeros((len(a), 81), bool)
+        for i in range(len(a)):
+            meets[i, :80] = ((a[i] < hi) & (b[i] >= lo)).all(axis=1)
+            meets[i, 80] = (a[i] < -1).any() or (b[i] > 1).any()
+        for cells in (corner, rest):
+            V = cells.astype(float)
+            sure = pieces.weight[~(meets & ~cells).any(axis=1)].sum()
+            may = pieces.weight[(meets & cells).any(axis=1)].sum()
+            pair = [q * 2 + 1]
+            assert apart.mean(V, pairs=pair)[0] == pytest.approx(sure, abs=1e-12)
+            assert apart.mean(V, True, pairs=pair)[0] == pytest.approx(may, abs=1e-12)
+            assert plain.mean(V, pairs=pair)[0] <= sure + 1e-12
+    assert plain.mean(corner.astype(float)).sum() < apart.mean(corner.astype(float)).sum() - 0.5
+
+
 @pytest.mark.skipif(len(BACKENDS) < 2, reason="needs the compiled kernel")
 def test_landing_kernels_agree():
     system, image, U = drift()
     X = RectangularPartition.uniform([-1, -1], [1, 1], [9, 8])
     w = system.law.sample(np.random.default_rng(1), 400)
     pieces = NoisePieces.from_samples(w, 7)
-    for periodic, block in (((), 2), ((1,), [2, 4])):
+    corner = np.arange(72) % 9 < 3
+    for periodic, block, apart in (((), 2, ()), ((1,), [2, 4], ()), ((1,), 1, (corner, ~corner))):
         got = [
             polytopic_abstraction(
                 system, X, U, pieces, block=block, image=image, alpha=0.01, backend=backend,
+                apart=apart,
                 periodic=periodic, chunk=chunk,
             ).abstract.stochastic_transitions().table()
             for backend, chunk in (("numpy", 10**7), ("cpp", 10**7), ("cpp", 3000))
@@ -389,8 +425,10 @@ def test_periodic_coordinate():
                 model.mean(turned, pairs=[0])[0]
             ) or (make is polytopic_abstraction and q % 2)
         assert model.mean(V, True)[:10].max() < 10  # nothing leaves the circle
-    with pytest.raises(ValueError):
-        polytopic_abstraction(system, X, U, pieces, image=image, periodic=[0], block=3)
+    # blocks of 3 do not divide the circle: the last one is smaller
+    assert np.diff(polytopic_abstraction(
+        system, X, U, pieces, image=image, periodic=[0], block=3
+    ).abstract.stochastic_transitions().table()[4]).max() == 3  # fmt: skip
     with pytest.raises(ValueError):
         wide = NoisePieces.from_law(core.UniformNoise(Box([-1], [1])), Box([-1], [1]), 4)
         set_valued_abstraction(system, X, U, wide, image=image, periodic=[0])
@@ -436,3 +474,48 @@ def test_no_enabled_pair():
     for make in (set_valued_abstraction, polytopic_abstraction):
         a = make(system, X, U, law, image=image, enabled=np.zeros((16, 2), bool))
         assert a.abstract.stochastic_transitions().enabled_mask.sum() == 1
+
+
+def test_upper_bound_of_the_best_controller_can_be_higher_in_the_tighter_model():
+    """R-0138, item 5: the example against Thm. 4 of gracia2025beyond."""
+
+    def f(x, u, w, s):
+        a = np.where(s < 0.5, 0.5 + 2 * s, np.where(s < 0.9, 1.6 + 4.5 * (s - 0.5), 2.5))
+        b = np.where((s >= 0.5) & (s < 0.9), 0.5, 2.5)
+        return np.where(u == 0, a, b)
+
+    def image(x_lo, x_hi, u_lo, u_hi, w_lo, w_hi):
+        part = np.searchsorted([0.5, 0.9], (w_lo + w_hi) / 2).ravel()
+        lo = np.array([[0.5, 1.6, 2.5], [2.5, 0.5, 2.5]])
+        hi = np.array([[1.5, 3.4, 2.5], [2.5, 0.5, 2.5]])
+        u = u_lo.astype(int).ravel()
+        return lo[u, part, None], hi[u, part, None]
+
+    U = core.FiniteSet([[0], [1]])
+    noise = core.UniformNoise([0], [1])
+    system = core.StochasticSystem(f, Box([0], [4]), U, noise=noise)
+    pieces = NoisePieces(
+        np.array([[0], [0.5], [0.9]]),
+        np.array([[0.5], [0.9], [1]]),
+        np.array([0.5, 0.4, 0.1]),
+        Box([0], [1]),
+    )
+    X, inputs = RectangularPartition.uniform([0], [4], [4]), core.FinitePointPartition(U.points)
+    target = np.array([1, 1, 0, 0, 0], bool)
+
+    def best(model):
+        r = model.reach_avoid_probability(target, None, 1)
+        own = model.reach_avoid_probability(target, None, 1, policy=r.policy)
+        return [r.lower[2], own.upper[2], r.upper[2]]
+
+    def whole(*args):  # blocks() also asks for the image of all the noise
+        w_lo, w_hi = args[4:]
+        if np.all(w_hi - w_lo == 1):
+            return np.full(w_lo.shape, 0.5), np.full(w_lo.shape, 3.4)
+        return image(*args)
+
+    interval = polytopic_abstraction(system, X, inputs, pieces, block=1, image=whole)
+    tight = set_valued_abstraction(system, X, inputs, pieces, image=whole)
+    a, b = (m.abstract.stochastic_transitions() for m in (interval, tight))
+    np.testing.assert_allclose(best(a), [0.4, 0.4, 0.9])
+    np.testing.assert_allclose(best(b), [0.5, 0.9, 0.9])

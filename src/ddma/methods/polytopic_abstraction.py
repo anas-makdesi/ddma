@@ -600,19 +600,16 @@ class _Landing:
             out = ((h & 1) | (flag & 1).max(axis=1, initial=0)).astype(np.uint8)
             yield k, (first, last, flag), (f, g, out + 2 * none.astype(np.uint8))
 
-    def weights(self, parts, whole, block, backend):
+    def weights(self, parts, whole, label, backend):
         """``(ptr, idx, surely, possibly, cptr, cluster, c_surely, c_possibly)`` for one block of
         pairs: the weight of the pieces that surely, and possibly, land in each cell that the noise
-        reaches and in each cluster."""
+        reaches and in each cluster. ``label``: the cluster of each cell and of the outside."""
         (first, last, flag), (f, g, out) = parts, whole
-        cells, more = (out & 2) == 0, (out & 1).astype(np.int64)
-        ptr, cptr = (
-            np.append(0, np.cumsum(np.where(cells, np.prod(b - a + 1, axis=1), 0) + more))
-            for a, b in ((f, g), (f // block, g // block))
-        )
+        size = np.where((out & 2) == 0, np.prod(g - f + 1, axis=1), 0) + (out & 1)
+        ptr = np.append(0, np.cumsum(size.astype(np.int64)))
         of = _core.landing_weights if _use_cpp(backend) else _landing_weights
-        idx, sure, maybe, cluster, c_sure, c_maybe = of(
-            first, last, flag, self.pieces.weight, f, g, out, self.shape, block, ptr, cptr
+        idx, sure, maybe, cptr, cluster, c_sure, c_maybe = of(
+            first, last, flag, self.pieces.weight, f, g, out, self.shape, label, ptr
         )
         if self.periodic:
             at = np.lexsort((idx, _rows_of(ptr)))
@@ -642,47 +639,39 @@ def _number(x, shape):
     return out
 
 
-def _landing_weights(first, last, flag, weight, f, g, out, shape, block, ptr, cptr):
+def _landing_weights(first, last, flag, weight, f, g, out, shape, label, ptr):
     """The kernel ``landing_weights`` of ``cpp/ddma_clusters.hpp`` in NumPy."""
     m, c, n = first.shape
-    cells = (out & 2) == 0
-    idx, cluster = np.zeros((2, ptr[-1]), np.int64)
-    bf, bl = f // block, g // block
-    pairs = np.flatnonzero(cells)
+    idx = np.zeros(ptr[-1], np.int64)
+    pairs = np.flatnonzero((out & 2) == 0)
     row, x = _box_entries(f[pairs], g[pairs])
     row = pairs[row]
-    e = ptr[row] + _number(x - f[row], (g - f + 1)[row])
-    idx[e] = _number(x % shape, shape)
-    cluster[e] = cptr[row] + _number(x // block - bf[row], (bl - bf + 1)[row])
-    leaves = np.flatnonzero(out & 1)
-    idx[ptr[leaves + 1] - 1], cluster[ptr[leaves + 1] - 1] = np.prod(shape), cptr[leaves + 1] - 1
+    idx[ptr[row] + _number(x - f[row], (g - f + 1)[row])] = _number(x % shape, shape)
+    idx[ptr[np.flatnonzero(out & 1) + 1] - 1] = np.prod(shape)
+    n_labels = int(label.max()) + 1
+    own, cluster = np.unique(_rows_of(ptr) * n_labels + label[idx], return_inverse=True)
+    cptr = np.append(0, np.cumsum(np.bincount(own // n_labels, minlength=m)))
+    cluster = cluster.reshape(-1)
 
+    # one line per piece and state that it may land in
     pair, piece = (v.ravel() for v in np.indices((m, c)))
     first, last, flag = first.reshape(-1, n), last.reshape(-1, n), flag.ravel()
-    inside = (flag & 2) == 0
+    k, gone = np.flatnonzero((flag & 2) == 0), np.flatnonzero(flag & 1)
+    row, x = _box_entries(first[k], last[k])
+    row = k[row]
+    q = pair[row]
+    entry = np.append(ptr[q] + _number(x - f[q], (g - f + 1)[q]), ptr[pair[gone] + 1] - 1)
+    row = np.append(row, gone)
+    pieces_clusters = np.unique(row * max(cptr[-1], 1) + cluster[entry])
+    c_row, c_entry = np.divmod(pieces_clusters, max(cptr[-1], 1))
     totals = []
-    for a, b, start, stop, at in (
-        (first, last, f, g, ptr), (first // block, last // block, bf, bl, cptr)
-    ):  # fmt: skip
-        k = np.flatnonzero(inside)
-        row, x = _box_entries(a[k], b[k])
-        row = k[row]
-        q = pair[row]
-        hit = at[q] + _number(x - start[q], (stop - start + 1)[q])
-        one = ((flag & 1) == 0) & np.all(a == b, axis=1)
-        gone, never = np.flatnonzero(flag & 1), np.flatnonzero(flag & 2)
-        w, end = weight[piece], at[pair + 1] - 1
-        size = int(at[-1])
-        sure = np.concatenate([hit[one[row]], end[never]])
-        maybe = np.concatenate([hit, end[gone]])
+    for r, e, size in ((row, entry, idx.size), (c_row, c_entry, own.size)):
+        w = weight[piece[r]]
+        only = np.bincount(r, minlength=m * c)[r] == 1
         # bincount without entries returns integers
-        totals.append(
-            (
-                np.bincount(sure, w[np.concatenate([row[one[row]], never])], size).astype(float),
-                np.bincount(maybe, w[np.concatenate([row, gone])], size).astype(float),
-            )
-        )
-    return idx, *totals[0], cluster, *totals[1]
+        totals.append(np.bincount(e, w * only, size).astype(float))
+        totals.append(np.bincount(e, w, size).astype(float))
+    return idx, *totals[:2], cptr, cluster, *totals[2:]
 
 
 def _affine_image(system):
@@ -723,8 +712,29 @@ def _fractions(count, n: int, beta: float, bounds: str):
 
 
 # ------------------------------------------------------------------ the two abstractions
+def _labels(X, block, apart):
+    """``(block, label)``: cells per block and coordinate, and the cluster of every cell and of the
+    outside, numbered without gaps."""
+    block = np.broadcast_to(np.asarray(block, np.int64), (X.ndim,)).copy()
+    if np.any(block < 1):
+        raise ValueError("block must be positive")
+    blocks = -(-np.array(X.shape, np.int64) // block)
+    label = np.append(_number(X.all_indices() // block, blocks), np.prod(blocks))
+    taken = np.zeros(label.size, bool)
+    for i, cells in enumerate(apart):
+        cells = np.asarray(cells)
+        if cells.dtype != bool or cells.shape not in ((X.n_cells,), (X.n_cells + 1,)):
+            raise ValueError("apart must hold masks with one entry per cell (and the outside)")
+        cells = np.append(cells, False)[: X.n_cells + 1]
+        if np.any(cells & taken):
+            raise ValueError("the sets in apart overlap")
+        taken |= cells
+        label[cells] = np.prod(blocks) + 1 + i
+    return block, np.unique(label, return_inverse=True)[1].reshape(-1).astype(np.int64)
+
+
 def polytopic_abstraction(
-    system, X, U, pieces: NoisePieces, *, block=2, alpha: float | None = None,
+    system, X, U, pieces: NoisePieces, *, block=2, apart=(), alpha: float | None = None,
     escape: float | None = None, bounds: str = "clopper-pearson", image=None, periodic=(),
     enabled=None, chunk: int = 4_000_000, backend: str = "auto",
 ) -> Abstraction:  # fmt: skip
@@ -738,9 +748,13 @@ def polytopic_abstraction(
       the samples come from;
     - ``block``: how many neighbouring cells per coordinate form a cluster (one number or one per
       coordinate); 1 gives an interval model;
+    - ``apart``: sets of cells that form one cluster each instead of being cut into blocks, such as
+      the target and the obstacles: masks with one entry per cell, or one more for the outside.
+      They sharpen the bounds a lot, because noise that lands somewhere in such a set is counted;
     - ``alpha``, only for samples: the probability over the samples that the model is wrong. Half
       of it goes to the reach of the noise when that is measured, the rest evenly to all bounds.
-      ``X``, ``U``, ``block`` and ``enabled`` must be chosen without looking at the samples;
+      ``X``, ``U``, ``block``, ``apart`` and ``enabled`` must be chosen without looking at the
+      samples;
     - ``escape``: the mass that may land anywhere when the reach of the noise is measured. Default:
       the smallest one that ``alpha`` allows, :math:`1 - (\\alpha / 2)^{1/N}`; more may be given;
     - ``bounds``: ``"clopper-pearson"`` or ``"hoeffding"`` ([gracia2025temporal], Prop. 4.2);
@@ -756,11 +770,7 @@ def polytopic_abstraction(
     if bounds not in BOUNDS:
         raise ValueError(f"bounds must be one of {BOUNDS}")
     land = _Landing(system, X, U, pieces, image, enabled, periodic, chunk)
-    block = np.broadcast_to(np.asarray(block, np.int64), (X.ndim,)).copy()
-    if np.any(block < 1):
-        raise ValueError("block must be positive")
-    if any(land.shape[i] % block[i] for i in land.periodic):
-        raise ValueError("along a periodic coordinate the blocks must divide the cells")
+    block, label = _labels(X, block, apart)
     N, sampled = pieces.n_samples, pieces.n_samples is not None
     if sampled and (alpha is None or not 0 < alpha < 1):
         raise ValueError("noise known from samples needs alpha between 0 and 1")
@@ -780,14 +790,14 @@ def polytopic_abstraction(
     else:
         escape = 0.0
     K, P = X.n_cells, U.n_cells
-    rows = [(k, *land.weights(parts, whole, block, backend)) for k, parts, whole in land.blocks()]
+    rows = [(k, *land.weights(parts, whole, label, backend)) for k, parts, whole in land.blocks()]
     count, c_count = np.zeros((2, (K + 1) * P), np.int64)
     for k, ptr, *_, cptr, _, _, _ in rows:
         count[k], c_count[k] = np.diff(ptr), np.diff(cptr)
     if sampled:
         n_bounds = int(count.sum() + c_count.sum())
         if pieces.learned:  # the cells that are reached depend on the samples: count all
-            n_bounds = land.pairs.size * (K + int(np.prod(-(-land.shape // block))) + 2)
+            n_bounds = land.pairs.size * (K + 1 + int(label.max()) + 1)
         beta = share / max(n_bounds, 1)
     count[K * P], c_count[K * P] = K + 1, 1
     ptr, cptr = np.append(0, np.cumsum(count)), np.append(0, np.cumsum(c_count))
@@ -809,7 +819,13 @@ def polytopic_abstraction(
         np.append(np.minimum(c_maybe + (0 if sampled else escape), 1), 1.0), escape,
     )  # fmt: skip
     confidence = 1.0 - alpha if sampled else 1.0
-    parameters = {"alpha": alpha, "block": block.tolist(), "bounds": bounds, "escape": escape}
+    parameters = {
+        "alpha": alpha,
+        "block": block.tolist(),
+        "apart": len(apart),
+        "bounds": bounds,
+        "escape": escape,
+    }
     return _finish(system, X, U, model, confidence, SOURCE, "Def. 4.5, Thm. 4.6",
                    "polytopic_abstraction", parameters)  # fmt: skip
 

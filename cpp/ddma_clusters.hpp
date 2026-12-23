@@ -92,19 +92,21 @@ inline void mean_clustered(const ClusterModel& m, const double* V, const std::in
 }
 
 // Weights of the pieces of the noise that surely, and that possibly, land in each cell and in each
-// block of cells. Piece c of pair i lands in the cells first..last (n axes); flag bit 1: it may
+// cluster of cells. Piece c of pair i lands in the cells first..last (n axes); flag bit 1: it may
 // miss the grid, bit 2: it surely does. The row of pair i holds the cells of the box
-// whole_first..whole_last in order, then the outside if whole_flag has bit 1; row_flag bit 2: no
-// cells at all. Along a periodic axis the numbers run on past the shape. ptr, cptr: where the rows of cells and of blocks start.
+// whole_first..whole_last in order, then the outside if whole_flag has bit 1; whole_flag bit 2: no
+// cells at all. Along a periodic axis the numbers run on past the shape. ptr: where the rows of
+// cells start. label: the cluster of every cell and, last, of the outside, in 0..labels-1.
 struct Landing {
   const std::int64_t *first, *last;  // (pairs, pieces, n)
   const std::uint8_t* flag;          // (pairs, pieces)
   const double* weight;              // (pieces,)
   const std::int64_t *whole_first, *whole_last;
   const std::uint8_t* whole_flag;
-  const std::int64_t *shape, *block;
+  const std::int64_t *shape, *label;
+  std::int64_t states, labels;
   std::ptrdiff_t pieces, n;
-  const std::int64_t *ptr, *cptr;
+  const std::int64_t* ptr;
 };
 
 // Visit the box lo..hi inside the box a..b in row-major order: f(position in a..b, coordinates).
@@ -126,59 +128,71 @@ inline void visit_box(const std::int64_t* lo, const std::int64_t* hi, const std:
   }
 }
 
-inline void landing_weights(const Landing& g, std::ptrdiff_t pairs, std::int64_t* idx, double* sure,
-                            double* maybe, std::int64_t* cluster, double* c_sure, double* c_maybe) {
+// The cells of every row and the first cluster of every pair: idx, cptr (pairs + 1 numbers).
+inline void landing_rows(const Landing& g, std::ptrdiff_t pairs, std::int64_t* idx, std::int64_t* cptr) {
+  const std::ptrdiff_t n = g.n;
+  cptr[0] = 0;
+  for_pairs(pairs, g.ptr[pairs], [&](std::ptrdiff_t i0, std::ptrdiff_t i1) {
+    std::vector<std::int64_t> x(n), seen(g.labels, -1);
+    for (std::ptrdiff_t i = i0; i < i1; ++i) {
+      const std::int64_t *A = g.whole_first + i * n, *B = g.whole_last + i * n, e0 = g.ptr[i];
+      if (!(g.whole_flag[i] & 2))
+        visit_box(A, B, A, B, n, x, [&](std::int64_t at, const std::vector<std::int64_t>& y) {
+          std::int64_t cell = 0;
+          for (std::ptrdiff_t d = 0; d < n; ++d) cell = cell * g.shape[d] + y[d] % g.shape[d];
+          idx[e0 + at] = cell;
+        });
+      if (g.whole_flag[i] & 1) idx[g.ptr[i + 1] - 1] = g.states - 1;
+      std::int64_t count = 0;
+      for (std::int64_t e = e0; e < g.ptr[i + 1]; ++e) {
+        std::int64_t& last = seen[g.label[idx[e]]];
+        if (last != i) last = i, ++count;
+      }
+      cptr[i + 1] = count;
+    }
+  });
+  for (std::ptrdiff_t i = 0; i < pairs; ++i) cptr[i + 1] += cptr[i];
+}
+
+// The clusters of a pair are numbered by increasing label.
+inline void landing_weights(const Landing& g, std::ptrdiff_t pairs, const std::int64_t* idx,
+                            const std::int64_t* cptr, double* sure, double* maybe, std::int64_t* cluster,
+                            double* c_sure, double* c_maybe) {
   const std::ptrdiff_t n = g.n;
   for_pairs(pairs, pairs * g.pieces * 8, [&](std::ptrdiff_t i0, std::ptrdiff_t i1) {
-    std::vector<std::int64_t> x(n), bf(n), bl(n), pf(n), pl(n);
+    std::vector<std::int64_t> x(n), own, number(g.labels, -1), seen(g.labels, -1);
     for (std::ptrdiff_t i = i0; i < i1; ++i) {
       const std::int64_t *A = g.whole_first + i * n, *B = g.whole_last + i * n;
-      const std::int64_t e0 = g.ptr[i], q0 = g.cptr[i];
-      const bool any = !(g.whole_flag[i] & 2);
-      for (std::ptrdiff_t d = 0; d < n; ++d) bf[d] = A[d] / g.block[d], bl[d] = B[d] / g.block[d];
-      if (any)
-        visit_box(A, B, A, B, n, x, [&](std::int64_t at, const std::vector<std::int64_t>& y) {
-          std::int64_t cell = 0, q = 0;
-          for (std::ptrdiff_t d = 0; d < n; ++d) {
-            cell = cell * g.shape[d] + y[d] % g.shape[d];
-            q = q * (bl[d] - bf[d] + 1) + y[d] / g.block[d] - bf[d];
-          }
-          idx[e0 + at] = cell;
-          cluster[e0 + at] = q0 + q;
-        });
-      const std::int64_t e_out = g.ptr[i + 1] - 1, q_out = g.cptr[i + 1] - 1;
-      if (g.whole_flag[i] & 1) {
-        std::int64_t K = 1;
-        for (std::ptrdiff_t d = 0; d < n; ++d) K *= g.shape[d];
-        idx[e_out] = K;
-        cluster[e_out] = q_out;
-      }
+      const std::int64_t e0 = g.ptr[i], e1 = g.ptr[i + 1], e_out = e1 - 1;
+      own.clear();
+      for (std::int64_t e = e0; e < e1; ++e) own.push_back(g.label[idx[e]]);
+      std::sort(own.begin(), own.end());
+      own.erase(std::unique(own.begin(), own.end()), own.end());
+      for (std::size_t q = 0; q < own.size(); ++q) number[own[q]] = cptr[i] + std::int64_t(q);
+      for (std::int64_t e = e0; e < e1; ++e) cluster[e] = number[g.label[idx[e]]];
       for (std::ptrdiff_t c = 0; c < g.pieces; ++c) {
-        const std::uint8_t flag = g.flag[i * g.pieces + c];
+        const std::ptrdiff_t k = i * g.pieces + c;
+        const std::uint8_t flag = g.flag[k];
         const double w = g.weight[c];
-        if (flag & 1) {
-          maybe[e_out] += w, c_maybe[q_out] += w;
-          if (flag & 2) {
-            sure[e_out] += w, c_sure[q_out] += w;
-            continue;
-          }
+        std::int64_t count = 0, some = -1;  // clusters that the piece may land in
+        const auto lands = [&](std::int64_t e) {
+          maybe[e] += w;
+          const std::int64_t q = cluster[e], at = g.label[idx[e]];
+          if (seen[at] != k) seen[at] = k, some = q, ++count, c_maybe[q] += w;
+        };
+        bool one = !(flag & 1);
+        if (flag & 1) lands(e_out);
+        if (flag & 2) {
+          sure[e_out] += w;
+        } else {
+          const std::int64_t *f = g.first + k * n, *l = g.last + k * n;
+          for (std::ptrdiff_t d = 0; d < n; ++d) one = one && f[d] == l[d];
+          visit_box(f, l, A, B, n, x, [&](std::int64_t at, const auto&) {
+            lands(e0 + at);
+            if (one) sure[e0 + at] += w;
+          });
         }
-        const std::int64_t *f = g.first + (i * g.pieces + c) * n, *l = g.last + (i * g.pieces + c) * n;
-        bool one = !(flag & 1), one_block = one;
-        for (std::ptrdiff_t d = 0; d < n; ++d) {
-          pf[d] = f[d] / g.block[d], pl[d] = l[d] / g.block[d];
-          one = one && f[d] == l[d];
-          one_block = one_block && pf[d] == pl[d];
-        }
-        visit_box(f, l, A, B, n, x, [&](std::int64_t at, const auto&) {
-          maybe[e0 + at] += w;
-          if (one) sure[e0 + at] += w;
-        });
-        visit_box(pf.data(), pl.data(), bf.data(), bl.data(), n, x,
-                  [&](std::int64_t at, const auto&) {
-                    c_maybe[q0 + at] += w;
-                    if (one_block) c_sure[q0 + at] += w;
-                  });
+        if (count == 1) c_sure[some] += w;
       }
     }
   });

@@ -777,6 +777,24 @@ nominal one (Gracia et al. 2023, 2025; R-0128); see :doc:`../methods/gracia2025e
 .. autoclass:: ddma.methods.wasserstein_abstraction.TransportTransitions
    :members: mean, extreme, confined, support, embedded, to_intervals
 
+Clusters of cells and pieces of the noise (``ddma.methods.polytopic_abstraction``)
+----------------------------------------------------------------------------------
+
+Finite models of nonlinear random systems with probability bounds for clusters of cells, from a known
+noise law or from samples, and set-valued models (Gracia et al. 2025, 2026; R-0138); see
+:doc:`../methods/gracia2025temporal`.
+
+.. automodule:: ddma.methods.polytopic_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.polytopic_abstraction.polytopic_abstraction
+.. autofunction:: ddma.methods.polytopic_abstraction.set_valued_abstraction
+.. autoclass:: ddma.methods.polytopic_abstraction.NoisePieces
+   :members: from_law, from_samples
+.. autoclass:: ddma.methods.polytopic_abstraction.ClusteredTransitions
+   :members: table, mean, extreme, confined, support, embedded, listed, to_intervals,
+             safety_probability, reach_avoid_probability
+
 Data-driven reachability with matrix zonotopes (``ddma.methods.matrix_zonotope_reachability``)
 -----------------------------------------------------------------------------------------------
 
