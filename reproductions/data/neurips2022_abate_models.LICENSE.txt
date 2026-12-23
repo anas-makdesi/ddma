@@ -1,0 +1,7 @@
+neurips2022_abate_models.npz holds the numbers (matrices, offsets, error bounds and switches) of
+the model files experiments/{jet,steam,nest,watertank,nl1,nl2}/*-model.xml of
+https://github.com/aleccedwards/neural-abstractions-nips22 (Abate, Edwards, Giacobbe, "Neural
+Abstractions", NeurIPS 2022).
+
+This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of
+the MPL was not distributed with this file, You can obtain one at http://mozilla.org/MPL/2.0/.

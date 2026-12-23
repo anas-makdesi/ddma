@@ -489,6 +489,15 @@ class NeuralAbstraction:
         lo, hi = lo + D.lo, hi + D.hi
         return lo - _MARGIN * (1 + np.abs(lo)), hi + _MARGIN * (1 + np.abs(hi))
 
+    def linear_bounds(self, lo, hi) -> LinearBounds:
+        """Affine functions below and above every value of :math:`f(z) + w`, z in the box and w
+        in W, on boxes in the certified region: those of the network minus and plus the error
+        (what :func:`ddma.methods.inclusion_tube.inclusion_tube` reads)."""
+        lo, hi = _boxes(lo, hi, self.network.n_in)
+        self._inside(lo, hi)
+        B, D = self.network.linear_bounds(lo, hi), self.disturbance
+        return LinearBounds(B.A_lo, B.b_lo + D.lo, B.A_hi, B.b_hi + D.hi)
+
     def box_image(self, lo, hi, u) -> tuple:
         """``(ylo, yhi)`` containing every successor of the cells ``[lo, hi]`` (k, n_x) under
         the input points ``u`` (the contract :class:`ddma.core.oracles.SuccessorOracle`)."""

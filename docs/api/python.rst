@@ -820,6 +820,39 @@ splitting (Mathiesen et al. 2025; R-0098); see :doc:`../methods/mathiesen2025cer
 .. automodule:: ddma.methods.neural_abstraction_recipe
    :no-members:
 
+Linear pieces of a network (``ddma.methods.neural_regions``)
+------------------------------------------------------------
+
+ReLU networks as piecewise affine systems with an error per piece (Abate et al. 2022; R-0112); see
+:doc:`../methods/abate2022neural`.
+
+.. automodule:: ddma.methods.neural_regions
+   :no-members:
+
+.. autofunction:: ddma.methods.neural_regions.linear_regions
+.. autofunction:: ddma.methods.neural_regions.mesh_regions
+.. autofunction:: ddma.methods.neural_regions.certify_region_errors
+.. autoclass:: ddma.methods.neural_regions.LinearRegion
+.. autoclass:: ddma.methods.neural_regions.RegionErrors
+   :members: holds, largest
+.. autoclass:: ddma.methods.neural_regions.PiecewiseAffineAbstraction
+   :members:
+.. autofunction:: ddma.methods.neural_regions.write_spaceex
+.. autofunction:: ddma.methods.neural_regions.read_spaceex
+.. automodule:: ddma.methods.neural_regions_recipe
+   :no-members:
+
+Sets over a time horizon from affine bounds (``ddma.methods.inclusion_tube``)
+-----------------------------------------------------------------------------
+
+.. automodule:: ddma.methods.inclusion_tube
+   :no-members:
+
+.. autofunction:: ddma.methods.inclusion_tube.inclusion_tube
+.. autoclass:: ddma.methods.inclusion_tube.InclusionTube
+   :members: hull, misses
+.. autoexception:: ddma.methods.inclusion_tube.TubeFailure
+
 Networks with certified bounds (``ddma.methods.neural_network``)
 ----------------------------------------------------------------------
 

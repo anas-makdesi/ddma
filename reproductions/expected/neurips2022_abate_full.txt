@@ -1,0 +1,63 @@
+Table 1: no run from X0 meets the unsafe set up to time T while it stays in X
+                |   source    |             own network              |           published model            |no network
+system          |pieces  safe |pieces      largest errors       safe |pieces   errors as printed       safe | safe
+Jet Engine      |     8   yes |    30         0.023 0.022        yes |     8         0.039 0.015        yes | yes
+(timing) Jet Engine: pieces and errors <t> s, sets <t> s; published model <t> s; without network <t> s
+Steam Governor  |    29   yes |    58   0.008 0.063 0.054        yes |    29   0.013 0.105 0.064      wrong | yes
+(timing) Steam Governor: pieces and errors <t> s, sets <t> s; published model <t> s; without network <t> s
+Exponential     |    12   yes |    31         0.031 0.007        yes |    12         0.113 0.005 not proven | yes
+(timing) Exponential: pieces and errors <t> s, sets <t> s; published model <t> s; without network <t> s
+Water Tank      |     6   yes |     7               0.045        yes |     6               0.097        yes | yes
+(timing) Water Tank: pieces and errors <t> s, sets <t> s; published model <t> s; without network <t> s
+Non-Lipschitz 1 |    12   yes |    20         0.010 0.044        yes |    12         0.012 0.093        yes | yes
+(timing) Non-Lipschitz <t>: pieces and errors <t> s, sets <t> s; published model <t> s; without network <t> s
+Non-Lipschitz 2 |    32   yes |    11         0.066 0.070        yes |    32         0.036 0.081        yes | yes
+(timing) Non-Lipschitz <t>: pieces and errors <t> s, sets <t> s; published model <t> s; without network <t> s
+
+The published exponential model (errors 0.113, 0.005; Table 1: safe up to T = 1)
+run from (0.45, 0.91) with the constant disturbance (-0.113, 0): inside the unsafe set from t = 0.87 to 0.90, e.g. (0.395, 0.505) at t = 0.89
+it is by then 0.68 time units in one piece; the published SpaceEx settings have time-horizon 0.5
+
+The published steam governor model (errors 0.013, 0.105, 0.064)
+share of X in no piece: 7.2 % (200000 samples)
+piece 3: error above the printed bound on 91 % of its samples, largest [0.01 1.26 0.06]
+piece 20: error above the printed bound on 90 % of its samples, largest [0.03 1.15 0.01]
+piece 28: error above the printed bound on 30 % of its samples, largest [0.01 0.15 0.01]
+
+Table 2: largest error over the domain, 2-norm of the bounds per output
+Interpolation on a mesh
+system           cells | pieces  formula (source) | pieces  formula   proven (ddma)
+Jet Engine           2 |      8     1.33          |      8     1.33    0.619
+(timing) Jet Engine <t>: <t> s
+Jet Engine           4 |     32     0.33          |     32    0.333     0.18
+(timing) Jet Engine <t>: <t> s
+Jet Engine           8 |    128    0.083          |    128   0.0833   0.0483
+(timing) Jet Engine <t>: <t> s
+Steam Governor       2 |     24     3.58          |     48     3.58    0.231
+(timing) Steam Governor <t>: <t> s
+Steam Governor       4 |    192     0.89          |    384    0.895   0.0974
+(timing) Steam Governor <t>: <t> s
+Exponential          2 |      8     13.7          |      8      134     2.15  (13.8 for the code's f)
+(timing) Exponential <t>: <t> s
+Exponential          4 |     32     3.44          |     32     33.6     1.81  (3.44 for the code's f)
+(timing) Exponential <t>: <t> s
+Exponential          8 |    128     0.86          |    128     8.39    0.953  (0.861 for the code's f)
+(timing) Exponential <t>: <t> s
+Networks, 10 seeds (source: mean, largest, smallest over the successful seeds)
+system             layers | pieces   mean    max    min   ok (source) | pieces   mean    max    min   ok (ddma)
+Jet Engine             10 |      9   0.11   0.22   0.04  1.0          |     13   0.11   0.18  0.047  1.0
+(timing) Jet Engine (<t>,): <t> s
+Jet Engine          10x10 |     27  0.077   0.17   0.04  1.0          |     23  0.059   0.16  0.024  1.0
+(timing) Jet Engine (<t>, <t>): <t> s
+Jet Engine          15x15 |     61  0.058  0.071  0.053  1.0          |     83  0.032  0.051  0.014  1.0
+(timing) Jet Engine (<t>, <t>): <t> s
+Steam Governor         10 |     27   0.27   0.37   0.21  1.0          |     57   0.19    0.3   0.11  1.0
+(timing) Steam Governor (<t>,): <t> s
+Steam Governor         20 |    236   0.18   0.27   0.15  1.0          |    329  0.098    0.2  0.059  1.0
+(timing) Steam Governor (<t>,): <t> s
+Exponential            10 |      9   0.29    0.4   0.22  0.5          |     14   0.21   0.34  0.077  0.9
+(timing) Exponential (<t>,): <t> s
+Exponential            20 |     30   0.19   0.22   0.13  0.9          |     52   0.15   0.26  0.068  1.0
+(timing) Exponential (<t>,): <t> s
+Exponential         20x20 |     75   0.15   0.22  0.071  1.0          |    120  0.046  0.078  0.025  1.0
+(timing) Exponential (<t>, <t>): <t> s
