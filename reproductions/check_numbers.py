@@ -81,9 +81,12 @@ CHECKS = {
     "cav2025_abate": (["reproductions/cav2025_abate.py"], "quick"),
     "cav2025_abate_full": (["reproductions/cav2025_abate.py", "--full"], "full"),
     "neurips2022_abate": (["reproductions/neurips2022_abate.py"], "quick"),
+    "arxiv2025_reed": (["reproductions/arxiv2025_reed.py"], "quick"),
+    "arxiv2025_reed_full": (["reproductions/arxiv2025_reed.py", "--full"], "full"),
     "neurips2022_abate_full": (["reproductions/neurips2022_abate.py", "--full"], "full"),
     "qest2023_edwards": (["reproductions/qest2023_edwards.py"], "quick"),
     "qest2023_edwards_full": (["reproductions/qest2023_edwards.py", "--full"], "full"),
+    "acc2024_yang": (["reproductions/acc2024_yang.py"], "quick"),
     "tac2023_alanwar_measurement_noise": (
         ["reproductions/tac2023_alanwar_measurement_noise.py"],
         "quick",

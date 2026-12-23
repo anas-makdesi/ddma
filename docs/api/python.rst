@@ -893,6 +893,70 @@ ReLU networks as piecewise affine systems with an error per piece (Abate et al. 
 .. automodule:: ddma.methods.neural_regions_recipe
    :no-members:
 
+Transition systems of networks (``ddma.methods.network_transitions``)
+---------------------------------------------------------------------
+
+Cells where the data are, proven edges between them and proofs that a set of cells is left (Yang et
+al. 2024; R-0118); see :doc:`../methods/yang2024transition`.
+
+.. automodule:: ddma.methods.network_transitions
+   :no-members:
+
+.. autofunction:: ddma.methods.network_transitions.entropy_partition
+.. autoclass:: ddma.methods.network_transitions.EntropyPartition
+   :members:
+.. autofunction:: ddma.methods.network_transitions.cell_transitions
+.. autoclass:: ddma.methods.network_transitions.CellTransitions
+   :members:
+.. autofunction:: ddma.methods.network_transitions.leaving_proof
+.. autofunction:: ddma.methods.network_transitions.leaving_sets
+.. autoclass:: ddma.methods.network_transitions.LeavingProof
+   :members:
+.. autoclass:: ddma.methods.network_transitions.SafeCells
+   :members:
+.. automodule:: ddma.methods.network_transitions_recipe
+   :no-members:
+
+Abstractions on a latent space (``ddma.methods.latent_abstraction``)
+--------------------------------------------------------------------
+
+Cells of the latent space of an encoder, sound through a cover of the state set (Reed et al. 2025;
+R-0120); see :doc:`../methods/reed2025verification`.
+
+.. automodule:: ddma.methods.latent_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.latent_abstraction.latent_abstraction
+.. autofunction:: ddma.methods.latent_abstraction.inclusion_transitions
+.. autofunction:: ddma.methods.latent_abstraction.encoder_image
+.. autofunction:: ddma.methods.latent_abstraction.cover_grid
+.. autoclass:: ddma.methods.latent_abstraction.LatentAbstraction
+   :members:
+.. autoclass:: ddma.methods.latent_abstraction.LatentController
+   :members:
+.. autoclass:: ddma.methods.latent_abstraction.LatentCells
+   :members:
+.. automodule:: ddma.methods.latent_abstraction_recipe
+   :no-members:
+
+Convex encoders (``ddma.methods.latent_encoder``)
+-------------------------------------------------
+
+.. automodule:: ddma.methods.latent_encoder
+   :no-members:
+
+.. autofunction:: ddma.methods.latent_encoder.fit_encoder
+.. autofunction:: ddma.methods.latent_encoder.random_skip_network
+.. autoclass:: ddma.methods.latent_encoder.SkipNetwork
+   :members:
+.. autoclass:: ddma.methods.latent_encoder.EncoderFit
+
+Examples with a latent space (``ddma.benchmarks.latent_examples``)
+------------------------------------------------------------------
+
+.. automodule:: ddma.benchmarks.latent_examples
+   :members:
+
 Sets over a time horizon from affine bounds (``ddma.methods.inclusion_tube``)
 -----------------------------------------------------------------------------
 
@@ -1137,6 +1201,15 @@ pair of cell and input, and a network for its controller (Majumdar et al. 2023; 
    :members: inputs, error_rate, n_bytes
 .. automodule:: ddma.methods.network_compression_recipe
    :no-members:
+
+Gaussian processes with proven errors (``ddma.numerics.gaussian_process``)
+--------------------------------------------------------------------------
+
+.. automodule:: ddma.numerics.gaussian_process
+   :no-members:
+
+.. autoclass:: ddma.numerics.gaussian_process.GaussianProcess
+   :members:
 
 Taylor models (``ddma.numerics.taylor``)
 ----------------------------------------
@@ -1560,6 +1633,18 @@ Random differential equations as grids without noise (wave 6; see
    :members: epsilon, index_of, cells_in, relation, guarantee, as_abstraction, plan, plan_visits
 .. autoclass:: ddma.methods.moment_symbolic.MomentPlan
    :members: signal, average_gap, flow_gap, probability_at, probability_all, average_guarantee, run_guarantee
+
+Formulas of computation tree logic (CTL) on graphs and on abstractions (wave 8; see
+:doc:`../methods/yang2024transition`):
+
+.. automodule:: ddma.synthesis.ctl
+   :no-members:
+.. autofunction:: ddma.synthesis.ctl.parse_ctl
+.. autoclass:: ddma.synthesis.ctl.CTLFormula
+   :members: propositions
+.. autofunction:: ddma.synthesis.ctl.check_ctl
+.. autoclass:: ddma.synthesis.ctl.CTLCheck
+   :members: undecided, with_guarantee
 
 Probabilistic temporal formulas (PCTL) on random systems, and splitting cells for them (wave 6; see
 :doc:`../methods/lahijanian2015formal`):

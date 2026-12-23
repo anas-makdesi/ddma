@@ -53,7 +53,9 @@ abate2022neural
 edwards2023tradeoff
 abate2024bisimulation
 abate2025branching
+yang2024transition
 adams2022formal
+reed2025verification
 haesaert2017verification
 julius2009approximations
 yordanov2012temporal
