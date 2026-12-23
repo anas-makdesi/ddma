@@ -1,0 +1,30 @@
+Table II: largest margin over all states and inputs, grids (40, 40) (80, 40) (80, 80) (80, 160)
+  3 inputs
+    abstraction margin, printed         0.118   0.044   0.025   0.031
+    abstraction margin, ddma            0.149   0.074   0.074   0.036
+    'This paper', printed               0.899   0.975   1.350   1.500
+    measured from the cells, ddma       0.900   0.975   1.350   1.500
+    eq. (4), from the reach box, ddma   0.995   1.195   1.424   1.520
+    smallest margin of eq. (4) over the four grids: 0.0112
+  5 inputs
+    abstraction margin, printed         0.118   0.056   0.056   0.031
+    abstraction margin, ddma            0.149   0.074   0.074   0.036
+    'This paper', printed               0.899   0.975   1.350   1.500
+    measured from the cells, ddma       0.900   0.975   1.350   1.500
+    eq. (4), from the reach box, ddma   0.995   1.195   1.424   1.520
+    smallest margin of eq. (4) over the four grids: 0.0112
+  10 inputs
+    abstraction margin, printed         0.129   0.055   0.055   0.047
+    abstraction margin, ddma            0.052   0.032   0.024   0.020
+    'This paper', printed               0.899   0.975   1.350   1.500
+    measured from the cells, ddma       0.900   0.975   1.350   1.500
+    eq. (4), from the reach box, ddma   1.028   1.173   1.418   1.520
+    smallest margin of eq. (4) over the four grids: 0.0029
+Figs. 3 and 4 (80 x 160 cells, 5 inputs)
+  states with a controller: 0.3538 of the cells
+  mean over them of the largest margin: 0.801
+  margin at (0.5, 1): 0.9987, input +1.0
+  1000 runs of 100 steps from there, added disturbance 0.000 x margin: 0 leave the domain
+  1000 runs of 100 steps from there, added disturbance 0.999 x margin: 0 leave the domain
+  1000 runs of 100 steps from there, added disturbance 1.500 x margin: 1000 leave the domain
+  1000 runs of 100 steps from there, added disturbance 3.000 x margin: 1000 leave the domain

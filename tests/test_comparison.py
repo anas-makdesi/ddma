@@ -231,6 +231,8 @@ OK_RUNS = {
     "ddma.jacobian_image.reach": 4,
     # model track, the three vehicle reach entries (vacuous on the quick grids, as flow_bound)
     "ddma.forward_complete.reach": 5,
+    # model track, reach entries without disturbance: marine_vessel (vacuous), pendulum_janssens
+    "ddma.networked.reach": 2,
     "ddma.symbolic.bounded_derivatives": 9,
     "ddma.symbolic.bounded_derivatives.estimated": 9,
     "ddma.embedding_envelope": 10,

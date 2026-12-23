@@ -113,6 +113,6 @@ set outward by up to a cell on each side; with 90 x 90 x 30 cells that left no w
   `docs/REPRODUCTION.md`.
 - Other knowledge families: unions of boxes, zonotopes, and the window of the last $l$
   readings ({mod}`ddma.core.behaviours`).
-- Delays and dropped packets; belief distributions (wave 6).
+- Delays and dropped packets (for exact states: [Zamani et al. 2018](zamani2018symbolic.md)); belief distributions (wave 6).
 - Half-open knowledge boxes (the faces of Ex. 5.1).
 - MATLAB parity: not yet.
