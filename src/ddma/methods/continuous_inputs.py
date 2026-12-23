@@ -88,7 +88,8 @@ __all__ = [
 SHAPES = ("linear", "concave_convex", "convex_concave")
 #: how far bounds may miss an inequality and still count as rounding
 _ROUNDING = 1e-9
-#: how many numbers a bound of one finite model may hold when many inputs are asked for one state
+#: about how many numbers one bound of a finite model holds when many means are asked at once
+#: (at least |Q|^2)
 _MODEL_ENTRIES = 1_000_000
 
 
@@ -345,6 +346,8 @@ def _shifted(c, by: float) -> list:
 def _checked(model, q, a):
     """``model.bounds(q, a)``, refused where they are no bounds on a distribution."""
     lo, hi = model.bounds(q, a)
+    if not np.shape(lo) == np.shape(hi) == (len(q), model.n_states):
+        raise ValueError("bounds must return two arrays with one row per state asked")
     if type(model) is QuadraticBounds:
         return lo, hi  # checked by the constructor for every input, up to rounding
     if not (np.all(np.isfinite(lo)) and np.all(np.isfinite(hi))):
@@ -746,7 +749,7 @@ class ContinuousInputTransitions(StochasticModel):
         size = n * max(1, _MODEL_ENTRIES // n**2)
         for start in range(0, states.size, size):
             part = slice(start, start + size)
-            m = lo[part].shape[0]
+            m = states[part].size
             k = -(-m // n)
             lower, upper = np.zeros((2, n * k, n))
             lower[:m], upper[:m] = lo[part], hi[part]
@@ -763,9 +766,9 @@ class ContinuousInputTransitions(StochasticModel):
         near = np.asarray(near, float)
         if near.shape != center.shape:
             raise ValueError(f"near must have the shape {center.shape}, one input vector per state")
-        inside = np.isfinite(near).all(axis=1)
-        inside[inside] = self.input_set.contains(near[inside])
-        return np.where(inside[:, None], near, center)
+        near = np.where(np.isfinite(near).all(axis=1, keepdims=True), near, center)
+        inside = np.reshape(self.input_set.contains(near), (size, 1))
+        return np.where(inside, near, center)
 
 
 def expected_reward(

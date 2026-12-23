@@ -10,6 +10,7 @@ from ddma.core import (
     IndexSet,
     IntervalTransitions,
     MarkovTransitions,
+    ProductSet,
     StochasticModel,
 )
 from ddma.methods import continuous_inputs as ci
@@ -263,6 +264,37 @@ def test_a_start_point_outside_the_input_set_is_not_used():
         for ask in (model.best_input, model.highest_mean):
             with pytest.raises(ValueError, match="near"):
                 ask(V, [0], near)
+
+
+def test_a_start_point_that_is_not_finite_in_a_product_of_sets():
+    p, c = np.full((3, 3), 1 / 3), np.zeros((3, 3, 2))
+    c[:, 0, 0], c[:, 1, 0] = 0.05, -0.05
+    A = ProductSet([Box([-1], [1]), EuclideanBall([0], 1)])
+    model = ci.ContinuousInputTransitions(ci.QuadraticBounds(A, (p / 2, c), (p * 1.5, c)))
+    V, plain = np.array([1, 0.4, 0]), None
+    for near in (None, [[np.nan, 0]], [[0, np.inf]]):
+        mean = model.best_input(V, [0], near).mean
+        plain = mean if plain is None else plain
+        assert np.array_equal(mean, plain)
+
+
+@pytest.mark.parametrize("wrong", ["both", "lower", "upper"])
+def test_bounds_with_one_row_for_many_questions_are_refused(wrong):
+    low = np.array([[0.5, 0.2, 0.1], [0.1, 0.5, 0.2], [0.1, 0.1, 0.6]])
+
+    class OneRow:
+        n_states, inputs, shape = 3, Box([0], [1]), "linear"
+
+        def bounds(self, q, a):
+            one = np.asarray(q)[:1]
+            lower = low[q if wrong == "upper" else one]
+            return lower, low[q if wrong == "lower" else one] + 0.3
+
+    model = ci.ContinuousInputTransitions(OneRow())
+    with pytest.raises(ValueError, match="one row per state"):
+        model.input_mean([0, 0.5, 1], [0, 1, 2], [[0.5]] * 3)
+    with pytest.raises(ValueError, match="one row per state"):
+        model.safety_probability(np.array([True, True, False]), 3, np.full((3, 1), 0.5))
 
 
 def test_an_inexact_search_over_numbered_inputs():
