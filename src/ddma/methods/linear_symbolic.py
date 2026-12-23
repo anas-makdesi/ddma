@@ -95,6 +95,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..core import Box, Citation, Guarantee
+from ..core.exponential import linear_flow, matrix_exponential
 from ..core.finite import FiniteTransitions, IndexBoxTransitions
 from ..core.guarantees import Assumption, RelationHolds, SpecificationSatisfied
 from ..core.relations import BallWitness, Distance, InputPoints, Precision, Relation
@@ -115,18 +116,9 @@ TABUADA = "tabuada2009verification"
 TOL = 1e-12
 
 
-def _expm(M):
-    from scipy.linalg import expm
-
-    return expm(M)
-
-
 def _integral_expm(A, X, h):
-    """:math:`\\int_0^h e^{As} X\\,ds` through the augmented exponential (Van Loan)."""
-    n, k = X.shape
-    Z = np.zeros((n + k, n + k))
-    Z[:n, :n], Z[:n, n:] = A * h, X * h
-    return _expm(Z)[:n, n:]
+    """:math:`\\int_0^h e^{As} X\\,ds`."""
+    return linear_flow(A, h, c=X)[2]
 
 
 def contraction_factor(M, scale=None) -> float:
@@ -174,8 +166,8 @@ def disturbance_box(A, E, W: Box, tau: float | None, steps: int = 400):
         return E @ wc, np.abs(E) @ r
     c = _integral_expm(A, E, tau) @ wc
     h = tau / steps
-    step = _expm(A * h)
-    grow = _expm(np.abs(A) * h) - np.eye(len(A))
+    step = matrix_exponential(A * h)
+    grow = matrix_exponential(np.abs(A) * h) - np.eye(len(A))
     Phi = np.eye(len(A))
     acc = np.zeros_like(E)
     for _ in range(steps):
@@ -510,10 +502,10 @@ def build_linear_symbolic_model(
     else:
         if tau <= 0 or pieces < 1:
             raise ValueError("tau must be positive and pieces >= 1")
-        M = _expm(A * tau)
+        M = matrix_exponential(A * tau)
         h = tau / pieces
         Phi_h = _integral_expm(A, B, h)
-        Gs = [_expm(A * (tau - (k + 1) * h)) @ Phi_h for k in range(pieces)]
+        Gs = [matrix_exponential(A * (tau - (k + 1) * h)) @ Phi_h for k in range(pieces)]
         drift = _integral_expm(A, c0[:, None], tau)[:, 0]
         hurwitz = bool(np.max(np.linalg.eigvals(A).real) < 0)
     if isinstance(scale, str):

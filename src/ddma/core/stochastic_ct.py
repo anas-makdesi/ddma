@@ -44,6 +44,7 @@ from typing import Any, Protocol, runtime_checkable
 import numpy as np
 
 from .capability import register_capability
+from .exponential import ExponentialOutOfRange, linear_flow, matrix_exponential
 from .noise import GaussianNoise
 from .sets import same_set
 from .statespace import (
@@ -546,8 +547,6 @@ class LinearJumpDiffusion(JumpDiffusionSystem):
         noise Jimenez 2015, `jimenez2015simplified`): exact up to rounding. The exponential has
         :math:`n_x^2 + (n_x + 1)^2` rows, so this is for a few tens of states.
         """
-        from scipy.linalg import expm
-
         n = self.n_x
         t = np.atleast_1d(np.asarray(times, dtype=float))
         if t.ndim != 1 or not np.all(np.isfinite(t)) or np.any(t < 0):
@@ -582,7 +581,10 @@ class LinearJumpDiffusion(JumpDiffusionSystem):
         start = np.concatenate([S0.ravel(), np.outer(z0, z0).ravel()])
         means, covs = np.empty((t.size, n)), np.empty((t.size, n, n))
         for i, s in enumerate(t):
-            v = expm(K * s) @ start
+            try:
+                v = matrix_exponential(K * s) @ start
+            except ExponentialOutOfRange as err:
+                raise ExponentialOutOfRange(f"the moments at t = {s:g}: {err}") from err
             means[i] = v[nn:].reshape(n + 1, n + 1)[:n, n]
             P = v[:nn].reshape(n, n)
             covs[i] = 0.5 * (P + P.T)
@@ -595,34 +597,18 @@ class LinearJumpDiffusion(JumpDiffusionSystem):
         :math:`\\varsigma \\sim N(0, \\int_0^\\tau e^{As} G G^\\top e^{A^\\top s} ds)`.
 
         Exact in law, up to rounding, when the noise does not depend on the state
-        (:math:`F = 0`) and there are no jumps; the integrals come from one matrix exponential
-        (Van Loan 1978, `vanloan1978computing`). The scheme is then ``"exact"``. With
+        (:math:`F = 0`) and there are no jumps; the integrals come from one power series
+        with doublings (:func:`~ddma.core.exponential.linear_flow`; the integrals of Van
+        Loan 1978, `vanloan1978computing`). The scheme is then ``"exact"``. With
         :math:`F \\neq 0` the next state is not Gaussian, and ``substeps`` Euler-Maruyama steps
         are taken instead (:meth:`JumpDiffusionSystem.discretize`).
         """
         if self.jumps or np.any(self.F):
             return super().discretize(tau, substeps, name)
-        from scipy.linalg import expm
-
         tau = float(tau)
         if not tau > 0:
             raise ValueError("discretize needs tau > 0")
-        n = self.n_x
-        # the covariance over tau / 2^k, then doubled k times: over the whole period the block
-        # with -A would grow without bound for a fast stable system
-        k = int(max(0, np.ceil(np.log2(max(np.linalg.norm(self.A, 1) * tau, 1.0)))))
-        N = np.zeros((2 * n, 2 * n))
-        N[:n, :n], N[:n, n:], N[n:, n:] = -self.A, self.G @ self.G.T, self.A.T
-        P = expm(N * (tau / 2**k))
-        step = P[n:, n:].T
-        cov = step @ P[:n, n:]
-        for _ in range(k):
-            cov = cov + step @ cov @ step.T
-            step = step @ step
-        L = np.zeros((2 * n, 2 * n))
-        L[:n, :n], L[:n, n:] = self.A, np.eye(n)
-        L = expm(L * tau)
-        Phi, J = L[:n, :n], L[:n, n:]
+        Phi, cov, J = linear_flow(self.A, tau, Q=self.G @ self.G.T, c=np.eye(self.n_x))
         link = self._link("exact", "matrix exponential")
         linear_out = self.has_linear_output
         shared = self._shared(name)
@@ -639,7 +625,7 @@ class LinearJumpDiffusion(JumpDiffusionSystem):
             time=DiscreteTime(period=tau, sampled_from=link),
             **shared,
         )
-        noise = GaussianNoise(0.0, cov=0.5 * (cov + cov.T))
+        noise = GaussianNoise(0.0, cov=cov)
         return _keep_outputs(self, StochasticSystem.from_nominal(nominal, noise))
 
     def to_dict(self) -> dict:
