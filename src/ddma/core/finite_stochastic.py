@@ -282,7 +282,8 @@ class StochasticModel:
     questions of the N-step solvers: :meth:`best_input`, :meth:`highest_mean` and
     :meth:`input_mean`. What the solvers claim rests on these answers and on R-0137. An answer
     need not be exact, but it must be on the safe side: ``mean`` holds for the inputs that are
-    returned, and no input exceeds ``limit`` or :meth:`highest_mean`."""
+    returned, no input exceeds ``limit`` or :meth:`highest_mean`, and :meth:`input_mean` may be
+    too small for the lowest and too large for the highest mean, never the other way round."""
 
     @property
     def n_states(self) -> int:  # pragma: no cover - abstract
@@ -317,7 +318,7 @@ class StochasticModel:
         self, V, states, inputs, highest: bool = False, backend: str = "auto"
     ) -> np.ndarray:
         """The lowest (``highest``: the highest) mean of ``V`` in each state of ``states`` under
-        the input of the same position in ``inputs``."""
+        the input of the same position in ``inputs``. A state may be asked several times."""
         raise NotImplementedError  # pragma: no cover - abstract
 
     def _values(self, V) -> np.ndarray:
@@ -343,10 +344,11 @@ class StochasticModel:
            \\operatorname{enab}(q)} \\min_{\\gamma \\in \\Gamma(q, p)} \\sum_{q'} \\gamma(q')
            V_{k-1}(q')
 
-        with ``lower`` :math:`= V_N`, and the same with :math:`\\max_\\gamma` for ``upper``
-        (R-0089; for one distribution per pair the recursion of `abate2008probabilistic`,
-        Thm. 1). A state without an enabled input fails as soon as a step has to be taken from
-        it, as in :meth:`ddma.core.FiniteTransitions.safety`.
+        with ``lower`` :math:`= V_N`, and the same with :math:`\\max_\\gamma` for ``upper``. If
+        the best inputs are found only approximately, ``lower`` :math:`\\le V_N \\le` ``limit`` and
+        ``upper`` is at least that value (R-0137). Source: R-0089; for one distribution per pair
+        the recursion of `abate2008probabilistic`, Thm. 1. A state without an enabled input fails
+        as soon as a step has to be taken from it, as in :meth:`ddma.core.FiniteTransitions.safety`.
 
         ``policy``: evaluate this controller instead of choosing one; ``(N, |Q|)`` inputs, or
         ``(|Q|,)`` for the same inputs at every step (input vectors: ``(N, |Q|, m)`` or
@@ -379,7 +381,8 @@ class StochasticModel:
            V_{k-1}(q') \\quad (q \\notin T \\cup A),
 
         :math:`V_k = 1` on :math:`T \\setminus A` and 0 on :math:`A`, with ``lower``
-        :math:`= V_N`, and the same with :math:`\\max_\\gamma` for ``upper`` (R-0089; without
+        :math:`= V_N`, and the same with :math:`\\max_\\gamma` for ``upper``; for inputs found
+        approximately see :meth:`safety_probability` (R-0089, R-0137; without
         an avoid set `mathiesen2024intervalmdp`, eq. (2)). A state outside the target without
         an enabled input fails. ``policy`` and ``upper``: as in :meth:`safety_probability`.
 
@@ -412,7 +415,7 @@ class StochasticModel:
         limit, upper, inputs)``. ``free``: the states where an input matters; the other states,
         and free states without an enabled input, have the value ``settled`` at every step before
         the last. ``limit`` is None when ``lower`` is exact, ``upper`` when it is not asked for.
-        ``probability``: cut the values off at 0 and 1 (rounding only)."""
+        ``probability``: the goal is a probability, so cut the values off at 0 and 1 (R-0137)."""
         if horizon != int(horizon) or horizon < 0:
             raise ValueError("horizon must be a non-negative integer")
         N = int(horizon)
@@ -461,11 +464,24 @@ class StochasticModel:
 
     def _no_inputs(self, N: int) -> np.ndarray:
         """A controller for ``N`` steps without any input."""
+        if isinstance(self.input_set, IndexSet):
+            return np.full((N, self.n_states), -1, np.int32)
         return np.full((N, self.n_states, int(self.input_set.dim)), np.nan)
 
     def _policy(self, policy, N: int, rows) -> np.ndarray:
         """The given controller, checked, with inputs only in the states ``rows``."""
-        policy, out = np.asarray(policy, float), self._no_inputs(N)
+        policy, out = np.asarray(policy), self._no_inputs(N)
+        if out.ndim == 2:  # numbered inputs
+            if policy.shape == (self.n_states,):
+                policy = np.broadcast_to(policy, out.shape)
+            if policy.shape != out.shape or not np.issubdtype(policy.dtype, np.integer):
+                raise ValueError(f"policy must hold integers, shape ({N}, |Q|) or (|Q|,)")
+            used = policy[:, rows]
+            if not np.all(self.input_set.contains(used)):
+                raise ValueError("policy has no input for a state where one is needed")
+            out[:, rows] = used
+            return out
+        policy = policy.astype(float)
         if policy.shape == out.shape[1:]:
             policy = np.broadcast_to(policy, out.shape)
         if policy.shape != out.shape:
@@ -639,22 +655,10 @@ class StochasticTransitions(StochasticModel):
     def _unlimited(self, goal, free, policy, safety: bool) -> ProbabilityResult:
         return solve_unlimited(self, goal, free, policy, safety)
 
-    def _no_inputs(self, N: int) -> np.ndarray:
-        return np.full((N, self.n_states), -1, np.int32)
-
     def _policy(self, policy, N: int, rows) -> np.ndarray:
-        policy, enabled = np.asarray(policy), np.asarray(self.enabled_mask, bool)
-        if policy.shape == (self.n_states,):
-            policy = np.broadcast_to(policy, (N, self.n_states))
-        if policy.shape != (N, self.n_states) or not np.issubdtype(policy.dtype, np.integer):
-            raise ValueError(f"policy must hold integers, shape ({N}, |Q|) or (|Q|,)")
-        used = policy[:, rows]
-        if used.size and (used.min() < 0 or used.max() >= self.n_inputs):
-            raise ValueError("policy has no input for a state where one is needed")
-        if not enabled[rows, used].all():
+        out = super()._policy(policy, N, rows)
+        if not np.asarray(self.enabled_mask, bool)[rows, out[:, rows]].all():
             raise ValueError("policy uses an input that is not enabled")
-        out = self._no_inputs(N)
-        out[:, rows] = used
         return out
 
 

@@ -656,12 +656,13 @@ class ContinuousInputTransitions(StochasticModel):
         A, new = self._A, states[~self._seen[states]]
         if A.vertices is None or not new.size:
             return
-        self._seen[new] = True
         if self._corners:
-            self._finite = _vertex_model(self.model, A, np.flatnonzero(self._seen))
+            seen = np.union1d(np.flatnonzero(self._seen), new)
+            self._finite = _vertex_model(self.model, A, seen)
         else:
             for q in new:
                 _checked(self.model, np.full(len(A.vertices), q), A.vertices)
+        self._seen[new] = True  # only now: bounds that were refused are looked at again
 
     def best_input(self, V, states, near=None, backend: str = "auto") -> BestInput:
         """The best vertex where the vertices are enough (Cors. 3.4, 3.6 of
@@ -709,15 +710,14 @@ class ContinuousInputTransitions(StochasticModel):
         _refuse_missing(self.model, states)
         if not states.size:
             return np.zeros(0)
-        n = self.n_states
-        here = _rows(*(_fill(b, states, n) for b in _checked(self.model, states, inputs)))
-        return here.mean(V, highest, states, backend)
-
-
-def _fill(b, rows, n: int) -> np.ndarray:
-    out = np.zeros((n, 1, n))
-    out[rows, 0] = b
-    return out
+        # the finite model numbers the inputs asked for the same state 0, 1, ...
+        order = np.argsort(states, kind="stable")
+        number = np.empty(states.size, np.int64)
+        number[order] = np.arange(states.size) - np.searchsorted(states[order], states[order])
+        k, n = int(number.max()) + 1, self.n_states
+        lower, upper = np.zeros((2, n, k, n))
+        lower[states, number], upper[states, number] = _checked(self.model, states, inputs)
+        return _rows(lower, upper).mean(V, highest, states * k + number, backend)
 
 
 def expected_reward(

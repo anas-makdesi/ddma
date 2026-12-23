@@ -4,7 +4,14 @@ R-0137): numbered inputs keep their results, inexact answers give bounds on the 
 import numpy as np
 import pytest
 
-from ddma.core import BestInput, Box, IntervalTransitions, MarkovTransitions, StochasticModel
+from ddma.core import (
+    BestInput,
+    Box,
+    IndexSet,
+    IntervalTransitions,
+    MarkovTransitions,
+    StochasticModel,
+)
 from ddma.methods import continuous_inputs as ci
 
 N_STATES, N_INPUTS = 8, 4
@@ -176,3 +183,61 @@ def test_vertices_are_looked_at_once_per_state(monkeypatch):
     assert whole.mean == pytest.approx([0.5, 0.2, 0.1])
     monkeypatch.setattr(ci, "_vertex_model", None)  # not built again
     assert np.array_equal(model.best_input(V, [0, 1, 2]).mean, whole.mean)
+
+
+def test_refused_bounds_stay_refused():
+    """A failed look at the vertices must not count as a look."""
+
+    class Wrong:
+        inputs, n_states = Box([0], [1]), 2
+
+        def __init__(self, shape):
+            self.shape = shape
+
+        def bounds(self, q, a):
+            lower = np.where(np.asarray(q)[:, None] == 0, 0.8 * np.ones((len(a), 2)), 0.0)
+            return lower, np.ones((len(a), 2))
+
+    for shape in ("linear", "concave_convex"):
+        model = ci.ContinuousInputTransitions(Wrong(shape))
+        for _ in range(2):
+            with pytest.raises(ValueError, match="no distribution"):
+                model.highest_mean([1.0, 0.0], [0, 1])
+
+
+def test_several_inputs_for_one_state():
+    model, V = ci.ContinuousInputTransitions(bounds()), [1.0, 0.0]
+    states, inputs = [0, 1, 0, 0], np.array([[0.3], [0.1], [0.8], [0.0]])
+    assert model.input_mean(V, states, inputs) == pytest.approx([0.9, 0, 0.65, 0.81])
+    assert model.input_mean(V, states, inputs, highest=True) == pytest.approx([1, 0, 1, 1])
+
+
+def test_an_inexact_search_over_numbered_inputs():
+    """Numbered inputs do not need the table of StochasticTransitions."""
+    full = random_model(np.random.default_rng(3), blocked=0)
+
+    class First(Sloppy):
+        input_set = IndexSet(N_INPUTS)
+
+        def best_input(self, V, states, near=None, backend="auto"):
+            table = self.model._means(V, states, False, backend)
+            return BestInput(np.zeros(len(states), int), table[:, 0], table.max(axis=1))
+
+        def input_mean(self, V, states, inputs, highest=False, backend="auto"):
+            return self.model.input_mean(V, states, inputs, highest)
+
+    model, safe = First(full, 0.0, None), np.arange(N_STATES) > 1
+    r, best = model.safety_probability(safe, 3), full.safety_probability(safe, 3)
+    assert r.policy.dtype == np.int32 and np.all(r.policy == np.where(safe, 0, -1))
+    assert np.all(r.lower <= best.lower) and np.all(best.lower <= r.limit + 1e-15)
+    assert np.array_equal(model.safety_probability(safe, 3, r.policy).lower, r.lower)
+    with pytest.raises(ValueError, match="no input"):
+        model.safety_probability(safe, 3, np.full(N_STATES, N_INPUTS))
+
+
+def test_probabilities_are_cut_off_only_for_probabilities():
+    """R-0137: with a negative last value, raising a lower bound to 0 would claim too much."""
+    model = ci.ContinuousInputTransitions(bounds())
+    last, free, half = np.full(2, -1.0), np.ones(2, bool), np.full(2, 0.5)
+    lower = model._recursion(last, last, free, 1, gain=0.5, reward=half, probability=False)[0]
+    assert lower == pytest.approx([0, 0])
