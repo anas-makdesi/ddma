@@ -134,13 +134,16 @@ def _range(M, lo, hi) -> tuple:
 def _input_vertices(U) -> np.ndarray:
     """The vertices of the input set. The corners of a box are listed directly and a polytope is
     computed in units of its width per input: the tolerances of the core are absolute, so inputs in
-    very different or very small units would otherwise lose vertices."""
+    very different or very small units would otherwise lose vertices. For a polytope that works for
+    widths that differ by a factor up to about 1e8 and are not below about 1e-8."""
     if isinstance(U, Box):
         if not (np.all(np.isfinite(U.lo)) and np.all(np.isfinite(U.hi))):
             raise ValueError("the input set must be bounded")
         return np.unique(np.array(list(itertools.product(*zip(U.lo, U.hi)))), axis=0)
     U = as_polytope(U)
     rough = U.vertices()
+    if not len(rough):
+        raise ValueError("the input set is empty")
     lo, hi = rough.min(axis=0), rough.max(axis=0)
     width = np.where(hi > lo, hi - lo, 1.0)
     H, H_eq = U.H * width, U.H_eq * width
@@ -158,7 +161,8 @@ def uncertain_linear_system(
 ) -> StochasticSystem:  # fmt: skip
     """The system of the module: ``A`` (r, n, n) and ``B`` (r, n, m) are the vertices
     :math:`A_i, B_i`; ``disturbance`` is the box of :math:`w` (dimension n), ``input_space`` a
-    :class:`~ddma.core.Box` or a :class:`~ddma.core.Polytope`, ``noise`` a law such as
+    :class:`~ddma.core.Box` or a :class:`~ddma.core.Polytope` (in units that give the inputs widths
+    of similar size, at most a factor 1e8 apart), ``noise`` a law such as
     :class:`~ddma.core.SampledNoise`.
 
     The disturbance of the result is :math:`(w, \\lambda)`. Results for it hold for every constant
@@ -256,7 +260,8 @@ class TargetSetInputs:
 
     def steer(self, x, T: Box) -> np.ndarray:
         """The input for the state ``x`` and the target set ``T``; it reaches ``T`` up to
-        ``slack``. ``ValueError`` if no allowed input does."""
+        ``slack``. ``ValueError`` if no allowed input does; for an enabled set of size 0 in some
+        coordinate this can happen when it lies beyond the reach by about 1e-8 (rounding)."""
         h, m = 0.5 * (T.hi - T.lo), self.B.shape[1]
         gap = 0.5 * (T.lo + T.hi) - self.c - self.A @ x  # wanted value of B u
         V = self._vertices
