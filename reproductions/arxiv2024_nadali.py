@@ -129,13 +129,15 @@ def printed_values():
             f"{name:10}{c['output']:9.4f} <={q['gamma']:6.3f} {c['step']:9.4f} <="
             f"{2 * q['eta']:5.2f} {c['level']:10.4f} <={q['eta']:5.2f}"
         )
-    print("Condition (13) asks V to grow by eta at every related step; between a point where V is")
-    print("largest and the nearest grid point it changes by at most L_V e / 2, see (16):")
+    print(
+        "With a start pair of (10) whose outputs are within epsilon, condition (13) (V grows by eta"
+    )
+    print("at every step) and (16) force L_V e / 2 = eta:")
     for name, q in PRINTED.items():
         c = validity_conditions(TransferLipschitz(*q["L"]), q["e"], q["eh"])
         print(
             f"  {name}: {c['level']:.4f} < {q['eta']}: "
-            + ("no networks satisfy all conditions" if c["level"] < q["eta"] else "possible")
+            + ("no such networks" if c["level"] < q["eta"] else "possible")
         )
     print("Corrected theorem (R-0114): a margin of eta after the step, not growth; (15) <= eta:")
     for name, q in PRINTED.items():
@@ -152,9 +154,27 @@ def printed_values():
         )
         inputs = cover_size([-q["uh"]], [q["uh"]], q["eh"])
         print(
-            f"  {name}: {every:.2g}, {near:.2g}, {inputs}; printed |T_d| = {q['samples']:.2g} "
-            "for pairs and inputs together"
+            f"  {name}: {every:.2g}, {near:.2g}, {inputs}; printed |T_d| = {q['samples']:.2g} pairs"
         )
+
+
+def slow_interface():
+    """What the printed L_K allows when the source may choose between its extreme inputs from one
+    pair (R-0114, item 6): half of the distance between the two source outputs, less the
+    distance the target's outputs can have."""
+    print("\nSmallest error with the printed L_K, all source inputs allowed")
+    L_K = PRINTED["pendulum"]["L"][7]
+    print(f"  pendulum, 1 step: {(0.01 * 9.1 * 2 - 0.01 * 30 * L_K * 2) / 2:.4f} (printed 0.05)")
+    L_K = PRINTED["vehicle"]["L"][7]
+    x, d = np.zeros((2, 3)), np.zeros(5)  # sources; bounds on the distance of the targets
+    for _ in range(4):
+        u = L_K * max(1.0, d.max(), np.abs(x[0] - x[1]).max())
+        d = d + 0.1 * np.array(
+            [d[3] + d[4], d[3] + d[4], u, u, np.tan(1) * d[3] + d[2] / np.cos(1) ** 2]
+        )
+        x = car_3d(x, np.array([[0.5], [-0.5]]))
+    error = (np.abs(x[0] - x[1])[:2].max() - d[:2].max()) / 2
+    print(f"  vehicle, 4 steps from heading 0: {error:.4f} (printed 0.02)")
 
 
 def leaving():
@@ -253,9 +273,8 @@ def double_pendulum_results(plot):
         proof = "proven" if certify_relation(start).holds else "not proven"
         print(f"    before training: {proof}, share {start.share(np.random.default_rng(1)):.3f}")
         # one related start for every state of the source: equal outputs, second joint at rest
-        starts = certify_starts(
-            relation, np.vstack([np.eye(2), np.zeros((2, 2))]), np.zeros(4), p.Xh, p.X
-        )
+        starts_at = np.vstack([np.eye(2), np.zeros((2, 2))]), np.zeros(4)
+        starts = certify_starts(relation, *starts_at, p.Xh, p.X)
         print(f"    every source state has a related target state (x_hat, 0, 0): {starts}")
         done = runs(relation)
         errors = np.array([r["error"] for r in done])
@@ -263,7 +282,8 @@ def double_pendulum_results(plot):
               f"{errors.max():.4f}, at the end {errors[:, -1].max():.4f}")  # fmt: skip
         if kept is None:
             kept = done
-            print("    " + as_abstraction(relation, certificate).describe().replace("\n", "\n    "))
+            result = as_abstraction(relation, certificate, starts=starts_at)
+            print("    " + result.describe().replace("\n", "\n    "))
     if plot:
         figure(kept)
 
@@ -372,6 +392,7 @@ def main():
     if a.train:
         return train()
     printed_values()
+    slow_interface()
     leaving()
     double_pendulum_results(a.plot)
     vehicle()

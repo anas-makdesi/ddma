@@ -2,17 +2,21 @@ Validity conditions with the printed values
                (14) <= gamma     (15) <= 2 eta       (16) <= eta
 vehicle      0.0022 <= 0.016    0.0259 <= 0.60     0.0230 <= 0.30
 pendulum     0.0166 <= 0.020    0.1115 <= 0.20     0.0998 <= 0.10
-Condition (13) asks V to grow by eta at every related step; between a point where V is
-largest and the nearest grid point it changes by at most L_V e / 2, see (16):
-  vehicle: 0.0230 < 0.3: no networks satisfy all conditions
-  pendulum: 0.0998 < 0.1: no networks satisfy all conditions
+With a start pair of (10) whose outputs are within epsilon, condition (13) (V grows by eta
+at every step) and (16) force L_V e / 2 = eta:
+  vehicle: 0.0230 < 0.3: no such networks
+  pendulum: 0.0998 < 0.1: no such networks
 Corrected theorem (R-0114): a margin of eta after the step, not growth; (15) <= eta:
   vehicle: 0.0259 against 0.3: enough
   pendulum: 0.1115 against 0.1: not enough
 Samples: points of a grid of all pairs, of those with outputs within epsilon, and of
 the source's inputs
-  vehicle: 1e+26, 4e+21, 2000; printed |T_d| = 5e+07 for pairs and inputs together
-  pendulum: 9e+10, 9.9e+08, 4000; printed |T_d| = 1.5e+06 for pairs and inputs together
+  vehicle: 1e+26, 4e+21, 2000; printed |T_d| = 5e+07 pairs
+  pendulum: 9e+10, 9.9e+08, 4000; printed |T_d| = 1.5e+06 pairs
+
+Smallest error with the printed L_K, all source inputs allowed
+  pendulum, 1 step: 0.0755 (printed 0.05)
+  vehicle, 4 steps from heading 0: 0.0299 (printed 0.02)
 
 Steps until the source leaves its state set, largest over a grid of starts
   pendulum with input 1: 22

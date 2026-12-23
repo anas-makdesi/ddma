@@ -159,6 +159,59 @@ def test_pairs_outside_the_scope_are_refused():
         SystemPair(bent, good.source)
     with pytest.raises(TypeError):
         SystemPair(good.target, "source")
+    # nonlinear outputs that look linear on the diagonal of X
+    for h in (
+        lambda x: np.sin(x[:, :1] - x[:, 1:]),
+        lambda x: x[:, :1] + (x[:, :1] - x[:, 1:]) ** 2,
+    ):
+        hidden = DiscreteTimeSystem(
+            lambda x, u, w: 0.5 * x, Box([-1, -1], [1, 1]), Box([-1], [1]),
+            output_space=Box([-9], [9]), output_map=h,
+        )  # fmt: skip
+        with pytest.raises(ValueError, match="linear"):
+            SystemPair(hidden, good.source)
+    measured = DiscreteTimeSystem(
+        lambda x, u, w: x + u, Box([-1], [1]), Box([-1], [1]), measurement_noise=Box([-0.5], [0.5])
+    )
+    with pytest.raises(ValueError, match="measurement noise"):
+        SystemPair(measured, good.source)
+
+
+def test_dynamics_may_stack_their_arguments_or_return_a_flat_result():
+    out = Box([-9], [9])
+    p = SystemPair(
+        DiscreteTimeSystem(
+            lambda x, u, w: np.hstack([x, u, w]).sum(axis=1), Box([-1], [1]), Box([-1], [1]),
+            output_space=out,
+        ),
+        DiscreteTimeSystem(
+            lambda x, u, w: 0.9 * x[:, 0] + 0.2 * u[:, 0], Box([-0.7], [0.7]), Box([-0.5], [0.5]),
+            output_space=out,
+        ),
+    )  # fmt: skip
+    good = scalar_relation()
+    r = NeuralRelation(p, good.V, good.K, 0.2)
+    z, uh = np.array([[0.1, 0.0], [0.3, 0.2]]), np.array([[0.5], [-0.5]])
+    np.testing.assert_allclose(r.step(z, uh), good.step(z, uh))
+
+
+def test_the_printed_theorem_is_false():
+    """R-0114, item 2 (a): conditions (10) to (16) hold on the grid and R is empty."""
+    eps, gamma, eta, e = 0.02, 0.01, 0.3, 0.1
+
+    def V(x, xh):
+        return np.minimum(1.0, 0.1 + np.abs(x - xh))
+
+    g = np.vstack(list(box_cover([-1], [1], e)))[:, 0]
+    x, xh = (a.ravel() for a in np.meshgrid(g, g))
+    assert all(V(g, b).max() >= 0.5 + eta for b in g)  # (10)
+    near = np.abs(x - xh) <= eps  # T_d; the next outputs 1 and -1 are 2 apart
+    assert np.all(V(x, xh)[near] < 0.5 - eta) and 2 >= eps - gamma  # (12); (11), (13) empty
+    c = validity_conditions(TransferLipschitz(0, 0, 1, 0, 0, 1, 2, 0), e, e)
+    assert c["output"] <= gamma and c["step"] <= 2 * eta and c["level"] <= eta  # (14) to (16)
+    fine = np.linspace(-1, 1, 401)
+    x, xh = (a.ravel() for a in np.meshgrid(fine, fine))
+    assert not np.any((V(x, xh) >= 0.5) & (np.abs(x - xh) <= eps))
 
 
 def test_the_interface_is_clipped_and_the_relation_needs_all_three_conditions():
@@ -203,6 +256,69 @@ def test_a_grid_too_coarse_or_too_large():
     assert not check_on_samples(r, L, 0.2, 0.05).holds  # true, but not shown on this grid
     with pytest.raises(ValueError, match="evaluations"):
         check_on_samples(r, L, 1e-6, 1e-3)
+    with pytest.raises(ValueError, match="evaluations"):
+        check_on_samples(r, L, 0.2, 1e-12)  # refused before the grid of inputs is built
+
+
+def test_values_that_are_not_numbers_are_no_proof():
+    r = scalar_relation()
+    with pytest.raises(ValueError, match="finite"):
+        check_on_samples(r, (1, np.nan, 1, 0.9, 0.2, 1), 0.05, 0.1)
+    good = r.pair.target
+    broken = DiscreteTimeSystem(
+        lambda x, u, w: np.where(x > 0.3, np.nan, x + u), good.state_space, good.input_space,
+        output_space=good.output_space,
+    )  # fmt: skip
+    r = NeuralRelation(SystemPair(broken, r.pair.source), r.V, r.K, r.epsilon)
+    with pytest.raises(ValueError, match="finite"):
+        check_on_samples(r, (1, 1, 1, 0.9, 0.2, 1), 0.05, 0.1)
+
+
+def test_only_relu_networks_are_written_as_programs():
+    r = scalar_relation()
+    K = NeuralNetwork(r.K.network.weights, r.K.network.biases, activation="tanh")
+    r = NeuralRelation(r.pair, r.V, InterfaceNetwork(K, r.K.lo, r.K.hi), r.epsilon)
+    with pytest.raises(ValueError, match="ReLU"):
+        certify_relation(r)
+
+
+@pytest.mark.parametrize("size", [1.0, 5e8, 2e9, 1e12])
+def test_units_of_any_size_do_not_hide_a_counterexample(size):
+    """The solver drops coefficients of about 1e-9: x2 runs over [0, size] and leaves R."""
+    out = Box([-9], [9])
+    p = SystemPair(
+        DiscreteTimeSystem(
+            lambda x, u, w: x * np.array([[0.5, -0.5]]) + np.array([[0.0, 0.9 * size]]),
+            Box([-1, 0], [1, size]), Box([-1], [1]), output_space=out,
+            output_map=lambda x: x[:, :1],
+        ),
+        DiscreteTimeSystem(
+            lambda x, u, w: 0.5 * x, Box([-1], [1]), Box([-1], [1]), output_space=out
+        ),
+    )  # fmt: skip
+    V = NeuralNetwork([[[0, 1 / size, 0]], [[-1.0]]], [[0.0], [1.2]])
+    K = NeuralNetwork([np.zeros((1, 4)), [[0.0]]], [[0.0], [0.0]])
+    r = NeuralRelation(p, V, InterfaceNetwork(K, p.U.lo, p.U.hi), 0.2)
+    c = certify_relation(r, max_boxes=100)
+    assert not c.holds
+
+
+def test_dynamics_undefined_outside_the_state_set():
+    """x - 0.01 / x + u on [0.1, 1]: the first box reaches x = 0, which is no state."""
+    out = Box([-9], [9])
+    p = SystemPair(
+        DiscreteTimeSystem(
+            lambda x, u, w: x - 0.01 / x + u, Box([0.1], [1]), Box([-1], [1]), output_space=out
+        ),
+        DiscreteTimeSystem(lambda x, u, w: x + 0.0 * u, Box([0.4], [0.8]), Box([-1], [1]),
+                           output_space=out),
+    )  # fmt: skip
+    V = scalar_relation().V
+    k = np.array([-0.5, 0.5, 0.0])  # e+ = e / 2 - 0.01 / x
+    K = NeuralNetwork([np.vstack([k, -k]), [[1.0, -1.0]]], [np.zeros(2), [0.0]])
+    r = NeuralRelation(p, V, InterfaceNetwork(K, p.U.lo, p.U.hi), 0.4)
+    assert failures(r, 20000)[1] == 0
+    assert certify_relation(r).holds
 
 
 def test_an_empty_relation_is_not_proven():
@@ -252,7 +368,11 @@ def test_the_pendulum_of_the_source_is_proven_at_the_start_of_training():
     p = r.pair
     assert certify_starts(r, np.vstack([np.eye(2), np.zeros((2, 2))]), np.zeros(4), p.Xh, p.X)
     text = as_abstraction(r, c).describe()
-    assert "alternating_simulation" in text and "R-0114" in text
+    assert "alternating_simulation" in text and "R-0114" in text and "related_starts" in text
+    starts = np.vstack([np.eye(2), np.zeros((2, 2))]), np.zeros(4)
+    assert "related_starts" not in as_abstraction(r, c, starts=starts).describe()
+    with pytest.raises(ValueError, match="starts"):
+        as_abstraction(r, c, starts=(starts[0], np.full(4, 0.4)))
 
 
 def test_training_enlarges_the_relation_and_only_proofs_are_returned():
@@ -284,6 +404,29 @@ def test_training_continues_from_a_relation_without_changing_it():
     assert all(np.array_equal(a, b) for a, b in zip(before, start.V.weights))
 
 
+def test_a_start_keeps_its_slope_and_its_use_of_the_source_state():
+    r, rng = scalar_relation(), np.random.default_rng(0)
+    W, b = r.V.weights, r.V.biases
+    z = rng.uniform(-0.7, 0.7, (100, 2))
+    leaky = NeuralRelation(r.pair, NeuralNetwork(W, b, slope=0.1), r.K, r.epsilon)
+    again = fit_relation(r.pair, 0.2, rng=rng, rounds=0, start=leaky)
+    np.testing.assert_allclose(again.V(z), leaky.V(z), atol=1e-12)
+    tilted = NeuralNetwork([[[1.0, -1.0], [-1.0, 0.5]], W[1]], b)
+    tilted = NeuralRelation(r.pair, tilted, r.K, r.epsilon)
+    again = fit_relation(r.pair, 0.2, rng=rng, rounds=0, start=tilted)
+    np.testing.assert_allclose(again.V(z), tilted.V(z), atol=1e-12)
+
+
+def test_training_from_a_relation_without_pairs():
+    r = scalar_relation()
+    V = NeuralNetwork(r.V.weights, [r.V.biases[0], np.array([0.3])])
+    empty = NeuralRelation(r.pair, V, r.K, r.epsilon)
+    fitted, c = learn_relation(
+        r.pair, 0.2, rng=np.random.default_rng(0), attempts=1, rounds=50, start=empty
+    )
+    assert isinstance(fitted, NeuralRelation) and not (c.holds and c.example is None)
+
+
 def test_no_start_without_a_stabilising_input_or_enough_neurons():
     out = Box([-9], [9])
     stuck = DiscreteTimeSystem(
@@ -301,5 +444,9 @@ def test_transfer_keeps_the_error_and_reports_when_the_source_leaves():
     run = transfer(r, [0.15], [0.0], lambda k, x: [0.3 * np.sin(k)], 40)
     assert run["x"].shape == (41, 1) and run["source_inside"].all()
     np.testing.assert_allclose(run["error"], 0.15 * 0.5 ** np.arange(41), atol=1e-12)
+    with pytest.raises(ValueError, match="not related"):
+        transfer(r, [0.5], [0.0], lambda k, x: [0.0], 5)
+    with pytest.raises(ValueError, match="outside its box"):
+        transfer(r, [0.1], [0.0], lambda k, x: [6.6], 5)
     away = transfer(r, [0.6], [0.6], lambda k, x: [0.5], 40)
     assert not away["source_inside"][-1] and away["source_inside"][0]

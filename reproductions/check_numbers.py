@@ -190,6 +190,8 @@ def normalize(text):
     for line in text.splitlines():
         if "X11 DISPLAY" in line or "disabling GUI features" in line:
             continue
+        if line.startswith("HighsMipSolverData::"):  # a debug print of some HiGHS versions
+            continue
         line = re.sub(r"(/[\w.\-]+)+/[\w.\-]*", "<path>", line)
         # lines of measured times in other units (a share of steps over a period, ...)
         if line.startswith("(timing) "):
