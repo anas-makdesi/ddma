@@ -22,7 +22,6 @@ Rounding: floating point; the linear systems are solved by a Cholesky factorisat
 from __future__ import annotations
 
 import numpy as np
-from scipy.linalg import cho_solve, cholesky, solve_triangular
 
 __all__ = ["GaussianProcess"]
 
@@ -39,6 +38,8 @@ class GaussianProcess:
     """
 
     def __init__(self, Z, Y, lengthscales, *, signal: float = 1.0, noise: float = 1e-4):
+        from scipy.linalg import cho_solve, cholesky  # optional dependency
+
         self.Z = np.atleast_2d(np.asarray(Z, float))
         self.Y = np.asarray(Y, float).reshape(len(self.Z), -1)
         self.ell = np.broadcast_to(np.asarray(lengthscales, float), (self.Z.shape[1],)).copy()
@@ -72,6 +73,8 @@ class GaussianProcess:
 
     def std(self, z) -> np.ndarray:
         """:math:`\\sigma(z)` (k,)."""
+        from scipy.linalg import solve_triangular
+
         v = solve_triangular(self._L, self.kernel(self.Z, np.atleast_2d(z)), lower=True)
         return np.sqrt(np.maximum(self.signal**2 - (v * v).sum(0), 0.0))
 
@@ -118,6 +121,8 @@ class GaussianProcess:
         where :math:`\\tau_i` is the posterior standard deviation of the i-th partial derivative.
         Also :math:`|\\Psi(z) - \\Psi(c)| \\le s B \\rho`. The smaller of the two boxes is taken for
         every output."""
+        from scipy.linalg import solve_triangular
+
         lo, hi = np.atleast_2d(np.asarray(z_lo, float)), np.atleast_2d(np.asarray(z_hi, float))
         c, r = 0.5 * (lo + hi), 0.5 * (hi - lo)
         s, k = self.signal, len(c)

@@ -260,8 +260,8 @@ class LatentAbstraction:
         ptr, succ = self.transitions.rows()
         n_p = self.transitions.n_inputs
         source = np.repeat(np.arange(ptr.size - 1), np.diff(ptr)) // n_p
-        dead = np.r_[self.surely_unsafe, True]
-        can = np.r_[self.maybe_goal, False] & ~dead
+        dead = np.r_[self.surely_unsafe & ~self.maybe_goal, True]
+        can = np.r_[self.maybe_goal, False]
         while True:
             new = can.copy()
             new[source[can[succ]]] = True
@@ -377,13 +377,17 @@ def _batches(n, size):
     return (slice(i, i + size) for i in range(0, n, size))
 
 
-def _relation_of(lo, hi, S):
-    """Per box ``[lo, hi]``: whether it lies in the box ``S``, and whether it overlaps it."""
+def _relation_of(lo, hi, S, X):
+    """Per cover box ``[lo, hi]`` of ``X``: whether it lies in the box ``S``, and whether it is
+    needed to cover S: every point of S in X lies in a box with the second flag. Boxes that
+    only touch S are left out, unless S is flat or meets X in a face only (``R-0120``, item 3)."""
     if S is None:
         none = np.zeros(len(lo), bool)
         return none, none
     inside = np.all((lo >= S.lo) & (hi <= S.hi), axis=1)
-    return inside, np.all((lo < S.hi) & (hi > S.lo), axis=1)
+    if np.all(np.minimum(S.hi, X.hi) > np.maximum(S.lo, X.lo)):
+        return inside, np.all((lo < S.hi) & (hi > S.lo), axis=1)
+    return inside, np.all((lo <= S.hi) & (hi >= S.lo), axis=1)
 
 
 def _sets(S) -> list:
@@ -429,8 +433,8 @@ def latent_abstraction(
     latent_edges : the latent grid's edges per axis, instead of ``latent_cells``; they must
         cover the image of X.
     goal_reading : ``"all states"`` (sound), or ``"image"``: the source's case studies, where a
-        cell is a goal cell when it lies in the box around the image of the goal set
-        (App. B.7). The result then says ``sound=False``.
+        cell is a goal cell when it lies in the image of the goal set (App. B.7), here
+        in a box around it. The result then says ``sound=False``.
     assumptions : further assumptions for the guarantee, such as those behind ``step``.
     """
     if goal_reading not in ("all states", "image"):
@@ -449,6 +453,8 @@ def latent_abstraction(
     inputs = np.atleast_2d(np.asarray(inputs, float))
     if inputs.shape[1] != n_u:
         raise ValueError(f"inputs must have {n_u} columns")
+    if n_u and not np.all(system.input_space.contains(inputs)):
+        raise ValueError("an input point lies outside the input set of the system")
     image = encoder_image(encoder, observe) if image is None else image
     if step is None:
         step = _taylor_step(system)
@@ -473,8 +479,8 @@ def latent_abstraction(
         return out
 
     used = some(np.ones(len(lo), bool))
-    in_goal, meets_goal = _relation_of(lo, hi, goal)
-    flags = [_relation_of(lo, hi, S) for S in unsafe]
+    in_goal, meets_goal = _relation_of(lo, hi, goal, X)
+    flags = [_relation_of(lo, hi, S, X) for S in unsafe]
     none = np.zeros(len(lo), bool)
     in_bad = np.any([f[0] for f in flags], axis=0) if flags else none
     meets_bad = np.any([f[1] for f in flags], axis=0) if flags else none
@@ -510,10 +516,18 @@ def latent_abstraction(
         x = np.asarray(x, float)
         return encoder(x if observe is None else observe(x))
 
+    if observe is not None:
+        assumptions = (
+            Assumption(
+                "observation",
+                "the state is the given function (observe) of the source coordinates",
+            ),
+            *assumptions,
+        )
     given = (
         Assumption(
             "dynamics",
-            "the dynamics (and the observation map) are the functions computed by the given code",
+            "the dynamics are the function computed by the given code",
         ),
         *assumptions,
     )
@@ -593,7 +607,7 @@ def inclusion_transitions(
         Assumption(
             "latent_lift",
             "h(f(x)) = G(h(x), c(x)) for one function G on the latent box times C, and c(x) in C, "
-            "for every x in X; not checked",
+            "for every x in X; the c_i of the data are c(x_i); not checked",
             source=source,
         ),
         Assumption(
@@ -607,7 +621,8 @@ def inclusion_transitions(
     )
     fields = {k: getattr(labels, k) for k in labels.__dataclass_fields__}
     fields.update(
-        transitions=_table(P.n_cells, P.shape, [pair]), assumptions=assumptions, learned=True,
+        transitions=_table(P.n_cells, P.shape, [pair]), learned=True,
+        assumptions=(*(a for a in labels.assumptions if a.name != "dynamics"), *assumptions),
         inputs=np.zeros((1, 0)),
     )  # fmt: skip
     return LatentAbstraction(**fields)

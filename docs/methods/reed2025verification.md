@@ -39,7 +39,8 @@ inputs and a bounded disturbance.
 
 If a cell is marked yes, every state that maps into it reaches the goal set and avoids the unsafe set
 until then. This holds only when a goal cell contains latent points of goal states **only**. The source
-states this condition (Lemma 2) but its case studies do not respect it (App. B.7), see below.
+states this condition (Lemma 2, App. C.2), but its case studies are described without it (App. B.7), see
+below.
 
 **Example.** $h(x) = x_1$ on $[-1, 1]^2$ and the goal $|x_1| \le 0.3$, $|x_2| \le 0.3$. The state $(0.1, 0.9)$
 is not in the goal, but its latent point 0.1 lies in the image $[-0.3, 0.3]$ of the goal. A sound goal
@@ -77,13 +78,15 @@ coordinate costs more than the smaller grid saves. Results depend on the trainin
 **Table 1, last column**: share of the latent volume from which the goal is proven to be reached. ddma's
 own encoders (two layers of 32 or 64 neurons), known dynamics.
 
-| example | source | ddma, goal region as in the source | ddma, sound goal region | grid of the states, no encoder |
+| example | source | ddma, goal region as in App. B.7 | ddma, sound goal region | grid of the states, no encoder |
 |---|---|---|---|---|
 | 3 states | 99.999 ± 0.002 % | 100 % | **0 %**; 85.9 % with ddma's training | 100 % |
 | 6 states | 100 ± 0 % | 100 % | **0 %** | 100 % |
 | 6 states, obstacle | 47.29 ± 11.25 % | 82.2 % | **0 %** | 95.0 % |
 | 26 states | 48.15 ± 3.55 % | not run | 27.2 % | 91.2 % |
 
+- The goal region of the third column is the box around the image of the goal set; the source uses the
+  convex hull of samples. This changes the size of the region, not the shares here.
 - The statement "every run reaches the goal" is true for the first two rows, also by simulation. What
   fails is its proof through the latent space.
 - With ddma's extra training terms one latent coordinate becomes small exactly near the goal set, and
@@ -91,7 +94,7 @@ own encoders (two layers of 32 or 64 neurons), known dynamics.
   the grid (between 52 % and 86 % in our trials).
 - The last column uses the two or three numbers that determine the state: the 6 states are a function
   of 3 and the 26 of the position of the robot. On a grid of these ($44^3$, $46^3$ and $240^2$
-  cells) the same proof gives more than any latent space. The examples therefore do not show a
+  cells) the same proof gives more than every latent space tried. (Shares of $X$, not of the latent volume.) The examples therefore do not show a
   gain over known methods when the dynamics are known.
 - 26 states: the room, the speed of the robot and the controller are ddma's, so the number is not
   comparable closely. 93.4 % of the simulated runs reach the goal.
@@ -114,19 +117,21 @@ kernels, the inclusion GPs of the three case studies and the PPO controller; non
 
 ## Known issues in the source
 
-- **Goal region.** The case studies take every cell inside the image of the goal set (App. B.7,
-  $\check z_G$ from samples of $X_G$ only). In the first example the state $(-0.117, 0.081, -1)$, far
-  from the goal set $\|x\|_\infty \le 0.2$, then counts as a goal state. With a convex encoder that keeps
-  $x_1$, a latent point stands for goal states only if it lies below all others at the same $x_1$ (R-0120,
-  item 5).
-- **Prop. 3** prints the radius with exponent $1/n_p$ where the source it cites needs $1/n_x$. For 26
-  states and one latent coordinate the printed radius is $10^{-7}$ and the needed one about 0.3.
+- **Goal region.** Lemma 2 and App. C.2 remove from the image of the goal set all latent points of other
+  states. App. B.7, on the implementation, takes every cell inside the image. With a convex encoder that
+  keeps $x_1$, as in the first example, a latent point stands for goal states only if it lies below all others
+  at the same $x_1$ (R-0120, item 5). In Fig. 1(a) the domain reaches far below the goal region, so the
+  sound region would be empty and the printed 99.999 % cannot come from it. With ddma's encoder the state
+  $(-0.117, 0.081, -1)$, far from the goal set $\|x\|_\infty \le 0.2$, counts as a goal state. For 6 and 26
+  states only the wording of App. B.7 is known.
+- **The radius after Prop. 3** (App. B.1) has the exponent $1/n_p$ where the source it cites needs $1/n_x$. For
+  26 states, two latent coordinates and 200,000 samples it is 0.00025 and the needed one about 0.3.
 - **Lemma 1** (connected sets behind a latent point) is false (R-0120, item 10). ddma does not use it.
 - **The norm bound $B$** is said to follow from a Lipschitz constant by `skovbekk2025formal`, Prop. 2.
   That proposition is false (R-0120, item 9); its printed version in the journal was not compared.
 - App. B.4 assumes that $h \circ f$ is within $10^{-10}$ of a function of finite norm. Such a function
   exists, but its norm is not known and enters the error bound.
-- "No" cells: Sec. 4.3 says that no state in them satisfies the specification; App. B.7.2 reports that
+- "No" cells: Sec. 4.4 says that no state in them satisfies the specification; App. B.7.2 reports that
   only 40 % of the runs from there collide. ddma's "no" is a proof (R-0120, item 4).
 - Three regions mapped with confidence $1 - \delta$ each give $1 - 3 \delta$ together.
 

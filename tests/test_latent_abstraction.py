@@ -25,7 +25,6 @@ from ddma.methods.latent_encoder import SkipNetwork, fit_encoder, random_skip_ne
 from ddma.numerics.gaussian_process import GaussianProcess
 from ddma.numerics.taylor import taylor_variables
 
-pytest.importorskip("scipy")
 NO_INPUT = Box(np.zeros(0), np.zeros(0))
 
 
@@ -215,6 +214,27 @@ def test_labels_cover_all_states_of_a_cell():
     assert A.share(A.answers() == 1) == pytest.approx(1)
 
 
+def test_thin_and_touching_sets():
+    """Sets without width, or that meet X in a face only, are seen by the cells that hold their
+    states."""
+    X = Box([-1.0, -1.0], [1.0, 1.0])
+    S = DiscreteTimeSystem(lambda x, u, w: 0.2 * x, X, NO_INPUT)
+    h = linear_encoder([[1.0, 0.0]])
+    slab = Box([-0.3, -1.0], [0.3, 1.0])
+    for wall, x in ((Box([0.7, -1], [0.7, 1]), [0.7, 0.0]), (Box([1.0, -1], [1.5, 1]), [1.0, 0.0])):
+        A = latent_abstraction(S, h, (40,), 40, goal=slab, unsafe=wall)
+        assert A.answers()[A.abstract_state(x)][0] != 1
+        assert not A.controller("safety").contains(np.array([x]))[0]
+    zero = DiscreteTimeSystem(lambda x, u, w: 0 * x, X, NO_INPUT)
+    A = latent_abstraction(zero, h, (40,), 40, goal=Box([0.0, 0.0], [0.0, 0.0]))
+    assert not (A.answers() == -1).any()
+    A = latent_abstraction(S, h, (40,), 40, goal=Box([1.0, -1.0], [1.5, 1.0]))
+    assert A.answers()[A.abstract_state([1.0, 0.0])][0] == 0
+    # a goal state on the face of a wall is not lost
+    A = latent_abstraction(S, h, (40,), 40, goal=slab, unsafe=Box([0.3, -1.0], [1.0, 1.0]))
+    assert A.answers()[A.abstract_state([0.3, 0.0])][0] != -1
+
+
 def test_answers_against_simulation():
     """Yes cells reach the goal and avoid the obstacle, no cells never reach it."""
     S = rotation_3d()
@@ -243,6 +263,8 @@ def test_arguments():
         latent_abstraction(S, h, (4, 4), 4, goal_reading="sampled")
     with pytest.raises(ValueError, match="input points"):
         latent_abstraction(controlled_system(), linear_encoder([[1.0, 0]]), (4,), 4)
+    with pytest.raises(ValueError, match="outside the input set"):
+        latent_abstraction(controlled_system(), linear_encoder([[1.0, 0]]), (4,), 4, inputs=[[2.0]])
     P = cover_grid(Box([0.0], [1.0]), 4, Box([0.3], [0.6]))
     assert {0.3, 0.6} <= set(P.edges[0])
 
@@ -292,6 +314,7 @@ def test_lidar_room_bounds():
 # ------------------------------------------------------------------------------- learned
 def test_gp_bounds_hold_for_functions_of_known_norm():
     """R-0120, items 7 and 8: a sum of kernels has a known norm."""
+    pytest.importorskip("scipy")
     rng = np.random.default_rng(1)
     C, a, ell = rng.uniform(-1, 1, (30, 3)), rng.normal(size=(30, 2)), [0.8, 1.0, 1.3]
     K = GaussianProcess(C, a, ell, signal=1.3, noise=1e-6).kernel
@@ -319,6 +342,7 @@ def test_gp_bounds_hold_for_functions_of_known_norm():
 def test_norm_is_not_bounded_by_the_largest_value():
     """R-0120, item 9: |f|_kappa <= sup |f| / inf kappa^(1/2) (`skovbekk2025formal`, Prop. 2) fails
     for f = kappa(0, .) - kappa(1, .) on [0, 1]."""
+    pytest.importorskip("scipy")
     z = np.array([[0.0], [1.0]])
     gp = GaussianProcess(z, np.zeros(2), 1.0)
     f = gp.kernel(np.linspace(0, 1, 501)[:, None], z) @ [1.0, -1.0]
@@ -331,6 +355,7 @@ def test_norm_is_not_bounded_by_the_largest_value():
 
 def test_inclusion_transitions_contain_the_known_ones():
     """The transitions from data contain those of the true system on sampled states."""
+    pytest.importorskip("scipy")
     rng = np.random.default_rng(0)
     C = rng.uniform(-1, 1, (12, 2))
     kernel = GaussianProcess(C, np.zeros((12, 1)), (1.0, 0.8)).kernel
