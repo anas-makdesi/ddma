@@ -103,16 +103,20 @@ In the paper:
 
 In the authors' files (read, not run):
 
-- **Ten of the programs differ between the C files and the Python file**, and the times printed for the method
+- **Eleven of the programs differ between the C files and the Python file** (P25 to P27 counted once), and the times printed for the method
   belong to the Python file, while Ultimate got the C files.
   - P3: $r$ stays 0 in C and switches between 0 and 1 in Python (also in `P3.smv`). "Whenever $a = 1$, some run reaches $r = 1$" is
     false in C and true in Python.
   - P18: $x \le 2$ goes up in both choices in C, and can stay in Python. "Some run reaches a state from which some run keeps
     $x < 1$" is false from every start in C, and true from $x < 1$ in Python.
-  - P6 and P7: the middle choice keeps $u$ in C and sets $u = 1$ in Python. P4: $r$ uses the new $n$ in C, the old $n$ in Python.
+  - P6 and P7: in C one choice leaves $s$ and $u$ as they are. Python has instead a choice that sets $u = 1$, and every choice other
+    than the walk sets $s = 1$. For P6, "on every run $s = 1$ at some time, or $u \neq 1$ at all times from some time on" is false in C (from
+    $s = 0$, $u = 1$ nothing need ever change) and true from every start in Python. For P7, "whenever $s = 1$, some run
+    reaches $u = 1$" is false in C (from $s = 1$, $u = 0$, $i \ge p$) and true in Python.
+  - P4: $r$ uses the new $n$ in C, the old $n$ in Python.
   - quadratic-nd ends at $x < 0$ in C and at $x \le 0$ in Python; cubic-nd and nlr-cond-nd have other bounds and another
     polynomial.
-  - P25 (also used for P26 and P27) and P28: see the next point.
+  - P25 (also used for P26 and P27) and P28: see the next point. The two robots: see below.
 - **In P25 to P28 the Python file loses a step.** There the new values of $c$ and $r$ are
   overwritten with the old ones, so $c$ and $r$ never change; in the C files they do. Example for P26:
   $c = 6$, $r = 0$, $cs = 6$. "$c > 5$ and $r \le 5$ at all times on every run" is false for the C file (six steps make
@@ -122,7 +126,7 @@ In the authors' files (read, not run):
   $x > 5$, meet all conditions, and 0 and 2 share a class, but "$x \le 1$ implies always $x \le 1$" is false at 0 (it can go
   up) and true at 2. So this quotient cannot answer the formula. The tests for P1 to P4 ($n \ge 0$, $r < a$), P5 to P7
   ($p < i$) and the two robots ($x_1 \ge 1$) are missing too. For P19 and P20 the
-  top test is $x \le 1$, and the formulas also ask $x \ge 1$ and $x < 1$.
+  top test is $x \le 1$, and the formulas also ask $x \ge 1$ and $x < 1$; P18, P24, P25 and P28 have gaps of the same kind.
 - **No lower bound on ranking functions**, as in the files of 2024: the paper asks for one (Sec. 6),
   the code does not. On all integers this accepts false statements (R-0122, item 4).
 - **One index is wrong in the ranking template with a function per class** (`h_brn_expl` in `shared/template.py`): the

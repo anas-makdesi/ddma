@@ -439,7 +439,7 @@ class _Futures:
         return True
 
 
-ROUNDS = 60  #: refinement rounds; a part that needs more has more classes than any template
+ROUNDS = 60  #: refinement rounds; a part that needs more has too many classes to be a useful hint
 
 
 def _coarsest(nodes, following, label, clock=lambda: None) -> dict | None:

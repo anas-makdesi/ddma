@@ -928,6 +928,7 @@ def search_bisimulation(
         say(f"sizes {list(sizes_now.values())}, parameters up to {budgets[stage]}")
         learner = learner_class(program, features, strong, sizes_now, budgets[stage], seed, left())
         for x in data:
+            left()
             learner.add(x, runs.follow(x)[1])
         while True:
             wait = min(left(), patience, max(query_timeout - tried, 0.001))
@@ -990,6 +991,7 @@ def search_bisimulation(
             program.compare_readings(new, features)
             say(f"  round {rounds}: {len(new)} violating states, e.g. {next(iter(new))}")
             for x in new:
+                left()
                 data[x] = None
                 learner.add(x, runs.follow(x)[1])
         if cand is None:
