@@ -81,6 +81,11 @@ If the system is linear and the input can move the state in every direction, use
 probabilities depend on the input only and all cells share the same samples. Its result goes into
 `probability_bounds` as above.
 
+If few cells have an enabled input, first try other target points, for example on the edges between
+cells (`targets`). {func}`~ddma.methods.target_bundle_abstraction.target_bundle_abstraction` also
+allows inputs that aim at one of several points, whichever the state can reach
+({doc}`Coppola et al. 2024 </methods/coppola2024bundled>`).
+
 ## Goals without a time limit
 
 `horizon=None` asks for ever: stay safe for ever, or reach the target at some time. Temporal logic

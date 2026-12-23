@@ -70,6 +70,7 @@ CHECKS = {
     "tac2004_vanderschaft": (["reproductions/tac2004_vanderschaft.py"], "quick"),
     "cdc2017_kopetzki": (["reproductions/cdc2017_kopetzki.py"], "quick"),
     "jair2023_badings": (["reproductions/jair2023_badings.py"], "quick"),
+    "lcss2024_coppola": (["reproductions/lcss2024_coppola.py"], "quick"),
     "jair2023_badings_sizes": (["reproductions/jair2023_badings.py", "--sizes"], "full"),
     "tac2023_alanwar": (["reproductions/tac2023_alanwar.py"], "quick"),
     "tac2023_alanwar_full": (["reproductions/tac2023_alanwar.py", "--full"], "full"),

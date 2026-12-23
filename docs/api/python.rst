@@ -719,6 +719,22 @@ R-0101); see :doc:`../methods/badings2023robust`.
 .. autoclass:: ddma.methods.target_point_abstraction.SharedRowTransitions
    :members: n_rows, input_rows, table, rows_of, row_bounds, mean, support, to_intervals, n_transitions
 
+Inputs that aim at several target points (``ddma.methods.target_bundle_abstraction``)
+-------------------------------------------------------------------------------------
+
+The same systems, with abstract inputs that stand for a set of target points (Coppola et al. 2024;
+R-0134); see :doc:`../methods/coppola2024bundled`.
+
+.. automodule:: ddma.methods.target_bundle_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.target_bundle_abstraction.target_bundle_abstraction
+.. autofunction:: ddma.methods.target_bundle_abstraction.cell_blocks
+.. autoclass:: ddma.methods.target_bundle_abstraction.TargetBundleInputs
+   :members: points, concrete_inputs, to_dict
+.. autoclass:: ddma.methods.target_bundle_abstraction.BundledRowTransitions
+   :members: rows_of, mean, support, hull, to_intervals
+
 Data-driven reachability with matrix zonotopes (``ddma.methods.matrix_zonotope_reachability``)
 -----------------------------------------------------------------------------------------------
 

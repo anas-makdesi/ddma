@@ -44,6 +44,7 @@ vanderschaft2004equivalence
 megawati2018bisimulation
 alanwar2023datadriven
 badings2023robust
+coppola2024bundled
 lahijanian2015formal
 lavaei2023datadriven
 banse2023datadriven
