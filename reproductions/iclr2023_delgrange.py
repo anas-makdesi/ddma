@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from scipy.sparse import csr_array
 
 from ddma.methods import latent_model as lm
 from ddma.methods import latent_transport as lt
@@ -71,11 +72,11 @@ def evaluate(key, controller, transitions, rng, build=200_000, check=200_000):
 
 def model_of(controller, transitions):
     """The latent model with the learned transitions, the restart as last state; probabilities
-    below 1e-7 are left out. It has all latent states: it also visits some that no run saw."""
+    below 1e-6 are left out. It has all latent states: it also visits some that no run saw."""
     A = transitions.n_actions
     policy = np.vstack([controller.policy, np.eye(A)[0]])
     rewards = np.vstack([controller.rewards, np.zeros(A)])
-    return lm.LatentModel(transitions.table(prune=1e-7), policy, rewards)
+    return lm.LatentModel(transitions.table(prune=1e-6), policy, rewards)
 
 
 def pack(prefix, controller, transitions):
@@ -208,21 +209,22 @@ def values_on_model(key, model, steps=1500):
     """``(return, failure probability)`` of one run with discount ``GAMMA``, computed on the
     model from the initial states, until the restart."""
     R = model.n_states - 1
-    chain = model.chain()
+    ptr, to, p = model.chain().table()
+    P = csr_array((p, to, ptr), (R + 1, R + 1))
     every = np.arange(R + 1)
     stop, bad = failure(key, every, R)
     r = (model.policy * model.rewards).sum(axis=1)
     r[R] = 0
-    ends = chain.mean((every == R).astype(float))
+    ends = P @ (every == R).astype(float)
     hit = (stop & bad).astype(float)
     gain = np.where(stop, 0.0, GAMMA * ends * bad) if key != "cartpole" else np.zeros(R + 1)
     V, F = np.zeros(R + 1), hit.copy()
     for _ in range(steps):
-        V = r + GAMMA * chain.mean(V)
+        V = r + GAMMA * (P @ V)
         V[R] = 0
-        F = np.where(stop, hit, gain + GAMMA * chain.mean(F))
+        F = np.where(stop, hit, gain + GAMMA * (P @ F))
         F[R] = 0
-    first = lambda v: float(chain.mean(v)[R])  # noqa: E731
+    first = lambda v: float((P @ v)[R])  # noqa: E731
     return first(V), first(F)
 
 

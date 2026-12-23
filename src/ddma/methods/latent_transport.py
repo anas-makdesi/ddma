@@ -34,9 +34,10 @@ an observation of zeros; the random bits of the steady state have the temperatur
 transitions; its bits that are not labels are fair and independent draws, as printed, so it is
 **not** computed from the transitions and :math:`\\bar\\pi`, although the source calls it the
 stationary distribution of the latent model. Further differences: the critics measure the
-Euclidean distance of whole latent steps, as Alg. 1 and appendix A.6 of the source do (its
-Sec. 3.1 adds up the distances of the parts); the model's step uses the critics after their step; the restart is the first bit of a word,
-not the last; learned rewards are cut to [-1/2, 1/2] in the result.
+Euclidean distance of whole latent steps, as Alg. 1 and appendix A.6 of the source do (its Sec. 3.1
+adds up the distances of the parts); the model's step uses the critics after their step; the
+restart is the first bit of a word, not the last; learned rewards are cut to [-1/2, 1/2] in the
+result.
 """
 
 from __future__ import annotations
