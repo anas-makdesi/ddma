@@ -123,6 +123,25 @@ known: box images from Jacobian bounds of any sign, grid abstractions; see
 .. autofunction:: ddma.methods.jacobian_image.build_jacobian_bound_abstraction
 .. autofunction:: ddma.methods.jacobian_image.safety_controller
 
+Extra disturbance a grid controller tolerates (``ddma.methods.robustness_margins``)
+----------------------------------------------------------------------------------
+
+Margins per cell and input below which a finished controller still meets its goal (Ait Si et al.
+2026; R-0148); see :doc:`../methods/aitsi2026specification`.
+
+.. automodule:: ddma.methods.robustness_margins
+   :no-members:
+
+.. autofunction:: ddma.methods.robustness_margins.robustness_margins
+.. autoclass:: ddma.methods.robustness_margins.RobustnessMargins
+   :members: per_state, best_input, uniform, at, guarantee
+.. autofunction:: ddma.methods.robustness_margins.layered_controller
+.. autoclass:: ddma.methods.robustness_margins.LayeredController
+   :members: allowed_inputs
+.. autoclass:: ddma.methods.robustness_margins.ReachBoxes
+   :members: from_box_image, from_abstraction, on_cells, cell_of, distance
+.. autofunction:: ddma.methods.robustness_margins.abstraction_margins
+
 Outside reachability tools (``ddma.tools.reach``)
 -------------------------------------------------
 

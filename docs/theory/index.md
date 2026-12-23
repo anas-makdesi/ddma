@@ -130,6 +130,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0143](R-0143.md) | switched linear diffusions that must stay in a polytope at all times: bound on leaving between two sampling instants, also with both ends given, from Sudakov-Fernique and concentration of Gaussian maxima; interval model with the memory of an exit; number of steps for times between the instants [elementary combination of published theorems] | corrects Laurenti et al. 2021 (`laurenti2021formal`), Thms. 3, 4, Prop. 3; Biskup 2020 (`biskup2020extrema`), Prop. 5.11, Lemma 6.4; Patil and Tanaka 2022 (`patil2022upper`), Sec. III (parts of the path) | {mod}`ddma.methods.switched_diffusion` |
 | [R-0144](R-0144.md) | finite random models with one interval distribution per coordinate: the convex set that the recursion of the source optimises over, order of the coordinates, mixtures, relation; the same from recorded transitions, with a joint bound for slices never seen; error of a dynamic Bayesian network with the centres as points; the upper bound for noise of varying size (eqs. (8), (9)) is too small [correction, elementary] | Mathiesen, Haesaert and Laurenti 2025 (`mathiesen2025scalable`), Thms. 4.3, 6.1, 6.3, Prop. 6.2; Nazeri, Mathiesen, Soudjani and Abate 2026 (`nazeri2026factored`), Thm. 5.5; Esmaeil Zadeh Soudjani, Abate and Majumdar 2015 (`soudjani2015dynamic`), Thm. 9; rest elementary, written out | {func}`ddma.methods.product_form.product_abstraction`, {class}`ddma.methods.product_form.ProductTransitions`, {class}`ddma.methods.sampled_product.TransitionCounts`, {func}`ddma.methods.bayesian_network.network_safety` |
 | [R-0145](R-0145.md) | one finite model for all parameters of a credible set from Bayesian linear regression: the right size of the set (the printed one is too small in the examples), exact largest gap to the posterior mean, worst distribution when a share of the probability may go anywhere, what goals without a time limit need [elementary] | published, with a correction; additions elementary | `schoen2024bayesian` |
+| [R-0148](R-0148.md) | how much extra disturbance a grid controller tolerates per cell and input, for safety, reachability, persistence and recurrence: distance from the successor box to the nearest cell outside the set of the fixed point that contained it; only the controller's inputs count [elementary]; two closed forms corrected, with counterexamples | published (preprint), with corrections; additions elementary | `aitsi2026specification`, `aitsi2025symbolic` |
 
 ## New results (statements kept private until published)
 
@@ -277,4 +278,5 @@ R-0142
 R-0143
 R-0144
 R-0145
+R-0148
 ```
