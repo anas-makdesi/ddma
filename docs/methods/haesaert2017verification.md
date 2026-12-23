@@ -71,7 +71,7 @@ concrete inputs without limits. ddma refuses a concrete system with limited inpu
 
 - $M$, $K$ and $R_u$ are found together, by one semidefinite program per value of one number
   (`vanhuijgevoort2020similarity`, Sec. 5, eq. (29), for $M$ and $K$; here also $R_u$), instead of in turns.
-  That paper also optimises how the noises of the two systems are coupled, which ddma does not do yet.
+  That paper also optimises how the noises of the two systems are coupled: {doc}`vanhuijgevoort2020similarity`.
 - The finite step uses intervals ({func}`~ddma.core.interval_abstraction`) instead of FAUST², and ddma's
   grid abstraction instead of PESSOA for the model without noise.
 - The number of degrees of freedom is the rank of the noise that enters the error.

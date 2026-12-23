@@ -81,6 +81,11 @@ If the system is linear and the input can move the state in every direction, use
 probabilities depend on the input only and all cells share the same samples. Its result goes into
 `probability_bounds` as above.
 
+If the matrices are uncertain, or there are fewer inputs than states, use
+{func}`~ddma.methods.target_set_abstraction.target_set_abstraction`
+({doc}`/methods/badings2023probabilities`). It steers to target sets, and its guarantees hold for all
+matrices in the hull of the given ones.
+
 ## Goals without a time limit
 
 `horizon=None` asks for ever: stay safe for ever, or reach the target at some time. Temporal logic
@@ -215,6 +220,10 @@ the input after the two have separated, or when the controller of the smaller mo
 The upper number does not cover runs that use it before a separation. `resume=True` in {class}`~ddma.core.RememberingPolicy` makes the controller
 start a new memory then, which helps in practice and is not part of the guarantee. The proofs are on
 [R-0100](../theory/R-0100.md).
+
+{doc}`../methods/vanhuijgevoort2020similarity` also couples the two noises, so that $\varepsilon$ can be made smaller at the
+price of a larger $\delta$, and puts the system or a smaller one on a grid in one step. Its
+{func}`~ddma.methods.coupling_compensator.robust_bounds` subtracts $\delta$ only until the goal is decided.
 
 ## Testing a relation
 
