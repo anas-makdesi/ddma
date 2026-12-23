@@ -75,6 +75,8 @@ def test_registry():
         "bistable_switch_dutreix",
         "building_bds01",
         "building_bdu01",
+        "car_parking_1d",
+        "car_parking_2d",
         "chain_automaton_julius",
         "consensus_network_zamani",
         "dc_motor_lavaei",
