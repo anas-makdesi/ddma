@@ -421,8 +421,9 @@ def fixed_error_system(
     maps, error = _Modes(models, pieces), _ErrorTable(tuple(models), cover, delta, pieces)
     n = states.dim
     # An infinite bound means that nothing is known about the next state. The cover and this much
-    # around it say the same: they hold the best and the worst place for every cell.
-    far = 1e6 * (cover.hi - cover.lo + std)
+    # around it say the same for every grid of a size that occurs, also for one that is much larger
+    # than the cover: they hold the best and the worst place for every cell.
+    far = np.maximum(1e100, 1e6 * (cover.hi - cover.lo + std))
 
     def step(x, u, w):
         e = error.at(x, u)

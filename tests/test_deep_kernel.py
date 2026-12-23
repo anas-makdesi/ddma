@@ -328,3 +328,49 @@ def test_many_features():
     g = GaussianProcess(np.zeros((1, d)), np.zeros(1), 1.0, signal=1.0, noise=0.1)
     e = g.sample_error(np.full((1, d), -1.8), np.full((1, d), 1.8), 0.05)
     assert np.isfinite(e).all() and e[0, 0] > 1
+
+
+def test_data_far_from_the_origin_give_the_same_bounds():
+    """Distances between points far from the origin used to cancel: at 1e7 length scales the bound
+    was 0.0075 where the error was 0.118."""
+    x, lo = np.linspace(-3, 3, 13)[:, None], np.linspace(-3, 3, 61)[:-1, None]
+    for off in (2.0**20, 2.0**24, 2.0**30):  # sums with these numbers are exact enough
+        q = np.round(lo * 2**20) / 2**20
+        d = np.round(x * 2**20) / 2**20
+        near = GaussianProcess(d, np.sin(d), 1.0, noise=0.01)
+        far = GaussianProcess(d + off, np.sin(d), 1.0, noise=0.01)
+        assert np.allclose(far.mean(q + off), near.mean(q), atol=1e-7)
+        assert np.allclose(far.std(q + off), near.std(q), atol=1e-7)
+        assert np.allclose(far.mean_jacobian(q + off), near.mean_jacobian(q), atol=1e-6)
+        a = far.sample_error(q + off, q + 0.125 + off, 0.01)
+        assert np.allclose(a, near.sample_error(q, q + 0.125, 0.01), rtol=1e-4)
+
+
+def test_no_small_bound_when_rounding_hides_the_variance():
+    """Signal / noise = 1e8: the variance of 1e-4 at the data point disappears next to 1e12."""
+    g = GaussianProcess([[0.5]], [[0.5]], 1.0, signal=1e6, noise=0.01)
+    at = [[0.5]]
+    assert np.all(np.isinf(g.sample_error(at, at, 0.05)))
+    assert [float(v[0]) for v in g.box_moments(at, at)[2:]] == [0.0, 1e6]
+    with pytest.raises(ValueError, match="too large next to noise"):
+        g.error_bound(at, 1e6)
+    with pytest.raises(ValueError, match="too large next to noise"):
+        g.box_bounds(at, at, 1e6)
+    fine = GaussianProcess([[0.5]], [[0.5]], 1.0, signal=1e4, noise=0.01)
+    assert fine.sample_error(at, at, 0.05)[0, 0] >= 1.96 * 0.0099999
+
+
+def test_nothing_known_on_a_grid_far_larger_than_the_cover():
+    """Without a bound the next state can be anywhere, also in an outer cell of a huge grid."""
+    X = core.Box([-1.0], [1.0])
+    m = DeepKernelModel([[0.5]], [[0.5]], [1e-3], [1e10], [0.1])
+    system = fixed_error_system(
+        [m], X, core.GaussianNoise(0.0, std=[0.1]), cover=RectangularPartition([[-1.0, 1.0]]),
+        delta=0.05,
+    )  # fmt: skip
+    lo, hi = system.nominal_box(np.array([[-1.0]]), np.array([[1.0]]), *2 * [np.zeros((1, 1))])
+    assert lo[0, 0] < -1e90 and hi[0, 0] > 1e90
+    grid = RectangularPartition([[-1e9, -1.0, 1.0, 1e9]])
+    sides = [core.Box([-1e9], [-1.0]), core.Box([1.0], [1e9])]
+    r = sparse_trace_bounds(system, grid, "F d | X X i", {"d": sides, "i": [X]})
+    assert r.lower[1] <= 0.08  # P(|f(0)| < 1e9) for f(0) ~ N(0, 1e20)

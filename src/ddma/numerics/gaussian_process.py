@@ -23,7 +23,9 @@ variance :math:`\\sigma_n^2` in the data):
 one for this kernel: its functions are analytic, and most Lipschitz functions are not in the space.
 :meth:`GaussianProcess.norm` is the norm of the interpolant, a lower bound on every possible B.
 
-Rounding: floating point; the linear systems are solved by a Cholesky factorisation.
+Rounding: floating point, without outward rounding; the linear systems are solved by a Cholesky
+factorisation. A signal so much larger than the noise that rounding would hide the posterior
+variance is refused by the first two bounds; the last two then give the trivial answer.
 """
 
 from __future__ import annotations
@@ -53,6 +55,8 @@ class GaussianProcess:
         self.signal, self.noise = float(signal), float(noise)
         if np.any(self.ell <= 0) or self.signal <= 0 or self.noise <= 0:
             raise ValueError("lengthscales, signal and noise must be positive")
+        # distances are taken from the middle of the data: far from the origin they would cancel
+        self._middle = 0.5 * (self.Z.min(axis=0) + self.Z.max(axis=0))
         K = self.kernel(self.Z, self.Z)
         K[np.diag_indices_from(K)] += self.noise**2
         self._L = cholesky(K, lower=True)
@@ -70,7 +74,8 @@ class GaussianProcess:
 
     def kernel(self, a, b) -> np.ndarray:
         """:math:`\\kappa` between the rows of ``a`` and ``b``."""
-        a, b = np.asarray(a, float) / self.ell, np.asarray(b, float) / self.ell
+        a = (np.asarray(a, float) - self._middle) / self.ell
+        b = (np.asarray(b, float) - self._middle) / self.ell
         sq = (a * a).sum(1)[:, None] + (b * b).sum(1) - 2 * a @ b.T
         return self.signal**2 * np.exp(-0.5 * np.maximum(sq, 0.0))
 
@@ -90,9 +95,25 @@ class GaussianProcess:
         z = np.atleast_2d(np.asarray(z, float))
         K = self.kernel(z, self.Z)
         first = (
-            K @ (self.alpha[:, :, None] * self.Z[:, None, :]).reshape(len(self.Z), -1)
+            K
+            @ (self.alpha[:, :, None] * (self.Z - self._middle)[:, None, :]).reshape(
+                len(self.Z), -1
+            )
         ).reshape(len(z), self.n_out, self.n_in)
-        return (first - (K @ self.alpha)[:, :, None] * z[:, None, :]) / self.ell**2
+        return (first - (K @ self.alpha)[:, :, None] * (z - self._middle)[:, None, :]) / self.ell**2
+
+    def _resolved(self) -> bool:
+        """Whether double precision resolves the posterior variance. Rounding changes the kernel
+        matrix by about N eps s^2, and with it the variance by at most the N eps (s / noise)^2-th
+        part."""
+        return len(self.Z) * np.finfo(float).eps * (self.signal / self.noise) ** 2 <= 0.01
+
+    def _need_resolved(self) -> None:
+        if not self._resolved():
+            raise ValueError(
+                f"signal {self.signal:g} is too large next to noise {self.noise:g}: rounding would "
+                "hide the posterior variance and the bounds would be too small"
+            )
 
     def data_term(self) -> np.ndarray:
         """:math:`y^\\top (K + \\sigma_n^2 I)^{-1} y` per output (m,)."""
@@ -116,6 +137,7 @@ class GaussianProcess:
     def error_bound(self, z, B) -> np.ndarray:
         """The bound on :math:`|\\Psi_j(z) - \\mu_j(z)|` (k, m) for norms at most ``B`` (one per
         output or one number)."""
+        self._need_resolved()
         return self.std(z)[:, None] * self._radius(B)
 
     def box_bounds(self, z_lo, z_hi, B) -> tuple:
@@ -130,6 +152,7 @@ class GaussianProcess:
         every output."""
         from scipy.linalg import solve_triangular
 
+        self._need_resolved()
         lo, hi = np.atleast_2d(np.asarray(z_lo, float)), np.atleast_2d(np.asarray(z_hi, float))
         c, r = 0.5 * (lo + hi), 0.5 * (hi - lo)
         s, k = self.signal, len(c)
@@ -198,7 +221,8 @@ class GaussianProcess:
         functions of z and of the centre differ from the first-order term by at most
         :math:`\\tfrac{\\sqrt 3}{2} s \\rho^2` in the norm of the kernel (``R-0120``, item 8;
         ``R-0133``, item 2). `patane2022adversarial` solves optimisation problems for the same
-        ranges."""
+        ranges. When rounding hides the posterior variance (module docstring), the range of
+        :math:`\\sigma` is ``[0, s]``."""
         k = len(np.atleast_2d(z_lo))
         lo, hi = np.empty((2, k, self.n_out))
         s_lo, s_hi = np.empty((2, k))
@@ -214,6 +238,8 @@ class GaussianProcess:
             slope = self._size(J[:, 1:, 1:], corners).max(axis=1)
             s_hi[rows] = np.minimum(top + rest, self.signal)
             s_lo[rows] = np.maximum(np.sqrt(np.maximum(J[:, 0, 0], 0.0)) - slope - rest, 0.0)
+        if not self._resolved():
+            s_lo[:], s_hi[:] = 0.0, self.signal
         return lo, hi, np.minimum(s_lo, s_hi), s_hi
 
     def sample_error(self, z_lo, z_hi, beta) -> np.ndarray:
@@ -225,14 +251,17 @@ class GaussianProcess:
         ``beta``: one number, or one per box. The first-order part of the error at the centre is a
         Gaussian vector and is bounded at the corners of the box; the terms of order n >= 2 are
         bounded by their distribution before any data, with a share :math:`\\beta 2^{-n}` each.
-        `lederer2019uniform` bounds the same error with a finite cover and Lipschitz constants."""
+        `lederer2019uniform` bounds the same error with a finite cover and Lipschitz constants.
+        The bound is infinite when rounding hides the posterior variance (module docstring)."""
         from scipy.special import chdtri, ndtri
 
         k, d = len(np.atleast_2d(z_lo)), self.n_in
         beta = np.broadcast_to(np.asarray(beta, float), (k,))
         if not np.all((beta > 0) & (beta < 1)):
             raise ValueError("beta must lie between 0 and 1")
-        out = np.empty(k)
+        out = np.full(k, np.inf)
+        if not self._resolved():
+            return np.repeat(out[:, None], self.n_out, axis=1)
         for rows, v, _, J in self._boxes(z_lo, z_hi):
             b = beta[rows]
             corners = self._corners(v)
