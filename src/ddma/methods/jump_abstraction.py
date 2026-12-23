@@ -83,6 +83,17 @@ def _numbers_set(n: int) -> FiniteSet:
     return FiniteSet(np.arange(n, dtype=float)[:, None])
 
 
+def _equal_sets(a, b) -> bool:
+    """True only when the sets are known to be equal."""
+    if a is b:
+        return True
+    if isinstance(a, ProductSet) and isinstance(b, ProductSet):
+        return len(a.factors) == len(b.factors) and all(map(_equal_sets, a.factors, b.factors))
+    if type(a) is not type(b) or not hasattr(a, "to_dict"):
+        return False
+    return a.to_dict() == b.to_dict()
+
+
 def _any_jump(n: int) -> IntervalTransitions:
     """One switching action per mode, after which every mode may follow."""
     return IntervalTransitions.from_dense(np.zeros((n, 1, n)), np.ones((n, 1, n)))
@@ -138,8 +149,9 @@ class JumpSystem(_SignatureMixin):
         if len({(s.n_x, s.n_u) for s in systems}) != 1:
             raise ValueError("all modes need the same numbers of states and inputs")
         for name in ("state_space", "input_space"):
-            sets = [getattr(s, name).to_dict() for s in systems]
-            if getattr(self, name) is None and any(d != sets[0] for d in sets):
+            if getattr(self, name) is None and not all(
+                _equal_sets(getattr(systems[0], name), getattr(s, name)) for s in systems
+            ):
                 raise ValueError(
                     f"the modes have different sets {name}: give {name}, a set of vectors that "
                     "holds those of all modes, with the mode or action in front"
@@ -262,8 +274,9 @@ class JumpTransitions(StochasticTransitions):
       :math:`[\\underline t(z') \\underline p(s'), \\overline t(z') \\overline p(s')]`. If the
       single models have one bound for all states that are not listed (``rest``), the largest over
       :math:`z'` is used for them. That can be looser than the source, never sharper. If the
-      bound is one for their sum (``pilot``), it is kept as one for the sum over all modes, which
-      is sharper than an interval for each state.
+      bound is one for their sum in every mode (``pilot``), it is kept as one for the sum over
+      all modes, which is sharper than an interval for each state. Otherwise it is used for each
+      state.
 
     Goals without a time limit need :meth:`to_intervals` first."""
 

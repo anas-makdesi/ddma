@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -408,6 +409,22 @@ def test_wrong_arguments():
     with pytest.raises(ValueError, match="different sets input_space"):
         JumpSystem([modes[0], wide])
     JumpSystem([modes[0], wide], input_space=core.Box([0, -2, -2], [0, 2, 2]))
+
+    class Ball:  # a set without a plain-data form
+        dim = 2
+
+        def contains(self, u, tol=0.0):
+            return bool(np.linalg.norm(u) <= 1 + tol)
+
+    ball, other = Ball(), Ball()
+    a, b = (
+        core.StochasticSystem.from_nominal(replace(nominal, input_space=U), LAWS[1])
+        for U in (ball, other)
+    )
+    JumpSystem([a]), JumpSystem([a, a])
+    with pytest.raises(ValueError, match="different sets input_space"):
+        JumpSystem([a, b])
+    JumpSystem([a, b], input_space=core.Box([0, -1, -1], [0, 1, 1]))
     with pytest.raises(ValueError, match="mode names"):
         JumpSystem(modes, modes=["one"])
     with pytest.raises(TypeError, match="switching"):
