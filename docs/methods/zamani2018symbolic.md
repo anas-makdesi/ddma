@@ -8,7 +8,7 @@ reproduction `reproductions/tcns2018_zamani_network.py`. **Theory:** [R-0149](..
 ## Status
 
 - MATLAB: planned (full parity, later stage).
-- Comparison: registered (`ddma.networked.reach`, task `reach_avoid`; the entry must have no disturbance).
+- Comparison: registered (`ddma.networked.reach`), for reach-avoid tasks on systems without a disturbance.
 
 ## System class
 
