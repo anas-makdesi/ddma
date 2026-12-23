@@ -184,6 +184,9 @@ KNOWN_EMPTY = {
     ("ddma.latent_abstraction.safety", "acc2d_l4dc"),
     ("ddma.latent_abstraction.safety", "dcdc_boost"),
     ("ddma.latent_abstraction.safety", "jet_engine_lavaei"),
+    # one step moves the state by much less than a cell of the quick grid, so any error in a
+    # map that is learned as a whole is too much
+    ("ddma.gp_verification.safety", "jet_engine_lavaei"),
     ("ddma.latent_abstraction.safety", "lorenz_tac"),
 }
 
@@ -364,11 +367,13 @@ OK_RUNS = {
     "ddma.neural_sigmoid.safety": 8,
     # Yang et al. 2024, cells from sampled runs for the same network: the same entries
     "ddma.network_transitions.safety": 8,
-    # Reed et al. 2025, cells of a learned latent space: the entries of ddma.jacobian_image.safety
-    "ddma.latent_abstraction.safety": 9,
     # Hashimoto et al. 2022: the entries with a declared affine part (acc2d_l4dc,
     # jet_engine_lavaei)
     "ddma.gp_abstraction.safety": 2,
+    # Skovbekk et al. 2025: the entries with a declared bound on the whole map (the same two)
+    "ddma.gp_verification.safety": 2,
+    # Reed et al. 2025, cells of a learned latent space: the entries of ddma.jacobian_image.safety
+    "ddma.latent_abstraction.safety": 9,
     # online_control task (ADHS 2024 unicycle, one lap in the quick preset)
     "ddma.compatible_mpc": 1,
     "ddma.compatible_mpc.frozen": 1,

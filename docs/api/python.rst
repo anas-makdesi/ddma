@@ -533,6 +533,29 @@ Soudjani and Abate 2017); see :doc:`../methods/haesaert2017verification`.
 .. autofunction:: ddma.methods.linear_gaussian_reduction.decoupled
 .. autofunction:: ddma.methods.linear_gaussian_reduction.gaussian_norm_tail
 
+Output error against probability (``ddma.methods.coupling_compensator``)
+------------------------------------------------------------------------
+
+Grids and smaller models of linear systems with Gaussian noise, with a compensator between the two
+noises (van Huijgevoort and Haesaert 2022); see
+:doc:`../methods/vanhuijgevoort2020similarity`.
+
+.. automodule:: ddma.methods.coupling_compensator
+   :no-members:
+
+.. autofunction:: ddma.methods.coupling_compensator.compensated_relation
+.. autoclass:: ddma.methods.coupling_compensator.CompensatedRelation
+   :members: delta, as_abstraction
+.. autofunction:: ddma.methods.coupling_compensator.robust_bounds
+.. autoclass:: ddma.methods.coupling_compensator.RobustBounds
+   :members: at
+.. autoclass:: ddma.methods.coupling_compensator.CompensatedWitness
+   :members: outside, point, distance, contains, first_abstract_state, abstract_noise, next_abstract_state, sample_related
+.. autoclass:: ddma.methods.coupling_compensator.GridInterface
+   :members: concrete_inputs
+.. autofunction:: ddma.methods.coupling_compensator.compensator_delta
+.. autofunction:: ddma.methods.coupling_compensator.compensator_radius
+
 Simpler random systems in continuous time (``ddma.methods.stochastic_bisimulation``)
 ------------------------------------------------------------------------------------
 
@@ -719,6 +742,22 @@ R-0101); see :doc:`../methods/badings2023robust`.
 .. autoclass:: ddma.methods.target_point_abstraction.SharedRowTransitions
    :members: n_rows, input_rows, table, rows_of, row_bounds, mean, extreme, confined, support, to_intervals, n_transitions
 
+Inputs that aim at several target points (``ddma.methods.target_bundle_abstraction``)
+-------------------------------------------------------------------------------------
+
+The same systems, with abstract inputs that stand for a set of target points (Coppola et al. 2024;
+R-0134); see :doc:`../methods/coppola2024bundled`.
+
+.. automodule:: ddma.methods.target_bundle_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.target_bundle_abstraction.target_bundle_abstraction
+.. autofunction:: ddma.methods.target_bundle_abstraction.cell_blocks
+.. autoclass:: ddma.methods.target_bundle_abstraction.TargetBundleInputs
+   :members: points, concrete_inputs, to_dict
+.. autoclass:: ddma.methods.target_bundle_abstraction.BundledRowTransitions
+   :members: rows_of, mean, support, hull, to_intervals
+
 Uncertain matrices and noise samples (``ddma.methods.target_set_abstraction``)
 ------------------------------------------------------------------------------
 
@@ -753,6 +792,23 @@ R-0132); see :doc:`../methods/nazeri2025formal`.
    :members: cell_of, boxes, piece_of
 .. autoclass:: ddma.methods.sampled_target_abstraction.SampledTargetInputs
    :members: number, target, concrete_inputs, to_dict
+
+Noise laws near a nominal law (``ddma.methods.wasserstein_abstraction``)
+------------------------------------------------------------------------
+
+Finite models of a system whose noise law is only known to lie within a Wasserstein distance of a
+nominal one (Gracia et al. 2023, 2025; R-0128); see :doc:`../methods/gracia2025efficient`.
+
+.. automodule:: ddma.methods.wasserstein_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.wasserstein_abstraction.wasserstein_abstraction
+.. autoclass:: ddma.methods.wasserstein_abstraction.WassersteinBall
+   :members: dim, budget, sample, to_dict
+.. autoclass:: ddma.methods.wasserstein_abstraction.EmpiricalNoise
+   :members: box_probability, box_range, to_dict
+.. autoclass:: ddma.methods.wasserstein_abstraction.TransportTransitions
+   :members: mean, extreme, confined, support, embedded, to_intervals
 
 Data-driven reachability with matrix zonotopes (``ddma.methods.matrix_zonotope_reachability``)
 -----------------------------------------------------------------------------------------------
@@ -889,6 +945,20 @@ Finite bisimulations of integer programs, found from sampled states and proven b
 .. autoclass:: ddma.methods.bisimulation_learning.StutterBisimulation
    :members: to_dict
 .. autoexception:: ddma.methods.bisimulation_learning.LearningFailed
+
+Bisimulations of programs with choices (``ddma.methods.branching_bisimulation``)
+--------------------------------------------------------------------------------
+
+The same for programs with several possible next states, with CTL* formulas (Abate et al. 2025;
+R-0122); see :doc:`../methods/abate2025branching`.
+
+.. automodule:: ddma.methods.branching_bisimulation
+   :no-members:
+
+.. autofunction:: ddma.methods.branching_bisimulation.learn_branching_bisimulation
+.. autoclass:: ddma.methods.branching_bisimulation.BranchingBisimulation
+   :members: n_classes, class_of, rank, region, check, verify, check_pairs, guarantee, finite_transitions, describe
+.. autoclass:: ddma.methods.branching_bisimulation.CTLStarVerdict
 
 Linear pieces of a network (``ddma.methods.neural_regions``)
 ------------------------------------------------------------
@@ -1068,6 +1138,33 @@ Abstractions from Gaussian processes (``ddma.methods.gp_abstraction``)
 .. autofunction:: ddma.methods.gp_abstraction.definition5_margin
 
 .. automodule:: ddma.methods.gp_abstraction_recipe
+   :no-members:
+
+Regression with a confidence (``ddma.numerics.gp_confidence``)
+--------------------------------------------------------------
+
+.. automodule:: ddma.numerics.gp_confidence
+   :no-members:
+
+.. autoclass:: ddma.numerics.gp_confidence.ConfidentGaussianProcess
+   :members:
+.. autofunction:: ddma.numerics.gp_confidence.rkhs_approximation
+
+Verification of learned systems (``ddma.methods.gp_verification``)
+------------------------------------------------------------------
+
+.. automodule:: ddma.methods.gp_verification
+   :no-members:
+
+.. autoclass:: ddma.methods.gp_verification.LearnedMap
+   :members:
+.. autofunction:: ddma.methods.gp_verification.learned_transitions
+.. autoclass:: ddma.methods.gp_verification.LearnedTransitions
+   :members: outside, model, mask, check
+.. autofunction:: ddma.methods.gp_verification.confidence_levels
+.. autofunction:: ddma.methods.gp_verification.printed_model
+
+.. automodule:: ddma.methods.gp_verification_recipe
    :no-members:
 
 Networks with certified bounds (``ddma.methods.neural_network``)
@@ -1560,6 +1657,14 @@ Games and omega-regular synthesis (roadmap MS; see :doc:`../guides/games`):
 .. autofunction:: ddma.synthesis.games.solve_emerson_lei
 .. autoclass:: ddma.synthesis.games.GameSolution
 
+.. automodule:: ddma.synthesis.ctl_star
+   :no-members:
+
+.. autofunction:: ddma.synthesis.ctl_star.parse_ctl_star
+.. autofunction:: ddma.synthesis.ctl_star.check_ctl_star
+.. autoclass:: ddma.synthesis.ctl_star.CTLStarFormula
+   :members: atoms, is_state_formula, uses_next
+
 .. automodule:: ddma.synthesis.omega
    :no-members:
 
@@ -1714,6 +1819,25 @@ Cells split where a temporal goal is undecided (:doc:`../methods/dutreix2021spec
 .. autoclass:: ddma.methods.goal_refinement.Round
 .. autofunction:: ddma.methods.goal_refinement.split_scores
 
+Temporal goals met with probability 1, from the set of values of the noise
+(:doc:`../methods/majumdar2024symbolic`):
+
+.. automodule:: ddma.methods.support_games
+   :no-members:
+.. autofunction:: ddma.methods.support_games.almost_sure_control
+.. autoclass:: ddma.methods.support_games.AlmostSureControl
+   :members: error, volumes, propositions, choose, closed_loop
+.. autofunction:: ddma.methods.support_games.support_boxes
+.. automodule:: ddma.synthesis.almost_sure
+   :no-members:
+.. autofunction:: ddma.synthesis.almost_sure.almost_sure
+.. autoclass:: ddma.synthesis.almost_sure.AlmostSure
+   :members: states, next_memory
+.. autoclass:: ddma.synthesis.almost_sure.BoxSupport
+   :members: meets
+.. autoclass:: ddma.synthesis.almost_sure.ListedSupport
+   :members: of, meets
+
 Random differential equations as grids without noise (wave 6; see
 :doc:`../methods/zamani2014symbolic`):
 
@@ -1802,6 +1926,24 @@ Controllers moved between random systems with networks (wave 8; see
 .. autoclass:: ddma.methods.stochastic_neural_simulation.PrintedConditions
    :members: slacks, possible, best_probability
 
+Finite models of random systems from data (wave 9; see
+:doc:`../methods/lavaei2023constructing`):
+
+.. automodule:: ddma.methods.sampled_random_bisimulation
+   :no-members:
+.. autofunction:: ddma.methods.sampled_random_bisimulation.fit_random_model
+.. autoclass:: ddma.methods.sampled_random_bisimulation.SampledRandomModel
+   :members: cell, value, gap, worst_start, control, rounded_system, as_abstraction
+.. autoclass:: ddma.methods.sampled_random_bisimulation.GapController
+   :members: probability, next_cell, run, guarantee
+.. autofunction:: ddma.methods.sampled_random_bisimulation.repeatable_step
+.. autofunction:: ddma.methods.sampled_random_bisimulation.centred_jacobian
+.. autofunction:: ddma.methods.sampled_random_bisimulation.gap_probability
+.. autofunction:: ddma.methods.sampled_random_bisimulation.gaussian_markov_model
+.. autofunction:: ddma.methods.sampled_random_bisimulation.source_noise_samples
+.. autofunction:: ddma.methods.sampled_random_bisimulation.source_transition_samples
+.. autofunction:: ddma.methods.sampled_random_bisimulation.source_gap_bound
+
 Small random models learned from a controller, and checks of their error (wave 8; see
 :doc:`../methods/delgrange2022distillation`):
 
@@ -1832,6 +1974,20 @@ Small random models learned from a controller, and checks of their error (wave 8
 .. autoclass:: ddma.methods.latent_training.Cycles
    :members: inner
 .. autoclass:: ddma.methods.latent_training.Environment
+
+.. automodule:: ddma.methods.noise_partitioning
+   :no-members:
+.. autofunction:: ddma.methods.noise_partitioning.component_noise_system
+.. autoclass:: ddma.methods.noise_partitioning.ComponentNoiseSystem
+   :members: landing_probability, landing_range
+.. autoclass:: ddma.methods.noise_partitioning.Mixture1D
+   :members:
+.. autofunction:: ddma.methods.noise_partitioning.sure_noise
+.. autofunction:: ddma.methods.noise_partitioning.possible_noise
+.. autofunction:: ddma.methods.noise_partitioning.piecewise_landing_range
+.. autofunction:: ddma.methods.noise_partitioning.cluster_bounds
+.. autoclass:: ddma.methods.noise_partitioning.ClusterBounds
+   :members: improved
 
 Progress facts (core change CR-2):
 
