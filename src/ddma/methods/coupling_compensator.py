@@ -726,9 +726,9 @@ def compensated_relation(
     - ``P``, ``Q``: default :func:`~ddma.methods.linear_gaussian_reduction.matching_maps`;
     - ``F``: the compensator, instead of ``delta``; ``K``, ``R``: gains of the interface. What is
       not given is optimised together with ``M`` (needs CVXPY);
-      When :math:`B R = P B_a` has a solution (up to rounding), the smallest one is taken as ``R``, which is best
-      for :math:`\\varepsilon`. It can leave less room in a bounded concrete input set than another
-      ``R``;
+      When :math:`B R = P B_a` has a solution (up to rounding), the smallest one is taken as
+      ``R``, which is best for :math:`\\varepsilon`. It can leave less room in a bounded concrete
+      input set than another ``R``;
     - ``M`` (with ``F``, ``K`` and ``R``): the shape of the relation, positive definite. It is
       scaled to the smallest multiple with :math:`M \\succeq C^\\top C`;
     - ``feedback_limit``: a bound per input on :math:`|K_i e|` for the search of ``K``, to leave
