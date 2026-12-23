@@ -13,7 +13,7 @@
 Not reproduced: a relation for the vehicle and Fig. 2, the authors' networks (not published with
 the preprint), the source controllers, all times.
 
-Run:  python reproductions/arxiv2024_nadali.py            (about 40 s)
+Run:  python reproductions/arxiv2024_nadali.py            (about 1 min)
       python reproductions/arxiv2024_nadali.py --plot     (also figures/arxiv2024_nadali.png)
       python reproductions/arxiv2024_nadali.py --train    (networks again, about 3 min)
 """
@@ -265,7 +265,7 @@ def double_pendulum_results(plot):
         certificate = certify_relation(relation)
         p = relation.pair
         print(f"  epsilon = {epsilon}: {'proven' if certificate.holds else 'NOT proven'}, "
-              f"{certificate.n_boxes} boxes; related share of the pairs within epsilon "
+              f"related share of the pairs within epsilon "
               f"{relation.share(np.random.default_rng(1)):.3f}")  # fmt: skip
         if not certificate.holds:
             continue

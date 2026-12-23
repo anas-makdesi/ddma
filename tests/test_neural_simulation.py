@@ -52,6 +52,21 @@ def scalar_relation(rate=0.5, epsilon=0.2):
     return NeuralRelation(p, V, InterfaceNetwork(K, p.U.lo, p.U.hi), epsilon)
 
 
+def flat_pair():
+    """The scalar pair with one number per state in place of a row."""
+    out = Box([-9], [9])
+    return SystemPair(
+        DiscreteTimeSystem(
+            lambda x, u, w: x[:, 0] + u[:, 0], Box([-1], [1]), Box([-1], [1]),
+            output_space=out, output_map=lambda x: x[:, 0],
+        ),
+        DiscreteTimeSystem(
+            lambda x, u, w: 0.9 * x[:, 0] + 0.2 * u[:, 0], Box([-0.7], [0.7]), Box([-0.5], [0.5]),
+            output_space=out,
+        ),
+    )  # fmt: skip
+
+
 def pendulum_pair(epsilon=0.05, tau=0.01, g=9.8):
     """Sec. 5.2 of the source."""
 
@@ -193,11 +208,18 @@ def test_dynamics_may_stack_their_arguments_or_return_a_flat_result():
     r = NeuralRelation(p, good.V, good.K, 0.2)
     z, uh = np.array([[0.1, 0.0], [0.3, 0.2]]), np.array([[0.5], [-0.5]])
     np.testing.assert_allclose(r.step(z, uh), good.step(z, uh))
+    assert certify_relation(NeuralRelation(flat_pair(), good.V, good.K, 0.2)).holds
+    q = pendulum_pair()
+    turned = DiscreteTimeSystem(
+        lambda x, u, w: np.array([x[:, 0], x[:, 1]]), q.Xh, q.Uh, output_space=Box([-1, -1], [1, 1])
+    )
+    with pytest.raises(ValueError, match="one row per state"):
+        SystemPair(q.target, turned).step(np.zeros((3, 6)), np.zeros((3, 2)), np.zeros((3, 1)))
 
 
 def test_the_printed_theorem_is_false():
     """R-0114, item 2 (a): conditions (10) to (16) hold on the grid and R is empty."""
-    eps, gamma, eta, e = 0.02, 0.01, 0.3, 0.1
+    eps, gamma, eta, e = 0.02, 0.01, 0.3, 0.05
 
     def V(x, xh):
         return np.minimum(1.0, 0.1 + np.abs(x - xh))
@@ -205,7 +227,8 @@ def test_the_printed_theorem_is_false():
     g = np.vstack(list(box_cover([-1], [1], e)))[:, 0]
     x, xh = (a.ravel() for a in np.meshgrid(g, g))
     assert all(V(g, b).max() >= 0.5 + eta for b in g)  # (10)
-    near = np.abs(x - xh) <= eps  # T_d; the next outputs 1 and -1 are 2 apart
+    # T_d: centres of all cells with a pair within eps; the next outputs 1 and -1 are 2 apart
+    near = np.abs(x - xh) <= eps + e + 1e-9
     assert np.all(V(x, xh)[near] < 0.5 - eta) and 2 >= eps - gamma  # (12); (11), (13) empty
     c = validity_conditions(TransferLipschitz(0, 0, 1, 0, 0, 1, 2, 0), e, e)
     assert c["output"] <= gamma and c["step"] <= 2 * eta and c["level"] <= eta  # (14) to (16)
@@ -231,6 +254,8 @@ def test_both_proofs_accept_a_good_relation_and_agree_with_samples():
     r = scalar_relation()
     by_grid = check_on_samples(r, (1, 1, 1, 0.9, 0.2, 1), 0.01, 0.01)
     assert by_grid.holds and min(by_grid.worst) >= 0 and by_grid.example is None
+    text = as_abstraction(r, by_grid, starts=([[1.0]], [0.1])).describe()
+    assert "integer_programs" in text and "lipschitz_constants" in text
     by_program = certify_relation(r)
     assert by_program.holds and by_program.n_programs
     steps, bad = failures(r, 20000)
@@ -240,7 +265,7 @@ def test_both_proofs_accept_a_good_relation_and_agree_with_samples():
 def test_both_proofs_reject_a_relation_that_is_left():
     r = scalar_relation(rate=1.3)
     c = certify_relation(r, max_counterexamples=3)
-    assert not c.holds and len(c.counterexamples)
+    assert not c.holds and len(c.counterexamples) + len(c.near_misses)
     z, uh = c.counterexamples[:, :2], c.counterexamples[:, 2:]
     assert r.related(z).all() and not r.related(r.step(z, uh)).any()
     s = check_on_samples(r, (1, 1, 1, 0.9, 0.2, 1), 0.02, 0.1)
@@ -301,6 +326,82 @@ def test_units_of_any_size_do_not_hide_a_counterexample(size):
     r = NeuralRelation(p, V, InterfaceNetwork(K, p.U.lo, p.U.hi), 0.2)
     c = certify_relation(r, max_boxes=100)
     assert not c.holds
+
+
+@pytest.mark.parametrize("unit", [1e-9, 1.0, 6016679920.8, 3e10])
+def test_a_saturated_interface_in_any_unit(unit):
+    """x+ = 1.5 x + 0.1 (u / B - 1) with u at its limit B: the pair (0.18, 0) leaves R. Rounding
+    of the rows once made the programs infeasible for B near 1e10."""
+    out = Box([-9], [9])
+    p = SystemPair(
+        DiscreteTimeSystem(
+            lambda x, u, w: 1.5 * x + 0.1 * (u * (1 / unit) - 1.0), Box([-1], [1]),
+            Box([-unit], [unit]), output_space=out,
+        ),
+        DiscreteTimeSystem(
+            lambda x, u, w: 1.5 * x, Box([-0.5], [0.5]), Box([-1], [1]), output_space=out
+        ),
+    )  # fmt: skip
+    k = 2.048 * unit
+    K = NeuralNetwork([[[0.1 * unit, 0, 0]], [[1.0]]], [[k], [0.0]])
+    r = NeuralRelation(p, scalar_relation().V, InterfaceNetwork(K, p.U.lo, p.U.hi), 0.2)
+    c = certify_relation(r, max_boxes=100)
+    assert not c.holds and len(c.counterexamples) + len(c.near_misses)
+
+
+@pytest.mark.parametrize("unit", [1e-9, 1e-3, 1e4])
+def test_a_good_relation_is_proven_in_any_unit_of_the_input(unit):
+    good, out = scalar_relation(), Box([-9], [9])
+    p = SystemPair(
+        DiscreteTimeSystem(
+            lambda x, u, w: x + u * (1 / unit), Box([-1], [1]), Box([-unit], [unit]),
+            output_space=out,
+        ),
+        good.pair.source,
+    )  # fmt: skip
+    N = good.K.network
+    K = NeuralNetwork([N.weights[0], unit * N.weights[1]], N.biases)
+    assert certify_relation(
+        NeuralRelation(p, good.V, InterfaceNetwork(K, p.U.lo, p.U.hi), 0.2)
+    ).holds
+
+
+@pytest.mark.parametrize("h", [1e-12, 1e10, 2e14, 1e15])
+def test_outputs_in_any_unit(h):
+    """The pair (0.18 / h, 0) leaves R; a cut-off in absolute numbers once hid the target state."""
+    out = Box([-9], [9])
+    p = SystemPair(
+        DiscreteTimeSystem(
+            lambda x, u, w: 1.5 * x, Box([-1 / h], [1 / h]), Box([-1], [1]),
+            output_space=out, output_map=lambda x: h * x,
+        ),
+        DiscreteTimeSystem(
+            lambda x, u, w: 0.5 * x, Box([-0.5], [0.5]), Box([-1], [1]), output_space=out
+        ),
+    )  # fmt: skip
+    V = NeuralNetwork([[[h, -1.0], [-h, 1.0]], [[-2.0, -2.0]]], [[0.0, 0.0], [0.9]])
+    K = NeuralNetwork([np.zeros((1, 3)), [[0.0]]], [[0.0], [0.0]])
+    r = NeuralRelation(p, V, InterfaceNetwork(K, p.U.lo, p.U.hi), 0.2)
+    assert not certify_relation(r, max_boxes=100).holds
+
+
+def test_numbers_too_large_for_floating_point_are_no_proof():
+    out = Box([-1e16], [1e16])
+    a = 1e14
+    p = SystemPair(
+        DiscreteTimeSystem(
+            lambda x, u, w: x + u, Box([a - 1], [a + 1]), Box([-1], [1]), output_space=out,
+            output_map=lambda x: x,
+        ),
+        DiscreteTimeSystem(
+            lambda x, u, w: 0.9 * x + 0.2 * u, Box([-0.7], [0.7]), Box([-0.5], [0.5]),
+            output_space=out,
+        ),
+    )  # fmt: skip
+    r = NeuralRelation(p, scalar_relation().V, scalar_relation().K, 2 * a)
+    with pytest.raises(ValueError, match="too far from 0"):
+        certify_relation(r)
+    assert not certify_starts(r, [[1.0]], [a], p.Xh, p.X)
 
 
 def test_dynamics_undefined_outside_the_state_set():
