@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
@@ -377,3 +378,43 @@ def test_car_example_matches_the_map_of_the_paper():
     assert off < 0.004
     x0 = np.mean(case["X"].cell_boxes(np.array([cell])), axis=0)[0]
     assert paper.simulate(case, reach, b, x0, runs=1_000) >= b.lower[cell]
+
+
+@pytest.mark.parametrize("parts", [8, 11, 14, 30])
+def test_a_state_with_much_larger_numbers(parts):
+    # the corners of the cells of the first state are rounded to about 1e-6 of a cell, and the
+    # second state becomes the first, less 1e9
+    grid = np.linspace(0, 1, parts)
+    system = _system(f=lambda x, u, w=None: np.stack([0 * x[:, 0] + 1e9 + 0.5, x[:, 0] - 1e9], 1))
+    slopes = np.array([[0.0, 0], [1, 0]])
+    for shift in np.random.default_rng(0).uniform(-0.3, 0.3, 5) / parts:
+        X = core.rectangular.RectangularPartition([1e9 + grid, grid + shift])
+        reach = reachable_targets(system, X, slopes, inputs=[[0.0, 0.0]], states=1, max_scale=3)
+        lo, hi = reach.boxes()
+        assert reach.scale.size
+        c_lo, c_hi = X.cell_boxes(reach.cell_of)
+        assert np.all(lo[:, 1] - 1e-9 <= c_lo[:, 0] - 1e9)  # these differences are exact
+        assert np.all(c_hi[:, 0] - 1e9 <= hi[:, 1] + 1e-9)
+
+
+def test_a_cell_cut_into_many_pieces():
+    # one input per piece brings the second state back to 0, so the target cell can be as small as a
+    # piece, and the rounded corners of the first state are no longer small against it
+    parts, x0 = 1000, 53949.16246139302
+
+    def f(x, u, w=None):
+        return np.stack([0 * x[:, 0] + x0 + 0.5, x[:, 0] - x0 - u[:, 0]], 1)
+
+    system = _system(f=f, box=core.Box([0, 0], [1, 1]))
+    small = np.linspace(-0.51, 0.51, 2) / parts
+    X = core.rectangular.RectangularPartition([[x0, x0 + 1], small])
+    inputs = np.zeros((parts, 2))
+    inputs[:, 0] = x0 + (np.arange(parts) + 0.5) / parts - x0
+    slopes = np.array([[0.0, 0], [1, 0]])
+    reach = reachable_targets(system, X, slopes, inputs=inputs, states=[parts, 1], max_scale=3)
+    lo, hi = reach.boxes()
+    corners = x0 + np.arange(parts) / parts
+    for x in np.concatenate([corners, np.nextafter(corners[1:], 0)]):
+        u = reach.inputs[reach.chosen[0, reach.piece_of([x, 0.0], 0)]][0]
+        after = Fraction(x) - Fraction(x0) - Fraction(u)
+        assert Fraction(lo[0, 1]) - Fraction(1e-13) <= after <= Fraction(hi[0, 1]) + Fraction(1e-13)
