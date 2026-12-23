@@ -719,6 +719,24 @@ R-0101); see :doc:`../methods/badings2023robust`.
 .. autoclass:: ddma.methods.target_point_abstraction.SharedRowTransitions
    :members: n_rows, input_rows, table, rows_of, row_bounds, mean, support, to_intervals, n_transitions
 
+Uncertain matrices and noise samples (``ddma.methods.target_set_abstraction``)
+------------------------------------------------------------------------------
+
+Finite models of a linear system with uncertain matrices whose noise is known only from samples (Badings et
+al. 2023, AAAI; R-0126); see :doc:`../methods/badings2023probabilities`.
+
+.. automodule:: ddma.methods.target_set_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.target_set_abstraction.uncertain_linear_system
+.. autofunction:: ddma.methods.target_set_abstraction.target_set_abstraction
+.. autofunction:: ddma.methods.target_set_abstraction.transition_interval
+.. autofunction:: ddma.methods.target_set_abstraction.merge_samples
+.. autoclass:: ddma.methods.target_set_abstraction.UncertainLinearDynamics
+   :members: w_range, successor_box
+.. autoclass:: ddma.methods.target_set_abstraction.TargetSetInputs
+   :members: target, concrete_inputs, steer, to_dict
+
 Data-driven reachability with matrix zonotopes (``ddma.methods.matrix_zonotope_reachability``)
 -----------------------------------------------------------------------------------------------
 
