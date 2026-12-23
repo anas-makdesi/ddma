@@ -94,8 +94,8 @@ def _equal_sets(a, b) -> bool:
         return True
     if type(a) is not type(b):
         return False
-    if isinstance(a, (ProductSet, UnionSet)):
-        a, b = (s.factors if isinstance(s, ProductSet) else s.members for s in (a, b))
+    if type(a) in (ProductSet, UnionSet):
+        a, b = (s.factors if type(s) is ProductSet else s.members for s in (a, b))
         return len(a) == len(b) and all(map(_equal_sets, a, b))
     if type(a) in (Box, FiniteSet, Polytope, Zonotope, ConstrainedZonotope):
         return bool(a.to_dict() == b.to_dict())
@@ -105,30 +105,46 @@ def _equal_sets(a, b) -> bool:
 def _boxes_inside(S, lo, hi) -> np.ndarray:
     """Per box: True only when ``S`` is known to hold it. As :func:`ddma.core.box_tests`, also for
     products."""
-    if isinstance(S, ProductSet) and S.flat:
+    if type(S) is ProductSet and S.flat:
         if S.dim != lo.shape[1]:
             raise ValueError("the set has another dimension")
         parts = zip(S.factors, S.slices)
         return np.all([_boxes_inside(f, lo[:, at], hi[:, at]) for f, at in parts], axis=0)
-    if isinstance(S, UnionSet):
+    if type(S) is UnionSet:
         return np.any([_boxes_inside(m, lo, hi) for m in S.members], axis=0)
+    if type(S) not in (Box, FiniteSet, Polytope, Zonotope, ConstrainedZonotope):
+        raise TypeError("not known for this kind of set")
     return box_tests(S, lo, hi)[0]
+
+
+def _sure_hull(U) -> tuple[np.ndarray, np.ndarray]:
+    """Corners of a box that surely contains ``U``. A polytope is refused: its hull comes from
+    linear programs, which can take very small coefficients for zero."""
+    if type(U) is ProductSet and U.flat:
+        parts = [_sure_hull(f) for f in U.factors]
+        return tuple(np.concatenate(side) for side in zip(*parts))
+    if type(U) is UnionSet:
+        lo, hi = zip(*(_sure_hull(m) for m in U.members))
+        return np.min(lo, axis=0), np.max(hi, axis=0)
+    if type(U) not in (Box, FiniteSet, Zonotope, ConstrainedZonotope):
+        raise TypeError("not known for this kind of set")
+    box = U.box_hull()
+    return box.lo, box.hi
 
 
 def _surely_holds(S, b: int, U) -> bool:
     """True only when the set ``S`` is known to hold :math:`(b, u)` for every :math:`u` in ``U``."""
     front = np.array([[float(b)]])
     try:
-        if isinstance(S, ProductSet) and len(S.factors) == 2 and _equal_sets(S.factors[1], U):
+        if type(S) is ProductSet and len(S.factors) == 2 and _equal_sets(S.factors[1], U):
             return bool(_boxes_inside(S.factors[0], front, front)[0])
-        if isinstance(U, FiniteSet):
+        if type(U) is FiniteSet:
             lo = hi = U.points
         else:
-            box = U.box_hull()
-            lo, hi = box.lo[None], box.hi[None]
+            lo, hi = (side[None] for side in _sure_hull(U))
         front = np.repeat(front, len(lo), axis=0)
         return bool(np.all(_boxes_inside(S, np.hstack([front, lo]), np.hstack([front, hi]))))
-    except (AttributeError, NotImplementedError, TypeError, ValueError):  # it cannot be decided
+    except (AttributeError, NotImplementedError, RuntimeError, TypeError, ValueError):
         return False
 
 
@@ -155,9 +171,11 @@ class JumpSystem(_SignatureMixin):
     - ``input_space``: only needed when the modes have different input sets. It must hold
       :math:`(b, u)` for every switching action :math:`b` of a mode and every input :math:`u` of
       that mode, because the abstractions use all of them. This is checked when an abstraction is
-      built, which is refused when it is not known to be true. It is known for the default, and
-      for boxes, finite sets, their products and unions when one member of the union holds the
-      whole box around the mode's inputs (or the point, if they are finitely many).
+      built, which is refused when it is not known to be true. It is known for the default.
+      Otherwise the box around a mode's inputs (or every point, for a ``FiniteSet``) must lie
+      in the set, or in one member of a union; inputs in a polytope are known only when the set
+      is a product with that same polytope. After ``dataclasses.replace`` with other modes, give
+      ``input_space=None`` to get the default again.
 
     A state is the vector :math:`(z, x)` and an input the vector :math:`(b, u)`, mode and action
     as numbers. The step uses the dynamics and the noise of the *current* mode; :math:`x^+` and
@@ -623,7 +641,7 @@ def _checked_parts(system, parts) -> tuple:
             if not _surely_holds(system.input_space, b, mode.input_space):
                 raise ValueError(
                     "input_space of the jump system is not known to hold (b, u) for all actions b "
-                    "and inputs u of every mode"
+                    "and inputs u of every mode; input_space=None gives a set that does"
                 )
     return parts, grid
 

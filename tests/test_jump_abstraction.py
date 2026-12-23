@@ -558,6 +558,19 @@ def test_what_is_known_about_sets():
     flat = core.Polytope([[1e-10], [-1.0]], [1e-10, 1.0])  # the interval [-1, 1]
     numbers = core.FiniteSet([[0.0]])
     assert not _surely_holds(core.ProductSet((numbers, flat)), 0, core.FiniteSet([[5.0]]))
+    # this polytope reaches 2 in its first coordinate, but a linear program finds only 1
+    long = core.Polytope([[1, 1e-10], [-1, 0], [0, 1], [0, -1]], [1, 1, 0, 1e10])
+    assert not _surely_holds(core.Box([0, -1, -1e10], [1, 1.0001, 0]), 0, long)
+    assert _surely_holds(core.ProductSet((numbers, long)), 0, long)
+    ball = core.Zonotope([0, 0], [[1, 0], [0, 1]])
+    assert _surely_holds(core.Box([0, -1.1, -1.1], [1, 1.1, 1.1]), 1, ball)
+    assert not _surely_holds(core.Box([0, -0.9, -1.1], [1, 1.1, 1.1]), 1, ball)
+
+    class Punctured(core.Box):
+        def contains(self, u):
+            return False
+
+    assert not _surely_holds(Punctured([0, -2, -2], [1, 2, 2]), 0, unit)
     two = core.FiniteSet([[0.0, 0.0], [1.0, 1.0]])
     assert _surely_holds(core.ProductSet((numbers, unit)), 0, two)
     assert not _surely_holds(core.ProductSet((numbers, unit)), 1, two)
