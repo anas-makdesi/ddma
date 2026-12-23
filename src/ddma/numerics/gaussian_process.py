@@ -25,7 +25,10 @@ one for this kernel: its functions are analytic, and most Lipschitz functions ar
 
 Rounding: floating point, without outward rounding; the linear systems are solved by a Cholesky
 factorisation. A signal so much larger than the noise that rounding would hide the posterior
-variance is refused by the first two bounds; the last two then give the trivial answer.
+variance is refused by the first two bounds; :meth:`GaussianProcess.box_moments` then gives the
+trivial range of :math:`\\sigma`, and :meth:`GaussianProcess.sample_error` infinity. The latter
+is infinite too when rounding could move :math:`\\mu` by more than a tenth of :math:`\\sigma`,
+which happens for data that do not fit the kernel and a noise below about 1e-5 signals.
 """
 
 from __future__ import annotations
@@ -75,8 +78,8 @@ class GaussianProcess:
         from scipy.spatial.distance import cdist
 
         # from the differences: |a|^2 + |b|^2 - 2 a.b cancels far from the origin
-        a, b = np.asarray(a, float) / self.ell, np.asarray(b, float) / self.ell
-        return self.signal**2 * np.exp(-0.5 * cdist(a, b, "sqeuclidean"))
+        a, b = np.asarray(a, float), np.asarray(b, float)
+        return self.signal**2 * np.exp(-0.5 * cdist(a, b, "sqeuclidean", w=self.ell**-2.0))
 
     def mean(self, z) -> np.ndarray:
         """:math:`\\mu(z)` (k, m)."""
@@ -104,6 +107,14 @@ class GaussianProcess:
         matrix by about N eps s^2, and with it the variance by at most the N eps (s / noise)^2-th
         part."""
         return len(self.Z) * np.finfo(float).eps * (self.signal / self.noise) ** 2 <= 0.01
+
+    def _mean_resolved(self) -> np.ndarray:
+        """Whether rounding moves the mean by at most a tenth of sigma, per output. The change of
+        the kernel matrix moves it by at most N eps s^2 |w| |alpha| with the weights w of the data
+        at a point, and sigma >= noise |w|. This is a worst case (about five times the real change
+        on the models of `reed2023promises`), and the bound is more than two sigma."""
+        size = np.sqrt((self.alpha**2).sum(axis=0))
+        return len(self.Z) * np.finfo(float).eps * self.signal**2 * size <= 0.1 * self.noise
 
     def _need_resolved(self) -> None:
         if not self._resolved():
@@ -284,4 +295,4 @@ class GaussianProcess:
             term = np.where(wide, np.inf, term)
             # from here on every term is at most half of the one before
             out[rows] = first + self.signal * (rest + term)
-        return np.repeat(out[:, None], self.n_out, axis=1)
+        return np.where(self._mean_resolved(), out[:, None], np.inf)

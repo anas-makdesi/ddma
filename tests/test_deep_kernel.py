@@ -372,6 +372,27 @@ def test_no_small_bound_when_rounding_hides_the_variance():
     assert fine.sample_error(at, at, 0.05)[0, 0] >= 1.96 * 0.0099999
 
 
+def test_no_small_bound_when_rounding_moves_the_mean():
+    """Two values 1 and -0.3 at one point: the mean is 0.35, and 0.3516 with noise 2.5e-7."""
+    for noise, known in ((2.5e-7, False), (1e-6, False), (1e-4, True)):
+        g = GaussianProcess([[0.3], [0.3]], [[1.0, 0.0], [-0.3, 0.0]], 1.0, noise=noise)
+        e = g.sample_error([[0.3]], [[0.3]], 0.05)[0]
+        assert np.isfinite(e).tolist() == [known, True]  # the second output is zero
+        assert abs(g.mean([[0.3]])[0, 0] - 0.35) <= e[0]
+
+
+def test_far_points_with_a_length_scale_that_is_not_a_power_of_two():
+    z = np.array([[2.0**34]])
+    q = np.nextafter(z, np.inf)
+    g = GaussianProcess(z, [[0.0]], 1.1, noise=1e-6)
+    d2 = (float(q[0, 0] - z[0, 0]) / 1.1) ** 2
+    exact = np.sqrt(-np.expm1(-d2) + 1e-12)  # 1 - k^2 / (1 + noise^2), to first order
+    assert g.std(q)[0] == pytest.approx(exact, rel=1e-3)
+    x = np.linspace(-3, 3, 41)[:, None]
+    near, far = (fit_hyperparameters(x + off, np.sin(x), noise=0.01) for off in (0, 2.0**30))
+    assert far[0] == pytest.approx(near[0], rel=1e-2)
+
+
 def test_nothing_known_on_a_grid_far_larger_than_the_cover():
     """Without a bound the next state can be anywhere, also in an outer cell of a huge grid."""
     X = core.Box([-1.0], [1.0])

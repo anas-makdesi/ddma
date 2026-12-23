@@ -65,10 +65,13 @@ def fit_hyperparameters(Z, y, *, noise=None, start=None) -> tuple:
     other points; no guarantee that it is the best."""
     from scipy.linalg import cho_solve, cholesky
     from scipy.optimize import minimize
+    from scipy.spatial.distance import cdist
 
     Z = np.atleast_2d(np.asarray(Z, float))
     y = np.asarray(y, float).reshape(-1)
     sq = np.maximum((Z * Z).sum(1)[:, None] + (Z * Z).sum(1) - 2 * Z @ Z.T, 0.0)
+    if (Z * Z).sum(1).max() > 1e5 * sq.max():  # far from the origin these differences cancel
+        sq = cdist(Z, Z, "sqeuclidean")
     N = len(y)
     size = max(float(np.sqrt(np.mean(y**2))), 1e-6)
     width = max(float(np.sqrt(sq.max() / 2)), 1e-6)
