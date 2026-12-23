@@ -49,7 +49,7 @@ from ddma.methods.policy_training import PolicyOptions, TrainedPolicy, train_pol
 from ddma.numerics.interval import natural_bounds
 
 DATA = Path(__file__).resolve().parent / "data" / "iclr2027_nazeri.npz"
-TOUCH = 1e-9  # sets that only touch a cell do not count
+TOUCH = 1e-6  # sets that only touch a cell do not count
 SHRINK = 1e-4  # the code of the authors makes every box around f smaller by this on each side
 PI = np.pi
 

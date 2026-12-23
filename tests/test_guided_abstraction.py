@@ -5,7 +5,7 @@ import itertools
 import numpy as np
 import pytest
 
-from ddma import core
+from ddma import ClippedGrid, core
 from ddma.core.finite import _use_cpp
 from ddma.core.noise import GaussianNoise, SampledNoise, UniformNoise
 from ddma.core.rectangular import RectangularPartition
@@ -512,3 +512,34 @@ def test_fine_grids_and_wrong_dimensions():
     np.testing.assert_array_equal(tube.state_of([[-np.pi], [np.pi], [0.0]]), [0, 1, 2])
     with pytest.raises(ValueError, match="1 entries"):
         tube.state_of([[0.0, 1.0]])
+
+
+def test_unsafe_sets_that_end_on_a_rounded_edge():
+    # the edge between cells 2 and 3 is stored as 0.30000000000000004, and 0.3 is read as cell 3
+    grid = RectangularPartition.uniform([0], [1], [10])
+    tube = ga.full_tube(grid, [[1.0]])
+    assert tube.state_of([[0.3]])[0] == 3
+    A = ga.tube_masks(tube, core.Box([0.8], [0.9]), core.Box([0.25], [0.3]))[1]
+    np.testing.assert_array_equal(np.flatnonzero(A), [2, 3, 10])
+    for n in (10, 20, 50, 100):
+        tube = ga.full_tube(RectangularPartition.uniform([0], [1], [n]), [[1.0]])
+        for j in range(1, n):
+            A = ga.tube_masks(tube, core.Box([2], [3]), core.Box([(j - 0.5) / n], [j / n]))[1]
+            assert A[tube.state_of([[j / n]])[0]]
+
+
+def test_unsafe_sets_at_the_rounded_seam():
+    tube = ga.full_tube(RectangularPartition.uniform([-2], [-0.9], [4]), [[1.0]], periodic=(0,))
+    target = core.Box([-1.6], [-1.5])
+    A = ga.tube_masks(tube, target, core.Box([-0.95], [-0.9]))[1]
+    assert A[tube.state_of([[-0.9]])[0]]
+    # a point on an edge, two turns away
+    tube = ga.full_tube(RectangularPartition.uniform([0], [4], [4]), [[1.0]], periodic=(0,))
+    with pytest.raises(ValueError, match="periodic axis"):
+        ga.tube_masks(tube, core.Box([1], [2]), core.Box([10], [10]))
+
+
+def test_grids_with_cells_of_different_size_are_refused():
+    grid = ClippedGrid([[0, 1, 1.5, 3, 4]], [0], [4])
+    with pytest.raises(ValueError, match="uniform"):
+        ga.full_tube(grid, [[1.0]])

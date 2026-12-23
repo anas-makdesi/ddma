@@ -100,10 +100,13 @@ below the guarantee is 0.951 with it and 0.708 without. (Axes with noise need no
    0.0001, in the units of the state (option `shrink_frs`; not in the paper). The reason is probably the one above: boxes
    that end on edges. But the amount is the same for all systems, and for MountainCar it is 20 % of a cell on every side.
    Then the boxes no longer contain all next states, and the printed numbers are not proven
-   (R-0139, item 4). RESULT_SHRINK
+   (R-0139, item 4). With boxes that contain all next states the number falls from 0.977
+   to 0.969 on the full grid and from 0.964 to 0.898 for our trained controller. In all other systems the step changes nothing
+   in the third decimal once open ends are treated as above.
 2. **The final controller.** The code returns the input with the best final value in each cell. When two inputs tie, that
    controller can miss the goal for ever. The paper says so in footnote 2; the code does nothing about it. ddma keeps
-   the input that last raised the value (`chatterjee2013strategy`, Sec. 4.2; R-0139, item 3). RESULT_TIES
+   the input that last raised the value (`chatterjee2013strategy`, Sec. 4.2; R-0139, item 3). In the two systems where
+   we compared both choices (CollisionAvoidance, PlanarRobot) they have the same value in every cell.
 3. **Differences between text and code** (from reading the public code):
    - goal boxes are widened by 0.0005 and unsafe boxes made smaller by 0.001;
    - numbers are rounded to 32 bits without a safe direction;
@@ -130,7 +133,63 @@ boxes of the authors' code. The paper's column for PPO is the median of 5 contro
 largest value. "Simulated" is the share of 1000 runs of ddma's controller that reach the target. As in the authors' code, a cell
 that an unsafe set or the set of first states only touches does not belong to it.
 
-RESULT_TABLE
+**Table 1**, guaranteed probability of the first state:
+
+| system | model | cells x inputs | ddma | as code | simulated | paper |
+|---|---|---|---|---|---|---|
+| MountainCar | full grid | 50,400 x 3 | 0.969 | 0.977 | 1.000 | 0.977 |
+| | PPO | 36,052 x 3 | 0.898 | 0.964 | 1.000 | 0.963 [0.962, 0.964] |
+| Pendulum | full grid | 90,000 x 11 | 0.991 | 0.991 | 1.000 | 0.991 |
+| | PPO | 66,510 x 5 | 0.983 | 0.983 | 1.000 | 0.979 [0.968, 0.986] |
+| Dubins3D | full grid | 1,000,000 x 25 | 0.994 | 0.994 | 1.000 | 0.994 |
+| | PPO | 297,182 x 9 | 0.993 | 0.993 | 1.000 | 0.993 [0.992, 0.993] |
+| Dubins4D | PPO | 792,201 x 9 | 0.990 | 0.990 | 1.000 | 0.987 [0.904, 0.992] |
+| Quadcopter4D | full grid | 640,000 x 25 | 0.994 | 0.994 | 1.000 | 0.993 |
+| | PPO | 82,699 x 9 | 0.951 | 0.951 | 1.000 | 0.990 [0.963, 0.991] |
+| Quadcopter4D with battery | PPO | 590,500 x 25 | 0.812 | 0.812 | 1.000 | 0.987 [0.977, 0.987] |
+
+The full grids agree with the paper for every system ("as code"). With the trained controllers there are two exceptions:
+Quadcopter4D is a little below the range of the paper, and Quadcopter4D with battery clearly. Our controllers are trained
+with ddma's own small PPO, so their tubes differ from those of the paper. For Quadcopter4D a slightly larger tube around the
+same controller closes the gap: 0.993 with 16 inputs per cell instead of 9 (Table 5). The number with battery comes from a run that
+ignores rises below 0.001, so it is a proven number but not the largest one for this tube.
+
+**Table 2**, smallest guaranteed probability over all first states (the paper stops once it passes 0.99):
+
+| system | cells x inputs | ddma | as code | simulated | paper |
+|---|---|---|---|---|---|
+| CollisionAvoidance | 1,268 x 9 | 0.999 | 0.999 | 1.000 | 0.999 |
+| TripleIntegrator | 34,836 x 5 | 0.995 | 0.995 | 1.000 | 0.996 |
+| PlanarRobot | 7,530 x 9 | 0.997 | 0.997 | 1.000 | 0.994 |
+| Drone4D | 153,421 x 9 | 0.999 | 0.999 | 1.000 | 0.999 |
+
+CollisionAvoidance, PlanarRobot and Drone4D are trained without the paper's penalty near unsafe sets, because with it our
+controller for PlanarRobot is poor.
+
+**Table 4**, a coarser full grid with as many pairs as the tube (as code; paper in brackets):
+
+| system | all inputs | as many inputs per cell as the tube |
+|---|---|---|
+| MountainCar | 152 x 237: 0.964 (0.964) | the same grid |
+| Pendulum | 174 x 174: 0.988 (0.987) | 258 x 258: 0.990 (0.990) |
+| Dubins3D | 47 x 47 x 47: 0.979 (0.978) | 67 x 67 x 67: 0.991 (0.991) |
+| Quadcopter4D | 37 x 5 x 37 x 5: 0.000 (0.000) | 48 x 6 x 48 x 6: 0.033 (0.001) |
+
+**Table 5**, the size of the tube (as code; paper, average of 5 controllers, in brackets):
+
+| system | margin in cells | 1 input | 4 inputs | 9 inputs | 16 inputs | 25 inputs |
+|---|---|---|---|---|---|---|
+| Dubins3D | 1 | 0.000 (0.000) | 0.002 (0.002) | 0.967 (0.965) | 0.973 (0.972) | 0.974 (0.974) |
+|  | 3 | 0.000 (0.000) | 0.253 (0.174) | 0.990 (0.990) | 0.992 (0.991) | 0.992 (0.991) |
+|  | 5 | 0.002 (0.000) | 0.461 (0.231) | 0.992 (0.993) | 0.993 (0.993) | 0.994 (0.993) |
+|  | 7 | 0.002 (0.000) | 0.491 (0.246) | 0.993 (0.993) | 0.994 (0.993) | 0.994 (0.993) |
+| Quadcopter4D | 1, 1, 1, 1 | 0.000 (0.000) | 0.000 (0.000) | 0.000 (0.006) | 0.000 (0.012) | 0.000 (0.012) |
+|  | 2, 1, 2, 1 | 0.000 (0.000) | 0.000 (0.000) | 0.020 (0.334) | 0.043 (0.476) | 0.043 (0.477) |
+|  | 4, 2, 4, 2 | 0.000 (0.000) | 0.000 (0.000) | 0.951 (0.985) | 0.993 (0.993) | 0.993 (0.993) |
+|  | 6, 3, 6, 3 | 0.000 (0.000) | 0.000 (0.000) | 0.986 (0.992) | 0.994 (0.993) | 0.994 (0.993) |
+
+The picture is that of the paper: a margin of a few cells and 9 to 16 inputs give the number of the full grid. The numbers for
+small tubes depend on the controller, so they differ.
 
 What is not regenerated is listed in `docs/REPRODUCTION.md`.
 
