@@ -131,6 +131,27 @@ def _range(M, lo, hi) -> tuple:
     return middle - half, middle + half
 
 
+def _input_vertices(U) -> np.ndarray:
+    """The vertices of the input set. The corners of a box are listed directly and a polytope is
+    computed in units of its width per input: the tolerances of the core are absolute, so inputs in
+    very different or very small units would otherwise lose vertices."""
+    if isinstance(U, Box):
+        if not (np.all(np.isfinite(U.lo)) and np.all(np.isfinite(U.hi))):
+            raise ValueError("the input set must be bounded")
+        return np.unique(np.array(list(itertools.product(*zip(U.lo, U.hi)))), axis=0)
+    U = as_polytope(U)
+    rough = U.vertices()
+    lo, hi = rough.min(axis=0), rough.max(axis=0)
+    width = np.where(hi > lo, hi - lo, 1.0)
+    H, H_eq = U.H * width, U.H_eq * width
+    norm, norm_eq = (np.maximum(np.abs(M).sum(axis=1), np.finfo(float).tiny) for M in (H, H_eq))
+    scaled = Polytope(
+        H / norm[:, None], (U.k - U.H @ lo) / norm,
+        H_eq / norm_eq[:, None], (U.k_eq - U.H_eq @ lo) / norm_eq,
+    )  # fmt: skip
+    return scaled.vertices() * width + lo
+
+
 def uncertain_linear_system(
     A, B, state_space, input_space, noise, *, c=None, disturbance: Box | None = None,
     initial=None, name: str = "", state_names=(), input_names=(),
@@ -161,7 +182,7 @@ def uncertain_linear_system(
         raise ValueError(f"c must have {n} entries")
     if disturbance is not None and not (isinstance(disturbance, Box) and disturbance.dim == n):
         raise TypeError(f"the disturbance must be a Box of dimension {n}")
-    corners = as_polytope(input_space).vertices()
+    corners = _input_vertices(input_space)
     dynamics = UncertainLinearDynamics(A, B, c, corners, disturbance)
     r = len(A)
     simplex = Polytope(-np.eye(r), np.zeros(r), np.ones((1, r)), np.ones(1))
@@ -238,7 +259,7 @@ class TargetSetInputs:
         ``slack``. ``ValueError`` if no allowed input does."""
         h, m = 0.5 * (T.hi - T.lo), self.B.shape[1]
         gap = 0.5 * (T.lo + T.hi) - self.c - self.A @ x  # wanted value of B u
-        U, V = self._inputs
+        V = self._vertices
         u = np.linalg.pinv(self.B) @ gap
         if m == 1:
             b, moves = self.B[:, 0], self.B[:, 0] != 0
@@ -249,45 +270,61 @@ class TargetSetInputs:
                 if lo <= hi:
                     u = np.clip(u, lo, hi)
                     break
-        elif self._checked(u, gap, h, U, V) is None:
-            from scipy.optimize import linprog
-
-            # the input as weights of the vertices of U, the distance in units of the target set
-            size = np.abs(gap) + np.abs(self.B) @ np.abs(V).max(axis=0)
-            unit = np.maximum(h, 1e-6 * size + np.finfo(float).tiny)[:, None]
-            rows = self.B @ V.T / unit
-            one = np.ones((len(gap), 1))
-            found = linprog(
-                np.append(np.zeros(len(V)), 1.0), np.block([[rows, -one], [-rows, -one]]),
-                np.concatenate([gap, -gap]) / np.tile(unit[:, 0], 2),
-                np.append(np.ones(len(V)), 0.0)[None], [1.0], bounds=(0, None),
-                options={"primal_feasibility_tolerance": 1e-10},
-            )  # fmt: skip
-            if found.status == 0:
-                u = found.x[:-1] @ V / found.x[:-1].sum()
-                miss = self.B @ u - gap  # what the tolerance of the solver leaves
-                u = u - np.linalg.pinv(self.B) @ (miss - np.clip(miss, -h, h))
-        u = self._checked(u, gap, h, U, V)
-        if u is None:
+        found = self._checked(u, gap, h)
+        if found is None and m > 1:
+            # Nearest to the centre in units of the target set. With a target set that is thin in
+            # some coordinate this trades a small miss there for a shorter distance elsewhere; then
+            # any input that reaches the set, in units of the largest numbers
+            size = 2e9 * self.slack
+            for free, unit in ((0 * h, np.maximum(h, 1e-6 * size)), (h, size)):
+                found = self._checked(self._program(gap, free, unit), gap, h)
+                if found is not None:
+                    break
+        if found is None:
             raise ValueError("no input steers this state into the target set")
-        return u
+        return found
+
+    def _program(self, gap, free, unit):
+        """The input that minimises the largest ``(|B u - gap| - free) / unit`` over the input set
+        (a linear program in weights of its vertices), or None if the solver fails."""
+        from scipy.optimize import linprog
+
+        V = self._vertices
+        rows, one = self.B @ V.T / unit[:, None], np.ones((len(gap), 1))
+        found = linprog(
+            np.append(np.zeros(len(V)), 1.0), np.block([[rows, -one], [-rows, -one]]),
+            np.concatenate([(free + gap) / unit, (free - gap) / unit]),
+            np.append(np.ones(len(V)), 0.0)[None], [1.0], bounds=(0, None),
+            options={"primal_feasibility_tolerance": 1e-10},
+        )  # fmt: skip
+        if found.status != 0:
+            return None
+        weights = np.maximum(found.x[:-1], 0.0)
+        return weights @ V / weights.sum()
 
     @cached_property
-    def _inputs(self) -> tuple:
-        U = as_polytope(self.input_set)
-        return U, U.vertices()
+    def _vertices(self) -> np.ndarray:
+        return _input_vertices(self.input_set)
 
-    def _checked(self, u, gap, h, U, V):
-        """``u`` if it lies in the input set ``U`` (vertices ``V``) up to rounding and brings the
-        nominal successor into the target set up to ``slack``, else None. For a box ``u`` is moved
-        into it."""
-        size = 1e-9 * np.abs(V).max(axis=0)
-        if np.any(U.H @ u > U.k + np.abs(U.H) @ size):
-            return None
-        if np.any(np.abs(U.H_eq @ u - U.k_eq) > np.abs(U.H_eq) @ size):
+    def _checked(self, u, gap, h):
+        """``u`` if it lies in the input set up to rounding and brings the nominal successor into
+        the target set up to ``slack``, else None. For a box ``u`` is moved into it, if that
+        changes the successor by no more than ``slack``."""
+        if u is None:
             return None
         if isinstance(self.input_set, Box):
-            u = np.clip(u, self.input_set.lo, self.input_set.hi)
+            u, wanted = np.clip(u, self.input_set.lo, self.input_set.hi), u
+            if np.any(np.abs(self.B) @ np.abs(u - wanted) > self.slack):
+                return None
+        else:
+            U, V = as_polytope(self.input_set), self._vertices
+            size = 1e-10 * np.abs(V).max(axis=0)
+            if np.any(u < V.min(axis=0) - size) or np.any(u > V.max(axis=0) + size):
+                return None  # the model is built from the vertices
+            if np.any(U.H @ u > U.k + np.abs(U.H) @ size):
+                return None
+            if np.any(np.abs(U.H_eq @ u - U.k_eq) > np.abs(U.H_eq) @ size):
+                return None
         return u if np.all(np.abs(self.B @ u - gap) <= h + self.slack) else None
 
     def to_dict(self) -> dict:
@@ -341,6 +378,8 @@ def _enabled(X, targets, half, A, B, c, U_corners, size, chunk: int):
     of each cell. These are the sets with :math:`\\hat A x + c \\in T_a \\oplus (-\\hat B U)` on the
     cell; the right side is a fixed polytope moved to :math:`d_a`. All in units of ``size``, the
     largest values per coordinate, and with a slack of 1e-10 of these."""
+    from scipy.spatial import QhullError
+
     lo, hi = X.cell_boxes(np.arange(X.n_cells))
     ok = np.zeros((X.n_cells, len(targets)), bool)
     A, B, c = A / size[:, None], B / size[:, None], c / size
@@ -351,8 +390,11 @@ def _enabled(X, targets, half, A, B, c, U_corners, size, chunk: int):
     signs = np.array(list(itertools.product((-1.0, 1.0), repeat=n)))
     for s, h in enumerate(shapes):
         points = (signs * h)[:, None] - (U_corners @ B.T)[None]
-        Z = Polytope.from_vertices(points.reshape(-1, n))
-        if len(Z.H_eq):
+        try:
+            Z = Polytope.from_vertices(points.reshape(-1, n))
+        except QhullError:
+            Z = None
+        if Z is None or len(Z.H_eq):
             raise ValueError(
                 "the target sets are too thin: with this input matrix they need a positive size "
                 "in every direction that the input does not move"
@@ -369,8 +411,10 @@ def _enabled(X, targets, half, A, B, c, U_corners, size, chunk: int):
     return np.append(0, np.cumsum(count)), np.nonzero(ok)[1]
 
 
-def _successor_boxes(X, D, nominal, targets, half, q, a, error: str) -> tuple:
-    """``(lo, hi)`` per pair (cell ``q``, target ``a``): a box around the noise-free successors."""
+def _successor_boxes(X, D, nominal, targets, half, q, a, error: str, slack=0.0) -> tuple:
+    """``(lo, hi)`` per pair (cell ``q``, target ``a``): a box around the noise-free successors. The
+    nominal successor may miss the target set by ``slack``; the bound through the inverse of
+    :math:`\\hat B` contains the effect of that, for the others the caller adds ``slack``."""
     A, B = nominal
     x_lo, x_hi = X.cell_boxes(q)
     y_lo, y_hi = targets[a] - half[a], targets[a] + half[a]
@@ -394,8 +438,8 @@ def _successor_boxes(X, D, nominal, targets, half, q, a, error: str) -> tuple:
             # u = B^+ (y - A x - c) for the nominal successor y in T_a
             v = D.input_vertices @ B.T
             n_lo, n_hi = _range(A, x_lo, x_hi)
-            y_lo = np.maximum(y_lo, n_lo + v.min(axis=0) + D.c)
-            y_hi = np.maximum(np.minimum(y_hi, n_hi + v.max(axis=0) + D.c), y_lo)
+            y_lo = np.maximum(y_lo - slack, n_lo + v.min(axis=0) + D.c)
+            y_hi = np.maximum(np.minimum(y_hi + slack, n_hi + v.max(axis=0) + D.c), y_lo)
             P, ends = np.linalg.pinv(B), []
             for Ai, Bi in zip(D.A, D.B):
                 G = (Bi - B) @ P
@@ -641,7 +685,11 @@ def target_set_abstraction(
     size = _size_of(X, D, (A, B), targets, half, noise_size)
     first, target_of = _enabled(X, targets, half, A, B, D.c, D.input_vertices, size, chunk)
     q = np.repeat(np.arange(K), np.diff(first))
-    lo, hi = _successor_boxes(X, D, (A, B), targets, half, q, target_of, error)
+    # the boxes grow by a small part of a cell, and by more than the tolerances for rounding: 1e-10
+    # of ``size`` in _enabled and half of this band in the interface
+    band = np.maximum(_BAND * np.array([np.diff(e).min() for e in X.edges]), 1e-9 * size)
+    slack = 0.5 * band
+    lo, hi = _successor_boxes(X, D, (A, B), targets, half, q, target_of, error, slack)
     if rows == "target":
         used, row = np.unique(target_of, return_inverse=True)
         row = row.ravel()
@@ -651,9 +699,6 @@ def target_set_abstraction(
         lo, hi = joined[0], -joined[1]
     else:
         row = np.arange(q.size)
-    # the boxes grow by a small part of a cell, and by more than the tolerances for rounding: 1e-10
-    # of ``size`` in _enabled and half of this band in the interface
-    band = np.maximum(_BAND * np.array([np.diff(e).min() for e in X.edges]), 1e-9 * size)
     lo, hi, R = lo - band, hi + band, len(lo)
 
     if not R:
@@ -705,7 +750,7 @@ def target_set_abstraction(
                                  joint=bool(pilot))  # fmt: skip
     witness, labels = CellOrOutside(X), IndexSet(K + 1)
     interface = TargetSetInputs(
-        A, B, D.c, targets, half, first, target_of, system.input_space, 0.5 * band
+        A, B, D.c, targets, half, first, target_of, system.input_space, slack
     )
     relation = Relation(KIND, "abstract", Equal(), Precision(), witness, interface)
     guarantee = Guarantee(

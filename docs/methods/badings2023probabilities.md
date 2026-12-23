@@ -84,7 +84,7 @@ probability.
    decimals. From reading the current public code: a cell in which no input is enabled is not marked as a failure,
    so in "stay inside" problems it would count as safe with probability 1. And the test whether a sample box that
    covers several goal cells also leaves the grid looks at the wrong sample (`partially_out[x]` in
-   `compute_probabilities.py`, where the index should be `c`), so the lower bound for the goal can be too high.
+   `compute_probabilities.py`, where the index should be `c`; the same slip is in the branch for the failure states), so the lower bound for the goal can be too high.
 
 ## Results
 

@@ -12,6 +12,7 @@ import pytest
 import ddma
 from ddma import core
 from ddma.core.noise import GaussianNoise, SampledNoise
+from ddma.methods import target_set_abstraction as tsa
 from ddma.methods.target_point_abstraction import target_point_abstraction
 from ddma.methods.target_set_abstraction import (
     _Landings,
@@ -327,6 +328,65 @@ def test_target_points_are_reached_by_two_inputs():
     rng = np.random.default_rng(8)
     for q, p in pairs[::15]:
         _successors(rng, a, q, p, 3)
+
+
+def test_thin_target_with_two_inputs_is_reached():
+    """A target of size 0 in one coordinate, when the best input without limits is not allowed."""
+    X = ddma.RectangularPartition.uniform([-0.1, -0.1], [0.1, 0.1], [1, 1])
+    s = uncertain_linear_system(
+        [0.1 * np.eye(2)],
+        [[[1.0, 1], [0, 1]]],
+        core.Box(X.lo, X.hi),
+        core.Box([-1, -1], [1, 1]),
+        LAW,
+    )
+    f = target_set_abstraction(s, X, targets=[[-0.5, 1.0]], size=[0, 0.7]).relation.interface
+    for x in np.random.default_rng(0).uniform(X.lo, X.hi, (50, 2)):
+        u = f.steer(x, f.target(0, 0))
+        y = 0.1 * x + [u[0] + u[1], u[1]]
+        assert np.all(np.abs(u) <= 1) and np.all(np.abs(y - [-0.5, 1]) <= f.slack + [0, 0.7])
+
+
+@pytest.mark.parametrize("unit", [1e9, 1e-12])
+def test_inputs_in_very_different_units_keep_their_vertices(unit):
+    """The bounds do not change with the unit of the second input."""
+    X = ddma.RectangularPartition([[-2, 0.2, 0.8, 2], [-1, 1]])
+    rows = []
+    for one in (1.0, unit):
+        B = [np.diag([0.5, 1 / one]), np.diag([1.5, 1 / one])]
+        for U in (core.Box([0, 0], [1, one]), core.as_polytope(core.Box([0, 0], [1, one]))):
+            s = uncertain_linear_system([np.zeros((2, 2))] * 2, B, core.Box(X.lo, X.hi), U, LAW)
+            a = target_set_abstraction(s, X, targets=[[0.9, 0.5]], size=[0.5, 0.1])
+            rows.append(_row(_model(a), 0, 0))
+    for row in rows[1:]:
+        np.testing.assert_allclose(row, rows[0], atol=1e-6)
+
+
+def test_tolerance_of_the_target_counts_in_the_box_through_the_inverse():
+    """A target missed by less than the tolerance, and a coordinate that the nominal input does not
+    move but the true one does: the box must hold the successor."""
+    offset = 1e3
+    t = offset + 1.5 + 0.9e-10 * (2 * offset + 2)
+    X = ddma.RectangularPartition([[-1, 0.4, 1], [offset - 3, offset + 3]])
+    s = uncertain_linear_system(
+        [np.zeros((2, 2))],
+        [[[0.5], [1.0]]],
+        core.Box(X.lo, X.hi),
+        core.Box([-1], [1]),
+        LAW,
+        c=[0, offset],
+    )
+    nominal = (np.zeros((2, 2)), np.array([[0.0], [1.0]]))
+    a = target_set_abstraction(s, X, targets=[[0, t]], size=[0.1, 0.5], nominal=nominal)
+    f = a.relation.interface
+    y = tsa._dynamics(s)(
+        np.zeros((1, 2)), f.steer(np.zeros(2), f.target(0, 0))[None], np.ones((1, 1))
+    )
+    q = np.zeros(1, int)
+    lo, hi = tsa._successor_boxes(
+        X, tsa._dynamics(s), nominal, f.targets, f.half, q, q, "answering", f.slack
+    )
+    assert np.all((y >= lo - 2 * f.slack) & (y <= hi + 2 * f.slack))
 
 
 @pytest.mark.parametrize("scale", [1.0, 1e6, 1e9])
