@@ -719,6 +719,29 @@ R-0101); see :doc:`../methods/badings2023robust`.
 .. autoclass:: ddma.methods.target_point_abstraction.SharedRowTransitions
    :members: n_rows, input_rows, table, rows_of, row_bounds, mean, support, to_intervals, n_transitions
 
+Random models with inputs from a continuous set (``ddma.methods.continuous_inputs``)
+------------------------------------------------------------------------------------
+
+Finite models whose bounds on the transition probabilities are functions of an input vector
+(Delimpaltadakis et al. 2023; R-0136); see :doc:`../methods/delimpaltadakis2023interval`.
+
+.. automodule:: ddma.methods.continuous_inputs
+   :no-members:
+
+.. autofunction:: ddma.methods.continuous_inputs.expected_reward
+.. autofunction:: ddma.methods.continuous_inputs.safety_probability
+.. autofunction:: ddma.methods.continuous_inputs.reach_avoid_probability
+.. autoclass:: ddma.methods.continuous_inputs.ContinuousInputResult
+.. autoclass:: ddma.methods.continuous_inputs.InputBounds
+   :members: bounds, slopes
+.. autoclass:: ddma.methods.continuous_inputs.QuadraticBounds
+   :members: n_states, bounds, slopes, weighted
+.. autofunction:: ddma.methods.continuous_inputs.vertex_model
+.. autofunction:: ddma.methods.continuous_inputs.frozen_model
+.. autoclass:: ddma.methods.continuous_inputs.MixedInputs
+   :members: from_polytope, mean, support, extreme, confined
+.. autofunction:: ddma.methods.continuous_inputs.mixture_bounds
+
 Data-driven reachability with matrix zonotopes (``ddma.methods.matrix_zonotope_reachability``)
 -----------------------------------------------------------------------------------------------
 

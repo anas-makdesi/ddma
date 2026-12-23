@@ -1,0 +1,16 @@
+Table 1: loss of s random inputs against the whole cylinder, 100 max_q (R* - R_s) / R*
+  model 0: R* from 109.5 to 130.7, missed less than 1e-4: True; less than 10 % of the 6250 programs solved: True; largest gap to the upper value 87
+  model 1: R* from 122.1 to 148.7, missed less than 1e-4: True; less than 10 % of the 6250 programs solved: True; largest gap to the upper value 74
+  model 2: R* from 149.0 to 173.5, missed less than 1e-4: True; less than 10 % of the 6250 programs solved: True; largest gap to the upper value 66
+   inputs s    paper   ddma, mean of 3 models
+          1  16.51 %                   14.5 %
+          8   7.86 %                    5.5 %
+         27   5.17 %                    3.0 %
+         64   4.59 %                    2.1 %
+        125   4.32 %                    1.4 %
+       1000        -                    0.6 %
+      10000        -                    0.2 %
+Sec. 5.1: a system that switches at random, 5 steps inside [-1, 1]
+  one mode chosen for sure           average 0.9913 to 0.9957
+  probabilities, mixed sets (ddma)   average 0.8327 to 0.8789
+  probabilities, linear bounds       average 0.8302 to 0.8809
