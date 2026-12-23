@@ -222,3 +222,17 @@ def test_prior_covariance_that_is_no_covariance_is_refused(prior):
     z = np.random.default_rng(0).normal(size=(5, 2))
     with pytest.raises(ValueError, match="prior_covariance must be"):
         BayesianLinearModel.fit(z, z[:, :1], [[1.0]], prior_covariance=prior)
+
+
+def test_prior_covariance_with_rounding_next_to_a_zero_is_accepted():
+    z = np.random.default_rng(0).normal(size=(5, 2))
+    a = BayesianLinearModel.fit(z, z[:, :1], [[1.0]], prior_covariance=[[1, 1e-20], [0, 1]])
+    b = BayesianLinearModel.fit(z, z[:, :1], [[1.0]], prior_variance=1.0)
+    np.testing.assert_allclose(a.mean, b.mean, rtol=1e-12)
+
+
+def test_singular_prior_covariance_is_refused():
+    prior = [[34, -49, 15], [-49, 73, -33], [15, -33, 61]]  # determinant 0
+    z = 1e4 * np.random.default_rng(0).normal(size=(20, 3))
+    with pytest.raises(ValueError, match="prior.covariance"):
+        BayesianLinearModel.fit(z, z[:, :1], [[1.0]], prior_covariance=prior)

@@ -104,7 +104,8 @@ class BayesianLinearModel:
         if not self._slack <= 1.0 + _WORST:  # also when it is not a number
             raise ValueError(
                 "the posterior cannot be computed precisely enough: some features are almost "
-                "combinations of others on these data; drop one or use a smaller prior variance"
+                "combinations of others on these data, or the prior covariance is almost singular; "
+                "drop a feature or use a smaller prior variance"
             )
         # entry (i, j, k): the move of whitened state j per unit of feature i along direction k
         self._moves = np.zeros((*self.mean.shape, self.d))
@@ -148,16 +149,18 @@ class BayesianLinearModel:
                 raise ValueError(f"prior_covariance must have the shape ({d}, {d})")
             if not np.isfinite(prior_covariance).all():
                 raise ValueError("prior_covariance must be finite")
-            if not np.allclose(prior_covariance, prior_covariance.T, rtol=1e-12, atol=0.0):
-                raise ValueError("prior_covariance must be symmetric")
             variance = np.diag(prior_covariance)
         if not (np.isfinite(variance).all() and (variance > 0).all()):
             raise ValueError("the prior variances must be positive and finite")
         std = np.sqrt(variance)
         if prior_covariance is None:
-            before = np.diag(1.0 / std**2)
+            before, condition = np.diag(1.0 / std**2), 1.0
         else:
-            low = cls._cholesky(prior_covariance / np.outer(std, std), "prior_covariance")
+            scaled = prior_covariance / np.outer(std, std)
+            if np.abs(scaled - scaled.T).max(initial=0) > 1e-9:
+                raise ValueError("prior_covariance must be symmetric")
+            low = cls._cholesky(scaled, "prior_covariance")
+            condition = np.linalg.cond(scaled) if d else 1.0
             inverse = np.linalg.solve(low, np.eye(d)) / std
             before = inverse.T @ inverse
         weight = self._whiten.T @ self._whiten  # the inverse of the noise covariance
@@ -173,7 +176,7 @@ class BayesianLinearModel:
             pull = (F.T @ (Y - F @ theta) @ weight).T[at] - before @ move
             move = move + root @ (root.T @ pull)
         self.mean.T[at] += move
-        self._finish(root, np.linalg.cond(scaled) if d else 1.0, len(F))
+        self._finish(root, max(condition, np.linalg.cond(scaled)) if d else 1.0, len(F))
         return self
 
     @property
