@@ -8,15 +8,16 @@ __all__ = []
 def face_slack(lo, hi):
     """``(tlo, thi)`` for cells ``[lo, hi]`` (K, n): how far a set face may be from each cell face
     to count as the same, since both are rounded. It is 1e-9 of the distance g to the next cell
-    face of that axis or, if more, 4 units of rounding of the face, but at most 1e-6 g. So it is
-    at most a millionth of the smaller of the two cells that meet there, however large the other
-    one is."""
+    face of that axis or, if more, 4 units of rounding of the largest coordinate, but at most
+    1e-4 g. The largest coordinate is that of the face or of any face but the two outermost: the
+    edges of a grid carry the rounding of its ends, but one outer cell per side can be huge."""
     tlo, thi = np.empty(lo.shape), np.empty(hi.shape)
     for j in range(lo.shape[1]):
         e = np.unique(np.concatenate([lo[:, j], hi[:, j]]))
         gap = np.diff(e)
         gap = np.minimum(np.append(gap, np.inf), np.insert(gap, 0, np.inf))
-        t = np.minimum(np.maximum(1e-9 * gap, 4 * np.spacing(np.abs(e))), 1e-6 * gap)
+        size = np.maximum(np.abs(e), np.max(np.abs(e[1:-1]), initial=0.0))
+        t = np.minimum(np.maximum(1e-9 * gap, 4 * np.spacing(size)), 1e-4 * gap)
         tlo[:, j], thi[:, j] = t[np.searchsorted(e, lo[:, j])], t[np.searchsorted(e, hi[:, j])]
     return tlo, thi
 

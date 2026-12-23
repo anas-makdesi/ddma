@@ -194,8 +194,9 @@ class LearnedTransitions:
     def mask(self, sets) -> np.ndarray:
         """The mask over all states of a union of boxes (a set with ``lo`` and ``hi``, or a list of
         them) that is made of whole cells, or of a mask over the cells. False outside, also for a
-        box that reaches out of the grid (:meth:`check` takes such a box as possible there). Faces
-        closer than about 1e-9 of the smaller cell beside them count as equal."""
+        box that reaches out of the grid (:meth:`check` takes such a box as possible there). A set
+        face counts as equal to a cell face when they are closer than about 1e-9 of the distance to
+        the next cell face on that axis."""
         return _mask(self.partition, sets)
 
     def _label(self, sets):
