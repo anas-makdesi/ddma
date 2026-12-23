@@ -273,6 +273,20 @@ class NeuralNetwork:
         c, r = 0.5 * (lo + hi), 0.5 * (hi - lo)
         return self._backward(np.eye(self.n_out), len(self.weights) - 1, self._ranges(c, r), c, r)
 
+    def lipschitz_bound(self) -> float:
+        """A Lipschitz constant in the infinity norm: the largest row sum of
+        :math:`|W_L| \\cdots |W_1|`. All activations here have slopes in [0, 1], so every
+        generalised Jacobian is :math:`W_L D_{L-1} \\cdots D_1 W_1` with diagonal
+        :math:`0 \\le D_k \\le I` and is bounded entrywise by that product [elementary]. Never
+        larger than the product of the norms of the layers, the plain bound that
+        [combettes2020lipschitz] improve on in their setting."""
+        if self.activation not in ("relu", "tanh", "sigmoid"):
+            raise ValueError(f"no Lipschitz bound for activation {self.activation!r}")
+        S = np.ones(self.n_in)
+        for W in self.weights:
+            S = np.abs(W) @ S
+        return float(S.max())
+
     def _output_bounds(self, outputs, c, r) -> LinearBounds:
         """Affine bounds of output ``outputs[i]`` alone on box ``i`` (one row per box)."""
         C = np.eye(self.n_out)[outputs][:, None, :]
