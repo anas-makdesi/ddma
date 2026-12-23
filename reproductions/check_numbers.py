@@ -88,6 +88,8 @@ CHECKS = {
     "aaai2022_delgrange": (["reproductions/aaai2022_delgrange.py"], "quick"),
     "cav2024_abate": (["reproductions/cav2024_abate.py"], "quick"),
     "cav2024_abate_full": (["reproductions/cav2024_abate.py", "--full"], "full"),
+    "cav2025_abate": (["reproductions/cav2025_abate.py"], "quick"),
+    "cav2025_abate_full": (["reproductions/cav2025_abate.py", "--full"], "full"),
     "neurips2022_abate": (["reproductions/neurips2022_abate.py"], "quick"),
     "arxiv2025_reed": (["reproductions/arxiv2025_reed.py"], "quick"),
     "arxiv2025_reed_full": (["reproductions/arxiv2025_reed.py", "--full"], "full"),
