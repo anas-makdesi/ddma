@@ -391,7 +391,7 @@ class Splines:
         return np.linspace(-self.horizon, 0, self.mesh_size)
 
     def round(self, histories) -> np.ndarray:
-        """Lattice indices (k, (N+2) n) of the spline nearest to each history (k, K+1, n)."""
+        """Lattice indices ``(k, (N+2) n)`` of the spline nearest to each history (k, K+1, n)."""
         v = np.asarray(histories, float)[:, :: self.refine] / (2 * self.theta * self.scale)
         return np.rint(v).astype(np.int64).reshape(len(v), -1)
 
@@ -421,19 +421,23 @@ def cover_inputs(U: Box, omega: float, input_scale=None) -> tuple[np.ndarray, fl
     return np.stack([g.ravel() for g in G], axis=1), float(radius)
 
 
-def source_input_lattice(U: Box, omega: float) -> tuple[np.ndarray, float]:
+def source_input_lattice(U: Box, omega: float, input_scale=None) -> tuple[np.ndarray, float]:
     """``(points, radius)``: the source's :math:`[U]_{2\\omega}`, the multiples of
     :math:`2\\omega` inside ``U``, with the distance from which they really cover ``U``. The
     source states ``omega``; it is larger when an end of ``U`` is more than ``omega`` from the
-    last multiple (:math:`U = [0, 1]`, :math:`\\omega = 0.3`: points 0, 0.6, radius 0.4)."""
+    last multiple (:math:`U = [0, 1]`, :math:`\\omega = 0.3`: points 0, 0.6, radius 0.4). With
+    ``input_scale`` the multiples and the radius are in units of the scale, as in
+    :func:`cover_inputs`."""
+    s = np.ones(len(U.lo)) if input_scale is None else np.asarray(input_scale, float)
     axes, radius = [], 0.0
-    for lo, hi in zip(U.lo, U.hi):
-        ks = np.arange(np.ceil(lo / (2 * omega) - 1e-9), np.floor(hi / (2 * omega) + 1e-9) + 1)
+    for lo, hi, v in zip(U.lo, U.hi, 2 * omega * s):
+        ks = np.arange(np.ceil(lo / v - 1e-9), np.floor(hi / v + 1e-9) + 1)
         if not len(ks):
             raise ValueError("no multiple of 2 omega in the input set")
-        x = ks * 2 * omega
+        x = np.clip(ks * v, lo, hi)
         axes.append(x)
-        radius = max(radius, x[0] - lo, hi - x[-1], omega if len(x) > 1 else 0.0)
+        gap = max(x[0] - lo, hi - x[-1]) * 2 * omega / v
+        radius = max(radius, gap, omega if len(x) > 1 else 0.0)
     G = np.meshgrid(*axes, indexing="ij")
     return np.stack([g.ravel() for g in G], axis=1), float(radius)
 
@@ -472,6 +476,7 @@ class DelaySymbolicModel:
     curvature_bound: float
     spline_bound: str = "partition"
     dt: float | None = None
+    initial_given: bool = False
 
     @property
     def n_states(self) -> int:
@@ -485,7 +490,7 @@ class DelaySymbolicModel:
 
     @property
     def points(self) -> np.ndarray:
-        """(S, (K+1) n): the splines on the mesh, one flat row per state."""
+        """``(S, (K+1) n)``: the splines on the mesh, one flat row per state."""
         return self.splines.values(self.index).reshape(self.n_states, -1)
 
     def least_eps(self) -> float:
@@ -528,7 +533,8 @@ class DelaySymbolicModel:
         return out
 
     def sampled_system(self) -> DiscreteTimeSystem:
-        """The sampled concrete system as a core record: states are the piecewise linear
+        """The sampled concrete system as a core record (the input of a step is the one that
+        *arrives* in that period, issued ``input_delay`` earlier): states are the piecewise linear
         histories on the mesh with norm at most :math:`B_0 + \\varepsilon`. The deviations of
         unknown delays are its disturbance, held over a period (the guarantee also covers
         delays that vary within a period)."""
@@ -605,6 +611,24 @@ class DelaySymbolicModel:
                 certified=False,
             ),
         ]
+        if self.system.input_delay > 0:
+            a.append(
+                Assumption(
+                    "input_delay",
+                    f"the input of a period is issued {self.system.input_delay:g} before the "
+                    "period starts; a controller that picks it from the state at the start of "
+                    "the period comes too late",
+                    certified=False,
+                )
+            )
+        if self.initial_given:
+            a.append(
+                Assumption(
+                    "initial_history",
+                    "the initial history was compared with its spline at 2001 times",
+                    certified=False,
+                )
+            )
         if self.omega is not None:
             a.append(Assumption("input_lattice", f"the inputs cover the input set within "
                                 f"{self.omega:g}", certified=False))  # fmt: skip
@@ -647,11 +671,13 @@ def _history(fn, times, n):
 
 
 def _estimate_flow_error(system, splines, index, inputs, tau, dt, rng, n=64):
-    """Ten times the largest change when the step is halved, on random (state, input) pairs."""
+    """Ten times the largest change when the step is halved, on random (state, input) pairs. An
+    estimate: the factor 10 is a habit, not a bound."""
     q = index[rng.integers(len(index), size=n)]
     u = inputs[rng.integers(len(inputs), size=n)]
     H = splines.values(q)
-    dt = tau / 200 if dt is None else dt
+    # the step that `flow` takes; halving a longer one would compare a run with itself
+    dt = min(tau / 200 if dt is None else float(dt), float(system.delays.min()))
     d = system.flow(H, u, tau, dt=dt) - system.flow(H, u, tau, dt=dt / 2)
     return 10 * float(np.max(np.abs(d) / splines.scale))
 
@@ -679,7 +705,8 @@ def build_delay_symbolic_model(
     until no new spline appears.
 
     ``inputs`` (k, m): the symbolic inputs, with ``omega`` their distance from covering the
-    input set (:func:`cover_inputs`; None: the inputs are all there is, and the relation is
+    input set, in units of the certificate's
+    ``input_scale`` (:func:`cover_inputs`; None: the inputs are all there is, and the relation is
     one-sided). ``initial``: :math:`\\xi_0(s)`, default 0. ``N``, ``theta``: the splines.
     ``eps``: the precision, default the smallest the parameters allow; ValueError when it is
     too small. ``flow_error``: bound on the numerical error of one period (default: estimated
@@ -699,7 +726,8 @@ def build_delay_symbolic_model(
     if omega is not None and omega < 0:
         raise ValueError("omega must be nonnegative")
     sp = Splines(D, int(N), float(theta), c.scale, int(refine))
-    xi0 = _history(initial or (lambda s: np.zeros(n)), sp.times, n)
+    fn0 = initial or (lambda s: np.zeros(n))
+    xi0 = _history(fn0, sp.times, n)
 
     # Algorithm 1 (breadth first)
     first = sp.round(xi0[None])
@@ -709,8 +737,12 @@ def build_delay_symbolic_model(
     while todo < len(states):
         q = np.array(states[todo : todo + max(batch // k, 1)])
         H, V = np.repeat(sp.values(q), k, axis=0), np.tile(inputs, (len(q), 1))
-        z = [sp.round(system.flow(H[i : i + batch], V[i : i + batch], tau, dt=dt))
-             for i in range(0, len(H), batch)]  # fmt: skip
+        z = []
+        for i in range(0, len(H), batch):
+            y = system.flow(H[i : i + batch], V[i : i + batch], tau, dt=dt)
+            if not np.all(np.isfinite(y)):
+                raise ValueError("the numerical solution is not finite: reduce dt")
+            z.append(sp.round(y))
         z = np.concatenate(z)
         row = np.empty(len(z), np.int64)
         for i, r in enumerate(z):
@@ -754,7 +786,11 @@ def build_delay_symbolic_model(
         e_d = c.gain(L * (delta @ c.b_each))
     e_u = 0.0 if omega is None else c.gamma(omega)
     least = (e_u + e_d + Lam + rho) / (1 - beta1)
-    start = float(np.max(np.abs(xi0 - sp.values(first)[0]) / s))
+    # xi_0 against its spline, also between the mesh times
+    fine = np.unique(np.concatenate([sp.times, np.linspace(-D, 0, 2001)]))
+    q0 = sp.values(first)[0]
+    q0 = np.stack([np.interp(fine, sp.times, q0[:, i]) for i in range(n)], axis=1)
+    start = float(np.max(np.abs(_history(fn0, fine, n) - q0) / s))
     if eps is None:
         eps = max(least, start)
     if eps < least * (1 - 1e-12) or eps < start:
@@ -770,4 +806,5 @@ def build_delay_symbolic_model(
     return DelaySymbolicModel(
         system, c, sp, tau, index, inputs, successor, None if omega is None else float(omega),
         float(eps), beta1, e_u, e_d, Lam, rho, estimated, B0, speed, M, spline_bound, dt,
+        initial is not None,
     )  # fmt: skip

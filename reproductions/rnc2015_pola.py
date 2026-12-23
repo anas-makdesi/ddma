@@ -18,7 +18,8 @@ there for at least 4 s, reach X2 and stay there for at least 12 s.
    the same run: it shows another strategy.
 3. Whether the simulated run meets the specification.
 4. ddma's stability bounds and models of the same system, delay known and unknown.
-5. The specification certified with a known delay of 0.01, then simulated.
+5. The specification certified with a known delay of 0.01, then simulated. An input is the one
+   that arrives in the period, to be issued 10 s before (run ahead on the symbolic model).
 6. The counterexample of R-0151, item 6, to Theorem 5.2 of the 2010 paper.
 
 Run: ``python reproductions/rnc2015_pola.py``.
@@ -234,8 +235,8 @@ def item_6():
     z = s.flow(q[None, :, None], [0.0], tau)[0, :, 0]
     print(
         f"6. x' = -x + u: successor of the oscillating state lies in [{z.min():.4f}, "
-        f"{z.max():.4f}], its distance to that state {np.abs(q - z).max():.4f}, to every state "
-        f"that covers a reachable history at least {0.9 * lam - z.max():.4f} (allowed {lam})"
+        f"{z.max():.4f}]; its distance to that state is {np.abs(q - z).max():.4f}, to every "
+        f"other state more than {lam - z.max():.4f} (allowed {lam})"
     )
 
 

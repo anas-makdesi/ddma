@@ -198,22 +198,80 @@ def test_states_away_from_reachable_histories_break_theorem_5_2():
     assert c.beta(eps, tau) + c.gamma(om) + lam <= eps + 1e-12  # condition (5.4)
     s = np.linspace(-D, 0, 41)
     # q is within lam of xi_0 = 0
-    q = lam * np.cos(np.pi * s / D)
-    q = -q  # q(0) = -lam, q(-D) = +lam
+    q = -lam * np.cos(np.pi * s / D)  # q(0) = -lam, q(-D) = +lam
     assert q[-1] == -lam and np.abs(q).max() <= lam
     z = sy.flow(q[None, :, None], [0.0], tau)[0, :, 0]
-    # every reachable history is nonnegative; its symbolic state is 0.9 lam above a nearby one
-    H, reach = np.zeros((1, 41, 1)), [np.zeros((1, 41))]
-    for u in np.random.default_rng(0).uniform(0, 1, 30):
+    # reachable histories y are nonnegative; the other states are y + lam - r, 0 < r < max y
+    H, reach = np.zeros((1, 41, 1)), []
+    rng = np.random.default_rng(0)
+    for u in rng.uniform(0, 1, 30):
         H = sy.flow(H, [u], tau)
         reach.append(H[:, :, 0])
-    reach = np.concatenate(reach)
-    assert reach.min() >= 0
-    others = reach + 0.9 * lam
-    assert np.all(np.abs(others - reach).max(axis=1) <= lam)
+    y = np.concatenate(reach)
+    assert y.min() >= 0
+    r = rng.uniform(0.01, 0.99, (len(y), 1)) * np.minimum(lam, y.max(axis=1))[:, None]
+    others = y + lam - r
+    assert np.all(np.abs(others - y).max(axis=1) <= lam)
+    # none of them may be the start: q is the only state within lam of xi_0 = 0
+    assert np.abs(others).max(axis=1).min() > lam
     # no symbolic state is within lam of the successor of q: q has no transition
     assert np.abs(others - z).max(axis=1).min() > lam
     assert np.abs(q - z).max() > lam
+
+
+def scalar(delay=0.1, **kw):
+    sy = DelaySystem(lambda x, xd, u: -2 * x + 0.5 * xd[:, 0] + u, 1, Box([0], [1]), [delay], **kw)
+    return sy, ([[-2]], [[-2]]), ([[[0.5]]], [[[0.5]]]), ([[1]], [[1]])
+
+
+def test_scaled_inputs_give_the_same_precision():
+    J = scalar()
+    eps = []
+    for v in (None, [0.1]):
+        om = 0.3 if v is None else 3.0
+        pts, r = source_input_lattice(J[0].input_set, om, v)
+        assert pts[:, 0] == pytest.approx([0, 0.6])
+        c = halanay_certificate(*J, input_scale=v)
+        m = build_delay_symbolic_model(J[0], c, 3.0, pts, N=0, theta=0.001, omega=r)
+        eps.append(m.eps)
+    assert eps[0] == pytest.approx(eps[1]) and eps[0] > 0.26
+    # rounding never puts a point outside the input set
+    for hi, om in ((0.3, 0.05), (0.6, 0.1), (0.7, 0.05)):
+        U = Box([0.0], [hi])
+        assert np.all(U.contains(source_input_lattice(U, om)[0]))
+
+
+def test_numerical_error_is_seen_when_the_delay_limits_the_step():
+    d = 0.0049
+    a = 2.79 / d
+
+    def rhs(x, xd, u):
+        return -a * x + np.sin(xd[:, 0]) + a * u
+
+    sy = DelaySystem(rhs, 1, Box([0], [1]), [d])
+    c = halanay_certificate(sy, ([[-a]], [[-a]]), ([[[-1]]], [[[1]]]), ([[a]], [[a]]))
+    m = build_delay_symbolic_model(sy, c, 2.0, [[0.0], [1.0]], N=0, theta=0.001)
+    y = sy.flow(m.splines.values(m.index[:1]), [1.0], 2.0)
+    ref = sy.flow(m.splines.values(m.index[:1]), [1.0], 2.0, dt=d / 20)
+    assert m.flow_error >= np.abs(y - ref).max() > 0.5
+    a = 40 / d
+    c = halanay_certificate(sy, ([[-a]], [[-a]]), ([[[-1]]], [[[1]]]), ([[a]], [[a]]))
+    with np.errstate(all="ignore"), pytest.raises(ValueError, match="not finite"):
+        build_delay_symbolic_model(sy, c, 2.0, [[1.0]], N=0, theta=0.001)
+
+
+def test_input_delay_and_initial_history_are_stated():
+    J = scalar(input_delay=1.0)
+    c = halanay_certificate(*J)
+    kw = dict(N=1, theta=0.01)
+    m = build_delay_symbolic_model(J[0], c, 1.0, [[0.0]], **kw)
+    assert "input_delay" in {a.name for a in m.guarantee.assumptions}
+    # zero at the mesh times, large between them
+    m = build_delay_symbolic_model(
+        J[0], c, 1.0, [[0.0]], initial=lambda s: [2 * np.sin(20 * np.pi * s) ** 2], **kw
+    )
+    assert m.eps == pytest.approx(2.0, abs=0.02)
+    assert "initial_history" in {a.name for a in m.guarantee.assumptions}
 
 
 @pytest.mark.parametrize("ranges", [None, [[0.25, 0.3], [0.4, 0.45]]])

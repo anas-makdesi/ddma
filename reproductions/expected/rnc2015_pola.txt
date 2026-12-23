@@ -19,4 +19,4 @@
 5. delay known  : precision 0.00067, 7 of 31 states surely in X1 and X2, 7 of them can stay for ever
    from rest the goal is certified after 1 period(s); simulated x(2) = (0.0127, 0.1020)
 5. delay unknown: precision 0.00391, 0 of 31 states surely in X1 and X2, 0 of them can stay for ever
-6. x' = -x + u: successor of the oscillating state lies in [-0.0407, -0.0368], its distance to that state 0.1407, to every state that covers a reachable history at least 0.1268 (allowed 0.1)
+6. x' = -x + u: successor of the oscillating state lies in [-0.0407, -0.0368]; its distance to that state is 0.1407, to every other state more than 0.1368 (allowed 0.1)

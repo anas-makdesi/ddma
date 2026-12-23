@@ -16,7 +16,7 @@ wave 10. It extends [Pola, Girard and Tabuada 2008](pola2008approximately.md), w
 ## Status
 
 - MATLAB: planned (full parity, later stage).
-- Comparison: not comparable (no shared benchmark has a time delay, and no other method in ddma accepts one).
+- Comparison: not comparable because no shared benchmark has a time delay, and no other method in ddma accepts one.
 
 ## Problem
 
@@ -53,7 +53,9 @@ the left, two-sided if `omega` is given and the delays are known.
 
 ## Main results (R-0151)
 
-- (Thm. 5.6 with Algorithm 1.) The relation above; the model is finite.
+- (Item 4.) The relation above; the model is finite (Thm. 5.5). The algorithm is published. The source proves the relation
+  for a larger model, all rounded reachable histories (Thm. 5.6), with a gap; for the output of the algorithm ddma proves it
+  with the same argument.
 - (Item 5, ddma.) Delays that are unknown and vary in given ranges: the model uses the middle of each range and the difference is
   paid in $\varepsilon$. Controllers transfer; the bisimulation is lost. `pola2015symbolic` treats such delays with extra
   labels in the model.
@@ -61,8 +63,9 @@ the left, two-sided if `omega` is given and the delays are known.
 
 ## Guarantee
 
-`new_unproven`: the published theorem, plus ddma's elementary steps (bounds on size and curvature, the smaller rounding term, unknown delays).
-The numerical solution of the delay equation is not certified: its error is estimated by halving the step, unless the caller gives a bound.
+`new_unproven`: the published algorithm with ddma's proofs of R-0151, all elementary (the relation for the algorithm's output, bounds on size and
+curvature, the smaller rounding term, unknown delays). The numerical solution of the delay equation is not certified: its error is estimated
+by halving the step, unless the caller gives a bound. An initial history given as a function is compared with its spline at 2001 times.
 
 ## Use
 
@@ -85,7 +88,8 @@ controller = tracking_controller(model, reach_avoid(model, goal.mask("goal")))
 A set of points becomes a set of histories: `history_box` asks that the whole last piece of the trajectory lies in the box.
 
 **Input delay.** An input that takes $r$ time units to arrive must be chosen $r$ earlier. The controller then has to run ahead on
-the symbolic model, which is deterministic, and cannot react to the measured state in between.
+the symbolic model, which is deterministic, and cannot react to the measured state in between. The guarantee of a model with
+`input_delay` says so.
 
 ## Complexity
 
@@ -97,10 +101,10 @@ the state before, and there are few of them.
 
 - **Theorem 5.2 is false as stated** (MAJOR for the theorem, no effect on Algorithm 1). The symbolic states may be any
   countable set near the *reachable* histories. The proof then uses that the successor of a symbolic state is
-  reachable, but a symbolic state need not be reachable itself. For $\dot x = -x + u$, $U = [0, 1]$, started at 0, a symbolic state
-  can be slightly negative; its successor is negative too, every other symbolic state lies above, and the model is stuck where
-  the system is not. Theorem 5.6 has the same gap for its set of states (5.11), and ddma has neither a proof nor a
-  counterexample there. `pola2015symbolic` allows wider transitions, which closes the gap.
+  reachable, but a symbolic state need not be reachable itself. For $\dot x = -x + u$, $U = [0, 1]$, started at 0, the only symbolic state
+  allowed as the start can be one that ends slightly below 0; its successor is negative too, every other symbolic state lies above, and the model is stuck where
+  the system is not. The proof of Theorem 5.6 has the same gap for its set of states (5.11). The theorem still holds if
+  $\beta(h^2 M / 8 + \theta, \tau) \le (N + 1) \theta$ (R-0151); the other case is open. `pola2015symbolic` allows wider transitions, which closes the gap.
 - The inputs $[U]_{2\lambda}$ (multiples of $2 \lambda$ in $U$) need not be within $\lambda$ of all of $U$:
   $U = [0, 1]$, $\lambda = 0.3$ gives $\{0, 0.6\}$, and 1 is 0.4 away. {func}`~ddma.methods.time_delay.cover_inputs` uses
   a grid that covers $U$; {func}`~ddma.methods.time_delay.source_input_lattice` gives the source's points with their real distance.
@@ -123,10 +127,10 @@ $\dot x_1 = -8 x_1 + \tanh(x_2(t - d))$, $\dot x_2 = -9 x_2 + \sin(x_1(t - d)) +
 | $\beta(1, \tau)$; $\gamma(1)$ | 0.496; 13.56 | $10^{-6}$; 0.136 |
 | precision $\varepsilon$, delay unknown | 0.12 | 0.0080 (11 states), 0.0045 (76 states) |
 | precision $\varepsilon$, delay 0.01 | | 0.0047, 0.0012 |
-| time for the whole model | 203,215 s (estimate, 2010 laptop) | under 5 s |
+| time for the whole model | 203,215 s (estimate; model with labels for the delay) | under 5 s (no such labels) |
 
-The authors' bounds hold for the whole state space of their functional and for inputs around 0; ddma's hold for $\|x\| \le 0.5$ and inputs in $[0.7,
-1.3]$, the ones the strategy uses. The goal sets of the example are 0.005 wide, so $\varepsilon = 0.12$ says nothing about them. With the
+The authors' bounds hold for inputs up to 0.3 around 0 and delays that change slowly; ddma's hold for $\|x\| \le 0.5$ and inputs in $[0.7,
+1.3]$, the ones the strategy uses, and for any measurable delay in the range. (The input set of the papers contains 0; ddma's proof does not need that.) The goal sets of the example are 0.005 wide, so $\varepsilon = 0.12$ says nothing about them. With the
 delay known, ddma certifies reaching $[0.01, 0.015] \times [0.1, 0.15]$ after one period and staying there at the sampling instants (and during the last
 0.01 before each); with the delay unknown, $\varepsilon = 0.0039$ is still too large.
 
