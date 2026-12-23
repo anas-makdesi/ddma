@@ -21,10 +21,10 @@ system with a bounded disturbance, or a hybrid automaton whose modes are the reg
   :func:`ddma.methods.inclusion_tube.inclusion_tube` reads), and as a SpaceEx model
   (:func:`write_spaceex`).
 
-Regions here are closed, cover the domain and overlap on their boundaries only, where the
-pieces agree up to rounding. The errors are proven for the affine pieces themselves, on closed
-regions, not for the network, so the claim about f does not depend on how well a piece
-matches the network.
+Regions here are closed, cover the domain and overlap on their boundaries only, where affine
+pieces of a network agree up to rounding (constant ones do not). The errors are proven for the
+pieces themselves, on closed regions, not for the network, so the claim about f does not depend
+on how well a piece matches the network.
 
 Theory register: R-0112. Rounding: ordinary floating point with a relative margin of 1e-12, not
 outward rounded.
@@ -116,8 +116,8 @@ def linear_regions(
     ``ValueError`` above ``max_regions``.
 
     With a step as last hidden layer the pieces are constant ([edwards2023tradeoff], Secs. 2.5 and
-    4): ``A`` is zero. The network jumps between them; on a common face it has the value
-    of one side, while the closed pieces here each carry their own.
+    4): ``A`` is zero. The network jumps between them; on a common face it may have the value of one
+    side or another one, while the closed pieces here each carry their own.
     """
     lo, hi = np.asarray(lo, float).reshape(-1), np.asarray(hi, float).reshape(-1)
     n = network.n_in

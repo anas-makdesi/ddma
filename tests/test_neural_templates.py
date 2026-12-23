@@ -82,6 +82,23 @@ def test_bounds_contain_step_networks(hidden, width):
         assert np.all(np.einsum("kij,kj->ki", B.A_hi, t) + B.b_hi >= y - 1e-9)
 
 
+def test_bounds_on_a_jump():
+    """Points on a jump: a rounding error of 1e-17 must not cost the whole jump."""
+    net = NeuralNetwork([[[0.1]], [[1.0]]], [[-0.05], [0.0]], activation="step")
+    assert net.box_bounds([[0.5]], [[0.6]])[0][0, 0] <= net([[0.5]])[0, 0]
+    rng = np.random.default_rng(0)
+    for seed in range(20):
+        net = _random_step_net(seed, (6,))
+        W, b = net.weights[0], net.biases[0]
+        x = rng.uniform(-1, 1, (300, 2))
+        i = rng.integers(6, size=300)
+        x -= ((np.sum(x * W[i], axis=1) + b[i]) / np.sum(W[i] ** 2, axis=1))[:, None] * W[i]
+        y = net(x)
+        for side in (0.0, 1e-3):
+            lo, hi = net.box_bounds(x, x + side)
+            assert np.all(lo <= y + 1e-9) and np.all(y <= hi + 1e-9)
+
+
 # --------------------------------------------------------------------------------- pieces
 
 
@@ -178,6 +195,20 @@ def test_best_output_layer_by_hand():
     cut = x[np.argmax(y != y[0])][0]
     assert err == pytest.approx(0.5 * max(cut, 1 - cut), abs=2e-3)
     assert 0.25 <= err < 0.27
+
+
+@pytest.mark.parametrize("scale", [1e-9, 1e-7, 1e6])
+def test_best_output_layer_at_any_scale(scale):
+    raw, best = (
+        fit_step_network(
+            lambda x: scale * x, [0], [1], (5,), rng=np.random.default_rng(0), iterations=200,
+            refit=refit,
+        )
+        for refit in (False, True)
+    )  # fmt: skip
+    x = np.linspace(0, 1, 1001)[:, None]
+    e_raw, e_best = (np.abs(n(x) / scale - x).max() for n in (raw, best))
+    assert e_best <= e_raw + 0.01 and e_best < 0.3
 
 
 def test_step_training_refuses_bad_arguments():

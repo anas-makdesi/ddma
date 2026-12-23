@@ -9,6 +9,9 @@
 - Fig. 3 and the task of Table 2: sets reached within 1 time unit through each shape. The source
   runs PHAVer, SpaceEx and Flow*; ddma follows the sets itself (``ddma.methods.inclusion_tube``).
 
+The errors of the source are the largest sampled ones divided by 0.8 (authors' code); those of ddma
+are proven and at most 2 % (10 % in 4-D) above the largest error met.
+
 Not reproduced: Table 2 (times), the runs of the three tools, the success rates of Table 3.
 
 Run:  python reproductions/qest2023_edwards.py          (about 30 s, 2 networks per row)
@@ -465,8 +468,7 @@ def main():
     baselines(a.full)
     table_3(done)
     reachable_sets(done)
-    slow = sorted(((t, _key(j)) for j, (_, t) in done.items()), reverse=True)[:3]
-    print("(timing) longest proofs: " + ", ".join(f"{k} {t:.1f} s" for t, k in slow))
+    print(f"(timing) longest proof: {max(t for _, t in done.values()):.1f} s")
 
 
 if __name__ == "__main__":

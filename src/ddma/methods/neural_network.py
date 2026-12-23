@@ -170,7 +170,8 @@ class NeuralNetwork:
 
     def __call__(self, z):
         """:math:`N(z)` for rows ``z`` (k, n_in). Written with NumPy operations, so it also
-        accepts :class:`ddma.numerics.interval.Interval` and Taylor-model arrays."""
+        accepts :class:`ddma.numerics.interval.Interval` and Taylor-model arrays (not with a
+        step layer)."""
         y = z
         last = len(self.weights) - 1
         for k, (W, b) in enumerate(zip(self.weights, self.biases)):
@@ -198,12 +199,14 @@ class NeuralNetwork:
         """Input ranges ``(l, u)`` (k, n_j) of every hidden layer on the boxes: interval
         arithmetic intersected with affine bounds propagated forward through the layers
         (``"forward"``, cheap for few inputs) and, for ``"backward"``, with CROWN for the
-        neurons that these leave undecided on some box."""
+        neurons that these leave undecided on some box. The input of a step is widened by a
+        relative margin of 1e-12: beside a jump a rounding error would cost the whole jump."""
         k, d = c.shape
         out = []
         lo, hi = c - r, c + r
         AL = AU = r[:, None, :] * np.eye(d)  # affine bounds of the layer's input, in t
         bL = bU = c
+        size = np.maximum(np.abs(lo), np.abs(hi))  # of the terms that are added up
         for j, (W, b) in enumerate(zip(self.weights[:-1], self.biases[:-1])):
             P, Q = np.maximum(W, 0.0), np.minimum(W, 0.0)
             nl, nu = lo @ P.T + hi @ Q.T + b, hi @ P.T + lo @ Q.T + b
@@ -220,6 +223,9 @@ class NeuralNetwork:
                     nl[:, free] = np.maximum(nl[:, free], B.b_lo - np.abs(B.A_lo).sum(-1))
                     nu[:, free] = np.minimum(nu[:, free], B.b_hi + np.abs(B.A_hi).sum(-1))
             nl = np.minimum(nl, nu)  # crossed by rounding only
+            size = size @ np.abs(W).T + np.abs(b)
+            if self._kind(j) == "step":
+                nl, nu = nl - 1e-12 * size, nu + 1e-12 * size
             out.append((nl, nu))
             lo, hi = self._activate(nl, j), self._activate(nu, j)
             s, t, low, below = self._lines(nl, nu, j)
@@ -485,8 +491,9 @@ def fit_step_network(
 
     Two choices of ddma: the search runs in inputs scaled to :math:`[-1, 1]` and outputs scaled by
     the largest spread; and with ``refit`` the output layer is then replaced by the best one for
-    the hidden layers found, by one linear program per output [elementary]. No guarantee is
-    attached: certify the result.
+    the hidden layers found, by one linear program per output [elementary]. Best means the smallest
+    largest error on the ``samples`` points, not on the whole box. No guarantee is attached: certify
+    the result.
     """
     lo, hi = np.asarray(lo, float).reshape(-1), np.asarray(hi, float).reshape(-1)
     if np.any(lo >= hi):
@@ -556,16 +563,27 @@ def _refit_output(net, X, Y) -> NeuralNetwork:
     R, h = S.shape
     one = np.ones((R, 1))
     W, b = net.weights[-1].copy(), net.biases[-1].copy()
+    before = np.abs(net(X) - Y).max(axis=0)
     A = np.block([[S, one, -one], [-S, -one, -one]])
     for j in range(Y.shape[1]):
         top, bottom = np.full(R, -np.inf), np.full(R, np.inf)
         np.maximum.at(top, which, Y[:, j])
         np.minimum.at(bottom, which, Y[:, j])
+        # outputs scaled to [-1, 1]: the solver's tolerance is absolute
+        mid = 0.5 * (top.max() + bottom.min())
+        half = 0.5 * (top.max() - bottom.min())
+        if not half > 0:
+            W[j], b[j] = 0.0, mid
+            continue
+        top, bottom = (top - mid) / half, (bottom - mid) / half
         # value - t <= bottom and value + t >= top on every pattern
         res = linprog(
             np.r_[np.zeros(h + 1), 1.0], A_ub=A, b_ub=np.r_[bottom, -top],
             bounds=[(None, None)] * (h + 1) + [(0, None)], method="highs",
         )  # fmt: skip
-        if res.status == 0:  # else the output found by the search stays
-            W[j], b[j] = res.x[:h], res.x[h]
+        if res.status == 0:
+            w, w0 = half * res.x[:h], mid + half * res.x[h]
+            # else the output found by the search stays
+            if np.abs(S[which] @ w + w0 - Y[:, j]).max() <= before[j]:
+                W[j], b[j] = w, w0
     return NeuralNetwork([*net.weights[:-1], W], [*net.biases[:-1], b], activation="step")
