@@ -230,7 +230,7 @@ def test_records_and_refusals():
 
 def test_bounds_do_not_depend_on_the_place_of_the_data():
     """Moving data and points far from 0 changes no standard deviation (found by a late review:
-    it was up to 35 times too small for derivatives at 1e6 length scales)."""
+    it was more than 50 times too small for derivatives at 1e6 length scales)."""
     t = np.linspace(-1, 1, 40)[:, None]
     p = np.array([[0.0], [0.25], [0.75]])
     out = []
@@ -252,7 +252,8 @@ def test_bounds_do_not_depend_on_the_place_of_the_data():
 
 
 def test_one_data_point_far_from_the_others():
-    """A far point says nothing about f near 0, wherever it stands in the data."""
+    """A far point says nothing about f near 0, wherever it stands in the data (measuring all
+    points from the first one would fail here)."""
     x = np.linspace(-1, 1, 25)[:, None]
     q = np.linspace(-0.9, 0.9, 7)[:, None]
     kernel = RadialKernel(lengthscale=0.7)

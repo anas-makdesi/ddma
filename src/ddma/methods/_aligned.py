@@ -5,28 +5,43 @@ import numpy as np
 __all__ = []
 
 
-def face_slack(width, face) -> np.ndarray:
-    """How far a set face may be from a cell face to count as the same, since both are rounded:
-    1e-9 of the smallest cell ``width`` (n,) or 4 units of rounding of ``face`` (..., n), and never
-    more than a quarter of that width. Never the width of the cell itself: the outer cells of a
-    grid can be huge."""
-    return np.minimum(np.maximum(1e-9 * width, 4 * np.spacing(np.abs(face))), width / 4)
+def face_slack(lo, hi):
+    """``(tlo, thi)`` for cells ``[lo, hi]`` (K, n): how far a set face may be from each cell face
+    to count as the same, since both are rounded. It is 1e-9 of the distance g to the next cell
+    face of that axis or, if more, 4 units of rounding of the face, but at most 1e-6 g. So it is
+    at most a millionth of the smaller of the two cells that meet there, however large the other
+    one is."""
+    tlo, thi = np.empty(lo.shape), np.empty(hi.shape)
+    for j in range(lo.shape[1]):
+        e = np.unique(np.concatenate([lo[:, j], hi[:, j]]))
+        gap = np.diff(e)
+        gap = np.minimum(np.append(gap, np.inf), np.insert(gap, 0, np.inf))
+        t = np.minimum(np.maximum(1e-9 * gap, 4 * np.spacing(np.abs(e))), 1e-6 * gap)
+        tlo[:, j], thi[:, j] = t[np.searchsorted(e, lo[:, j])], t[np.searchsorted(e, hi[:, j])]
+    return tlo, thi
 
 
-def cells_in_box(lo, hi, box, what: str = "a set") -> np.ndarray:
+def cells_in_box(lo, hi, slack, box, what: str = "a set") -> np.ndarray:
     """The mask of the cells ``[lo, hi]`` (K, n), which fill a box, that make up the part of ``box``
-    on them (empty for a box beside them). ``ValueError`` if ``box`` cuts through a cell, or lies on
-    the cells but is too thin to hold one."""
-    width = np.min(hi - lo, axis=0)
-    low, high = lo.min(axis=0), hi.max(axis=0)
+    on them (empty for a box beside them), with ``slack`` from :func:`face_slack`. ``ValueError``
+    if ``box`` cuts through a cell, or lies on the cells but is too thin to hold one."""
     a, b = np.asarray(box.lo, float), np.asarray(box.hi, float)
-    tlo, thi = face_slack(width, lo), face_slack(width, hi)
+    if a.shape != lo.shape[1:]:
+        raise ValueError(f"{what} must have {lo.shape[1]} coordinates")
+    tlo, thi = slack
     inside = np.all((lo - a >= -tlo) & (b - hi >= -thi), axis=1)
     if np.any(np.all((b - lo > tlo) & (hi - a > thi), axis=1) & ~inside):
         raise ValueError(f"{what} cuts through cells: choose a grid whose edges contain its faces")
-    beside = ((a < low) & (b - low <= face_slack(width, low))) | (
-        (b > high) & (high - a <= face_slack(width, high))
-    )
-    if not np.any(inside) and not np.any(beside):
-        raise ValueError(f"{what} is thinner than a cell and holds none")
+    if not np.any(inside):
+        low, high, slow, shigh = outer_faces(lo, hi, slack)
+        beside = ((a < low) & (b - low <= slow)) | ((b > high) & (high - a <= shigh))
+        if not np.any(beside):
+            raise ValueError(f"{what} is thinner than a cell and holds none")
     return inside
+
+
+def outer_faces(lo, hi, slack):
+    """``(low, high, slow, shigh)``: the box that the cells fill and the slack of its faces."""
+    axes = np.arange(lo.shape[1])
+    i, k = lo.argmin(axis=0), hi.argmax(axis=0)
+    return lo[i, axes], hi[k, axes], slack[0][i, axes], slack[1][k, axes]

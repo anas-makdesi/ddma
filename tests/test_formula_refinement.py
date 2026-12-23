@@ -411,6 +411,25 @@ def test_masks_and_sets_beyond_the_cells(paper, linear):
         aligned_masks(tenths, {"a": core.Box([0.5], [0.5])})
 
 
+def test_masks_with_one_very_small_cell():
+    """Small cells far from a set do not make its rounded faces wrong."""
+    Q = core.AdaptiveBoxPartition(ddma.RectangularPartition.uniform([-1], [1], [10]))
+    for _ in range(24):
+        Q = Q.split([0])
+    lo, _ = Q.cell_boxes(np.arange(Q.n_cells))
+    for a in (-0.6, -0.2, 0.2, 0.4):
+        mask = aligned_masks(Q, {"a": core.Box([a], [1])})["a"]
+        assert np.array_equal(mask, lo[:, 0] > a - 0.1)
+    # cells of a few rounding units: only the faces themselves count
+    P = ddma.RectangularPartition.uniform([2.0**52], [2.0**52 + 32], [4])
+    with pytest.raises(ValueError, match="cuts through"):
+        aligned_masks(P, {"a": core.Box([2.0**52 + 2], [2.0**52 + 6])})
+    with pytest.raises(ValueError, match="coordinates"):
+        aligned_masks(
+            ddma.RectangularPartition.uniform([0, 0], [1, 1], [2, 2]), {"a": core.Box([0], [1])}
+        )
+
+
 @pytest.mark.parametrize("far", [1e9, 1e15])
 def test_masks_next_to_huge_outer_cells(far):
     """A face is compared by the smallest cell, not by the huge cell beside it."""
@@ -423,7 +442,7 @@ def test_masks_next_to_huge_outer_cells(far):
             with pytest.raises(ValueError, match="cuts through"):
                 aligned_masks(P, {"a": core.Box(b[:1], b[1:])})
         with pytest.raises(ValueError, match="beyond"):
-            aligned_masks(P, {"a": core.Box([-far], [far + 1.5])})
+            aligned_masks(P, {"a": core.Box([-far], [far * (1 + 1e-8)])})
 
 
 @pytest.mark.parametrize("rule", ["source", "influence"])

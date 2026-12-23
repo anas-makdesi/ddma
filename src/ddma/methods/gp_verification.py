@@ -44,7 +44,7 @@ from ..core.finite_stochastic import IntervalTransitions
 from ..core.guarantees import SpecificationSatisfied
 from ..core.random_abstraction import _grid
 from ..synthesis.pctl import FormulaCheck, check_formula
-from ._aligned import cells_in_box
+from ._aligned import cells_in_box, face_slack
 
 __all__ = [
     "LearnedMap",
@@ -194,7 +194,8 @@ class LearnedTransitions:
     def mask(self, sets) -> np.ndarray:
         """The mask over all states of a union of boxes (a set with ``lo`` and ``hi``, or a list of
         them) that is made of whole cells, or of a mask over the cells. False outside, also for a
-        box that reaches out of the grid (:meth:`check` takes such a box as possible there)."""
+        box that reaches out of the grid (:meth:`check` takes such a box as possible there). Faces
+        closer than about 1e-9 of the smaller cell beside them count as equal."""
         return _mask(self.partition, sets)
 
     def _label(self, sets):
@@ -244,8 +245,9 @@ def _mask(partition, sets) -> np.ndarray:
         out[:K] = sets
         return out
     lo, hi = partition.cell_boxes(np.arange(K))
+    slack = face_slack(lo, hi)
     for S in sets if isinstance(sets, (list, tuple)) else [sets]:
-        out[:K] |= cells_in_box(lo, hi, S)
+        out[:K] |= cells_in_box(lo, hi, slack, S)
     return out
 
 

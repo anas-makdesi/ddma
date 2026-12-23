@@ -41,7 +41,7 @@ from ..synthesis.pctl import (
     parse_pctl,
     synthesize_formula,
 )
-from ._aligned import cells_in_box, face_slack
+from ._aligned import cells_in_box, face_slack, outer_faces
 
 __all__ = ["FormulaRefinement", "aligned_masks", "refine_for_formula"]
 
@@ -61,19 +61,18 @@ def aligned_masks(cells, sets: Mapping) -> dict:
     set meets it. When a set is made up of whole cells, the mask says exactly which ones; a state
     on a common face belongs to the cell that :meth:`index_of` gives. ``ValueError`` if a set
     cuts through a cell, is thinner than a cell or reaches beyond the cells: no mask over the
-    cells can say that a run that leaves them may be in the set. Give such a set as a set."""
+    cells can say that a run that leaves them may be in the set. Give such a set as a set.
+    Faces closer than about 1e-9 of the smaller cell beside them count as equal."""
     lo, hi = cells.cell_boxes(np.arange(cells.n_cells))
-    low, high = lo.min(axis=0), hi.max(axis=0)
-    width = np.min(hi - lo, axis=0)
+    slack = face_slack(lo, hi)
+    low, high, slow, shigh = outer_faces(lo, hi, slack)
     out = {}
     for name, boxes in sets.items():
         mask = np.zeros(cells.n_cells, bool)
         for b in boxes if isinstance(boxes, (list, tuple)) else [boxes]:
-            if np.any(low - b.lo > face_slack(width, low)) or np.any(
-                b.hi - high > face_slack(width, high)
-            ):
+            if np.any(low - b.lo > slow) or np.any(b.hi - high > shigh):
                 raise ValueError(f"the set {name!r} reaches beyond the cells")
-            mask |= cells_in_box(lo, hi, b, f"the set {name!r}")
+            mask |= cells_in_box(lo, hi, slack, b, f"the set {name!r}")
         out[name] = mask
     return out
 

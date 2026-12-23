@@ -87,6 +87,8 @@ class RadialKernel:
         ls = np.asarray(self.lengthscale, float)
         if ls.ndim > 1 or not np.all(np.isfinite(ls)) or np.any(ls <= 0):
             raise ValueError("lengthscale must be positive, one number or one per coordinate")
+        if np.any(ls < 1e-150) or np.any(ls > 1e150):  # its square is used
+            raise ValueError("lengthscale must lie between 1e-150 and 1e150")
         if not (np.isfinite(self.variance) and self.variance > 0):
             raise ValueError("variance must be positive")
         object.__setattr__(self, "lengthscale", float(ls) if ls.ndim == 0 else tuple(ls.tolist()))

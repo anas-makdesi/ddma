@@ -279,8 +279,8 @@ def rkhs_approximation(
     z = mesh(int(centres))
     K = kernel(z, z)
     c = np.linalg.solve(K + ridge * kernel.variance * np.eye(len(z)), np.asarray(f(z), float))
-    # rounding: a kernel value is off by a few units, more for coordinates that are large in
-    # length scales (their differences lose digits), and so is every sum of len(z) terms
+    # rounding: a kernel value is off by a few units, and so is every sum of len(z) terms; the
+    # term for coordinates that are large in length scales is on the safe side
     far = float(np.max(np.maximum(np.abs(lo), np.abs(hi)) / ls))
     rounding = 8 * (len(z) + 4 + far) * np.finfo(float).eps * kernel.variance
     size = float(np.abs(c).sum())
