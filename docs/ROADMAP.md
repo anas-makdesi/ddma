@@ -40,7 +40,7 @@ from #40 on with its item.
 |---|---|---|
 | M0 Foundations | done; follow-ups mostly done | — |
 | M1 Core records and contracts | done (MATLAB help-text names left) | — |
-| M2 External methods, deterministic | 26 of 29 items done (M2.1, M2.3, M2.6 to M2.27, M2.30, M2.31); open: sampling interface in the core (M2.2), Gaussian processes (M2.4, M2.5) | waves 1 to 4, 7, 8 |
+| M2 External methods, deterministic | 28 of 31 items done (M2.1, M2.3, M2.6 to M2.27, M2.30, M2.31, M2.33, M2.34); open: sampling interface in the core (M2.2), Gaussian processes (M2.4, M2.5) | waves 1 to 4, 7, 8 |
 | MS Specifications and synthesis | MS.1 done; games for any automaton acceptance in Python ([#109](https://github.com/anas-makdesi/ddma/pull/109)); next: the patrol problem of Reissig et al. (MS.6) | — |
 | M3 Sets beyond boxes | in progress: zonotopes ([#88](https://github.com/anas-makdesi/ddma/pull/88)) the partition core ([#97](https://github.com/anas-makdesi/ddma/pull/97)) and polytopes ([#120](https://github.com/anas-makdesi/ddma/pull/120)); next: wave 5 | wave 4 (partition core), wave 5 |
 | M4 Stochastic systems | not started | wave 6 |
@@ -138,6 +138,8 @@ join the wave whose machinery they need.
 | 8 Neural networks | 214 (methods catalogue) | Edwards, Giacobbe, Abate 2023 | M2.27 | done [#245](https://github.com/anas-makdesi/ddma/pull/245) |
 | 8 Neural networks | 87 (methods catalogue) | Abate, Giacobbe, Schnitzer 2024 | M2.30 | done [#248](https://github.com/anas-makdesi/ddma/pull/248) |
 | 8 Neural networks | 177 (methods catalogue) | Yang, Mo, Tran, Xiang 2024 | M2.31 | done [#247](https://github.com/anas-makdesi/ddma/pull/247) |
+| 8 Neural networks | 253 (methods catalogue) | Reed, Laurenti, Lahijanian 2025 | M2.33 | done [#249](https://github.com/anas-makdesi/ddma/pull/249) |
+| 8 Neural networks | 240 (methods catalogue) | Delgrange, Nowé, Pérez 2022 | M2.34 | done [#250](https://github.com/anas-makdesi/ddma/pull/250) |
 | before waves | 35 | Ajeleye, Lavaei, Zamani 2023 | M2.1 | done |
 | before waves | 36 | Kazemi et al. 2024 | M2.3 | done |
 | not yet placed | 37, 38 | Hashimoto et al. 2022; Skovbekk et al. 2025 | M2.5, M4.4 | planned |
@@ -304,6 +306,8 @@ in wave order. MATLAB parity of each method is tracked on the [parity](guides/pa
 | M2.27 | **Edwards, Giacobbe, Abate (QEST 2023)**: neural abstractions with constant pieces and with a sigmoid layer. Wave 8. | Three network shapes with proven errors, compared on the systems of the source. | done: Python [#245](https://github.com/anas-makdesi/ddma/pull/245) (`fit_step_network`, `grid_regions`, R-0112); PHAVer, SpaceEx, Flow\* and dReal runs and times not reproduced; MATLAB planned |
 | M2.30 | **Abate, Giacobbe, Schnitzer (CAV 2024)**: bisimulations of integer programs, learned as decision trees and proven by a solver. Wave 8. | Runs may stutter: a program that needs many steps to leave a class still gets a small finite model, with ranking functions that show it leaves. | done: Python [#248](https://github.com/anas-makdesi/ddma/pull/248) (`ddma.methods.bisimulation_learning`, `ddma.methods.integer_program`, R-0117), optional solver Z3; nuXmv, CPAChecker and Ultimate runs not reproduced; programs with choices (Abate et al. 2025) open; MATLAB planned |
 | M2.31 | **Yang, Mo, Tran, Xiang (ACC 2024)**: a finite graph of cells for a network model, with cells from the samples. Wave 8. | Formulas of computation tree logic on finite abstractions, with the answers yes, no and undecided, and proofs that no run stays in a set of cells; both usable by every grid method. | done: Python [#247](https://github.com/anas-makdesi/ddma/pull/247) (`ddma.methods.network_transitions`, `ddma.synthesis.ctl`, R-0118); training of the networks and runs of the NNV toolbox not reproduced; MATLAB planned |
+| M2.33 | **Reed, Laurenti, Lahijanian (arXiv 2025)**: verification of a system with many states on a grid of the latent space of a convex encoder. Wave 8. | The first abstraction whose cells are preimages of a learned map, and proven error bounds for Gaussian process regression, which M2.4 and M2.5 can reuse. | done: Python [#249](https://github.com/anas-makdesi/ddma/pull/249) (`ddma.methods.latent_abstraction`, `ddma.numerics.gaussian_process`, R-0120), with corrected goal regions; the learned kernels, the controller of the 26-state example and all times not reproduced; MATLAB planned |
+| M2.34 | **Delgrange, Nowé, Pérez (AAAI 2022)**: a small random model learned from a reinforcement learning controller, with a new controller on it. Wave 8. | The first finite random model of a learned controller, with checks of how far its answers can be from those of the system; the learning part runs without a deep learning library and can be reused. | done: Python [#250](https://github.com/anas-makdesi/ddma/pull/250) (`ddma.methods.latent_model`, `ddma.methods.latent_training`, R-0121), with a corrected constant for rewards; LunarLander, the collapse with a plain memory and the Pendulum with the printed settings not reproduced; the 2023 paper of the same authors open; MATLAB planned |
 
 Before each method's pull request, a short reading thread checks the suspected errors noted in
 the method notes against the published version.
@@ -516,3 +520,5 @@ linked in the M0 and M1 tables.
 | [#245](https://github.com/anas-makdesi/ddma/pull/245) | M2.27 |
 | [#248](https://github.com/anas-makdesi/ddma/pull/248) | M2.30 |
 | [#247](https://github.com/anas-makdesi/ddma/pull/247) | M2.31 |
+| [#249](https://github.com/anas-makdesi/ddma/pull/249) | M2.33 |
+| [#250](https://github.com/anas-makdesi/ddma/pull/250) | M2.34 |

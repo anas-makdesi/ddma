@@ -903,6 +903,46 @@ al. 2024; R-0118); see :doc:`../methods/yang2024transition`.
 .. automodule:: ddma.methods.network_transitions_recipe
    :no-members:
 
+Abstractions on a latent space (``ddma.methods.latent_abstraction``)
+--------------------------------------------------------------------
+
+Cells of the latent space of an encoder, sound through a cover of the state set (Reed et al. 2025;
+R-0120); see :doc:`../methods/reed2025verification`.
+
+.. automodule:: ddma.methods.latent_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.latent_abstraction.latent_abstraction
+.. autofunction:: ddma.methods.latent_abstraction.inclusion_transitions
+.. autofunction:: ddma.methods.latent_abstraction.encoder_image
+.. autofunction:: ddma.methods.latent_abstraction.cover_grid
+.. autoclass:: ddma.methods.latent_abstraction.LatentAbstraction
+   :members:
+.. autoclass:: ddma.methods.latent_abstraction.LatentController
+   :members:
+.. autoclass:: ddma.methods.latent_abstraction.LatentCells
+   :members:
+.. automodule:: ddma.methods.latent_abstraction_recipe
+   :no-members:
+
+Convex encoders (``ddma.methods.latent_encoder``)
+-------------------------------------------------
+
+.. automodule:: ddma.methods.latent_encoder
+   :no-members:
+
+.. autofunction:: ddma.methods.latent_encoder.fit_encoder
+.. autofunction:: ddma.methods.latent_encoder.random_skip_network
+.. autoclass:: ddma.methods.latent_encoder.SkipNetwork
+   :members:
+.. autoclass:: ddma.methods.latent_encoder.EncoderFit
+
+Examples with a latent space (``ddma.benchmarks.latent_examples``)
+------------------------------------------------------------------
+
+.. automodule:: ddma.benchmarks.latent_examples
+   :members:
+
 Sets over a time horizon from affine bounds (``ddma.methods.inclusion_tube``)
 -----------------------------------------------------------------------------
 
@@ -1182,6 +1222,15 @@ pair of cell and input, and a network for its controller (Majumdar et al. 2023; 
    :members: inputs, error_rate, n_bytes
 .. automodule:: ddma.methods.network_compression_recipe
    :no-members:
+
+Gaussian processes with proven errors (``ddma.numerics.gaussian_process``)
+--------------------------------------------------------------------------
+
+.. automodule:: ddma.numerics.gaussian_process
+   :no-members:
+
+.. autoclass:: ddma.numerics.gaussian_process.GaussianProcess
+   :members:
 
 Taylor models (``ddma.numerics.taylor``)
 ----------------------------------------
@@ -1651,6 +1700,37 @@ Networks with random noise as dynamics, for goals on finite runs (wave 8; see
 .. autofunction:: ddma.synthesis.finite_traces.prefix_automaton
 .. autofunction:: ddma.synthesis.finite_traces.holds_on_word
 .. autofunction:: ddma.synthesis.finite_traces.prefix_probability
+
+Small random models learned from a controller, and checks of their error (wave 8; see
+:doc:`../methods/delgrange2022distillation`):
+
+.. automodule:: ddma.methods.latent_model
+   :no-members:
+.. autoclass:: ddma.methods.latent_model.LatentModel
+   :members:
+.. autofunction:: ddma.methods.latent_model.estimate_transitions
+.. autofunction:: ddma.methods.latent_model.samples_needed
+.. autofunction:: ddma.methods.latent_model.loss_from_draws
+.. autofunction:: ddma.methods.latent_model.loss_from_cycles
+.. autofunction:: ddma.methods.latent_model.reach_gap
+.. autofunction:: ddma.methods.latent_model.return_gap
+.. autofunction:: ddma.methods.latent_model.bisimulation_gap
+.. autofunction:: ddma.methods.latent_model.path_gap
+.. autoclass:: ddma.methods.latent_model.LossBound
+.. autoclass:: ddma.methods.latent_model.GapBound
+   :members: share
+.. autoclass:: ddma.methods.latent_model.AverageGap
+.. automodule:: ddma.methods.latent_training
+   :no-members:
+.. autofunction:: ddma.methods.latent_training.train_latent_model
+.. autoclass:: ddma.methods.latent_training.TrainingOptions
+.. autoclass:: ddma.methods.latent_training.TrainingRecord
+.. autoclass:: ddma.methods.latent_training.LatentController
+   :members: encode, draw, input
+.. autofunction:: ddma.methods.latent_training.run_cycles
+.. autoclass:: ddma.methods.latent_training.Cycles
+   :members: inner
+.. autoclass:: ddma.methods.latent_training.Environment
 
 Progress facts (core change CR-2):
 
