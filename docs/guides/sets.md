@@ -137,11 +137,21 @@ slack covers them. When equations nearly depend on each other, a point accepted 
 further away than the slack.
 
 `is_empty` and `meets_boxes` follow the same rule: "empty" and "does not meet the box" need such a
-proof, with the bounds of the box in place of $x$ and without `tol`. The values from `support`, `box_hull` and
+proof, with the bounds of the box in place of $x$ and without `tol`. The values from `support` and
 `factor_bounds` are the solver's own: keep the numbers of a set between about $10^{-4}$ and $10^4$ when
-you rely on them. Operations can also lose points by rounding before a test runs: `intersect_halfspace`
-with a plane that only touches a flat set, and `reduce` when constraints nearly depend on each
-other.
+you rely on them. `box_hull` evaluates its sides on the data, as bounds for every point:
+$g\xi \le y b + \|g - yA\|_1 + \sum_i |y_i| e_i$ for every row vector $y$ and every $\xi$ that meets
+constraint $i$ up to $e_i$ [elementary: linear programming duality], so solver errors can only make
+the box larger.
+
+Here $e_i$ is the rounding in constraint $i$, an estimate that each set keeps and every operation
+passes on: 1e-14 times the numbers the constraint was computed from. It matters when a constraint is
+the small difference of large numbers, for example after a cut far from the origin or when two
+constraints nearly depend on each other. `intersect_halfspace` keeps a set that the plane only
+touches. `reduce` does not solve for a factor a constraint that is mostly rounding: it keeps it as it
+is or, when `max_constraints` asks for fewer, drops it, which gives a larger set. A constraint that
+repeats the others up to a relative 1e-10 is dropped. The result contains every point of the set up to
+rounding: a step may move a point by at most the slack that `contains` allows.
 
 Half-space intersection: the source asks that the zonotope $\{c + G\xi\}$ meet the
 hyperplane; its proof uses this only for $d_m \ge 0$, so ddma applies the formula whenever
@@ -168,7 +178,7 @@ $\bar d_{ij} G_i g_j$, where $\bar d_{ij}$ is the largest $|\beta_i \xi_j|$ over
 bounds of both sets (eq. (17)); with no constraints $\bar d_{ij} = 1$ and the result is a
 zonotope (the source prints no formula for Alg. 1, line 4; ddma reads it as Prop. 2
 without constraints). Factor bounds from linear programs are widened outward by $10^{-6}$
-so that rounding cannot shrink $\bar d_{ij}$. Remark 4 of the source calls this product
+so that rounding cannot shrink $\bar d_{ij}$, and further when the rounding of the set's constraints asks for it. Remark 4 of the source calls this product
 exact; read literally it is not (the set of products is bilinear and in general not
 convex), and the formula is an enclosure, because the factor $\beta_i \xi_j$ is treated as
 free: for $\{1 + \beta\}$ times
