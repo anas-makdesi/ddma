@@ -281,6 +281,22 @@ def test_long_runs_after_the_noise_stops(horizon):
     assert sd.DeviationBound(np.eye(1), -1.0, 0.0).tube(horizon, 0.1).largest == 0.0
 
 
+def test_rounding_in_very_long_runs_stays_on_the_safe_side():
+    for c, t in ((-1.0, 1e12), (-1e4, 1e10), (-1e3, 1e6), (-1e3, 1e8)):
+        b = sd.DeviationBound(np.eye(1), c, 1.0)
+        assert b.spread(t) >= 1 / (-2 * c)
+    assert b.spread(1.0) == pytest.approx(1 / 2e3, rel=1e-9)
+    tiny = sd.DeviationBound(np.eye(1), 0.0, 1e-170)
+    assert tiny.radius(1.0, 0.1) == pytest.approx(1e-170 * sd.deviation_factor(1, 0.1), abs=0)
+
+
+def test_a_given_noise_bound_is_an_unchecked_assumption():
+    s = linear([[-1.0]], [[1.0]])
+    checked = sd.contraction_bound(s, M=np.eye(1)).assumptions[0]
+    given = sd.contraction_bound(s, M=np.eye(1), noise_bound=[[1e-6]]).assumptions[0]
+    assert checked.certified and not given.certified
+
+
 def test_constants_near_the_copy_are_not_used_elsewhere():
     b = sd.DeviationBound(np.eye(1), -1.0, 0.1, level=0.5, until=2.0)
     assert b.run_probability(0.5, 2.0) > 0.9 and b.tube(2.0, 0.1).largest <= 0.5
@@ -293,6 +309,7 @@ def test_constants_near_the_copy_are_not_used_elsewhere():
         lambda: b.whole_run(0.4, 2.1),
         lambda: b.tube(2.0, 1e-9),
         lambda: b.spread(2.1),
+        lambda: b.flow_gap(1.0, 0.1),
         lambda: sd.DeviationBound(np.eye(1), -1.0, 0.1, level=0.0),
         lambda: sd.DeviationBound(np.eye(1), -1.0, 0.1, [0, 1], until=1.0),
     ):

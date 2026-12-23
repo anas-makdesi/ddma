@@ -250,6 +250,9 @@ class DeviationBound:
             raise ValueError("the noise size must be finite and >= 0")
         if self.region is not None and self.region.dim != len(M):
             raise ValueError(f"the region must have dimension {len(M)}")
+        for name in ("level", "until"):
+            if getattr(self, name) is None:
+                object.__setattr__(self, name, np.inf)
         if not (self.level > 0 and self.until > breaks[-1]):
             raise ValueError("level must be > 0, and until later than the last break")
         for name, v in (("M", _sym(M)), ("breaks", breaks), ("rate", rate), ("noise", noise)):
@@ -282,11 +285,17 @@ class DeviationBound:
         k = np.searchsorted(self.breaks, t, side="right") - 1
         return k, t - self.breaks[k]
 
-    def _log_integral(self, t, source, power):
+    def _rounding(self, t):
+        """More than the rounding error of psi up to time t, which grows with the integral of
+        |c|. It is added in the exponents, so that no radius comes out too small."""
+        k, dt = self._piece(t)
+        total = np.append(0.0, np.cumsum(np.abs(self.rate[:-1]) * np.diff(self.breaks)))
+        return 8 * np.finfo(float).eps * (len(total) + 2) * (total[k] + np.abs(self.rate[k]) * dt)
+
+    def _log_integral(self, t, log_source, power):
         """log of the integral of source * exp(-power * psi) from 0 to each t, for a source that
         is constant on each piece. Logarithms, because psi can be far from 0 in long runs."""
         with np.errstate(divide="ignore", invalid="ignore"):
-            log_source = np.log(np.asarray(source, dtype=float))
 
             def part(j, dt):  # over the first dt of piece j
                 z = -power * self.rate[j] * dt
@@ -304,7 +313,7 @@ class DeviationBound:
             parts = part(np.arange(len(steps)), steps)
             before = np.append(-np.inf, np.logaddexp.accumulate(parts))
             k, dt = self._piece(t)
-            return np.logaddexp(before[k], part(k, dt))
+            return np.logaddexp(before[k], part(k, dt)) + power * self._rounding(t)
 
     def log_growth(self, t):
         """:math:`\\psi(t) = \\int_0^t c(s)\\,ds`."""
@@ -315,7 +324,8 @@ class DeviationBound:
 
     def _log_root(self, t):
         """log of sqrt(Psi(t)) exp(-psi(t))."""
-        return self._log_integral(t, self.noise**2, 2.0) / 2
+        with np.errstate(divide="ignore"):
+            return self._log_integral(t, 2 * np.log(self.noise), 2.0) / 2
 
     @staticmethod
     def _exp(v):
@@ -323,22 +333,30 @@ class DeviationBound:
             out = np.exp(v)
         return out if np.ndim(out) else float(out)
 
+    def _size(self, t):
+        """sqrt(Psi(t))."""
+        return self._exp(self.log_growth(t) + self._log_root(t))
+
     def spread(self, t):
         """:math:`\\Psi(t) = \\int_0^t \\sigma^2(s)\\, e^{2 (\\psi(t) - \\psi(s))}\\,ds` (eq.
         (10) of the source). :math:`n \\Psi(t)` bounds the average of
-        :math:`\\|X_t - x_t\\|_M^2` (its eq. (9))."""
-        return self._exp(2 * (self.log_growth(t) + self._log_root(t)))
+        :math:`\\|X_t - x_t\\|_M^2` (its eq. (9)) if the constants hold everywhere."""
+        return self._size(t) ** 2
 
     def flow_gap(self, t, start: float, input_gain: float = 0.0, input_radius: float = 0.0):
         """How far two runs of the **noise-free** system can be apart at time ``t`` in the M norm:
         they start within ``start`` and their inputs differ by at most ``input_radius``, with
         ``input_gain`` a bound on :math:`\\|M^{1/2} \\partial f / \\partial u\\|`. The source's
-        eq. (44), here also for a rate that changes in time (Gronwall's inequality)."""
+        eq. (44), here also for a rate that changes in time (Gronwall's inequality).
+        With a ``region`` both runs must stay in it; that is not checked."""
+        if np.isfinite(self.level):
+            raise ValueError("the constants hold near one noise-free run only")
         if not (start >= 0 and input_gain >= 0 and input_radius >= 0):
             raise ValueError("start, input_gain and input_radius must be >= 0")
         push = np.full(self.breaks.shape, float(input_gain) * float(input_radius))
         with np.errstate(divide="ignore"):
-            log = np.logaddexp(np.log(float(start)), self._log_integral(t, push, 1.0))
+            first = np.log(float(start)) + self._rounding(t)
+            log = np.logaddexp(first, self._log_integral(t, np.log(push), 1.0))
         return self._exp(self.log_growth(t) + log)
 
     # -------------------------------------------------------------- one time
@@ -355,7 +373,7 @@ class DeviationBound:
         :math:`1 - \\delta`, at each single time ``t`` (`jafarpour2025probabilistic`, Thm. 1).
         For several times together use :meth:`tube`. ``rule``: see :func:`deviation_factor`."""
         self._everywhere()
-        return np.sqrt(self.spread(t)) * deviation_factor(self.n, delta, rule=rule, eps=eps)
+        return self._size(t) * deviation_factor(self.n, delta, rule=rule, eps=eps)
 
     def moment_radius(self, t, delta: float):
         """:math:`\\sqrt{n \\Psi(t) / \\delta}`: the same from the average squared gap and Markov's
@@ -369,7 +387,7 @@ class DeviationBound:
         """A lower bound on :math:`\\Pr[\\|X_t - x_t\\|_M <` ``level`` :math:`]` at the single time
         ``t``."""
         self._everywhere()
-        return 1.0 - self._tail(level, np.sqrt(self.spread(t)))
+        return 1.0 - self._tail(level, self._size(t))
 
     def _tail(self, level, size):
         level, size = np.asarray(level, dtype=float), np.asarray(size, dtype=float)
@@ -713,7 +731,8 @@ def contraction_bound(
         )
         + f"g g' is at most the bound used {where}",
         parameters={"M": M, "rate": rate, "noise": noise, "n_vertices": len(Js)},
-        certified=linear,  # else the matrices are given, and the noise is read at sample points
+        # else the matrices or the noise are given, or the noise is read at sample points
+        certified=linear and noise_bound is None,
     )
     return DeviationBound(M, rate, noise, region=region, assumptions=(a,))
 
@@ -845,9 +864,11 @@ def plan_probability(plan, level: float, *, substeps: int = 50) -> float:
     flow = float(np.max(plan.flow_gap))
     if len(plan.choices) == 0:
         return float(flow < level)
-    X = _noise_free(plan, int(substeps), 0.01 * cert.alpha_lo * float(level))
-    t = np.linspace(0.0, plan.times[-1], len(X))
     room = cert.alpha_lo * (float(level) - flow)
+    if not room > 0:
+        return 0.0
+    X = _noise_free(plan, int(substeps), 0.01 * room)
+    t = np.linspace(0.0, plan.times[-1], len(X))
     if cert.region is not None:
         room = min(room, DeviationBound(cert.M, 0.0, 0.0, region=cert.region).room(X))
     return bound_along(cert, t, X, room).run_probability(room, t[-1]) if room > 0 else 0.0

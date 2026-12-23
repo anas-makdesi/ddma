@@ -64,8 +64,8 @@ $\delta = 0.1$) 73 % of the runs pass the printed one-time bound 3.63 at some ti
 | motor, within 0.5 for 1 s | **1.4 %** | 0 % |
 | motor, within 0.8 for 1 s | 27.6 % | **97.5 %** |
 | motor, within 1 for 1 s | 46.7 % | **over 99.9 %** |
-| pendulum, within 0.31 for 27 s | **53.1 %** | 29.7 % |
-| pendulum, within 0.4 for 27 s | 71.9 % | **97.7 %** |
+| pendulum, within 0.31 for 27 s | **53.1 %** | 36.2 % |
+| pendulum, within 0.4 for 27 s | 71.9 % | **98.0 %** |
 | pendulum, within 0.5 for 27 s | 82.0 % | **over 99.9 %** |
 
 This method is much better when the wanted probability is high, and the 2014 method when the level is tight.
