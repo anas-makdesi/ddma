@@ -9,7 +9,13 @@ import pytest
 
 import ddma
 from ddma.benchmarks import arch_linear
-from ddma.core import ExponentialOutOfRange, LinearJumpDiffusion, linear_flow, matrix_exponential
+from ddma.core import (
+    Box,
+    ExponentialOutOfRange,
+    LinearJumpDiffusion,
+    linear_flow,
+    matrix_exponential,
+)
 from ddma.methods.forward_complete import linear_beta, linear_gamma
 from ddma.methods.symbolic import LipschitzGrowthBound
 
@@ -156,6 +162,8 @@ def test_bounds_out_of_range_are_infinite():
 
 
 def test_moments_name_the_time_that_is_out_of_range():
-    s = LinearJumpDiffusion(A=[[1.0]], G=[[1.0]])
+    s = LinearJumpDiffusion(
+        A=[[1.0]], G=[[1.0]], state_space=Box([-9.0], [9.0]), input_space=Box([], [])
+    )
     with pytest.raises(ExponentialOutOfRange, match="t = 400"):
         s.moments([1.0], [1.0, 400.0])
