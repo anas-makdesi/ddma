@@ -14,7 +14,8 @@ under which the example is solvable:
 - cells and one margin per coordinate (ddma.methods.gp_abstraction.GPOracle) in place of
   Def. 5, and exact observations of d (the leader's acceleration does not act on x2);
 - the leader stays in [17, 25] in place of [15, 25] (on a grid the car cannot keep its distance
-  to a leader that drives at the car's own lowest speed for ever; 17 is a round choice, 16 works too);
+  to a leader that drives at the car's own lowest speed for ever; 17 is a
+  round choice, 16 works too);
 - a distance above 80 m counts as 80 m (x3 = 80 stands for x3 >= 80).
 
 Run: python reproductions/automatica2022_hashimoto.py [--full]

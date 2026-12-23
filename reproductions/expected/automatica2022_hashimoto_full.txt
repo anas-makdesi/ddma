@@ -35,8 +35,8 @@
 6. Table 1 (paper: 41033, 40210, 39117, 32617 for B = 2, 50, 100, 200)
    B =   2: 300 random 392066 cells (mean half width 0.008), 1000 equally spaced 392426 (0.0005)
    B =   5: 300 random 391390 cells (mean half width 0.024), 1000 equally spaced 392426 (0.0015)
-   B =  50: 300 random      0 cells (mean half width 0.245), 1000 equally spaced 391934 (0.0156)
-   B = 200: 300 random      0 cells (mean half width 0.982), 1000 equally spaced 389929 (0.0624)
+   B =  50: 300 random      0 cells (mean half width 0.245), 1000 equally spaced 391934 (0.0158)
+   B = 200: 300 random      0 cells (mean half width 0.982), 1000 equally spaced 389929 (0.0631)
 7. always safe, and mode_i implies spec_i two steps later (1000 observations)
    240000 cells, 21 inputs: 10938 winning cells after mode 1, 28275 after mode 2
    35213 winning cells at the start, when no mode came before
