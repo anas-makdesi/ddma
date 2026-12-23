@@ -391,6 +391,91 @@ def test_halfspace_cases():
     assert touch.contains([-1, 0.5]) and not touch.contains([-0.9, 0])
 
 
+def test_plane_that_touches_a_flat_set_keeps_it():
+    """F-282: h c is a sum of large terms that cancel; its rounding must not make the set
+    empty."""
+    point = ConstrainedZonotope([127.1, 129.4])
+    assert point.intersect_halfspace([129.4, -127.1], 0.0).contains([127.1, 129.4])
+    rng = np.random.default_rng(0)
+    for _ in range(60):
+        x = rng.normal(size=2) * 10 ** rng.uniform(0, 4)
+        h = np.array([x[1], -x[0]]) * 10 ** rng.uniform(-6, 4)  # h x = 0 exactly
+        cut = ConstrainedZonotope(x).intersect_halfspace(h, 0.0)
+        assert not cut.is_empty() and cut.contains(x)
+        # the same segment, clearly beyond the plane
+        beyond = ConstrainedZonotope(x - 1e-3 * h / np.abs(h).max() * np.abs(x).max())
+        away = beyond.intersect_halfspace(-h, 0.0)
+        assert away.is_empty()
+
+
+def test_cut_with_a_direction_that_is_rounding_only():
+    """R^T h = 0 up to rounding: the half-space holds everywhere and must not cut."""
+    Z = ConstrainedZonotope([0.0], [[1.0]])
+    R = np.array([[0.1], [0.3]])
+    C = Z.intersection(Polytope([[3.0, -1.0], [-3.0, 1.0]], [0.0, 0.0]), R)
+    assert np.all(C.contains([[-1.0], [0.5], [1.0]]))
+    B = C.box_hull()
+    assert B.lo[0] <= -1 + 1e-9 and B.hi[0] >= 1 - 1e-9
+    # a huge f stands for no bound
+    assert np.all(Z.intersect_halfspace([1e-10], 1e300).contains([[-1.0], [1.0]]))
+
+
+def test_rounding_of_constraints_is_carried():
+    """Two nearly parallel cuts far from the origin, then a shift back: the constraints keep
+    the rounding of the large numbers, which their own entries no longer show."""
+    rng = np.random.default_rng(1)
+    for _ in range(40):
+        x = rng.normal(size=2) * 10 ** rng.uniform(2, 6)
+        h = rng.normal(size=2)
+        H = np.array([h, h + 10 ** rng.uniform(-7, -3) * rng.normal(size=2)])
+        Z = ConstrainedZonotope(x + rng.uniform(-0.5, 0.5, 2), np.eye(2))
+        Z = Z.intersection(Polytope(np.zeros((0, 2)), [], H, H @ x)).translate(-x)
+        for S in (Z, Z.reduce(), Z.reduce(max_constraints=1), pickle.loads(pickle.dumps(Z))):
+            S = ConstrainedZonotope.from_dict(S.to_dict())
+            B = S.box_hull()
+            assert S.contains([0.0, 0.0])
+            assert np.all(B.lo <= 1e-7) and np.all(B.hi >= -1e-7)
+
+
+def test_box_hull_of_a_point_like_set():
+    """F-285: the two sides of the box crossed by rounding, which raised an error."""
+    Z = ConstrainedZonotope([0, 0], np.eye(2), [[0.3, 0.8]], [1.1])  # the point (1, 1)
+    B = Z.box_hull()
+    np.testing.assert_allclose([B.lo, B.hi], 1.0, atol=1e-9)
+    for A, b in ((None, None), ([[]], [0.0])):  # no generators, constraint 0 = 0
+        B = ConstrainedZonotope([1, 2], np.zeros((2, 0)), A, b).box_hull()
+        np.testing.assert_array_equal([B.lo, B.hi], [[1, 2], [1, 2]])
+    rng = np.random.default_rng(5)
+    for _ in range(80):
+        n, p = rng.integers(1, 4), rng.integers(3, 7)
+        m = rng.integers(1, 4)
+        G, A = rng.normal(size=(n, p)), rng.normal(size=(m, p))
+        xi = np.where(rng.random(p) < 0.8, rng.choice([-1.0, 1.0], p), rng.uniform(-1, 1, p))
+        c = rng.normal(size=n)
+        B, x = ConstrainedZonotope(c, G, A, A @ xi).box_hull(), c + G @ xi
+        assert np.all(B.lo <= x + 1e-12) and np.all(x <= B.hi + 1e-12)
+
+
+def test_box_hull_is_a_bound_whatever_the_solver_says(monkeypatch):
+    import scipy.optimize
+
+    import ddma.core.constrained_zonotope as cz
+
+    Z = random_cz(np.random.default_rng(2), 2, 5, 2)
+    exact = Z.box_hull()
+    Z.is_empty()
+
+    def wrong(*args, **kw):
+        res = scipy.optimize.linprog(*args, **kw)
+        res.eqlin.marginals = res.eqlin.marginals + 0.1
+        return res
+
+    monkeypatch.setattr(cz, "_scipy_linprog", lambda: wrong)
+    B = Z.box_hull()
+    assert np.all(B.lo <= exact.lo + 1e-9) and np.all(B.hi >= exact.hi - 1e-9)
+    assert np.any(B.hi > exact.hi + 1e-3)
+
+
 def test_intersection_with_polytope_rows_and_equalities():
     rng = np.random.default_rng(3)
     Z = random_cz(rng, 2, 4, 1)
@@ -527,3 +612,10 @@ def test_review_findings_edge_cases():
         Zonotope([0, 0, 0], np.eye(3)).minkowski_sum(5.0)
     with pytest.raises(ValueError):
         random_cz(rng).translate([1.0])
+
+
+@pytest.mark.parametrize("miss", [0.0, 1e-13, 1e-10, 1e-8])
+def test_a_touching_cut_becomes_a_polytope(miss):
+    Z = ConstrainedZonotope([0, 0], np.eye(2)).intersect_halfspace([1, 0], -1 - miss)
+    P = Z.to_polytope()
+    assert P.contains([-1.0, 0.5]) and not P.contains([-0.9, 0.5])

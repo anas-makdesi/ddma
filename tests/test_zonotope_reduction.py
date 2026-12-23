@@ -19,6 +19,7 @@ import pytest
 from ddma.core import (
     ZONOTOPE_REDUCTION_METHODS,
     ConstrainedZonotope,
+    Polytope,
     Zonotope,
     eliminate_constraints,
     reduce_constrained_zonotope,
@@ -313,3 +314,161 @@ def test_exact_elimination_is_detected_with_padding():
     R0 = eliminate_constraints(Z, 0)
     D = directions(np.random.default_rng(2), 2, 60)
     np.testing.assert_allclose(R0.support(D), Z.support(D), atol=1e-7)
+
+
+def test_reduction_keeps_points_when_constraints_nearly_depend():
+    """F-284: the second constraint is half the first up to 1e-9; dividing by what is left of
+    it moved the set by 0.003."""
+    A = [[4, 1, 0.0029296875], [2.000000001862645, 0.5, 0.00146484375]]
+    xi = np.array([0.5, 1.0, -1.0])
+    Z = ConstrainedZonotope(np.zeros(3), np.eye(3), A, [2.9970703125, 1.4985351571813226])
+    assert Z.contains(xi)
+    for kw in ({}, dict(max_constraints=1), dict(max_constraints=0), dict(rescale=False)):
+        assert Z.reduce(**kw).contains(xi), kw
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_reduction_keeps_points_random_near_dependence(seed):
+    rng = np.random.default_rng(seed)
+    for _ in range(25):
+        n, p, m = rng.integers(1, 4), rng.integers(4, 9), rng.integers(1, 4)
+        G, A, c = rng.normal(size=(n, p)), rng.normal(size=(m, p)), rng.normal(size=n)
+        near = rng.normal(size=(2, m)) @ A + 10 ** rng.uniform(-12, -3) * rng.normal(size=(2, p))
+        A = np.vstack([A, near])
+        xi = rng.uniform(-1, 1, p)
+        xi[rng.random(p) < 0.5] = 1.0
+        Z, x = ConstrainedZonotope(c, G, A, A @ xi), c + G @ xi
+        for kw in (
+            {},
+            dict(max_constraints=m, rescale=False),
+            dict(max_constraints=0),
+            dict(max_constraints=1, order=1),
+        ):
+            R = Z.reduce(**kw)
+            assert R.contains(x), kw
+            assert R.n_constraints <= kw.get("max_constraints", m + 2)
+
+
+def test_rescaling_removes_fixed_factors():
+    """A constraint with one factor fixes it: the factor and the constraint disappear."""
+    G = np.array([[1.0, 0.5, 0.2], [0.0, 1.0, -0.3]])
+    Z = ConstrainedZonotope([0, 0], G, [[1.0, 0.0, 0.0]], [0.25])
+    S = rescale_constrained_zonotope(Z)
+    assert (S.n_generators, S.n_constraints) == (2, 0)
+    np.testing.assert_allclose(S.center, [0.25, 0.0], atol=1e-12)
+
+
+def test_small_generator_survives_large_constraints():
+    """Columns are dropped by the size of their own rows, not of the largest number."""
+    Z = ConstrainedZonotope([0.0], [[1e-3, 0, 0]], [[0, 1e10, 1e10]], [1e9])
+    assert Z.reduce().contains([1e-3])
+
+
+def test_box_of_a_reduced_set_keeps_its_points():
+    """Solved constraints carry the rounding they were divided by; a later box must not take
+    it for information."""
+    r = np.array([0.2, 0.2, 0.7, -0.6])
+    s = r + 1e-5 * np.array([0.2, 0.9, 0.7, 0.8])
+    w = -0.4 * r - 0.1 * s + 1e-13 * np.array([0, -0.8, 0.3, 0.7])
+    xi = np.array([-0.4, -0.6, 0.7, 0.4])
+    A = np.array([w, r, s])
+    Z = ConstrainedZonotope(np.zeros(4), np.eye(4), A, A @ xi)
+    for kw in ({}, dict(max_constraints=2), dict(max_constraints=2, rescale=False)):
+        B = Z.reduce(**kw).box_hull()
+        assert np.all(B.lo <= xi + 1e-7) and np.all(B.hi >= xi - 1e-7), kw
+
+
+def test_generator_reduction_keeps_a_small_generator_beside_large_constraints():
+    Z = ConstrainedZonotope(
+        [0.0], [[1e-3, 0, 0, 0, 0]], [[0, 1, 1, 1, 0], [0, 1e10, 1e10, 1e10, 1]], [1.5, 1.5e10]
+    )
+    assert Z.reduce(max_generators=3).contains([1e-3])
+    Z = ConstrainedZonotope([0.0], [[1e-3, 0, 0, 0]], [[0, 1e10, 1e10, 1e10]], [1e9])
+    assert Z.reduce(max_generators=2, rescale=False).contains([1e-3])
+
+
+def test_many_almost_fixed_factors_do_not_add_up():
+    m = 1000
+    A = np.hstack([np.eye(m), np.eye(m)])
+    Z = ConstrainedZonotope(
+        [0.0], np.r_[np.full(m, 2.0), np.zeros(m)][None], A, np.full(m, 2 - 1e-9)
+    )
+    x = [2.0 * m]
+    assert Z.contains(x) and Z.reduce().contains(x)
+
+
+def test_elimination_stays_exact_far_from_the_origin():
+    Z = ConstrainedZonotope([0.0, 2e4], np.eye(2), [[1e-4, -1e-4]], [0.0])  # a segment
+    S = Z.reduce(max_constraints=0)
+    assert S.contains([1.0, 2e4 + 1]) and not S.contains([1.0, 2e4 - 1])
+
+
+def test_near_dependent_pair_does_not_stop_rescaling_of_other_factors():
+    A = np.zeros((3, 7))
+    A[0, :3] = 1.0
+    A[1, 3:] = [0.5, -0.3, 0.8, 0.2]
+    A[2, 3:] = A[1, 3:] + 1e-6 * np.array([1, -1, 0.5, 0.3])
+    Z = ConstrainedZonotope(np.zeros(2), np.ones((2, 7)), A, [2.9, 0.1, 0.1])
+    S = Z.reduce()
+    assert np.sum(np.abs(S.generators[0]) <= 0.05 + 1e-9) >= 3  # xi_1..xi_3 in [0.9, 1]
+
+
+@pytest.mark.parametrize("size", [1.0, 1e4, 1e5, 1e8])
+def test_elimination_does_not_depend_on_the_size_of_the_generators(size):
+    """Well-conditioned constraints are solved for a factor at every size of the set."""
+    G = np.array([[3.0, 1, 2, 0, 1], [0, 2, -1, 3, 1]])
+    A, b = [[1, 2, 1, 0, -1], [2, -1, 0, 1, 1]], [0.5, 0.25]
+    B = ConstrainedZonotope([0, 0], size * G, A, b).reduce(max_constraints=0).box_hull()
+    np.testing.assert_allclose(B.lo / size, [-2.25, -7.1], rtol=1e-9)
+    np.testing.assert_allclose(B.hi / size, [3.75, 7.7], rtol=1e-9)
+
+
+@pytest.mark.parametrize("off", [0.0, 1e-13, 1e-11, 1e-9])
+def test_repeated_constraints_with_a_small_disagreement_are_merged(off):
+    Z = ConstrainedZonotope([0, 0], np.eye(2, 3), [[1, 1, 0.5], [1, 1, 0.5]], [0.5, 0.5 + off])
+    assert Z.reduce().n_constraints == 1
+    assert Z.reduce(max_generators=3).n_generators == 3
+    assert Z.reduce().contains([0.25, 0.25])
+
+
+def test_many_tiny_generators_together_are_not_dropped():
+    """Each generator is rounding beside the first one, but all together are not."""
+    G = np.r_[1e6, np.full(2000, 0.9e-8)][None]
+    R = Zonotope([0.0], G).reduce(max_generators=1)
+    assert np.abs(R.generators).sum() >= G.sum() * (1 - 2e-14)
+    # the same in a constraint: xi_1 is known, so xi_2 is known from the second one
+    A = np.zeros((2, 2002))
+    A[0, 0], A[0, 2:], A[1, :2] = 1.0, 0.9e-14, [1.0, 1e-8]
+    x = np.r_[0.3, 0.4, np.ones(2000)]
+    Z = ConstrainedZonotope([0.0], np.r_[0.0, 1.0, np.zeros(2000)][None], A, A @ x)
+    B = Z.reduce(max_generators=3, rescale=False).box_hull()
+    assert B.lo[0] <= 0.4 <= B.hi[0]
+
+
+@pytest.mark.parametrize("offset", [0.0, 1e4, 1e5, 1e6])
+def test_elimination_after_a_cut_far_from_the_origin(offset):
+    """The diagonal of a box far from the origin stays a segment, up to the rounding there."""
+    line = Polytope(np.zeros((0, 2)), np.zeros(0), [[1, -1]], [0.0])
+    Z = ConstrainedZonotope([offset, offset], np.eye(2)).intersection(line)
+    Z = Z.translate([-offset, -offset])
+    R = Z.reduce(max_constraints=0)
+    assert R.n_constraints == 0
+    assert R.support([[1.0, -1.0]])[0] <= 1e-9 + 1e-13 * offset
+    for t in (-1.0, 0.3, 1.0):
+        assert R.contains([t, t])
+
+
+@pytest.mark.parametrize("seed", [40, 84, 166, 206])
+def test_elimination_of_an_almost_point_stays_small(seed):
+    """Enclosures that miss each other by rounding do not make the elimination throw the
+    constraints away."""
+    rng = np.random.default_rng(seed)
+    p, m = int(rng.integers(3, 8)), int(rng.integers(0, 3))
+    A = rng.normal(size=(m, p))
+    xi = np.sign(rng.normal(size=p))
+    Z = ConstrainedZonotope([0, 0], rng.normal(size=(2, p)), A, A @ xi)
+    h = np.random.default_rng(seed + 10**6).normal(size=2)
+    Z = Z.intersect_halfspace(h, -Z.support([-h])[0])  # a plane that touches the set
+    for S in (Z, Z.reduce(max_constraints=0)):
+        B = S.box_hull()
+        assert (B.hi - B.lo).max() < 1e-9

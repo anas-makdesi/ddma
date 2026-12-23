@@ -9,6 +9,7 @@ by membership of transformed samples and support functions of the vectorised set
 from __future__ import annotations
 
 import pickle
+from fractions import Fraction
 
 import numpy as np
 import pytest
@@ -18,6 +19,7 @@ from ddma.core import (
     ConstrainedMatrixZonotope,
     ConstrainedZonotope,
     MatrixZonotope,
+    Polytope,
     Zonotope,
 )
 
@@ -245,3 +247,18 @@ def test_generator_free_and_vector_products():
         assert P.contains(X @ [1.0, 2.0])
     C = ConstrainedZonotope([0.0, 1.0], np.eye(2), [[1, -1]], [0.0])
     assert M.times(C).contains([0.5, 1.5])
+
+
+def test_product_allows_for_the_rounding_of_the_set():
+    """A cut far from the origin leaves a constraint with rounding far above the margin of the
+    factor bounds; the product still contains every product."""
+    c = np.array([3e12, -1e12]) + [[-17, 5], [123, 456], [-789, 20], [4, -31], [555, 1]]
+    h = np.array([0.1, 0.3])
+    for ci in c:
+        x = [Fraction(ci[0]) + Fraction(1, 2), Fraction(ci[1])]  # a point, exactly
+        k = float(Fraction(h[0]) * x[0] + Fraction(h[1]) * x[1])
+        line = Polytope(np.zeros((0, 2)), np.zeros(0), h[None], [k])
+        S = ConstrainedZonotope(ci, [[1.0], [0.0]]).intersection(line).translate(-ci)
+        P = MatrixZonotope([[0, 0]], [[[1.0, 0.0]]]).times(S)
+        B = P.box_hull()
+        assert P.contains([0.5]) and B.lo[0] <= 0.5 <= B.hi[0]
