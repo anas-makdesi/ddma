@@ -172,6 +172,19 @@ KNOWN_EMPTY = {
     ("ddma.neural_constant.safety", "lotka_volterra_2d"),
     ("ddma.neural_constant.safety", "lotka_volterra_2d_euler"),
     ("ddma.neural_constant.safety", "thermal_two_zone"),
+    # Yang et al. 2024: the network of ddma.neural_abstraction on cells that are small where runs
+    # are dense: the same three, and dc_motor_pola, whose safe set is decided near the edge of X,
+    # where few runs go and the cells are large (0.982 with as many equal cells)
+    ("ddma.network_transitions.safety", "acc2d_l4dc"),
+    ("ddma.network_transitions.safety", "lorenz_tac"),
+    ("ddma.network_transitions.safety", "jet_engine_lavaei"),
+    ("ddma.network_transitions.safety", "dc_motor_pola"),
+    # Reed et al. 2025: one latent coordinate for two states (two for three); the hidden one
+    # moves the latent point by more than the safe set allows
+    ("ddma.latent_abstraction.safety", "acc2d_l4dc"),
+    ("ddma.latent_abstraction.safety", "dcdc_boost"),
+    ("ddma.latent_abstraction.safety", "jet_engine_lavaei"),
+    ("ddma.latent_abstraction.safety", "lorenz_tac"),
 }
 
 #: ok runs per built-in method in the quick preset (M1 review, H9): a change that drops
@@ -349,6 +362,10 @@ OK_RUNS = {
     "ddma.neural_regions.safety": 8,
     "ddma.neural_sigmoid.map": 2,
     "ddma.neural_sigmoid.safety": 8,
+    # Yang et al. 2024, cells from sampled runs for the same network: the same entries
+    "ddma.network_transitions.safety": 8,
+    # Reed et al. 2025, cells of a learned latent space: the entries of ddma.jacobian_image.safety
+    "ddma.latent_abstraction.safety": 9,
     # online_control task (ADHS 2024 unicycle, one lap in the quick preset)
     "ddma.compatible_mpc": 1,
     "ddma.compatible_mpc.frozen": 1,

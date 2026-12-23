@@ -10,7 +10,9 @@
   probability;
 - :mod:`ddma.synthesis.random_goals`: these bounds for a system with random noise;
 - :mod:`ddma.synthesis.pctl`: formulas of probabilistic computation tree logic (PCTL) on finite
-  random models and on systems with random noise.
+  random models and on systems with random noise;
+- :mod:`ddma.synthesis.ctl`: formulas of computation tree logic (CTL) on finite transition systems
+  and, with the answers yes, no and undecided, on abstractions.
 
 All read finite abstractions only through the finite transition-system contract
 (:mod:`ddma.core.finite`).
