@@ -7,7 +7,9 @@ for :math:`0 < \\alpha < 1`), the networks of [mathiesen2025certified], Sec. 2.1
 ordinary NumPy function on rows, so it can be used wherever ddma takes a function, and it
 offers the map-level model contract (:class:`ddma.core.IntervalMap`): ``box_bounds``.
 :math:`\\sigma` can also be tanh or the logistic function :math:`1 / (1 + e^{-y})`
-(``activation``), the other two activations of [adams2022formal], Sec. II.
+(``activation``), the other two activations of [adams2022formal], Sec. II, or, in the last
+hidden layer only, the unit step :math:`H(y) = 1` for :math:`y > 0`, else 0 (the piecewise
+constant networks of [edwards2023tradeoff], Sec. 2.5, eq. (6)).
 
 Bounds. :meth:`NeuralNetwork.linear_bounds` is backward linear bound propagation (CROWN,
 [zhang2018crown], Thm. 3.2 and Cor. 3.3; [mathiesen2025certified], App. D.2): on a box, each
@@ -19,7 +21,9 @@ layer, and intersected with interval arithmetic. Many boxes are handled in one c
 Training. :func:`fit_network` minimises the source's loss, eq. (3), the mean squared error
 plus :math:`\\lambda_{\\max}` times the largest error of the batch, with AdamW, a cosine step
 size and gradient clipping (App. B), in NumPy only. Training needs no guarantee: the error
-of the result is certified afterwards (:mod:`ddma.methods.neural_abstraction`).
+of the result is certified afterwards (:mod:`ddma.methods.neural_abstraction`). A step has no
+useful gradient, so :func:`fit_step_network` searches with a particle swarm instead
+([edwards2023tradeoff], Sec. 3.1).
 
 Rounding: ordinary floating point, not outward rounded.
 """
@@ -31,9 +35,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
-__all__ = ["LinearBounds", "NeuralNetwork", "fit_network"]
+__all__ = ["LinearBounds", "NeuralNetwork", "fit_network", "fit_step_network"]
 
-ACTIVATIONS = ("relu", "tanh", "sigmoid")
+ACTIVATIONS = ("relu", "tanh", "sigmoid", "step")
 
 
 @dataclass(frozen=True, eq=False)
@@ -105,7 +109,7 @@ def _s_lines(f, rate, lo, up):
 
 class NeuralNetwork:
     """A feed-forward network with ReLU, leaky ReLU, tanh or sigmoid hidden layers and a linear
-    output.
+    output, or with ReLU hidden layers of which the last one is a step.
 
     Parameters
     ----------
@@ -113,7 +117,9 @@ class NeuralNetwork:
         the output layer.
     slope : :math:`\\alpha \\in [0, 1)`, the slope of the activation for negative inputs
         (0: ReLU; PyTorch's leaky ReLU uses 0.01).
-    activation : ``"relu"`` (with ``slope``), ``"tanh"`` or ``"sigmoid"``, for all hidden layers.
+    activation : ``"relu"`` (with ``slope``), ``"tanh"`` or ``"sigmoid"``, for all hidden layers;
+        ``"step"``: the last hidden layer is the unit step and those before it are ReLU
+        ([edwards2023tradeoff], Sec. 2.5), so the network is piecewise constant.
     """
 
     def __init__(
@@ -164,18 +170,28 @@ class NeuralNetwork:
 
     def __call__(self, z):
         """:math:`N(z)` for rows ``z`` (k, n_in). Written with NumPy operations, so it also
-        accepts :class:`ddma.numerics.interval.Interval` and Taylor-model arrays."""
+        accepts :class:`ddma.numerics.interval.Interval` and Taylor-model arrays (not with a
+        step layer)."""
         y = z
         last = len(self.weights) - 1
         for k, (W, b) in enumerate(zip(self.weights, self.biases)):
             y = y @ W.T + b
             if k < last:
-                y = self._activate(y)
+                y = self._activate(y, k)
         return y
 
-    def _activate(self, y):
-        if self.activation == "relu":
+    def _kind(self, layer=None) -> str:
+        """The activation of a hidden layer (None: the last one)."""
+        if self.activation == "step" and layer is not None and layer != len(self.weights) - 2:
+            return "relu"
+        return self.activation
+
+    def _activate(self, y, layer=None):
+        kind = self._kind(layer)
+        if kind == "relu":
             return np.maximum(y, self.slope * y if self.slope else 0.0)
+        if kind == "step":
+            return (y > 0).astype(float)
         return np.tanh(y) if self.activation == "tanh" else 0.5 + 0.5 * np.tanh(0.5 * y)
 
     # ------------------------------------------------------------------------- bounds
@@ -183,13 +199,14 @@ class NeuralNetwork:
         """Input ranges ``(l, u)`` (k, n_j) of every hidden layer on the boxes: interval
         arithmetic intersected with affine bounds propagated forward through the layers
         (``"forward"``, cheap for few inputs) and, for ``"backward"``, with CROWN for the
-        neurons that these leave undecided on some box."""
-        relu = self.activation == "relu"
+        neurons that these leave undecided on some box. The input of a step is widened by a
+        relative margin of 1e-12: beside a jump a rounding error would cost the whole jump."""
         k, d = c.shape
         out = []
         lo, hi = c - r, c + r
         AL = AU = r[:, None, :] * np.eye(d)  # affine bounds of the layer's input, in t
         bL = bU = c
+        size = np.maximum(np.abs(lo), np.abs(hi))  # of the terms that are added up
         for j, (W, b) in enumerate(zip(self.weights[:-1], self.biases[:-1])):
             P, Q = np.maximum(W, 0.0), np.minimum(W, 0.0)
             nl, nu = lo @ P.T + hi @ Q.T + b, hi @ P.T + lo @ Q.T + b
@@ -198,28 +215,41 @@ class NeuralNetwork:
             nl = np.maximum(nl, bL - np.abs(AL).sum(-1))
             nu = np.minimum(nu, bU + np.abs(AU).sum(-1))
             if j and mode == "backward":
-                bent = (nl < 0) & (nu > 0) if relu else nl < nu
+                kind = self._kind(j)
+                if kind in ("tanh", "sigmoid"):
+                    bent = nl < nu
+                else:
+                    bent = ((nl <= 0) if kind == "step" else (nl < 0)) & (nu > 0)
                 free = np.flatnonzero(np.any(bent, axis=0))
                 if free.size:
                     B = self._backward(np.eye(b.size)[free], j, out, c, r)
                     nl[:, free] = np.maximum(nl[:, free], B.b_lo - np.abs(B.A_lo).sum(-1))
                     nu[:, free] = np.minimum(nu[:, free], B.b_hi + np.abs(B.A_hi).sum(-1))
             nl = np.minimum(nl, nu)  # crossed by rounding only
+            size = size @ np.abs(W).T + np.abs(b)
+            if self._kind(j) == "step":
+                nl, nu = nl - 1e-12 * size, nu + 1e-12 * size
             out.append((nl, nu))
-            lo, hi = self._activate(nl), self._activate(nu)
-            s, t, low, below = self._lines(nl, nu)
+            lo, hi = self._activate(nl, j), self._activate(nu, j)
+            s, t, low, below = self._lines(nl, nu, j)
             # every line has a slope >= 0
             AL, bL = AL * low[..., None], bL * low + below
             AU, bU = AU * s[..., None], bU * s + t
         return out
 
-    def _lines(self, lo, up):
+    def _lines(self, lo, up, layer=None):
         """The activation on [lo, up] (Tables 2-3 of [zhang2018crown]): the line above, slope
         ``s`` and constant ``t``, and the line below, slope ``low`` and constant ``below``. For
         ReLU that one goes through 0 (the slope of the larger side, their adaptive choice,
         Sec. 3.2). The tables are for ReLU and for tanh and sigmoid (:func:`_s_lines`); the lines
-        for a leaky ReLU (two slopes a < 1) follow the same way [elementary]."""
-        if self.activation != "relu":
+        for a leaky ReLU (two slopes a < 1) follow the same way [elementary]. For a step both
+        lines are constant, the smallest and the largest value it takes, so that small boxes
+        across the jump give the two values and nothing beyond [elementary]."""
+        kind = self._kind(layer)
+        if kind == "step":
+            flat = np.zeros(np.broadcast(lo, up).shape)
+            return flat, (up > 0).astype(float), flat, (lo > 0).astype(float)
+        if kind != "relu":
             return _s_lines(self._activate, self._rate, lo, up)
         a = self.slope
         on, off = lo >= 0, up <= 0
@@ -245,8 +275,8 @@ class NeuralNetwork:
         bu = np.broadcast_to(C @ b, (k, p)).copy()
         bl = bu.copy()
         for j in range(layer - 1, -1, -1):
-            s, t, low, below = self._lines(*ranges[j])
-            smooth = self.activation != "relu"  # else the line below has no constant
+            s, t, low, below = self._lines(*ranges[j], j)
+            smooth = self._kind(j) != "relu"  # else the line below has no constant
             W, b = self.weights[j], self.biases[j]
             pos, neg = np.maximum(up, 0.0), np.minimum(up, 0.0)
             bu += np.einsum("kpi,ki->kp", pos, t)
@@ -327,6 +357,7 @@ def fit_network(
     resample: int = 1,
     scale: bool | str = True,
     draw=None,
+    activation: str = "relu",
 ) -> NeuralNetwork:
     """Train a network on the function ``f`` (rows (k, d) to rows (k, m)) over the box
     ``[lo, hi]`` ([mathiesen2025certified], Sec. 2.1, eq. (3), and App. B).
@@ -349,7 +380,13 @@ def fit_network(
     ``draw(rng, k) -> (Z, Y)`` replaces the uniform draw by ``k`` rows of a given data set
     (``f`` is then not used and may be None; ``[lo, hi]`` only scales the inputs), as
     :mod:`ddma.methods.network_compression` does for a finite table.
+
+    ``activation``: ``"relu"`` (with ``slope``), ``"tanh"`` or ``"sigmoid"``.
     """
+    if activation not in ("relu", "tanh", "sigmoid"):
+        raise ValueError(f"no gradient training for activation {activation!r}")
+    if activation != "relu" and slope:
+        raise ValueError("slope is for relu only")
     if scale not in (True, False, "common"):
         raise ValueError("scale must be True, False or 'common'")
     lo, hi = np.asarray(lo, float).reshape(-1), np.asarray(hi, float).reshape(-1)
@@ -394,8 +431,15 @@ def fit_network(
         for k in range(L):
             y = y @ P[2 * k] + P[2 * k + 1]
             if k < L - 1:
-                g = np.where(y > 0, F(1), al)
-                y = y * g
+                if activation == "relu":
+                    g = np.where(y > 0, F(1), al)
+                    y = y * g
+                elif activation == "tanh":
+                    y = np.tanh(y)
+                    g = F(1) - y * y
+                else:
+                    y = F(0.5) + F(0.5) * np.tanh(F(0.5) * y)
+                    g = y * (F(1) - y)
                 masks.append(g)
                 acts.append(y)
         e = y - T
@@ -425,4 +469,124 @@ def fit_network(
     W[0] = W[0] / zs
     B[-1] = B[-1] * ys + yc
     W[-1] = W[-1] * ys[:, None]
-    return NeuralNetwork(W, B, slope=slope)
+    return NeuralNetwork(W, B, slope=slope, activation=activation)
+
+
+def fit_step_network(
+    f,
+    lo,
+    hi,
+    hidden=(20,),
+    *,
+    rng,
+    samples: int = 1000,
+    iterations: int = 1000,
+    particles: int = 20,
+    refit: bool = True,
+) -> NeuralNetwork:
+    """Train a network whose last hidden layer is a step on ``f`` (rows (k, d) to rows (k, m)) over
+    the box ``[lo, hi]`` ([edwards2023tradeoff], Sec. 3.1, eq. (9)).
+
+    A particle swarm ([kennedy1995particle]) looks for the weights with the smallest largest
+    error :math:`\\max_s \\|f(s) - N(s)\\|_\\infty` on ``samples`` uniform points. Settings of the
+    authors' code: ``particles`` 20, ``iterations`` 1000, inertia 0.9, pulls 0.9 (towards a
+    particle's own best) and 0.3 (towards the best of all), start in :math:`[0, 1]`.
+
+    Two choices of ddma: the search runs in inputs scaled to :math:`[-1, 1]` and outputs scaled by
+    the largest spread; and with ``refit`` the output layer is then replaced by the best one for
+    the hidden layers found, by one linear program per output [elementary]. Best means the smallest
+    largest error on the ``samples`` points, not on the whole box. No guarantee is attached: certify
+    the result.
+    """
+    lo, hi = np.asarray(lo, float).reshape(-1), np.asarray(hi, float).reshape(-1)
+    if np.any(lo >= hi):
+        raise ValueError("the box needs lo < hi on every axis")
+    hidden = tuple(map(int, hidden))
+    if not hidden or min(samples, particles, *hidden) < 1 or iterations < 0:
+        raise ValueError("give at least one hidden layer, sample and particle")
+    X = lo + (hi - lo) * rng.random((int(samples), lo.size))
+    Y = np.asarray(f(X), float).reshape(len(X), -1)
+    xc, xs = 0.5 * (lo + hi), 0.5 * (hi - lo)
+    yc = 0.5 * (Y.min(axis=0) + Y.max(axis=0))
+    ys = 0.5 * float(np.max(Y.max(axis=0) - Y.min(axis=0)))
+    ys = ys if ys > 1e-12 * (1 + np.abs(yc).max()) else 1.0
+    F = np.float32
+    Z, T = ((X - xc) / xs).astype(F), ((Y - yc) / ys).astype(F)
+    sizes = [lo.size, *hidden, Y.shape[1]]
+    shapes = [((b, a), b) for a, b in zip(sizes[:-1], sizes[1:])]
+    n = sum(a * b + b for a, b in zip(sizes[:-1], sizes[1:]))
+
+    def unpack(P):  # (particles, n): weights (particles, b, a) and biases (particles, b)
+        at, out = 0, []
+        for (b, a), _ in shapes:
+            out.append((P[:, at : at + a * b].reshape(-1, b, a), P[:, at + a * b : at + a * b + b]))
+            at += a * b + b
+        return out
+
+    def cost(P):
+        y = np.broadcast_to(Z, (len(P), *Z.shape))
+        layers = unpack(P)
+        for k, (W, b) in enumerate(layers):
+            y = y @ W.transpose(0, 2, 1) + b[:, None]
+            if k == len(hidden) - 1:
+                y = (y > 0).astype(F)
+            elif k < len(hidden):
+                y = np.maximum(y, 0)
+        return np.abs(y - T).max(axis=(1, 2))
+
+    P = rng.random((int(particles), n), dtype=F)
+    V = rng.random((int(particles), n), dtype=F)
+    best, value = P.copy(), cost(P)
+    for _ in range(int(iterations)):
+        top = best[value.argmin()]
+        r1, r2 = rng.random((2, *P.shape), dtype=F)
+        V = F(0.9) * V + F(0.9) * r1 * (best - P) + F(0.3) * r2 * (top - P)
+        P = P + V
+        c = cost(P)
+        better = c < value
+        best[better], value[better] = P[better], c[better]
+    W, B = map(list, zip(*((w[0], b[0]) for w, b in unpack(best[[value.argmin()]].astype(float)))))
+    B[0] = B[0] - W[0] @ (xc / xs)
+    W[0] = W[0] / xs
+    W[-1], B[-1] = W[-1] * ys, B[-1] * ys + yc
+    net = NeuralNetwork(W, B, activation="step")
+    return _refit_output(net, X, Y) if refit else net
+
+
+def _refit_output(net, X, Y) -> NeuralNetwork:
+    """``net`` (last hidden layer a step) with the output layer that has the smallest largest error
+    on the data. Only the smallest and the largest value of each on/off pattern matter."""
+    from scipy.optimize import linprog
+
+    y = X
+    for k, (W, b) in enumerate(zip(net.weights[:-1], net.biases[:-1])):
+        y = net._activate(y @ W.T + b, k)
+    S, which = np.unique(y, axis=0, return_inverse=True)
+    which = which.reshape(-1)
+    R, h = S.shape
+    one = np.ones((R, 1))
+    W, b = net.weights[-1].copy(), net.biases[-1].copy()
+    before = np.abs(net(X) - Y).max(axis=0)
+    A = np.block([[S, one, -one], [-S, -one, -one]])
+    for j in range(Y.shape[1]):
+        top, bottom = np.full(R, -np.inf), np.full(R, np.inf)
+        np.maximum.at(top, which, Y[:, j])
+        np.minimum.at(bottom, which, Y[:, j])
+        # outputs scaled to [-1, 1]: the solver's tolerance is absolute
+        mid = 0.5 * (top.max() + bottom.min())
+        half = 0.5 * (top.max() - bottom.min())
+        if not half > 0:
+            W[j], b[j] = 0.0, mid
+            continue
+        top, bottom = (top - mid) / half, (bottom - mid) / half
+        # value - t <= bottom and value + t >= top on every pattern
+        res = linprog(
+            np.r_[np.zeros(h + 1), 1.0], A_ub=A, b_ub=np.r_[bottom, -top],
+            bounds=[(None, None)] * (h + 1) + [(0, None)], method="highs",
+        )  # fmt: skip
+        if res.status == 0:
+            w, w0 = half * res.x[:h], mid + half * res.x[h]
+            # else the output found by the search stays
+            if np.abs(S[which] @ w + w0 - Y[:, j]).max() <= before[j]:
+                W[j], b[j] = w, w0
+    return NeuralNetwork([*net.weights[:-1], W], [*net.biases[:-1], b], activation="step")

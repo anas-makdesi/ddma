@@ -159,6 +159,19 @@ KNOWN_EMPTY = {
     ("ddma.neural_regions.safety", "acc2d_l4dc"),
     ("ddma.neural_regions.safety", "lorenz_tac"),
     ("ddma.neural_regions.safety", "jet_engine_lavaei"),
+    # Edwards et al. 2023, sigmoid: 16 neurons, errors 0.54, 1.0 and 0.023 on the same three
+    ("ddma.neural_sigmoid.safety", "acc2d_l4dc"),
+    ("ddma.neural_sigmoid.safety", "lorenz_tac"),
+    ("ddma.neural_sigmoid.safety", "jet_engine_lavaei"),
+    # Edwards et al. 2023, constant pieces: errors several times those of affine pieces, so
+    # that only dc_motor_lavaei has a safe set
+    ("ddma.neural_constant.safety", "acc2d_l4dc"),
+    ("ddma.neural_constant.safety", "dc_motor_pola"),
+    ("ddma.neural_constant.safety", "jet_engine_lavaei"),
+    ("ddma.neural_constant.safety", "lorenz_tac"),
+    ("ddma.neural_constant.safety", "lotka_volterra_2d"),
+    ("ddma.neural_constant.safety", "lotka_volterra_2d_euler"),
+    ("ddma.neural_constant.safety", "thermal_two_zone"),
     # Reed et al. 2025: one latent coordinate for two states (two for three); the hidden one
     # moves the latent point by more than the safe set allows
     ("ddma.latent_abstraction.safety", "acc2d_l4dc"),
@@ -336,8 +349,12 @@ OK_RUNS = {
     "ddma.network_compression.safety": 9,
     "ddma.network_compression.reach": 4,
     # Abate et al. 2022, the linear pieces of a smaller network: the same entries
+    "ddma.neural_constant.map": 2,
+    "ddma.neural_constant.safety": 8,
     "ddma.neural_regions.map": 2,
     "ddma.neural_regions.safety": 8,
+    "ddma.neural_sigmoid.map": 2,
+    "ddma.neural_sigmoid.safety": 8,
     # Reed et al. 2025, cells of a learned latent space: the entries of ddma.jacobian_image.safety
     "ddma.latent_abstraction.safety": 9,
     # online_control task (ADHS 2024 unicycle, one lap in the quick preset)

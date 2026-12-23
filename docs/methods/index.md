@@ -50,6 +50,8 @@ banse2023datadriven
 mathiesen2025certified
 majumdar2023neural
 abate2022neural
+edwards2023tradeoff
+abate2024bisimulation
 adams2022formal
 reed2025verification
 haesaert2017verification

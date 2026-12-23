@@ -10,6 +10,10 @@ search finds), and the network plus that error stands for the map.
   network system at the grid and input points of ``ddma.jacobian_image.safety``, and the
   maximal safety controller.
 
+- ``ddma.neural_sigmoid.map``, ``ddma.neural_sigmoid.safety``: the same with one small sigmoid
+  layer, the nonlinear shape of Edwards et al. 2023 (options ``sigmoid_hidden``, default (16,),
+  ``neural_iterations``, ``neural_max_boxes``).
+
 Bounds of the map for the proof: Taylor models when the entry's code runs on them, else the
 entry's Jacobian bounds (the mean value form). Budget options: ``neural_hidden`` (default
 (32, 32)), ``neural_iterations`` (default 3000), ``neural_max_boxes`` (default 500,000).
@@ -41,7 +45,14 @@ PARAMETERS = {
 }
 
 
-def _train(f, lo, hi, k, ctx, hidden):
+SIGMOID = [Citation("edwards2023tradeoff", "Sec. 2.5, eq. (7); Sec. 3.2, eq. (10)"), *SOURCES]
+SIGMOID_PARAMETERS = {
+    "sigmoid_hidden": "options, hidden layers, default (16,)",
+    **{k: v for k, v in PARAMETERS.items() if k != "neural_hidden"},
+}
+
+
+def _train(f, lo, hi, k, ctx, hidden, activation="relu"):
     """Train a network on ``f`` (rows z to rows) on ``[lo, hi]``: ``(network, f, bounds of f, what
     they are, a function that tells how many points were evaluated)``."""
     from ..numerics.taylor import EnclosureError, TaylorModel, taylor_variables
@@ -49,7 +60,7 @@ def _train(f, lo, hi, k, ctx, hidden):
         JacobianMeanValueBounds,
         TaylorBounds,
     )
-    from .neural_network import fit_network
+    from .neural_network import fit_network, fit_step_network
 
     opts = ctx.budget.options
     exact, n_ev = f, 0
@@ -60,11 +71,16 @@ def _train(f, lo, hi, k, ctx, hidden):
             n_ev += len(z)
         return exact(z)
 
-    net = fit_network(
-        f, lo, hi, hidden,
-        rng=ctx.rng("neural-abstraction"),
-        iterations=int(opts.get("neural_iterations", 3000)),
-    )  # fmt: skip
+    rng = ctx.rng("neural-abstraction")
+    if activation == "step":
+        net = fit_step_network(
+            f, lo, hi, hidden, rng=rng, iterations=int(opts.get("swarm_iterations", 1000))
+        )
+    else:  # a small sigmoid layer needs the larger step size
+        net = fit_network(
+            f, lo, hi, hidden, rng=rng, iterations=int(opts.get("neural_iterations", 3000)),
+            activation=activation, rate=1e-3 if activation == "relu" else 1e-2,
+        )  # fmt: skip
     try:  # does the entry's code run on Taylor models?
         m = f(taylor_variables(lo[None], hi[None]))
         taylor = isinstance(m, TaylorModel) and m.shape == (1, net.n_out)
@@ -76,15 +92,17 @@ def _train(f, lo, hi, k, ctx, hidden):
     return net, f, bounds, "Taylor models" if taylor else "Jacobian bounds", lambda: n_ev
 
 
-def _approximate(f, lo, hi, k, ctx):
+def _approximate(f, lo, hi, k, ctx, activation="relu"):
     """Train a network on ``f`` and prove its error on ``[lo, hi]``."""
     from .neural_abstraction import NeuralAbstraction, certify_error
 
-    hidden = tuple(ctx.budget.options.get("neural_hidden", (32, 32)))
-    net, f, bounds, kind, evaluated = _train(f, lo, hi, k, ctx, hidden)
+    opts = ctx.budget.options
+    relu = activation == "relu"
+    hidden = opts.get("neural_hidden", (32, 32)) if relu else opts.get("sigmoid_hidden", (16,))
+    net, f, bounds, kind, evaluated = _train(f, lo, hi, k, ctx, tuple(hidden), activation)
     cert = certify_error(
         f, net, lo, hi, bounds=bounds,
-        max_boxes=int(ctx.budget.options.get("neural_max_boxes", 500_000)),
+        max_boxes=int(opts.get("neural_max_boxes", 500_000)),
     )  # fmt: skip
     metrics = {
         "n_samples": evaluated(),
@@ -93,9 +111,9 @@ def _approximate(f, lo, hi, k, ctx):
         "largest_error_bound": float(cert.epsilon.max()),
     }
     notes = (
-        f"network {'x'.join(map(str, net.hidden))}, proven error per output "
-        f"{np.array2string(cert.epsilon, precision=3)} on the whole region ({cert.n_boxes} "
-        f"boxes, bounds of the map: {kind})",
+        f"{'' if relu else activation + ' '}network {'x'.join(map(str, net.hidden))}, "
+        f"proven error per output {np.array2string(cert.epsilon, precision=3)} on the whole "
+        f"region ({cert.n_boxes} boxes, bounds of the map: {kind})",
         "n_samples counts the points at which the map was evaluated: training, and the search "
         "for points that refute the error",
     )
@@ -141,7 +159,7 @@ def _complexity(last):
     ),
     version="1",
 )
-def _neural_map(view, ctx):
+def _neural_map(view, ctx, activation="relu"):
     k = knowledge(view)
     n_out = k.J_lo.shape[0]
     sysm = view.system
@@ -151,7 +169,7 @@ def _neural_map(view, ctx):
     def f(z):
         return sysm.evaluate(z, np.zeros((1, n_w)))
 
-    A, metrics, notes = _approximate(f, D.lo, D.hi, k, ctx)
+    A, metrics, notes = _approximate(f, D.lo, D.hi, k, ctx, activation)
     P = _grid(D.lo, D.hi, ctx.budget.cells, ctx)
     res = _CellImage(_Boxes(A), P, n_out)
     return Outcome(
@@ -166,6 +184,25 @@ def _neural_map(view, ctx):
             },
         ),
     )  # fmt: skip
+
+
+@register(
+    "ddma.neural_sigmoid.map",
+    scope=Scope(time=("static",)),
+    task="model",
+    applies=_map_applies,
+    sources=SIGMOID,
+    parameters={**SIGMOID_PARAMETERS, "cells": "budget cells per axis of Z"},
+    description="a small sigmoid network trained on the KNOWN map, its error proven on all of Z "
+    "(the nonlinear shape of Edwards et al. 2023); network bounds plus the error on every cell",
+    access="model",
+    complexity=_complexity(
+        ComplexityStep("query", "O(sum_j log K_j) per point", None, "derived: locate the cell")
+    ),
+    version="1",
+)
+def _sigmoid_map(view, ctx):
+    return _neural_map(view, ctx, "sigmoid")
 
 
 class _Boxes:
@@ -213,7 +250,7 @@ def _applies(b):
     ),
     version="1",
 )
-def _neural_safety(view, ctx):
+def _neural_safety(view, ctx, activation="relu"):
     from ..core.oracles import build_oracle_abstraction
     from .mixed_monotone import safety_controller
 
@@ -229,7 +266,8 @@ def _neural_safety(view, ctx):
     def f(z):  # the step without disturbance; [w_lo, w_hi] bounds its effect
         return step(z[:, :n], z[:, n:], np.zeros((len(z), n_w)))
 
-    A, metrics, notes = _approximate(f, np.r_[X.lo, U.lo], np.r_[X.hi, U.hi], k, ctx)
+    lo, hi = np.r_[X.lo, U.lo], np.r_[X.hi, U.hi]
+    A, metrics, notes = _approximate(f, lo, hi, k, ctx, activation)
     cells = int(ctx.budget.cells)
     inputs = input_points(U, int(ctx.budget.options.get("input_cells", cells)))
     abst = build_oracle_abstraction(A, X, inputs, [cells] * n, method_name=A.name)
@@ -247,3 +285,32 @@ def _neural_safety(view, ctx):
         _summary(res.guarantee), res, metrics, "winning cells",
         (*notes, f"{abst.n_inputs} input points"), record=grid_record(abst, view),
     )  # fmt: skip
+
+
+@register(
+    "ddma.neural_sigmoid.safety",
+    scope=Scope(time=("discrete",)),
+    task="invariant_set",
+    applies=_applies,
+    sources=[
+        *SIGMOID,
+        Citation("reissig2017feedback", "Def. V.2, Thm. VI.3"),
+        Citation("tabuada2009verification", "Thm. 6.6"),
+    ],
+    parameters={**SIGMOID_PARAMETERS, "cells, inputs": "those of ddma.jacobian_image.safety"},
+    description="a small sigmoid network trained on the KNOWN map over X x U, its error proven "
+    "there and added to the disturbance (the nonlinear shape of Edwards et al. 2023); grid "
+    "abstraction of the network system, maximal safety controller",
+    access="model",
+    complexity=_complexity(
+        ComplexityStep(
+            "abstraction and synthesis",
+            "O(|Q| |P| (L^2 h^3 + T)) for T rounds of the fixed point",
+            None,
+            "derived: network bounds per cell and input point; ddma.safety",
+        )
+    ),
+    version="1",
+)
+def _sigmoid_safety(view, ctx):
+    return _neural_safety(view, ctx, "sigmoid")
