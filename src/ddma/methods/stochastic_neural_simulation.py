@@ -481,6 +481,7 @@ def certify_transfer(
     epsilon: float,
     *,
     kappas=(1.0, 0.995),
+    level: float | None = 1.0,
     tolerance: float = 1e-4,
     max_cells: int = 2_000_000,
     batch: int = 8192,
@@ -488,16 +489,19 @@ def certify_transfer(
     """Prove :math:`E[V(q^+)] \\le \\kappa V(q) + c` for every :math:`q` with :math:`V < \\ell` and
     every source input, and find :math:`\\ell` and the :math:`c` of each ``kappa`` (R-0115, item 5).
 
-    The interface reads the rows :math:`(q, \\hat u)`. Cells are halved until the proved :math:`c`
-    is within ``tolerance`` of a value that is attained; when ``max_cells`` is used up, the bounds
-    of the cells that are left are taken as they are, so the result is valid but larger.
-    Floating-point rounding is not accounted for, as everywhere in ddma."""
+    ``level`` caps :math:`\\ell` (None: the smallest value on the edge of the band); any smaller
+    level is valid too, and :func:`fit_transfer` trains for 1. The interface reads the rows
+    :math:`(q, \\hat u)`. Cells are halved until the proved :math:`c` is within ``tolerance`` of
+    a value that is attained; when ``max_cells`` is used up, the bounds of the cells that are
+    left are taken as they are, so the result is valid but larger. Floating-point rounding is not
+    accounted for, as everywhere in ddma."""
     half = model.box(epsilon)
     if interface.network.n_in != half.size + model.uh_max.size:
         raise ValueError("the interface must read (q, source input)")
     if np.any(interface.lo < -model.u_max) or np.any(interface.hi > model.u_max):
         raise ValueError("the interface may leave the inputs of the target")
-    level, used = _face_level(V, half, model.n_out, 1e-3, max_cells)
+    edge, used = _face_level(V, half, model.n_out, 1e-3, max_cells)
+    level = edge if level is None else min(edge, float(level))
     if not V(np.zeros((1, half.size)))[0] < level:
         raise ValueError("V is not smaller at 0 than on the edge of the band: nothing to prove")
     W = V.after(model)
@@ -542,7 +546,8 @@ def fit_transfer(
     steepness: float = 12.0,
     start: float = 0.004,
     drift: float = 5e-5,
-    rounds: int = 9000,
+    rounds: int = 7000,
+    polish: int = 3000,
     batch: int = 1536,
     rate: float = 2e-3,
     corner_weight: float = 300.0,
@@ -611,6 +616,18 @@ def fit_transfer(
         gradients, _ = backward(net, tape, np.where(stuck, 0.0, gu))
         opt.step(gradients, rate=rate * fall)
     V = ExponentialSum(np.r_[p[0], -p[0]], np.r_[p[1], p[1]])
+    after = V.after(model)
+    opt = Adam(net, rate=rate)
+    for t in range(1, polish + 1):
+        z = np.clip(rng.uniform(-1.25, 1.25, (batch, n + m)), -1, 1)
+        q, uh = z[:, :n] * half, z[:, n:] * model.uh_max
+        y, tape = forward(net, z)
+        mu = model.mean(q, np.clip(y, -model.u_max, model.u_max), uh)
+        e1 = np.exp(np.minimum(mu @ V.a.T + after.b, 30))
+        gu = (e1 / e1.sum(axis=1)[:, None] * (V(q) < 1.5)[:, None] / batch) @ V.a @ model.G
+        stuck = ((y > model.u_max) & (gu < 0)) | ((y < -model.u_max) & (gu > 0))
+        gradients, _ = backward(net, tape, np.where(stuck, 0.0, gu))
+        opt.step(gradients, rate=rate * 0.01 ** (t / polish))
     first_layer = net.weights[0] * scale
     net = NeuralNetwork([first_layer, *net.weights[1:]], net.biases)
     return V, InterfaceNetwork(net, -model.u_max, model.u_max)
