@@ -49,6 +49,7 @@ products of variables), nothing is claimed."""
 from __future__ import annotations
 
 import itertools
+import math
 import operator
 import time
 from collections.abc import Callable
@@ -449,7 +450,7 @@ class _Verifier:
     def ask(self, *conditions):
         """A state with the conditions, None when there is none."""
         z3, s = self.z3, self.solver
-        s.set("timeout", max(1, int(1000 * self.seconds())))
+        s.set("timeout", max(1, math.ceil(1000 * self.seconds())))
         s.push()
         try:
             s.add(*conditions)
@@ -588,7 +589,7 @@ class _Learner:
         self.z3, self.program, self.features, self.strong = z3, program, features, strong
         self.sizes, self.budget = sizes, budget
         s = self.solver = z3.Solver()
-        s.set("timeout", max(1, int(1000 * timeout)))
+        s.set("timeout", max(1, math.ceil(1000 * timeout)))
         s.set("random_seed", int(seed))
         s.set("core.minimize", True)
         self.bounded = z3.Bool("bounded")
@@ -901,7 +902,11 @@ def search_bisimulation(
         return min(rest, query_timeout)
 
     data: dict = {}
-    program.check_domain(left())
+    try:
+        program.check_domain(left())
+    except SolverUndecided:
+        left()  # out of time: LearningFailed
+        raise
     verifier = verifier_class(program, features, strong, left)
     observed = verifier.observations()
     if not observed:
@@ -932,7 +937,7 @@ def search_bisimulation(
             learner.add(x, runs.follow(x)[1])
         while True:
             wait = min(left(), patience, max(query_timeout - tried, 0.001))
-            learner.solver.set("timeout", max(1, int(1000 * wait)))
+            learner.solver.set("timeout", max(1, math.ceil(1000 * wait)))
             rounds += 1
             try:
                 cand = learner.solve()
