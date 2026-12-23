@@ -91,6 +91,11 @@ def test_bisimulation_distance(seed):
         d = new
     average = xi @ d[np.arange(4), 4 + phi]  # at most g**14 below the limit
     bound = lm.bisimulation_gap(L_R, L_P, g, np.ptp(r[4:]))
+    # averages that rounding puts just above the largest range are accepted
+    full = lm.bisimulation_gap(L_R, L_P, g, 1.0 + 4e-16)
+    assert full.value == lm.bisimulation_gap(L_R, L_P, g, 1.0).value
+    with pytest.raises(ValueError, match="reward_range"):
+        lm.bisimulation_gap(L_R, L_P, g, 1.1)
     assert 0 < average <= bound.value + 1e-9
     assert bound.guarantee.status == "published"
 

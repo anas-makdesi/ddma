@@ -420,8 +420,9 @@ def bisimulation_gap(
     average reward :math:`\\sum_a \\bar\\pi(a | z) \\bar R(z, a)` of the model. For the pseudometric
     that compares labels instead of rewards the bound is that of :func:`reach_gap`."""
     g, LR, LP = _discount(discount), _bound(reward_loss), _bound(transition_loss)
-    if not 0.0 <= reward_range <= 1.0:
+    if not 0.0 <= reward_range <= 1.0 + 1e-9:  # averages of rewards are rounded
         raise ValueError("reward_range must lie in [0, 1]")
+    reward_range = min(reward_range, 1.0)
     value = LR.upper + g * LP.upper * reward_range / (1.0 - g)
     trivial, value = value >= 1.0, min(value, 1.0)
     G = _long_run_guarantee(

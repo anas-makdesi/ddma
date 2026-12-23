@@ -266,13 +266,14 @@ def load(key, data=None):
 
 def finite_model(controller, runs):
     """The model with the restart as last state, transition frequencies from ``runs``. A latent
-    state that ``runs`` never met gets the average reward, so that its return (which the bound for
-    rewards uses, as it needs all of them) lies between those of the others."""
+    state that ``runs`` never met gets the average of the model's rewards along the runs, so that
+    its return (which the bound for rewards uses, as it needs all of them) is an average one."""
     A = controller.policy.shape[1]
     P = lm.estimate_transitions(runs.z, runs.a, runs.z_next, controller.n_codes + 1, A)
     policy = np.vstack([controller.policy, np.eye(A)[0]])
     rewards = np.vstack([controller.rewards, np.zeros(A)])
-    rewards[np.setdiff1d(np.arange(controller.n_codes + 1), runs.z)] = runs.reward.mean()
+    average = rewards[runs.z, runs.a].mean()
+    rewards[np.setdiff1d(np.arange(controller.n_codes + 1), runs.z)] = average
     return lm.LatentModel(P, policy, rewards)
 
 
