@@ -1,0 +1,16 @@
+Eq. (10): one cell of the pendulum's grid, successor 0.1 above the centre, needed
+radius 0.01: factor 0.102, but the scaled cell holds the ball only from 0.550 on
+One time step as printed: smallest factor of all cells, and enabled inputs
+  pendulum    smallest 1.3703   Lambda 1: 0   Lambda 2.0: 1,722 (printed 4,599)
+  oscillator  smallest 1.0667   Lambda 1: 0   Lambda 3.0: 10,293 (printed 25,929)
+
+Probability to reach the goal: average over the cells, and in the cell of Table 1
+  figure     samples  interval         Lambda   paper  source  difference   Table 1  source
+ car: cell of Table 1 around (-1.75, -6.75), colours within 0.003; inputs 20,004 (paper 17,770)
+  6(a)         1,000  clopper_pearson    1.5   0.323   0.291       0.031     0.016   0.005
+  6(b)         1,000  scenario           1.5   0.204   0.172       0.032     0.001   0.000
+
+Probability to reach the goal: average over the cells, and in the cell of Table 1
+  figure     samples  interval         Lambda   paper  source  difference   Table 1  source    ddma: average  Table 1
+ pendulum: cell of Table 1 around (-3.04, -0.20), colours within 0.006; inputs 4,846 (paper 4,599)
+  7(a)         1,000  clopper_pearson    2.0   0.579   0.490       0.090     0.343   0.320            0.187    0.079

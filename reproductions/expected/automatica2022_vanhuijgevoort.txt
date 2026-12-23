@@ -1,0 +1,39 @@
+1, 2. Car in one dimension, from -9.95 -4.5 -0.5 3.5 4.6
+  Fig. 1, read off at the first and the last point: 0.34 0.79 / 0.43 0.77 / 0.49 0.63
+  printed (0.05, 0.018): epsilon 0.050, delta 0.018
+    with F = -0.90 I: epsilon 0.0500, delta 0.0180
+    at least 0.34 0.46 0.57 0.75 0.79
+    at most  1.00 1.00 1.00 1.00 1.00
+    simulated 0.7 0.8 0.9 (200 runs from every second point)
+  printed (0.2, 0.012): epsilon 0.199, delta 0.012
+    with F = -0.15 I: epsilon 0.2000, delta 0.0120
+    at least 0.43 0.54 0.62 0.75 0.77
+    at most  1.00 1.00 1.00 1.00 1.00
+    simulated 0.8 0.9 0.9 (200 runs from every second point)
+  printed (0.5, 0.0): epsilon 0.500, delta 0.000
+    with F = 0.00 I: epsilon 0.5000, delta 0.0000
+    at least 0.49 0.55 0.59 0.63 0.63
+    at most  0.96 0.96 0.98 0.99 0.99
+    simulated 0.8 0.9 0.9 (200 runs from every second point)
+3. Interval abstraction, same grid
+    at least 0.70 0.80 0.84 0.89 0.89
+    at most  0.94 0.92 0.94 0.96 0.96
+4. Building with 7 states through 2 states, 6 steps; printed: (0.35, 0.0161), 0.9035
+  input that holds 20 degrees: 17.59
+  40 x 40 cells: epsilon 0.36, delta 0.0161, at least 0.9034 (1 - 6 delta = 0.9034)
+  60 x 60 cells: epsilon 0.21, delta 0.0161, at least 0.9034 (1 - 6 delta = 0.9034)
+  60 x 40 cells: epsilon 0.29, delta 0.0010, at least 0.9940 (1 - 6 delta = 0.9940)
+5. Car in two dimensions, about where Fig. 2 has its numbers
+  Fig. 2: 0.43 0.55 0.95 / 0.50 0.67 0.91 / 0.56 0.72 0.84
+  printed (0.141, 0.051): epsilon 0.142, delta 0.051
+    with F = -0.90 I: epsilon 0.1414, delta 0.0507
+    at least 0.38 0.56 0.90
+  printed (1.005, 0.016): epsilon 1.006, delta 0.016
+    with F = -0.04 I: epsilon 1.0102, delta 0.0161
+    at least 0.48 0.68 0.89
+  printed (1.414, 0.0): epsilon 1.414, delta 0.000
+    with F = 0.00 I: epsilon 1.4142, delta 0.0000
+    at least 0.54 0.73 0.83
+   Interval abstraction, same grid
+    at least 0.87 0.96 1.00
+    at most  1.00 1.00 1.00

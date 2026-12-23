@@ -13,6 +13,10 @@ with :math:`a = 1.3`, :math:`b = 0.25`, :math:`\\Delta T = 0.05` and independent
 :math:`[-0.4, -0.2]`. A state that the noise would push out of the domain :math:`D` stays on
 its boundary (ddma: coordinate by coordinate). :math:`D = [0, 4]^2` and the
 labelled cells are printed only in Figs. 6 and 7.
+
+Majumdar, Mallik, Schmuck and Soudjani [majumdar2024symbolic], Sec. 6, add the input
+:math:`u \\in \\{-0.05, 0, 0.05\\}^2` to the right-hand side: :func:`controlled` and
+:func:`controlled_goal` (read in arXiv 2101.00834v3).
 """
 
 import numpy as np
@@ -88,21 +92,74 @@ State: 2
 --END--"""
 
 
+#: the inputs of the controlled switch, in both coordinates
+INPUTS = (-0.05, 0.0, 0.05)
+#: the labelled cells of the controlled switch for its goal 2, by their lower corners
+CONTROLLED_GOAL_2_CELLS = {
+    "A": (Box([1, 1], [2, 2]), Box([2, 1], [3, 2]), Box([2, 2], [3, 3])),
+    "B": (Box([0, 0], [1, 1]),),
+    "C": (
+        Box([0, 3], [1, 4]),
+        Box([3, 1], [4, 2]),
+        Box([3, 2], [4, 3]),
+        Box([1, 1], [2, 2]),
+    ),
+    "D": (Box([2, 3], [3, 4]),),
+}
+#: goal 2 of the controlled switch, ``(G F B -> F C) & (F D -> G !C)``. State 0: neither C nor D so
+#: far, B may hold finitely often only; 1: C; 2: D, B may hold finitely often only
+CONTROLLED_GOAL_2 = """HOA: v1
+States: 3
+Start: 0
+AP: 3 "B" "C" "D"
+Acceptance: 1 Fin(0)
+--BODY--
+State: 0
+[!0&!1&!2] 0
+[0&!1&!2] 0 {0}
+[1&!2] 1
+[!0&!1&2] 2
+[0&!1&2] 2 {0}
+State: 1
+[!2] 1
+State: 2
+[!0&!1] 2
+[0&!1] 2 {0}
+--END--"""
+
+
 def goal(number: int, partition) -> tuple:
     """Specification 1 or 2 of the source for a partition that refines the 4 x 4 cells of Figs. 6
     and 7: ``(automaton, masks over the cells, comparison, probability)``. The source gives the
     formulas; the automata are written by hand for ddma."""
     if number not in (1, 2):
         raise ValueError("the source has the specifications 1 and 2")
-    lo, hi = partition.cell_boxes(np.arange(partition.n_cells))
-    x = (lo + hi) / 2
     boxes = {"A": tuple(A_CELLS.values())} if number == 1 else GOAL_2_CELLS
-    masks = {name: np.any([A.contains(x) for A in v], axis=0) for name, v in boxes.items()}
     return (
         read_hoa(GOAL_1 if number == 1 else GOAL_2),
-        masks,
+        _masks(boxes, partition),
         *((">=", 0.8), ("<=", 0.9))[number - 1],
     )
+
+
+def _masks(boxes, partition) -> dict:
+    """Which cells of a refinement of the unit cells lie in the boxes of each name."""
+    lo, hi = partition.cell_boxes(np.arange(partition.n_cells))
+    x = (lo + hi) / 2
+    return {name: np.any([A.contains(x) for A in v], axis=0) for name, v in boxes.items()}
+
+
+def controlled_goal(number: int, partition) -> tuple:
+    """Goal 1 or 2 of the controlled switch [majumdar2024symbolic], Sec. 6, for a partition that
+    refines the 4 x 4 unit cells: ``(automaton, masks over the cells)``. Goal 1 is the formula of
+    specification 1 above, on the same cells. The automaton of goal 2 is written by hand for
+    ddma."""
+    if number not in (1, 2):
+        raise ValueError("the source has the goals 1 and 2")
+    if number == 1:
+        return read_hoa(GOAL_1), _masks({"A": tuple(A_CELLS.values())}, partition)
+    boxes = {name: CONTROLLED_GOAL_2_CELLS[name] for name in "BCD"}
+    return read_hoa(CONTROLLED_GOAL_2), _masks(boxes, partition)
 
 
 def noise_free(x, u, w):
@@ -127,6 +184,25 @@ def system(idle_input: bool = False) -> StochasticSystem:
     nominal = DiscreteTimeSystem(noise_free, D, U, state_names=("x1", "x2"), name="bistable switch")
     noise = GaussianNoise(MEAN, std=np.full(2, np.sqrt(VARIANCE)), support=CUT_OFF)
     return StochasticSystem.from_nominal(nominal, noise, nominal_box=noise_free_box, clip_to=D)
+
+
+def controlled() -> StochasticSystem:
+    """The controlled switch of [majumdar2024symbolic], Sec. 6: the input, one of nine values, is
+    added to both states; noise and domain as in eq. (17)."""
+
+    def step(x, u, w):
+        return noise_free(x, u, w) + u
+
+    def step_box(x_lo, x_hi, u_lo, u_hi):
+        lo, hi = noise_free_box(x_lo, x_hi, u_lo, u_hi)
+        return lo + u_lo, hi + u_hi
+
+    U = FiniteSet([[a, b] for a in INPUTS for b in INPUTS])
+    nominal = DiscreteTimeSystem(
+        step, D, U, state_names=("x1", "x2"), input_names=("u1", "u2"), name="controlled switch"
+    )
+    noise = GaussianNoise(MEAN, std=np.full(2, np.sqrt(VARIANCE)), support=CUT_OFF)
+    return StochasticSystem.from_nominal(nominal, noise, nominal_box=step_box, clip_to=D)
 
 
 def benchmark() -> Benchmark:
