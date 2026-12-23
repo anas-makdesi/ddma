@@ -900,6 +900,24 @@ Esmaeil Zadeh Soudjani et al. 2015; R-0144; see :doc:`../methods/soudjani2015dyn
 .. autofunction:: ddma.methods.bayesian_network.out_weights
 .. autoclass:: ddma.methods.bayesian_network.NetworkSafety
    :members: lower, upper
+Random systems that must stay safe at all times (``ddma.methods.switched_diffusion``)
+--------------------------------------------------------------------------------------
+
+Finite models that also count exits between the sampling instants (Laurenti et al. 2021; R-0143);
+see :doc:`../methods/laurenti2021formal`.
+
+.. automodule:: ddma.methods.switched_diffusion
+   :no-members:
+
+.. autoclass:: ddma.methods.switched_diffusion.SampledSwitchedDiffusion
+   :members: n_modes, n_x, n_u, state, sample_step
+.. autofunction:: ddma.methods.switched_diffusion.whitened_grids
+.. autofunction:: ddma.methods.switched_diffusion.diffusion_abstraction
+.. autofunction:: ddma.methods.switched_diffusion.all_time_safety
+.. autoclass:: ddma.methods.switched_diffusion.AllTimeBounds
+   :members: start, at
+.. autoclass:: ddma.methods.switched_diffusion.DiffusionCells
+   :members: abstract_state, unsafe, offsets, n_states
 
 Random models with inputs from a continuous set (``ddma.methods.continuous_inputs``)
 ------------------------------------------------------------------------------------

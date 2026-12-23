@@ -1,0 +1,17 @@
+Case Study 2: average gap between the bounds, periods 0.05, 0.10, 0.15, 0.20, 0.25
+  cells 0.20  Fig. 3a          0.23 0.21 0.23 0.26 0.29
+  cells 0.20  printed formula  0.22 0.21 0.24 0.26 0.29
+  cells 0.20  ddma             0.17 0.12 0.13 0.13 0.13
+  cells 0.32  Fig. 3a          0.39 0.27 0.29 0.32 0.36
+  cells 0.32  printed formula  0.39 0.26 0.27 0.29 0.32
+  cells 0.32  ddma             0.33 0.16 0.15 0.15 0.15
+  cells 0.40  Fig. 3a          0.53 0.32 0.33 0.36 0.39
+  cells 0.40  printed formula  0.53 0.30 0.29 0.32 0.34
+  cells 0.40  ddma             0.47 0.19 0.16 0.15 0.15
+  cells 0.50  Fig. 3a          0.72 0.37 0.36 0.39 0.42
+  cells 0.50  printed formula  0.73 0.35 0.33 0.34 0.36
+  cells 0.50  ddma             0.65 0.24 0.19 0.17 0.17
+  cells 0.64  Fig. 3a          0.92 0.47 0.42 0.43 0.47
+  cells 0.64  printed formula  0.91 0.44 0.37 0.37 0.41
+  cells 0.64  ddma             0.87 0.32 0.23 0.20 0.20
+  largest difference between the figure and the printed formula: 0.06
