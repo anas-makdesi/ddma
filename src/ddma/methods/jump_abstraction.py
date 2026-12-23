@@ -41,7 +41,6 @@ are known up to a set (its Assumption A) or not at all (its Assumption B).
 
 from __future__ import annotations
 
-import itertools
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -53,13 +52,14 @@ from ..core.capability import has
 from ..core.finite import ExplicitTransitions
 from ..core.finite_stochastic import IntervalTransitions, MarkovTransitions, StochasticTransitions
 from ..core.guarantees import Citation, Guarantee, RelationHolds
+from ..core.labels import box_tests
 from ..core.modes import Modes
 from ..core.noise import BoxProbability, BoxProbabilityRange
 from ..core.products import ProductSet
 from ..core.random_abstraction import KIND, CellOrOutside, FiniteStochasticSystem, _is_model_of
 from ..core.rectangular import RectangularPartition
 from ..core.relations import Equal, Precision, Relation
-from ..core.sets import Box, FiniteSet, IndexSet, Sampleable
+from ..core.sets import Box, FiniteSet, IndexSet
 from ..core.stochastic import StochasticDynamics
 from ..core.systems import _SignatureMixin, with_output
 from .target_point_abstraction import SharedRowTransitions, target_point_abstraction
@@ -96,14 +96,23 @@ def _equal_sets(a, b) -> bool:
         return False
 
 
-def _some_inputs(U) -> np.ndarray:
-    """Inputs of ``U`` that show whether a convex set holds it: all points of a finite set, the
-    corners of a box. Of other sets 100 random points, or none."""
+def _surely_holds(S, b: int, U) -> bool:
+    """True only when the set ``S`` is known to hold :math:`(b, u)` for every :math:`u` in ``U``."""
+    if isinstance(S, ProductSet) and S.flat and len(S.factors) == 2 and S.factors[0].dim == 1:
+        if not S.factors[0].contains([float(b)]):
+            return False
+        S, front = S.factors[1], ()
+        if _equal_sets(S, U):
+            return True
+    else:
+        front = (float(b),)
     if isinstance(U, FiniteSet):
-        return U.points
-    if isinstance(U, Box) and U.dim <= 12:
-        return np.array(list(itertools.product(*zip(U.lo, U.hi))))
-    return U.sample(np.random.default_rng(0), 100) if has(U, Sampleable) else np.zeros((0, U.dim))
+        return all(S.contains(np.append(front, u)) for u in U.points)
+    try:
+        box = U.box_hull()
+        return bool(box_tests(S, np.append(front, box.lo), np.append(front, box.hi))[0][0])
+    except (AttributeError, NotImplementedError, TypeError, ValueError):  # no box, no such test
+        return False
 
 
 def _any_jump(n: int) -> IntervalTransitions:
@@ -128,8 +137,10 @@ class JumpSystem(_SignatureMixin):
     - ``modes``: a :class:`~ddma.core.Modes` set or names (default: numbers);
     - ``input_space``: only needed when the modes have different input sets. It must hold
       :math:`(b, u)` for every switching action :math:`b` of a mode and every input :math:`u` of
-      that mode, because the abstractions use all of them. A set that misses a corner of a mode's
-      box or a point of its finite set is refused; for other sets this is only tried on points.
+      that mode, because the abstractions use all of them. This is checked when an abstraction is
+      built, which is refused when it is not known to be true. Known are: the default, a product of
+      the actions and a set equal to that of the mode, and sets for which
+      :func:`ddma.core.box_tests` finds the box around the mode's inputs inside.
 
     A state is the vector :math:`(z, x)` and an input the vector :math:`(b, u)`, mode and action
     as numbers. The step uses the dynamics and the noise of the *current* mode; :math:`x^+` and
@@ -209,17 +220,7 @@ class JumpSystem(_SignatureMixin):
         if self.input_space is None:
             space = ProductSet((_numbers_set(switching.n_inputs), first.input_space), ("b", "u"))
             object.__setattr__(self, "input_space", space)
-        self._check_inputs()
         super().__post_init__()
-
-    def _check_inputs(self) -> None:
-        for s, enabled in zip(self.systems, self.switching.enabled_mask):
-            u = _some_inputs(s.input_space)
-            for b in np.flatnonzero(enabled):
-                if not all(self.input_space.contains(np.append(float(b), v)) for v in u):
-                    raise ValueError(
-                        "input_space must hold (b, u) for all actions b and inputs u of every mode"
-                    )
 
     @property
     def n_modes(self) -> int:
@@ -600,6 +601,13 @@ def _checked_parts(system, parts) -> tuple:
             raise ValueError("an abstraction belongs to another system than its mode")
         if not _equal_sets(part.concrete.input_space, mode.input_space):
             raise ValueError("an abstraction was built for another input set than its mode has")
+    for mode, enabled in zip(system.systems, system.switching.enabled_mask):
+        for b in np.flatnonzero(enabled):
+            if not _surely_holds(system.input_space, b, mode.input_space):
+                raise ValueError(
+                    "input_space of the jump system is not known to hold (b, u) for all actions b "
+                    "and inputs u of every mode"
+                )
     return parts, grid
 
 

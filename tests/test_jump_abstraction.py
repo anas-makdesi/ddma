@@ -479,20 +479,38 @@ def test_a_part_for_another_input_set_is_refused():
 
 
 def test_an_input_set_that_misses_inputs_of_a_mode_is_refused():
-    modes = _modes()
+    modes, Box = _modes(), core.Box
     s = JumpSystem(modes, SOME, KNOWN)
-    small = core.Box([0, -0.1, -0.1], [1, 0.1, 0.1])
-    for wrong in (small, core.Box([0, -0.6, -0.6], [0, 0.6, 0.6])):  # the second: one action only
-        with pytest.raises(ValueError, match="input_space must hold"):
-            JumpSystem(modes, SOME, KNOWN, input_space=wrong)
-        with pytest.raises(ValueError, match="input_space must hold"):
-            replace(s, input_space=wrong)
-    replace(s, input_space=core.Box([0, -0.6, -0.6], [1, 0.6, 0.6]))
-    replace(s, name="copy")
-    points = [replace(m, input_space=core.FiniteSet([[0.0, 0.0], [0.5, 0.0]])) for m in modes]
-    JumpSystem(points, SOME, KNOWN)
-    with pytest.raises(ValueError, match="input_space must hold"):
-        JumpSystem(points, SOME, KNOWN, input_space=small)
+    parts = [target_point_abstraction(m, GRID) for m in modes]
+    corners = [[b, x, y] for b in (0, 1) for x in (-0.6, 0.6) for y in (-0.6, 0.6)]
+    numbers, U = core.FiniteSet([[0.0], [1.0]]), Box([-0.6, -0.6], [0.6, 0.6])
+    for wrong in (
+        Box([0, -0.1, -0.1], [1, 0.1, 0.1]),
+        Box([0, -0.6, -0.6], [0, 0.6, 0.6]),  # one action only
+        core.FiniteSet(corners),
+        core.UnionSet([Box([0, -0.6, -0.6], [1, -0.5, 0.6]), Box([0, 0.5, -0.6], [1, 0.6, 0.6])]),
+        core.ProductSet((core.FiniteSet([[0.0]]), U)),
+        core.ProductSet((numbers, Box([-0.6, -0.6], [0.6, 0.5]))),
+    ):
+        for bad in (
+            JumpSystem(modes, SOME, KNOWN, input_space=wrong),
+            replace(s, input_space=wrong),
+        ):
+            with pytest.raises(ValueError, match="not known to hold"):
+                jump_abstraction(bad, parts)
+            with pytest.raises(ValueError, match="not known to hold"):
+                jump_target_abstraction(bad, GRID)
+    with pytest.raises(ValueError, match="not known to hold"):
+        mode_blind_abstraction(JumpSystem(modes, input_space=Box([0, -0.1, -0.1], [0, 1, 1])), GRID)
+    for right in (
+        None,
+        Box([0, -0.6, -0.6], [1, 0.6, 0.6]),
+        core.ProductSet((numbers, U)),
+        core.ProductSet((Box([0], [1]), Box([-1, -1], [1, 1]))),
+        core.UnionSet([Box([b, -0.6, -0.6], [b, 0.6, 0.6]) for b in (0, 1)]),
+    ):
+        jump_abstraction(JumpSystem(modes, SOME, KNOWN, input_space=right), parts)
+    jump_abstraction(replace(s, name="copy"), parts)
 
 
 def test_lower_bounds_above_one_count_against_the_side_asked_for():
