@@ -501,6 +501,13 @@ disturbance signals on $[0, \tau]$, and $x \to x'$ under a label if a trajectory
 with these signals goes from $x$ to $x'$ in time $\tau$. Behaviour between sampling instants is
 not covered by $T_\tau$.
 
+**System with time delays** (Pola, Pepe, Di Benedetto and Tabuada 2010, Sec. 2,
+`pola2010symbolic`). For $\dot x(t) = f(x(t), x(t - d_1), \dots, x(t - d_p), u)$ with
+$0 < d_i \le \Delta$ the state is not the point $x(t)$ but the **history**
+$x_t : [-\Delta, 0] \to \mathbb{R}^{n_x}$, $x_t(s) = x(t + s)$. The sampled transition system
+$T_\tau$ then has the histories as states. (In this paragraph $\Delta$ is a time, not a
+transition map.)
+
 **Steps of different length** (Janssens, Banse, Calbert and Jungers 2025, eq. (6),
 `janssens2025agile`). When the controller also chooses how long to hold each input, from a
 finite set $\mathcal{T} \subset (0, \infty)$, the system is the transition system with inputs
