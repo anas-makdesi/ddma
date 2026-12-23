@@ -820,6 +820,41 @@ splitting (Mathiesen et al. 2025; R-0098); see :doc:`../methods/mathiesen2025cer
 .. automodule:: ddma.methods.neural_abstraction_recipe
    :no-members:
 
+Integer programs (``ddma.methods.integer_program``)
+---------------------------------------------------
+
+Programs on integers that a solver can reason about, and that also run on numbers.
+
+.. automodule:: ddma.methods.integer_program
+   :no-members:
+
+.. autoclass:: ddma.methods.integer_program.IntegerProgram
+   :members: dim, deterministic, successors, step, run, observation, in_domain, is_initial, terms, check_domain
+.. autofunction:: ddma.methods.integer_program.ite
+.. autofunction:: ddma.methods.integer_program.both
+.. autofunction:: ddma.methods.integer_program.either
+.. autofunction:: ddma.methods.integer_program.negate
+.. autoexception:: ddma.methods.integer_program.SolverUndecided
+
+Finite bisimulations learned from states (``ddma.methods.bisimulation_learning``)
+---------------------------------------------------------------------------------
+
+Finite bisimulations of integer programs, found from sampled states and proven by the solver Z3
+(Abate et al. 2024; R-0117); see :doc:`../methods/abate2024bisimulation`.
+
+.. automodule:: ddma.methods.bisimulation_learning
+   :no-members:
+
+.. autofunction:: ddma.methods.bisimulation_learning.learn_bisimulation
+.. autoclass:: ddma.methods.bisimulation_learning.LearnedBisimulation
+   :members: n_classes, class_of, rank, region, check, verify, guarantee, finite_transitions, describe
+.. autoclass:: ddma.methods.bisimulation_learning.ObservationTree
+   :members: leaf
+.. autoclass:: ddma.methods.bisimulation_learning.LTLVerdict
+.. autoclass:: ddma.methods.bisimulation_learning.StutterBisimulation
+   :members: to_dict
+.. autoexception:: ddma.methods.bisimulation_learning.LearningFailed
+
 Linear pieces of a network (``ddma.methods.neural_regions``)
 ------------------------------------------------------------
 

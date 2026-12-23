@@ -1,0 +1,60 @@
+Table 2: programs. Proven for all integer starting values:
+  term-loop-1  ends exactly when x >= 0: True
+               "term" version ends from every start: True; every start ends: False
+  term-loop-2  ends exactly when x <= 0 or y < 0: True
+               "term" version ends from every start: True; every start ends: False
+  audio-compr  ends exactly when x > 0: True
+               "term" version ends from every start: True; every start ends: False
+  euclid       ends exactly when x = y or (x > 0 and y > 0): True
+               "term" version ends from every start: True; every start ends: False
+  greater      ends exactly when x < 0 or x <= y: True
+               "term" version ends from every start: True; every start ends: False
+  smaller      ends exactly when x < 0 or y <= -x: True
+               "term" version ends from every start: True; every start ends: False
+  conic        ends exactly when x < 0 or x <= y or y <= -x: True
+               "term" version ends from every start: True; every start ends: False
+  disjunction  ends exactly when always: True
+               "term" version ends from every start: True; every start ends: True (not in the table)
+  parallel     ends exactly when always: True
+               "term" version ends from every start: True; every start ends: True (not in the table)
+  quadratic    ends exactly when x <= -2 or x >= 2: True
+               "term" version ends from every start: True; every start ends: False (not in the table)
+  cubic        ends exactly when x >= 2: True
+               "term" version ends from every start: True; every start ends: False
+  nlr-cond     ends exactly when x >= 2: True
+               "term" version ends from every start: True; every start ends: False
+  solved: 12 of 12 (the paper: 12 of 12)
+
+Table 1: clocks, start 0 <= x <= r/10, y = 0. One bisimulation for both questions:
+  sf  r =    10: G(safe) True, GF(sync) True
+  usf r =    10: G(safe) False, GF(sync) False
+      r =    10: tte and con are the same function for x, y >= 0: [True, True]
+  sf  r =   100: G(safe) True, GF(sync) True
+  usf r =   100: G(safe) False, GF(sync) False
+      r =   100: tte and con are the same function for x, y >= 0: [True, True]
+  sf  r =  1000: G(safe) True, GF(sync) True
+  usf r =  1000: G(safe) False, GF(sync) False
+      r =  1000: tte and con are the same function for x, y >= 0: [True, True]
+  sf  r =  2000: G(safe) True, GF(sync) True
+  usf r =  2000: G(safe) False, GF(sync) False
+      r =  2000: tte and con are the same function for x, y >= 0: [True, True]
+  sf  r =  5000: G(safe) True, GF(sync) True
+  usf r =  5000: G(safe) False, GF(sync) False
+      r =  5000: tte and con are the same function for x, y >= 0: [True, True]
+  sf  r = 10000: G(safe) True, GF(sync) True
+  usf r = 10000: G(safe) False, GF(sync) False
+      r = 10000: tte and con are the same function for x, y >= 0: [True, True]
+
+What the authors' files show
+  states r * 2.5 r: r = 10: 250, r = 100: 25000, r = 1000: 2.5e+06, r = 10000: 2.5e+08
+  (Table 1 prints 2500 for r = 100)
+  'unsafe' variant, r = 1000, any x, y >= 0:
+    leaves the safe set exactly from y >= 2x or y - x > r: True
+    from the start values of con.smv (x >= 100, y <= 100) it stays safe: True
+  con.smv from (760, 0): at x = 1000 the clocks differ by 520 > 500, no reset,
+    and the next value 1001 is outside the declared range 0..1000 (no successor)
+  x := x - 1 while x <= 0, goal x >= 1, ranking function x:
+    conditions as coded by the authors (no lower bound) hold: True
+    ddma: every run reaches the goal: False
+
+Fig. 9: even and odd count down, no finite bisimulation: the search gives up

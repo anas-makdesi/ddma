@@ -73,7 +73,7 @@ PAPER = "abate2024bisimulation"
 #: (depth of the tree, number of classes) tried one after the other for one observation
 SIZES = ((0, 1), (1, 2), (2, 2), (2, 3), (2, 4), (3, 4), (3, 6), (3, 8))
 #: (largest weight, largest constant term) of the parameters, tried one after the other
-BUDGETS = ((1, 16), (2, 256), (8, 65536))
+BUDGETS = ((1, 16), (2, 256), (8, 65536), (8, 2**32))
 
 
 class LearningFailed(RuntimeError):
@@ -88,13 +88,16 @@ class ObservationTree:
     """The decision tree of one observation: a full binary tree of ``depth`` levels.
     ``weights[k]`` (one integer per feature) and ``offsets[k]`` are the test :math:`w^\\top
     \\varphi(s) + w_0 \\ge 0` of node ``k`` (root 0; the children of ``k`` are ``2k + 1`` for yes
-    and ``2k + 2`` for no); ``leaves`` gives the class of every leaf, yes-branches first."""
+    and ``2k + 2`` for no); ``leaves`` gives the class of every leaf, yes-branches first.
+    ``reached`` says which leaves have a state at all (used to shorten texts, empty when not
+    computed)."""
 
     observation: frozenset
     depth: int
     weights: tuple
     offsets: tuple
     leaves: tuple
+    reached: tuple = ()
 
     def leaf(self, phi) -> int:
         """The class of a state with feature values ``phi`` and this observation."""
@@ -187,6 +190,13 @@ class LearnedBisimulation:
         return _affine(
             self.rank_weights[c], self.rank_offsets[c], _features(self.features, tuple(x))
         )
+
+    def region(self, classes):
+        """The states of the given classes (numbers) as a Z3 term over the variables of the
+        program (:meth:`IntegerProgram.terms`), valid inside :math:`S`."""
+        v = _Verifier(self.program, self.features, self.strong, 60.0)
+        cand = _Candidate(self.trees, self.successor, self.rank_weights, self.rank_offsets)
+        return v.z3.Or([v.inside(cand, int(c)) for c in classes])
 
     # ------------------------------------------------------------------ temporal logic
     def check(self, formula) -> LTLVerdict:
@@ -285,19 +295,23 @@ def _feature_names(program, features) -> tuple:
 
 
 def _paths(tree: ObservationTree, c: int, names) -> list:
+    """The tests on the way to each leaf of class ``c`` that has a state. A test that every
+    state answers in the same way is left out."""
+    reached = tree.reached or (True,) * len(tree.leaves)
     out = []
     for i, k in enumerate(tree.leaves):
-        if k != c:
+        if k != c or not reached[i]:
             continue
         tests, node = [], 0
         for level in reversed(range(tree.depth)):
             no = (i >> level) & 1
-            text = " ".join(
-                f"{'+' if w > 0 else '-'} {'' if abs(w) == 1 else f'{abs(w)}*'}{n}"
-                for w, n in zip(tree.weights[node], names)
-                if w
-            ).removeprefix("+ ")
-            if text:  # a test without variables is always true or always false
+            other = ((i >> level) ^ 1) << level  # first leaf on the other side of this test
+            if any(reached[other : other + 2**level]):
+                text = " ".join(
+                    f"{'+' if w > 0 else '-'} {'' if abs(w) == 1 else f'{abs(w)}*'}{n}"
+                    for w, n in zip(tree.weights[node], names)
+                    if w
+                ).removeprefix("+ ")
                 tests.append(f"{text} {'<' if no else '>='} {-tree.offsets[node]}")
             node = 2 * node + 1 + no
         out.append("(" + " and ".join(tests) + ")" if tests else "all")
@@ -440,6 +454,19 @@ class _Verifier:
             out.append(z3.And(self.observed(tree.observation, labels), reach(0, 0)))
         return z3.Or(out)
 
+    def reached(self, tree) -> tuple:
+        """For every leaf of a tree, whether some state ends there."""
+        z3, out = self.z3, []
+        tests = [_affine(w, o, self.phi) for w, o in zip(tree.weights, tree.offsets)]
+        for i in range(len(tree.leaves)):
+            way, node = [self.observed(tree.observation)], 0
+            for level in reversed(range(tree.depth)):
+                no = (i >> level) & 1
+                way.append(tests[node] < 0 if no else tests[node] >= 0)
+                node = 2 * node + 1 + no
+            out.append(self.ask(z3.And(way)) is not None)
+        return tuple(out)
+
     def _violated(self, cand, c):
         z3 = self.z3
         d = cand.successor[c]
@@ -453,6 +480,28 @@ class _Verifier:
     def violation(self, cand, c, *where):
         """A state of class ``c`` that violates the conditions of Thm. 3, or None (proven)."""
         return self.ask(self._violated(cand, c), *where)
+
+    def extremes(self, cand, c, bad, weights, limit):
+        """Two violating states of class ``c``, about as far as possible from ``bad`` in the
+        directions ``weights`` and ``-weights`` (at most ``limit`` away). They only speed up the
+        search, so an undecided question ends it here."""
+        violated, out = self._violated(cand, c), []
+        for w in (weights, tuple(-v for v in weights)):
+            value = _affine(w, 0, self.x)
+            best, reach, gap = bad, int(_affine(w, 0, bad)), 1
+            growing = True
+            while gap and gap <= limit:
+                try:
+                    x = self.ask(violated, value >= reach + gap)
+                except SolverUndecided:
+                    break
+                if x is None:
+                    growing = False
+                else:
+                    best, reach = x, int(_affine(w, 0, x))
+                gap = 2 * gap if growing else gap // 2
+            out.append(best)
+        return out
 
     def member(self, cand, c, initial=False):
         """A state (an initial state) of class ``c``, or None (proven)."""
@@ -510,6 +559,7 @@ class _Learner:
             s.add(z3.PbEq([(b, 1) for b in row], 1))
         self.eta = [[parameter(f"e_{c}_{j}", 4 * W) for j in range(n_phi)] for c in range(n)]
         self.eta0 = [parameter(f"e_{c}", 4 * B) for c in range(n)]
+        self.signature = [z3.Int(f"signature_{c}") for c in range(n)]
         self.tracked = {}
 
     def _inside(self, x):
@@ -532,8 +582,10 @@ class _Learner:
 
         return {self.first[obs] + j: reach(0, 0, j) for j in range(k)}
 
-    def add(self, x) -> None:
-        """Ask for the conditions of Thm. 3 at the state ``x``."""
+    def add(self, x, signature=None) -> None:
+        """Ask for the conditions of Thm. 3 at the state ``x``, and for one signature
+        (:class:`_Runs`) per class. The second is a consequence of the conditions at all states;
+        it shows earlier that a template is too small."""
         z3 = self.z3
         y = self.program.step(x)
         now, then = self._inside(x), self._inside(y)
@@ -546,6 +598,8 @@ class _Learner:
                 drop = z3.Sum([(p - q) * e for p, q, e in zip(px, py, self.eta[c])] + [0])
                 ok.append(z3.And(then[c], h >= 0, drop >= 1))
             parts.append(z3.Implies(here, z3.Or(ok)))
+            if signature is not None:
+                parts.append(z3.Implies(here, self.signature[c] == signature))
         name = z3.Bool(f"sample_{len(self.tracked)}")
         self.tracked[str(name)] = self.program.observation(x)
         self.solver.add(z3.Implies(name, z3.And(parts)))
@@ -610,6 +664,52 @@ def _start_samples(program, n: int, radius: int, rng) -> list:
     return list(dict.fromkeys(out))
 
 
+class _Runs:
+    """Runs of the program from given states, for more samples and for signatures.
+
+    The *signature* of a state whose run comes to rest (reaches a state that repeats itself) is
+    the list of its observations in order, repetitions left out. Related states have the same
+    signature (Def. 6), so states with different signatures need different classes."""
+
+    def __init__(self, program, radius: int = 2**32, steps: int = 20_000):
+        self.program, self.radius, self.steps = program, radius, steps
+        self.known: dict = {}
+        self.numbers: dict = {}
+
+    def follow(self, x) -> tuple:
+        """``(states, signature)``: some states of the run (the next one, one half way, the last
+        one, both sides of the first changes of the observation), and the number of the
+        signature or None. After every run that does not come to rest, later ones are followed
+        for fewer steps; after every other run for more."""
+        if x in self.known:
+            return self.known[x]
+        step, observe = self.program.steps[0], self.program.observation
+        run, seen, marks = [x], [observe(x)], []
+        rests, anchor = False, x
+        while len(run) <= self.steps:
+            y = step(run[-1])
+            if y == run[-1]:
+                rests = True
+                break
+            if y == anchor or max(abs(v) for v in y) > self.radius:  # a cycle, or too large
+                break
+            run.append(y)
+            if len(run) & (len(run) - 1) == 0:
+                anchor = y
+            obs = observe(y)
+            if obs != seen[-1]:
+                seen.append(obs)
+                marks += run[-2:] if len(marks) < 16 else []
+        if rests:
+            self.steps = min(2 * self.steps, 20_000)
+        elif len(run) > self.steps:
+            self.steps = max(self.steps // 2, 50)
+        states = [run[min(1, len(run) - 1)], run[len(run) // 2], run[-1], *marks]
+        number = self.numbers.setdefault(tuple(seen), len(self.numbers)) if rests else None
+        self.known[x] = (states, number)
+        return self.known[x]
+
+
 def _compress(cand: _Candidate, program, verifier, strong):
     """Drop the classes without a state and renumber the others."""
     members = [verifier.member(cand, c) for c in range(len(cand.successor))]
@@ -623,6 +723,7 @@ def _compress(cand: _Candidate, program, verifier, strong):
             t.offsets,
             # a leaf of an empty class is reached by no state: give it any class of the tree
             tuple(new.get(c, next(new[e] for e in t.leaves if e in new)) for c in t.leaves),
+            verifier.reached(t),
         )
         for t in cand.trees
     )
@@ -693,15 +794,19 @@ def learn_bisimulation(
         if not program.in_domain(x):
             raise ValueError(f"the sample {x} lies outside the state set")
         data[x] = None
-    for x in _start_samples(program, int(n_samples), 50, np.random.default_rng(seed)):
+    rng = np.random.default_rng(seed)
+    for x in _start_samples(program, int(n_samples), 50, rng):
         data[x] = None
+    runs = _Runs(program)
+    for x in list(data)[:12]:
+        data.update(dict.fromkeys(runs.follow(x)[0]))
     stage, rounds = 0, 0
     while True:  # one template and one box of parameters
         sizes_now = {obs: sizes[k] for obs, k in level.items()}
         say(f"sizes {list(sizes_now.values())}, parameters up to {budgets[stage]}")
         learner = _Learner(program, features, strong, sizes_now, budgets[stage], seed, left())
         for x in data:
-            learner.add(x)
+            learner.add(x, runs.follow(x)[1])
         while True:
             learner.solver.set("timeout", max(1, int(1000 * left())))
             rounds += 1
@@ -718,6 +823,10 @@ def learn_bisimulation(
                         new[bad] = None
                     elif where is None:
                         break
+                    if bad is not None and where is None:
+                        w = tuple(rng.integers(-1, 2, size=program.dim).tolist())
+                        w = w if any(w) else (1,) * program.dim
+                        new.update(dict.fromkeys(verifier.extremes(cand, c, bad, w, radius)))
             if not new:
                 cand, members = _compress(cand, program, verifier, strong)
                 n = len(members)
@@ -728,10 +837,12 @@ def learn_bisimulation(
                     cand.rank_offsets, obs, members, initial, strong, tuple(data), rounds,
                     time.perf_counter() - start,
                 )  # fmt: skip
+            for x in list(new)[:2]:
+                new.update(dict.fromkeys(runs.follow(x)[0]))
             say(f"  round {rounds}: {len(new)} violating states, e.g. {next(iter(new))}")
             for x in new:
                 data[x] = None
-                learner.add(x)
+                learner.add(x, runs.follow(x)[1])
         conflict, bounded = cand
         if bounded and stage + 1 < len(budgets):
             stage += 1

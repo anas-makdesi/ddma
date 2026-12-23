@@ -10,6 +10,7 @@ from ddma.methods.bisimulation_learning import (
     LearningFailed,
     ObservationTree,
     _along_quotient,
+    _Runs,
     learn_bisimulation,
 )
 from ddma.methods.integer_program import (
@@ -193,18 +194,90 @@ def test_goal_after_a_long_wait():
 
 
 def test_no_finite_bisimulation():
-    """Paper, Sec. 5.2, Fig. 9: count down to zero, even and odd observed. Every state needs a
-    class of its own, so the search fails, and says so."""
+    """Paper, Sec. 5.2, Fig. 9: n = 2 k + odd counts down to zero, even and odd observed. Every
+    state needs a class of its own, so the search fails, and says so."""
     p = IntegerProgram(
-        ("n", "odd"),
-        lambda s: (ite(s[0] > 0, s[0] - 1, 0), ite(s[0] > 0, 1 - s[1], s[1])),
-        {"zero": lambda s: s[0] == 0, "odd": lambda s: s[1] == 1},
-        domain=lambda s: both(s[0] >= 0, either(s[1] == 0, both(s[1] == 1, s[0] >= 1)),
-                              either(s[0] >= 1, s[1] == 0)),
+        ("k", "odd"),
+        lambda s: (
+            ite(both(s[1] == 0, s[0] > 0), s[0] - 1, s[0]),
+            ite(s[0] + s[1] > 0, 1 - s[1], 0),
+        ),
+        {"zero": lambda s: both(s[0] == 0, s[1] == 0), "odd": lambda s: s[1] == 1},
+        domain=lambda s: both(s[0] >= 0, s[1] >= 0, s[1] <= 1),
         name="even_odd",
-    )  # fmt: skip
-    with pytest.raises((LearningFailed, ValueError)):
-        learn_bisimulation(p, time_limit=5, sizes=((0, 1), (1, 2), (2, 3)))
+    )
+    assert p.run((1, 1), 4) == [(1, 1), (1, 0), (0, 1), (0, 0), (0, 0)]
+    with pytest.raises(LearningFailed, match="larger template"):
+        learn_bisimulation(p, time_limit=60, sizes=((0, 1), (1, 2), (2, 3)))
+
+
+def test_large_constant():
+    """Table 2, audio-compr: doubling up to 2**30 ends exactly from positive values. The ranking
+    function needs a constant of that size."""
+    p = IntegerProgram(
+        ("x",),
+        lambda s: (ite(s[0] < 2**30, 2 * s[0], s[0]),),
+        {"done": lambda s: s[0] >= 2**30},
+    )
+    B = learn_bisimulation(p)
+    B.verify()
+    ends = B.check("F done").classes
+    assert [ends[B.class_of((x,))] for x in (-5, 0, 1, 2**29, 2**30)] == [False, False] + [True] * 3
+
+
+def test_two_observations_with_different_runs():
+    """Table 1, unsafe clocks (r = 10): the class of a state depends on its whole run. The
+    signatures of the runs show it."""
+    move = lambda s: both(s[1] - s[0] <= 10, s[0] <= 10)  # noqa: E731
+    p = IntegerProgram(
+        ("x", "y"),
+        lambda s: (ite(move(s), s[0] + 1, s[0]), ite(move(s), s[1] + 2, s[1])),
+        {"safe": lambda s: s[1] - s[0] <= 10, "sync": lambda s: s[0] == s[1]},
+        domain=lambda s: both(s[0] >= 0, s[1] >= 0, s[1] <= 2 * s[0], 2 * s[0] - s[1] <= 2),
+        initial=lambda s: s[1] == 0,
+    )
+    runs = _Runs(p)
+    assert runs.follow((0, 0))[1] != runs.follow((1, 0))[1]
+    assert runs.follow((0, 0))[1] == runs.follow((0, 0))[1]
+    B = learn_bisimulation(p)
+    B.verify()
+    v = B.check("G safe")
+    assert not v.holds and v.counterexample == (0, 0)
+    assert B.check("(F G safe) | (F G !safe)").holds
+    assert v.classes[B.class_of((1, 0))]
+
+
+def test_signature_only_for_runs_that_rest():
+    """No signature for a run that repeats a cycle or grows for ever."""
+    swap = IntegerProgram(("x", "y"), lambda s: (s[1], s[0]), {"up": lambda s: s[0] > s[1]})
+    grow = IntegerProgram(("x",), lambda s: (s[0] + 1,), {"up": lambda s: s[0] > 0})
+    assert _Runs(swap).follow((1, 2))[1] is None
+    runs = _Runs(grow, steps=100)
+    states, number = runs.follow((-3,))
+    assert number is None and (0,) in states and (1,) in states
+    assert runs.steps == 50
+
+
+def test_describe_leaves_out_empty_leaves():
+    """A leaf without a state and a test with one possible answer are not printed."""
+    p = countdown(lambda s: s[0] <= 0, lambda s: s[0] <= 0)
+    B = learn_bisimulation(p)
+    obs, c = p.observation((0,)), B.class_of((0,))
+    tree = ObservationTree(obs, 1, ((1,),), (-5,), (c, c), (False, True))
+    B = dataclasses.replace(B, trees=tuple(tree if t.observation == obs else t for t in B.trees))
+    assert "[goal]: all; stays for ever" in B.describe()
+
+
+def test_region_is_the_class():
+    """``region`` as a solver term and ``class_of`` on numbers agree."""
+    z3 = pytest.importorskip("z3")
+    B = learn_bisimulation(euclid())
+    x = B.program.terms()["x"]
+    for c in range(B.n_classes):
+        term = B.region([c])
+        for p in [(3, 5), (0, 4), (-2, 7), (6, 6), (1, 1)]:
+            got = z3.simplify(z3.substitute(term, *((v, z3.IntVal(q)) for v, q in zip(x, p))))
+            assert z3.is_true(got) == (B.class_of(p) == c)
 
 
 # ----------------------------------------------------------------------------- variants
