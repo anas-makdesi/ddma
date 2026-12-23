@@ -316,6 +316,22 @@ def _rows(model) -> tuple:
     return ptr, idx, lower, upper, np.zeros(ptr.size - 1), False, lambda pairs: pairs
 
 
+def _weight_mean(inner, lower, upper, highest: bool) -> np.ndarray:
+    """The extreme mean of each row of ``inner`` over the weights between ``lower`` and ``upper``
+    (arrays of the same shape) that sum to 1."""
+    order = np.argsort(-inner if highest else inner, axis=1, kind="stable")
+    value = np.take_along_axis(inner, order, axis=1)
+    lo = np.take_along_axis(lower, order, axis=1)
+    gap = np.take_along_axis(upper, order, axis=1) - lo
+    spare = 1.0 - lo.sum(axis=1)
+    before = np.cumsum(gap, axis=1) - gap
+    given = np.clip(spare[:, None] - before, 0.0, gap)
+    # mass that is missing or in excess by rounding is counted against the side asked for
+    given[:, 0] += np.maximum(spare - given.sum(axis=1), 0.0)
+    given[:, -1] += np.minimum(spare, 0.0)
+    return ((lo + given) * value).sum(axis=1)
+
+
 class JumpTransitions(StochasticTransitions):
     """The combined model of a mode chain and one finite model per mode.
 
@@ -460,21 +476,8 @@ class JumpTransitions(StochasticTransitions):
             for to in range(self.M):
                 values = V[to * self.S : (to + 1) * self.S]
                 inner[at, to] = part.mean(values, highest, used, backend)[back]
-        return self._mode_mean(inner, z * self.B + b, highest)
-
-    def _mode_mean(self, inner, rows, highest: bool) -> np.ndarray:
-        """The extreme mean of each row of ``inner`` over the jump probabilities ``rows``."""
-        order = np.argsort(-inner if highest else inner, axis=1, kind="stable")
-        value = np.take_along_axis(inner, order, axis=1)
-        lo = np.take_along_axis(self._t_lo[rows], order, axis=1)
-        gap = np.take_along_axis(self._t_hi[rows], order, axis=1) - lo
-        spare = 1.0 - lo.sum(axis=1)
-        before = np.cumsum(gap, axis=1) - gap
-        given = np.clip(spare[:, None] - before, 0.0, gap)
-        # mass that is missing or in excess by rounding is counted against the side asked for
-        given[:, 0] += np.maximum(spare - given.sum(axis=1), 0.0)
-        given[:, -1] += np.minimum(spare, 0.0)
-        return ((lo + given) * value).sum(axis=1)
+        rows = z * self.B + b
+        return _weight_mean(inner, self._t_lo[rows], self._t_hi[rows], highest)
 
     def _contains(self, pair: int, gamma, tol: float) -> bool:
         z, b, k = (int(v[0]) for v in self.split([pair]))

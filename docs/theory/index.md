@@ -125,6 +125,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0138](R-0138.md) | finite models from pieces of the noise: bounds for clusters of cells from samples with one confidence for all steps, mass that may escape, set-valued models, when a tighter model has the higher upper bound [elementary] | published, additions elementary; corrects `gracia2025temporal`, Thm. 4.6, and `gracia2025beyond`, Thm. 4 | `gracia2025temporal`, `gracia2025beyond`, `gracia2026optimality` |
 | [R-0140](R-0140.md) | one proven probability for a whole box of inputs per cell, for any choice inside it, also with memory; larger boxes prove less; leaving out unlikely cells and angles that close on themselves; a small change per step of the recursion says nothing about the distance to its limit; online plans that always respect the boxes [items 2 to 5 elementary]; what does not fit in the source's experiments | Riccardi, Badings, Laurenti, Abate and De Schutter 2026 (`riccardi2026temporal`), Thms. 1, 2, Cor. 1 | {mod}`ddma.methods.verified_input_sets` |
 | [R-0141](R-0141.md) | the gap between a random differential equation and its noise-free copy, with high probability: at one time and for a whole run; a smaller factor from Markov's inequality with a Bessel function, a whole run cut into pieces by horizons, constants that hold near the copy only [elementary]; the source's conclusion for all times from single times does not follow | Jafarpour, Liu and Chen 2025 (TAC), Thms. 1, 2; Liu, Jafarpour and Chen 2026 (TAC), Thms. 2, 3 | {mod}`ddma.methods.stochastic_deviation` |
+| [R-0144](R-0144.md) | finite random models with one interval distribution per coordinate: the convex set that the recursion of the source optimises over, order of the coordinates, mixtures, relation; the same from recorded transitions, with a joint bound for slices never seen; error of a dynamic Bayesian network with the centres as points; the upper bound for noise of varying size (eqs. (8), (9)) is too small [correction, elementary] | Mathiesen, Haesaert and Laurenti 2025 (`mathiesen2025scalable`), Thms. 4.3, 6.1, 6.3, Prop. 6.2; Nazeri, Mathiesen, Soudjani and Abate 2026 (`nazeri2026factored`), Thm. 5.5; Esmaeil Zadeh Soudjani, Abate and Majumdar 2015 (`soudjani2015dynamic`), Thm. 9; rest elementary, written out | {func}`ddma.methods.product_form.product_abstraction`, {class}`ddma.methods.product_form.ProductTransitions`, {class}`ddma.methods.sampled_product.TransitionCounts`, {func}`ddma.methods.bayesian_network.network_safety` |
 
 ## New results (statements kept private until published)
 
@@ -266,4 +267,5 @@ R-0137
 R-0138
 R-0140
 R-0141
+R-0144
 ```

@@ -831,6 +831,51 @@ One finite model from an abstraction of each mode (Rickard et al. 2023; R-0135);
 .. autoclass:: ddma.methods.jump_abstraction.JumpInputs
    :members: concrete_inputs
 
+One probability interval per coordinate (``ddma.methods.product_form``)
+-----------------------------------------------------------------------
+
+Finite models of systems whose noise coordinates are independent (Mathiesen et al. 2025; R-0144); see
+:doc:`../methods/mathiesen2025scalable`.
+
+.. automodule:: ddma.methods.product_form
+   :no-members:
+
+.. autofunction:: ddma.methods.product_form.product_abstraction
+.. autofunction:: ddma.methods.product_form.mixture_abstraction
+.. autoclass:: ddma.methods.product_form.MarginalRows
+   :members: n_rows, exact_free, from_dense, dense, boxes
+.. autoclass:: ddma.methods.product_form.ProductTransitions
+   :members: n_dims, n_numbers, mean, extreme, confined, support, embedded, to_intervals
+.. autoclass:: ddma.methods.product_form.MixtureTransitions
+   :members: mean, extreme, confined, support, embedded, to_intervals
+.. autoclass:: ddma.methods.product_form.MixtureSystem
+   :members: n_x, n_u, sample_step, landing_probability
+
+The same from recorded transitions (``ddma.methods.sampled_product``)
+---------------------------------------------------------------------
+
+Nazeri et al. 2026; R-0144; see :doc:`../methods/nazeri2026factored`.
+
+.. automodule:: ddma.methods.sampled_product
+   :no-members:
+
+.. autoclass:: ddma.methods.sampled_product.TransitionCounts
+   :members: add, n_bounds, model, abstraction
+
+Dynamic Bayesian networks (``ddma.methods.bayesian_network``)
+-------------------------------------------------------------
+
+Esmaeil Zadeh Soudjani et al. 2015; R-0144; see :doc:`../methods/soudjani2015dynamic`.
+
+.. automodule:: ddma.methods.bayesian_network
+   :no-members:
+
+.. autofunction:: ddma.methods.bayesian_network.network_safety
+.. autofunction:: ddma.methods.bayesian_network.slices_needed
+.. autofunction:: ddma.methods.bayesian_network.out_weights
+.. autoclass:: ddma.methods.bayesian_network.NetworkSafety
+   :members: lower, upper
+
 Random models with inputs from a continuous set (``ddma.methods.continuous_inputs``)
 ------------------------------------------------------------------------------------
 

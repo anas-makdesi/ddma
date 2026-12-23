@@ -43,7 +43,7 @@ from #40 on with its item.
 | M2 External methods, deterministic | 34 of 35 items done (M2.1, M2.3 to M2.31, M2.33 to M2.36); open: sampling interface in the core (M2.2) | waves 1 to 4, 7 to 9 |
 | MS Specifications and synthesis | MS.1 done; games for any automaton acceptance in Python ([#109](https://github.com/anas-makdesi/ddma/pull/109)); next: the patrol problem of Reissig et al. (MS.6) | — |
 | M3 Sets beyond boxes | in progress: zonotopes ([#88](https://github.com/anas-makdesi/ddma/pull/88)) the partition core ([#97](https://github.com/anas-makdesi/ddma/pull/97)) and polytopes ([#120](https://github.com/anas-makdesi/ddma/pull/120)); next: wave 5 | wave 4 (partition core), wave 5 |
-| M4 Stochastic systems | in progress: M4.2, M4.4 to M4.11, M4.13 to M4.25, M4.27 and M4.28 done | waves 6 and 9 |
+| M4 Stochastic systems | in progress: M4.2, M4.4 to M4.11, M4.13 to M4.25, M4.27, M4.28 and M4.31 done | waves 6 and 9 |
 | M5 Relations without a partition | 5 of 11 items done (M5.1, M5.6 to M5.9) | waves 2, 3, 5 |
 | M6 Breadth | switched systems ([#94](https://github.com/anas-makdesi/ddma/pull/94)) and compositional networks ([#98](https://github.com/anas-makdesi/ddma/pull/98)) arrived through wave 3 | — |
 | Long-term targets | not started; kept open by every design choice | — |
@@ -163,6 +163,7 @@ join the wave whose machinery they need.
 | 9 Models learned from noisy data | 167, with 166 (methods catalogue) | Gracia, Laurenti, Mazo, Abate, Lahijanian 2025; Gracia, Lahijanian 2025, 2026 | M4.25 | done [#283](https://github.com/anas-makdesi/ddma/pull/283) |
 | 9 Models learned from noisy data | 207 (methods catalogue) | Riccardi, Badings, Laurenti, Abate, De Schutter 2026 | M4.27 | done [#279](https://github.com/anas-makdesi/ddma/pull/279) |
 | 9 Models learned from noisy data | 267 (methods catalogue) | Jafarpour, Liu, Chen 2025 | M4.28 | done [#277](https://github.com/anas-makdesi/ddma/pull/277) |
+| 9 Models learned from noisy data | 175, with 133 and 193 (methods catalogue) | Mathiesen, Haesaert, Laurenti 2025 | M4.31 | done [#286](https://github.com/anas-makdesi/ddma/pull/286) |
 | not yet placed | 28 | Saoud et al. 2026, complete abstractions | M5.3 | planned |
 
 ## M0: Foundations
@@ -424,6 +425,7 @@ time, when a reproduction needs them.
 | M4.25 | **Gracia, Laurenti, Mazo, Abate, Lahijanian (L4DC 2025)** with **Gracia, Lahijanian (2025, 2026)**: bounds for clusters of cells, and noise cut into pieces that keep their probability. Wave 9, methods catalogue #167 and #166. | Paper results reproduced; the bounds hold for noise samples with one confidence for all steps. | done: Python [#283](https://github.com/anas-makdesi/ddma/pull/283) (`ddma.methods.polytopic_abstraction`, R-0138), no core change: the order of the models and the trends of Table 1 agree, most gaps are smaller than printed; the multi-interval model is not built; not in the comparison harness yet (needs a task whose answer is a probability); MATLAB later |
 | M4.27 | **Riccardi, Badings, Laurenti, Abate, De Schutter (2026)**: a box of inputs per cell with one proven probability, the input picked online by predicted cost. Wave 9, methods catalogue #207. | The paper's three examples run with their settings; best boxes checked against the solver without a time limit. | done: Python [#279](https://github.com/anas-makdesi/ddma/pull/279) (`ddma.methods.verified_input_sets`, R-0140), no core change: higher probabilities than printed in 11 of 12 rows; not reproduced: the printed probabilities, several costs, the cost curve of Fig. 3, run times; not in the comparison harness yet (needs a task whose answer is a probability); MATLAB planned |
 | M4.28 | **Jafarpour, Liu, Chen (TAC 2025)**: gap between a random system and its noise-free copy, with high probability. Wave 9, methods catalogue #267. | Paper results reproduced; compared with the bounds of M4.11. | done: Python [#277](https://github.com/anas-makdesi/ddma/pull/277) (`ddma.methods.stochastic_deviation`, R-0141): Figs. 3 to 5; Fig. 6 not reproduced (its reference trajectory is not printed). MATLAB open |
+| M4.31 | **Mathiesen, Haesaert, Laurenti (HSCC 2025)**: one probability interval per coordinate instead of one per cell, with Nazeri et al. 2026 (the same from recorded transitions) and Esmaeil Zadeh Soudjani et al. 2015 (dynamic Bayesian networks). Wave 9, methods catalogue #175, #133, #193. | Paper results reproduced; bounds never worse than those of the interval model on the same grid. | done: Python [#286](https://github.com/anas-makdesi/ddma/pull/286) (`ddma.methods.product_form`, `ddma.methods.sampled_product`, `ddma.methods.bayesian_network`, R-0144), no core change. Four of ten benchmarks match every printed digit, the linear systems and Van der Pol are close, the switched system differs, two need the authors' models; the numbers of Nazeri et al. 2026 are not reproduced; MATLAB planned |
 
 ## M5: Relations without a partition, and ddma's own unpackaged results
 
@@ -582,3 +584,4 @@ linked in the M0 and M1 tables.
 | [#283](https://github.com/anas-makdesi/ddma/pull/283) | M4.25 |
 | [#279](https://github.com/anas-makdesi/ddma/pull/279) | M4.27 |
 | [#277](https://github.com/anas-makdesi/ddma/pull/277) | M4.28 |
+| [#286](https://github.com/anas-makdesi/ddma/pull/286) | M4.31 |
