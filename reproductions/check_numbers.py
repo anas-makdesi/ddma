@@ -74,6 +74,11 @@ CHECKS = {
     "tac2023_alanwar": (["reproductions/tac2023_alanwar.py"], "quick"),
     "tac2023_alanwar_full": (["reproductions/tac2023_alanwar.py", "--full"], "full"),
     "arxiv2025_mathiesen": (["reproductions/arxiv2025_mathiesen.py"], "quick"),
+    "automatica2022_hashimoto": (["reproductions/automatica2022_hashimoto.py"], "quick"),
+    "automatica2022_hashimoto_full": (
+        ["reproductions/automatica2022_hashimoto.py", "--full"],
+        "full",
+    ),
     "tecs2023_majumdar": (["reproductions/tecs2023_majumdar.py"], "quick"),
     "tecs2023_majumdar_full": (["reproductions/tecs2023_majumdar.py", "--full"], "full"),
     "cav2024_abate": (["reproductions/cav2024_abate.py"], "quick"),

@@ -914,6 +914,41 @@ Sets over a time horizon from affine bounds (``ddma.methods.inclusion_tube``)
    :members: hull, misses
 .. autoexception:: ddma.methods.inclusion_tube.TubeFailure
 
+Regression with bounds that hold for sure (``ddma.numerics.rkhs_regression``)
+-----------------------------------------------------------------------------
+
+.. automodule:: ddma.numerics.rkhs_regression
+   :no-members:
+
+.. autoclass:: ddma.numerics.rkhs_regression.NoisyGaussianProcess
+   :members:
+.. autoclass:: ddma.numerics.rkhs_regression.RadialKernel
+   :members:
+.. autofunction:: ddma.numerics.rkhs_regression.rkhs_norm_lower_bound
+.. autofunction:: ddma.numerics.rkhs_regression.polynomial_rkhs_norm
+
+Abstractions from Gaussian processes (``ddma.methods.gp_abstraction``)
+----------------------------------------------------------------------
+
+.. automodule:: ddma.methods.gp_abstraction
+   :no-members:
+
+.. autoclass:: ddma.methods.gp_abstraction.GPOracle
+   :members:
+.. autoclass:: ddma.methods.gp_abstraction.Residual
+.. autoclass:: ddma.methods.gp_abstraction.AffineImage
+.. autofunction:: ddma.methods.gp_abstraction.gp_safety
+.. autofunction:: ddma.methods.gp_abstraction.safe_exploration
+.. autoclass:: ddma.methods.gp_abstraction.Exploration
+   :members:
+.. autoclass:: ddma.methods.gp_abstraction.ExplorationRound
+   :members:
+.. autofunction:: ddma.methods.gp_abstraction.definition5_box
+.. autofunction:: ddma.methods.gp_abstraction.definition5_margin
+
+.. automodule:: ddma.methods.gp_abstraction_recipe
+   :no-members:
+
 Networks with certified bounds (``ddma.methods.neural_network``)
 ----------------------------------------------------------------------
 
