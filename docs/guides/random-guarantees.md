@@ -81,10 +81,29 @@ If the system is linear and the input can move the state in every direction, use
 probabilities depend on the input only and all cells share the same samples. Its result goes into
 `probability_bounds` as above.
 
+If few cells have an enabled input, first try other target points, for example on the edges between
+cells (`targets`). {func}`~ddma.methods.target_bundle_abstraction.target_bundle_abstraction` also
+allows inputs that aim at one of several points, whichever the state can reach
+({doc}`Coppola et al. 2024 </methods/coppola2024bundled>`).
+
 If the matrices are uncertain, or there are fewer inputs than states, use
 {func}`~ddma.methods.target_set_abstraction.target_set_abstraction`
 ({doc}`/methods/badings2023probabilities`). It steers to target sets, and its guarantees hold for all
 matrices in the hull of the given ones.
+
+If the system also has a mode that jumps at random (a heater that is in one room or the other, calm or
+strong wind), build an abstraction for each mode and put them together with
+{func}`~ddma.methods.jump_abstraction.jump_abstraction`
+({doc}`Rickard et al. 2023 </methods/rickard2023formal>`).
+
+## Unknown noise and a nonlinear system
+
+If the dynamics are nonlinear, and known from a simulator or from noise-free data together with bounds on their
+partial derivatives, use {func}`~ddma.methods.sampled_target_abstraction.sampled_target_abstraction`
+({doc}`/methods/nazeri2025formal`). It finds inputs that steer a whole cell into a scaled target cell from samples.
+
+The models of these three functions work with `horizon=None` as they are when `pilot` is used (always the default of the last
+two).
 
 ## Noise that enters a nonlinear system in any way
 
@@ -136,6 +155,10 @@ b.at([0.0])  # (1, 1): both sets again and again, for certain
 xs, memory, us = b.controller.closed_loop([0.0], np.random.default_rng(0), steps=100)
 ```
 
+If only the values that the noise can take are known, or if exactly 1 must be told from nearly 1, use
+{func}`~ddma.methods.support_games.almost_sure_control`: it finds the cells where a controller meets
+such a goal with probability 1 ({doc}`/methods/majumdar2024symbolic`).
+
 **When a result carries over to the real system:**
 
 - *Interval models* ({func}`~ddma.core.interval_abstraction`): always. The model contains the exact law
@@ -176,6 +199,11 @@ r.lower, r.own_upper  # what the controller found gets, per cell
 ```
 
 See {doc}`/methods/adams2022formal`, where the dynamics are neural networks.
+
+When the system is learned from noisy data, the error of the learned model is not noise: it is the same at every
+visit of a state, so it must not be drawn again in every step.
+{func}`~ddma.methods.deep_kernel.fixed_error_system` treats it as a disturbance, and
+{doc}`/methods/reed2023promises` shows an example where the other way promises 0.88 and the truth is 0.14.
 
 ## Noise that multiplies the state, or has several peaks
 

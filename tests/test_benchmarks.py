@@ -87,6 +87,7 @@ def test_registry():
         "iss_iss01",
         "iss_isu01",
         "jet_engine_lavaei",
+        "jet_engine_random_lavaei",
         "jump_linear_julius",
         "lorenz_tac",
         "lotka_volterra_2d",
