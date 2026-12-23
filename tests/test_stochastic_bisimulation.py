@@ -140,7 +140,7 @@ def test_side_conditions_of_the_kind(found):
 
     good = found.as_abstraction(probability=0.25)
     k = core.relation_kind(KIND)
-    assert k.stochastic and k.compose is None and k.results == ("R-0110",)
+    assert k.stochastic and k.compose is None and k.results == ("R-0110", "R-0115")
 
     def build(concrete=good.concrete, abstract=good.abstract, **kw):
         relation = replace(good.relation, **kw)
@@ -156,7 +156,7 @@ def test_side_conditions_of_the_kind(found):
         build(precision=core.Precision([1.0, 1.0], 0.1))
     still = core.LinearSystem(-np.eye(4), np.zeros((4, 0)), line(4), NO_U, C=np.eye(2, 4),
                               time=core.ContinuousTime(), output_space=line(2))  # fmt: skip
-    with pytest.raises(core.RelationError, match="continuous time"):
+    with pytest.raises(core.RelationError, match="both in continuous time"):
         build(abstract=still)
     # with inputs the concrete side needs an interface to answer those of the abstract one
     s = replace(good.concrete, B=np.ones((6, 1)), input_space=core.Box([-1.0], [1.0]))
