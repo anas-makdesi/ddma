@@ -81,6 +81,15 @@ If the system is linear and the input can move the state in every direction, use
 probabilities depend on the input only and all cells share the same samples. Its result goes into
 `probability_bounds` as above.
 
+## A noise law that may be off
+
+If a noise law is given but may not be exact, or if you have a few measured noise values and a distance
+that surely covers the true law, use
+{func}`~ddma.methods.wasserstein_abstraction.wasserstein_abstraction`
+({doc}`Gracia et al. 2023 and 2025 </methods/gracia2025efficient>`). The bounds then hold for every law
+within that distance. The system need not be linear. Mass moves between touching cells for free, so
+use cells that are small compared with the obstacles.
+
 ## Goals without a time limit
 
 `horizon=None` asks for ever: stay safe for ever, or reach the target at some time. Temporal logic

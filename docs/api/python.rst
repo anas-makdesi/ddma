@@ -719,6 +719,23 @@ R-0101); see :doc:`../methods/badings2023robust`.
 .. autoclass:: ddma.methods.target_point_abstraction.SharedRowTransitions
    :members: n_rows, input_rows, table, rows_of, row_bounds, mean, support, to_intervals, n_transitions
 
+Noise laws near a nominal law (``ddma.methods.wasserstein_abstraction``)
+------------------------------------------------------------------------
+
+Finite models of a system whose noise law is only known to lie within a Wasserstein distance of a
+nominal one (Gracia et al. 2023, 2025; R-0128); see :doc:`../methods/gracia2025efficient`.
+
+.. automodule:: ddma.methods.wasserstein_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.wasserstein_abstraction.wasserstein_abstraction
+.. autoclass:: ddma.methods.wasserstein_abstraction.WassersteinBall
+   :members: dim, budget, sample, to_dict
+.. autoclass:: ddma.methods.wasserstein_abstraction.EmpiricalNoise
+   :members: box_probability, box_range, to_dict
+.. autoclass:: ddma.methods.wasserstein_abstraction.TransportTransitions
+   :members: mean, extreme, confined, support, embedded, to_intervals
+
 Data-driven reachability with matrix zonotopes (``ddma.methods.matrix_zonotope_reachability``)
 -----------------------------------------------------------------------------------------------
 
