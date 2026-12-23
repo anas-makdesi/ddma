@@ -641,3 +641,36 @@ def test_rate_and_noise_hold_in_exact_arithmetic_for_stretched_norms():
         assert Q[0][0] >= 0 and Q[1][1] >= 0 and Q[0][0] * Q[1][1] >= Q[0][1] ** 2
         size = sum(h[i][0] * m[i][j] * h[j][0] for i in range(2) for j in range(2))
         assert Fr(float(b.noise[0])) ** 2 >= size
+
+
+def test_noise_near_a_run_keeps_the_rounding_for_a_stretched_norm():
+    from fractions import Fraction as Fr
+
+    from ddma.methods import moment_symbolic as ms
+
+    M = np.array(
+        [[0.3115573243989451, 0.4631299580153675], [0.4631299580153675, 0.6884426756025066]]
+    )
+    G = np.array([[-0.8297244576376271], [0.5581732028662301]])
+    c = ms.MomentCertificate(M, 1.0, 1.0, 0.0, np.zeros((1, 2, 2)), G)
+    b = sd.bound_along(c, [0.0, 1.0], np.zeros((2, 2)), 1e-30)
+    m, g = [[Fr(float(v)) for v in row] for row in M], [Fr(float(v)) for v in G[:, 0]]
+    exact = sum(g[i] * m[i][j] * g[j] for i in range(2) for j in range(2))
+    assert Fr(float(b.noise[0])) ** 2 >= exact
+
+
+def test_units_far_apart_do_not_spoil_the_rate():
+    """The same system in other units: M has condition 1e11 and the rate stays the same."""
+    from ddma.methods import moment_symbolic as ms
+
+    d = np.array([1.0, 10**-5.5])
+    A = np.array([[-1.0, 0.5], [-0.5, -1.0]]) * d / d[:, None]
+    M = np.diag(d**2)
+    s = core.LinearJumpDiffusion(
+        A=A, G=(0.1 / d)[:, None], state_space=free(2), input_space=Box([], [])
+    )
+    b = sd.contraction_bound(s, M=M)
+    assert b.rate[0] == pytest.approx(-1.0, rel=1e-9)
+    assert b.noise[0] == pytest.approx(0.1 * np.sqrt(2), rel=1e-8)
+    assert b.half_widths == pytest.approx(1 / d, rel=1e-9)
+    assert ms.moment_certificate(s, M=M).kappa == pytest.approx(2.0, rel=1e-9)

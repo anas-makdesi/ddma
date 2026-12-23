@@ -132,16 +132,32 @@ def _top(M, S) -> float:
     return float(eigh(_sym(S), M, eigvals_only=True)[-1])
 
 
-def _top_above(M, S, size: float) -> float:
-    """A number above :func:`_top` with the rounding added: ``size`` bounds the sum of the norms
-    of the terms of S, divided by :math:`\\|M\\|`. The error grows with the condition of M."""
-    top = _top(M, S)
-    return top + _rounding(M) * (size + abs(top) * (size > 0))
+def _balance(M) -> np.ndarray:
+    """Powers of two d such that diag(d) M diag(d) has a diagonal between 1/2 and 2: a change of
+    units without rounding, so that units far apart do not count as an ill-conditioned M."""
+    return 2.0 ** -np.round(np.log2(np.diag(M)) / 2)
 
 
 def _rounding(M) -> float:
     """Relative size of the rounding errors when an eigenvalue or an inverse of M is used."""
     return 10 * len(M) * float(np.finfo(float).eps * np.linalg.cond(M))
+
+
+def _top_above(M, J=None, F=None) -> float:
+    """A number above the largest eigenvalue of
+    :math:`M^{-1} (J^\\top M + M J + \\sum_i F_i^\\top M F_i)`: the eigenvalue in balanced units
+    plus the rounding, which grows with the condition of M."""
+    d = _balance(M)
+    M = _sym(M * np.outer(d, d))
+    S, size = np.zeros_like(M), 0.0
+    if J is not None:
+        J = J * d / d[:, None]
+        S, size = S + J.T @ M + M @ J, 2 * float(np.linalg.norm(J, 2))
+    if F is not None:
+        F = F * d / d[:, None]
+        S, size = S + np.einsum("iba,bc,icd->ad", F, M, F), size + float(np.sum(F**2))
+    top = _top(M, S)
+    return top + _rounding(M) * (size + abs(top))
 
 
 @dataclass(frozen=True, eq=False)
@@ -281,11 +297,8 @@ def moment_certificate(
         w = np.linalg.eigvalsh(M)
         if M.shape != (n, n) or not w[0] > 1e-12 * w[-1]:
             raise ValueError(f"M must be a positive definite {n} x {n} matrix")
-    noise = np.einsum("iba,bc,icd->ad", F, M, F)
-    drift = 2 * max(float(np.linalg.norm(J, 2)) for J in Vx)
-    share_size = float(np.sum(F**2))
-    kappa = -max(_top_above(M, J.T @ M + M @ J + noise, drift + share_size) for J in Vx)
-    flow = -max(_top_above(M, J.T @ M + M @ J, drift) for J in Vx)
+    kappa = -max(_top_above(M, J, F) for J in Vx)
+    flow = -max(_top_above(M, J) for J in Vx)
     if not kappa > 0:
         raise ValueError(
             f"the average gap of two runs does not decay with this M (rate {kappa:.4g}): "
@@ -296,7 +309,7 @@ def moment_certificate(
         M,
         kappa,
         flow,
-        max(_top_above(M, noise, share_size), 0.0),
+        max(_top_above(M, None, F), 0.0),
         F,
         G,
         gain,
