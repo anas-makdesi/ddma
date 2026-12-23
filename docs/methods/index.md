@@ -74,6 +74,7 @@ delgrange2023wasserstein
 reed2025verification
 reed2023promises
 skovbekk2023formal
+riccardi2026temporal
 haesaert2017verification
 vanhuijgevoort2020similarity
 julius2009approximations
