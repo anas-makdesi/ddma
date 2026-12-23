@@ -351,6 +351,18 @@ def test_wide_input_matrix():
     np.testing.assert_allclose(A @ x + wide @ u + C, a.relation.interface.target(q, 0), atol=1e-12)
 
 
+def test_badly_scaled_input_matrix_stays_within_the_band():
+    """The computed inverse misses the target by about 1e-7 here, more than 1e-9 of a cell."""
+    from ddma.methods.target_point_abstraction import _rounding
+
+    bad = np.array([[5.094e-4, -277.90, -1.2309e-3], [-2.3611e-3, -462.33, 4.763e-4]])
+    X = ddma.RectangularPartition.uniform([1e4, 1e4], [1e4 + 3, 1e4 + 3], [3, 3])
+    d, x = X.cell_centers(X.all_indices()), np.array([1e4 + 0.3, 1e4 + 2.1])
+    inverse = np.linalg.pinv(bad)
+    miss = np.abs((d - A @ x) @ inverse.T @ bad.T + A @ x - d).max(axis=0)
+    assert np.all(miss <= _rounding(X, d, A, bad, inverse, np.zeros(2), None))
+
+
 def test_refusals():
     s = _sampled(50)
     for kwargs, message in (

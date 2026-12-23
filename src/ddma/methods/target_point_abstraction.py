@@ -462,7 +462,9 @@ def _rounding(X, targets, A, B, B_inv, c, samples) -> np.ndarray:
     d = np.abs(targets).max(axis=0) + np.abs(c) + np.abs(A) @ x
     size = np.abs(B) @ (np.abs(B_inv) @ d) + d
     size += 0.0 if samples is None else np.abs(samples).max(axis=0)
-    return 8 * (sum(B.shape) + 3) * np.finfo(float).eps * size
+    # the computed inverse is off by more when the columns of B have very different sizes
+    inverse = 2 * np.abs(B @ B_inv - np.eye(len(B))) @ d
+    return 8 * (sum(B.shape) + 3) * np.finfo(float).eps * size + inverse
 
 
 def _between(first, last) -> np.ndarray:
@@ -615,6 +617,115 @@ def _confidence(alpha, beta, intervals: int) -> tuple:
     return beta, max(0.0, 1.0 - beta * intervals)
 
 
+@dataclass
+class _Rows:
+    """One row of bounds per target point and a last one that allows every distribution, in the
+    arrays of :class:`SharedRowTransitions`; ``confidence``, ``note`` and ``parameters`` are for
+    the guarantee and the method record."""
+
+    ptr: np.ndarray
+    state: np.ndarray
+    low: np.ndarray
+    high: np.ndarray
+    rest: np.ndarray
+    joint: bool
+    confidence: float
+    note: str
+    parameters: dict
+
+
+def _target_points(X, targets) -> np.ndarray:
+    """``targets`` as a (k, n) array, by default the centres of the cells."""
+    if targets is None:
+        return X.cell_centers(X.all_indices())
+    targets = np.array(targets, float)
+    shape_ok = targets.ndim == 2 and targets.shape[1] == X.ndim and len(targets)
+    if not shape_ok or not np.all(np.isfinite(targets)):
+        raise ValueError("targets must be a non-empty finite (k, n) array")
+    return targets
+
+
+def _check_options(pilot, interval: str, unseen: str) -> None:
+    if unseen not in ("bounded", "zero"):
+        raise ValueError("unseen must be 'bounded' or 'zero'")
+    if pilot and unseen == "zero":
+        raise ValueError("pilot is for unseen='bounded'")
+    if interval not in ("clopper_pearson", "scenario"):
+        raise ValueError("interval must be 'clopper_pearson' or 'scenario'")
+
+
+def _steered(system, X) -> tuple:
+    """``(A, B, B^+, c)`` of a system whose noise-free successor can be steered to any point."""
+    nominal = _linear(system)
+    A, B = nominal.A, nominal.B
+    if X.ndim != A.shape[0]:
+        raise ValueError(f"the grid has {X.ndim} coordinates, the system {A.shape[0]}")
+    if np.linalg.matrix_rank(B) < A.shape[0]:
+        raise ValueError(
+            "the input cannot move the state in every direction (B lacks full row rank): "
+            "group several steps with group_steps first"
+        )
+    return A, B, np.linalg.pinv(B), nominal.c
+
+
+def _target_rows(
+    X, targets, law, linear, alpha, beta, pilot, interval, unseen, chunk: int, slack=0.0
+) -> _Rows:
+    """The bounds on the law of ``target + noise`` for every target point (R-0101, items 2 to 5).
+    ``linear`` is the result of :func:`_steered`; ``slack`` (per coordinate) is how far the
+    noise-free successor may miss the target point beside rounding errors."""
+    A, B, B_inv, c = linear
+    K, k = X.n_cells, len(targets)
+    known = has(law, BoxProbability) and has(law, BoxProbabilityRange)
+    samples = None if known else getattr(law, "samples", None)
+    if not known and samples is None:
+        raise TypeError(
+            "the noise must be SampledNoise or have known box probabilities (box_probability "
+            "and box_range)"
+        )
+    width = np.array([np.diff(e).min() for e in X.edges])
+    band = np.maximum(_BAND * width, _rounding(X, targets, A, B, B_inv, c, samples)) + slack
+    if known:
+        if alpha is not None or beta is not None or pilot or unseen != "bounded":
+            raise ValueError("alpha, beta, pilot and unseen are for noise known from samples")
+        blocks = list(_known_rows(X, targets, law, band, chunk))
+        rest = np.concatenate([b[4] for b in blocks])
+        t, state, low, high = (np.concatenate([b[i] for b in blocks]) for i in range(4))
+        confidence, note = 1.0, "known noise law; "
+        parameters = {}
+    else:
+        if pilot != int(pilot) or not 0 <= pilot < len(samples):
+            raise ValueError("pilot must leave at least one sample for counting")
+        first_batch, samples = samples[: int(pilot)], samples[int(pilot) :]
+        n = len(samples)
+        counts = _count_landings(X, targets, samples, band, chunk, first_batch if pilot else None)
+        intervals = counts.intervals
+        beta, confidence = _confidence(alpha, beta, intervals)
+        # one table for all entries
+        table = landing_interval(np.arange(n + 1), n, beta, interval)
+        t, state = counts.target, counts.state
+        low, high = table[0][counts.sure], table[1][counts.possible]
+        rest = table[1][counts.other] if pilot else np.full(k, table[1][0])
+        note = f"{n} noise samples, {intervals} intervals at the level {1 - beta:.10g} each; "
+        if pilot:
+            note += f"cells chosen by {int(pilot)} other samples; "
+        if unseen == "zero":
+            rest[:], confidence = 0.0, 0.0
+            note += (
+                "cells without samples were given the probability 0, which the samples do not "
+                "justify (R-0101, item 3): no confidence; "
+            )
+        parameters = {
+            "beta": beta, "intervals": intervals, "samples": n, "pilot": int(pilot),
+            "interval": interval, "unseen": unseen,
+        }  # fmt: skip
+    order = np.argsort(t * (K + 1) + state)
+    t, state, low, high = t[order], state[order], low[order], high[order]
+    ptr = np.concatenate([[0], np.cumsum(np.bincount(t, minlength=k + 1))])
+    rest = np.append(rest, 1.0)
+    return _Rows(ptr, state, low, high, rest, bool(pilot), confidence, note, parameters)
+
+
 def target_point_abstraction(
     system: StochasticSystem, X: RectangularPartition, *, targets=None,
     alpha: float | None = None, beta: float | None = None,
@@ -660,93 +771,28 @@ def target_point_abstraction(
     every step, not about all controllers."""
     if not isinstance(X, RectangularPartition):
         raise TypeError("the state partition must be a RectangularPartition")
-    if unseen not in ("bounded", "zero"):
-        raise ValueError("unseen must be 'bounded' or 'zero'")
-    if pilot and unseen == "zero":
-        raise ValueError("pilot is for unseen='bounded'")
-    if interval not in ("clopper_pearson", "scenario"):
-        raise ValueError("interval must be 'clopper_pearson' or 'scenario'")
-    nominal, law = _linear(system), system.law
-    A, B, c, U = nominal.A, nominal.B, nominal.c, system.input_space
-    if X.ndim != A.shape[0]:
-        raise ValueError(f"the grid has {X.ndim} coordinates, the system {A.shape[0]}")
-    if np.linalg.matrix_rank(B) < A.shape[0]:
-        raise ValueError(
-            "the input cannot move the state in every direction (B lacks full row rank): "
-            "group several steps with group_steps first"
-        )
-    centres = targets is None
-    if centres:
-        targets = X.cell_centers(X.all_indices())
-    targets = np.array(targets, float)
-    shape_ok = targets.ndim == 2 and targets.shape[1] == X.ndim and len(targets)
-    if not shape_ok or not np.all(np.isfinite(targets)):
-        raise ValueError("targets must be a non-empty finite (k, n) array")
-    B_inv = np.linalg.pinv(B)
+    _check_options(pilot, interval, unseen)
+    linear = A, B, B_inv, c = _steered(system, X)
+    U, targets = system.input_space, _target_points(X, targets)
     first, row = _enabled_targets(X, targets, A, B_inv @ A, c, B_inv, U, chunk)
+    rows = _target_rows(X, targets, system.law, linear, alpha, beta, pilot, interval, unseen, chunk)
     K, k = X.n_cells, len(targets)
-    known = has(law, BoxProbability) and has(law, BoxProbabilityRange)
-    samples = None if known else getattr(law, "samples", None)
-    if not known and samples is None:
-        raise TypeError(
-            "the noise must be SampledNoise or have known box probabilities (box_probability "
-            "and box_range)"
-        )
-    width = np.array([np.diff(e).min() for e in X.edges])
-    band = np.maximum(_BAND * width, _rounding(X, targets, A, B, B_inv, c, samples))
-    if known:
-        if alpha is not None or beta is not None or pilot or unseen != "bounded":
-            raise ValueError("alpha, beta, pilot and unseen are for noise known from samples")
-        blocks = list(_known_rows(X, targets, law, band, chunk))
-        rest = np.concatenate([b[4] for b in blocks])
-        t, state, low, high = (np.concatenate([b[i] for b in blocks]) for i in range(4))
-        confidence, note = 1.0, "known noise law; "
-        parameters = {}
-    else:
-        if pilot != int(pilot) or not 0 <= pilot < len(samples):
-            raise ValueError("pilot must leave at least one sample for counting")
-        first_batch, samples = samples[: int(pilot)], samples[int(pilot) :]
-        n = len(samples)
-        counts = _count_landings(X, targets, samples, band, chunk, first_batch if pilot else None)
-        intervals = counts.intervals
-        beta, confidence = _confidence(alpha, beta, intervals)
-        # one table for all entries
-        table = landing_interval(np.arange(n + 1), n, beta, interval)
-        t, state = counts.target, counts.state
-        low, high = table[0][counts.sure], table[1][counts.possible]
-        rest = table[1][counts.other] if pilot else np.full(k, table[1][0])
-        note = f"{n} noise samples, {intervals} intervals at the level {1 - beta:.10g} each; "
-        if pilot:
-            note += f"cells chosen by {int(pilot)} other samples; "
-        if unseen == "zero":
-            rest[:], confidence = 0.0, 0.0
-            note += (
-                "cells without samples were given the probability 0, which the samples do not "
-                "justify (R-0101, item 3): no confidence; "
-            )
-        parameters = {
-            "beta": beta, "intervals": intervals, "samples": n, "pilot": int(pilot),
-            "interval": interval, "unseen": unseen,
-        }  # fmt: skip
-    order = np.argsort(t * (K + 1) + state)
-    t, state, low, high = t[order], state[order], low[order], high[order]
     # the outside state has one input, whose row (the last) allows every distribution
-    ptr = np.concatenate([[0], np.cumsum(np.bincount(t, minlength=k + 1))])
     first, row = np.append(first, first[-1] + 1), np.append(row, k)
-    model = SharedRowTransitions(K + 1, ptr, state, low, high, np.append(rest, 1.0), first, row,
-                                 joint=bool(pilot))  # fmt: skip
+    model = SharedRowTransitions(K + 1, rows.ptr, rows.state, rows.low, rows.high, rows.rest,
+                                 first, row, joint=rows.joint)  # fmt: skip
     witness, labels = CellOrOutside(X), IndexSet(K + 1)
     interface = TargetPointInputs(A, B_inv, c, targets, first, row, U)
     relation = Relation(KIND, "abstract", Equal(), Precision(), witness, interface)
     guarantee = Guarantee(
         RelationHolds(relation),
-        confidence=confidence,
+        confidence=rows.confidence,
         sources=(
             Citation(BADINGS, "Defs. 5, 6, Thm. 2"),
             Citation("badings2025probabilistic", "Def. 7 (the relation)"),
         ),
         results=(RESULT, "R-0096"),
-        note=note + "noise independent over time with one law; the confidence is about the "
+        note=rows.note + "noise independent over time with one law; the confidence is about the "
         "samples and is not multiplied with any probability; not rounded outward",
     )
     return Abstraction(
@@ -754,5 +800,5 @@ def target_point_abstraction(
         FiniteStochasticSystem(model, output_space=labels),
         relation,
         (guarantee,),
-        Method("ddma.methods.target_point_abstraction", parameters=parameters),
+        Method("ddma.methods.target_point_abstraction", parameters=rows.parameters),
     )
