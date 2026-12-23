@@ -75,8 +75,9 @@ some programs have no finite bisimulation (Fig. 9).
 | cubic, nlr-cond | $x \ge 2$ |
 
 So the "term" version of each program always ends, and the "not term" version does not. The programs
-follow the C files; the authors' Python versions of quadratic, cubic and nlr-cond have other loops
-(for example $4x^3$ for the cubic one).
+follow the C files (bound 10,000 for the cubic one, as in `non-linear-2-nonterm.c`). The authors' Python
+file writes four of them differently, and there ddma proves: audio-compr ends exactly when $x \ne 0$,
+quadratic when $x \ge 2$, cubic (with $4x^3$) when $x \ge 1$, nlr-cond when $x \ge 2$.
 
 **Table 1.** Two clocks with rates 1 and 2, six values of $r$, up to $2.5 \cdot 10^8$ states:
 
@@ -85,16 +86,20 @@ follow the C files; the authors' Python versions of quadratic, cubic and nlr-con
 | sf (reset) | yes | yes |
 | usf (no reset) | no | no |
 
-The source prints only times and no answers, so the table shows ddma's own answers, for the start
-$0 \le x \le r/10$, $y = 0$ of the authors' file `tte.smv`. ddma keeps both propositions in one bisimulation
-(6 classes); the authors' templates keep only "safe". For usf ddma uses that $2x - y$ never changes, to
-restrict $S$ to $0 \le 2x - y \le r/5$; on all $x, y \ge 0$ the search with both propositions
-is slow and did not end for the larger $r$.
+The source prints only times and no answers, so the table shows ddma's own answers for the authors'
+Python models. Starting values are $y = 0$ with $0 \le x \le 0.8\,r$ (sf) and $0 \le x \le r/10$ (usf), taken
+from the authors' files `synch_tte/tte_*.smv`; the second is a part of theirs, so "no" holds for theirs too. The
+"no" for G(safe) comes from the single start $(0, 0)$. For the starting values of the `con_usf` files
+($x \ge r/10$, $y \le r/10 + 2$) and $r \ge 100$ the same model stays safe (see below).
 
-Each instance takes 0.1 to 8 s in a cloud session, against 0.2 to 4.2 s printed for the authors' tool on
+ddma keeps both propositions in one bisimulation (6 classes); the authors' templates keep only "safe".
+For usf $S$ is restricted to $0 \le 2x - y \le r/5$, which no step changes. On all $x, y \ge 0$ the
+answers are the same and the search took 14 to 34 s.
+
+Each instance usually takes 0.1 to 8 s in a cloud session (once 36 s, for disjunction), against 0.2 to 4.2 s printed for the authors' tool on
 their machine with hand-made templates.
 
-Not reproduced ([list](../REPRODUCTION.md)): the columns of nuXmv, CPAChecker and Ultimate, and all
+Not reproduced (`docs/REPRODUCTION.md`): the columns of nuXmv, CPAChecker and Ultimate, and all
 printed times.
 
 ## Known issues in the source
@@ -110,22 +115,24 @@ In the authors' files (read, not run):
 - **No lower bound on ranking functions.** The paper asks for values in $\mathbb{N}$; the code asks only
   that an affine function falls. On all integers this accepts false statements. Example: $x$ falls
   by one while $x \le 0$, goal $x \ge 1$. The function $h(x) = x$ falls at every step, yet no run reaches
-  the goal. The results of Tables 1 and 2 are not affected: ddma proves them with the bound.
+  the goal. The answers for the programs of Tables 1 and 2, in the C and in
+  the Python versions, hold with the bound too: ddma proves them.
 - An answer "unknown" of Z3 to the verifier counts as "no counterexample", and the loop returns its
   last candidate after 30 rounds, proven or not.
 - **The two clock protocols are one function.** For $x, y \ge 0$ the Python models of the TTEthernet and
   the interactive convergence protocol agree (proven), so Table 1 has 12 different instances, not 24.
-- **"Unsafe" is safe from most starts.** Without the reset both clocks stop at $x = r + 1$. The safe set
-  is left exactly from $y \ge 2x$ (or when it is already left). Example: $r = 1000$, start $(1, 0)$
-  stops at $(1001, 2000)$ with difference 999.
-- `con.smv` (interactive convergence for nuXmv) is another system than the Python model: it also
+- **"Unsafe" is safe from most starts.** Without the reset the safe set is left exactly from
+  $y \ge 2x$ (or when it is already left). From other starts both clocks stop at $x = r + 1$. Example:
+  $r = 1000$, start $(1, 0)$ stops at $(1001, 2000)$ with difference 999.
+- `con.smv` (interactive convergence for nuXmv; also `synch_tte/con_sf_1000_*.smv`) is another system than the Python model: it also
   resets at $x = r/2$, and only when the clocks differ by at most $r/2$. From its own start $(760, 0)$ the
   clocks differ by 520 at $x = 1000$, so there is no reset, and the next value 1001 lies outside the
   declared range.
-- **Two files hold another program.** `cubic-nonterm.c` has the text of `greater-term.c`, a program that
-  always ends, so the "not term" entries of CPAChecker and Ultimate for the cubic program are not about
-  it, if they were made with this file. `smaller-term.smv` has the text of `greater-term.smv`.
-- The verifier only looks at steps that stay in the box $[0, r] \times [0, 2.5\,r]$. Runs of usf leave this
+- **Three files hold another program.** `cubic-nonterm.c` has the text of `greater-term.c`, a program that
+  always ends, and the scripts for CPAChecker and Ultimate both use it for the "not term" entry of the cubic
+  program. `smaller-term.smv` and `smaller-nonterm.smv` have the text of `greater-term.smv` and
+  `greater-nonterm.smv`.
+- The verifier only looks at steps that stay in the box, for most instances $[0, r] \times [0, 2.5\,r]$. Runs of usf leave this
   box at $x = r + 1$, so nothing is shown about them there. ddma asks for $T(S) \subseteq S$.
 
 ## Deviations from the source

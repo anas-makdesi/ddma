@@ -25,7 +25,8 @@ Table 2: programs. Proven for all integer starting values:
                "term" version ends from every start: True; every start ends: False
   solved: 12 of 12 (the paper: 12 of 12)
 
-Table 1: clocks, start 0 <= x <= r/10, y = 0. One bisimulation for both questions:
+Table 1: clocks, start y = 0 and x up to 0.8 r (sf) or r/10 (usf). One bisimulation
+for both questions:
   sf  r =    10: G(safe) True, GF(sync) True
   usf r =    10: G(safe) False, GF(sync) False
       r =    10: tte and con are the same function for x, y >= 0: [True, True]
@@ -37,6 +38,11 @@ Table 1: clocks, start 0 <= x <= r/10, y = 0. One bisimulation for both question
       r = 10000: tte and con are the same function for x, y >= 0: [True, True]
 
 What the authors' files show
+  four programs are written differently in the Python file; there they end exactly when
+    audio-compr  x != 0: True
+    quadratic    x >= 2: True
+    cubic        x >= 1: True
+    nlr-cond     x >= 2: True
   states r * 2.5 r: r = 10: 250, r = 100: 25000, r = 1000: 2.5e+06, r = 10000: 2.5e+08
   (Table 1 prints 2500 for r = 100)
   'unsafe' variant, r = 1000, any x, y >= 0:
@@ -48,4 +54,5 @@ What the authors' files show
     conditions as coded by the authors (no lower bound) hold: True
     ddma: every run reaches the goal: False
 
-Fig. 9: even and odd count down, no finite bisimulation: the search gives up
+Fig. 9: even and odd count down: no bisimulation found with up to 3 classes per
+observation (the paper shows that there is no finite one)

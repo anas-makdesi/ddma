@@ -829,7 +829,7 @@ Programs on integers that a solver can reason about, and that also run on number
    :no-members:
 
 .. autoclass:: ddma.methods.integer_program.IntegerProgram
-   :members: dim, deterministic, successors, step, run, observation, in_domain, is_initial, terms, check_domain
+   :members: dim, deterministic, successors, step, run, observation, in_domain, is_initial, terms, check_domain, compare_readings
 .. autofunction:: ddma.methods.integer_program.ite
 .. autofunction:: ddma.methods.integer_program.both
 .. autofunction:: ddma.methods.integer_program.either

@@ -3,7 +3,9 @@ and Schnitzer 2024)."""
 
 import dataclasses
 import itertools
+import time
 
+import numpy as np
 import pytest
 
 from ddma.methods.bisimulation_learning import (
@@ -11,6 +13,7 @@ from ddma.methods.bisimulation_learning import (
     ObservationTree,
     _along_quotient,
     _Runs,
+    _Verifier,
     learn_bisimulation,
 )
 from ddma.methods.integer_program import (
@@ -70,13 +73,43 @@ def test_program_runs_on_numbers():
 
 
 def test_python_if_is_caught():
-    def step(s):
-        if s[0] == s[1]:  # on solver terms Python compares the terms, not the values
-            return (s[0] + 1, s[1])
-        return (s[0], s[1])
+    """Z3 alone lets "if x == 5000" pass and takes the second branch, far from every small state
+    that a comparison would try."""
 
-    with pytest.raises(ValueError, match="use ite"):
-        IntegerProgram(("x", "y"), step, {})
+    def step(s):
+        if s[0] == 5000:
+            return s
+        return (ite(s[0] > 0, s[0] - 1, s[0]),)
+
+    goal = {"goal": lambda s: s[0] <= 0}
+    with pytest.raises(TypeError, match="ite, both"):
+        IntegerProgram(("x",), step, goal)
+    with pytest.raises(TypeError, match="ite, both"):
+        IntegerProgram(("x",), lambda s: s, {"in": lambda s: 0 <= s[0] <= 3})
+    p = countdown(lambda s: s[0] <= 0, lambda s: s[0] <= 0)
+    with pytest.raises(TypeError, match="ite, both"):
+        learn_bisimulation(p, features=lambda s: (-s[0] if s[0] == 700 else s[0],))
+    assert bool(pytest.importorskip("z3").Int("a") == 1) is False  # Z3 itself is as before
+
+
+def test_readings_are_compared():
+    """The numbers and the solver terms of a function must agree."""
+    odd = lambda s: (s[0] + (1 if isinstance(s[0], int) else 2),)  # noqa: E731
+    with pytest.raises(ValueError, match="on numbers"):
+        IntegerProgram(("x",), odd, {"a": lambda s: s[0] > 0})
+    p = countdown(lambda s: s[0] <= 0, lambda s: s[0] <= 0)
+    with pytest.raises(ValueError, match="on numbers"):
+        p.compare_readings([(4,)], features=odd)
+
+
+def test_successor_as_a_list_and_numpy_states():
+    """Functions may return lists; ranks are exact for NumPy states too."""
+    p = IntegerProgram(
+        ("x",), lambda s: [ite(s[0] > 0, s[0] - 1, s[0])], {"z": lambda s: s[0] <= 0}
+    )
+    B = learn_bisimulation(p, features=lambda s: (s[0], s[0] * s[0]))
+    big = np.array([2**40])
+    assert B.rank(big) == B.rank((2**40,)) and B.check("F z").holds
 
 
 def test_domain_must_be_kept():
@@ -158,11 +191,28 @@ def test_verify_finds_a_wrong_candidate(learned):
     flat = tuple((0, 0) for _ in B.rank_weights)
     with pytest.raises(ValueError, match="violates"):
         dataclasses.replace(B, rank_weights=flat).verify()
+    tree = ObservationTree(frozenset(), 0, (), (), (0,))
+    one = dict(trees=(tree,), successor=(0,), rank_weights=((0, 0),), rank_offsets=(0,))
+    one |= dict(observations=(frozenset(),), members=((1, 2),), initial_members=((1, 2),))
     with pytest.raises(ValueError, match="without a tree"):
-        dataclasses.replace(B, trees=B.trees[:1]).verify()
-    none = (None,) * B.n_classes
-    with pytest.raises(ValueError, match="not recorded"):
-        dataclasses.replace(B, initial_members=none).verify()
+        dataclasses.replace(B, **one).verify()
+
+
+def test_verify_checks_the_whole_record(learned):
+    """Observations, class numbers and lengths are premises of Thm. 3 too."""
+    B, n = learned, learned.n_classes
+    for change, text in [
+        ({"observations": (frozenset(),) * n}, "observation of its tree"),
+        ({"members": B.members[1:]}, "entries"),
+        ({"trees": (*B.trees, B.trees[0])}, "same observation"),
+        ({"successor": (7, *B.successor[1:])}, "exactly the classes"),
+    ]:
+        with pytest.raises(ValueError, match=text):
+            dataclasses.replace(B, **change).verify()
+    first = B.trees[0]
+    shared = dataclasses.replace(B.trees[1], leaves=(first.leaves[0],) * len(B.trees[1].leaves))
+    with pytest.raises(ValueError, match="different observations"):
+        dataclasses.replace(B, trees=(first, shared)).verify()
 
 
 # ----------------------------------------------------------------------------- the ranking function
@@ -323,6 +373,34 @@ def test_nondeterministic_programs_are_refused():
 def test_time_limit():
     with pytest.raises((LearningFailed, SolverUndecided)):
         learn_bisimulation(euclid(), time_limit=1e-6)
+
+
+def test_time_limit_covers_the_verifier():
+    """A question Z3 cannot answer ends at the limit of the whole search."""
+    p = IntegerProgram(
+        ("x", "y", "z"), lambda s: s, {"a": lambda s: s[0] ** 3 + s[1] ** 3 + s[2] ** 3 == 114}
+    )
+    start = time.perf_counter()
+    with pytest.raises((LearningFailed, SolverUndecided)):
+        learn_bisimulation(p, time_limit=2)
+    assert time.perf_counter() - start < 10
+
+
+def test_undecided_side_question_keeps_the_counterexample(monkeypatch):
+    """The search goes on when only a question for more samples is undecided."""
+    ask, n = _Verifier.violation, []
+
+    def violation(self, cand, c, *where):
+        if where and n:
+            raise SolverUndecided("test")
+        n.append(1)
+        return ask(self, cand, c, *where)
+
+    monkeypatch.setattr(_Verifier, "violation", violation)
+    B = learn_bisimulation(euclid())
+    monkeypatch.undo()
+    B.verify()
+    assert B.n_classes == 3
 
 
 def test_tree_reads_its_leaves():

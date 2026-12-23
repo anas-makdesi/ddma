@@ -172,12 +172,15 @@ def clock_step(r, safe, protocol="tte"):
 
 
 def clocks(r, safe, protocol="tte"):
-    """Table 1 with starting values 0 <= x <= r/10, y = 0 (authors' ``nuXmv-files/tte.smv``).
+    """Table 1. Starting values: y = 0 and 0 <= x <= 0.8 r (safe variants, as in most of the
+    authors' files ``nuXmv-files/synch_tte/tte_sf_*.smv``) or 0 <= x <= r/10 (without the reset, a
+    part of the authors' starting values, so an answer "no" carries over to all of them).
     ``safe``: the clocks differ by at most r, as the authors test it (y - x <= r)."""
 
     def domain(s):
         out = both(s[0] >= 0, s[1] >= 0)
-        # without the reset 2x - y never changes, so this set also keeps every run inside
+        # without the reset 2x - y never changes, so this smaller set keeps every run inside;
+        # on all x, y >= 0 the answers are the same and the search takes longer
         return out if safe else both(out, s[1] <= 2 * s[0], 5 * (2 * s[0] - s[1]) <= r)
 
     return IntegerProgram(
@@ -185,7 +188,7 @@ def clocks(r, safe, protocol="tte"):
         clock_step(r, safe, protocol),
         {"safe": lambda s: s[1] - s[0] <= r, "sync": lambda s: s[0] == s[1]},
         domain=domain,
-        initial=lambda s: both(10 * s[0] <= r, s[1] == 0),
+        initial=lambda s: both((5 if safe else 40) * s[0] <= 4 * r, s[1] == 0),
         name=f"{protocol}-{'sf' if safe else 'usf'}-{r}",
     )
 
@@ -244,7 +247,7 @@ def table_2(times=False):
         good = [c for c, ok in enumerate(verdict.classes) if ok]
         right = same_set(program, b.region(good), ends)
         t = program.terms()["x"]
-        inside = True if term is None else prove(b.region(good), term(t)) is True
+        inside = verdict.holds if term is None else prove(b.region(good), term(t)) is True
         solved += right and inside
         extra = f"  [{b.n_classes} classes, {b.seconds:.2f} s]" if times else ""
         print(f"  {program.name:12s} ends exactly when {text}: {right}{extra}")
@@ -254,7 +257,8 @@ def table_2(times=False):
 
 
 def table_1(times=False, full=False):
-    print("Table 1: clocks, start 0 <= x <= r/10, y = 0. One bisimulation for both questions:")
+    print("Table 1: clocks, start y = 0 and x up to 0.8 r (sf) or r/10 (usf). One bisimulation")
+    print("for both questions:")
     for r in (10, 100, 1000, 2000, 5000, 10000) if full else (10, 1000, 10000):
         t = clocks(r, True).terms()["x"]
         here = both(t[0] >= 0, t[1] >= 0)
@@ -273,8 +277,49 @@ def table_1(times=False, full=False):
     print()
 
 
+def python_versions():
+    """The four loops that the authors' Python file writes differently from their C files, with
+    the starting values from which they end."""
+    x = ("x",)
+    big = 1073741824
+    return [
+        (
+            loop("audio-compr", x, lambda s: both(s[0] >= 0, s[0] < big), lambda s: (2 * s[0],)),
+            ("x != 0", lambda s: either(s[0] < 0, s[0] > 0)),
+        ),
+        (
+            loop(
+                "quadratic",
+                x,
+                lambda s: s[0] <= 1000,
+                lambda s: (ite(s[0] >= 0, s[0] * s[0], s[0]),),
+            ),
+            ("x >= 2", lambda s: s[0] >= 2),
+        ),
+        (
+            loop("cubic", x, lambda s: s[0] <= 10000, lambda s: (4 * s[0] * s[0] * s[0],)),
+            ("x >= 1", lambda s: s[0] >= 1),
+        ),
+        (
+            loop(
+                "nlr-cond",
+                x,
+                lambda s: s[0] * s[0] * s[0] <= 100,
+                lambda s: (ite(s[0] * s[0] + s[0] <= 100, s[0] * s[0] * s[0], s[0]),),
+            ),
+            ("x >= 2", lambda s: s[0] >= 2),
+        ),
+    ]
+
+
 def authors_files():
     print("What the authors' files show")
+    print("  four programs are written differently in the Python file; there they end exactly when")
+    for program, (text, ends) in python_versions():
+        b = learn_bisimulation(program, time_limit=120)
+        b.verify()
+        good = [c for c, ok in enumerate(b.check("F done").classes) if ok]
+        print(f"    {program.name:12s} {text}: {same_set(program, b.region(good), ends)}")
     states = [(r, r * 5 * r // 2) for r in (10, 100, 1000, 10000)]
     print("  states r * 2.5 r:", ", ".join(f"r = {r}: {n:g}" for r, n in states))
     print("  (Table 1 prints 2500 for r = 100)")
@@ -334,7 +379,8 @@ def figure_9():
         learn_bisimulation(program, time_limit=60, sizes=sizes)
         print("Fig. 9: a bisimulation was found (wrong)")
     except LearningFailed:
-        print("Fig. 9: even and odd count down, no finite bisimulation: the search gives up")
+        print("Fig. 9: even and odd count down: no bisimulation found with up to 3 classes per")
+        print("observation (the paper shows that there is no finite one)")
 
 
 if __name__ == "__main__":

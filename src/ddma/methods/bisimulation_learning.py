@@ -58,7 +58,7 @@ import numpy as np
 from ..core import Citation, Guarantee
 from ..core.guarantees import Assumption
 from ..core.ltl import Formula, parse_ltl
-from .integer_program import IntegerProgram, SolverUndecided, _z3
+from .integer_program import IntegerProgram, SolverUndecided, _z3, no_python_branches
 
 __all__ = [
     "LTLVerdict",
@@ -186,10 +186,9 @@ class LearnedBisimulation:
 
     def rank(self, x) -> int:
         """:math:`h_c(x)` with :math:`c = f(x)`."""
+        x = self.program._state(x)
         c = self.class_of(x)
-        return _affine(
-            self.rank_weights[c], self.rank_offsets[c], _features(self.features, tuple(x))
-        )
+        return _affine(self.rank_weights[c], self.rank_offsets[c], _features(self.features, x))
 
     def region(self, classes):
         """The states of the given classes (numbers) as a Z3 term over the variables of the
@@ -219,10 +218,13 @@ class LearnedBisimulation:
 
     # ------------------------------------------------------------------ proof and record
     def verify(self, timeout: float = 60.0) -> None:
-        """Prove the conditions of Thm. 3 again, from the stored numbers only, together with one
-        member state and one initial state per class. Raises ``ValueError`` with a violating
-        state, :class:`~ddma.methods.integer_program.SolverUndecided` when Z3 cannot tell."""
+        """Prove the conditions of Thm. 3 again, from the stored numbers only, together with the
+        observations, one member state and one initial state per class. Raises ``ValueError``
+        with a violating state, :class:`~ddma.methods.integer_program.SolverUndecided` when Z3
+        cannot tell."""
+        self._check_shape()
         self.program.check_domain(timeout)
+        self.program.compare_readings(self.members, self.features)
         v = _Verifier(self.program, self.features, self.strong, timeout)
         cand = _Candidate(self.trees, self.successor, self.rank_weights, self.rank_offsets)
         v.check_observations([t.observation for t in self.trees])
@@ -238,6 +240,29 @@ class LearnedBisimulation:
                     raise ValueError(f"class {c} has an initial state that is not recorded")
             elif not self.program.is_initial(m) or self.class_of(m) != c:
                 raise ValueError(f"{m} is not an initial state of class {c}")
+
+    def _check_shape(self) -> None:
+        """The premises of Thm. 3 that need no solver: every leaf and every next class is a class
+        of the record, and a class has the observation of its only tree."""
+        n = self.n_classes
+        per_class = (self.rank_weights, self.rank_offsets, self.observations, self.members)
+        if any(len(v) != n for v in (*per_class, self.initial_members)):
+            raise ValueError(f"the record does not have {n} entries for its {n} classes")
+        if len({t.observation for t in self.trees}) != len(self.trees):
+            raise ValueError("two trees have the same observation")
+        owner = {}
+        for t in self.trees:
+            nodes, leaves = 2**t.depth - 1, 2**t.depth
+            if (len(t.weights), len(t.offsets), len(t.leaves)) != (nodes, nodes, leaves):
+                raise ValueError(f"a tree of depth {t.depth} needs {nodes} tests, {leaves} leaves")
+            for c in t.leaves:
+                if owner.setdefault(c, t.observation) != t.observation:
+                    raise ValueError(f"class {c} has states with different observations")
+        if set(owner) != set(range(n)) or not set(self.successor) <= set(range(n)):
+            raise ValueError(f"the trees and next classes must name exactly the classes 0..{n - 1}")
+        for c in range(n):
+            if frozenset(self.observations[c]) != owner[c]:
+                raise ValueError(f"class {c} does not have the observation of its tree")
 
     def guarantee(self) -> Guarantee:
         """The guarantee: :class:`StutterBisimulation`, proven by the solver for every state of
@@ -376,27 +401,30 @@ class _Candidate:
 
 
 class _Verifier:
-    """Questions to Z3 about a candidate, over all states of the program."""
+    """Questions to Z3 about a candidate, over all states of the program. ``timeout``: seconds
+    per question, or a function that returns them (and may raise when no time is left)."""
 
     def __init__(self, program, features, strong, timeout):
         z3 = _z3()
         self.z3, self.program, self.strong = z3, program, strong
         t = program.terms()
         self.x, self.next = t["x"], t["steps"][0]
-        self.phi = _features(features, self.x)
-        self.phi_next = _features(features, self.next)
+        with no_python_branches():
+            self.phi = _features(features, self.x)
+            self.phi_next = _features(features, self.next)
         self.labels = t["labels"]
         self.labels_next = {
             k: z3.substitute(v, *zip(self.x, self.next)) for k, v in t["labels"].items()
         }
         self.initial = t["initial"]
         self.solver = z3.Solver()
-        self.solver.set("timeout", max(1, int(1000 * timeout)))
+        self.seconds = timeout if callable(timeout) else lambda: timeout
         self.solver.add(t["domain"])
 
     def ask(self, *conditions):
         """A state with the conditions, None when there is none."""
         z3, s = self.z3, self.solver
+        s.set("timeout", max(1, int(1000 * self.seconds())))
         s.push()
         try:
             s.add(*conditions)
@@ -404,6 +432,7 @@ class _Verifier:
             if r == z3.unsat:
                 return None
             if r != z3.sat:
+                self.seconds()  # says so when the whole search is out of time
                 raise SolverUndecided(
                     f"{self.program.name}: Z3 cannot decide a question ({s.reason_unknown()})"
                 )
@@ -455,7 +484,8 @@ class _Verifier:
         return z3.Or(out)
 
     def reached(self, tree) -> tuple:
-        """For every leaf of a tree, whether some state ends there."""
+        """For every leaf of a tree, whether some state ends there; empty when undecided (only
+        texts use it)."""
         z3, out = self.z3, []
         tests = [_affine(w, o, self.phi) for w, o in zip(tree.weights, tree.offsets)]
         for i in range(len(tree.leaves)):
@@ -464,7 +494,10 @@ class _Verifier:
                 no = (i >> level) & 1
                 way.append(tests[node] < 0 if no else tests[node] >= 0)
                 node = 2 * node + 1 + no
-            out.append(self.ask(z3.And(way)) is not None)
+            try:
+                out.append(self.ask(z3.And(way)) is not None)
+            except (SolverUndecided, LearningFailed):
+                return ()
         return tuple(out)
 
     def _violated(self, cand, c):
@@ -687,7 +720,7 @@ class _Runs:
         run, seen, marks = [x], [observe(x)], []
         rests, anchor = False, x
         while len(run) <= self.steps:
-            y = step(run[-1])
+            y = tuple(step(run[-1]))
             if y == run[-1]:
                 rests = True
                 break
@@ -755,7 +788,8 @@ def learn_bisimulation(
 
     - ``strong``: keep every single step instead of forgetting repeated observations.
     - ``features``: function of the state that returns the terms the tests and ranking functions
-      are affine in (default: the variables), e.g. ``lambda x: (x[0], x[1], x[0] * x[1])``.
+      are affine in (default: the variables), e.g. ``lambda x: (x[0], x[1], x[0] * x[1])``;
+      written by the rules of :class:`~ddma.methods.integer_program.IntegerProgram`.
     - ``samples``: states to start from, besides ``n_samples`` small and random ones.
     - ``sizes``: the pairs (depth, number of classes) an observation goes through;
       ``budgets``: the pairs (largest weight, largest constant term), tried in this order for
@@ -783,8 +817,8 @@ def learn_bisimulation(
         return min(rest, query_timeout)
 
     data: dict = {}
-    program.check_domain(query_timeout)
-    verifier = _Verifier(program, features, strong, query_timeout)
+    program.check_domain(left())
+    verifier = _Verifier(program, features, strong, left)
     observed = verifier.observations()
     if not observed:
         raise ValueError(f"{program.name} has no state")
@@ -800,6 +834,7 @@ def learn_bisimulation(
     runs = _Runs(program)
     for x in list(data)[:12]:
         data.update(dict.fromkeys(runs.follow(x)[0]))
+    program.compare_readings(data, features)
     stage, rounds = 0, 0
     while True:  # one template and one box of parameters
         sizes_now = {obs: sizes[k] for obs, k in level.items()}
@@ -810,23 +845,35 @@ def learn_bisimulation(
         while True:
             learner.solver.set("timeout", max(1, int(1000 * left())))
             rounds += 1
-            cand = learner.solve()
+            try:
+                cand = learner.solve()
+            except SolverUndecided:
+                left()
+                if stage + 1 == len(budgets):
+                    raise
+                cand = {}, True  # try the next box of parameters
             if not isinstance(cand, _Candidate):
                 break
             new = {}
             radius = 4 * budgets[stage][1]
+            undecided = None
             for c in range(len(cand.successor)):
-                left()
                 for where in (verifier.near(8), None, verifier.far(radius)):
-                    bad = verifier.violation(cand, c, *(() if where is None else (where,)))
+                    try:
+                        bad = verifier.violation(cand, c, *(() if where is None else (where,)))
+                    except SolverUndecided as e:
+                        undecided = e if where is None else undecided
+                        continue
                     if bad is not None:
                         new[bad] = None
-                    elif where is None:
+                    elif where is None:  # proven
                         break
                     if bad is not None and where is None:
                         w = tuple(rng.integers(-1, 2, size=program.dim).tolist())
                         w = w if any(w) else (1,) * program.dim
                         new.update(dict.fromkeys(verifier.extremes(cand, c, bad, w, radius)))
+            if undecided is not None and not new:
+                raise undecided
             if not new:
                 cand, members = _compress(cand, program, verifier, strong)
                 n = len(members)
@@ -839,6 +886,7 @@ def learn_bisimulation(
                 )  # fmt: skip
             for x in list(new)[:2]:
                 new.update(dict.fromkeys(runs.follow(x)[0]))
+            program.compare_readings(new, features)
             say(f"  round {rounds}: {len(new)} violating states, e.g. {next(iter(new))}")
             for x in new:
                 data[x] = None
@@ -851,7 +899,8 @@ def learn_bisimulation(
         grow = [o for o in conflict if level[o] + 1 < len(sizes)]
         if not grow:
             raise LearningFailed(
-                f"{program.name}: the {len(data)} samples need a larger template than {sizes[-1]}"
+                f"{program.name}: the {len(data)} samples need a larger template than {sizes[-1]} "
+                f"or larger parameters than {budgets[-1]}"
             )
         obs = min(grow, key=lambda o: (level[o], -conflict[o]))
         level[obs] += 1

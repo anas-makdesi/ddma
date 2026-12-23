@@ -21,7 +21,9 @@ running the program on numbers."""
 from __future__ import annotations
 
 import itertools
+import threading
 from collections.abc import Callable, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 __all__ = [
@@ -46,6 +48,34 @@ def _z3():
             'this function needs the solver Z3: pip install "ddma[smt]" (package z3-solver)'
         ) from e
     return z3
+
+
+_GUARD = threading.RLock()
+
+
+@contextmanager
+def no_python_branches():
+    """While a function is called with solver terms: ``if``, ``and``, ``or``, ``not`` and chained
+    comparisons on a term raise ``TypeError``. (By itself Z3 lets ``if x == 5`` pass and takes
+    the second branch.)"""
+    z3 = _z3()
+
+    def refuse(self):
+        raise TypeError(
+            f"'{self}' was used as a yes or no; write ite, both, either and negate in place of "
+            "if, and, or, not (and of chained comparisons)"
+        )
+
+    with _GUARD:
+        old = z3.BoolRef.__dict__.get("__bool__")
+        z3.BoolRef.__bool__ = refuse
+        try:
+            yield
+        finally:
+            if old is None:
+                del z3.BoolRef.__bool__
+            else:
+                z3.BoolRef.__bool__ = old
 
 
 def _symbolic(*values) -> bool:
@@ -95,9 +125,9 @@ class IntegerProgram:
     - ``name``: a name for reports.
 
     Write the functions with :func:`ite`, :func:`both`, :func:`either`, :func:`negate`, never
-    with ``if``, ``and``, ``or``, ``not``: on solver terms Python would pick one branch
-    silently. Construction compares the two readings of every function on small states and
-    raises when they differ, which finds most such slips (a test, not a proof)."""
+    with ``if``, ``and``, ``or``, ``not``: on solver terms these raise an error. Construction
+    also compares the two readings of every function on small states and raises when they differ
+    (:meth:`compare_readings`; a test, not a proof)."""
 
     variables: tuple
     steps: Callable | tuple
@@ -117,7 +147,7 @@ class IntegerProgram:
             raise ValueError("a program needs at least one successor function")
         object.__setattr__(self, "steps", steps)
         object.__setattr__(self, "labels", {str(k): v for k, v in self.labels.items()})
-        self._compare_readings()
+        self.compare_readings()
 
     @property
     def dim(self) -> int:
@@ -182,19 +212,18 @@ class IntegerProgram:
                 v = true if p is None else p(x)
                 return z3.BoolVal(v) if isinstance(v, bool) else v
 
-            steps = []
-            for f in self.steps:
-                y = tuple(z3.IntVal(v) if isinstance(v, int) else v for v in f(x))
-                if len(y) != self.dim:
-                    raise ValueError(f"a successor function returned {len(y)} values")
-                steps.append(y)
-            domain = boolean(self.domain)
+            with no_python_branches():
+                steps = []
+                for f in self.steps:
+                    y = tuple(z3.IntVal(v) if isinstance(v, int) else v for v in f(x))
+                    if len(y) != self.dim:
+                        raise ValueError(f"a successor function returned {len(y)} values")
+                    steps.append(y)
+                domain = boolean(self.domain)
+                labels = {k: boolean(p) for k, p in self.labels.items()}
+                initial = z3.And(domain, boolean(self.initial))
             self._terms.update(
-                x=x,
-                steps=tuple(steps),
-                labels={k: boolean(p) for k, p in self.labels.items()},
-                domain=domain,
-                initial=z3.And(domain, boolean(self.initial)),
+                x=x, steps=tuple(steps), labels=labels, domain=domain, initial=initial
             )
         return self._terms
 
@@ -218,35 +247,39 @@ class IntegerProgram:
         if r != z3.unsat:
             raise SolverUndecided(f"{self.name}: the solver cannot tell whether the domain is kept")
 
-    def _compare_readings(self, limit: int = 60) -> None:
-        """Evaluate the solver terms on small states and compare with the numbers."""
+    def compare_readings(self, points=None, features=None) -> None:
+        """Evaluate the solver terms (and ``features``, a function of the state) at ``points``
+        (default: about 60 small states) and compare them with the numbers. Raises
+        ``ValueError`` when they differ."""
         try:
             z3 = _z3()
         except ImportError:  # numbers only
             return
         t = self.terms()
-        values = (0, 1, -1, 2, 3, -2, 7)
-        points = itertools.islice(itertools.product(values, repeat=self.dim), 20_000)
-        points = list(points)
-        points = points[:: max(1, len(points) // limit)]
-        points += [(v,) * self.dim for v in (0, 1, -1, 2)]
+        if points is None:
+            values = (0, 1, -1, 2, 3, -2, 7)
+            grid = list(itertools.islice(itertools.product(values, repeat=self.dim), 20_000))
+            points = grid[:: max(1, len(grid) // 60)] + [(v,) * self.dim for v in (0, 1, -1, 2)]
+        terms = [t["domain"], *t["labels"].values(), t["initial"]]
+        terms += [v for y in t["steps"] for v in y]
+        if features is not None:
+            with no_python_branches():
+                terms += [z3.IntVal(v) if isinstance(v, int) else v for v in features(t["x"])]
         for p in points:
+            p = self._state(p)
             sub = [(v, z3.IntVal(q)) for v, q in zip(t["x"], p)]
-
-            def value(term, sub=sub):
-                return z3.simplify(z3.substitute(term, *sub))
-
-            pairs = [(value(t["domain"]), self.in_domain(p))]
+            inside, *read = [z3.simplify(z3.substitute(term, *sub)) for term in terms]
+            pairs = [(inside, self.in_domain(p))]
             if self.in_domain(p):
-                got = self.successors(p)
-                pairs += [(value(a), b) for y, g in zip(t["steps"], got) for a, b in zip(y, g)]
                 obs = self.observation(p)
-                pairs += [(value(term), k in obs) for k, term in t["labels"].items()]
-                pairs.append((value(t["initial"]), self.is_initial(p)))
+                numbers = [k in obs for k in t["labels"]] + [self.is_initial(p)]
+                numbers += [v for y in self.successors(p) for v in y]
+                numbers += [] if features is None else [int(v) for v in features(p)]
+                pairs += list(zip(read, numbers))
             for a, b in pairs:
-                same = z3.is_true(a) == b if isinstance(b, bool) else a.as_long() == b
+                same = z3.is_true(a) == b if isinstance(b, bool) else str(a) == str(b)
                 if not same:
                     raise ValueError(
-                        f"{self.name}: at {p} the program gives {b} on numbers and {a} on solver "
+                        f"{self.name}: at {p} a function gives {b} on numbers and {a} on solver "
                         "terms; use ite, both, either and negate in place of if, and, or, not"
                     )
