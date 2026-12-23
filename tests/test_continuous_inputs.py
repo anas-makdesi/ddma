@@ -111,6 +111,21 @@ def test_curved_mean_is_not_concave_in_the_input():
     assert at == pytest.approx([1.0, 0.5, 1.0])
 
 
+def test_projected_gradient_steps_can_miss_the_best_input():
+    """R-0136, item 3: Thm. 4.5 (ii) of the same paper. With c = L the printed error is 0, but the
+    iteration ends at 9.9 instead of 10."""
+    c = 1 / 50
+    v, a = np.zeros(2), np.array([0.6, 0.6])
+    for _ in range(300):
+        stay = max(a[0], 1 - a[0])
+        v = np.array([1 - c / 2 * a[0] ** 2, c / 2 * (1 - a[1] ** 2)]) + 0.9 * np.array(
+            [stay * v[0] + (1 - stay) * v[1], v[1]]
+        )
+        slope = np.array([0.9 * (v[0] - v[1]) * np.sign(a[0] - 0.5), 0]) - c * a
+        a = np.clip(a + slope / c, 0, 1)
+    assert v[0] == pytest.approx(9.9) and a[0] == 1
+
+
 def test_the_vertices_are_not_enough_for_the_upper_value():
     """R-0136, item 4: affine bounds, the largest favourable probability is at a = 1/2."""
     lower, upper = [(np.zeros((2, 2)), np.zeros((2, 2, 1))) for _ in range(2)]
@@ -292,14 +307,15 @@ def test_mixed_extreme_support_and_confined():
     mixed, V = ci.MixedInputs(model, [[1, 0], [0.5, 0.5]]), rng.random(4)
     for highest in (False, True):
         ptr, idx, prob = mixed.extreme(V, highest)
-        assert np.add.reduceat(prob, ptr[:-1]) == pytest.approx(np.ones(8))
+        assert np.add.reduceat(prob, ptr[:-1]) == pytest.approx(np.ones(7))
         assert np.add.reduceat(prob * V[idx], ptr[:-1]) == pytest.approx(mixed.mean(V, highest))
     ptr, idx = mixed.support().rows()
     rows = [idx[a:b].tolist() for a, b in itertools.pairwise(ptr)]
-    assert rows[0] == [0, 1] and rows[1] == [0, 1, 2, 3] and rows[7] == [0, 1, 2, 3]
+    assert rows[0] == [0, 1] and rows[1] == [0, 1, 2, 3] and rows[7] == []
+    assert mixed.enabled_mask.tolist() == [[True, True]] * 3 + [[True, False]]
     can, ptr, idx = mixed.confined(np.array([0, 0, 1, 1]))
     # from 0: input 0 can stay in {0, 1}; input 1 has at most 0.7 there
-    assert can.tolist() == [True, False, True, False, False, False, False, False]
+    assert can.tolist() == [True, False, True, False, False, False, False]
     assert idx.tolist() == [0, 1, 0, 1]
 
 
@@ -361,3 +377,98 @@ def test_mixed_inputs_refuse_wrong_weights():
     for w in ([[0.5, 0.4, 0.0]], [[1.2, -0.2, 0.0]], [[1.0, 0.0]]):
         with pytest.raises(ValueError, match="weights"):
             ci.MixedInputs(model, w)
+
+
+def test_a_blocked_input_is_never_a_guarantee():
+    """State 0 has no input at all, state 1 lacks input 1; the core counts blocked as failed."""
+    lower, upper = np.zeros((2, 3, 2, 3))
+    lower[1, 0, 1] = upper[1, 0, 1] = 1.0
+    lower[2, :, 2] = upper[2, :, 2] = 1.0
+    model, safe = IntervalTransitions.from_dense(lower, upper), np.ones(3, bool)
+    both = Polytope.from_vertices([[0.5, 0.5]])
+    for N in (3, None):
+        r = ci.MixedInputs(model, np.eye(2)).safety_probability(safe, N)
+        assert r.lower.tolist() == r.upper.tolist() == [0.0, 1.0, 1.0]
+        r = ci.MixedInputs.from_polytope(model, both).safety_probability(safe, N)
+        assert r.lower.tolist() == r.upper.tolist() == [0.0, 0.0, 1.0]
+    with pytest.raises(ValueError, match="not enabled"):
+        ci.mixture_bounds(model, both)
+    with pytest.raises(ValueError, match="not enabled"):
+        ci.mixture_bounds(model, both, np.array([True, False, False]))
+    linear = ci.mixture_bounds(model, both, np.array([True, True, False]))
+    safe = np.array([False, False, True])
+    assert ci.safety_probability(linear, safe, 3).lower.tolist() == [0.0, 0.0, 1.0]
+    with pytest.raises(ValueError, match="weights"):
+        ci.mixture_bounds(model, Box([0.5, 0.4], [0.9, 0.5]))
+
+
+def test_mixed_inputs_when_every_state_is_decided():
+    model = modes(np.random.default_rng(0))
+    mixed, target = ci.MixedInputs(model, np.eye(3)), np.arange(5) < 2
+    for T, avoid in ((np.ones(5, bool), None), (target, ~target)):
+        for N in (0, 3, None):
+            a, b = (m.reach_avoid_probability(T, avoid, N) for m in (model, mixed))
+            assert np.array_equal(a.lower, b.lower) and np.array_equal(a.upper, b.upper)
+    assert not mixed.safety_probability(np.zeros(5, bool), None).upper.any()
+
+
+class Own:
+    """Bounds of a user, the same for every state."""
+
+    def __init__(self, inputs, lower, upper, d_lower, d_upper, shape="concave_convex"):
+        self.inputs, self.shape, self.n_states = inputs, shape, len(lower(np.zeros(inputs.dim)))
+        self.f, self.d = (lower, upper), (d_lower, d_upper)
+
+    def bounds(self, q, a):
+        return tuple(np.array([f(x) for x in np.atleast_2d(a)], float) for f in self.f)
+
+    def slopes(self, q, a):
+        return tuple(np.array(d(a), float) for d in self.d)
+
+
+def test_own_bounds_that_are_none_are_refused():
+    flat = np.zeros((3, 1))
+    negative = Own(
+        Box([0], [1]), lambda a: [0.3 * a[0], 0.4 - 2 * a[0], 0], lambda a: np.ones(3),
+        lambda a: [[0.3], [-2], [0]], lambda a: flat,
+    )  # fmt: skip
+    crossed = Own(
+        Box([0], [1]), lambda a: [0.8, 0], lambda a: [0.2, 1], lambda a: flat[:2],
+        lambda a: flat[:2],
+    )  # fmt: skip
+    empty = Own(
+        Box([0], [1]), lambda a: [0, 0], lambda a: [0.2, 0.3], lambda a: flat[:2],
+        lambda a: flat[:2],
+    )  # fmt: skip
+    for model, text in ((negative, "negative"), (crossed, "exceeds"), (empty, "no distribution")):
+        for shape in ("concave_convex", "linear"):
+            model.shape = shape
+            with pytest.raises(ValueError, match=text):
+                ci.expected_reward(model, np.arange(model.n_states), 1)
+
+
+def test_own_bounds_that_are_not_defined_around_the_ball():
+    """The lower bound 0.5 sqrt(1.2 - |a|^2) is concave on the disc, undefined at (1, 1)."""
+
+    def root(a):
+        with np.errstate(invalid="ignore"):
+            return np.sqrt(1.2 - a @ a)
+
+    model = Own(
+        EuclideanBall(np.zeros(2), 1.0), lambda a: [0, 0.5 * root(a)], lambda a: [1, 1],
+        lambda a: [[0, 0], -0.5 * a / root(a)], lambda a: np.zeros((2, 2)),
+    )  # fmt: skip
+    r = ci.expected_reward(model, [0, 1], 1, upper=False)
+    assert r.lower - [0, 1] == pytest.approx([0.5 * np.sqrt(1.2)] * 2)
+    with pytest.raises(ValueError, match="upper=False"):
+        ci.expected_reward(model, [0, 1], 1)
+
+
+def test_upper_value_of_affine_bounds_on_a_ball():
+    """The good state has probability at most (a_1 + a_2) / 2, largest at 45 degrees."""
+    ball = EuclideanBall(np.array([0.5, 0.5]), 0.5)
+    c0, slope, one = np.zeros((2, 2)), np.zeros((2, 2, 2)), np.ones((2, 2))
+    slope[:, 0], one[:, 0] = 0.5, 0.0
+    model = ci.QuadraticBounds(ball, (c0, 0 * slope), (one, slope))
+    r = ci.expected_reward(model, [1, 0], 1)
+    assert r.upper - [1, 0] == pytest.approx([0.5 + 0.5 / np.sqrt(2)] * 2)

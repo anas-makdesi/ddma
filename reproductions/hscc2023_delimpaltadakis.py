@@ -125,11 +125,11 @@ def modes():
     safe = np.append(np.ones(40, bool), False)
     free = model.safety_probability(safe, 5)
     mixed = MixedInputs.from_polytope(model, weights).safety_probability(safe, 5)
-    linear = safety_probability(mixture_bounds(model, weights), safe, 5)
+    linear = safety_probability(mixture_bounds(model, weights, ~safe), safe, 5)
     for name, r in (
         ("one mode chosen for sure", free),
         ("probabilities, mixed sets (ddma)", mixed),
-        ("probabilities, linear bounds", linear),
+        ("probabilities, averaged bounds", linear),
     ):
         print(f"  {name:<34} average {r.lower[:40].mean():.4f} to {r.upper[:40].mean():.4f}")
 

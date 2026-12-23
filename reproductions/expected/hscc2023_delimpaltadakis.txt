@@ -13,4 +13,4 @@ Table 1: loss of s random inputs against the whole cylinder, 100 max_q (R* - R_s
 Sec. 5.1: a system that switches at random, 5 steps inside [-1, 1]
   one mode chosen for sure           average 0.9913 to 0.9957
   probabilities, mixed sets (ddma)   average 0.8327 to 0.8789
-  probabilities, linear bounds       average 0.8302 to 0.8809
+  probabilities, averaged bounds     average 0.8302 to 0.8809

@@ -60,20 +60,22 @@ inputs. For real systems, a partition of the input set into cells
 
 1. **Most of the maximisations are not needed.** A tangent plane bounds each objective from above, and a
    $j$ whose bound is below the best value found can be skipped. In the example below less than 10 % of the
-   programs are solved. The source leaves open whether such a stopping rule exists (its Remark 3).
+   programs are solved. Nothing is proven about how many remain in the worst case, so the question of the source's Remark 3
+(when can one stop early?) is answered only in part.
 2. **The vertices are not enough for the upper value.** The source uses vertices only for the guaranteed value, and
-   rightly so. Take two states and $a \in [0, 1]$: the good state has probability at most $a$, the bad one at least $a$. At
+   rightly so; for the upper value it states a joint program over inputs and distributions (Sec. 5.2, (10)). Taking the vertices there
+as well would be wrong. Take two states and $a \in [0, 1]$: the good state has probability at most $a$, the bad one at least $a$. At
    both ends the good state cannot be reached, at $a = 1/2$ with probability up to $1/2$. A solver that is given the
    two vertices reports "impossible".
 3. **The objective is not concave in the input**, so one convex program per state is not enough. A later paper
    (`jafarpour2023contracting`, Thm. 4.2 (ii)) says it is; R-0136, item 3, has a counterexample with
-   two states and affine bounds.
-4. **Switching at random** (Sec. 5.1): the input is the probability of each mode. The source proposes affine
-   bounds in these probabilities. Keeping one set of distributions per mode is sharper, needs only the
+   two states and affine bounds. The error bound of its projected gradient method, Thm. 4.5 (ii), rests on it and fails too.
+4. **Switching at random** (Sec. 5.1): the input is the probability of each mode. One way to get
+   affine bounds in these probabilities is to average the bounds of the modes. Keeping one set of distributions per mode is sharper, needs only the
    vertices for both values, and is an ordinary finite model
    ({class}`~ddma.methods.continuous_inputs.MixedInputs`).
 5. **Time.** The source reports that the whole set costs as much as 27 sampled inputs. This depends on its
-   implementation. With the sorting algorithm it cites for sampled inputs, ddma needs a few milliseconds for 27 inputs and
+   implementation. Both use the same sorting algorithm for sampled inputs, but ddma needs a few milliseconds for 27 inputs and
    half a second for the whole set. The whole set still wins: 10,000 sampled inputs take longer and lose 0.2 %.
 6. A printed index: in Cor. 2.5 the input for $V_k$ belongs to step $k - 1$, not $N - k - 1$.
 
@@ -97,7 +99,7 @@ The order is that of the paper, but the loss falls faster with $s$ in ddma's mod
 
 **Sec. 5.1, own example.** $x^+ = 1.1 x + u + \varsigma$ with $u \in \{-0.4, 0, 0.4\}$, noise of standard deviation 0.2, 5 steps in
 $[-1, 1]$, each input keeps at least probability 0.1. Average guaranteed probability: 0.8327 with one set per mode, 0.8302 with
-affine bounds; 0.9913 if the input can be chosen for sure.
+averaged bounds; 0.9913 if the input can be chosen for sure.
 
 What is not regenerated is listed in `docs/REPRODUCTION.md`.
 

@@ -41,8 +41,8 @@ favour; the vertices are not enough for that, not even for affine bounds (item 4
 - :func:`vertex_model` and :func:`frozen_model`: ordinary finite models for every solver of
   :mod:`ddma.core`;
 - :class:`MixedInputs`: inputs that are drawn at random with weights from a polytope, the example
-  of Sec. 5.1 of the source. Its sets of distributions are smaller than the linear bounds the
-  source proposes for it (:func:`mixture_bounds`), and it is an ordinary finite model.
+  of Sec. 5.1 of the source. Its sets of distributions are smaller than those of the averaged
+  bounds of the modes (:func:`mixture_bounds`), and it is an ordinary finite model.
 
 The numbers are about the finite model. A finite model is numbered inputs for the rest of ddma, so
 no :class:`~ddma.core.Abstraction` record with a continuous input set is built. Computed in double
@@ -175,8 +175,14 @@ def _constraints(A, at: slice, m: int) -> list:
 @runtime_checkable
 class InputBounds(Protocol):
     """Bounds on the transition probabilities as functions of the input: ``inputs`` (the set
-    :math:`\\mathcal A`), ``n_states``, ``shape`` (module docstring), and the two methods. ddma
-    does not check that a user's own object has the shape it names."""
+    :math:`\\mathcal A`), ``n_states``, ``shape`` (module docstring), and the two methods.
+
+    For every input of :math:`\\mathcal A` the lower bounds must be at least 0 and at most the
+    upper bounds, and leave room for a distribution (lower bounds sum to at most 1, upper bounds
+    to at least 1). For ``upper`` with a ball in the input set, the formulas must also be
+    defined, and keep their shape, on the box ``inputs.box_hull()`` around it. ddma trusts a
+    user's own object here: the shape is never checked, the inequalities only at the inputs where
+    the bounds are evaluated and at the vertices."""
 
     inputs: object
     n_states: int
@@ -294,6 +300,18 @@ def _shifted(c, by: float) -> list:
     return [c[0] + by, *c[1:]]
 
 
+def _checked(model, q, a):
+    """``model.bounds(q, a)``, refused where they are no bounds on a distribution."""
+    lo, hi = model.bounds(q, a)
+    if not (np.all(np.isfinite(lo)) and np.all(np.isfinite(hi))):
+        raise ValueError("the bounds are not finite for some input")
+    if np.any(lo < -_ROUNDING) or np.any(lo > hi + _ROUNDING):
+        raise ValueError("a lower bound is negative or exceeds its upper bound for some input")
+    if np.any(lo.sum(axis=1) > 1 + _ROUNDING) or np.any(hi.sum(axis=1) < 1 - _ROUNDING):
+        raise ValueError("the bounds leave no distribution for some input")
+    return lo, hi
+
+
 def _weighted(model, q: int, w_lower, w_upper):
     if hasattr(model, "weighted"):
         return model.weighted(q, w_lower, w_upper)
@@ -307,11 +325,13 @@ def _weighted(model, q: int, w_lower, w_upper):
 
 
 # ------------------------------------------------------------------ one maximisation
-def _pieces(model, q: int, a, V, order):
+def _pieces(model, q: int, a, V, order, bounds=_checked):
     """Values and gradients at ``a`` of all functions :math:`g_j` (module docstring) for the
     states in ``order`` (decreasing ``V``)."""
-    lo, hi = (b[0][order] for b in model.bounds([q], a[None]))
+    lo, hi = (b[0][order] for b in bounds(model, [q], a[None]))
     d_lo, d_hi = (d[order] for d in model.slopes(q, a))
+    if not (np.all(np.isfinite(d_lo)) and np.all(np.isfinite(d_hi))):
+        raise ValueError("the gradients of the bounds are not finite for some input")
     v = V[order]
 
     def parts(x, y):
@@ -376,14 +396,24 @@ def _favourable(model, A: _Inputs, q: int, W, start, tol: float, rounds: int = 5
 
     The inner maximum is :math:`\\min_j h_j(a)` with :math:`h_j` the functions :math:`g_j` for
     :math:`-W`, negated. If they are concave (affine included), tangent planes bound the maximum
-    from above by a linear program, whose multipliers give the bound that is returned. If they are
-    convex, :math:`\\max_a \\min_j h_j \\le \\min_j \\max_a h_j`, attained at vertices."""
+    from above by a linear program, whose multipliers give the bound that is returned. For a ball
+    the program uses the box around it, so the number holds but can be loose. If the :math:`h_j`
+    are convex, :math:`\\max_a \\min_j h_j \\le \\min_j \\max_a h_j`, attained at vertices."""
     from scipy.optimize import linprog
 
     order = np.argsort(W, kind="stable")
 
+    def formulas(model, q, a):
+        lo, hi = model.bounds(q, a)
+        if not (np.all(np.isfinite(lo)) and np.all(np.isfinite(hi))):
+            raise ValueError(
+                "upper needs bounds that are defined on the box around the input set; "
+                "use upper=False"
+            )
+        return lo, hi  # outside the input set they need not be bounds on a distribution
+
     def h(a):
-        g, d = _pieces(model, q, a, -W, order)
+        g, d = _pieces(model, q, a, -W, order, formulas)
         return -g, -d
 
     if model.shape == "concave_convex":
@@ -397,6 +427,7 @@ def _favourable(model, A: _Inputs, q: int, W, start, tol: float, rounds: int = 5
         value, slope = h(a)
         offsets.append(value - slope @ a)
         planes.append(slope)
+        top = min(top, float((offsets[-1] + A.support(slope)).min()))  # each plane alone
         c, D = np.concatenate(offsets), np.concatenate(planes)
         # largest t with t <= c + D a, for a = a mixture of the vertices (weights mu)
         k = len(points)
@@ -410,7 +441,7 @@ def _favourable(model, A: _Inputs, q: int, W, start, tol: float, rounds: int = 5
         weight = np.maximum(-r.ineqlin.marginals, 0.0)
         if weight.sum() > 0:
             weight /= weight.sum()
-            top = min(top, float(weight @ c + (points @ (weight @ D)).max()))
+            top = min(top, float(weight @ c + A.support(weight @ D)[0]))
         a = np.maximum(r.x[:k], 0.0) @ points / np.maximum(r.x[:k], 0.0).sum()
         if model.shape == "linear" or top <= h(a)[0].min() + tol:
             break
@@ -461,7 +492,7 @@ def vertex_model(model) -> tuple[IntervalTransitions, np.ndarray]:
         raise ValueError("with concave_convex bounds the best input need not be a vertex")
     n, k = model.n_states, len(A.vertices)
     q = np.repeat(np.arange(n), k)
-    lo, hi = model.bounds(q, np.tile(A.vertices, (n, 1)))
+    lo, hi = _checked(model, q, np.tile(A.vertices, (n, 1)))
     return _rows(lo.reshape(n, k, n), hi.reshape(n, k, n)), A.vertices
 
 
@@ -480,7 +511,7 @@ def frozen_model(model, policy) -> tuple[IntervalTransitions, np.ndarray]:
         raise ValueError("the policy uses an input outside the input set")
     lower, upper = np.zeros((2, n, max(N, 1), n))
     if t.size:
-        lower[q, t], upper[q, t] = model.bounds(q, used)
+        lower[q, t], upper[q, t] = _checked(model, q, used)
     choice = np.full((N, n), -1, np.int64)
     choice[t, q] = t
     return _rows(lower, upper), choice
@@ -500,6 +531,9 @@ def _solve(model, last, settled, free, horizon, gain, reward, tol, upper) -> Con
     rows = np.flatnonzero(free)
     policy = np.full((N, n, A.dim), np.nan)
     finite = vertex_model(model)[0] if corners else None
+    if A.vertices is not None and not corners and rows.size:
+        k = len(A.vertices)
+        _checked(model, np.repeat(rows, k), np.tile(A.vertices, (rows.size, 1)))
     V, W, slack, solved = last, last, 0.0, 0
     previous = np.tile(A.center, (n, 1))
     for t in range(N - 1, -1, -1):
@@ -515,7 +549,7 @@ def _solve(model, last, settled, free, horizon, gain, reward, tol, upper) -> Con
             for i, q in enumerate(rows):
                 a, _, most[i], k = _best_concave(model, A, int(q), V, previous[q], step)
                 previous[q], solved = a, solved + k
-            lo, hi = model.bounds(rows, previous[rows])
+            lo, hi = _checked(model, rows, previous[rows])
             here = _rows(*(_fill(b, rows, n) for b in (lo, hi)))
             best = here.mean(V, pairs=rows)
             most = np.maximum(most, best)
@@ -623,15 +657,17 @@ class MixedInputs(StochasticTransitions):
     The input number ``i`` allows the distributions :math:`\\sum_p a_p \\gamma_p` with
     :math:`\\gamma_p \\in \\Gamma(q, p)` and :math:`a` = ``weights[i]``. The lowest and highest
     means are affine in :math:`a`, so the vertices of a polytope of weights give *both* values of
-    the whole polytope (R-0136, item 5): :meth:`from_polytope`. An input that is not enabled may
-    lead anywhere when it is drawn.
+    the whole polytope (R-0136, item 5): :meth:`from_polytope`. In a state where an input ``p`` is
+    not enabled, only weights with :math:`a_p = 0` are, so a state without them counts as failed,
+    as everywhere in :mod:`ddma.core`.
 
     This is an ordinary finite model: every goal of :class:`~ddma.core.StochasticTransitions`
     without automata works on it, also without a time limit."""
 
     def __init__(self, model: StochasticTransitions, weights):
         self.model, self.weights = model, _weights(weights, model.n_inputs)
-        self._on = np.asarray(model.enabled_mask, bool)
+        blocked = ~np.asarray(model.enabled_mask, bool)
+        self._enabled = ~((blocked[:, None] & (self.weights > 0)).any(axis=2))
 
     @classmethod
     def from_polytope(cls, model: StochasticTransitions, weights) -> MixedInputs:
@@ -654,96 +690,87 @@ class MixedInputs(StochasticTransitions):
 
     @property
     def enabled_mask(self) -> np.ndarray:
-        """(|Q|, k) bool: every weight vector may be used in every state."""
-        return np.ones((self.n_states, self.n_inputs), bool)
+        """(|Q|, k) bool: the weight vectors that draw only enabled inputs."""
+        return self._enabled
 
     def _parts(self, pairs):
-        """``(row, weight, pair of model or -1)`` of the inputs that can be drawn."""
-        q, i = np.divmod(self._pairs(pairs), self.n_inputs)
+        """``(row, weight, pair of model)`` of the inputs that can be drawn."""
+        q, i = np.divmod(pairs, self.n_inputs)
         row, p = np.nonzero(self.weights[i])
-        q = q[row]
-        return row, self.weights[i[row], p], np.where(self._on[q, p], q * self._on.shape[1] + p, -1)
+        return row, self.weights[i[row], p], q[row] * self.weights.shape[1] + p
 
     def mean(self, V, highest: bool = False, pairs=None, backend: str = "auto") -> np.ndarray:
         """:math:`\\sum_p a_p` times the lowest (highest) mean over :math:`\\Gamma(q, p)`."""
         V, pairs = self._values(V), self._pairs(pairs)
         row, weight, k = self._parts(pairs)
-        value = np.full(k.size, V.max() if highest else V.min())
-        if np.any(k >= 0):
-            value[k >= 0] = self.model.mean(V, highest, k[k >= 0], backend)
-        return np.bincount(row, weight * value, pairs.size)
-
-    def _joined(self, count_free, ptr, idx, k):
-        """Rows of ``model`` for the parts ``k``; a part that may lead anywhere gets
-        ``count_free``."""
-        out, at = [], iter(range(ptr.size - 1))
-        for part in k:
-            i = None if part < 0 else next(at)
-            out.append(count_free if i is None else idx[ptr[i] : ptr[i + 1]])
-        return out
+        if not pairs.size:
+            return np.zeros(0)
+        return np.bincount(row, weight * self.model.mean(V, highest, k, backend), pairs.size)
 
     def support(self) -> ExplicitTransitions:
         """The states that some input which can be drawn may lead to."""
-        n, pairs = self.n_states, self._pairs(None)
         ptr, idx = self.model.support()._cached_rows()
-        row, _, k = self._parts(pairs)
-        rows = [[] for _ in pairs]
+        row, _, k = self._parts(self._pairs(None))
+        rows = [[] for _ in range(self._enabled.sum())]
         for r, part in zip(row, k, strict=True):
-            rows[r].append(np.arange(n) if part < 0 else idx[ptr[part] : ptr[part + 1]])
+            rows[r].append(idx[ptr[part] : ptr[part + 1]])
         rows = [np.unique(np.concatenate(r)) for r in rows]
-        ends = np.concatenate([[0], np.cumsum([r.size for r in rows])])
-        return ExplicitTransitions(self.enabled_mask, ends, np.concatenate(rows))
+        size = np.zeros(self._enabled.size, np.int64)
+        size[self._enabled.ravel()] = [r.size for r in rows]
+        states = np.concatenate(rows) if rows else np.zeros(0, np.int64)
+        return ExplicitTransitions(self._enabled, np.concatenate([[0], np.cumsum(size)]), states)
 
     def extreme(self, V, highest: bool = False, pairs=None):
         """The mixture of the extreme distributions of the inputs that can be drawn."""
         V, pairs = self._values(V), self._pairs(pairs)
         row, weight, k = self._parts(pairs)
-        ptr, idx, prob = self.model.extreme(V, highest, k[k >= 0])
-        anywhere = np.array([V.argmax() if highest else V.argmin()])
-        states = self._joined(anywhere, ptr, idx, k)
-        probs = self._joined(np.ones(1), ptr, prob, k)
-        size = np.array([s.size for s in states])
+        ptr, idx, prob = self.model.extreme(V, highest, k)
+        size = np.diff(ptr)
         count = np.bincount(row, size, pairs.size).astype(np.int64)
-        return (
-            np.concatenate([[0], np.cumsum(count)]),
-            np.concatenate(states).astype(np.int64),
-            np.concatenate([w * p for w, p in zip(weight, probs, strict=True)]),
-        )
+        return np.concatenate([[0], np.cumsum(count)]), idx, prob * np.repeat(weight, size)
 
     def confined(self, label, pairs=None):
         """A pair can when every input that can be drawn can."""
-        label, pairs = np.asarray(label), self._pairs(pairs)
+        pairs = self._pairs(pairs)
         row, _, k = self._parts(pairs)
-        part_can = np.ones(k.size, bool)  # an input that may lead anywhere can stay
-        part_can[k >= 0], ptr, idx = self.model.confined(label, k[k >= 0])
+        part_can, ptr, idx = self.model.confined(np.asarray(label), k)
         can = np.bincount(row[~part_can], minlength=pairs.size) == 0
         rows = [[] for _ in pairs]
-        at = iter(range(ptr.size - 1))
-        for r, part, good in zip(row, k, part_can, strict=True):
-            if part < 0:
-                rows[r].append(np.flatnonzero(label == label[pairs[r] // self.n_inputs]))
-            elif good:
-                i = next(at)
-                rows[r].append(idx[ptr[i] : ptr[i + 1]])
+        for i, r in enumerate(row[part_can]):
+            rows[r].append(idx[ptr[i] : ptr[i + 1]])
         rows = [np.unique(np.concatenate(r)) for r, good in zip(rows, can, strict=True) if good]
         ends = np.concatenate([[0], np.cumsum([r.size for r in rows], dtype=np.int64)])
         return can, ends, np.concatenate(rows) if rows else np.zeros(0, np.int64)
 
 
-def mixture_bounds(model: IntervalTransitions, weights) -> QuadraticBounds:
-    """The linear bounds :math:`\\sum_p a_p \\check P(q, p, q') \\le \\gamma(q') \\le \\sum_p a_p
+def mixture_bounds(model: IntervalTransitions, weights, ignore=None) -> QuadraticBounds:
+    """The averaged bounds :math:`\\sum_p a_p \\check P(q, p, q') \\le \\gamma(q') \\le \\sum_p a_p
     \\hat P(q, p, q')` for inputs drawn with the probabilities :math:`a` from the polytope
-    ``weights``, as Sec. 5.1 of `delimpaltadakis2023interval` suggests for systems that switch at
-    random. An input that is not enabled gets the bounds 0 and 1.
+    ``weights``. They are one way to get linear bounds for systems that switch at random, the
+    example of Sec. 5.1 of `delimpaltadakis2023interval`.
 
     They allow more distributions than :class:`MixedInputs`, so the guarantee is never larger and
-    can be smaller (R-0136, item 5). For comparison with the source."""
+    can be smaller (R-0136, item 5). For comparison.
+
+    Bounds cannot say that a run fails, so a state in which an input that can be drawn is not
+    enabled is refused. ``ignore`` (a mask) names states where this does not matter because no
+    input is chosen there, such as unsafe states or the outside of a grid; they get the bounds 0
+    and 1."""
+    vertices = _vertices(weights)
+    if vertices is None:
+        raise ValueError("the set of weights must be a polytope")
     n, k = model.n_states, model.n_inputs
+    drawn = (_weights(vertices, k) > 0).any(axis=0)
+    skip = np.zeros(n, bool) if ignore is None else _states(ignore, n, "ignore")
+    blocked = ~np.asarray(model.enabled_mask, bool)
+    if np.any(blocked[~skip][:, drawn]):
+        raise ValueError("an input that can be drawn is not enabled in some state; see ignore")
     ptr, idx, lo, hi = model.table()
     pair = np.repeat(np.arange(n * k), np.diff(ptr))
     lower, upper = np.zeros((2, n * k, n))
     lower[pair, idx], upper[pair, idx] = lo, hi
-    upper[~np.asarray(model.enabled_mask, bool).ravel()] = 1.0
+    lower, upper = lower.reshape(n, k, n), upper.reshape(n, k, n)
+    lower[skip], upper[skip] = 0.0, 1.0
     zero = np.zeros((n, n))
-    c = [b.reshape(n, k, n).transpose(0, 2, 1) for b in (lower, upper)]
+    c = [b.transpose(0, 2, 1) for b in (lower, upper)]
     return QuadraticBounds(weights, (zero, c[0]), (zero, c[1]))
