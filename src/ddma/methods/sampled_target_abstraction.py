@@ -48,6 +48,7 @@ from ..core.abstractions import Abstraction, Method
 from ..core.capability import has
 from ..core.data import TransitionData
 from ..core.finite import _use_cpp
+from ..core.finite_stochastic import IntervalTransitions
 from ..core.guarantees import Assumption, Citation, Guarantee, RelationHolds
 from ..core.noise import BoxProbability, BoxProbabilityRange
 from ..core.random_abstraction import KIND, CellOrOutside, FiniteStochasticSystem
@@ -200,8 +201,8 @@ def _input_rows(inputs, n_u: int) -> np.ndarray:
 def reachable_targets(
     system: StochasticSystem, X: RectangularPartition, slopes, *, inputs=None, states=None,
     data: TransitionData | None = None, pieces=None, max_scale: float = 1.5,
-    targets: RectangularPartition | None = None, scale: str = "coordinates",
-    backend: str = "auto",
+    min_scale: float = 0.0, targets: RectangularPartition | None = None,
+    scale: str = "coordinates", backend: str = "auto",
 ) -> ReachableTargets:  # fmt: skip
     """The factors :math:`\\lambda_{qj}` and the inputs that go with them (Algorithm 1 of
     [nazeri2025datadriven]; ``R-0132``, items 1 and 2).
@@ -232,8 +233,8 @@ def reachable_targets(
     T = X if targets is None else targets
     if not isinstance(T, RectangularPartition) or T.ndim != n:
         raise TypeError(f"targets must be a RectangularPartition with {n} coordinates")
-    if not (np.isfinite(max_scale) and max_scale > 0):
-        raise ValueError("max_scale must be positive")
+    if not (np.isfinite(max_scale) and 0 <= min_scale <= max_scale and max_scale > 0):
+        raise ValueError("the scales must satisfy 0 <= min_scale <= max_scale, max_scale > 0")
     J = _slopes(slopes, X)
     lo, hi = X.cell_boxes(np.arange(K))
     if (data is None) == (inputs is None):
@@ -294,7 +295,7 @@ def reachable_targets(
         best, arg = smallest_scales(
             at_state[lands], local.ravel(), gain, off, need, len(names), backend
         )
-        factor = np.maximum(best.max(axis=1), 0.0)
+        factor = np.maximum(best.max(axis=1), min_scale)
         ok = np.flatnonzero(factor <= max_scale)
         count[q] = ok.size
         found.append((names[ok], factor[ok], used[lands[arg[ok]]]))
@@ -434,7 +435,7 @@ def sampled_target_abstraction(
             X, lo, hi, samples, first_batch if pilot else None, merge, chunk
         )
         if unseen == "zero":
-            keep = possible > 0
+            keep = (possible > 0) | (state == K)  # the outside state keeps its bound
             r, state, sure, possible = r[keep], state[keep], sure[keep], possible[keep]
             intervals, confidence = r.size, 0.0
         else:
@@ -464,10 +465,22 @@ def sampled_target_abstraction(
         note += "factors from eq. (10) of the source, which can be too small (R-0132, item 2); "
 
     # the outside state has one input, whose row (the last) allows every distribution
-    ptr = np.append(0, np.cumsum(np.bincount(r, minlength=R + 1)))
     first = np.append(reach.first, reach.first[-1] + 1)
-    model = SharedRowTransitions(K + 1, ptr, state, low, high, np.append(rest, 1.0), first,
-                                 np.arange(R + 1), joint=known or bool(pilot) or unseen == "zero")  # fmt: skip
+    joint = known or bool(pilot) or unseen == "zero"
+    if joint and not rest.any():
+        P = int(np.diff(first).max())
+        number = np.append(np.arange(R) - np.repeat(reach.first[:-1], np.diff(reach.first)), 0)
+        pair = np.append(reach.cell_of, K) * P + number
+        r, state = np.append(r, np.full(K + 1, R)), np.append(state, np.arange(K + 1))
+        size = np.bincount(pair[r], minlength=(K + 1) * P)
+        model = IntervalTransitions(
+            P, np.append(0, np.cumsum(size)), state,
+            np.append(low, np.zeros(K + 1)), np.append(high, np.ones(K + 1)),
+        )  # fmt: skip
+    else:
+        ptr = np.append(0, np.cumsum(np.bincount(r, minlength=R + 1)))
+        model = SharedRowTransitions(K + 1, ptr, state, low, high, np.append(rest, 1.0), first,
+                                     np.arange(R + 1), joint=joint)  # fmt: skip
     witness, labels = CellOrOutside(X), IndexSet(K + 1)
     relation = Relation(KIND, "abstract", Equal(), Precision(), witness,
                         SampledTargetInputs(reach, system.input_space))  # fmt: skip
