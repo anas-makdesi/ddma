@@ -95,6 +95,14 @@ CHECKS = {
     "jair2023_badings_sizes": (["reproductions/jair2023_badings.py", "--sizes"], "full"),
     "aaai2023_badings": (["reproductions/aaai2023_badings.py"], "quick"),
     "aaai2023_badings_full": (["reproductions/aaai2023_badings.py", "--full"], "full"),
+    "hscc2025_mathiesen": (["reproductions/hscc2025_mathiesen.py"], "quick"),
+    "hscc2025_mathiesen_full": (["reproductions/hscc2025_mathiesen.py", "--full"], "full"),
+    "concur2015_soudjani": (["reproductions/concur2015_soudjani.py"], "quick"),
+    "arxiv2026_nazeri_factored": (["reproductions/arxiv2026_nazeri_factored.py"], "quick"),
+    "arxiv2026_nazeri_factored_full": (
+        ["reproductions/arxiv2026_nazeri_factored.py", "--full"],
+        "full",
+    ),
     "l4dc2025_nazeri": (["reproductions/l4dc2025_nazeri.py"], "quick"),
     "l4dc2025_nazeri_full": (
         ["reproductions/l4dc2025_nazeri.py", "--full", "--no-plot"],

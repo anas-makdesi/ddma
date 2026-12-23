@@ -49,6 +49,9 @@ badings2023probabilities
 nazeri2025formal
 gracia2025efficient
 rickard2023formal
+mathiesen2025scalable
+nazeri2026factored
+soudjani2015dynamic
 delimpaltadakis2023interval
 gracia2025temporal
 lahijanian2015formal
