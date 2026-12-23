@@ -52,6 +52,7 @@ majumdar2023neural
 abate2022neural
 edwards2023tradeoff
 abate2024bisimulation
+yang2024transition
 adams2022formal
 reed2025verification
 haesaert2017verification
