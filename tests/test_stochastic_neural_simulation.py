@@ -400,3 +400,59 @@ def test_the_guarantees_of_the_stored_networks(paper):
         model, eps = paper.CASES[name][:2]
         cert = certify_transfer(*paper.load(name), model, eps, kappas=(1.0,))
         assert 1 - cert.failure([[0.0, 0.0]], steps)[0] > least
+
+
+def scalar_walk(f, std=0.0):
+    return core.StochasticSystem(
+        lambda x, u, w, s: f(x) + 0 * u + s, core.Box([0], [10]), core.Box([-1], [1]),
+        noise=core.GaussianNoise(std=[std]),
+        output_space=core.Box([-np.inf], [np.inf]), output_map=lambda x: x,
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize("width", [0.1, 100])
+def test_undefined_values_do_not_pass_the_comparison(width):
+    # NaN at the first sampled pair (or everywhere) must not switch the test of the noise off
+    first = []
+    probe = scalar_walk(lambda x: first.append(x[0, 0]) or x, 0.3)
+    model = GapModel([[1]], [[0]], [[0]], [[0.18]], [1], [1], [])
+    source = scalar_walk(lambda x: x, 0.3)
+    check_model(model, probe, source, [[1, -1]], epsilon=1.0)
+    holed = scalar_walk(lambda x: np.where(np.abs(x - first[0]) < width, np.nan, x), 0.3)
+    for S in (0.0, 0.18):
+        model = GapModel([[1]], [[0]], [[0]], [[S]], [1], [1], [])
+        with pytest.raises(ValueError, match="not finite"):
+            check_model(model, holed, source, [[1, -1]], epsilon=1.0)
+
+
+def test_a_small_drift_has_to_be_in_the_model():
+    # 1e-7 per step moves the gap by 1 in 1e7 steps, so it may not pass as rounding
+    still, drift = scalar_walk(lambda x: x), scalar_walk(lambda x: x + 0.95e-7)
+    model = GapModel([[1]], [[0]], [[0]], [[0]], [1], [1], [])
+    check_model(model, still, still, [[1, -1]], epsilon=1.0)
+    with pytest.raises(ValueError, match="mean"):
+        check_model(model, drift, still, [[1, -1]], epsilon=1.0)
+    check_model(dataclasses.replace(model, R=[1e-7]), drift, still, [[1, -1]], epsilon=1.0)
+
+
+def test_run_bound_keeps_a_very_small_growth():
+    assert run_bound(0, 1, 0.99, 1e-17, 10**15) == pytest.approx(-np.expm1(-0.01), rel=1e-9)
+    assert run_bound(0, 1, 1 - 1e-10, 1e-12, 100) >= 0.99999e-10
+    assert run_bound(1.0, 1.0, 0.5, 0.1, 0) == 1.0
+
+
+def test_covariance_is_judged_in_its_own_units():
+    def model(S):
+        return GapModel(np.eye(2), [[0], [0]], [[0], [0]], S, [1], [1], [1])
+
+    model(np.array([[1, 0.5], [0.5, 1]]) * 1e-20)
+    model([[0, 0], [0, 1e-20]])
+    for S in (
+        [[-1e-13, 0], [0, 1]],
+        [[1e-10, 9e-9], [0, 1e-10]],
+        [[1e-10, 2e-10], [2e-10, 1e-10]],
+        [[0, 1e-14], [1e-14, 1]],
+        [[np.nan, 0], [0, 1]],
+    ):
+        with pytest.raises(ValueError, match="S must be"):
+            model(S)

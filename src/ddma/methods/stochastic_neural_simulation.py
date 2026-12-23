@@ -59,6 +59,9 @@ __all__ = [
 ]
 
 
+ROUNDING = 1e3 * np.finfo(float).eps  # relative error that counts as rounding
+
+
 def run_bound(v0, level: float, kappa: float, c: float, steps: int | None = None):
     """A bound on :math:`\\Pr[\\max_{0 \\le t \\le T} V_t \\ge \\ell]` for a process
     :math:`V_t \\ge 0` with :math:`E[V_{t+1} \\mid \\text{past}] \\le \\kappa V_t + c`
@@ -83,9 +86,12 @@ def run_bound(v0, level: float, kappa: float, c: float, steps: int | None = None
             raise ValueError("steps must be a whole number >= 0")
         T = int(steps)
         if level * (1 - kappa) >= c:
-            out = 1 - (1 - v0 / level) * (1 - c / level) ** T
+            # 1 - (1 - v0 / level) (1 - c / level)^T, exact also for a very small c / level
+            with np.errstate(divide="ignore"):
+                start = np.log1p(-np.minimum(v0 / level, 1.0))
+            out = -np.expm1(start + T * np.log1p(-c / level))
         else:
-            total = T if kappa == 1 else (1 - kappa**T) / (1 - kappa)
+            total = T if kappa == 1 else -np.expm1(T * np.log(kappa)) / (1 - kappa)
             out = (kappa**T * v0 + c * total) / level
     out = np.where(v0 >= level, 1.0, np.minimum(out, 1.0))
     return out if np.ndim(out) else float(out)
@@ -241,9 +247,19 @@ class GapModel:
             raise ValueError("F, S, R, limits and n_out do not fit together")
         if self.G.shape[1] != self.u_max.size or self.G_hat.shape[1] != self.uh_max.size:
             raise ValueError("one input limit per column of G and G_hat is needed")
-        if np.any(r < 0) or not np.allclose(self.S, self.S.T):
-            raise ValueError("R must be >= 0 and S symmetric")
-        if np.linalg.eigvalsh(self.S).min() < -1e-12 * max(1.0, np.abs(self.S).max()):
+        if not np.all(r >= 0):
+            raise ValueError("R must be >= 0")
+        var = np.diag(self.S)
+        if not (np.all(np.isfinite(self.S)) and np.all(var >= 0)):
+            raise ValueError("S must be finite and positive semidefinite")
+        # in units of the standard deviations, so that small units are judged like large ones
+        std = np.sqrt(var)
+        unit = np.where(std > 0, std, 1.0)
+        corr = self.S / unit[:, None] / unit
+        if np.any(np.abs(corr - corr.T) > 1e-12):
+            raise ValueError("S must be symmetric")
+        flat = std == 0
+        if np.any(self.S[flat]) or np.linalg.eigvalsh(corr).min() < -1e-12:
             raise ValueError("S must be positive semidefinite")
 
     def mean(self, q, u, uh) -> np.ndarray:
@@ -401,7 +417,8 @@ def check_model(
     not Gaussian and added, its covariance is not ``S``, the source has inputs beyond
     ``uh_max``, the state sets go beyond ``limits``, the sampling periods differ, or a system
     also has a worst-case disturbance or measurement noise. The two noises are taken as
-    independent."""
+    independent. Only rounding is allowed for, since a small error adds up over a long run: put any
+    other error of the mean into ``R``. Values that are not finite are refused."""
     if not (has(target, StochasticDynamics) and has(source, StochasticDynamics)):
         raise ValueError("both systems must be random systems in discrete time")
     for s in (target, source):
@@ -425,7 +442,7 @@ def check_model(
     rest = joint[n_out:]
     if rest.any():  # largest value of the coordinates that are not gaps
         far = np.abs(rest @ (0.5 * (lo + hi))) + np.abs(rest) @ (0.5 * (hi - lo))
-        if np.any(far > model.limits * (1 + 1e-9)):
+        if not np.all(far <= model.limits * (1 + ROUNDING)):
             raise ValueError("the state sets go beyond the limits of the model")
     # random pairs, moved to a random gap in the band, and kept where they stay in the sets
     k, kept, found = int(points), [], 0
@@ -441,9 +458,10 @@ def check_model(
         raise ValueError("too few pairs of states with a gap of at most epsilon were found")
     pairs = np.concatenate(kept)[:k]
     x, xh, q = pairs[:, : X.dim], pairs[:, X.dim :], pairs @ joint.T
-    size = 1e-7 * model.box(epsilon)  # what counts as equal, per coordinate
+    size = np.abs(joint)
     apart = np.asarray(target.output_map(x)) - np.asarray(source.output_map(xh))
-    if apart.shape != (k, n_out) or np.any(np.abs(apart - q[:, :n_out]) > size[:n_out]):
+    tol = ROUNDING * (np.abs(pairs) @ size.T)[:, :n_out]
+    if apart.shape != (k, n_out) or not np.all(np.abs(apart - q[:, :n_out]) <= tol):
         raise ValueError("the first coordinates of the model are not the gap of the outputs")
     u = rng.uniform(-model.u_max, model.u_max, (k, model.u_max.size))
     uh = rng.uniform(-model.uh_max, model.uh_max, (k, model.uh_max.size))
@@ -451,10 +469,16 @@ def check_model(
 
     def after(s):
         s = np.broadcast_to(s, (k, m.size))
-        return np.c_[target.step(x, u, None, s[:, :n]), source.step(xh, uh, None, s[:, n:])]
+        z = np.c_[target.step(x, u, None, s[:, :n]), source.step(xh, uh, None, s[:, n:])]
+        if not np.all(np.isfinite(z)):
+            raise ValueError("a next state is not finite for a state in the sets")
+        return z
 
     base = after(m)
-    if np.any(np.abs(base @ joint.T - model.mean(q, u, uh)) > model.R + size):
+    # rounding of both sides, per pair and coordinate
+    tol = np.abs(base) @ size.T + (np.abs(pairs) @ size.T) @ np.abs(model.F).T
+    tol = ROUNDING * (tol + np.abs(u) @ np.abs(model.G).T + np.abs(uh) @ np.abs(model.G_hat).T)
+    if not np.all(np.abs(base @ joint.T - model.mean(q, u, uh)) <= model.R + tol):
         raise ValueError("the model does not give the mean of the two systems")
     cov = np.zeros((m.size, m.size))
     cov[:n, :n], cov[n:, n:] = target.law.cov, source.law.cov
@@ -463,12 +487,17 @@ def check_model(
     J = np.array([((after(m + e) - base) @ joint.T)[0] for e in np.diag(std)])
     for scale in (0.5, 1.0, 3.0):
         d = scale * rng.normal(size=(k, m.size))
-        if np.any(np.abs((after(m + d * std) - base) @ joint.T - d @ J) > size):
+        moved = after(m + d * std)
+        near = tol + ROUNDING * ((np.abs(moved) + np.abs(base).max(axis=0)) @ size.T)
+        # J carries the rounding of the first point, once per noise value
+        near = near + np.abs(d).sum(axis=1)[:, None] * near.max(axis=0)
+        if not np.all(np.abs((moved - base) @ joint.T - d @ J) <= near):
             raise ValueError("the noise must be added, with the same size at every state")
     J = J / np.where(std > 0, std, 1.0)[:, None]
     S = J.T @ cov @ J
-    spread = np.sqrt(np.maximum(np.diag(S), np.diag(model.S))) + 1e-3 * size
-    if np.any(np.abs(S - model.S) > 1e-6 * np.outer(spread, spread)):
+    spread = np.sqrt(np.maximum(np.diag(S), np.diag(model.S)))
+    slip = m.size * tol.max(axis=0) + ROUNDING * spread
+    if not np.all(np.abs(S - model.S) <= np.outer(spread, slip) + np.outer(slip, spread + slip)):
         raise ValueError("the model does not have the covariance of the two noises")
 
 
