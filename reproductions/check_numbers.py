@@ -84,6 +84,8 @@ CHECKS = {
     "cav2024_abate": (["reproductions/cav2024_abate.py"], "quick"),
     "cav2024_abate_full": (["reproductions/cav2024_abate.py", "--full"], "full"),
     "neurips2022_abate": (["reproductions/neurips2022_abate.py"], "quick"),
+    "arxiv2025_reed": (["reproductions/arxiv2025_reed.py"], "quick"),
+    "arxiv2025_reed_full": (["reproductions/arxiv2025_reed.py", "--full"], "full"),
     "neurips2022_abate_full": (["reproductions/neurips2022_abate.py", "--full"], "full"),
     "qest2023_edwards": (["reproductions/qest2023_edwards.py"], "quick"),
     "qest2023_edwards_full": (["reproductions/qest2023_edwards.py", "--full"], "full"),

@@ -35,6 +35,7 @@ BUILTIN_RECIPES: tuple[str, ...] = (
     "ddma.methods.interval_reachability_recipe",
     "ddma.methods.invariance_recipe",
     "ddma.methods.jacobian_image_recipe",
+    "ddma.methods.latent_abstraction_recipe",
     "ddma.methods.lazy_monotone_recipe",
     "ddma.methods.matrix_zonotope_reachability_recipe",
     "ddma.methods.matrix_zonotope_nonlinear_recipe",
