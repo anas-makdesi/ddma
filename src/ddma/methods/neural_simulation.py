@@ -16,11 +16,12 @@ alternating simulation relation (Def. 5; [tabuada2009verification], Def. 9.6), a
 controller drives the source, the outputs of the target stay within :math:`\\varepsilon` of those of
 the source as long as the source stays in :math:`\\hat X`.
 
-**What differs from the source** (R-0114, with proofs). Its conditions (10)-(16) cannot hold
-together unless :math:`\\mathcal L_V e/2 = \\eta` exactly, because (13) asks V to grow by
-:math:`\\eta` at every step. Here a step only has to stay in R. The source also asks for the step
-condition for all inputs in :math:`\\hat U`; on both of its examples some inputs always drive
-the source out of :math:`\\hat X`, so no relation exists. Here only inputs with
+**What differs from the source** (R-0114, with proofs). Its Thm. 10 is false as printed: a
+start pair with outputs far apart satisfies (10). With start pairs from its data set the conditions
+(10)-(16) cannot hold together unless :math:`\\mathcal L_V e/2 = \\eta` exactly, because (13)
+asks V to grow by :math:`\\eta` at every step. Here a step only has to stay in R. The source
+also asks for the step condition for all inputs in :math:`\\hat U`; on both of its examples some
+inputs always drive the source out of :math:`\\hat X`, so no relation exists. Here only inputs with
 :math:`\\hat f(\\hat x, \\hat u) \\in \\hat X` count.
 
 Two proofs of the step condition:
@@ -59,7 +60,7 @@ from ..core import (
     RelationHolds,
 )
 from ..core.relations import Distance
-from ..numerics.taylor import TaylorModel, taylor_variables
+from ..numerics.taylor import EnclosureError, TaylorModel, taylor_variables
 from .network_training import (
     Adam,
     backward,
@@ -184,7 +185,12 @@ def _matrix(system, name) -> np.ndarray:
     X = system.state_space
     out = system.output_map(taylor_variables(X.lo[None], X.hi[None]))
     r = np.where(X.hi > X.lo, 0.5 * (X.hi - X.lo), 1.0)
-    H = (out.linear[0] if isinstance(out, TaylorModel) else np.zeros((1, X.lo.size))) / r
+    if not isinstance(out, TaylorModel):
+        raise ValueError(f"the output map of the {name} must be linear, y = H x")
+    H = out.linear[0] / r
+    size = 1e-12 * (1 + np.abs(H) @ (np.abs(X.lo) + np.abs(X.hi)))
+    if np.any(np.abs(out.r_lo[0]) > size) or np.any(np.abs(out.r_hi[0]) > size):
+        raise ValueError(f"the output map of the {name} must be linear, y = H x")
     probe = np.vstack([X.lo, X.hi, 0.3 * X.lo + 0.7 * X.hi])
     got = np.asarray(system.output_map(probe), float).reshape(3, -1)
     if got.shape[1] != len(H) or not np.allclose(got, probe @ H.T, rtol=1e-9, atol=1e-12):
@@ -212,6 +218,8 @@ class SystemPair:
                 raise TypeError(f"the {name} must be a DiscreteTimeSystem")
             if s.n_w:
                 raise ValueError(f"the {name} has a disturbance: only systems without are covered")
+            if s.measurement_noise is not None:
+                raise ValueError(f"the {name} has measurement noise, but K reads exact states")
             if not (isinstance(s.state_space, Box) and isinstance(s.input_space, Box)):
                 raise ValueError(f"the {name} needs boxes as state and input sets")
         self.target, self.source = target, source
@@ -244,10 +252,14 @@ class SystemPair:
     def step(self, z, u, uh):
         """The next pair for rows ``z`` = :math:`(x, \\hat x)`, ``u``, ``uh`` (also for Taylor
         models)."""
-        none = np.zeros((1, 0))
-        a = self.target.dynamics(z[:, : self.n], u, none)
-        b = self.source.dynamics(z[:, self.n :], uh, none)
-        return np.concatenate([a, b], axis=1)
+        a = self._next(self.target, z[:, : self.n], u)
+        return np.concatenate([a, self._next(self.source, z[:, self.n :], uh)], axis=1)
+
+    @staticmethod
+    def _next(system, x, u):
+        """The next states of one system, one row per state."""
+        y = system.dynamics(x, u, np.zeros((x.shape[0], 0)))
+        return y if isinstance(y, TaylorModel) else np.asarray(y, float).reshape(x.shape[0], -1)
 
     def error(self, z) -> np.ndarray:
         """:math:`\\|h(x) - \\hat h(\\hat x)\\|_\\infty` for rows :math:`(x, \\hat x)`."""
@@ -383,8 +395,8 @@ class SampleCheck:
 
     @property
     def holds(self) -> bool:
-        """The step condition is proven, given the Lipschitz constants, for a relation that is
-        not empty on the grid."""
+        """The step condition is proven, given the Lipschitz constants, and some grid pair lies
+        near R (its cell may still hold no related pair)."""
         return self.n_failed == 0 and self.n_steps > 0
 
     def assumptions(self) -> tuple:
@@ -430,12 +442,14 @@ def check_on_samples(
     L = TransferLipschitz(*map(float, lipschitz), relation.V.lipschitz_bound(),
                           relation.K.lipschitz_bound())  # fmt: skip
     lo, hi = np.r_[p.X.lo, p.Xh.lo], np.r_[p.X.hi, p.Xh.hi]
-    grid_u = np.vstack(list(box_cover(p.Uh.lo, p.Uh.hi, eh)))
-    n_pairs = cover_size(lo, hi, e)
-    if n_pairs * len(grid_u) > max_steps:
+    if not all(np.isfinite(v) and v >= 0 for v in vars(L).values()):
+        raise ValueError("the Lipschitz constants must be finite and not negative")
+    n_pairs, n_inputs = cover_size(lo, hi, e), cover_size(p.Uh.lo, p.Uh.hi, eh)
+    if n_pairs * n_inputs > max_steps:
         raise ValueError(
-            f"{n_pairs * len(grid_u):.3g} evaluations are needed, more than {max_steps:.3g}"
+            f"{n_pairs * n_inputs:.3g} evaluations are needed, more than {max_steps:.3g}"
         )
+    grid_u = np.vstack(list(box_cover(p.Uh.lo, p.Uh.hi, eh)))
     need = validity_conditions(L, e, eh)
     a, b = L.moves(e, eh)
     n_related = n_steps = n_failed = 0
@@ -449,6 +463,8 @@ def check_on_samples(
             zz = np.repeat(z[part : part + 256], len(grid_u), axis=0)
             uh = np.tile(grid_u, (len(zz) // len(grid_u), 1))
             y = relation.step(zz, uh)
+            if not np.all(np.isfinite(y)):
+                raise ValueError("the dynamics return values that are not finite")
             yh = y[:, p.n :]
             stays = np.all((yh >= p.Xh.lo - b) & (yh <= p.Xh.hi + b), axis=1)
             y, zz, uh = y[stays], zz[stays], uh[stays]
@@ -463,7 +479,7 @@ def check_on_samples(
                     np.minimum(x - p.X.lo, p.X.hi - x).min(axis=1) - a,
                 ]
             )
-            bad = left.min(axis=0) < 0
+            bad = ~(left.min(axis=0) >= 0)
             n_failed += int(bad.sum())
             worst = np.minimum(worst, left.min(axis=1))
             if example is None and bad.any():
@@ -513,6 +529,10 @@ class _Program:
         ``[lo, hi]``; returns ``(terms, constant)`` of each output. A neuron whose sign is not
         settled by its proven range [l, u] gets a binary d ([tjeng2019evaluating], eq. (6)):
         y >= v, y <= v - (1 - d) l, 0 <= y <= u d, for its positive part y."""
+        if N.activation != "relu":
+            raise ValueError(
+                f"only (leaky) ReLU networks can be written exactly, not {N.activation}"
+            )
         ranges = N._ranges(0.5 * (lo + hi)[None], 0.5 * (hi - lo)[None])
         x = [[(j, 1.0)] for j in x]  # each layer input as a sum of variables
         for (W, b), (low, up) in zip(zip(N.weights[:-1], N.biases[:-1]), ranges):
@@ -546,24 +566,43 @@ class _Program:
         """Minimise: ``(status, point, value)`` with status ``"infeasible"``, ``"optimal"`` or
         ``"open"`` (no answer in time)."""
         from scipy.optimize import Bounds, LinearConstraint, milp
-        from scipy.sparse import csr_matrix
+        from scipy.sparse import csr_matrix, diags
 
         c = np.zeros(len(self.lo))
         for j, v in objective:
             c[j] += v
+        # the solver drops coefficients of about 1e-9, so every variable runs over [-1, 1]
+        # (binaries over {0, 1}), and what is still that small moves into the limits
+        lo, hi, binary = np.array(self.lo), np.array(self.hi), np.array(self.binary, bool)
+        mid = np.where(binary, 0.0, 0.5 * (lo + hi))
+        half = np.where(binary, 1.0, 0.5 * (hi - lo))
         A = csr_matrix((self.v, (self.i, self.j)), shape=(len(self.L), len(c)))
+        shift = A @ mid
+        A = (A @ diags(half)).tocsr()
+        small = np.abs(A.data) <= 1e-8
+        loose = csr_matrix((np.abs(A.data) * small, A.indices, A.indptr), A.shape).sum(axis=1)
+        loose = np.asarray(loose).reshape(-1)
+        A.data[small] = 0.0
+        A.eliminate_zeros()
+        L, U = np.array(self.L) - shift - loose, np.array(self.U) - shift + loose
+        numbers = np.r_[
+            mid, half, A.data, L[np.array(self.L) > -np.inf], U[np.array(self.U) < np.inf]
+        ]
+        if not np.all(np.abs(numbers) < 1e12):  # NaN too; the solver reads 1e20 as infinity
+            return "open", None, -np.inf
         res = milp(
-            c,
+            c * half,
             integrality=self.binary,
-            bounds=Bounds(self.lo, self.hi),
-            constraints=LinearConstraint(A, self.L, self.U),
+            bounds=Bounds(np.where(binary, 0.0, -1.0), 1.0),
+            constraints=LinearConstraint(A, L, U),
             options={"time_limit": float(seconds)},
         )
+        point = None if res.x is None else mid + half * res.x
         if res.status == 2:
             return "infeasible", None, np.inf
         if res.status == 0:
-            return "optimal", res.x, float(res.fun)
-        return "open", res.x, -np.inf
+            return "optimal", point, float(res.fun + c @ mid)
+        return "open", point, -np.inf
 
 
 @dataclass(frozen=True, eq=False)
@@ -650,7 +689,12 @@ class _Prover:
 
     def remainder(self, lo, hi) -> np.ndarray:
         """Largest remainder of the images per box, relative to the size of each coordinate."""
-        y = self.images(lo, hi, *self.inputs(lo, hi))
+        try:
+            y = self.images(lo, hi, *self.inputs(lo, hi))
+        except EnclosureError:  # undefined somewhere on one of the boxes
+            if len(lo) == 1:
+                return np.array([np.inf])
+            return np.concatenate([self.remainder(a[None], b[None]) for a, b in zip(lo, hi)])
         return ((y.r_hi - y.r_lo) / self.scale).max(axis=1)
 
     def misses(self, z, y) -> bool:
@@ -686,11 +730,19 @@ class _Prover:
 
     def program(self, lo, hi, goal):
         """The search for a related pair in the box whose successor misses the goal by less than
-        the margin or by more; None when bounds alone exclude it."""
+        the margin or by more: ``(status, point)``; None when bounds alone exclude it. A box on
+        which the dynamics have no enclosure stays open."""
         p, m = self.p, _Program()
         c, r = 0.5 * (lo + hi), 0.5 * (hi - lo)
+        x, reach = p.P @ c[: self.ns], np.abs(p.P) @ r[: self.ns]
+        tol = 1e-9 * (1 + np.abs(x) + reach)
+        if np.any(x + reach < self.state_lo - tol) or np.any(x - reach > self.state_hi + tol):
+            return None  # no pair of the state sets
         u_lo, u_hi = (v[0] for v in self.inputs(lo[None], hi[None]))
-        y = self.images(lo[None], hi[None], u_lo[None], u_hi[None])[0]
+        try:
+            y = self.images(lo[None], hi[None], u_lo[None], u_hi[None])[0]
+        except EnclosureError:
+            return "open", None
         half = np.r_[r, 0.5 * (u_hi - u_lo)]
         y_lo, y_hi = y.range()
         if goal is not None:
@@ -800,7 +852,7 @@ def certify_relation(
         A[np.arange(k, 2 * k), np.arange(k)] = mid
         now = prover.remainder(lo[None], hi[None])[0]
         after = prover.remainder(A, B).reshape(2, k).max(axis=0)
-        axis = int(after.argmin()) if after.min() < 0.999 * now else int(
+        axis = int(after.argmin()) if after.min() < min(0.999 * now, np.inf) else int(
             ((hi - lo) / np.maximum(b - a, 1e-300)).argmax()
         )  # fmt: skip
         if hi[axis] - lo[axis] <= 1e-9 * (b[axis] - a[axis]):
@@ -989,6 +1041,9 @@ def fit_relation(
     c, r = 0.5 * (a + b), np.maximum(0.5 * (b - a), 1e-12)
     uc, ur = 0.5 * (p.Uh.lo + p.Uh.hi), np.maximum(0.5 * (p.Uh.hi - p.Uh.lo), 1e-12)
     mid, half = 0.5 * (p.U.lo + p.U.hi), np.maximum(0.5 * (p.U.hi - p.U.lo), 1e-12)
+    if start is not None:  # a start whose V depends on the source state keeps doing so
+        first = start.V.weights[0] @ p.P
+        use_source_state |= bool(np.abs(first[:, p.n :]).max() > 1e-9 * np.abs(first).max())
     nv = ns if use_source_state else p.n
     # normalised coordinates t = (s - c) / r; v = the first nv of them
     to_pair, from_pair = p.P * r, p.Q / r[:, None]
@@ -1006,7 +1061,6 @@ def fit_relation(
             N.weights = [w.copy() for w in N.weights]
             N.biases = [w.copy() for w in N.biases]
     lo_z, hi_z = np.r_[p.X.lo, p.Xh.lo], np.r_[p.X.hi, p.Xh.hi]
-    none = np.zeros((1, 0))
     if examples is not None and len(examples):
         examples = np.atleast_2d(np.asarray(examples, float))
         extra = np.hstack([examples[:, :ns] @ from_pair.T - shift, (examples[:, ns:] - uc) / ur])
@@ -1016,7 +1070,7 @@ def fit_relation(
     def allowed(t):
         """Pairs in the state sets with an input that keeps the source in its set."""
         z = (t[:, :ns] + shift) @ to_pair.T
-        nxt = p.source.dynamics(z[:, p.n :], uc + ur * t[:, ns:], none)
+        nxt = p._next(p.source, z[:, p.n :], uc + ur * t[:, ns:])
         ok = np.all((nxt >= p.Xh.lo) & (nxt <= p.Xh.hi), axis=1)
         return ok & np.all((z >= lo_z) & (z <= hi_z), axis=1)
 
@@ -1139,9 +1193,8 @@ def fit_relation(
         """Training moves back and forth: keep the networks with the most related pairs among
         those with a sufficient margin at the hardest points found."""
         search()
-        t = hard["pairs"]
-        now = V(t[:, :nv])[:, 0]
-        t = t[now >= LEVEL] if t is not None else t
+        t = hard["pairs"] if hard["pairs"] is not None else np.zeros((0, ns + p.mh))
+        t = t[V(t[:, :nv])[:, 0] >= LEVEL]
         far = hard["outside"]
         far = far[np.abs(far[:, : p.n]).max(axis=1) >= 1]
         score = LEVEL - V(outwards(np.vstack([far, hard["outside"]]), 1.0)).max()
@@ -1168,12 +1221,14 @@ def fit_relation(
     K = _folded(K, T, np.r_[-shift, -uc / ur])
     K.weights[-1] = K.weights[-1] * half[:, None]
     K.biases[-1] = mid + half * K.biases[-1]
-    return NeuralRelation(p, NeuralNetwork(W, B), InterfaceNetwork(K, p.U.lo, p.U.hi), eps)
+    V = NeuralNetwork(W, B, slope=V.slope, activation=V.activation)
+    return NeuralRelation(p, V, InterfaceNetwork(K, p.U.lo, p.U.hi), eps)
 
 
 def learn_relation(
     pair: SystemPair, epsilon: float, *, rng, attempts: int = 6, rounds: int = 400,
-    certify: Callable | None = None, enough: float = 1.0, **options,
+    certify: Callable | None = None, enough: float = 1.0,
+    start: NeuralRelation | None = None, examples=None, **options,
 ) -> tuple:  # fmt: skip
     """Train, try to prove, and train on with the counterexamples (the loop of
     [nadali2024transfer], Alg. 1, whose stopping test is a proof as well).
@@ -1183,10 +1238,11 @@ def learn_relation(
     proven relation with the largest :meth:`NeuralRelation.share`, or of the last attempt when
     none was proven: ask ``certificate.holds``. Stops early once a proven share reaches
     ``enough``. ``certify``: function of a relation (default :func:`certify_relation`);
-    ``options`` go to :func:`fit_relation`."""
+    ``start`` (instead of the usual start) and ``examples`` as in :func:`fit_relation`, which
+    also takes the ``options``."""
     certify = certify_relation if certify is None else certify
     seed = int(rng.integers(2**31))
-    relation, examples, best = None, None, None
+    relation, best = start, None
     for k in range(int(attempts) + 1):
         relation = fit_relation(
             pair, epsilon, rng=rng, rounds=rounds if k else 0, start=relation, examples=examples,
@@ -1213,12 +1269,17 @@ def transfer(relation: NeuralRelation, x0, x0_hat, controller: Callable, steps: 
     """Run source and target together: ``controller(k, x_hat)`` picks the source input and the
     interface answers it. Returns arrays ``x``, ``x_hat`` (steps + 1 rows), ``u``, ``u_hat``,
     the output ``error`` at every step and ``source_inside``, whether the source has stayed in its
-    set so far: the guarantee speaks about these steps."""
+    set so far: the guarantee speaks about these steps. The start must be a related pair, and
+    the controller must stay in the source's input box; both are checked."""
     p = relation.pair
+    if not relation.contains(x0, x0_hat):
+        raise ValueError("the two starting states are not related")
     z = np.r_[np.asarray(x0, float).reshape(-1), np.asarray(x0_hat, float).reshape(-1)][None]
     Z, inputs, answers = [z[0]], [], []
     for k in range(int(steps)):
         uh = np.asarray(controller(k, z[0, p.n :]), float).reshape(1, p.mh)
+        if not (np.all(uh >= p.Uh.lo) and np.all(uh <= p.Uh.hi)):
+            raise ValueError(f"the source input {uh[0]} of step {k} is outside its box")
         u = relation.K(np.hstack([z, uh]))
         z = np.asarray(p.step(z, u, uh), float)
         Z.append(z[0])
@@ -1236,23 +1297,42 @@ def transfer(relation: NeuralRelation, x0, x0_hat, controller: Callable, steps: 
     }
 
 
-def as_abstraction(relation: NeuralRelation, certificate) -> Abstraction:
+def as_abstraction(relation: NeuralRelation, certificate, *, starts=None) -> Abstraction:
     """The proven relation as a :class:`ddma.core.Abstraction`: the source is an abstraction of the
     target, :math:`\\hat S \\preceq_{AS}^{\\varepsilon} S` with the witness V and the interface K
     (R-0114). ``certificate``: from :func:`certify_relation` or :func:`check_on_samples`; one
-    that does not hold, or was made for another relation, is refused."""
+    that does not hold, or was made for another relation, is refused. ``starts``: ``(A, a)``, the
+    target start :math:`A \\hat x_0 + a` for every initial state of the source, proven here
+    (:func:`certify_starts`); without it, that every start of the source has a related
+    start of the target is an assumption of the guarantee."""
     if certificate.relation is not relation:
         raise ValueError("the certificate was made for another relation")
     if not certificate.holds:
         raise ValueError("the step condition of the relation is not proven")
     p = relation.pair
+    assumptions = certificate.assumptions()
+    if starts is None:
+        assumptions += (
+            Assumption(
+                "related_starts",
+                "every initial state of the source has a related initial state of the target",
+                source=Citation(SOURCE, "Def. 5, condition (4)"),
+            ),
+        )
+    else:
+        first, given = p.source.initial, p.target.initial
+        if given is not None and not isinstance(given, Box):
+            raise ValueError("starts can only be proven for a box of initial target states")
+        from_ = first if isinstance(first, Box) else p.Xh
+        if not certify_starts(relation, *starts, from_, p.X if given is None else given):
+            raise ValueError("the given starts are not proven to be related")
     kind = Relation(
         "alternating_simulation", left="abstract", output_match=Distance("inf"),
         precision=Precision(relation.epsilon), witness=relation, interface=relation.K,
     )  # fmt: skip
     g = Guarantee(
         RelationHolds(kind),
-        assumptions=certificate.assumptions(),
+        assumptions=assumptions,
         sources=(DEFINITION, certificate.source),
         results=(RESULT,),
         note="from related starts, while the source stays in its state set; source inputs that "

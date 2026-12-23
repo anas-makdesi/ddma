@@ -75,7 +75,7 @@ The source's controller is ddma's own.
 **Vehicle** (Sec. 5.1; $\varepsilon = 0.02$): **not reproduced.** When the source drives straight and then turns left
 or right, the target must first turn its steering wheel, at a limited rate. The best target start and inputs
 found by optimisation with known equations give an output error of 0.09, more than four times the
-printed $\varepsilon$. This is numerical evidence (a local search), not a proof. A single gentle run as in Fig. 2 can
+printed $\varepsilon$, for any interface. This is numerical evidence (a local search), not a proof. A single gentle run as in Fig. 2 can
 of course stay closer.
 
 Not reproduced (`docs/REPRODUCTION.md`): the vehicle's relation and Fig. 2, the authors' networks and
@@ -83,12 +83,17 @@ Lipschitz constants, their controllers, all times.
 
 ## Known issues in the source
 
-- **The conditions cannot be met.** (13) asks that $V$ grows by $\eta$ at every step. Where $V$ is already
-  largest it cannot. Precisely, (10) to (13) and (16) force $\mathcal L_V e/2 = \eta$; the printed values are
-  0.023 against 0.3 and 0.09975 against 0.1. Thm. 10 as printed therefore says nothing about the two case
-  studies. Asking only for a margin after the step repairs it (R-0114, item 3), with (15) at
-  $\eta$ in place of $2 \eta$: then the printed numbers suffice for the vehicle and just fail for
-  the pendulum (0.1115 against 0.1).
+- **Thm. 10 is false as printed.** (10) asks for a start pair with a large $V$, not that its outputs are within
+  $\varepsilon$, but the proof uses that. A scalar example meets all of (10) to (16) with an empty relation
+  (R-0114, item 2).
+- **With start pairs from the data set the conditions cannot be met.** (13) asks that $V$ grows by $\eta$ at
+  every step. Where $V$ is already largest it cannot. Precisely, the conditions then force $\mathcal L_V e/2 =
+  \eta$; the printed values are 0.023 against 0.3 and 0.09975 against 0.1. Asking only for a margin after the
+  step repairs the theorem (R-0114, item 3), with (15) at $\eta$ in place of $2 \eta$: then the printed
+  numbers suffice for the vehicle and just fail for the pendulum (0.1115 against 0.1).
+- **The printed $\mathcal L_K$ rules out the printed $\varepsilon$.** An interface that changes so little with
+  $\hat u$ cannot follow two different source inputs. If all inputs count, as in Def. 5, the error is at least
+  0.075 for the pendulum (printed 0.05) and at least 0.029 for the vehicle (printed 0.02); R-0114, item 6.
 - **Inputs that always leave.** Def. 5 asks for a related next pair for every $\hat u \in \hat U$, and Def. 1 for
   $\hat f$ to map into $\hat X$. In both case studies some inputs drive the source out of $\hat X$ (the car always
   moves forward), so no relation exists for any $\varepsilon$. ddma only counts inputs that keep the source inside.
@@ -97,8 +102,11 @@ Lipschitz constants, their controllers, all times.
   are $5 \cdot 10^7$ and $1.5 \cdot 10^6$.
 - **Lipschitz constant of the vehicle:** 1.1 is printed; in the infinity norm it is 1.498 (heading,
   $1 + 0.1 \tan 1 + 0.1 / \cos^2 1$).
-- **Loss of $K$:** it compares the outputs one step ahead. The steering of the car reaches its position only
-  two and three steps later, so this loss does not see it.
+- **Loss of $K$:** it compares the outputs one step ahead. The car's inputs reach its position after two steps
+  (speed) and three steps (steering), so this loss does not see them.
+- **Fig. 2** shows 1000 steps of the car, but the printed model leaves $\hat X$ within 149.
+- **Norms:** the constants are used in the infinity norm, while the cited bound by spectral norms is for the
+  Euclidean norm.
 - (15) moves $K$ by $e/2$ although its input $\hat u$ moves by $\hat e/2$ too; no effect with the printed values
   ($\hat e < e$). The text calls $u_1$ acceleration and $u_2$ steering, the equations have it the other way
   round.
