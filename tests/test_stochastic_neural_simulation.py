@@ -300,6 +300,22 @@ def test_systems_that_do_not_fit_are_refused(trained):
     refused("disturbance", pushed)
     refused("same sampling period", change(target, time=core.DiscreteTime(0.1)))
     refused("beyond the limits", change(target, state_space=core.Box([0, -1], [4, 1])))
+    refused("bounded", change(target, state_space=core.Box([0, -0.3], [np.inf, 0.3])))
+
+
+def test_the_comparison_of_the_systems_has_the_scale_of_the_band():
+    noise, X = core.GaussianNoise(std=[6e-7]), core.Box([0], [1])
+    walk = core.StochasticSystem(
+        lambda x, u, w, s: x + 0 * u + s, X, core.Box([-1], [1]), noise=noise,
+        output_space=core.Box([-np.inf], [np.inf]), output_map=lambda x: x,
+    )  # fmt: skip
+    for S, fits in ((0.0, False), (2 * 6e-7**2, True)):
+        model = GapModel([[1]], [[0]], [[0]], [[S]], [1], [1], [])
+        if fits:  # also: a narrow band in a large set is no reason to refuse
+            check_model(model, walk, walk, [[1, -1]], epsilon=3e-6)
+        else:
+            with pytest.raises(ValueError, match="covariance"):
+                check_model(model, walk, walk, [[1, -1]], epsilon=3e-6)
 
 
 def test_the_record_names_a_time_and_is_not_unconditional(trained):

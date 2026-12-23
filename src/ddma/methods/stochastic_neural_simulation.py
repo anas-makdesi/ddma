@@ -189,8 +189,8 @@ class PrintedConditions:
     def printed_formula(self, gap: float, level: float) -> float:
         """:math:`1 - (\\alpha(\\text{gap}) + \\eta) / \\ell`, which gives the printed
         probabilities. By (6) :math:`\\alpha(\\text{gap}) + \\eta` is a lower bound of
-        :math:`V` at the start, so this is the best Thm. 10 could give, not what it gives for
-        every such start."""
+        :math:`V` at a start on the grid with this gap, so it is the best that Thm. 10 could give
+        there, not what it gives for every such start."""
         return max(0.0, 1.0 - (float(self.alpha(gap)) + self.eta) / level)
 
     def best_probability(self, level: float) -> float:
@@ -414,52 +414,61 @@ def check_model(
     Uh = source.input_space
     if np.any(Uh.lo < -model.uh_max) or np.any(Uh.hi > model.uh_max):
         raise ValueError("the source has inputs beyond uh_max")
-    joint = np.asarray(joint, float)
+    if points < 100:
+        raise ValueError("at least 100 points are needed")
+    joint, n_out = np.asarray(joint, float), model.n_out
     rng = np.random.default_rng(seed)
-    k, pairs, found = int(points), [], 0
     X, Xh = target.state_space, source.state_space
-    rest = joint[model.n_out :]
+    lo, hi = np.r_[X.lo, Xh.lo], np.r_[X.hi, Xh.hi]
+    if not np.all(np.isfinite(np.r_[lo, hi])):
+        raise ValueError("the state sets must be bounded")
+    rest = joint[n_out:]
     if rest.any():  # largest value of the coordinates that are not gaps
-        lo, hi = np.r_[X.lo, Xh.lo], np.r_[X.hi, Xh.hi]
-        middle, half = 0.5 * (lo + hi), 0.5 * (hi - lo)
-        if np.any(np.abs(rest @ middle) + np.abs(rest) @ half > model.limits * (1 + 1e-9)):
+        far = np.abs(rest @ (0.5 * (lo + hi))) + np.abs(rest) @ (0.5 * (hi - lo))
+        if np.any(far > model.limits * (1 + 1e-9)):
             raise ValueError("the state sets go beyond the limits of the model")
+    # random pairs, moved to a random gap in the band, and kept where they stay in the sets
+    k, kept, found = int(points), [], 0
+    back = np.linalg.pinv(joint[:n_out]).T
     for _ in range(1000):
-        x = np.c_[rng.uniform(X.lo, X.hi, (k, X.dim)), rng.uniform(Xh.lo, Xh.hi, (k, Xh.dim))]
-        pairs.append(x[np.all(np.abs(x @ joint.T)[:, : model.n_out] <= epsilon, axis=1)])
-        found += len(pairs[-1])
+        x = rng.uniform(lo, hi, (k, lo.size))
+        x = x + (rng.uniform(-epsilon, epsilon, (k, n_out)) - x @ joint[:n_out].T) @ back
+        kept.append(x[np.all((x >= lo) & (x <= hi), axis=1)])
+        found += len(kept[-1])
         if found >= k:
             break
-    if found < k:
+    else:
         raise ValueError("too few pairs of states with a gap of at most epsilon were found")
-    pairs = np.concatenate(pairs)[:k]
+    pairs = np.concatenate(kept)[:k]
     x, xh, q = pairs[:, : X.dim], pairs[:, X.dim :], pairs @ joint.T
+    size = 1e-7 * model.box(epsilon)  # what counts as equal, per coordinate
     apart = np.asarray(target.output_map(x)) - np.asarray(source.output_map(xh))
-    if apart.shape != (k, model.n_out) or not np.allclose(apart, q[:, : model.n_out], atol=1e-9):
+    if apart.shape != (k, n_out) or np.any(np.abs(apart - q[:, :n_out]) > size[:n_out]):
         raise ValueError("the first coordinates of the model are not the gap of the outputs")
     u = rng.uniform(-model.u_max, model.u_max, (k, model.u_max.size))
     uh = rng.uniform(-model.uh_max, model.uh_max, (k, model.uh_max.size))
+    m, n = np.r_[target.law.mean, source.law.mean], target.n_noise
 
-    def after(s, sh):
-        a = target.step(x, u, None, np.broadcast_to(s, (k, target.n_noise)))
-        b = source.step(xh, uh, None, np.broadcast_to(sh, (k, source.n_noise)))
-        return np.c_[a, b] @ joint.T
+    def after(s):
+        s = np.broadcast_to(s, (k, m.size))
+        return np.c_[target.step(x, u, None, s[:, :n]), source.step(xh, uh, None, s[:, n:])]
 
-    m, mh = target.law.mean, source.law.mean
-    base = after(m, mh)
-    size = 1e-9 * (1 + np.abs(base).max())
-    if np.any(np.abs(base - model.mean(q, u, uh)) > model.R + size):
+    base = after(m)
+    if np.any(np.abs(base @ joint.T - model.mean(q, u, uh)) > model.R + size):
         raise ValueError("the model does not give the mean of the two systems")
-    columns = [after(m + e, mh) - base for e in np.eye(target.n_noise)]
-    columns += [after(m, mh + e) - base for e in np.eye(source.n_noise)]
-    d, dh = (rng.normal(size=(k, s.n_noise)) for s in (target, source))
-    at_once = after(m + d, mh + dh) - base - np.c_[d, dh] @ np.array([c[0] for c in columns])
-    if any(np.ptp(c, axis=0).max() > size for c in columns) or np.abs(at_once).max() > 10 * size:
-        raise ValueError("the noise must be added, with the same size at every state")
-    J = np.array([c[0] for c in columns]).T
-    n = target.n_noise
-    S = J[:, :n] @ target.law.cov @ J[:, :n].T + J[:, n:] @ source.law.cov @ J[:, n:].T
-    if not np.allclose(S, model.S, rtol=1e-6, atol=1e-12 * max(1.0, np.abs(S).max())):
+    cov = np.zeros((m.size, m.size))
+    cov[:n, :n], cov[n:, n:] = target.law.cov, source.law.cov
+    std = np.sqrt(np.diag(cov))
+    # rows: effect of one standard deviation of each noise value at the first point
+    J = np.array([((after(m + e) - base) @ joint.T)[0] for e in np.diag(std)])
+    for scale in (0.5, 1.0, 3.0):
+        d = scale * rng.normal(size=(k, m.size))
+        if np.any(np.abs((after(m + d * std) - base) @ joint.T - d @ J) > size):
+            raise ValueError("the noise must be added, with the same size at every state")
+    J = J / np.where(std > 0, std, 1.0)[:, None]
+    S = J.T @ cov @ J
+    spread = np.sqrt(np.maximum(np.diag(S), np.diag(model.S))) + 1e-3 * size
+    if np.any(np.abs(S - model.S) > 1e-6 * np.outer(spread, spread)):
         raise ValueError("the model does not have the covariance of the two noises")
 
 

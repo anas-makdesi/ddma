@@ -82,7 +82,7 @@ The source prints the parameters of three cases, but not the laws of the noise. 
 
 **The printed parameters.** In all three cases conditions (7) and (10) exclude each other. The printed probabilities are
 $1 - (\log_{10}(1 + g) + \eta) / \ell$ with the printed largest gap $g$ between the starts and the level $\ell$. That is the best Thm. 10
-could give if only condition (6) limited $V$. Condition (7) limits it more, because $V$ cannot become negative:
+could give for a start on the grid with this gap if only condition (6) limited $V$. Condition (7) limits it more, because $V$ cannot become negative:
 
 | case | printed probability | the formula above | at most possible with (7) |
 |---|---|---|---|
@@ -103,7 +103,7 @@ runs; the source reports 0.03 %.
 | pendulum | 0.1 (as the source) | 50, 200, 2,000 | 0.999, 0.996, 0.958 |
 
 The numbers are for equal outputs at the start and, for the vehicle, speed 0. Other starts can be much worse: from speed 0.3 nothing
-is proved. The last number of steps is the length of the source's runs. In 10,000 simulated runs of that length with a
+is proved. The pendulum's second input does not act on the outputs and is left free, so this case has no relation record. The last number of steps is the length of the source's runs. In 10,000 simulated runs of that length with a
 proportional controller neither gap left its band. The trained interface uses the band it is given: for the vehicle the
 largest gap of a run is 0.13 on average, against 0.06 for the linear feedback, for which nothing is proved.
 
@@ -118,7 +118,7 @@ not a proof) gives for the best interface against the worst source inputs:
 | 0.2 | 1.00 | 1.00 | 1.00 |
 
 According to this estimate the source's band 0.1 cannot be guaranteed for long runs with this noise, whatever the method.
-(With finer grids the 0.09 becomes 0.12 to 0.14; the other entries stay.)
+(On a grid twice as fine 0.98, 0.09 and 0.91 become 0.99, 0.12 and 0.96.)
 
 ## Known issues of the source
 
@@ -129,7 +129,7 @@ According to this estimate the source's band 0.1 cannot be guaranteed for long r
   the pendulum they are 100 times larger.
 - **Thm. 10** states a gap of $\alpha(\varepsilon)$; the proof gives $\varepsilon$. With the base 10, "at most 0.1" is then a gap of at most 0.26, and "at most 1" a gap of at most 9.
 - **(11)** treats the $N \hat N$ combinations of $N$ and $\hat N$ noise values as independent, and its confidence is for one
-  grid point, not for all together. Algorithm 1 also trains on the samples it checks (7) with.
+  grid point, not for all together. Algorithm 1 also repeats the training until (7) holds, without asking for fresh samples.
 
 ## Not reproduced
 
