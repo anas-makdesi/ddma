@@ -27,12 +27,13 @@ commercial solver. ddma searches plans on a grid that is refined around the best
 system itself. A plan is given by its position inside the box of the predicted cell, so every plan
 keeps the constraint and the problem is never infeasible. The plan found need not be the best one;
 the bound :math:`\\lambda` does not depend on it. The source chooses the radius by eye at the
-"elbow" of a curve; :func:`largest_radius` uses that the bound never grows with the radius (theory
-page ``R-0140``, which also lists what does not fit in the source's experiments).
+"elbow" of a curve; :func:`largest_radius` uses that the best bound never grows with the radius
+(theory page ``R-0140``, which also lists what does not fit in the source's experiments).
 """
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -181,7 +182,8 @@ def _reach_of(law, tail: float) -> float:
 class _Axis:
     """Bounds, per pair, for the coordinate of the next state along one axis: ``cells``
     (pairs, W) with -1 for no cell, ``low`` and ``high`` for landing in each, and ``inside``, a
-    lower bound for landing in any of them."""
+    lower bound for landing in any of them. On an axis that closes on itself, only the copies of a
+    cell inside the window are added up; landing in any other copy counts as outside."""
 
     cells: np.ndarray
     low: np.ndarray
@@ -218,13 +220,23 @@ def _axis(edges, period, law, m_lo, m_hi, s_lo, s_hi, z) -> _Axis:
     # cells are half-open, but for the last one of an axis that does not close on itself
     open_end = np.ones_like(real) if period else cells < n - 1
     inner = np.where(open_end, np.maximum(np.nextafter(right, -np.inf), left), right)
-    low = np.minimum(*(coordinate_least(law, left, inner, m1, m2, s) for s in (s1, s2)))
-    high = coordinate_range(law, left, right, m1, m2, s1, s2)[1]
-    low, high = low * real, high * real
+    # an angle is moved by whole turns, here and in VerifiedInputSets.wrap: allow for the rounding
+    d = 0.0
+    if period:
+        size = np.abs(edges).max() + turn + np.maximum(np.abs(a), np.abs(b))
+        d = (8 * np.finfo(float).eps * size)[:, None]
+    fits = inner - d >= left + d
+    x, y = left + d, np.maximum(inner - d, left + d)
+    low = np.minimum(*(coordinate_least(law, x, y, m1, m2, s) for s in (s1, s2)))
+    high = coordinate_range(law, left - d, right + d, m1, m2, s1, s2)[1]
+    low, high = low * (real & fits), high * real
     # landing anywhere in the window: one interval
     some = j1 >= j0
     w_lo = left[:, 0]
     w_hi = inner[np.arange(j1.size), np.clip(j1 - j0, 0, width - 1)]
+    if period:
+        w_lo, w_hi = w_lo + d[:, 0], w_hi - d[:, 0]
+    some = some & (w_hi >= w_lo)
     ends = [
         coordinate_least(law, w_lo, np.maximum(w_hi, w_lo), m_lo, m_hi, s) for s in (s_lo, s_hi)
     ]
@@ -259,6 +271,11 @@ def _landing_model(system, X, inputs, free, periods, tail, chunk) -> IntervalTra
         k = pairs[at : at + chunk]
         box = (*X.cell_boxes(k // P), *inputs.cell_boxes(k % P))
         m, s = form.nominal_box(*box), form.scale_bounds(*box)
+        for low, high, what in ((*m, "nominal_box"), (*s, "the scale")):
+            if not (np.all(np.isfinite(low)) and np.all(np.isfinite(high)) and np.all(low <= high)):
+                raise ValueError(f"{what} must return finite bounds with lo <= hi")
+        if np.any(np.asarray(s[0]) < 0):
+            raise ValueError("the scale of the noise must be >= 0")
         cells, inside = np.zeros((k.size, 1), np.int64), np.ones(k.size)
         lo, hi = np.ones((2, k.size, 1))
         for i in range(n):
@@ -416,6 +433,34 @@ def _check(system, X, inputs, periods, tail):
         raise ValueError("tail must be a small positive number")
 
 
+def _tests(region, X, periods) -> tuple[np.ndarray, np.ndarray]:
+    """Per cell, whether it lies in ``region`` and whether it meets it. On a coordinate that closes
+    on itself also with the cell moved by one period; regions that reach further are refused."""
+    lo, hi = X.cell_boxes(np.arange(X.n_cells))
+    inner, meets = box_tests(region, lo, hi)
+    turn = X.hi - X.lo
+    for i in periods:  # what lies more than one period outside the grid
+        a, b = X.lo - turn * np.isin(np.arange(X.ndim), periods), X.hi.copy()
+        b = b + (X.lo - a)
+        for side in (-1, 1):
+            u, v = a.copy(), b.copy()
+            far = 1e6 * turn[i]
+            u[i], v[i] = (a[i] - far, a[i]) if side < 0 else (b[i], b[i] + far)
+            gap = 1e-9 * turn[i]
+            u[i], v[i] = (u[i], v[i] - gap) if side < 0 else (u[i] + gap, v[i])
+            if box_tests(region, u[None], v[None])[1][0]:
+                raise ValueError(
+                    f"a set reaches more than one period outside the grid in coordinate {i}"
+                )
+    for turns in itertools.product((-1, 0, 1), repeat=len(periods)):
+        shift = np.zeros(X.ndim)
+        shift[list(periods)] = turns
+        if np.any(shift):
+            more = box_tests(region, lo + shift * turn, hi + shift * turn)
+            inner, meets = inner | more[0], meets | more[1]
+    return inner, meets
+
+
 def reach_avoid_sets(
     system, X, inputs: InputBoxes, *, target, avoid=None, periods=(), tail: float = 1e-12,
     sweeps: int = 200, tol: float = 1e-7, exact: bool | None = None, chunk: int = 5_000,
@@ -433,7 +478,8 @@ def reach_avoid_sets(
       2 of the source);
     - ``periods``: numbers of the coordinates that close on themselves, such as an angle; the grid
       covers one period. The system is given without wrapping:
-      :math:`f_0(x + T e_i, u) = f_0(x, u) + T e_i`;
+      :math:`f_0(x + T e_i, u) = f_0(x, u) + T e_i`. ``target`` and ``avoid`` are read up to whole
+      periods and may reach up to one period beyond the grid;
     - ``tail``: landings further out than this probability per axis are counted as failed, which can
       only lower the result;
     - ``sweeps``, ``tol``: how long the choice of boxes is prepared by the N-step recursion, and the
@@ -449,10 +495,9 @@ def reach_avoid_sets(
     probabilities are moved outwards by their rounding error."""
     periods = tuple(sorted({int(i) for i in periods}))
     _check(system, X, inputs, periods, tail)
-    lo, hi = X.cell_boxes(np.arange(X.n_cells))
-    goal = box_tests(target, lo, hi)[0]
+    goal = _tests(target, X, periods)[0]
     if avoid is not None:
-        bad = box_tests(avoid, lo, hi)[1]
+        bad = _tests(avoid, X, periods)[1]
         goal = goal & ~bad
     else:
         bad = np.zeros(X.n_cells, bool)
@@ -480,9 +525,11 @@ def largest_radius(
     system, X, inputs: InputBoxes, x0, threshold: float, *, rounds: int = 8, **goal
 ) -> tuple[VerifiedInputSets, float]:
     """The largest boxes ``share * inputs.radius``, ``share`` in [0, 1], that keep the bound at
-    ``x0`` at ``threshold`` or above: ``(sets, share)``, found by halving. This works because the
-    bound never grows with the radius (``R-0140``, item 2). ``goal``: the keywords of
-    :func:`reach_avoid_sets`. ValueError when single inputs (radius 0) miss the threshold."""
+    ``x0`` at ``threshold`` or above: ``(sets, share)``, found by halving. The best bound does not
+    grow with the radius (``R-0140``, item 2); for the computed one this holds up to about ``tail``
+    and the search for the boxes, so "largest" is up to that too. The bound returned is valid.
+    ``goal``: the keywords of :func:`reach_avoid_sets`. ValueError when single inputs (radius 0)
+    miss the threshold."""
 
     def solve(share):
         return reach_avoid_sets(system, X, inputs.with_radius(share * inputs.radius), **goal)
@@ -506,13 +553,17 @@ def largest_radius(
 
 
 # ------------------------------------------------------------------ picking inputs online
-def quadratic_cost(Q, R) -> Callable:
+def quadratic_cost(Q, R, periods: dict | None = None) -> Callable:
     """The stage cost :math:`(r - x)^\\top Q (r - x) + u^\\top R u` of the source's experiments
-    (Sec. 7.2), on rows, returned as the pair (state part, input part)."""
+    (Sec. 7.2), on rows, returned as the pair (state part, input part). ``periods``: the
+    period of each state coordinate that closes on itself, ``{2: 2 * np.pi}``; the difference is
+    then the shortest one."""
     Q, R = np.atleast_2d(np.asarray(Q, float)), np.atleast_2d(np.asarray(R, float))
 
     def cost(x, u, r):
         d = np.atleast_2d(r) - x
+        for i, turn in (periods or {}).items():
+            d[:, i] -= turn * np.round(d[:, i] / turn)
         return np.einsum("ij,jk,ik->i", d, Q, d), np.einsum("ij,jk,ik->i", u, R, u)
 
     return cost
@@ -520,17 +571,18 @@ def quadratic_cost(Q, R) -> Callable:
 
 def nearest_target_center(sets: VerifiedInputSets) -> Callable:
     """The reference point of the source (Sec. 7.1): the centre of the target cell closest to the
-    state. Periodic coordinates are not counted in the distance."""
+    state, the short way round for a coordinate that closes on itself."""
     X = sets.partition
     lo, hi = X.cell_boxes(np.flatnonzero(sets.target_cells))
     centers = (lo + hi) / 2
     if not centers.size:
         raise ValueError("no cell lies in the target")
-    weight = np.ones(X.ndim)
-    weight[list(sets.periods)] = 0.0
+    around, turn = list(sets.periods), X.hi - X.lo
 
     def reference(x):
-        return centers[np.argmin(((centers - sets.wrap(x)) ** 2 * weight).sum(axis=1))]
+        d = centers - sets.wrap(x)
+        d[:, around] -= turn[around] * np.round(d[:, around] / turn[around])
+        return centers[np.argmin((d**2).sum(axis=1))]
 
     return reference
 
@@ -538,7 +590,8 @@ def nearest_target_center(sets: VerifiedInputSets) -> Callable:
 @dataclass(frozen=True, eq=False)
 class Run:
     """One simulated run: ``states`` (T + 1, n_x), ``inputs`` (T, n_u), the two parts of the cost
-    per step, and whether the target was ``reached`` (False: lost, or the step limit was hit)."""
+    per step, and whether the target was ``reached`` (False: lost, or the step limit was hit). A
+    run that enters a cell that meets the forbidden set is lost."""
 
     states: np.ndarray
     inputs: np.ndarray
@@ -639,7 +692,7 @@ class PredictiveSelector:
             k = int(np.argmin(cost))
             if cost[k] < best_cost:
                 best_cost, best, u = cost[k], plans[k], first[k]
-            half *= 2.0 / (self.points - 1)
+            half *= min(2.0 / (self.points - 1), 0.5)
         if not np.isfinite(best_cost):
             return center  # every plan is predicted to fail; the bound holds all the same
         return np.clip(u, box.lo, box.hi)
@@ -649,8 +702,17 @@ class PredictiveSelector:
         one per step at most) until a cell of the target is reached, the run is lost, or the noise
         is used up. ``target``: a set that also ends the run as soon as the state lies in it, for a
         target that cuts through cells."""
-        xs, us, parts, reached = [self.sets.wrap(np.asarray(x0, float).ravel())], [], [], False
-        for w in np.atleast_2d(noise):
+        xs, us, parts = [self.sets.wrap(np.asarray(x0, float).ravel())], [], []
+
+        def arrived(x):
+            q = self.sets.cell_of(x)[0]
+            open_cell = self.sets.policy[q] >= 0
+            return bool(self.sets.target_cells[q]) or bool(
+                open_cell and target is not None and target.contains(x)
+            )
+
+        reached = arrived(xs[0])
+        for w in () if reached else np.atleast_2d(noise):
             x = xs[-1]
             r, u = self.reference(x), self.choose(x)
             if u is None:
@@ -659,9 +721,8 @@ class PredictiveSelector:
             parts.append([float(c[0]) for c in self.cost(x[None], u[None], r)])
             xs.append(x)
             us.append(u)
-            q = self.sets.cell_of(x)[0]
-            if self.sets.target_cells[q] or (target is not None and target.contains(x)):
-                reached = True
+            reached = arrived(x)
+            if reached:
                 break
         parts = np.array(parts).reshape(-1, 2)
         n_u = self.sets.inputs.ndim

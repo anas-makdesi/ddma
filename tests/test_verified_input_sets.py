@@ -261,7 +261,55 @@ class TestModel:
         assert sets.at([[0, 0], [100, 0]]).tolist() == [1.0, 0.0]
 
 
+class TestAngles:
+    X = RectangularPartition.uniform([-np.pi], [np.pi], (30,))
+
+    def solve(self, **goal):
+        system = rotation(0.05)
+        U = vis.InputBoxes.grid(system.input_space, 11, 0.02)
+        return vis.reach_avoid_sets(system, self.X, U, periods=(0,), **goal)
+
+    def test_sets_across_the_end(self):
+        """A set that passes the end of the period continues on the other side."""
+        s = self.solve(target=core.Box([-1.0], [0.0]), avoid=core.Box([3.0], [3.6]))
+        assert s.at([-3.0]) == 0 and s.at([3.05]) == 0 and s.at([-2.0]) > 0.99
+        t = self.solve(target=core.Box([2.9], [3.5]))
+        assert t.at([-3.0]) == 1 and t.input_set([-2.0]).hi[0] < 0
+        np.testing.assert_allclose(np.abs(vis.nearest_target_center(t)([-2.5]) + 3.0), 0, atol=0.2)
+
+    def test_refuses_sets_far_outside(self):
+        with pytest.raises(ValueError, match="period"):
+            self.solve(target=core.Box([-1.0], [0.0]), avoid=core.Box([9.5], [9.6]))
+
+    @pytest.mark.parametrize("u", [-0.9, -2.7, -2.6, -1.8, -1.6])
+    def test_no_noise_and_an_image_on_an_edge(self, u):
+        """0.1 - 1 = -0.9 in floating point, but -0.9 + 1 < 0.1: no cell is sure."""
+        U = core.Box([-3.0], [3.0])
+        X = RectangularPartition.uniform([0.0], [1.0], (10,))
+        system = core.StochasticSystem.from_nominal(
+            core.DiscreteTimeSystem(lambda x, u, w=None: 0 * x + u, core.Box([0.0], [1.0]), U),
+            core.GaussianNoise(std=[1.0]), scale=[0.0], nominal_box=lambda a, b, c, d: (c, d),
+        )  # fmt: skip
+        model = vis._landing_model(
+            system, X, vis.InputBoxes([[u]], 0.0, U), np.ones(10, bool), (0,), 1e-12, 10
+        )
+        idx, lo, hi = row(model, 0, 0)
+        cell = int(X.index_of([[np.mod(u, 1.0)]])[0])
+        assert hi[idx.tolist().index(cell)] == 1 and np.all(lo[idx != cell] == 0)
+        assert np.all(lo == 0)
+
+
 class TestErrors:
+    def test_bounds_the_wrong_way_round(self):
+        space = core.Box([-3, -3], [3, 3])
+        system = core.StochasticSystem.from_nominal(
+            core.DiscreteTimeSystem(lambda x, u, w=None: -x + u, SMALL_X, space),
+            core.GaussianNoise(std=[0.1, 0.1]), nominal_box=lambda a, b, c, d: (-a + c, -b + d),
+        )  # fmt: skip
+        U = vis.InputBoxes([[0.0, 0.0]], 0.4, system.input_space)
+        with pytest.raises(ValueError, match="nominal_box"):
+            vis.reach_avoid_sets(system, GRID, U, target=SMALL_GOAL)
+
     @pytest.mark.parametrize(
         "change, error",
         [
@@ -372,9 +420,41 @@ class TestSelector:
         assert run.cost == pytest.approx(run.state_cost.sum() + run.input_cost.sum())
         lost = pick.run([-3.5, 0.5], np.array([[100.0, 0.0]] * 3))
         assert not lost.reached and len(lost.inputs) == 1
-        assert len(pick.run([0, 0], noise).inputs) == 0  # already there
-        early = pick.run([-3.5, 0.5], noise, target=SMALL_X)
+        there = pick.run([0, 0], noise)
+        assert there.reached and len(there.inputs) == 0
+        early = pick.run([-3.5, 0.5], noise, target=core.Box([-3.4, -3], [6, 3]))
         assert early.reached and len(early.inputs) == 1
+
+    def test_a_run_into_a_forbidden_target_cell_is_lost(self):
+        s = vis.reach_avoid_sets(
+            integrator(), GRID, boxes(0.2), target=SMALL_GOAL, avoid=core.Box([0.2, 0.2], [0.4, 1])
+        )
+        run = self.selector(s).run(
+            [-3.5, 0.5], np.array([[3.3, 0.0]] * 5), target=core.Box([-6, -3], [6, 3])
+        )
+        assert run.reached and len(run.inputs) == 0
+        x = np.array([-3.5, 0.5])
+        w = np.array([0.7, 0.7]) - step(x[None], self.selector(s).choose(x)[None])
+        run = self.selector(s).run(x, w, target=SMALL_GOAL)
+        np.testing.assert_allclose(run.states[-1], [0.7, 0.7])
+        assert not run.reached
+
+    def test_three_points_are_refined(self, sets):
+        x = np.array([-4.3, 0.7])
+        rough, fine = (self.selector(sets, points=3, rounds=k) for k in (1, 8))
+        box = sets.input_set(x)
+        cost = []
+        for pick in (rough, fine):
+            t = (pick.choose(x) - box.lo) / (box.hi - box.lo)
+            plans = np.array([[t, [v]] for v in np.linspace(0, 1, 101)])
+            cost.append(pick.predict(x, plans)[0].min())
+        assert cost[1] <= cost[0] + 1e-9
+        assert not np.allclose(rough.choose(x), fine.choose(x))
+
+    def test_cost_of_an_angle_takes_the_short_way(self):
+        cost = vis.quadratic_cost([[1.0]], [[0.0]], periods={0: 2 * np.pi})
+        a, _ = cost(np.array([[-3.0]]), np.array([[0.0]]), np.array([3.0]))
+        np.testing.assert_allclose(a, (2 * np.pi - 6) ** 2)
 
     def test_all_plans_fail(self, sets):
         """A predicted loss does not stop the controller: it applies the centre."""

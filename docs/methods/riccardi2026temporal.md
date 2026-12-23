@@ -97,23 +97,24 @@ The probability is the proven one at the start, the cost is the mean of 100 runs
 | Mountain car | 0 | 1.00000 (0.991) | | 91.3 (192.8) |
 | | 0.1 | 1.00000 (0.987) | 87.8 (91.0) | 92.8 |
 | | 0.15 | 1.00000 (0.964) | 102.5 (91.8) | 99.9 |
-| | 0.2 | 1.00000 (0.744) | 123.0 (92.4) | 127.6 |
+| | 0.2 | 1.00000 (0.744) | 125.8 (92.4) | 131.0 |
 
 - **Double integrator:** all costs within 5 % of the printed ones, for predictions of 3 and 5 steps, most within 2 %. Picking the input online saves 10 % with the
   largest boxes and almost nothing with the smallest. The cost also depends on which of many equally safe boxes the solver takes: an earlier version of ddma's solver
   had the same probabilities and 138.1 in place of 143.9 for $\epsilon = 0.1$.
-- **Dubins car:** the sharp drop of Fig. 3 is there: the proven probability is 0.9999 at a box area of 0.045 and 0 from 0.051 on.
+- **Dubins car:** the probability falls sharply behind the same box size as in Fig. 3, $\epsilon_1 \epsilon_2 = 0.045$ (the source calls this product the area), but not in the same way. At 0.051, 0.058,
+  0.065 and 0.08 the figure shows about 0.92, 0.90, 0.74 and 0.12, ddma finds 0. So the settings are not all the same as the source's.
 - **Mountain car:** no drop to 0.744 in ddma, and the costs do not follow the table. The printed cost of single inputs (192.8) is twice ddma's (91.3), while the printed costs
   with boxes are close to ddma's for the smallest box. In ddma the cost grows with the box size, as the controller that proves the most drives in another way.
 
 ## Known issues
 
 - **The printed probabilities are lower than the best ones of the model. Important.** With the settings above ddma proves more in every row but one, for example 0.99998 in place of 0.892.
-  The printed row also rises from 0.892 to 0.898 when the boxes grow, which the best value cannot do (R-0140, item 2). As lower bounds the printed numbers are correct. The cause is
+  The printed row also rises from 0.892 to 0.898 when the boxes grow, which the best value cannot do (R-0140, item 2). For the Dubins car with large boxes the printed numbers are higher than ddma's best (see above). The cause is
   not known. Giving "leaving the grid" at least the probability $10^{-4}$ gives 0.9987 and 0.9921 for the first two rows, close to the printed 0.999 and 0.992, but 0.001 and 0 for the others.
 - **Settings read from the figures.** Text and figures do not agree: the grid of the double integrator, $\cos(p)$ in place of $\cos(3p)$ in the mountain car, and
-  variances that are standard deviations. See R-0140, item 6. The authors' code could not be opened from here, so these readings are inferred.
-- **Thm. 1** is stated for every event, which is too general; it holds for reach-avoid without a time limit (R-0140, item 6).
+  variances used as standard deviations (double integrator and mountain car, not the Dubins car). See R-0140, item 6. The authors' code could not be opened from here, so these readings are inferred.
+- **Thm. 1** is stated for every event, which is too general; it holds for reach-avoid without a time limit, the only goal the source treats (R-0140, item 6).
 - **Ties.** Many boxes prove nearly the same probability, and the cost depends on which one the solver takes. The source does not say how it breaks ties.
 - **The prediction has no noise,** and it does not see the probability. A plan that looks cheap can lead through cells with a low bound. The bound at the *start* holds all the same.
 

@@ -12,7 +12,8 @@ Choices where the paper leaves a gap or does not agree with its own figures (doc
 item 6):
 
 - the starts are read off Figs. 7 to 9: (0, -8), (-0.6, 0) and (-9.5, -2.5, 0);
-- the numbers given as covariances are used as standard deviations;
+- the numbers given as covariances are used as standard deviations, but for the Dubins car, where
+  0.01 is a variance (closest to the printed costs in both cases);
 - double integrator: the second state coordinate is cut into cells of width 1 on [-10.5, 10.5] as in
   Fig. 7, not of width 2 on [-21, 21]; the target cells are those inside the target;
 - mountain car: gravity acts with cos(3 p) as in Gymnasium, not cos(p);
@@ -265,11 +266,11 @@ def printed_gravity():
 
 def curve():
     """Fig. 3, probability only."""
-    print("Dubins car, Fig. 3: area of the input boxes and proven probability")
+    print("Dubins car, Fig. 3: product of the two radii and proven probability (figure, by eye)")
     ex = dubins()
-    for share in (0.15, 0.16, 0.17, 0.18, 0.2):
+    for share, read in ((0.15, 0.99), (0.16, 0.92), (0.17, 0.90), (0.18, 0.74), (0.2, 0.12)):
         sets = solve(ex, (share, 2 * share))
-        print(f"  {2 * share**2:.4f}  {sets.at(ex['x0']):.4f}")
+        print(f"  {2 * share**2:.4f}  {sets.at(ex['x0']):.4f}  ({read:.2f})")
 
 
 def main():
