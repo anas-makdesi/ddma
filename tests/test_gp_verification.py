@@ -296,6 +296,7 @@ def test_paper_false_steps(paper, capsys):
     out = capsys.readouterr().out
     assert "norm 0.887, bound 0.505" in out
     assert "staying two steps is 0.96" in out
+    assert "0.900, 0.990, 0.999" in out
 
 
 def test_paper_figure_2(paper, capsys):

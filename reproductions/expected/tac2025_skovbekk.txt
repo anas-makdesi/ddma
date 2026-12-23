@@ -11,6 +11,9 @@
    with probability 0.8 the learned gain is 1.5 and the printed lower bound for staying two steps is 0.00 on [-1.2, 1.2]
    with probability 0.2 the learned gain is 0.9 and the printed lower bound for staying two steps is 0.96 on [-1.2, 1.2]
    but 1 -> 1.5 -> 2.25 leaves [-2, 2]: a wrong answer 'yes at 0.95' for 20 % of the data
+   f(x) = 0, kernel 1, sigma^2 = 3, one datum with error 0, 4, -4 (0.9, 0.05, 0.05)
+   for 5 % of the data the learned map is 1 and the printed lower bounds for reaching [0.25, 3]
+   within 1, 2, 3 steps are 0.900, 0.990, 0.999; the system goes to 0 and stays there
 3. Fig. 2, P>=0.95 [!O U D], 1024 cells: yes / no / undecided
    known system   414 /  567 /   43   paper   422 /  583 /   19
      100 data     280 /  413 /  331   paper   198 /  328 /  498   wrong answers 0

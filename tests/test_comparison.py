@@ -184,6 +184,9 @@ KNOWN_EMPTY = {
     ("ddma.latent_abstraction.safety", "acc2d_l4dc"),
     ("ddma.latent_abstraction.safety", "dcdc_boost"),
     ("ddma.latent_abstraction.safety", "jet_engine_lavaei"),
+    # one step moves the state by much less than a cell of the quick grid, so any error in a
+    # map that is learned as a whole is too much
+    ("ddma.gp_verification.safety", "jet_engine_lavaei"),
     ("ddma.latent_abstraction.safety", "lorenz_tac"),
 }
 

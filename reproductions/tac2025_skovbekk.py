@@ -167,6 +167,19 @@ def part2():
     print(
         "   but 1 -> 1.5 -> 2.25 leaves [-2, 2]: a wrong answer 'yes at 0.95' for 20 % of the data"
     )
+    print("   f(x) = 0, kernel 1, sigma^2 = 3, one datum with error 0, 4, -4 (0.9, 0.05, 0.05)")
+    X = RectangularPartition([np.array([-3, -0.25, 0.25, 3.0])])
+    ones = np.ones((3, 1, 1))  # the learned map when the error is 4
+    model = printed_model(ones, ones, lambda i, a, eps: 0.1 * (eps < 1), X)
+    last = np.arange(4) == 2
+    lows = [
+        check_formula(model, f"P>=0.95 [ F<={k} last ]", {"last": last}).lower[1] for k in (1, 2, 3)
+    ]
+    print(
+        "   for 5 % of the data the learned map is 1 and the printed lower bounds for reaching "
+        f"[0.25, 3]\n   within 1, 2, 3 steps are {', '.join(f'{v:.3f}' for v in lows)}; "
+        "the system goes to 0 and stays there"
+    )
 
 
 AVOID1 = [

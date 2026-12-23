@@ -40,12 +40,3 @@
    known               k = inf yes  853, no  86
    400 data per mode   k =   1 yes  779, no  24   paper 820 / 27
    400 data per mode   k = inf yes    0, no  24   paper 720 / 27
-   4000 data per mode  k =   1 yes  836, no  58
-   4000 data per mode  k = inf yes  747, no  58
-7. Fig. 7, nonlinear, P>=0.95 [!O U<=k G], 2000 data, 128 x 128 cells, in per cent
-   (the paper has 128 x 128 cells)
-   B and misfit: 45.3 and 1.6e-03, 6.9 and 8.6e-04
-   k =   1 yes 35.8, no 54.8   paper yes 35.2, no 55.9   wrong answers 0
-   k =   2 yes 38.6, no 39.2   paper yes 37.8, no 40.4   wrong answers 0
-   k =   3 yes 39.9, no 26.1   paper yes 38.9, no 26.6   wrong answers 0
-   k = inf yes 41.6, no  6.2   paper yes 40.1, no  7.1   wrong answers 0
