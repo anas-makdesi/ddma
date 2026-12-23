@@ -70,6 +70,7 @@ from ..core import (
     StochasticTransitions,
 )
 from ..core.finite import ExplicitTransitions
+from ..core.sets import fixed_coordinates
 from .pwa_control import EuclideanBall
 
 __all__ = [
@@ -109,7 +110,7 @@ class _Inputs:
         # the mean of the vertices can round off a coordinate that is fixed
         self.center = np.clip(_center(A), hull.lo, hull.hi)
         self.corners = _vertices(hull) if self.vertices is None else self.vertices
-        self.fixed = hull.hi <= hull.lo  # coordinates that cannot be chosen
+        self.fixed = fixed_coordinates(A, hull)  # coordinates that cannot be chosen
 
     def rise(self, D, a) -> np.ndarray:
         """:math:`\\max_{b \\in \\mathcal A} d^\\top (b - a)` for each row ``d``: the
@@ -406,7 +407,7 @@ def _maximise(f, A: _Inputs, start, sharp: bool = False):
     from scipy.optimize import minimize
 
     # in coordinates that run from 0 to 1, so that the units of the inputs do not matter
-    lo, width = A.hull.lo, np.where(A.hull.hi > A.hull.lo, A.hull.hi - A.hull.lo, 1.0)
+    lo, width = A.hull.lo, np.where(A.fixed, 1.0, A.hull.hi - A.hull.lo)
 
     if sharp:
         with np.errstate(invalid="ignore"):
