@@ -216,7 +216,10 @@ class NeuralNetwork:
             nu = np.minimum(nu, bU + np.abs(AU).sum(-1))
             if j and mode == "backward":
                 kind = self._kind(j)
-                bent = nl < nu if kind in ("tanh", "sigmoid") else (nl <= 0) & (nu > 0)
+                if kind in ("tanh", "sigmoid"):
+                    bent = nl < nu
+                else:
+                    bent = ((nl <= 0) if kind == "step" else (nl < 0)) & (nu > 0)
                 free = np.flatnonzero(np.any(bent, axis=0))
                 if free.size:
                     B = self._backward(np.eye(b.size)[free], j, out, c, r)

@@ -52,7 +52,7 @@ affine. Constant pieces need about $1/(2\varepsilon)$ pieces for the error $\var
 
 Affine and constant pieces: up to $2^h$ pieces for $h$ neurons, with linear programs per piece. The
 4-D network with 25 step neurons has 2645 pieces. The sigmoid shape has no pieces to list. Its
-4-D proofs take less than 0.1 s, against 1 to 15 s for affine pieces and more than a minute for
+4-D proofs take about 0.1 s or less, against 1 to 15 s for affine pieces and more than a minute for
 constant ones. The swarm costs iterations times particles times samples.
 
 ## Comparison harness
@@ -78,7 +78,7 @@ top. A small sigmoid network is as good as or better than affine pieces, and qui
 
 ## Reproduction (`reproductions/qest2023_edwards.py`)
 
-**Table 1.** Ten networks per row, layers of the source. Errors are 1-norms over the outputs, mean
+**Table 1.** Ten networks of ddma per row, layers of the source. Errors are 1-norms over the outputs, mean
 (smallest to largest). **The two error columns are not on one scale:** the source prints the largest sampled
 error divided by 0.8 (authors' code; the paper does not say so), so its networks have at most 0.8 times the
 printed error on its samples. "Best output layer" keeps the hidden layer the swarm found and computes the
@@ -107,16 +107,17 @@ in 4-D; in 6-D the source's rule, the largest sampled error divided by 0.8, then
 The order of the shapes is the source's: constant pieces are far less precise, affine and sigmoid are
 close. The rows with one number in the source (0.07, 0.80, 0.35, 1.30, 0.20) are error targets at
 which its training stops, not the best that the layers can do. With one swarm run the constant
-networks are 20 to 45 % above the printed errors in 2-D, and 50 to 80 % without the division by 0.8; for
-Non-Lipschitz 2 and the 4-D tank they are then no better than one constant (next table). The source makes
+networks are 20 to 45 % above the printed errors in 2-D, and 50 to 80 % without the division by 0.8. For
+Non-Lipschitz 2 (2.63 against 2.50) and the 4-D tank (4.72 against 2.00) ddma's own networks as found by
+the swarm are no better than one constant (next table). The source makes
 four attempts at once and runs the swarm again from the best point after each failed proof. With
 the best output layer the constant networks are below the printed means; without the division by 0.8
-this holds for Non-Lipschitz 1 and NODE1 only.
+this holds for Non-Lipschitz 1, NODE1 and the 4-D tank only. The source's rows average its successful
+runs (7 to 10 of 10 in the authors' data).
 
 **Constant pieces on a plain grid** (not in the source; largest proven error, 1-norm). In 2-D a
-grid without any network has about a third of the printed error or less, with no more pieces (less than half without the division by
-0.8). In 1-D
-the networks are better.
+grid without any network has about a third of the printed error or less, with no more pieces (less than
+half without the division by 0.8). In 1-D the networks are better.
 
 | system | one constant | grid: pieces, error | source's networks: pieces, error (means) |
 |---|---|---|---|
@@ -149,7 +150,7 @@ success rates of Table 3, and the set of the constant network in Fig. 3.
 
 ## Known issues in the source
 
-- **Water Tank 4D, constant shape:** the printed errors (2.47 to 2.69, with 1 to 4 pieces) are hardly better
+- **Water Tank 4D, constant shape:** the printed errors (2.47 to 2.69, with 1 to 4 pieces) are on average not better
   than one constant for the whole domain, whose error is 2.0; with the authors' division by 0.8 that would be
   2.5, hardly above their smallest value. The source says that the training does less well here (Sec. 5.1),
   not that nothing is gained.
