@@ -741,7 +741,7 @@ Target cells reached by sampled inputs (``ddma.methods.sampled_target_abstractio
 ------------------------------------------------------------------------------------
 
 Finite models of a nonlinear system from samples of its dynamics and of its noise (Nazeri et al. 2025;
-R-0132); see :doc:`../methods/nazeri2025datadriven`.
+R-0132); see :doc:`../methods/nazeri2025formal`.
 
 .. automodule:: ddma.methods.sampled_target_abstraction
    :no-members:

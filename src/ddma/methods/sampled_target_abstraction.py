@@ -1,5 +1,5 @@
 """Finite models of a nonlinear system with additive noise from samples of the dynamics and of the
-noise (Nazeri, Badings, Soudjani and Abate 2025, [nazeri2025datadriven]).
+noise (Nazeri, Badings, Soudjani and Abate 2025, [nazeri2025formal]).
 
 The system is :math:`x^+ = f(x, u) + \\varsigma`. No formula is needed for :math:`f` or for the law
 of the noise, only
@@ -73,7 +73,7 @@ __all__ = [
     "smallest_scales",
 ]
 
-SOURCE = "nazeri2025datadriven"
+SOURCE = "nazeri2025formal"
 RESULT = "R-0132"
 
 #: width of the band around a box that covers rounding, in cell widths
@@ -114,7 +114,7 @@ def smallest_scales(x, target, gain, dist, need, n_targets: int, backend: str = 
 @dataclass(frozen=True, eq=False)
 class ReachableTargets:
     """Which scaled target cells every state of a cell can reach, and how (Algorithm 1 of
-    [nazeri2025datadriven]). Input ``p`` of cell ``q`` has the number ``first[q] + p``.
+    [nazeri2025formal]). Input ``p`` of cell ``q`` has the number ``first[q] + p``.
 
     ``target_of`` and ``scale`` hold the target cell :math:`j` and the factor
     :math:`\\lambda_{qj}` per number, ``chosen`` (numbers, pieces) the row of ``inputs`` for each
@@ -204,7 +204,7 @@ def reachable_targets(
     targets: RectangularPartition | None = None, scale: str = "coordinates", backend: str = "auto",
 ) -> ReachableTargets:  # fmt: skip
     """The factors :math:`\\lambda_{qj}` and the inputs that go with them (Algorithm 1 of
-    [nazeri2025datadriven]; ``R-0132``, items 1 and 2).
+    [nazeri2025formal]; ``R-0132``, items 1 and 2).
 
     - ``system``: a :class:`~ddma.core.StochasticSystem` made by ``from_nominal``; only noise-free
       successors at the samples are used;
@@ -314,7 +314,7 @@ def reachable_targets(
 class SampledTargetInputs:
     """The input that answers the ``p``-th target cell of cell ``q`` at the state :math:`x`: the
     input of the sample chosen for the piece of the cell that holds :math:`x` ("policy refinement"
-    in Sec. 4 of [nazeri2025datadriven]). It is constant on each piece. In the outside state of
+    in Sec. 4 of [nazeri2025formal]). It is constant on each piece. In the outside state of
     :class:`~ddma.core.CellOrOutside` every input answers."""
 
     reach: ReachableTargets
@@ -354,7 +354,7 @@ def sampled_target_abstraction(
     interval: str = "clopper_pearson", unseen: str = "bounded", merge: float = 0.0,
     chunk: int = 20_000_000, **sampling,
 ) -> Abstraction:  # fmt: skip
-    """The finite model of [nazeri2025datadriven] and the relation that carries its bounds over.
+    """The finite model of [nazeri2025formal] and the relation that carries its bounds over.
 
     - ``system``: :math:`x^+ = f(x, u) + \\varsigma` with :class:`~ddma.core.SampledNoise`, or with
       a law whose box probabilities are known (then no confidence is involved);

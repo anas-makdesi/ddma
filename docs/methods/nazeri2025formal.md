@@ -1,6 +1,6 @@
 # Nazeri et al. 2025: nonlinear systems from samples of dynamics and noise
 
-**Source:** `nazeri2025datadriven` (L4DC 2025; read as arXiv:2501.01191v3). **Code:**
+**Source:** `nazeri2025formal` (L4DC 2025; read as arXiv:2501.01191v3). **Code:**
 {mod}`ddma.methods.sampled_target_abstraction`; tests `tests/test_sampled_target_abstraction.py`; reproduction
 `reproductions/l4dc2025_nazeri.py`. **Theory:** [R-0132](../theory/R-0132.md) on top of
 [R-0096](../theory/R-0096.md) and [R-0101](../theory/R-0101.md).
@@ -78,7 +78,46 @@ is never multiplied with a probability.
 
 ## Reproduction
 
-@@TABLE@@
+`reproductions/l4dc2025_nazeri.py` compares with the 15 maps of the paper, read cell by cell from the colours of its figures
+(accurate to 0.01). The paper does not say from which state Table 1 is. It is the cell whose five colours match the five numbers
+to 0.006: around $(-1.75, -6.75)$ for the car (or a neighbour with the same values), $(-3.04, -0.2)$ for the pendulum, $(8.25, -8.25)$ for the
+oscillator. "Source" is the paper's rule for cells without samples (no confidence), "ddma" the default with 95 %
+confidence for the whole model. The noise samples are ours. All numbers are lower bounds of the probability to reach the goal at some time,
+averaged over all cells; "difference" is the average absolute difference between the maps "paper" and "source".
+
+| System | Figure | $N$ | Interval | $\Lambda$ | Paper | Source | Difference | ddma | Table 1 | Source in that cell |
+|---|---|---|---|---|---|---|---|---|---|---|
+| car | 6(a) | 1,000 | Clopper-Pearson | 1.5 | 0.323 | 0.291 | 0.031 | 0.080 | 0.016 | 0.005 |
+| car | 2(a) | 10,000 | Clopper-Pearson | 1.5 | 0.768 | 0.738 | 0.029 | 0.631 | 0.572 | 0.469 |
+| car | 6(b) | 1,000 | scenario | 1.5 | 0.204 | 0.172 | 0.032 |  | 0.001 | 0.000 |
+| car | 2(b) | 10,000 | scenario | 1.5 | 0.727 | 0.695 | 0.032 |  | 0.490 | 0.382 |
+| car | 5(a) | 10,000 | Clopper-Pearson | 1.0 | 0.570 | 0.565 | 0.024 | 0.287 | 0.224 | 0.192 |
+| pendulum | 7(a) | 1,000 | Clopper-Pearson | 2.0 | 0.579 | 0.490 | 0.090 | 0.187 | 0.343 | 0.320 |
+| pendulum | 3(a) | 10,000 | Clopper-Pearson | 2.0 | 0.938 | 0.924 | 0.015 | 0.852 | 0.761 | 0.733 |
+| pendulum | 7(b) | 1,000 | scenario | 2.0 | 0.410 | 0.321 | 0.089 |  | 0.203 | 0.186 |
+| pendulum | 3(b) | 10,000 | scenario | 2.0 | 0.918 | 0.890 | 0.029 |  | 0.732 | 0.694 |
+| pendulum | 5(b) | 10,000 | Clopper-Pearson | 1.0 | 0.096 | 0.072 | 0.029 | 0.070 | 0.000 | 0.000 |
+| oscillator | 8(a) | 1,000 | Clopper-Pearson | 3.0 | 0.374 | 0.412 | 0.044 | 0.277 | 0.225 | 0.792 |
+| oscillator | 4(a) | 10,000 | Clopper-Pearson | 3.0 | 0.441 | 0.494 | 0.053 | 0.477 | 0.471 | 0.978 |
+| oscillator | 8(b) | 1,000 | scenario | 3.0 | 0.345 | 0.369 | 0.042 |  | 0.149 | 0.687 |
+| oscillator | 4(b) | 10,000 | scenario | 3.0 | 0.436 | 0.488 | 0.052 |  | 0.437 | 0.967 |
+| oscillator | 5(c) | 10,000 | Clopper-Pearson | 1.0 | 0.249 | 0.364 | 0.115 | 0.348 | 0.000 | 0.203 |
+
+![Maps of the paper, with the source's rule, and of ddma, for 10,000 samples](../../reproductions/results/l4dc2025_nazeri.png)
+
+- **Car:** as described (time step 1 assumed). The maps agree up to 0.03 on average. 20,004 inputs (paper 17,770), 450,380 transitions
+  (452,574). In the cell of Table 1 ours is lower (0.47 against 0.57).
+- **Pendulum:** two time steps per step of the model, noise added once, torque multiplied by the time step. The maps agree
+  up to 0.02 for $N = 10{,}000$, but only up to 0.09 for $N = 1{,}000$. 4,846 inputs (4,599), 45,400 transitions (108,193).
+  With one radius for both coordinates, as Thm. 7 and eq. (10) are written, the average is only 0.32 (exact factor) and 0.49 (eq. (10)) instead of 0.94.
+- **Oscillator:** two time steps, standard deviation 0.25. The shape of the maps is right, but the bounds are not reproduced everywhere: difference
+  0.05 on average, 0.12 for $\Lambda = 1$, and in the cell of Table 1 ours is 0.98 instead of 0.47. 29,640 inputs (25,929), 1,011,854 transitions
+  (669,727). With the printed covariance 0.25 the average is 0.24 instead of 0.44. So something in the paper's set-up is still unknown to us.
+- **Runs:** 10,000 simulated runs from the cell of Table 1 reach the goal in 100 % (car, oscillator) and 86 % (pendulum), never less than
+  the bound.
+- **The price of a valid confidence** is moderate for 10,000 samples (car 0.63 instead of 0.74, pendulum 0.85 instead of 0.92, oscillator 0.48
+  instead of 0.49) and large for 1,000 (car 0.08 instead of 0.29).
+- As in the paper, the scenario interval gives lower bounds than Clopper and Pearson's, and $\Lambda = 1$ lower ones than a larger $\Lambda$.
 
 ## Complexity
 

@@ -1,5 +1,5 @@
 """Nazeri, Badings, Soudjani and Abate, "Data-driven yet formal policy synthesis for stochastic
-nonlinear dynamical systems", L4DC 2025 (``nazeri2025datadriven``, read as arXiv:2501.01191v3), with
+nonlinear dynamical systems", L4DC 2025 (``nazeri2025formal``, read as arXiv:2501.01191v3), with
 ``ddma.methods.sampled_target_abstraction``.
 
 What is regenerated, for the car, the pendulum and the oscillator of App. E:
@@ -21,15 +21,15 @@ Three things are not as printed, because the printed ones do not give the printe
 1. *Pendulum and oscillator: two time steps per abstract step*, the noise added once. The paper
    takes "15 x 21" and "11 x 11 control samples" for systems with one input. With one time step no
    input at all is enabled at Lambda = 1 (shown below), but Fig. 5 has probabilities up to 1;
-2. *Oscillator: standard deviation 0.25*, not covariance 0.25. With the latter the bounds are far
-   too low (shown with --full);
+2. *Oscillator: standard deviation 0.25*, not covariance 0.25. With the latter the bounds are much
+   too low (shown with --full). The oscillator's maps still differ in places;
 3. *The factor lambda per coordinate* (``scale="coordinates"``), not with one radius as in Thm. 7.
    With the latter the pendulum's bounds are far too low (shown with --full).
 
 Not given in the paper: the car's time step (1 here) and the noise samples (ours).
 
 Run:  python reproductions/l4dc2025_nazeri.py             (about 1 min)
-      python reproductions/l4dc2025_nazeri.py --full      (all maps, 10 min; writes a figure)
+      python reproductions/l4dc2025_nazeri.py --full      (all maps, 15 min; writes a figure)
 """
 
 import argparse
