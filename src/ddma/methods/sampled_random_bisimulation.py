@@ -254,8 +254,12 @@ def _rounding(Y, w, lo, a, shape, beta: float, A, L_e: float) -> _Rounding:
     # (the terms A x and e(x) of a coordinate can be large and cancel, so their size counts too)
     size_x = np.maximum(np.abs(lo), np.abs(lo + a))
     size_of = np.abs(lo) + a + np.abs(w).max(0) + np.abs(Y).max((0, 1))
-    size_of += np.abs(A) @ size_x + L_e * np.linalg.norm(size_x)
+    size_of += np.abs(A) @ size_x + L_e * size_x.max() * np.linalg.norm(size_x / size_x.max())
     near = 64 * np.finfo(float).eps * (1 + size_of / side)
+    if not np.all(near < 0.5):  # also when it is not a number
+        raise ValueError(
+            "rounding is as large as a cell: shift or scale the states, or take larger cells"
+        )
     block = max(1, 200_000 // M)  # small enough for the processor's cache
     for b in range(0, K * J, block):
         Yb = flat[b : b + block]
@@ -280,7 +284,8 @@ def _rounding(Y, w, lo, a, shape, beta: float, A, L_e: float) -> _Rounding:
             raise ValueError(
                 "several next states of a cell centre lie on a border between cells, where "
                 "rounding decides the cell: use another number of cells, or a slightly different X "
-                "if they lie on its outer faces"
+                "if they lie on its outer faces (if the states are large numbers: shift or scale "
+                "them, or give A so that L_e is smaller)"
             )
         s = [v * inside for v in s]
         at = np.unravel_index(np.arange(b, b + B), (K, J))

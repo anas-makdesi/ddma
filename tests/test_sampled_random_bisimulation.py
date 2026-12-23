@@ -437,6 +437,21 @@ def test_large_terms_that_cancel_count_as_rounding(model):
         srb.fit_random_model(step, X, np.zeros((1, 0)), (5, 3), 0.9, 1, noise_samples=200, **model)
 
 
+@pytest.mark.parametrize("size", [1e17, 1e155])
+def test_rounding_as_large_as_a_cell_is_refused(size):
+    """1e155: the square of the largest state is no float."""
+    X = Box([-1.0, size], [1.0, size * (1 + 1e-6)])
+    A = np.array([[0.0, 1.0], [0.0, 0.0]])
+
+    def step(x, u, z):
+        return np.stack([x[:, 1] - size + 0.5 * (z > 100), np.full(len(x), size * (1 + 5e-7))], 1)
+
+    with pytest.raises(ValueError, match="rounding is as large as a cell"):
+        srb.fit_random_model(
+            step, X, np.zeros((1, 0)), (2, 1), 0.9, 1, A=A, L_e=0.0, noise_samples=200
+        )
+
+
 def test_no_inputs_and_many_steps():
     s = scalar_system(GaussianNoise(0.0, std=[0.05]))
     m = fit_scalar(s, steps=5000)  # 1.5**5000 is no float
