@@ -1,0 +1,41 @@
+Validity conditions with the printed values
+               (14) <= gamma     (15) <= 2 eta       (16) <= eta
+vehicle      0.0022 <= 0.016    0.0259 <= 0.60     0.0230 <= 0.30
+pendulum     0.0166 <= 0.020    0.1115 <= 0.20     0.0998 <= 0.10
+Condition (13) asks V to grow by eta at every related step; between a point where V is
+largest and the nearest grid point it changes by at most L_V e / 2, see (16):
+  vehicle: 0.0230 < 0.3: no networks satisfy all conditions
+  pendulum: 0.0998 < 0.1: no networks satisfy all conditions
+Corrected theorem (R-0114): a margin of eta after the step, not growth; (15) <= eta:
+  vehicle: 0.0259 against 0.3: enough
+  pendulum: 0.1115 against 0.1: not enough
+Samples: points of a grid of all pairs, of those with outputs within epsilon, and of
+the source's inputs
+  vehicle: 1e+26, 4e+21, 2000; printed |T_d| = 5e+07 for pairs and inputs together
+  pendulum: 9e+10, 9.9e+08, 4000; printed |T_d| = 1.5e+06 for pairs and inputs together
+
+Steps until the source leaves its state set, largest over a grid of starts
+  pendulum with input 1: 22
+  vehicle with input 0: 149
+  vehicle with any input: x2 grows by at least 0.1 cos(1) = 0.0540 per step, so at most
+  149 steps
+
+Double pendulum: V with 12 neurons, K with 16, trained by ddma
+  epsilon = 0.05: proven, 19 boxes; related share of the pairs within epsilon 0.281
+    before training: proven, share 0.095
+    every source state has a related target state (x_hat, 0, 0): True
+    100 runs of 500 steps: largest output error 0.0455, at the end 0.0030
+    relation: alternating_simulation, left=abstract, witness=neural_relation, interface=interface_network, two_sided=False
+    guarantee: relation_holds (confidence 1; published; nadali2024transfer, Defs. 5 and 8, Prop. 6; tjeng2019evaluating, Sec. 4.1, eq. (6); R-0114)
+    holds: at every step
+    assumptions: known_dynamics (given), integer_programs (given)
+  epsilon = 0.01: proven, 31 boxes; related share of the pairs within epsilon 0.095
+    before training: proven, share 0.095
+    every source state has a related target state (x_hat, 0, 0): True
+    100 runs of 500 steps: largest output error 0.0077, at the end 0.0016
+
+Vehicle: smallest output error found when the source turns left or right after a
+straight piece (known equations, best of 6 local searches; printed epsilon 0.02)
+  5 steps straight, 10 steps turning: 0.09
+  10 steps straight, 15 steps turning: 0.09
+  Lipschitz constant of the target in x, infinity norm: 1.498 (printed 1.1)

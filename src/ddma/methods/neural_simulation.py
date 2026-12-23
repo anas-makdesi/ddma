@@ -92,7 +92,7 @@ __all__ = [
 SOURCE = "nadali2024transfer"
 DEFINITION = Citation(SOURCE, "Defs. 5 and 8, Prop. 6")
 SAMPLES = Citation(SOURCE, "Assumption 9, Thm. 10 (corrected in R-0114)")
-PROGRAMS = Citation("tjeng2019evaluating", "Sec. 4")
+PROGRAMS = Citation("tjeng2019evaluating", "Sec. 4.1, eq. (6)")
 RESULT = "R-0114"
 LEVEL = 0.5  # the threshold of V in the source
 
@@ -301,6 +301,15 @@ class NeuralRelation:
         z = np.r_[np.asarray(x_c, float).reshape(-1), np.asarray(x_a, float).reshape(-1)]
         return bool(self.related(z[None])[0])
 
+    def share(self, rng, points: int = 100_000) -> float:
+        """Estimated share of related pairs among those of the state sets whose outputs are within
+        epsilon (uniform samples; a measure of size, not part of any proof)."""
+        p = self.pair
+        lo, hi = p.region(self.epsilon)
+        z = rng.uniform(lo, hi, (int(points), len(lo))) @ p.P.T
+        inside = np.all((z >= np.r_[p.X.lo, p.Xh.lo]) & (z <= np.r_[p.X.hi, p.Xh.hi]), axis=1)
+        return float(self.related(z[inside]).mean()) if inside.any() else 0.0
+
     def step(self, z, uh) -> np.ndarray:
         """The next pairs for rows ``z`` and source inputs ``uh``, the target using K."""
         return self.pair.step(z, self.K(np.hstack([z, uh])), uh)
@@ -502,7 +511,7 @@ class _Program:
     def network(self, N: NeuralNetwork, x, lo, hi) -> list:
         """Add the hidden layers of a (leaky) ReLU network with input variables ``x`` in the box
         ``[lo, hi]``; returns ``(terms, constant)`` of each output. A neuron whose sign is not
-        settled by its proven range [l, u] gets a binary d ([tjeng2019evaluating], Sec. 4.2):
+        settled by its proven range [l, u] gets a binary d ([tjeng2019evaluating], eq. (6)):
         y >= v, y <= v - (1 - d) l, 0 <= y <= u d, for its positive part y."""
         ranges = N._ranges(0.5 * (lo + hi)[None], 0.5 * (hi - lo)[None])
         x = [[(j, 1.0)] for j in x]  # each layer input as a sum of variables
@@ -564,11 +573,14 @@ class RelationCertificate:
     - ``holds``: the step condition is proven on all of R, and R has related pairs.
     - ``counterexamples``: rows :math:`(x, \\hat x, \\hat u)` with a related pair whose successor
       is not related although the source stays in its set (checked by evaluation).
+    - ``near_misses``: rows where a condition fails only up to the margin; each leaves its box
+      undecided.
     - ``open_boxes``: boxes left undecided; ``n_boxes`` examined; ``n_programs`` solved.
     - ``n_binary``: most binary variables in one program; ``margin``: see the function."""
 
     relation: NeuralRelation
     counterexamples: np.ndarray
+    near_misses: np.ndarray
     open_boxes: int
     n_boxes: int
     n_programs: int
@@ -640,6 +652,24 @@ class _Prover:
         """Largest remainder of the images per box, relative to the size of each coordinate."""
         y = self.images(lo, hi, *self.inputs(lo, hi))
         return ((y.r_hi - y.r_lo) / self.scale).max(axis=1)
+
+    def misses(self, z, y) -> bool:
+        """Whether the pair is related and the next one is not, both up to twice the margin."""
+        t, p, eps = 2 * self.margin, self.p, self.r.epsilon
+        width = self.state_hi - self.state_lo
+        if self.r.V(z)[0, 0] < LEVEL - t or p.error(z)[0] > eps * (1 + t):
+            return False
+        if np.any(y[0, p.n :] < p.Xh.lo - t * width[p.n :]) or np.any(
+            y[0, p.n :] > p.Xh.hi + t * width[p.n :]
+        ):
+            return False
+        x, w = y[0, : p.n], width[: p.n]
+        return bool(
+            self.r.V(y)[0, 0] < LEVEL + t
+            or p.error(y)[0] > eps * (1 - t)
+            or np.any(x < p.X.lo + t * w)
+            or np.any(x > p.X.hi - t * w)
+        )
 
     def goals(self):
         """Every condition on the next pair: the value of V, then rows ``(g, limit, size)`` in s
@@ -737,10 +767,10 @@ def certify_relation(
     a, b = p.region(relation.epsilon)
     a, b = np.r_[a, p.Uh.lo], np.r_[b, p.Uh.hi]
     todo = [(a, b, goal) for goal in prover.goals()[::-1]]
-    found, n_boxes, left = [], 0, 0
+    found, close, n_boxes, left = [], [], 0, 0
     while todo:
         if n_boxes >= max_boxes or len(found) >= max_counterexamples:
-            left = len(todo)
+            left += len(todo)
             break
         lo, hi, goal = todo.pop()
         n_boxes += 1
@@ -754,6 +784,13 @@ def certify_relation(
             stays = np.all((y[:, p.n :] >= p.Xh.lo) & (y[:, p.n :] <= p.Xh.hi))
             if relation.related(z)[0] and stays and not relation.related(y)[0]:
                 found.append(np.r_[z[0], uh[0]])
+                continue
+            if prover.misses(z, y):  # up to the margin: splitting would not end
+                close.append(np.r_[z[0], uh[0]])
+                left += 1
+                if left > max_counterexamples:
+                    left += len(todo)
+                    break
                 continue
         # halve the box where that shrinks the remainder most
         k = len(lo)
@@ -773,6 +810,7 @@ def certify_relation(
     return RelationCertificate(
         relation,
         np.array(found) if found else np.zeros((0, len(a))),
+        np.array(close) if close else np.zeros((0, len(a))),
         left,
         n_boxes,
         prover.n_programs,
@@ -828,6 +866,78 @@ def certify_starts(
 # --------------------------------------------------------------------------------- training
 
 
+def _linear_feedback(following, n, d, m, slow, fast) -> tuple:
+    """An affine interface ``(F, f)``, w = F t + f, from differences of the next pair at the
+    centre, and the closed loop's left eigenvectors (rows): the part of the source that acts on
+    the first ``n`` coordinates is cancelled as well as possible (least squares), and the error is
+    fed back so that as many eigenvalues as there are independent inputs lie near ``fast`` and
+    the others near ``slow``."""
+    from scipy.signal import place_poles
+
+    h, zero = 1e-4, np.zeros((1, d))
+    w0 = np.zeros((1, m))
+    A = (following(h * np.eye(d), np.zeros((d, m))) - following(-h * np.eye(d), np.zeros((d, m)))).T
+    B = (following(np.zeros((m, d)), h * np.eye(m)) - following(np.zeros((m, d)), -h * np.eye(m))).T
+    A, B, c = A / (2 * h), B / (2 * h), following(zero, w0)[0]
+    quick = int(np.linalg.matrix_rank(B))
+    # distinct, so that the eigenvectors are real and independent
+    poles = np.r_[
+        1 - (1 - slow) * (1 + 0.05 * np.arange(n - quick)), fast * 0.95 ** np.arange(quick)
+    ]
+    try:
+        gain = place_poles(A[:, :n], B, poles).gain_matrix
+    except (ValueError, np.linalg.LinAlgError) as error:
+        raise ValueError("no linear feedback found; pass start=, or other poles") from error
+    values, right = np.linalg.eig(A[:, :n] - B @ gain)
+    if np.abs(values.imag).max() > 1e-6 or np.linalg.cond(right) > 1e8:
+        raise ValueError("the linear closed loop has no real basis of eigenvectors")
+    off = np.linalg.lstsq(B, -np.column_stack([A[:, n:], c]), rcond=None)[0]
+    return np.hstack([-gain, off[:, :-1]]), off[:, -1], np.linalg.inv(right.real)
+
+
+def _affine_network(F, f, hidden, rng) -> NeuralNetwork:
+    """A ReLU network that equals F t + f on :math:`[-1, 1]^d`: in every layer the first neurons
+    carry the affine map and stay active there, the others start without effect on the output."""
+    m, d = F.shape
+    if min(hidden) < m:
+        raise ValueError(f"the hidden layers of K need at least {m} neurons")
+    N = random_network((d, *hidden, m), rng)
+    lift = 2.0 * np.abs(F).sum(axis=1) + 1.0
+    N.weights[0][:m], N.biases[0][:m] = F, lift
+    for W, b in zip(N.weights[1:-1], N.biases[1:-1]):
+        W[:m], b[:m] = np.eye(m, W.shape[1]), 0.0
+    N.weights[-1][:], N.biases[-1][:] = np.eye(m, N.weights[-1].shape[1]), f - lift
+    return N
+
+
+def _polytope_network(T, limit, nv, hidden, rng) -> NeuralNetwork:
+    """A classifier whose set V >= 1/2 is {sum_i max(0, |T_i t| / b_i - c) <= 1 - c}, c = 0.8: a
+    box in the coordinates T t with its corners cut. Where these coordinates shrink at every
+    step, a pair of the set stays in it. The b_i give the largest box inside |t| <= ``limit``.
+    The first 2 n neurons carry it, the others start without effect on the output."""
+    from scipy.optimize import minimize
+
+    n, c = len(T), 0.8
+    if len(hidden) != 1 or hidden[0] < 2 * n:
+        raise ValueError(f"the start needs one hidden layer of V with at least {2 * n} neurons")
+    R = np.abs(np.linalg.inv(T))
+    first = np.full(n, np.log(limit / R.sum(axis=1).max()))
+    sides = minimize(
+        lambda q: -q.sum(), first, method="SLSQP", jac=lambda q: -np.ones(n),
+        constraints={"type": "ineq", "fun": lambda q: limit - R @ np.exp(q)},
+    ).x  # fmt: skip
+    sides = np.exp(sides)
+    sides *= limit / max((R @ sides).max(), limit)
+    N = random_network((nv, *hidden, 1), rng)
+    N.weights[0][: 2 * n] = 0.0
+    N.weights[0][: 2 * n, :n] = np.vstack([T, -T]) / np.r_[sides, sides][:, None]
+    N.biases[0][: 2 * n] = -c
+    N.weights[1][:] = 0.0
+    N.weights[1][0, : 2 * n] = -LEVEL / (1 - c)
+    N.biases[1][:] = 2 * LEVEL
+    return N
+
+
 def fit_relation(
     pair: SystemPair,
     epsilon: float,
@@ -835,29 +945,41 @@ def fit_relation(
     rng,
     hidden_V=(12,),
     hidden_K=(16,),
-    rounds: int = 12000,
+    rounds: int = 400,
     batch: int = 2048,
-    rate: float = 3e-3,
+    rate: float = 1e-3,
     decrease: float = 0.05,
-    gap: float = 0.02,
+    gap: float = 0.05,
+    inner: float = 0.95,
+    interface_rate: float = 0.03,
+    slow: float = 0.997,
+    fast: float = 0.3,
     use_source_state: bool = False,
     start: NeuralRelation | None = None,
     examples=None,
 ) -> NeuralRelation:
     """Train V and K from evaluations of the two systems, without any guarantee.
 
-    The roles of the source's losses ([nadali2024transfer], Sec. 3) are kept, their form is not
-    (R-0114, "How ddma uses it"): V falls below 1/2 - ``gap`` for pairs with outputs further apart
-    than ``epsilon`` or target states outside X (its l_4), exceeds 1/2 near the middle (l_1), and
-    at the next pair :math:`V - 1/2` must be at least ``(1 - decrease) (V - 1/2) + decrease *
-    gap`` where V is above 1/2 (in place of l_3, which only asks for a large value). K is
-    trained through this last loss, so that it steers to where V is large, and not towards equal
-    outputs one step ahead (the source's l_k): matching the next output alone leaves errors that
-    act with a delay of two steps uncorrected.
+    **Start.** K starts as a linear feedback for the pair's linearisation at the centre, and V as
+    a box with cut corners in the eigenvector coordinates of that closed loop (ddma's choice;
+    training from random weights left rare violations that no amount of training removed). Both
+    are ordinary networks, and every weight is trained afterwards. ``slow``, ``fast``: where the
+    closed loop's eigenvalues are placed.
 
-    Only source inputs that keep the source in its set are drawn. ``use_source_state``: whether
-    V may depend on the source state too; without it V sees the output error and the remaining
-    target states. ``start``: continue from this relation; ``examples``: rows
+    **Losses.** The roles of the source's losses ([nadali2024transfer], Sec. 3) are kept, their
+    form is not (R-0114, "How ddma uses it"): V falls below 1/2 - ``gap`` for pairs with outputs
+    further apart than ``inner * epsilon`` or target states that close to the boundary of X (its
+    l_4), exceeds 1/2 near the middle (l_1), and at the next pair :math:`V - 1/2` must be at
+    least ``(1 - decrease) (V - 1/2) + decrease * gap`` where V is above 1/2 (in place of l_3).
+    K is trained through this last loss, at ``interface_rate`` times the rate of V: it steers to
+    where V is large, not towards equal outputs one step ahead (the source's l_k), which leaves
+    errors that act with a delay of two steps uncorrected.
+
+    Every 100 rounds the hardest points are searched; the networks returned are those with the
+    most related pairs among the ones with a sufficient margin there. ``rounds=0`` returns the
+    start. Only source inputs that keep the source in its set are drawn. ``use_source_state``:
+    whether V may depend on the source state too; without it V sees the output error and the
+    remaining target states. ``start``: continue from this relation; ``examples``: rows
     :math:`(x, \\hat x, \\hat u)` to train on more often, such as counterexamples.
     ``rng``: a :class:`numpy.random.Generator`.
     """
@@ -872,9 +994,7 @@ def fit_relation(
     to_pair, from_pair = p.P * r, p.Q / r[:, None]
     shift = c / r
     if start is None:
-        V = random_network((nv, *hidden_V, 1), rng)
-        V.biases[-1][:] = LEVEL
-        K = random_network((ns + p.mh, *hidden_K, p.m), rng)
+        V = K = None
     else:
         V = _folded(start.V, to_pair, p.P @ c)
         V.weights[0] = V.weights[0][:, :nv].copy()
@@ -885,7 +1005,6 @@ def fit_relation(
         for N in (V, K):  # own copies: the optimiser works in place
             N.weights = [w.copy() for w in N.weights]
             N.biases = [w.copy() for w in N.biases]
-    opt = {"V": Adam(V, rate=rate, clip=1.0), "K": Adam(K, rate=rate, clip=1.0)}
     lo_z, hi_z = np.r_[p.X.lo, p.Xh.lo], np.r_[p.X.hi, p.Xh.hi]
     none = np.zeros((1, 0))
     if examples is not None and len(examples):
@@ -894,48 +1013,102 @@ def fit_relation(
     else:
         extra = None
 
-    def draw():
-        t = rng.uniform(-1, 1, (batch, ns + p.mh))
-        if extra is not None:
-            k = batch // 4
-            near = extra[rng.integers(len(extra), size=k)]
-            t[:k] = np.clip(near + rng.normal(scale=0.02, size=near.shape), -1, 1)
+    def allowed(t):
+        """Pairs in the state sets with an input that keeps the source in its set."""
         z = (t[:, :ns] + shift) @ to_pair.T
-        ok = np.zeros(batch, bool)
-        for _ in range(8):  # an input that keeps the source in its set
-            nxt = p.source.dynamics(z[:, p.n :], uc + ur * t[:, ns:], none)
-            ok = np.all((nxt >= p.Xh.lo) & (nxt <= p.Xh.hi), axis=1)
+        nxt = p.source.dynamics(z[:, p.n :], uc + ur * t[:, ns:], none)
+        ok = np.all((nxt >= p.Xh.lo) & (nxt <= p.Xh.hi), axis=1)
+        return ok & np.all((z >= lo_z) & (z <= hi_z), axis=1)
+
+    def draw(count):
+        t = rng.uniform(-1, 1, (count, ns + p.mh))
+        ends = rng.random(t.shape) < 0.1  # the worst cases often sit at the ends
+        t[ends] = np.sign(t[ends])
+        ok = allowed(t)
+        for _ in range(8):
             if ok.all():
                 break
             t[~ok, ns:] = rng.uniform(-1, 1, (int((~ok).sum()), p.mh))
-        ok &= np.all((z >= lo_z) & (z <= hi_z), axis=1)
-        return t[ok], z[ok]
+            ok = allowed(t)
+        return t[ok]
+
+    def following(t, w):
+        z, uh = (t[:, :ns] + shift) @ to_pair.T, uc + ur * t[:, ns:]
+        return p.step(z, mid + half * np.clip(w, -1, 1), uh) @ from_pair.T - shift
+
+    def outside(count):
+        """Pairs that must not be related: one coordinate too large, by a little or a lot."""
+        t = rng.uniform(-1.15, 1.15, (count, nv))
+        j, i = rng.integers(p.n, size=count), np.arange(count)
+        little = rng.random(count) < 0.5
+        size = np.where(little, rng.uniform(inner, 1.15, count), np.exp(rng.uniform(0, 2.2, count)))
+        t[i, j] = rng.choice([-1.0, 1.0], count) * size
+        return t
+
+    if K is None:
+        F, f, T = _linear_feedback(
+            lambda t, w: following(t, w)[:, : p.n], p.n, ns + p.mh, p.m, slow, fast
+        )
+        K = _affine_network(F, f, hidden_K, rng)
+        V = _polytope_network(T, inner, nv, hidden_V, rng)
+    opt = {"V": Adam(V, rate=rate, clip=1.0), "K": Adam(K, rate=rate * interface_rate, clip=1.0)}
+
+    def outwards(t, limit=None):
+        """Moved out along their largest coordinate until it reaches the limit."""
+        i, j = np.arange(len(t)), np.abs(t[:, : p.n]).argmax(axis=1)
+        t[i, j] = np.sign(t[i, j]) * np.maximum(np.abs(t[i, j]), inner if limit is None else limit)
+        return t
+
+    hard = {"pairs": extra, "outside": None}
+
+    def search():
+        """The points where the conditions are closest to failing, among many new ones and
+        many close to those found before."""
+        t = [draw(8 * batch)]
+        if hard["pairs"] is not None:
+            for size in (0.1, 0.01, 0.003):
+                moved = np.clip(near(hard["pairs"], 2 * batch, size), -1, 1)
+                t.append(moved[allowed(moved)])
+            t.append(hard["pairs"])
+        t = np.vstack(t)
+        now = V(t[:, :nv])[:, 0]
+        t, now = t[now >= LEVEL - gap], now[now >= LEVEL - gap]
+        if len(t):
+            nxt = V(following(t, K(t))[:, :nv])[:, 0]
+            short = (1 - decrease) * (now - LEVEL) - (nxt - LEVEL)
+            hard["pairs"] = t[np.argsort(-short)[: batch // 2]]
+            if extra is not None:
+                hard["pairs"] = np.vstack([hard["pairs"], extra])
+        t = [outside(8 * batch)]
+        if hard["outside"] is not None:
+            t += [outwards(near(hard["outside"], 2 * batch, size)) for size in (0.1, 0.01, 0.003)]
+        t = np.vstack(t)
+        hard["outside"] = t[np.argsort(-V(t)[:, 0])[: batch // 2]]
+
+    def near(points, count, size=0.01):
+        t = points[rng.integers(len(points), size=count)]
+        return t + rng.normal(scale=size, size=t.shape)
 
     def add(*parts):
         return [sum(g) for g in zip(*parts)]
 
-    def gradients(_):
-        t, z = draw()
+    def gradients(i):
+        if i % 50 == 0:
+            search()
+        t = draw(batch)
+        if hard["pairs"] is not None:
+            moved = np.clip(near(hard["pairs"], batch // 2, 0.003), -1, 1)
+            t = np.vstack([t, moved[allowed(moved)]])
         n = max(len(t), 1)
         raw, tape_K = forward(K, t)
-        uh = uc + ur * t[:, ns:]
-
-        def following(w):
-            return p.step(z, mid + half * np.clip(w, -1, 1), uh) @ from_pair.T - shift
-
-        s = following(raw)
+        s = following(t, raw)
         now, tape_0 = forward(V, t[:, :nv])
         nxt, tape_1 = forward(V, s[:, :nv])
-        weight = 1 / (1 + np.exp(-(now - LEVEL + 0.05) / 0.03))
+        weight = 1 / (1 + np.exp(-np.clip((now - LEVEL + 0.05) / 0.03, -50, 50)))
         short = (1 - decrease) * (now - LEVEL) + decrease * gap - (nxt - LEVEL)
         g = (short > 0) * weight / (n * decrease)
-        # pairs that must not be related: one coordinate too large, by a little or by a lot
-        far = rng.uniform(-1.15, 1.15, (batch, nv))
-        j, i = rng.integers(p.n, size=batch), np.arange(batch)
-        size = np.where(
-            rng.random(batch) < 0.5, rng.uniform(1, 1.15, batch), np.exp(rng.uniform(0, 2.2, batch))
-        )
-        far[i, j] = rng.choice([-1.0, 1.0], batch) * size
+        far = outside(batch)
+        far[: batch // 2] = outwards(near(hard["outside"], batch // 2, 0.003))
         v_far, tape_far = forward(V, far)
         close = rng.uniform(-1, 1, (batch, nv))
         close[:, : p.n] *= 0.5
@@ -953,13 +1126,38 @@ def fit_relation(
         G[:, :nv] = to_next
         G[:, : p.n] += weight * np.sign(s[:, : p.n]) * (np.abs(s[:, : p.n]) > 0.9) * 0.3 / n
         # through the target, by differences; the clip is left aside and discouraged instead
-        g_u = difference_gradient(following, np.clip(raw, -1 + 1e-4, 1 - 1e-4), G)
+        g_u = difference_gradient(lambda w: following(t, w), np.clip(raw, -1 + 1e-4, 1 - 1e-4), G)
         g_u[(np.abs(raw) >= 1) & (g_u * raw < 0)] = 0.0
         g_u += np.sign(raw) * np.clip(np.abs(raw) - 0.95, 0.0, None) * 0.1 / n
         out["K"] = backward(K, tape_K, g_u)[0]
         return out
 
-    train_networks(opt, gradients, rounds=rounds)
+    best = [(-np.inf, 0.0), None]
+    probe = rng.uniform(-1, 1, (8 * batch, nv))
+
+    def keep_best(_):
+        """Training moves back and forth: keep the networks with the most related pairs among
+        those with a sufficient margin at the hardest points found."""
+        search()
+        t = hard["pairs"]
+        now = V(t[:, :nv])[:, 0]
+        t = t[now >= LEVEL] if t is not None else t
+        far = hard["outside"]
+        far = far[np.abs(far[:, : p.n]).max(axis=1) >= 1]
+        score = LEVEL - V(outwards(np.vstack([far, hard["outside"]]), 1.0)).max()
+        if len(t):
+            score = min(score, V(following(t, K(t))[:, :nv]).min() - LEVEL)
+        score = min(score, 0.3 * decrease * gap), (V(probe)[:, 0] >= LEVEL).mean()
+        if len(t) and score > best[0]:
+            best[:] = score, [q.copy() for N in (V, K) for q in (*N.weights, *N.biases)]
+        return False
+
+    keep_best(0)
+    if rounds:
+        train_networks(opt, gradients, rounds=rounds, stop=keep_best, check_every=100)
+    if best[1] is not None:
+        for q, old in zip((q for N in (V, K) for q in (*N.weights, *N.biases)), best[1]):
+            q[:] = old
     # back to plain networks on (x, x_hat) and (x, x_hat, u_hat). Writing the first layer as
     # M Q with M zero on the source state makes that state cancel exactly in V
     M = np.zeros((V.weights[0].shape[0], ns))
@@ -974,28 +1172,38 @@ def fit_relation(
 
 
 def learn_relation(
-    pair: SystemPair, epsilon: float, *, rng, attempts: int = 4, certify: Callable | None = None,
-    **options,
+    pair: SystemPair, epsilon: float, *, rng, attempts: int = 6, rounds: int = 400,
+    certify: Callable | None = None, enough: float = 1.0, **options,
 ) -> tuple:  # fmt: skip
-    """Train, try to prove, and train again on the counterexamples until the proof succeeds
-    (the loop of [nadali2024transfer], Alg. 1, whose stopping test is a proof as well).
+    """Train, try to prove, and train on with the counterexamples (the loop of
+    [nadali2024transfer], Alg. 1, whose stopping test is a proof as well).
 
-    ``certify``: function of a relation (default :func:`certify_relation`); ``options`` go to
-    :func:`fit_relation`. Returns ``(relation, certificate)`` of the last attempt; ask
-    ``certificate.holds``."""
+    The start of :func:`fit_relation` is tried first, then ``attempts`` times ``rounds`` rounds of
+    training, each continuing from the last. Returns ``(relation, certificate)`` of the
+    proven relation with the largest :meth:`NeuralRelation.share`, or of the last attempt when
+    none was proven: ask ``certificate.holds``. Stops early once a proven share reaches
+    ``enough``. ``certify``: function of a relation (default :func:`certify_relation`);
+    ``options`` go to :func:`fit_relation`."""
     certify = certify_relation if certify is None else certify
-    relation, examples = None, None
-    for _ in range(int(attempts)):
+    seed = int(rng.integers(2**31))
+    relation, examples, best = None, None, None
+    for k in range(int(attempts) + 1):
         relation = fit_relation(
-            pair, epsilon, rng=rng, start=relation, examples=examples, **options
-        )
+            pair, epsilon, rng=rng, rounds=rounds if k else 0, start=relation, examples=examples,
+            **options,
+        )  # fmt: skip
         certificate = certify(relation)
         if certificate.holds:
-            break
-        new = getattr(certificate, "counterexamples", None)
-        if new is not None and len(new):
-            examples = new if examples is None else np.vstack([examples, new])
-    return relation, certificate
+            share = relation.share(np.random.default_rng(seed))
+            if best is None or share > best[0]:
+                best = share, relation, certificate
+            if share >= enough:
+                break
+        for key in ("counterexamples", "near_misses"):
+            new = getattr(certificate, key, None)
+            if new is not None and len(new):
+                examples = new if examples is None else np.vstack([examples, new])
+    return best[1:] if best is not None else (relation, certificate)
 
 
 # ----------------------------------------------------------------------------- using the result
