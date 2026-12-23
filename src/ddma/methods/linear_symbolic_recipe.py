@@ -28,6 +28,7 @@ from ..catalogue._records import concrete_of
 from ..comparison._core import register
 from ..core import Box, Citation
 from ..core.builders import Scope
+from ..core.exponential import linear_flow, matrix_exponential
 from ..core.statespace import LinearSystem
 
 MAX_N_X = 4
@@ -298,8 +299,6 @@ def _matches_run(sysm, b) -> bool:
     """Whether the registry's continuous-time system is the one this run samples: its
     exact flow over the period agrees with the run's sampled step at a few points of X
     (input and disturbance held at their box centres and corners)."""
-    from scipy.linalg import expm
-
     tau = getattr(b.time, "period", None)
     X, U = b.sets.get("X"), b.sets.get("U")
     if tau is None or not isinstance(X, Box) or not isinstance(U, Box):
@@ -314,10 +313,8 @@ def _matches_run(sysm, b) -> bool:
         else np.vstack([np.asarray(W.lo, float), np.asarray(W.hi, float)])
     )
     c = np.zeros(n) if getattr(sysm, "c", None) is None else np.asarray(sysm.c, float)
-    M = np.zeros((n + m + k + 1, n + m + k + 1))
-    M[:n, :n], M[:n, n : n + m], M[:n, n + m : n + m + k] = sysm.A, sysm.B, E
-    M[:n, -1] = c
-    F = expm(M * float(tau))[:n]
+    Phi, _, inputs = linear_flow(sysm.A, tau, c=np.hstack([sysm.B, E, c[:, None]]))
+    F = np.hstack([Phi, inputs])
     rng = np.random.default_rng(0)
     xs = rng.uniform(X.lo, X.hi, (4, n))
     us = rng.uniform(U.lo, U.hi, (4, m))
@@ -335,9 +332,9 @@ def _matches_run(sysm, b) -> bool:
 
 def _ct_contraction(sysm, tau):
     """||e^(A tau)||_inf, the source's contraction factor (scale s = 1)."""
-    from scipy.linalg import expm
-
-    return float(np.abs(expm(np.asarray(sysm.A, float) * float(tau))).sum(axis=1).max())
+    return float(
+        np.abs(matrix_exponential(np.asarray(sysm.A, float) * float(tau))).sum(axis=1).max()
+    )
 
 
 def _applies_ct(b):

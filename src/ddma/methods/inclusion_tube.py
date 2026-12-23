@@ -44,6 +44,7 @@ from ..core import (
     ReachSetInclusion,
     Zonotope,
 )
+from ..core.exponential import linear_flow
 from ..core.timedomain import TimeScope
 from ..numerics.taylor import EnclosureError
 
@@ -132,16 +133,9 @@ def _held(bounds, lo, hi, X, h, tries):
 
 def _phi(M, h):
     """:math:`e^{Mh}`, :math:`\\int_0^h e^{Ms} ds` and :math:`\\int_0^h e^{|M|s} ds`."""
-    from scipy.linalg import expm
-
-    n = len(M)
-
-    def pair(Q):
-        E = expm(np.block([[Q, np.eye(n)], [np.zeros((n, 2 * n))]]) * h)
-        return E[:n, :n], E[:n, n:]
-
-    P, G = pair(M)
-    return P, G, pair(np.abs(M))[1]
+    eye = np.eye(len(M))
+    P, _, G = linear_flow(M, h, c=eye)
+    return P, G, linear_flow(np.abs(M), h, c=eye)[2]
 
 
 def inclusion_tube(

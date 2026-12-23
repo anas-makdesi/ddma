@@ -66,6 +66,7 @@ import numpy as np
 from ..core import Abstraction, Box, Citation, FiniteSet, Guarantee, LinearJumpDiffusion
 from ..core.abstractions import Method
 from ..core.builders import Scope
+from ..core.exponential import linear_flow
 from ..core.finite import DeterministicTransitions
 from ..core.guarantees import Assumption, RelationHolds
 from ..core.moments import KIND, MomentBall, MomentDistance, moment_tail
@@ -424,13 +425,8 @@ def _along_flow(system, cert, X, u, tau, substeps) -> tuple:
 
 def _linear_step(system, u, dt) -> tuple:
     """``(E, shift)``: the flow of a linear system after ``dt`` is :math:`E x + shift`."""
-    from scipy.linalg import expm
-
-    n = system.n_x
-    Z = np.zeros((n + 1, n + 1))
-    Z[:n, :n], Z[:n, n] = system.A, system._affine_part(u, None)
-    E = expm(Z * dt)
-    return E[:n, :n], E[:n, n]
+    E, _, shift = linear_flow(system.A, dt, c=system._affine_part(u, None))
+    return E, shift
 
 
 def _check_substeps(system, cert, X, u, tau, substeps, allowed) -> None:

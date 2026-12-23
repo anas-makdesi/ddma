@@ -110,6 +110,7 @@ from typing import Callable, Sequence
 import numpy as np
 
 from ..core import Box, Citation, Guarantee
+from ..core.exponential import linear_flow
 from ..core.finite import DeterministicTransitions
 from ..core.guarantees import Assumption, RelationHolds, SpecificationSatisfied
 from ..core.relations import (
@@ -152,16 +153,11 @@ TOL = 1e-12
 
 def affine_flow(A, b, tau: float) -> Callable:
     """The exact flow of :math:`\\dot x = A x + b` over ``tau`` as a step map
-    ``step(X) -> X+`` on rows (matrix exponential of the augmented matrix)."""
-    from scipy.linalg import expm
-
+    ``step(X) -> X+`` on rows (matrix exponential)."""
     A = np.atleast_2d(np.asarray(A, float))
     n = A.shape[0]
     b = np.zeros(n) if b is None else np.asarray(b, float).reshape(n)
-    M = np.zeros((n + 1, n + 1))
-    M[:n, :n], M[:n, n] = A, b
-    E = expm(M * float(tau))
-    Phi, c = E[:n, :n], E[:n, n]
+    Phi, _, c = linear_flow(A, tau, c=b)
 
     def step(X):
         return np.atleast_2d(np.asarray(X, float)) @ Phi.T + c

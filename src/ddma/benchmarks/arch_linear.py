@@ -30,6 +30,7 @@ import os
 
 import numpy as np
 
+from ..core.exponential import linear_flow
 from ..core.sets import Box
 from ..core.statespace import LinearSystem
 from ..core.timedomain import ContinuousTime, DiscreteTime, SampledFrom
@@ -58,15 +59,9 @@ def load(name: str):
 
 def zoh(A, B, tau: float):
     """Exact zero-order-hold discretisation :math:`(e^{A\\tau}, \\int_0^\\tau e^{As} ds\\, B)`,
-    from the exponential of the block matrix :math:`[[A, B], [0, 0]]` (Van Loan's identity,
-    elementary)."""
-    import scipy.linalg as la
-
-    n, m = B.shape
-    M = np.zeros((n + m, n + m))
-    M[:n, :n], M[:n, n:] = A, B
-    E = la.expm(M * tau)
-    return E[:n, :n], E[:n, n:]
+    by :func:`~ddma.core.exponential.linear_flow`."""
+    Ad, _, Bd = linear_flow(A, tau, c=B)
+    return Ad, Bd
 
 
 def sample_exact(system, tau: float):

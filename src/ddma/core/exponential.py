@@ -1,0 +1,100 @@
+"""The matrix exponential and the integrals that go with it: the flow of a linear system, its
+covariance and its drift. Every exponential in ddma is computed here (NumPy only).
+
+Not ``scipy.linalg.expm``: SciPy 1.18.1 returns wrong entries (errors of up to 30 % were seen)
+for triangular matrices with nearly, but not exactly, equal diagonal entries, for example
+128.0 in place of :math:`8 e^3 = 160.68` for ``[[3, 8], [0, 3 + 4.4e-16]]``. Such matrices are
+common: equal rates in a chain, and every augmented matrix ``[[A, b], [0, 0]]`` of a triangular
+``A``.
+"""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+__all__ = ["linear_flow", "matrix_exponential"]
+
+_TERMS = 24
+
+
+def _halvings(F, t: float) -> int:
+    """How often to halve ``t`` before the power series. The size of ``F`` is
+    max(|F^4|^(1/4), |F^5|^(1/5)), which bounds |F^j|^(1/j) for all j >= 12 (Al-Mohy and Higham
+    2009, proof of Thm. 4.2(a), `almohy2009new`) and, unlike |F|, is hardly blown up by a large
+    entry off the diagonal blocks."""
+    size = float(np.linalg.norm(F, 1)) if F.size else 0.0
+    if size == 0 or t == 0:
+        return 0
+    N = F / size
+    N4 = np.linalg.matrix_power(N, 4)
+    size *= float(max(np.linalg.norm(N4, 1) ** 0.25, np.linalg.norm(N4 @ N, 1) ** 0.2))
+    small = 4.0 * abs(t) * size
+    if not math.isfinite(small):
+        raise ValueError("the matrix times the duration is too large for an exponential")
+    return max(0, math.ceil(math.log2(small))) if small > 0 else 0
+
+
+def linear_flow(F, t: float, *, Q=None, c=None) -> tuple:
+    """``(E, C, d)`` of :math:`\\dot x = F x + c` over the time ``t``: the flow
+    :math:`E = e^{Ft}`, the covariance :math:`C = \\int_0^t e^{Fs} Q e^{F^\\top s} ds` of white
+    noise of intensity ``Q`` (symmetric, n x n) and the drift
+    :math:`d = \\int_0^t e^{Fs} c\\, ds`. ``c`` is a vector or a matrix with n rows (its columns
+    are then integrated together; the identity gives :math:`\\int_0^t e^{Fs} ds`). ``C`` or ``d``
+    is None when ``Q`` or ``c`` is not given.
+
+    Power series over a short time ``s``, then doublings [elementary]:
+    :math:`E(2s) = E(s)^2`, :math:`C(2s) = C(s) + E(s) C(s) E(s)^\\top`,
+    :math:`d(2s) = d(s) + E(s) d(s)`. The same integrals as Van Loan 1978
+    (`vanloan1978computing`), without his block matrix, which holds :math:`-F` and grows
+    without bound for a fast stable system.
+
+    The rounding error grows with the size of ``F t`` (tests: below 256 n eps (1 + t |F|)
+    relative to the largest entry). For small dense matrices: about 40 matrix products. An
+    overflow gives entries that are not finite."""
+    F = np.asarray(F, dtype=float)
+    t = float(t)
+    if F.ndim != 2 or F.shape[0] != F.shape[1]:
+        raise ValueError(f"F must be a square matrix, got shape {F.shape}")
+    n = len(F)
+    if not (np.all(np.isfinite(F)) and math.isfinite(t)):
+        raise ValueError("F and t must be finite")
+    if Q is not None:
+        Q = np.asarray(Q, dtype=float)
+        if Q.shape != (n, n):
+            raise ValueError(f"Q must be {n} x {n}, got shape {Q.shape}")
+    if c is not None:
+        c = np.asarray(c, dtype=float)
+        if c.ndim not in (1, 2) or c.shape[0] != n:
+            raise ValueError(f"c must have {n} rows, got shape {c.shape}")
+    k = _halvings(F, t)
+    s = t / 2.0**k
+    E, P = np.eye(n), np.eye(n)
+    C = None if Q is None else np.zeros_like(Q)
+    d = None if c is None else np.zeros_like(c)
+    L = None if Q is None else s * Q
+    v = None if c is None else s * c
+    for j in range(1, _TERMS + 1):
+        P = P @ F * (s / j)
+        E = E + P
+        if Q is not None:
+            C = C + L
+            L = (F @ L + L @ F.T) * (s / (j + 1))
+        if c is not None:
+            d = d + v
+            v = F @ v * (s / (j + 1))
+    for _ in range(k):
+        if Q is not None:
+            C = C + E @ C @ E.T
+        if c is not None:
+            d = d + E @ d
+        E = E @ E
+    return E, None if Q is None else 0.5 * (C + C.T), d
+
+
+def matrix_exponential(M) -> np.ndarray:
+    """:math:`e^M` of a square matrix (:func:`linear_flow` over the time 1). For
+    :math:`\\int_0^t e^{As} ds\\, B` pass ``B`` as ``c`` of :func:`linear_flow` rather than an
+    augmented matrix: it is as exact however large ``B`` is."""
+    return linear_flow(M, 1.0)[0]

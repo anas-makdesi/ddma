@@ -585,15 +585,15 @@ def _dcdc_boost(b):
     # differences (exact for affine maps in exact arithmetic); an end that is exactly 0 is a
     # structural zero (identical evaluations) and stays 0, which keeps sign patterns
     J_lo, J_hi = J_lo - 1e-9 * np.abs(J_lo), J_hi + 1e-9 * np.abs(J_hi)
-    from scipy.linalg import expm
-
     from ..benchmarks.dcdc_boost import A1, A2
+    from ..core.exponential import matrix_exponential
     from ..methods.symbolic import LipschitzGrowthBound
 
     tau = float(sysm.time.period)
     # the growth bound is for the source's modes: only when the run samples them
     same = all(
-        np.allclose(Phi, expm(A * tau), rtol=1e-6, atol=1e-9) for Phi, A in zip(mats, (A1, A2))
+        np.allclose(Phi, matrix_exponential(A * tau), rtol=1e-6, atol=1e-9)
+        for Phi, A in zip(mats, (A1, A2))
     )
 
     def lipschitz(u):
@@ -638,13 +638,12 @@ def _dc_motor_pola(b):
     as E v, so w_bar = |E| v_bar in state units) [elementary]."""
     from ..benchmarks import dc_motor
     from ..core import LinearSystem, is_discrete_time
+    from ..core.exponential import matrix_exponential
     from ..methods.symbolic import LipschitzGrowthBound
 
     if not (isinstance(b.system, LinearSystem) and is_discrete_time(b.system)):
         return Knowledge(origin="continuous-time entry: knowledge is for its sampled model")
     base = _linear(b)
-    from scipy.linalg import expm
-
     tau = float(b.system.time.period)
     sup = getattr(b.system.disturbance, "support", None)
     same_w = (
@@ -653,7 +652,10 @@ def _dc_motor_pola(b):
         and np.allclose(sup.hi, dc_motor.W.hi)
     )
     if not (
-        same_w and np.allclose(np.asarray(b.system.A, float), expm(dc_motor.A * tau), atol=1e-12)
+        same_w
+        and np.allclose(
+            np.asarray(b.system.A, float), matrix_exponential(dc_motor.A * tau), atol=1e-12
+        )
     ):
         return base  # a variant with other dynamics: no growth bound of the source's motor
     L = np.array(dc_motor.A, float)
@@ -681,10 +683,9 @@ def _pendulum_janssens(b):
     flow bounds L_x = |e^{L tau}|_inf, L_w = 0 (no disturbance) [elementary]. The harness's
     sampled step is classical Runge-Kutta, whose error the growth bound does not cover, so the
     knowledge is marked uncertified (as the Reissig-Rungger pendulum reproduction)."""
-    from scipy.linalg import expm
-
     from ..benchmarks import pendulum_janssens as pj
     from ..core import is_discrete_time
+    from ..core.exponential import matrix_exponential
     from ..core.statespace import rk4_step
     from ..methods.symbolic import LipschitzGrowthBound
 
@@ -707,7 +708,7 @@ def _pendulum_janssens(b):
     return Knowledge(
         growth_bound=growth_bound,
         flow=FlowBounds(
-            L_x=float(np.abs(expm(L * tau)).sum(axis=1).max()),
+            L_x=float(np.abs(matrix_exponential(L * tau)).sum(axis=1).max()),
             L_w=0.0,
             w_bar=np.zeros(2),
             tau=tau,
