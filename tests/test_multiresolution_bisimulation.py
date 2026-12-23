@@ -417,11 +417,18 @@ def test_outputs_other_than_the_state_are_refused():
         multiresolution_bisimulation(s, 0.5, 9)
     with pytest.raises(ValueError, match="output"):
         multiresolution_bisimulation(dataclasses.replace(ROTATION, C=5 * np.eye(2)), 0.5, 9)
+    noisy = dataclasses.replace(ROTATION, measurement_noise=Box([-1, -1], [1, 1]))
+    with pytest.raises(ValueError, match="noise"):
+        multiresolution_bisimulation(noisy, 0.5, 9)
 
 
 def test_starts_outside_the_box_are_refused(rotation):
     with pytest.raises(ValueError, match="start"):
         rotation.run([1.5, 0.0], 3)
+    with pytest.raises(ValueError, match="start"):
+        rotation.run([np.nan, 0.0], 3)
+    with pytest.raises(ValueError, match="start"):
+        rotation.run([0.0], 3)
     with pytest.raises(ValueError, match="start"):
         rotation.avoids(Box([0.5, -1], [1, 1]), start=Box([1.5, -0.1], [2, 0.1]))
 
@@ -431,6 +438,18 @@ def test_next_states_on_a_side_of_the_box_that_rounding_moves_out():
     X = Box([-0.6, -1.3], [2.1, 0.1])
     s = dataclasses.replace(linear([[-0.03, 0.62], [-0.61, -0.64]], X), c=np.array([-0.56, 0.25]))
     m = multiresolution_bisimulation(s, 3.0, points=grid(X, 4), max_refinements=0)
+    m.verify()
+
+
+@pytest.mark.parametrize("A, X, c, k", [
+    ([[0.27, 0.55], [0.7, -0.76]], Box([99999, 99998], [100002, 100001.7]),
+     [17999.76, 105999.08], 3),
+    ([[0.59, 0.66], [0.21, 0.77]], Box([-1.7, -0.8], [1.2, 0.8]), [0.3, 0.37], 3),
+])  # fmt: skip
+def test_repairs_that_did_not_end(A, X, c, k):
+    # found by the second review: a box far from 0, and states that creep along a side
+    s = dataclasses.replace(linear(A, X), c=np.array(c))
+    m = multiresolution_bisimulation(s, 50.0, points=grid(X, k), max_refinements=0)
     m.verify()
 
 

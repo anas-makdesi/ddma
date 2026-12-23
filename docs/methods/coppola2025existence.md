@@ -74,11 +74,12 @@ direction. Then `as_abstraction()` and `finite_transitions()` refuse, because th
 
 1. **Thm. 2 is too general as printed.** It is stated for every positive function $\varepsilon(x, \xi)$. For $\varepsilon(x, \xi) = |x - \xi| / 2$ ($x \ne \xi$),
    $\varepsilon(x, x) = 1$, no finite model exists. The proof uses a function of $\xi$ only, which the paper assumes from Sec. V-C on "for notational simplicity".
-   In that case the theorem is true, also without its assumption that runs stay close to each other (R-0152, items 3 and 4). So the
+   In that case the theorem is true, also with continuity of $f$ in place of its assumption that runs stay close to each other (R-0152, items 3 and 4). So the
    examples and the algorithm are not affected.
 2. **Thm. 2 covers no system beyond the known class.** The systems whose runs stay close to each other (δ-UB) are more than the
    incrementally stable ones (δ-GAS). But Thm. 2 also asks for a compact set and an attracting stable equilibrium, and then every
-   continuous system is δ-GAS (R-0152, item 5). Cor. 4, for domains that every run leaves, does go further.
+   continuous system is δ-GAS (R-0152, item 5). The same holds for
+   Cor. 4 when the system stops at the edge of the domain: all runs are then finite. What Thm. 2 does add are errors without a positive lower bound.
 3. **The example "Non δ-GAS System" (Sec. VII-C) is δ-GAS on its domain.** For first differences $a$ and $b$ of two runs, the differences after $k$ steps are at most
    $2^{-k} |a|$ and $2^{-k} (|b| + 12 |a|)$. The distance can grow at first, which the definition allows. On the whole plane the system is not δ-GAS.
 4. **Domains that steps leave.** The definitions need $f : X \to X$. In Sec. VII-C $f(3, 5) = (1.5, 7)$ lies outside $X = [-0.5, 3] \times [-0.5, 5]$, and in
@@ -104,7 +105,7 @@ The clusters are random and the authors' code is not published, so the numbers o
 | VII-D | 300 | 300, on $[-1, 1]^2$ (the source gives no domain) |
 | Table I, error 0.3 / 0.2 / 0.1 | 152 / 203 / 1431 | 78 / 236 / 2977 |
 
-**A plain grid does at least as well.** Take the centres of equal squares as points and keep the rest of the method. In the order of the rows from
+**A plain grid does at least as well in all but one case.** Take the centres of equal squares as points and keep the rest of the method. In the order of the rows from
 VII-A on, 25, 81, 49, 121 and 81 cells are enough (VII-C once), and 81, 289 and 1089 for Table I. Only for the error 0.2 is this more than the source's
 number. So in these examples the few states come from the sets that fit the dynamics, not from the clusters.
 

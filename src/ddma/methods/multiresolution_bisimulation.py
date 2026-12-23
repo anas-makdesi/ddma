@@ -126,6 +126,8 @@ class _StepMap:
             raise ValueError("the method needs a system in discrete time")
         if getattr(system, "output_map", None) not in (None, identity_output):
             raise ValueError("the output of the system must be its state")
+        if getattr(system, "measurement_noise", None) is not None:
+            raise ValueError("the output of the system must be its state, without noise")
         self.system, self.n = system, int(system.n_x)
 
     def __call__(self, x) -> np.ndarray:
@@ -477,7 +479,10 @@ def least_scales(mesh: Mesh, f, successor, asked, *, template: str = "rows",
     first = mesh.first
     E = np.zeros((0, X.dim)) if extra is None else np.atleast_2d(np.asarray(extra, float))
     fE = f(E) if len(E) else E
-    near = 1e-9 * (X.hi - X.lo)  # a next state on a side of the box may be rounded out of it
+    # a state on a side of a set may be rounded out of it; adding points is always allowed
+    reach = 16 * np.finfo(float).eps * np.maximum(np.abs(X.lo), np.abs(X.hi))
+    near = 1e-9 * (X.hi - X.lo) + reach
+    slack = 1e-12 + np.abs(H) @ reach / s
 
     def ratio(q, y):
         r = slice(first[q], first[q + 1])
@@ -488,7 +493,7 @@ def least_scales(mesh: Mesh, f, successor, asked, *, template: str = "rows",
         y = f(_probe(V, mesh.points[q], straight))
         if len(E):
             r = slice(first[q], first[q + 1])
-            y = np.vstack([y, fE[np.all(ratio(q, E) <= theta[r] * (1 + 1e-12), axis=1)]])
+            y = np.vstack([y, fE[np.all(ratio(q, E) <= theta[r] + slack[r], axis=1)]])
         if stops:
             y = y[np.all((y >= X.lo - near) & (y <= X.hi + near), axis=1)]
         v = ratio(d[q], y)
@@ -763,7 +768,8 @@ class MultiresolutionBisimulation:
         """Abstract states of the run from the cell of ``x0``: at every step :math:`k` the true
         state is within ``bounds[q_k]`` of ``points[q_k]``, as long as it has not left the box."""
         x0 = np.asarray(x0, float).reshape(-1)
-        if np.any(x0 < self.mesh.X.lo) or np.any(x0 > self.mesh.X.hi):
+        X = self.mesh.X
+        if x0.shape != (X.dim,) or not (np.all(x0 >= X.lo) and np.all(x0 <= X.hi)):
             raise ValueError("the run must start in the box of the model")
         q = [int(self.mesh.index_of(x0)[0])]
         for _ in range(int(steps)):
@@ -795,7 +801,8 @@ class MultiresolutionBisimulation:
         """True when it is proven that no run from ``start`` (default: every state of the box)
         meets the box ``unsafe`` before it leaves :math:`X`: no abstract state that is reached
         from a cell that meets ``start`` has a set :math:`R_q` that meets ``unsafe``. False means
-        not proven, not that a run meets it. ``start`` must lie in :math:`X`."""
+        not proven, not that a run meets it. ``start`` must lie in :math:`X`;
+        a part of ``unsafe`` outside :math:`X` is not looked at."""
         X = self.mesh.X
         if start is not None and (np.any(start.lo < X.lo) or np.any(start.hi > X.hi)):
             raise ValueError("the start set must lie in the box of the model")
@@ -923,9 +930,10 @@ def multiresolution_bisimulation(
     it needs many more states). ``refine``: cells that fail are cut in two (``"cut"``, as in the
     source), or cut and replaced by the Voronoi cells of the new points (``"voronoi"``).
     ``margin``: how much larger the scales are than the probed points ask (default :math:`10^{-6}`
-    for a linear map, 1 % otherwise). A mesh is cut at most ``max_refinements`` times, up to
-    ``max_states`` cells; Z3 may send back states at most ``max_repairs`` times per mesh;
-    ``max_passes``: see :func:`least_scales`; ``timeout`` in seconds is per question to Z3.
+    for a linear map, 1 % otherwise), ten times more after every ten repairs of a mesh. A mesh is
+    cut at most ``max_refinements`` times, up to ``max_states`` cells; Z3 may send back states at
+    most ``max_repairs`` times per mesh; ``max_passes``: see :func:`least_scales`; ``timeout`` in
+    seconds is per question to Z3.
 
     Raises :class:`MeshTooCoarse` when no model was found within the limits, and
     :class:`SolverUndecided` when Z3 cannot decide a question."""
@@ -953,9 +961,9 @@ def multiresolution_bisimulation(
         asked = _bounds(resolution, mesh.points)
         successor = mesh.index_of(f(mesh.points))
         proven, before = np.zeros(mesh.n_cells, bool), np.full(mesh.first[-1], np.nan)
-        for _ in range(max_repairs + 1):
+        for k in range(max_repairs + 1):
             least = least_scales(mesh, f, successor, asked, template=template, straight=straight,
-                                 stops=stops, extra=extra, margin=margin,
+                                 stops=stops, extra=extra, margin=margin * 10 ** (k // 10),
                                  max_passes=max_passes)  # fmt: skip
             if not least.ok:
                 break
