@@ -45,8 +45,15 @@ X = core.rectangular.RectangularPartition.uniform([0], [1], [40])
 measured = law.sample(np.random.default_rng(0), 5000)  # only these values are used
 pieces = NoisePieces.from_samples(measured, 50)
 c = X.cell_centers(X.all_indices())[:, 0]
-a = polytopic_abstraction(system, X, core.FinitePointPartition([[0.1], [0.4]]), pieces,
-                          block=4, apart=[(c > 0.7) & (c < 0.9)], alpha=1e-6)
+a = polytopic_abstraction(
+    system,
+    X,
+    core.FinitePointPartition([[0.1], [0.4]]),
+    pieces,
+    block=4,
+    apart=[(c > 0.7) & (c < 0.9)],
+    alpha=1e-6,
+)
 b = core.probability_bounds(a, 10, target=core.Box([0.7], [0.9]), safe=core.Box([0], [1]))
 b.at([0.1])  # holds with confidence 1 - 1e-6 over the samples
 ```
@@ -91,6 +98,10 @@ and always have the same law.
    model is the better one stands.
 6. **Interval models and finer grids** (`gracia2026optimality`, Thm. 4). The theorem says that there are systems for which interval models never converge. It
    does not say so for every system that stretches cells; its proof is one example.
+7. **Table 1 of `gracia2025beyond`, rows 1 and 2.** The average bounds of 100 random states (0.645 and 1.000 for intervals, 0.715 and 1.000 for
+   clusters) leave gaps of 0.355 and 0.285, but the printed $e_{avg}$ are 0.156 and 0.129. For all other rows of this case the two fit. ddma
+   gets 0.138 and 0.118 when target and obstacles are clusters of their own, and 0.366 and 0.295 when they are not. So the two
+   columns may come from two versions of the models (a guess).
 
 ## Results
 
@@ -98,7 +109,35 @@ and always have the same law.
 that are neither target nor unsafe. The samples are drawn by ddma. "Source" is the printed $e_{avg}$, which is defined
 as the average over all states; for case 5 that average is 0.16 in ddma where the source has 0.37.
 
-RESULTS_TABLE
+| case (Table 1 of `gracia2025temporal`) | $N$ | source | ddma | ddma, Clopper-Pearson |
+|---|---|---|---|---|
+| pendulum, $100^2$ cells | 5000 / $10^4$ / $10^5$ | 0.552 / 0.007 / 0.003 | 0.119 / 0.050 / 0.019 | 0.078 / / |
+| pendulum with less torque, $200^2$ | $5 \cdot 10^4$ / $10^6$ / $10^7$ | 0.440 / 0.048 / 0.033 | 0.100 / 0.029 / 0.026 | |
+| the same without clusters | $10^7$ | 0.164 | 0.087 | |
+| 3-D unicycle, $39^3$ | $10^4$ / $10^5$ / $10^6$ | 0.579 / 0.267 / 0.156 | 0.120 / 0.105 / 0.101 | 0.102 / / |
+| 3-D unicycle, difficult, $39^3$ | $10^6$ | 0.241 | 0.116 (0.116 without clusters) | |
+| noise that multiplies, $60^2$ | 4705 / 47,250 / 472,200 | 0.369 / 0.296 / 0.258 | 0.257 / 0.206 / 0.185 | 0.222 / / |
+| the same without clusters | 4371 | 0.377 | 0.283 | |
+| the same, $96^2$, with / without clusters | 472,200 | 0.243 / 0.256 | 0.155 / 0.186 | |
+| 2-D unicycle, temporal goal, $60^2$ | 5000 / $10^4$ | 0.087 / 0.038 | 0.000 / 0.000 | |
+
+| case (Table 1 of `gracia2025beyond`): 2-D unicycle | source | ddma |
+|---|---|---|
+| $30^2$ cells: intervals / clusters / set-valued | 0.156 / 0.129 / 0.083 | 0.138 / 0.118 / 0.063 |
+| $60^2$ cells: intervals / clusters / set-valued | 0.064 / 0.044 / 0.027 | 0.070 / 0.046 / 0.022 |
+
+- *What agrees.* More samples and clusters close the gap; clusters help little in the difficult unicycle (source: 0.165 with, 0.166
+  without, on a slightly finer grid). The order interval, cluster, set-valued holds everywhere. For the room in Fig. 3 of
+  `gracia2026optimality` the largest gap of the set-valued model falls from 1 to 0.015 in eight rounds (figure: 0.02),
+  and that of the interval model stays 1.
+- *What does not.* With few samples ddma's bounds are much closer together than the printed ones (pendulum with $N = 5000$, both 3-D cases).
+  The reason is not known. As a check, simulated steps from 150 random cells lay in the model, and simulated runs of the controller within
+  its bounds, for the pendulum ($N = 5000$) and the 3-D unicycle ($N = 10^4$). For the pendulum with $N \ge 10^4$ the printed gap is smaller than ddma's; see point 4.
+- *2-D unicycle with a temporal goal.* Every step moves the robot by at least 0.01, so from every cell where the goal can be met it is
+  met with probability 1, and ddma proves it: the gap is 0.000 within 60 steps, and 0.063 within 30. The printed gap may come from
+  an iteration that was stopped early (a guess).
+- *Target and obstacles.* The papers treat each as one state. Without `apart=` the gap of the interval model on $30^2$ cells is
+  0.37 instead of 0.14.
 
 ## Complexity
 

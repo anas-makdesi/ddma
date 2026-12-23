@@ -159,6 +159,7 @@ join the wave whose machinery they need.
 | 9 Models learned from noisy data | 205 (methods catalogue) | Reed, Laurenti, Lahijanian 2023 | M4.20 | done [#272](https://github.com/anas-makdesi/ddma/pull/272) |
 | 9 Models learned from noisy data | 210 (methods catalogue) | Rickard, Badings, Romao, Abate 2023 | M4.22 | done [#271](https://github.com/anas-makdesi/ddma/pull/271) |
 | 9 Models learned from noisy data | 176 (methods catalogue) | Delimpaltadakis, Lahijanian, Mazo, Laurenti 2023 | M4.23 | done [#270](https://github.com/anas-makdesi/ddma/pull/270) |
+| 9 Models learned from noisy data | 167, with 166 (methods catalogue) | Gracia, Laurenti, Mazo, Abate, Lahijanian 2025; Gracia, Lahijanian 2025, 2026 | M4.25 | done [#PRN](https://github.com/anas-makdesi/ddma/pull/PRN) |
 | not yet placed | 28 | Saoud et al. 2026, complete abstractions | M5.3 | planned |
 
 ## M0: Foundations
@@ -416,6 +417,7 @@ time, when a reproduction needs them.
 | M4.21 | **Coppola, Peruffo, Romao, Abate, Mazo (L-CSS 2024)**: inputs that aim at one of several target points, noise known from samples. Wave 9, methods catalogue #85. | Paper results reproduced on M4.9; bundles compared with other choices of target points. | done: Python [#266](https://github.com/anas-makdesi/ddma/pull/266) (`ddma.methods.target_bundle_abstraction`, R-0134): Fig. 6 and the model sizes of Table I reproduced (0.86 to 1.18 of the printed sizes), the advantage of pairs on fine grids not; only linear dynamics; not in the comparison harness yet (needs a task whose answer is a probability); MATLAB planned |
 | M4.22 | **Rickard, Badings, Romao, Abate (QEST 2023)**: interval models of linear systems whose mode jumps at random, noise from samples. Wave 9, methods catalogue #210. | Averages of the room example reproduced; one controller for all parts of a goal. | done: Python [#271](https://github.com/anas-makdesi/ddma/pull/271) (`ddma.methods.jump_abstraction`, R-0135): averages of Figs. 5, 7 and 9 with four fitted settings; one controller per part of a goal, two joined steps of the drone and the input formula corrected; not reproduced: Fig. 3, numbers of transitions, run times; MATLAB planned |
 | M4.23 | **Delimpaltadakis, Lahijanian, Mazo, Laurenti (HSCC 2023)**: finite random models whose input is a vector from a continuous set. Wave 9, methods catalogue #176. | Loss of sampled inputs against the whole set reproduced; numbers with a proof of what the optimiser can have missed. | done: Python [#270](https://github.com/anas-makdesi/ddma/pull/270) (`ddma.methods.continuous_inputs`, R-0136), for finite models and a fixed number of steps, no core change: same order of losses as Table 1 on own random models; not reproduced: Fig. 1 and Table 1 as printed, the comparison of times; input vectors in the core, for goals without a time limit and for real systems, come separately; not in the comparison harness (its answers are probabilities or rewards); MATLAB planned |
+| M4.25 | **Gracia, Laurenti, Mazo, Abate, Lahijanian (L4DC 2025)** with **Gracia, Lahijanian (2025, 2026)**: bounds for clusters of cells, and noise cut into pieces that keep their probability. Wave 9, methods catalogue #167 and #166. | Paper results reproduced; the bounds hold for noise samples with one confidence for all steps. | done: Python [#PRN](https://github.com/anas-makdesi/ddma/pull/PRN) (`ddma.methods.polytopic_abstraction`, R-0138), no core change: the order of the models and the trends of Table 1 agree, most gaps are smaller than printed; the multi-interval model is not built; not in the comparison harness yet (needs a task whose answer is a probability); MATLAB later |
 
 ## M5: Relations without a partition, and ddma's own unpackaged results
 
@@ -570,3 +572,4 @@ linked in the M0 and M1 tables.
 | [#272](https://github.com/anas-makdesi/ddma/pull/272) | M4.20 |
 | [#271](https://github.com/anas-makdesi/ddma/pull/271) | M4.22 |
 | [#270](https://github.com/anas-makdesi/ddma/pull/270) | M4.23 |
+| [#PRN](https://github.com/anas-makdesi/ddma/pull/PRN) | M4.25 |
