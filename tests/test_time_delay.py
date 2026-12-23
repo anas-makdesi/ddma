@@ -372,3 +372,28 @@ def test_build_refuses():
         DelaySystem(sy.rhs, 2, sy.input_set, [0.0])
     with pytest.raises(ValueError, match="give delays"):
         DelaySystem(sy.rhs, 2, sy.input_set)
+
+
+def test_invalid_numbers_are_refused():
+    J = scalar()
+    c = halanay_certificate(*J)
+    kw = dict(N=1, theta=0.01)
+    for bad in (
+        dict(initial=lambda s: [np.nan if -0.03 < s < -0.02 else 0.0]),
+        dict(flow_error=np.nan, eps=1.0),
+        dict(omega=np.nan, eps=1.0),
+        dict(eps=np.nan),
+        dict(dt=0.0),
+    ):
+        with pytest.raises(ValueError):
+            build_delay_symbolic_model(J[0], c, 1.0, [[0.0]], **kw, **bad)
+    with pytest.raises(ValueError, match="omega"):
+        source_input_lattice(J[0].input_set, 0.0)
+    with pytest.raises(ValueError, match="2 positive entries"):
+        cover_inputs(Box([0, 0], [1, 1]), 0.1, [1.0])
+    # an unstable numerical solution with a wrong error bound from the caller
+    sy = DelaySystem(lambda x, xd, u: -400 * x + xd[:, 0] + u, 1, Box([0], [1]), [0.1])
+    c = halanay_certificate(sy, ([[-400]], [[-400]]), ([[[1]]], [[[1]]]), ([[1]], [[1]]))
+    for tau in (1.5, 1.45):
+        with pytest.raises(ValueError, match="reduce dt"):
+            build_delay_symbolic_model(sy, c, tau, [[1.0]], flow_error=1e-6, **kw)

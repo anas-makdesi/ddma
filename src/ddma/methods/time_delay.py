@@ -393,6 +393,8 @@ class Splines:
     def round(self, histories) -> np.ndarray:
         """Lattice indices ``(k, (N+2) n)`` of the spline nearest to each history (k, K+1, n)."""
         v = np.asarray(histories, float)[:, :: self.refine] / (2 * self.theta * self.scale)
+        if not np.all(np.abs(v) < 2.0**53):
+            raise ValueError("a value is too large for the lattice (unstable solution? reduce dt)")
         return np.rint(v).astype(np.int64).reshape(len(v), -1)
 
     def values(self, idx) -> np.ndarray:
@@ -405,12 +407,20 @@ class Splines:
 # ---------------------------------------------------------------------------- inputs
 
 
+def _input_scale(U, omega, input_scale):
+    if not (0 < omega < np.inf):
+        raise ValueError("omega must be positive and finite")
+    m = len(U.lo)
+    s = np.ones(m) if input_scale is None else np.asarray(input_scale, float).reshape(-1)
+    if len(s) != m or not np.all(s > 0):
+        raise ValueError(f"input_scale needs {m} positive entries")
+    return s
+
+
 def cover_inputs(U: Box, omega: float, input_scale=None) -> tuple[np.ndarray, float]:
     """``(points, radius)``: a grid in the box ``U`` with every input within ``radius`` <=
     ``omega`` of a point (scaled maximum norm)."""
-    s = np.ones(len(U.lo)) if input_scale is None else np.asarray(input_scale, float)
-    if not omega > 0:
-        raise ValueError("omega must be positive")
+    s = _input_scale(U, omega, input_scale)
     axes, radius = [], 0.0
     for lo, hi, v in zip(U.lo, U.hi, s):
         k = max(int(np.ceil((hi - lo) / (2 * omega * v) - 1e-9)), 1)
@@ -428,7 +438,7 @@ def source_input_lattice(U: Box, omega: float, input_scale=None) -> tuple[np.nda
     last multiple (:math:`U = [0, 1]`, :math:`\\omega = 0.3`: points 0, 0.6, radius 0.4). With
     ``input_scale`` the multiples and the radius are in units of the scale, as in
     :func:`cover_inputs`."""
-    s = np.ones(len(U.lo)) if input_scale is None else np.asarray(input_scale, float)
+    s = _input_scale(U, omega, input_scale)
     axes, radius = [], 0.0
     for lo, hi, v in zip(U.lo, U.hi, 2 * omega * s):
         ks = np.arange(np.ceil(lo / v - 1e-9), np.floor(hi / v + 1e-9) + 1)
@@ -667,6 +677,8 @@ def _history(fn, times, n):
     v = np.array([np.asarray(fn(s), float).reshape(-1) for s in times])
     if v.shape != (len(times), n):
         raise ValueError(f"a history must return {n} values")
+    if not np.all(np.isfinite(v)):
+        raise ValueError("a history must have finite values")
     return v
 
 
@@ -723,8 +735,10 @@ def build_delay_symbolic_model(
     U = system.input_set
     if inputs.shape[1] != len(U.lo) or not np.all(U.contains(inputs)):
         raise ValueError("the inputs must be rows inside the input set")
-    if omega is not None and omega < 0:
-        raise ValueError("omega must be nonnegative")
+    if omega is not None and not (0 <= omega < np.inf):
+        raise ValueError("omega must be nonnegative and finite")
+    if dt is not None and not (0 < dt < np.inf):
+        raise ValueError("dt must be positive and finite")
     sp = Splines(D, int(N), float(theta), c.scale, int(refine))
     fn0 = initial or (lambda s: np.zeros(n))
     xi0 = _history(fn0, sp.times, n)
@@ -763,8 +777,8 @@ def build_delay_symbolic_model(
         flow_error = _estimate_flow_error(system, sp, index, inputs, tau, dt,
                                           np.random.default_rng(0))  # fmt: skip
     rho = float(flow_error)
-    if rho < 0:
-        raise ValueError("flow_error must be nonnegative")
+    if not (0 <= rho < np.inf):
+        raise ValueError("flow_error must be nonnegative and finite")
 
     # bounds on size, speed and curvature of the nominal trajectories from symbolic states
     s = c.scale
@@ -772,6 +786,11 @@ def build_delay_symbolic_model(
     bu = np.max((U.hi - U.lo) / 2 / c.input_scale)  # inputs measured from their centre
     g = c.gain(c.c * bu + c.offset)
     B0 = max(float(np.max(np.abs(sp.values(first)) / s)), (g + theta + rho) / (1 - beta1))
+    if float(np.max(np.abs(index))) * 2 * theta > B0 * (1 + 1e-9):
+        raise ValueError(
+            "the computed states are larger than the stability bounds allow: the numerical "
+            "error is larger than flow_error (reduce dt) or a Jacobian bound is wrong"
+        )
     B = B0 + g
     speed = float(np.max(c.size * B + c.c * bu + c.offset))
     M = float(np.max(c.size)) * speed
@@ -793,7 +812,7 @@ def build_delay_symbolic_model(
     start = float(np.max(np.abs(_history(fn0, fine, n) - q0) / s))
     if eps is None:
         eps = max(least, start)
-    if eps < least * (1 - 1e-12) or eps < start:
+    if not (eps >= least * (1 - 1e-12) and eps >= start):
         raise ValueError(
             f"eps = {eps:g} is below the smallest precision {max(least, start):g} (contraction "
             f"{beta1:.3g}, input {e_u:.3g}, delay {e_d:.3g}, rounding {Lam:.3g}, flow {rho:.3g})"
