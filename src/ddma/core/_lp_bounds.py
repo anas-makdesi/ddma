@@ -248,10 +248,11 @@ def proven_empty(H, k, H_eq, k_eq) -> bool:
 
     .. math:: y^\\top \\mathsf{k} + \\mu^\\top \\mathsf{k}_= + \\sup_x r^\\top x < 0,
 
-    because every point has :math:`0 \\le y^\\top \\mathsf{k} + \\mu^\\top \\mathsf{k}_= + r^\\top
-    x` [elementary; the easy half of Farkas' lemma with an inexact multiplier. Checking such a
-    certificate after the solver is known from `neumaier2004safe`]. A linear program proposes the multipliers; then :math:`r` is brought to 0, or :math:`r^\\top x` is bounded
-    by :func:`upper_bounds` on a larger set that has points (the same rows, each moved outward).
+    because every point has :math:`0 \\le y^\\top \\mathsf{k} + \\mu^\\top \\mathsf{k}_= +
+    r^\\top x` [elementary; the easy half of Farkas' lemma with an inexact multiplier. Checking
+    such a certificate after the solver is known from `neumaier2004safe`]. A linear program
+    proposes the multipliers; then :math:`r` is brought to 0, or :math:`r^\\top x` is bounded by
+    :func:`upper_bounds` on a larger set that has points (the same rows, each moved outward).
     All of it is evaluated in exact arithmetic, so a failing solver can only cause a wrong
     False."""
     rows = _Rows(H, k, H_eq, k_eq)
