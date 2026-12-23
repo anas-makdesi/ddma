@@ -190,7 +190,7 @@ OPTIONS = {
         bits=13, slope=0.0, rate=1e-4, tau_entropy=7.5e-5, tau_rate=7.5e-5, priority=0.3, mix=0.5
     ),
     "pendulum": dict(
-        bits=13, slope=0.0, rate=1e-4, tau_entropy=7.5e-5, tau_rate=7.5e-5, priority=0.3, mix=0.5,
+        bits=13, slope=0.0, rate=1e-3, tau_entropy=7.5e-5, tau_rate=7.5e-5, priority=0.3, mix=0.5,
         latent_actions=3, replay="loss", tau_correction=1e-5,
     ),
 }  # fmt: skip
@@ -326,14 +326,26 @@ def trusted_steps(match, runs, confidence=CONFIDENCE, limit=0.5):
 
 
 def train(key, replay, seed, folder, steps=1_000_000):
-    """Train one map; writes ``folder/KEY-REPLAY-SEED.npz``."""
+    """Train one map; writes ``folder/KEY-REPLAY-SEED.npz``. ``replay``: ``"paper"``, or with one
+    change, ``"uniform"`` (plain memory) or ``"marginal"`` (the entropy that the text of the
+    source describes; its figures fit the entropy of single states)."""
     Path(folder).mkdir(parents=True, exist_ok=True)
     d = dict(np.load(DATA))
     net = _unpack(d, f"{key}.rl")
-    opt = lt.TrainingOptions(**{**OPTIONS[key], "seed": seed, "steps": steps})
+    options = {"entropy_of": "states", **OPTIONS[key], "seed": seed, "steps": steps}
     if replay == "uniform":
-        opt.replay = "uniform"
-    saved = {}
+        options["replay"] = "uniform"
+    elif replay == "marginal":
+        options["entropy_of"] = "marginal"
+    elif replay != "paper":
+        raise SystemExit("REPLAY must be paper, uniform or marginal")
+    opt = lt.TrainingOptions(**options)
+    saved, steps_done = {}, []
+
+    def save():
+        """After every report, so that a run that is cut off is not lost."""
+        path = Path(folder) / f"{key}-{replay}-{seed}.npz"
+        np.savez_compressed(path, history=json.dumps(steps_done), **saved)
 
     def report(c, t):
         e = evaluate(key, c, np.random.default_rng(t), build=50_000, check=50_000)
@@ -345,13 +357,15 @@ def train(key, replay, seed, folder, steps=1_000_000):
         }
         print(key, replay, seed, t, {k: round(v, 4) for k, v in out.items()}, flush=True)
         saved.update(pack_controller(f"{key}.{t}", c))
+        steps_done.append({"steps": t, "report": out})
+        save()
         return out
 
     rec = lt.train_latent_model(
         TRAIN_ON.get(key, SYSTEMS[key]), original(key, net), opt, report=report
     )
-    history = json.dumps(rec.history)
-    np.savez_compressed(Path(folder) / f"{key}-{replay}-{seed}.npz", history=history, **saved)
+    steps_done[:] = rec.history
+    save()
     return rec
 
 
