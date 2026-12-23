@@ -144,7 +144,7 @@ def _surely_holds(S, b: int, U) -> bool:
             lo, hi = (side[None] for side in _sure_hull(U))
         front = np.repeat(front, len(lo), axis=0)
         return bool(np.all(_boxes_inside(S, np.hstack([front, lo]), np.hstack([front, hi]))))
-    except (AttributeError, NotImplementedError, RuntimeError, TypeError, ValueError):
+    except (AttributeError, ImportError, RuntimeError, TypeError, ValueError):
         return False
 
 
@@ -171,11 +171,11 @@ class JumpSystem(_SignatureMixin):
     - ``input_space``: only needed when the modes have different input sets. It must hold
       :math:`(b, u)` for every switching action :math:`b` of a mode and every input :math:`u` of
       that mode, because the abstractions use all of them. This is checked when an abstraction is
-      built, which is refused when it is not known to be true. It is known for the default.
-      Otherwise the box around a mode's inputs (or every point, for a ``FiniteSet``) must lie
-      in the set, or in one member of a union; inputs in a polytope are known only when the set
-      is a product with that same polytope. After ``dataclasses.replace`` with other modes, give
-      ``input_space=None`` to get the default again.
+      built, which is refused when it is not known to be true. It is known for the default,
+      for a product of numbers with the mode's own input set, and when a box, a finite set, a
+      product of these or one member of a union of these holds the box around the mode's
+      inputs (or every point, for a ``FiniteSet``). Inputs in a polytope are known only in the
+      first two cases.
 
     A state is the vector :math:`(z, x)` and an input the vector :math:`(b, u)`, mode and action
     as numbers. The step uses the dynamics and the noise of the *current* mode; :math:`x^+` and
@@ -641,7 +641,7 @@ def _checked_parts(system, parts) -> tuple:
             if not _surely_holds(system.input_space, b, mode.input_space):
                 raise ValueError(
                     "input_space of the jump system is not known to hold (b, u) for all actions b "
-                    "and inputs u of every mode; input_space=None gives a set that does"
+                    "and inputs u of every mode"
                 )
     return parts, grid
 

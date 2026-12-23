@@ -575,3 +575,16 @@ def test_what_is_known_about_sets():
     assert _surely_holds(core.ProductSet((numbers, unit)), 0, two)
     assert not _surely_holds(core.ProductSet((numbers, unit)), 1, two)
     assert not _surely_holds(core.Box([0, 0], [1, 1]), 0, two)
+
+
+def test_a_hull_that_needs_a_missing_solver_is_not_decided(monkeypatch):
+    from ddma.methods.jump_abstraction import _surely_holds
+
+    def missing(self):
+        raise ImportError("SciPy is missing")
+
+    cut = core.ConstrainedZonotope([0, 0], np.eye(2), [[1, 1]], [0])
+    box = core.Box([0, -2, -2], [1, 2, 2])
+    assert _surely_holds(box, 0, cut)
+    monkeypatch.setattr(core.ConstrainedZonotope, "box_hull", missing)
+    assert not _surely_holds(box, 0, cut)
