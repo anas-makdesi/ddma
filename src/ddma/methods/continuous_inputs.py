@@ -106,7 +106,8 @@ class _Inputs:
         if not (np.all(np.isfinite(hull.lo)) and np.all(np.isfinite(hull.hi))):
             raise ValueError("the input set must be bounded")
         self.hull = hull
-        self.center = _center(A)
+        # the mean of the vertices can round off a coordinate that is fixed
+        self.center = np.clip(_center(A), hull.lo, hull.hi)
         self.corners = _vertices(hull) if self.vertices is None else self.vertices
         self.fixed = hull.hi <= hull.lo  # coordinates that cannot be chosen
 

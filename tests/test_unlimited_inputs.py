@@ -550,3 +550,21 @@ def test_a_model_that_cannot_number_its_inputs_is_refused():
     model = Sloppy(random_model(np.random.default_rng(0)), 0.0, np.random.default_rng(0))
     with pytest.raises(NotImplementedError, match="horizon"):
         model.safety_probability(np.arange(N_STATES) > 1, None)
+
+
+def test_a_fixed_coordinate_does_not_leave_its_box_by_rounding():
+    A = Box([0, 0, 0, 0.1], [1, 1, 1, 0.1])  # the mean of its corners has 0.09999999999999999
+    p, z = np.array([[0.5, 0.5], [0, 1.0]]), np.zeros((2, 2, 4))
+    r = ci.reach_avoid_probability(
+        ci.QuadraticBounds(A, (p, z), (p, z)), np.zeros(2, bool), None, None
+    )
+    assert np.all(r.upper == 0)
+
+
+def test_the_better_of_two_inputs_is_used_for_favourable_distributions():
+    model = Rare(0.1, 0.01)
+    model.high_input = lambda V, states: np.array([[1.0]])
+    for own, near, best in ((0.5, 2.0, 2.0), (0.4, 0.0, 1.0)):
+        x = np.array([own, 1.0, 0.0])
+        inputs, mean, bound = module._high(model, x, np.array([0]), np.array([[near]]))
+        assert inputs[0, 0] == best and mean[0] <= bound[0]
