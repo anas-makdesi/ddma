@@ -300,6 +300,27 @@ def test_wide_and_unbounded_input_sets(U):
             assert np.all(b >= a - 1e-6) and b[1] > 0.8
 
 
+def test_rounding_of_the_inputs_cannot_hide_a_miss():
+    # The second input is a difference of numbers near 1e9, and its rounding error is a millionth
+    # of a cell. It can make the rule prefer a point that the first input misses by just as much.
+    A, B, c = np.diag([1, 0.887]), np.diag([1, 0.8]), np.array([0, 1.13e8])
+    U = core.Box([-0.499999882, -np.inf], [3, 1.8749998309808695])
+    X = core.rectangular.RectangularPartition([np.arange(4.0), 1e9 + np.arange(3.0)])
+    noise = SampledNoise(np.tile([0.499999941, 0.0], (4000, 1)))
+    system = core.StochasticSystem.from_nominal(
+        core.LinearSystem(A, B, core.Box(X.lo, X.hi), U, c=c), noise
+    )
+    targets, x = [[0.5, 1e9 + 0.5], [2.5, 1e9 + 1.5]], np.array([0.999999999999, 1e9])
+    a = target_bundle_abstraction(system, X, targets=targets, bundles=[[0, 1]], alpha=0.05)
+    q = int(np.ravel_multi_index(tuple(X.locate(x[None])[0]), X.shape))
+    assert _model(a).enabled_mask[q].tolist() == [True]
+    u = a.relation.interface.concrete_inputs(x, q, 0).points[0]
+    successor = A @ x + B @ u + c + noise.samples[0]
+    lands = int(np.ravel_multi_index(tuple(X.locate(successor[None])[0]), X.shape))
+    highest = max(_model(a).rows.row_bounds(r)[1][lands] for r in _model(a).rows_of(q))
+    assert highest > 0.99
+
+
 def test_blocks_of_cells():
     pairs, single = cell_blocks(GRID, (1, 2), (1, 1))
     assert pairs.shape == (6 * 4, 2) and np.all(pairs[:, 1] == pairs[:, 0] + 1)

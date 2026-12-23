@@ -594,11 +594,22 @@ def _rounding(X, targets, A, B, B_inv, c, samples) -> np.ndarray:
     """A bound per coordinate on how far the computed successor is from target plus noise."""
     x = np.maximum(np.abs(X.lo), np.abs(X.hi))
     d = np.abs(targets).max(axis=0) + np.abs(c) + np.abs(A) @ x
-    size = np.abs(B) @ (np.abs(B_inv) @ d) + d
+    size = np.abs(B) @ _input_terms(X, targets, A, B_inv, c) + d
     size += 0.0 if samples is None else np.abs(samples).max(axis=0)
     # the computed inverse is off by more when the columns of B have very different sizes
     inverse = 2 * np.abs(B @ B_inv - np.eye(len(B))) @ d
-    return 8 * (sum(B.shape) + 3) * np.finfo(float).eps * size + inverse
+    # inputs below the smallest normal number lose digits
+    smallest = np.nextafter(0.0, 1.0) * (len(B) + 1) * np.abs(B).sum(axis=1)
+    out = 8 * (sum(B.shape) + 3) * np.finfo(float).eps * size + inverse + smallest
+    if not np.all(np.isfinite(out)):
+        raise ValueError("the numbers of the system are too large: the successor overflows")
+    return out
+
+
+def _input_terms(X, targets, A, B_inv, c) -> np.ndarray:
+    """A bound per input on the sizes of the numbers added up in ``B_inv @ (d - c - A x)``."""
+    x = np.maximum(np.abs(X.lo), np.abs(X.hi))
+    return np.abs(B_inv) @ (np.abs(targets).max(axis=0) + np.abs(c) + np.abs(A) @ x)
 
 
 def _between(first, last) -> np.ndarray:
@@ -614,7 +625,11 @@ def _uniform_offsets(X, targets, samples, band):
     boundary up to ``band``, as ``(first offset, last offset, count)``. None when it is
     otherwise."""
     width = np.array([(e[-1] - e[0]) / (e.size - 1) for e in X.edges])
-    even = all(np.allclose(np.diff(e), w, rtol=1e-10, atol=0) for e, w in zip(X.edges, width))
+    # every edge, not only every width: small differences could add up over many cells
+    even = all(
+        np.allclose(e, e[0] + w * np.arange(e.size), rtol=0, atol=1e-10 * w)
+        for e, w in zip(X.edges, width)
+    )
     if not even or not np.all(X.contains(targets)):
         return None
     at = X.locate(targets)
