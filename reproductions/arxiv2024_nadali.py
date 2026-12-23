@@ -38,6 +38,7 @@ from ddma.methods.neural_simulation import (  # noqa: E402
     certify_relation,
     certify_starts,
     cover_size,
+    fit_relation,
     learn_relation,
     transfer,
     validity_conditions,
@@ -248,6 +249,9 @@ def double_pendulum_results(plot):
               f"{relation.share(np.random.default_rng(1)):.3f}")  # fmt: skip
         if not certificate.holds:
             continue
+        start = fit_relation(p, epsilon, rng=np.random.default_rng(0), rounds=0)
+        proof = "proven" if certify_relation(start).holds else "not proven"
+        print(f"    before training: {proof}, share {start.share(np.random.default_rng(1)):.3f}")
         # one related start for every state of the source: equal outputs, second joint at rest
         starts = certify_starts(
             relation, np.vstack([np.eye(2), np.zeros((2, 2))]), np.zeros(4), p.Xh, p.X
