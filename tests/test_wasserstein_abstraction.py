@@ -274,6 +274,71 @@ def test_unlimited_horizon_is_the_limit_of_long_horizons():
     assert np.all(ever.lower <= long.lower + 1e-9)
 
 
+def _line(lower, upper, n, budget, allowed=None):
+    """``n`` cells of width 1 in a row with one input; intervals from dicts, other states stay."""
+    X = RectangularPartition([np.arange(n + 1.0)])
+    a = np.eye(n + 1)[:, None].copy()
+    b = a.copy()
+    for q in upper:
+        a[q], b[q] = 0.0, 0.0
+        for t, v in lower.items():
+            a[q, 0, t] = v
+        for t, v in upper[q].items():
+            b[q, 0, t] = v
+    lo, hi = X.cell_boxes(np.arange(n))
+    nominal = IntervalTransitions.from_dense(a, b)
+    return nominal, TransportTransitions(nominal, lo, hi, X.lo, X.hi, 2, budget, allowed)
+
+
+@pytest.mark.parametrize("budget", [0.0, 1e-18, 1e-17])
+def test_rounding_never_turns_an_avoidable_goal_into_a_certain_one(budget):
+    """The adversary can keep all mass away from the goal; missing room or free mass of 1e-16 must
+    not count as a move to it (R-0095, "Rounding")."""
+    # ten times 0.1, and a goal state that only a rounding error could reach
+    tenths = {t: 0.1 for t in range(10)}
+    upper = {q: {**tenths, 11: 0.5} for q in range(10)}
+    nominal, model = _line(tenths, upper, 12, budget)
+    goal = np.arange(13) >= 10
+    for m in (nominal, model):
+        assert m.reach_avoid_probability(goal, None, None).lower[0] == 0
+    # upper bounds 0.3 + 0.7 that leave no room
+    row = {0: 0.3, 1: 0.7, 4: 0.6}
+    ptr = np.array([0, 3, 6, 6, 6, 6, 6, 6])
+    nominal, model = _line({1: 0.4}, {0: row, 1: row}, 6, budget, (ptr, [0, 1, 4] * 2))
+    goal = np.arange(7) == 4
+    for m in (nominal, model):
+        np.testing.assert_array_equal(m.reach_avoid_probability(goal, None, None).lower[:2], 0)
+    for backend in ("numpy", "auto"):
+        cost = model._label_costs(goal.astype(int), np.zeros(1, int), np.array([0]), backend)
+        assert cost[0] == 0
+
+
+def test_lower_bounds_that_sum_to_a_little_more_than_one():
+    lower = {t: v for t, v in enumerate([0.1] * 3 + [0.7 + 5e-10])}
+    nominal, model = _line({**lower, 5: 0.0}, {0: {**lower, 5: 0.0}}, 6, 1e-3)
+    for backend in ("numpy", "auto"):
+        for highest in (False, True):
+            _, _, prob = model.extreme(np.arange(7.0), highest, [0], backend)
+            assert prob.min() >= 0 and prob.sum() == pytest.approx(1, abs=1e-15)
+
+
+def test_safe_for_ever_with_noise_on_the_grid_lines():
+    """Samples that are multiples of the cell width; the adversary's answers are distributions."""
+    X = RectangularPartition([np.linspace(0, 1, 17)])
+    plant = LinearSystem([[0.5]], [[1.0]], Box([0], [1]), FiniteSet([[0.25]]))
+    noise = np.random.default_rng(0).integers(-2, 3, (20, 1)) / 16
+    for radius, want in ((0.0, 1.0), (0.02, 0.0)):  # any radius > 0 lets a little mass leave
+        system = StochasticSystem.from_nominal(plant, WassersteinBall(noise, radius))
+        a = wasserstein_abstraction(system, X, FinitePointPartition([[0.25]]))
+        b = probability_bounds(a, None, safe=Box([0], [1]))
+        np.testing.assert_array_equal(b.lower[:-1], want)
+        np.testing.assert_array_equal(b.upper[:-1], 1.0)
+    held = WassersteinBall(noise, 0.02, support=Box([-0.125], [0.125]))
+    system = StochasticSystem.from_nominal(plant, held)
+    a = wasserstein_abstraction(system, X, FinitePointPartition([[0.25]]))
+    np.testing.assert_array_equal(probability_bounds(a, None, safe=Box([0], [1])).lower[:-1], 1.0)
+
+
 def test_product_gives_the_same_numbers_as_an_explicit_copy():
     """embedded() answers through the base model; checked against the linear program's data moved
     to the product by hand, and in a goal that needs memory."""
@@ -342,6 +407,15 @@ def test_empirical_noise_counts_its_rows():
     assert noise.to_dict()["type"] == "empirical_noise"
 
 
+def test_empirical_noise_is_not_read_as_samples_of_an_unknown_law():
+    from ddma.methods.target_point_abstraction import group_steps
+
+    plant = LinearSystem([[0.5]], [[1.0]], Box([-1], [1]), Box([-1], [1]))
+    system = StochasticSystem.from_nominal(plant, EmpiricalNoise(np.zeros((4, 1))))
+    with pytest.raises(TypeError, match="noise samples"):
+        group_steps(system, 2)
+
+
 def test_refusals():
     for bad in (dict(radius=-1), dict(radius=np.nan), dict(radius=1, order=0.5),
                 dict(radius=1, confidence=0), dict(radius=1, support=Box([0], [1]))):  # fmt: skip
@@ -349,7 +423,14 @@ def test_refusals():
             WassersteinBall(SAMPLES, **bad)
     ball = WassersteinBall(SampledNoise(SAMPLES), 0.1)
     assert isinstance(ball.nominal, EmpiricalNoise) and ball.budget == pytest.approx(0.01)
-    assert ball.sample(np.random.default_rng(0), 3).shape == (3, 2)
+    assert ball.nominal.sample(np.random.default_rng(0), 3).shape == (3, 2)
+    with pytest.raises(
+        TypeError, match="set of laws"
+    ):  # so no estimate for one law is taken for all
+        _system(ball).estimate_landing(
+            np.random.default_rng(0), [0.5, 0.5], INPUTS[0], GOAL, 9, 0.1
+        )
+    assert WassersteinBall(SAMPLES, 1e-170).budget > 0 == WassersteinBall(SAMPLES, 0).budget
     U = FinitePointPartition(INPUTS)
     with pytest.raises(TypeError, match="WassersteinBall"):
         wasserstein_abstraction(_system(SampledNoise(SAMPLES)), GRID, U)

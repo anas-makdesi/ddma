@@ -106,6 +106,9 @@ inline Targets targets_of(const BoxCosts& c, const double* V, const std::int64_t
   return t;
 }
 
+constexpr int kRounds = 10000;       // of one search, which ends by itself (R-0128, item 3)
+constexpr double kDropped = 1e-9;    // mass that finds no room, read as rounding
+
 // One nominal distribution with the best target for every state it uses.
 struct Plan {
   double cost, mean;
@@ -113,11 +116,15 @@ struct Plan {
   std::vector<std::size_t> target;
 };
 
+// `free`: per pair of the model, 1 minus the sum of its lower bounds with rounding taken out
+// (IntervalTransitions._free_mass); below 0 the row is divided by its sum.
+//
 // Lowest mean of V per pair. reach_ptr/reach_idx (or null): the states each pair may move mass
 // to, which include its nominal successors. With `prob` and `state` (or null; 2 * row length per pair, starting at 2 * start[i]) also a
 // distribution that attains it.
 inline void mean_transport(const std::int64_t* ptr, const std::int64_t* idx, const double* lower,
-                           const double* upper, const BoxCosts& c, double budget, const double* V,
+                           const double* upper, const double* free, const BoxCosts& c,
+                           double budget, const double* V,
                            const std::int64_t* by_value, const std::int64_t* reach_ptr,
                            const std::int64_t* reach_idx, const std::int64_t* pairs,
                            std::ptrdiff_t n, std::ptrdiff_t work, double* out,
@@ -157,8 +164,7 @@ inline void mean_transport(const std::int64_t* ptr, const std::int64_t* idx, con
       } else {
         for (std::int64_t e = 0; e < m; ++e) T[e] = &shared[idx[e0 + e]];
       }
-      double given = 0.0;
-      for (std::int64_t e = 0; e < m; ++e) given += lower[e0 + e];
+      const double rest = free[pairs[i]], scale = 1.0 / (1.0 - std::min(rest, 0.0));
       h.resize(m);
       order.resize(m);
       // the best plan at the price mu (mu < 0: only moves that cost nothing)
@@ -174,8 +180,9 @@ inline void mean_transport(const std::int64_t* ptr, const std::int64_t* idx, con
         std::sort(order.begin(), order.end(), [&](std::int64_t x, std::int64_t y) {
           return h[x] < h[y] || (h[x] == h[y] && x < y);
         });
-        double left = 1.0 - given;
-        if (left < 0.0) p.mass[order[m - 1]] += left;
+        double left = rest;
+        if (rest < 0.0)
+          for (double& x : p.mass) x *= scale;
         for (std::int64_t k = 0; k < m && left > 0.0; ++k) {
           const std::int64_t e = order[k];
           const double take = std::min(upper[e0 + e] - lower[e0 + e], left);
@@ -199,7 +206,8 @@ inline void mean_transport(const std::int64_t* ptr, const std::int64_t* idx, con
         out[i] = high.mean;
         if (budget > 0.0) {
           double bound = low.mean;  // g(0)
-          for (int round = 0; round < 200; ++round) {
+          int round = 0;
+          for (; round < kRounds; ++round) {
             const double mu = (high.mean - low.mean) / (low.cost - high.cost);
             if (!(mu > 0.0)) break;
             plan(mu, next);
@@ -217,6 +225,8 @@ inline void mean_transport(const std::int64_t* ptr, const std::int64_t* idx, con
           }
           share = (budget - high.cost) / (low.cost - high.cost);
           out[i] = std::min(bound, high.mean + share * (low.mean - high.mean));
+          // `bound` is a lower bound at any time, the mix of plans only after the search has ended
+          if (round == kRounds && prob) out[i] = std::numeric_limits<double>::quiet_NaN();
         }
       }
       if (prob) {
@@ -235,9 +245,11 @@ inline void mean_transport(const std::int64_t* ptr, const std::int64_t* idx, con
 
 // Cheapest way to bring all the mass of a pair to the states t with label[t] == want[i]: the
 // lowest mean, over the nominal set, of the cost to the nearest of them (infinite: there are
-// none, or none that the pair may reach).
+// none, or none that the pair may reach). A free mass that is left when at most kDropped of it is
+// missing counts as rounding, so the cost is never too large for that reason.
 inline void cost_to_label(const std::int64_t* ptr, const std::int64_t* idx, const double* lower,
-                          const double* upper, const BoxCosts& c, const std::int64_t* label,
+                          const double* upper, const double* free, const BoxCosts& c,
+                          const std::int64_t* label,
                           const std::int64_t* want, const std::int64_t* reach_ptr,
                           const std::int64_t* reach_idx, const std::int64_t* pairs,
                           std::ptrdiff_t n, double* out) {
@@ -260,16 +272,15 @@ inline void cost_to_label(const std::int64_t* ptr, const std::int64_t* idx, cons
   const auto fill = [&](std::int64_t i, std::vector<double>& d, std::vector<std::int64_t>& order) {
     const std::int64_t e0 = ptr[pairs[i]], m = ptr[pairs[i] + 1] - e0;
     order.resize(m);
-    double left = 1.0, sum = 0.0;
+    double left = free[pairs[i]], sum = 0.0;
     for (std::int64_t e = 0; e < m; ++e) {
       order[e] = e;
-      left -= lower[e0 + e];
       if (lower[e0 + e] > 0.0) sum += lower[e0 + e] * d[e];
     }
     std::sort(order.begin(), order.end(), [&](std::int64_t x, std::int64_t y) {
       return d[x] < d[y] || (d[x] == d[y] && x < y);
     });
-    for (std::int64_t k = 0; k < m && left > 0.0; ++k) {
+    for (std::int64_t k = 0; k < m && left > kDropped; ++k) {
       const double take = std::min(upper[e0 + order[k]] - lower[e0 + order[k]], left);
       if (take > 0.0) sum += take * d[order[k]];
       left -= take;

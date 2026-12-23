@@ -127,7 +127,7 @@ join the wave whose machinery they need.
 | 6 Stochastic | 8 | Julius, Pappas 2009 | M4.10 | done [#237](https://github.com/anas-makdesi/ddma/pull/237) (without inputs) |
 | 6 Stochastic | 9 | Haesaert, Soudjani, Abate 2017 | M4.5 | done [#219](https://github.com/anas-makdesi/ddma/pull/219) (core part), [#224](https://github.com/anas-makdesi/ddma/pull/224) |
 | 6 Stochastic | 32 | Zamani et al. 2014 | M4.11 | done [#239](https://github.com/anas-makdesi/ddma/pull/239) |
-| M4.16 | **Gracia et al. (2023, 2025)**: noise laws within a Wasserstein distance of a nominal one. Wave 9, #84. | Paper results reproduced. | Python done (`ddma.methods.wasserstein_abstraction`, R-0128), no core change: maps of Experiments 1 to 6 and 11 to 13 agree with the figures, 9 and 10 not (the noise used there is not the one described); not in the comparison harness yet (needs a task whose answer is a probability); MATLAB later |
+| M4.16 | **Gracia et al. (2023, 2025)**: noise laws within a Wasserstein distance of a nominal one. Wave 9, #84. | Paper results reproduced. | Python done (`ddma.methods.wasserstein_abstraction`, R-0128), no core change: maps of Experiments 1 to 6 and 11 to 13 agree with the figures, 9 and 10 not (reason unknown); not in the comparison harness yet (needs a task whose answer is a probability); MATLAB later |
 | 7 Data-driven | 39 | Devonport, Saoud, Arcak 2021 | M2.18 | done [#215](https://github.com/anas-makdesi/ddma/pull/215), [#221](https://github.com/anas-makdesi/ddma/pull/221) |
 | 7 Data-driven | 40 | Lavaei, Frazzoli 2023 | M2.19 | done [#220](https://github.com/anas-makdesi/ddma/pull/220) |
 | 7 Data-driven | 41 | Coppola, Peruffo, Mazo 2026 | M2.20 | done [#233](https://github.com/anas-makdesi/ddma/pull/233) |

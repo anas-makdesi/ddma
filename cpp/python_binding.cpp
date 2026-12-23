@@ -754,12 +754,12 @@ static arr mean_clusters(arri64 ptr, arr prob, arri64 mptr, arri64 members, arr 
 
 // Lowest mean under a transport budget: (mean, prob, state); the last two are empty unless
 // `plans` asks for distributions that attain the mean (2 * row length entries per pair).
-static py::tuple mean_transport(arri64 ptr, arri64 idx, arr lower, arr upper, arr lo, arr hi,
+static py::tuple mean_transport(arri64 ptr, arri64 idx, arr lower, arr upper, arr free, arr lo, arr hi,
                                 arr out_lo, arr out_hi, double order, double slack, double budget,
                                 arr V, arri64 by_value, arri64 reach_ptr, arri64 reach_idx,
                                 arri64 pairs, bool plans) {
   const auto n = std::ptrdiff_t(out_lo.size());
-  if (n < 1 || out_hi.size() != n || lo.size() != hi.size() || lo.size() % n ||
+  if (n < 1 || free.size() + 1 != ptr.size() || out_hi.size() != n || lo.size() != hi.size() || lo.size() % n ||
       V.size() != lo.size() / n + 1 || by_value.size() != V.size() ||
       (reach_ptr.size() && reach_ptr.size() != ptr.size()))
     throw std::invalid_argument("sizes do not match");
@@ -776,7 +776,7 @@ static py::tuple mean_transport(arri64 ptr, arri64 idx, arr lower, arr upper, ar
   const bool limited = reach_ptr.size() > 0;
   {
     py::gil_scoped_release release;
-    ddma::mean_transport(ptr.data(), idx.data(), lower.data(), upper.data(), c, budget, V.data(),
+    ddma::mean_transport(ptr.data(), idx.data(), lower.data(), upper.data(), free.data(), c, budget, V.data(),
                          by_value.data(), limited ? reach_ptr.data() : nullptr,
                          limited ? reach_idx.data() : nullptr, pairs.data(), pairs.size(), work, o,
                          start.data(), p, s);
@@ -785,11 +785,11 @@ static py::tuple mean_transport(arri64 ptr, arri64 idx, arr lower, arr upper, ar
 }
 
 // Lowest mean cost of moving all mass to the states with the label want[i] (one per pair).
-static arr cost_to_label(arri64 ptr, arri64 idx, arr lower, arr upper, arr lo, arr hi, arr out_lo,
+static arr cost_to_label(arri64 ptr, arri64 idx, arr lower, arr upper, arr free, arr lo, arr hi, arr out_lo,
                          arr out_hi, double order, double slack, arri64 label, arri64 want,
                          arri64 reach_ptr, arri64 reach_idx, arri64 pairs) {
   const auto n = std::ptrdiff_t(out_lo.size());
-  if (n < 1 || out_hi.size() != n || lo.size() != hi.size() || lo.size() % n ||
+  if (n < 1 || free.size() + 1 != ptr.size() || out_hi.size() != n || lo.size() != hi.size() || lo.size() % n ||
       label.size() != lo.size() / n + 1 || want.size() != pairs.size() ||
       (reach_ptr.size() && reach_ptr.size() != ptr.size()))
     throw std::invalid_argument("sizes do not match");
@@ -801,7 +801,7 @@ static arr cost_to_label(arri64 ptr, arri64 idx, arr lower, arr upper, arr lo, a
   const bool limited = reach_ptr.size() > 0;
   {
     py::gil_scoped_release release;
-    ddma::cost_to_label(ptr.data(), idx.data(), lower.data(), upper.data(), c, label.data(),
+    ddma::cost_to_label(ptr.data(), idx.data(), lower.data(), upper.data(), free.data(), c, label.data(),
                         want.data(), limited ? reach_ptr.data() : nullptr,
                         limited ? reach_idx.data() : nullptr, pairs.data(), pairs.size(), o);
   }

@@ -35,8 +35,9 @@ the smallest distance between the two cells to the power :math:`s`:
 **Read before use** (theory page ``R-0128``, with proofs and examples):
 
 1. *Neighbouring cells.* Two cells that touch have the cost 0, so mass moves between them for free
-   whatever the radius is. For :math:`\\varepsilon \\to 0` the bounds do not tend to those of the
-   nominal model; the loss is about one cell in every direction, and only smaller cells reduce it.
+   whatever the radius is. For :math:`\\varepsilon \\to 0` the :math:`N`-step bounds do not tend
+   to those of the nominal model; the loss is about one cell in every direction, and only smaller
+   cells reduce it.
 2. *No time limit.* The source iterates from below until the values stop changing. A value found
    that way is not a proven upper bound; ``horizon=None`` returns checked bounds (``R-0095``).
 3. *What the upper bound is about.* :func:`~ddma.core.probability_bounds` bounds every controller
@@ -52,7 +53,13 @@ import numpy as np
 
 from ..core.abstractions import Abstraction, Method
 from ..core.finite import ExplicitTransitions, _use_cpp
-from ..core.finite_stochastic import IntervalTransitions, StochasticTransitions, _rows_of, _take
+from ..core.finite_stochastic import (
+    SUM_TOLERANCE,
+    IntervalTransitions,
+    StochasticTransitions,
+    _rows_of,
+    _take,
+)
 from ..core.guarantees import Citation, Guarantee, RelationHolds
 from ..core.noise import BoxProbability, BoxProbabilityRange, SampledNoise
 from ..core.random_abstraction import (
@@ -87,15 +94,30 @@ RESULT = "R-0128"
 _SLACK = 1e-12
 #: a budget missed by this much (relative) counts as met where that is the safe reading
 _TOLERANCE = 1e-9
+#: rounds of one search for the worst distribution, which ends by itself
+_ROUNDS = 10_000
 
 
 # ------------------------------------------------------------------ noise laws
-class EmpiricalNoise(SampledNoise):
+class EmpiricalNoise:
     """The known law that draws each row of ``samples`` with the same probability :math:`1/N`.
 
     :class:`~ddma.core.SampledNoise` reads the same rows as draws from an *unknown* law and bounds
     that law with a confidence; here the rows are the law itself, so its box probabilities are
     plain fractions. It serves as the nominal law of a :class:`WassersteinBall`."""
+
+    def __init__(self, samples):
+        self._rows = SampledNoise(samples)  # checks them, and counts
+        self.samples, self.support = self._rows.samples, None
+
+    @property
+    def dim(self) -> int:
+        """Number of coordinates."""
+        return self._rows.dim
+
+    def sample(self, rng, n: int) -> np.ndarray:
+        """``n`` independent draws."""
+        return self._rows.sample(rng, n)
 
     def capabilities(self) -> tuple:
         """What :func:`ddma.core.has` reports: box probabilities and their ranges."""
@@ -103,23 +125,23 @@ class EmpiricalNoise(SampledNoise):
 
     def box_probability(self, lo, hi, shift, scale=None) -> np.ndarray:
         """The fraction of the rows :math:`m + s \\odot \\varsigma` in each closed box, (K, J)."""
-        return self.counts(lo, hi, shift, shift, scale, scale)[0] / len(self.samples)
+        return self._rows.counts(lo, hi, shift, shift, scale, scale)[0] / len(self.samples)
 
     def box_range(self, lo, hi, shift_lo, shift_hi, scale_lo=None, scale_hi=None, beta=None):
         """The fractions of the rows that land in the box for every, and for some, shift and scale
-        ([gracia2025efficient], eq. (5.3), for one shift per box). ``beta`` is not used."""
-        sure, possible = self.counts(lo, hi, shift_lo, shift_hi, scale_lo, scale_hi)
+        ([gracia2025efficient], eq. (5.1), for one shift per box). ``beta`` is not used."""
+        sure, possible = self._rows.counts(lo, hi, shift_lo, shift_hi, scale_lo, scale_hi)
         return sure / len(self.samples), possible / len(self.samples)
 
     def to_dict(self) -> dict:
         """Plain-data form (the number of rows, not the rows)."""
-        return {**super().to_dict(), "type": "empirical_noise"}
+        return {**self._rows.to_dict(), "type": "empirical_noise"}
 
 
 class WassersteinBall:
     """Noise whose law is only known to lie within ``radius`` of the law ``nominal``, in the
     Wasserstein distance of the given ``order`` :math:`s \\ge 1` with Euclidean distances
-    ([gracia2025efficient], Sec. 2 and eq. (3.2)).
+    ([gracia2025efficient], Assumption 3.1).
 
     Parameters
     ----------
@@ -157,16 +179,22 @@ class WassersteinBall:
 
     @property
     def budget(self) -> float:
-        """:math:`\\varepsilon^s`, the largest mean of (distance moved) to the power :math:`s`."""
-        return self.radius**self.order
+        """:math:`\\varepsilon^s`, the largest mean of (distance moved) to the power :math:`s`;
+        never 0 for a positive radius."""
+        budget = self.radius**self.order
+        return budget if budget > 0 or self.radius == 0 else float(np.nextafter(0, 1))
 
     def capabilities(self) -> tuple:
         """What :func:`ddma.core.has` reports: nothing, as no single law is known."""
         return ()
 
     def sample(self, rng, n: int) -> np.ndarray:
-        """``n`` draws from the *nominal* law, one member of the ball."""
-        return self.nominal.sample(rng, n)
+        """Refused: draws of one law would say nothing about the others. To simulate, build the
+        system with one law of the ball, such as ``nominal``."""
+        raise TypeError(
+            "a WassersteinBall is a set of laws and cannot be sampled: build a system with one of "
+            "them, for example ball.nominal"
+        )
 
     def to_dict(self) -> dict:
         """Plain-data form."""
@@ -243,7 +271,8 @@ class TransportTransitions(StochasticTransitions):
     exactly: the next :math:`\\mu` is the slope between the best plan found that costs more than the
     budget and the best one that costs less, until no plan lies below that line (``R-0128``,
     item 3).
-    Any :math:`\\mu` gives a lower bound, so a search that stops early is safe."""
+    The largest value found is at every stage a lower bound on the lowest mean. :meth:`extreme`
+    needs the end of the search and raises an error should it not be reached."""
 
     def __init__(self, nominal: IntervalTransitions, lo, hi, out_lo, out_hi, order: float,
                  budget: float, allowed=None):  # fmt: skip
@@ -256,6 +285,7 @@ class TransportTransitions(StochasticTransitions):
         if not (np.isfinite(self.budget) and self.budget >= 0):
             raise ValueError("budget must be a finite number >= 0")
         self._table = nominal.table()
+        self._free = nominal._free_mass()  # rounding read as in IntervalTransitions
         self._allowed = None if allowed is None else self._with_nominal(*allowed)
 
     def _with_nominal(self, ptr, idx):
@@ -293,7 +323,15 @@ class TransportTransitions(StochasticTransitions):
         size = 2 * (self._table[0][pairs + 1] - self._table[0][pairs])
         if _use_cpp(backend):
             mean, prob, state = _core.mean_transport(
-                *self._table, *self.costs.arguments, self.budget, V, order, *reach, pairs, plans
+                *self._table,
+                self._free,
+                *self.costs.arguments,
+                self.budget,
+                V,
+                order,
+                *reach,
+                pairs,
+                plans,
             )
         else:
             mean, prob, state = self._plans_numpy(V, order, pairs)
@@ -334,7 +372,7 @@ class TransportTransitions(StochasticTransitions):
                 allowed = np.zeros(self.n_states, bool)
                 allowed[self._allowed[1][self._allowed[0][k] : self._allowed[0][k + 1]]] = True
                 targets = [self._targets(j, V, order, allowed) for j in own]
-            free = 1.0 - low_p.cumsum()[-1]
+            free = self._free[k]
 
             def plan(mu, targets=targets, low_p=low_p, room=room, free=free):
                 """The best plan at the price ``mu`` (None: only moves that cost nothing)."""
@@ -346,9 +384,7 @@ class TransportTransitions(StochasticTransitions):
                     (t[0][n], t[1][n], 0, t[3][n]) for t, n in zip(targets, pick, strict=True)
                 ), strict=True))  # fmt: skip
                 best = np.argsort(v if mu is None else v + mu * c, kind="stable")
-                mass, left = low_p.copy(), free
-                if left < 0:
-                    mass[best[-1]] += left
+                mass, left = low_p / (1.0 - min(free, 0.0)), free
                 for e in best:
                     if left <= 0:
                         break
@@ -377,7 +413,7 @@ class TransportTransitions(StochasticTransitions):
     def _search(self, plan, low, high):
         """The largest dual value, and the cheapest plans on both sides of the budget."""
         bound = low[1]
-        for _ in range(200):
+        for _ in range(_ROUNDS):
             mu = (high[1] - low[1]) / (low[0] - high[0])
             if not mu > 0:
                 break
@@ -395,6 +431,8 @@ class TransportTransitions(StochasticTransitions):
                 if new[0] <= high[0] and new[1] >= high[1]:
                     break
                 high = new
+        else:  # pragma: no cover - the search ends by itself
+            raise RuntimeError("the search for the worst distribution did not end")
         return bound, low, high
 
     def mean(self, V, highest: bool = False, pairs=None, backend: str = "auto") -> np.ndarray:
@@ -407,7 +445,10 @@ class TransportTransitions(StochasticTransitions):
     def extreme(self, V, highest: bool = False, pairs=None, backend: str = "auto"):
         """A mix of two plans that uses the budget exactly, or one plan that costs less."""
         V, pairs = self._values(V), self._pairs(pairs)
-        return self._plans(-V if highest else V, pairs, backend, True)[1:]
+        mean, *rows = self._plans(-V if highest else V, pairs, backend, True)
+        if np.isnan(mean).any():  # pragma: no cover - the search ends by itself
+            raise RuntimeError("the search for the worst distribution did not end")
+        return tuple(rows)
 
     # ------------------------------------------------------------------ what is possible
     def _label_costs(self, label, want, pairs, backend: str = "auto") -> np.ndarray:
@@ -416,7 +457,7 @@ class TransportTransitions(StochasticTransitions):
         if _use_cpp(backend):
             reach = self._allowed or (np.zeros(0, np.int64),) * 2
             return _core.cost_to_label(
-                *self._table, *self.costs.arguments, label, want, *reach, pairs
+                *self._table, self._free, *self.costs.arguments, label, want, *reach, pairs
             )
         out, (ptr, idx, lower, upper) = np.zeros(pairs.size), self._table
         for i, k in enumerate(pairs):
@@ -427,9 +468,11 @@ class TransportTransitions(StochasticTransitions):
                 to &= mine
             to = np.flatnonzero(to)
             d = np.array([self.costs.between(j, to).min(initial=np.inf) for j in idx[at]])
-            mass, left = lower[at].copy(), 1.0 - lower[at].cumsum()[-1]
+            mass, left = lower[at].copy(), self._free[k]
             for e in np.argsort(d, kind="stable"):
-                take = min(upper[at][e] - lower[at][e], max(left, 0.0))
+                if left <= SUM_TOLERANCE:  # missing room up to this is rounding
+                    break
+                take = min(upper[at][e] - lower[at][e], left)
                 mass[e] += take
                 left -= take
             out[i] = mass[mass > 0] @ d[mass > 0]
@@ -474,9 +517,10 @@ class TransportTransitions(StochasticTransitions):
 
     def confined(self, label, pairs=None):
         """A pair can when the cheapest way to bring all mass to the label costs at most the budget
-        (up to a relative 1e-9; in doubt yes). With a positive budget a little mass can then reach
-        every state of the label, so all of them are listed; when the cheapest way uses up the
-        whole budget, that may be too many: the safe side for :mod:`ddma.core.unlimited`."""
+        (up to a relative 1e-9, and up to a mass of 1e-9 that finds no room; in doubt yes). With
+        a positive budget a little mass can then reach every state of the label, so all of them
+        are listed; when the cheapest way uses up the whole budget, that may be too many: the
+        safe side for :mod:`ddma.core.unlimited`."""
         pairs, label = self._pairs(pairs), np.asarray(label)
         if label.shape != (self.n_states,):
             raise ValueError(f"label must have {self.n_states} entries")
