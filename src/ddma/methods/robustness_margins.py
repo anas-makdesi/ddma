@@ -196,7 +196,8 @@ class ReachBoxes(FiniteTransitions):
 
         Refused, because a distance on their grid is not a disturbance that may be added to
         the state: other classes (for example grids in a linear frame, or relations that hold
-        for most states only), clipped grids, and grids larger than the state set."""
+        for most states only), clipped grids, grids larger than the state set, and lists of
+        successors without boxes."""
         from .data_abstraction import SymbolicAbstraction
         from .symbolic import GridAbstraction
 
@@ -208,13 +209,12 @@ class ReachBoxes(FiniteTransitions):
         X = abst.X
         if type(X) is not RectangularPartition:
             raise ValueError("margins need a plain rectangular grid (no clipped cells)")
-        D = abst.domain
-        if D is not None:
-            ends = np.array([[e[0], e[-1]] for e in X.edges])
-            if not np.allclose(ends, np.stack([D.lo, D.hi], 1), rtol=0, atol=1e-9 * np.ptp(ends)):
-                raise ValueError("the grid must cover exactly the set on which pairs are enabled")
-        if abst.succ_ptr is not None:
-            raise ValueError("abstractions with stored successor lists are not supported")
+        if getattr(abst, "coverage", None) is not None:
+            raise ValueError("the abstraction must hold for every state")
+        if abst.domain is not None:
+            for e, a, b in zip(X.edges, abst.domain.lo, abst.domain.hi):
+                if max(abs(e[0] - a), abs(e[-1] - b)) > 1e-9 * np.diff(e).min():
+                    raise ValueError("the grid must cover exactly the set of enabled states")
         kw = dict(periodic=getattr(abst, "periodic", ()), scale=scale)
         kw["inputs"] = getattr(abst.U, "points", None)
         centre = getattr(abst, "centre_successors", None)
@@ -233,6 +233,8 @@ class ReachBoxes(FiniteTransitions):
             )
         if getattr(abst, "lazy", False) or getattr(abst, "first", None) is None:
             raise ValueError("the abstraction must hold its successor cells")
+        if abst.succ_ptr is not None:
+            raise ValueError("abstractions that store only successor lists are not supported")
         first, last = abst.first, abst.last
         if getattr(abst, "parts_first", None) is not None and abst.successor_sets == "union":
             first, last = abst.parts_first, abst.parts_last
@@ -447,6 +449,8 @@ class LayeredController:
     domain: np.ndarray
     layer: np.ndarray
     families: list = field(repr=False)
+    #: the abstraction a :class:`ddma.Controller` was made on, else None
+    source: object = field(default=None, repr=False)
 
     def allowed_inputs(self, q: int) -> np.ndarray:
         """Indices of the inputs allowed in cell ``q``."""
@@ -607,7 +611,14 @@ class RobustnessMargins:
     def guarantee(self) -> Guarantee:
         """The goal is met for every added disturbance below the margin."""
         goal = self.controller.goal
-        abst = self.controller.reach.abstraction
+        rests_on = []
+        for a in (self.controller.reach.abstraction, self.controller.source):
+            if a is None or any(a is b for b, _ in rests_on):
+                continue
+            g = getattr(a, "guarantee", None)
+            if g is None:
+                raise ValueError("the controller's abstraction carries no guarantee")
+            rests_on.append((a, g))
         return Guarantee(
             SpecificationSatisfied(goal),
             assumptions=(
@@ -624,7 +635,7 @@ class RobustnessMargins:
                     certified=False,
                 ),
             ),
-            depends_on=() if abst is None else (abst.as_abstraction().guarantee,),
+            depends_on=tuple(g for _, g in rests_on),
             sources=(Citation(SOURCE, f"Thm. 2, {_THEOREM[goal]}"),),
             note="the condition is needed only for the inputs the controller uses "
             "[elementary, R-0148]",
@@ -706,14 +717,27 @@ def _from_controller(reach, ctrl) -> LayeredController:
         raise ValueError("the controller's abstraction must hold for every state, without a frame")
     if ctrl.progress:
         raise ValueError("margins of controllers that rely on progress facts are not known")
+    src = ctrl.abstraction
     allowed, domain = np.asarray(ctrl.allowed, bool), np.asarray(ctrl.domain, bool)
     if allowed.shape != (reach.n_states, reach.n_inputs):
         raise ValueError("the controller and reach have different cells or inputs")
+    grid, points = (getattr(ctrl.abstraction, "X", None), getattr(ctrl.abstraction, "U", None))
+    points = getattr(points, "points", None)
+    same = not hasattr(grid, "edges") or (
+        len(grid.edges) == len(reach.X.edges)
+        and all(np.array_equal(a, b) for a, b in zip(grid.edges, reach.X.edges))
+    )
+    if points is not None and reach.inputs is not None:
+        same = same and np.array_equal(points, reach.inputs)
+    if not same:
+        raise ValueError("the controller was made on another grid or with other inputs")
     if ctrl.value is None:
         layer = np.where(domain, 1.0, np.inf)
-        return LayeredController(reach, "safety", allowed, domain, layer, [[domain]])
+        return LayeredController(reach, "safety", allowed, domain, layer, [[domain]], src)
     value = np.asarray(ctrl.value, float)
-    return LayeredController(reach, "reachability", allowed, domain, value + 1, [_levels(value)])
+    return LayeredController(
+        reach, "reachability", allowed, domain, value + 1, [_levels(value)], src
+    )
 
 
 def abstraction_margins(reach: ReachBoxes) -> np.ndarray:
