@@ -82,7 +82,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..core import Citation, Guarantee
+from ..core import Box, Citation, Guarantee
 from ..core.automata import Acceptance, Automaton
 from ..core.guarantees import Assumption, SpecificationSatisfied
 from ..core.polytope import Polytope, as_polytope
@@ -174,8 +174,6 @@ class PWASystem:
         array per state axis); region ``l`` has grid index ``np.unravel_index(l, shape)``
         (first axis slowest). ``A``, ``B``, ``c`` as in the constructor, or callables of the
         grid index tuple returning that region's matrix."""
-        from ..core import Box
-
         edges = [np.asarray(e, float) for e in edges]
         shape = tuple(len(e) - 1 for e in edges)
         regions, idx = [], []
@@ -487,6 +485,24 @@ class EuclideanBall:
         """Whether each row of ``u`` lies in the ball."""
         u = np.atleast_2d(np.asarray(u, float))
         return np.linalg.norm(u - np.asarray(self.center, float), axis=1) <= self.radius
+
+    def support(self, D) -> np.ndarray:
+        """Support function :math:`h(d) = d^\\top c + r \\|d\\|_2` for each row of ``D``
+        [elementary: Cauchy-Schwarz]."""
+        D = np.atleast_2d(np.asarray(D, float))
+        return D @ np.asarray(self.center, float) + self.radius * np.linalg.norm(D, axis=1)
+
+    def box_hull(self) -> Box:
+        """The smallest box that contains the ball."""
+        c = np.asarray(self.center, float)
+        return Box(c - self.radius, c + self.radius)
+
+    def sample(self, rng, n: int) -> np.ndarray:
+        """``n`` points, uniformly distributed over the ball."""
+        d = rng.standard_normal((int(n), self.dim))
+        d /= np.linalg.norm(d, axis=1, keepdims=True)
+        r = self.radius * rng.random((int(n), 1)) ** (1.0 / self.dim)
+        return np.asarray(self.center, float) + r * d
 
     def to_dict(self) -> dict:
         """Plain-data form."""

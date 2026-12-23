@@ -200,6 +200,15 @@ The table needs an action in every state, so states without an enabled input get
 extra last state (`out.sink`). For safety put it in the set to avoid: `out.mask(unsafe, True)`.
 {func}`~ddma.tools.probabilistic.from_interval_model` goes the other way.
 
+## Inputs from a continuous set
+
+The models above number their inputs. When the bounds on the probabilities are affine or quadratic functions of an
+input vector, {mod}`ddma.methods.continuous_inputs` finds the best input from the whole set, for
+safety, reach-avoid and expected rewards within $N$ steps
+({doc}`Delimpaltadakis et al. 2023 </methods/delimpaltadakis2023interval>`).
+{class}`~ddma.methods.continuous_inputs.MixedInputs` is for inputs that are drawn at random, with
+probabilities that the controller chooses from a polytope.
+
 ## Checks
 
 - Temporal logic: Example 1 of `bahmani2026automata`, the running example of

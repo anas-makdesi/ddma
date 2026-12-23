@@ -78,6 +78,10 @@ CHECKS = {
     "cdc2017_kopetzki": (["reproductions/cdc2017_kopetzki.py"], "quick"),
     "nahs2025_gracia": (["reproductions/nahs2025_gracia.py"], "quick"),
     "nahs2025_gracia_full": (["reproductions/nahs2025_gracia.py", "--full"], "full"),
+    "hscc2023_delimpaltadakis": (
+        ["reproductions/hscc2023_delimpaltadakis.py", "--no-plot"],
+        "quick",
+    ),
     "jair2023_badings": (["reproductions/jair2023_badings.py"], "quick"),
     "qest2023_rickard": (["reproductions/qest2023_rickard.py"], "full"),
     "qest2023_rickard_quick": (["reproductions/qest2023_rickard.py", "--quick"], "quick"),
