@@ -119,6 +119,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0132](R-0132.md) | abstraction of a nonlinear system from samples of its dynamics and of its noise: smallest scaling of a target cell that a whole cell can be steered into, relation, confidence; the source's formula for the scaling (eq. (10)) is too small for cells that are not cubes and factors below 1 or above 2; two printed examples cannot give the printed figures [correction, elementary] | Nazeri, Badings, Soudjani and Abate 2025 (L4DC, `nazeri2025formal`), Thms. 5, 7, 9, Def. 11, Lemma 13, Alg. 1; rest elementary, written out | {func}`ddma.methods.sampled_target_abstraction.reachable_targets`, {func}`ddma.methods.sampled_target_abstraction.sampled_target_abstraction`, {func}`ddma.methods.sampled_target_abstraction.smallest_scales` |
 | [R-0133](R-0133.md) | controllers from a learned Gaussian process whose error is fixed and not redrawn in every step: two printed theorems corrected (counterexamples); ranges of mean and deviation, and a bound on the error on a whole box at once; guarantee for runs of any length with confidence $1 - \delta$; leaving out unlikely moves of an interval model [items 2, 4 to 6 elementary] | corrects Reed, Laurenti and Lahijanian 2023 (L-CSS), Thms. 1, 2; Lederer, Umlauft and Hirche 2019, Thm. 3.1; Prékopa 1973 | {mod}`ddma.methods.deep_kernel`, {mod}`ddma.methods.sparse_traces`, {class}`ddma.numerics.gaussian_process.GaussianProcess` |
 | [R-0134](R-0134.md) | abstraction of a linear system whose abstract inputs aim at several target points: relation, exact test when every state of a cell reaches one of them, one row at a time against one interval that covers all rows, a confidence that does not depend on the number of bundles; the printed confidences do not follow from the source's formula [elementary] | Coppola et al. 2024 (`coppola2024bundled`), eqs. (5) to (17), Thm. 2; rest elementary, written out | {func}`ddma.methods.target_bundle_abstraction.target_bundle_abstraction`, {class}`ddma.methods.target_bundle_abstraction.BundledRowTransitions` |
+| [R-0135](R-0135.md) | systems whose mode jumps at random: one finite model from those of the modes, jump and landing kept apart or multiplied as intervals, unknown jumps with and without the mode; one controller for all parts of a formula, pseudo-inverse inputs outside the input set, several steps as one [elementary] | Rickard et al. 2023 (`rickard2023formal`), Def. 4, Thms. 2, 3 (Secs. 5, 5.2, App. 2.1 corrected); Mathiesen et al. 2025 (`mathiesen2025scalable`), Thm. 4.3, eq. (15), Prop. 6.2 | {mod}`ddma.methods.jump_abstraction` |
 
 ## New results (statements kept private until published)
 
@@ -254,4 +255,5 @@ R-0131
 R-0132
 R-0133
 R-0134
+R-0135
 ```

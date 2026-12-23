@@ -48,6 +48,7 @@ coppola2024bundled
 badings2023probabilities
 nazeri2025formal
 gracia2025efficient
+rickard2023formal
 lahijanian2015formal
 lavaei2023datadriven
 lavaei2023constructing

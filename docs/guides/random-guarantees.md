@@ -91,6 +91,11 @@ If the matrices are uncertain, or there are fewer inputs than states, use
 ({doc}`/methods/badings2023probabilities`). It steers to target sets, and its guarantees hold for all
 matrices in the hull of the given ones.
 
+If the system also has a mode that jumps at random (a heater that is in one room or the other, calm or
+strong wind), build an abstraction for each mode and put them together with
+{func}`~ddma.methods.jump_abstraction.jump_abstraction`
+({doc}`Rickard et al. 2023 </methods/rickard2023formal>`).
+
 ## Unknown noise and a nonlinear system
 
 If the dynamics are nonlinear, and known from a simulator or from noise-free data together with bounds on their
