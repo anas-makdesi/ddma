@@ -211,6 +211,42 @@ def test_the_number_of_steps_for_the_upper_bound_is_rounded_down():
     assert all_time_safety(A, 0.1).steps == (1, 0)
 
 
+def test_a_very_short_time_is_not_no_time():
+    system = SampledSwitchedDiffusion([mode([[0.0]])], box(1.0), 1.0)
+    bounds = all_time_safety(diffusion_abstraction(system, whitened_grids(system, 0.1)), 1e-10)
+    assert bounds.steps == (1, 0)
+    assert bounds.at([1.0])[0] == 0.0
+
+
+@pytest.mark.parametrize("f", [5.0, 20.0, 25.0, 40.0, 100.0])
+def test_strongly_unstable_modes(f):
+    """The variance given both ends is a difference that cancels: the upper bound must not trust it.
+    The truth at 0 is at least that of staying in a smaller set with the same drift."""
+    b = 8 / np.sqrt(2 * f)
+    system = SampledSwitchedDiffusion([mode([[f]])], box(b), 1.0)
+    X = whitened_grids(system, 2 * b / 41)
+    bounds = all_time_safety(diffusion_abstraction(system, X), 1.0)
+    assert np.all((0 <= bounds.lower) & (bounds.lower <= bounds.upper))
+    if f <= 25:
+        x, u = survival(f, 0.0, -b, b, 1.0, n=2000, steps=20000)
+        low, high = bounds.at(x[1:-1:50, None])
+        true = u[1:-1:50]
+        assert np.all(low <= true * 1.001 + 1e-12) and np.all(true <= high * 1.001 + 1e-12)
+
+
+def test_cells_that_hold_no_state():
+    """In three coordinates a cell can miss a simplex although no face and no axis shows it. Its
+    image in the grid of the other mode can be empty."""
+    simplex = core.Polytope.from_vertices([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]])
+    for seed in range(6):
+        rng = np.random.default_rng(seed)
+        modes = [mode(-np.eye(3), np.eye(3) + 0.5 * rng.normal(size=(3, 3))) for _ in range(2)]
+        system = SampledSwitchedDiffusion(modes, simplex, 0.02)
+        bounds = all_time_safety(diffusion_abstraction(system, whitened_grids(system, 0.25)), 0.02)
+        low, high = bounds.at([[0.2, 0.2, 0.2], [0.5, 0.5, 0.5]])
+        assert 0 <= low[0] <= high[0] <= 1 and high[1] == 0
+
+
 @pytest.fixture(scope="module")
 def switched():
     modes = [mode([[-1.0, 0.0], [0.0, 0.6]]), mode([[0.6, 0.3], [0.0, -1.0]], c=[0.1, 0.0])]
@@ -397,6 +433,8 @@ def test_what_is_refused():
         whitened_grids(system, 1e-4)
     with pytest.raises(ValueError, match="width"):
         whitened_grids(system, 0.0)
+    with pytest.raises(ValueError, match="grows too fast"):
+        whitened_grids(SampledSwitchedDiffusion([mode([[300.0]])], box(1.0), 1.0), 0.5)
     with pytest.raises(ValueError, match="every direction"):
         degenerate = SampledSwitchedDiffusion([mode(np.zeros((2, 2)), [[1.0], [0.0]])], X, 0.1)
         whitened_grids(degenerate, 0.5)

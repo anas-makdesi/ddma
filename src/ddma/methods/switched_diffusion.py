@@ -13,7 +13,7 @@ instants :math:`k \\Delta t`, and a random path can leave and come back in betwe
 - :class:`SampledSwitchedDiffusion`: the system seen at the sampling instants, with a flag that
   says whether :math:`X` has been left at any time;
 - :func:`whitened_grids`: one grid per mode, in coordinates in which the noise of that mode over
-  one period is independent and of size 1 (the source's Sec. IV-B);
+  one period is independent and of size 1 (the source's Sec. IV-C);
 - :func:`diffusion_abstraction`: the finite model (Secs. IV and V of the source). From the cell
   :math:`q` to the cell :math:`q'` the probability is
   *landing in* :math:`q'` times *not leaving* :math:`X` *on the way*, each bounded over all states
@@ -25,13 +25,14 @@ instants :math:`k \\Delta t`, and a random path can leave and come back in betwe
 1. *The bound for the way.* The source's lower bound (its Thm. 3 and Prop. 3) rests on a covering
    argument that fails for diffusions, and with the constant ``L = 0`` that it allows for diagonal
    systems it is above the true probability in simple examples. ddma compares each face of
-   :math:`X` with a Brownian motion instead (Sudakov-Fernique) and uses the Borell-TIS inequality.
+   :math:`X` with a Brownian motion instead (Sudakov-Fernique) and uses the
+   concentration of Gaussian maxima.
    This is sound, and on the source's examples also sharper.
 2. *Times that are no multiple of* :math:`\\Delta t`. The source rounds the number of steps up for
    both bounds (its Thm. 4). For the upper bound it must be rounded down.
 3. *Cells across the border of* :math:`X`. The source leaves the parts of :math:`X` that no cell
-   covers out of the model. Its upper bound then misses runs through them. Here every state of
-   :math:`X` has a cell.
+   covers out of the model, and says that its upper bound may then be too small. Here every state
+   of :math:`X` has a cell.
 """
 
 from __future__ import annotations
@@ -76,7 +77,7 @@ LAURENTI = "laurenti2021formal"
 RESULT = "R-0143"
 _EPS = np.finfo(float).eps
 _REACH = 8.0  # landing further than this many standard deviations from the mean is lumped
-_MAX_CONDITION = 1e10
+_MAX_CONDITION = 1e6
 
 
 def _numbers_set(n: int) -> FiniteSet:
@@ -266,6 +267,8 @@ class _Period:
         step = period / self.K
         self.curve = curve = step**2 / 8.0
         grow = np.exp(period * max(0.0, np.linalg.eigvalsh(0.5 * (F + F.T))[-1]))  # >= |e^{Ft}|
+        if not (grow < 1e50 and np.all(np.isfinite(self.E)) and np.all(np.isfinite(self.C))):
+            raise ValueError("a mode grows too fast within one period: take a shorter period")
         hF, hQ = h @ F, h @ Q
         hFF, hFQ = hF @ F, hF @ Q
         # second derivative of the mean (item 3b)
@@ -289,12 +292,14 @@ class _Period:
         self.var_free = np.maximum(var_free, 0.0)
         self.var = np.maximum(var_free - np.sum(r**2, axis=2), 0.0)
         self.var[:, [0, -1]] = 0.0
+        # the difference can cancel, for example when F is unstable: its rounding error
+        self.off = 256 * n * _EPS * (np.sum(h**2, axis=1)[:, None] + np.sum(r**2, axis=2))
         full = _norm(h)
         bend = 2 * _norm(hFF) * full + 2 * _norm(hF) ** 2 + 2 * np.abs(np.sum(hFQ * h, axis=1))
-        self.tops_free = self._tops(self.var_free, curve * bend)
+        self.tops_free = self._tops(self.var_free + self.off, curve * bend)
         bend = bend + 2 * grow**2 * (_norm(hF) + _norm(hQ)) ** 2
         bend = bend + 2 * grow**2 * full * (_norm(hFF) + _norm(hFQ - hQ @ F.T))
-        self.tops = self._tops(self.var, curve * bend)
+        self.tops = self._tops(self.var + self.off, curve * bend)
 
     # ------------------------------------------------------------- parts of the period
     @staticmethod
@@ -343,8 +348,10 @@ class _Period:
     def _size(self, lo, hi):
         """The size of the terms that a bound for the cells is summed from."""
         big = np.maximum(np.abs(lo), np.abs(hi)).max(initial=0.0)
-        rows = max(np.abs(self.a).sum(axis=2).max(), np.abs(self.r).sum(axis=2).max(),
-                   np.abs(self.a_free).sum(axis=2).max())  # fmt: skip
+        end = np.abs(self.E[-1])  # the start enters twice, and the two parts can cancel
+        rows = max(
+            np.abs(m).sum(axis=2).max() for m in (np.abs(self.r) @ end, self.r, self.a, self.a_free)
+        )
         return rows * big + np.abs(self.l).max() + np.abs(self.b).max() + np.abs(self.b_free).max()
 
     def stay_whole(self, lo, hi) -> tuple:
@@ -358,18 +365,23 @@ class _Period:
             more = self.bend_start[f] * reach + self.bend_drift[f]
             out += self._exits(f, high[f] + self.b_free[f, :, None], more, size, self.tops_free)
         least = np.maximum(1.0 - out - 1e-14, 0.0)
-        under = low + self.b_free[:, :, None]
-        return least, self._mid(under, self.var_free, size).min(axis=(0, 1))
+        most = np.ones(lo.shape[0])
+        for f in range(self.h.shape[0]):
+            under = low[f, 1:] + self.b_free[f, 1:, None]
+            p = self._below(f, under, self.var_free[f, 1:], self.off[f, 1:], size)
+            np.minimum(most, p, out=most)
+        return least, most
 
-    def _mid(self, under, var, size) -> np.ndarray:
-        """The probability of being below each face at each inner node, at its largest."""
-        on = np.arange(1, self.K)
-        gap = self.l[:, None, None] - under[:, on] + 256 * self.n * _EPS * size
-        std = np.sqrt(var[:, on])
-        ok = std > 0
-        z = gap / np.where(ok, std, 1.0)[:, :, None]
-        p = np.where(ok[:, :, None], _upper_tail(-z) * (1 + 1e-9), 1.0)
-        return np.minimum(p, 1.0) if on.size else np.ones((1, 1, under.shape[2]))
+    def _below(self, face, under, var, off, size) -> np.ndarray:
+        """At its largest, the probability that :math:`h z(t)` is below ``face`` at all of
+        some times, bounded by the best single time. ``under`` (times, boxes) bounds the mean from
+        below, ``var`` is the variance up to the error ``off``."""
+        gap = self.l[face] - under + 256 * self.n * _EPS * size
+        # the worst variance within the error; without a positive one the time says nothing
+        var = np.where(gap >= 0, (var - off)[:, None], (var + off)[:, None])
+        ok = (var > 0) & (var > off[:, None])
+        z = np.where(ok, gap / np.sqrt(np.where(ok, var, 1.0)), np.inf).min(axis=0, initial=np.inf)
+        return np.minimum(_upper_tail(-z) * (1 + 1e-9), 1.0)
 
     def stay_between(self, lo, hi, end_lo, end_hi, i, j) -> tuple:
         """``(least, most)`` for the pairs of the start cell ``i`` and the end cell ``j``: bounds
@@ -397,14 +409,9 @@ class _Period:
             out[close] += self._exits(
                 f, high1[f][:, c] + high2[f][:, d], more[close], size, self.tops
             )
-            if inner.size:
-                under = low1[f][inner][:, c] + low2[f][inner][:, d]
-                std = np.sqrt(self.var[f, inner])
-                ok = std > 0
-                z = (self.l[f] - under[ok] + 256 * self.n * _EPS * size) / std[ok, None]
-                if z.size:
-                    p = np.minimum(_upper_tail(-z.min(axis=0)) * (1 + 1e-9), 1.0)
-                    most[close] = np.minimum(most[close], p)
+            under = low1[f][inner][:, c] + low2[f][inner][:, d]
+            p = self._below(f, under, self.var[f, inner], self.off[f, inner], size)
+            most[close] = np.minimum(most[close], p)
         return np.maximum(1.0 - out - 1e-14, 0.0), most
 
 
@@ -429,7 +436,7 @@ def whitened_grids(
     :math:`x` along the axes of the noise (:math:`V_a^\\top x`), the source's
     :math:`\\Delta x`. With ``min_width`` the cells across the border of :math:`X` are halved in
     every coordinate as long as they stay at least that wide (the source's adaptive grid,
-    Sec. VI-C)."""
+    Sec. VII-C)."""
     out = []
     for mode in system.modes:
         p = _Period(mode, system.safe_set, system.period, 1)
@@ -576,13 +583,13 @@ def diffusion_abstraction(
         RelationHolds(relation),
         sources=(
             Citation(LAURENTI, "Secs. IV, V (the model; Thm. 3 and Prop. 3 replaced)"),
-            Citation("biskup2020extrema", "Prop. 5.11, Thm. 6.1 (the bound for the way)"),
+            Citation("biskup2020extrema", "Prop. 5.11, Lemma 6.4 (the bound for the way)"),
             Citation("badings2025probabilistic", "Def. 7 (the relation)"),
         ),
         results=(RESULT, "R-0096"),
         note="the lower bound on staying in the safe set between two instants is ddma's (R-0143, "
         "items 1 to 3), not the source's; the sums and exponentials carry a rounding margin, "
-        "but the matrix exponentials are not verified",
+        "but the matrix exponentials and the change to independent noise are not verified",
     )
     method = Method(
         "ddma.methods.switched_diffusion",
@@ -635,12 +642,12 @@ def _rows(periods, grids, witness, chunk, stay=None) -> SharedRowTransitions:
                     lo, hi = lo_z[q] @ P.T + hi_z[q] @ N.T, hi_z[q] @ P.T + lo_z[q] @ N.T
                     size = np.abs(S).sum(axis=1).max() * np.abs([lo_z[q], hi_z[q]]).max()
                     lo, hi = lo - 64 * n * _EPS * size, hi + 64 * n * _EPS * size
-                    # the start cell matters only within X
-                    lo, hi = np.maximum(lo, ends[a][0].min(axis=0)), np.minimum(hi, ends[a][1].max(axis=0))  # fmt: skip  # noqa: E501
+                    # only the states of X matter: cut the box to the grid of mode a. If nothing is
+                    # left, the cell holds no state of X and any row will do
+                    lo = np.clip(lo, grids[a].lo, grids[a].hi)
+                    hi = np.maximum(np.clip(hi, grids[a].lo, grids[a].hi), lo)
                 parts[a].append((off[z] + q, *_landing(p, ends[a], lo, hi, noise, far, a, stay)))
-    first = np.zeros(witness.n_states + 1, np.int64)
-    n_in = np.full(witness.n_states, M)
-    first[1:] = np.cumsum(n_in)
+    first = M * np.arange(witness.n_states + 1, dtype=np.int64)
     row = np.zeros(first[-1], np.int64)  # row 0: absorbing unsafe, also for cells that miss X
     ptr, idx, low, up, rest = [np.array([0, 1])], [[unsafe]], [[1.0]], [[1.0]], [[0.0]]
     total, entries = 1, 1
@@ -758,7 +765,7 @@ def all_time_safety(abstraction: Abstraction, duration: float) -> AllTimeBounds:
         raise ValueError("duration must be finite and >= 0")
     ratio = duration / abstraction.concrete.period
     near = round(ratio)
-    whole = abs(ratio - near) <= 1e-9 * max(ratio, 1.0)
+    whole = abs(ratio - near) <= 8 * _EPS * ratio  # a multiple up to the rounding of the division
     steps = (near, near) if whole else (int(np.ceil(ratio)), int(np.floor(ratio)))
     safe = np.ones(witness.n_states, bool)
     safe[witness.unsafe] = False

@@ -70,12 +70,12 @@ $k \Delta t$ does better than the upper one.
 
 1. **The bound for the way between two instants.** The source allows setting a constant to 0 for simple systems. The bound is then wrong: a path that starts
    on the border of $X$ leaves it at once, but the formula promises a probability of staying of 0.9999. A step in the
-   proof is also not justified. ddma uses another bound, put together from published theorems: it compares the distance to each face with a Brownian motion.
-2. **The printed numbers.** They fit only if a root in the definition of another constant is left out. With this value the "lower bound" is
+   proof also fails, which matters only for extreme systems. ddma uses another bound, put together from published theorems: it compares the distance to each face with a Brownian motion.
+2. **The printed numbers.** Of the readings tried, they fit best if a root in the definition of another constant is left out (the averages, not the smallest upper bounds). With this value the "lower bound" is
    above the true probability in some cells, by up to 0.006 in Case Study 1 and 0.020 in a system with one state. The paper does not say what was
    computed, so this is an inference.
 3. **Times between the instants.** For the upper bound the number of steps must be rounded down, not up.
-4. **Cells across the border** stand for their part in $X$, so no state of $X$ is left out of the model.
+4. **Cells across the border** stand for their part in $X$, so no state of $X$ is left out of the model. (The source says that its own upper bound can be too small there.)
 
 ## Results
 
