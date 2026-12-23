@@ -48,6 +48,8 @@ coppola2024bundled
 badings2023probabilities
 nazeri2025formal
 gracia2025efficient
+rickard2023formal
+delimpaltadakis2023interval
 lahijanian2015formal
 lavaei2023datadriven
 lavaei2023constructing
@@ -67,6 +69,7 @@ nadali2025stochastic
 delgrange2022distillation
 delgrange2023wasserstein
 reed2025verification
+reed2023promises
 skovbekk2023formal
 haesaert2017verification
 vanhuijgevoort2020similarity

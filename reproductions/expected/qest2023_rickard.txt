@@ -1,0 +1,23 @@
+Two rooms: both between 22 and 23 degrees within 32 steps, never below 20 or above 25
+  average over the cells and modes        guarantee      upper bound        confidence
+  nothing known, mode not recorded          0.247             0.959              0.00   printed 0.259 (Fig. 5)
+  steered, success 0.9                      0.934             0.989              0.00   printed 0.932 (Fig. 7)
+  not steered, [0.4, 0.6], factored         0.885             0.989              0.00   printed 0.885 (Fig. 9)
+  not steered, [0.4, 0.6], intervals        0.758             0.991              0.00   printed 0.885 (Fig. 9)
+  steered, [0.8, 0.9], factored             0.931             0.989              0.00
+  steered, [0.8, 0.9], intervals            0.901             0.991              0.00
+  nothing known, mode recorded              0.338             0.990              0.00
+  ddma: steered, [0.8, 0.9]                 0.852             0.990              0.95
+  ddma: nothing known                       0.302             0.990              0.95
+Formula (17), T_L for room 2 (labels of Fig. 8; text and Fig. 6: room 1): share of the states
+that satisfy it, with the fan in room 1 and in room 2
+  white in Fig. 8:                               0.656, 0.698
+  one controller for each part, as in the paper: 0.639, 0.688
+    the same answer as in Fig. 8 in this share:  0.981, 0.961
+  one controller found for both parts:           0.591, 0.623
+P>=0.9 [X a] and P>=0.9 [X b], x+ = u + noise:
+  best controller for a alone 1.000, for b alone 1.000
+  one input for both: the smaller one is at most 0.000
+Two steps grouped into one, start in the calm mode, goal [-1, 1]^2 after the pair:
+  guarantee of the grouped model (mode fixed during the pair, confidence 0.999) 0.999
+  share of 200000 runs in which the mode may jump at every step 0.924

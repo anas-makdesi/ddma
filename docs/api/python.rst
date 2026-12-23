@@ -810,6 +810,52 @@ nominal one (Gracia et al. 2023, 2025; R-0128); see :doc:`../methods/gracia2025e
 .. autoclass:: ddma.methods.wasserstein_abstraction.TransportTransitions
    :members: mean, extreme, confined, support, embedded, to_intervals
 
+Systems whose mode jumps at random (``ddma.methods.jump_abstraction``)
+----------------------------------------------------------------------
+
+One finite model from an abstraction of each mode (Rickard et al. 2023; R-0135); see
+:doc:`../methods/rickard2023formal`.
+
+.. automodule:: ddma.methods.jump_abstraction
+   :no-members:
+
+.. autoclass:: ddma.methods.jump_abstraction.JumpSystem
+   :members: n_modes, n_x, n_u, state, sample_step
+.. autofunction:: ddma.methods.jump_abstraction.jump_abstraction
+.. autofunction:: ddma.methods.jump_abstraction.jump_target_abstraction
+.. autofunction:: ddma.methods.jump_abstraction.mode_blind_abstraction
+.. autoclass:: ddma.methods.jump_abstraction.JumpTransitions
+   :members: mean, to_intervals, n_transitions, support
+.. autoclass:: ddma.methods.jump_abstraction.ModeAndCell
+   :members: abstract_state, lift
+.. autoclass:: ddma.methods.jump_abstraction.JumpInputs
+   :members: concrete_inputs
+
+Random models with inputs from a continuous set (``ddma.methods.continuous_inputs``)
+------------------------------------------------------------------------------------
+
+Finite models whose bounds on the transition probabilities are functions of an input vector
+(Delimpaltadakis et al. 2023; R-0136); see :doc:`../methods/delimpaltadakis2023interval`.
+
+.. automodule:: ddma.methods.continuous_inputs
+   :no-members:
+
+.. autofunction:: ddma.methods.continuous_inputs.expected_reward
+.. autofunction:: ddma.methods.continuous_inputs.safety_probability
+.. autofunction:: ddma.methods.continuous_inputs.reach_avoid_probability
+.. autoclass:: ddma.methods.continuous_inputs.ContinuousInputTransitions
+   :members: n_states, input_set, best_input, highest_mean, input_mean
+.. autoclass:: ddma.methods.continuous_inputs.ContinuousInputResult
+.. autoclass:: ddma.methods.continuous_inputs.InputBounds
+   :members: bounds, slopes
+.. autoclass:: ddma.methods.continuous_inputs.QuadraticBounds
+   :members: n_states, bounds, slopes, weighted
+.. autofunction:: ddma.methods.continuous_inputs.vertex_model
+.. autofunction:: ddma.methods.continuous_inputs.frozen_model
+.. autoclass:: ddma.methods.continuous_inputs.MixedInputs
+   :members: from_polytope, mean, support, extreme, confined
+.. autofunction:: ddma.methods.continuous_inputs.mixture_bounds
+
 Data-driven reachability with matrix zonotopes (``ddma.methods.matrix_zonotope_reachability``)
 -----------------------------------------------------------------------------------------------
 
@@ -1749,6 +1795,9 @@ Finite stochastic models (wave 6; see :doc:`../guides/stochastic`):
 
 .. automodule:: ddma.core.finite_stochastic
    :no-members:
+.. autoclass:: ddma.core.StochasticModel
+   :members: n_states, input_set, can_act, best_input, highest_mean, input_mean, safety_probability, reach_avoid_probability
+.. autoclass:: ddma.core.BestInput
 .. autoclass:: ddma.core.StochasticTransitions
    :members: n_states, n_inputs, enabled_mask, support, mean, contains, to_intervals, safety_probability, reach_avoid_probability, extreme, confined, embedded
 .. autoclass:: ddma.core.MarkovTransitions
@@ -1900,6 +1949,26 @@ Networks with random noise as dynamics, for goals on finite runs (wave 8; see
 .. autofunction:: ddma.methods.stochastic_network.refine_for_trace
 .. autoclass:: ddma.methods.stochastic_network.TraceRefinement
    :members: volume
+
+Systems learned with Gaussian processes on the features of a network, and goals on finite runs for
+sparse models with many cells (wave 9; see :doc:`../methods/reed2023promises`):
+
+.. automodule:: ddma.methods.deep_kernel
+   :no-members:
+.. autoclass:: ddma.methods.deep_kernel.DeepKernelModel
+   :members:
+.. autofunction:: ddma.methods.deep_kernel.fit_deep_kernel
+.. autofunction:: ddma.methods.deep_kernel.fit_hyperparameters
+.. autofunction:: ddma.methods.deep_kernel.fixed_error_system
+.. autofunction:: ddma.methods.deep_kernel.redrawn_error_system
+.. autofunction:: ddma.methods.deep_kernel.model_assumption
+.. autofunction:: ddma.methods.deep_kernel.split_axis
+.. automodule:: ddma.methods.sparse_traces
+   :no-members:
+.. autofunction:: ddma.methods.sparse_traces.sparse_trace_bounds
+.. autoclass:: ddma.methods.sparse_traces.SparseTraceBounds
+   :members:
+
 .. automodule:: ddma.synthesis.finite_traces
    :no-members:
 .. autofunction:: ddma.synthesis.finite_traces.prefix_automaton

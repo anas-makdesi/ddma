@@ -299,9 +299,9 @@ def reachable_targets(
     centre, half = 0.5 * (t_lo + t_hi), 0.5 * (t_hi - t_lo)
 
     # Far from 0 the corners of a cell are rounded coarsely. This matters if it is not small against
-    # the cell: the successor may have a coordinate of much smaller numbers.
+    # a piece: the successor may have a coordinate of much smaller numbers.
     coarse = 8 * np.finfo(float).eps * np.maximum(np.abs(lo), np.abs(hi))
-    coarse = np.where(coarse > 1e-10 * (hi - lo), coarse, 0.0)
+    coarse = np.where(coarse > 1e-10 * (hi - lo) / pieces, coarse, 0.0)
     count, found = np.zeros(K, np.int64), []
     for q in range(K):
         width = hi[q] - lo[q]
