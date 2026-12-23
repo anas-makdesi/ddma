@@ -38,8 +38,8 @@ favour; the vertices are not enough for that, not even for affine bounds (item 4
   the members of :class:`InputBounds` works too;
 - :func:`expected_reward` (the goal of the source, eq. (1)), :func:`safety_probability` and
   :func:`reach_avoid_probability` (its Remark 2);
-- :class:`ContinuousInputTransitions`: such a model for the N-step solvers of the core, which
-  the three functions run;
+- :class:`ContinuousInputTransitions`: such a model for the solvers of the core, which the
+  three functions run, also without a time limit (R-0142);
 - :func:`vertex_model` and :func:`frozen_model`: ordinary finite models for every solver of
   :mod:`ddma.core`;
 - :class:`MixedInputs`: inputs that are drawn at random with weights from a polytope, the example
@@ -461,8 +461,9 @@ def _best_concave(model, A: _Inputs, q: int, V, start, tol: float):
         closed[j], solved = True, solved + 1
 
 
-def _favourable(model, A: _Inputs, q: int, W, start, tol: float, rounds: int = 50) -> float:
-    """An upper bound on :math:`\\max_{a} \\max_{\\gamma \\in \\Gamma(q, a)} \\sum \\gamma W`.
+def _favourable(model, A: _Inputs, q: int, W, start, tol: float, rounds: int = 50):
+    """An upper bound on :math:`\\max_{a} \\max_{\\gamma \\in \\Gamma(q, a)} \\sum \\gamma W`,
+    and an input that comes near it (without a guarantee).
 
     The inner maximum is :math:`\\min_j h_j(a)` with :math:`h_j` the functions :math:`g_j` for
     :math:`-W`, negated. If they are concave (affine included), tangent planes bound the maximum
@@ -473,7 +474,7 @@ def _favourable(model, A: _Inputs, q: int, W, start, tol: float, rounds: int = 5
 
     base, spread = float(W.min()), float(np.ptp(W))
     if spread == 0:
-        return base
+        return base, start
     W = (W - base) / spread  # so that the units of the values do not matter
     order = np.argsort(W, kind="stable")
 
@@ -491,7 +492,9 @@ def _favourable(model, A: _Inputs, q: int, W, start, tol: float, rounds: int = 5
         return -g, -d
 
     if model.shape == "concave_convex":
-        return base + spread * float(np.max([h(a)[0] for a in A.corners], axis=0).min())
+        at = np.array([h(a)[0] for a in A.corners])
+        near = A.inside(A.corners[at.min(axis=1).argmax()])
+        return base + spread * float(at.max(axis=0).min()), near
     exact = A.vertices is not None
     if not exact and model.shape != "linear":
         raise ValueError("convex_concave bounds need a polytope as input set")
@@ -528,7 +531,7 @@ def _favourable(model, A: _Inputs, q: int, W, start, tol: float, rounds: int = 5
         a = A.center + np.maximum(r.x[:k], 0.0) @ points / np.maximum(r.x[:k], 0.0).sum()
         if model.shape == "linear" or top <= h(a)[0].min() + tol:
             break
-    return base + spread * top
+    return base + spread * top, A.inside(a)
 
 
 # ------------------------------------------------------------------ value iteration
@@ -541,8 +544,9 @@ class ContinuousInputResult:
       numerical optimiser may have missed;
     - ``upper`` (|Q|,): no controller gets more than this, even if the distributions are picked in
       its favour; None if it was not asked for;
-    - ``policy`` (N, |Q|, m): the input at step ``t`` in state ``q``; NaN where none is needed;
-    - ``horizon``: the number of steps :math:`N`;
+    - ``policy`` (N, |Q|, m): the input at step ``t`` in state ``q``; NaN where none is needed.
+      Without a time limit (|Q|, m), the same at every step;
+    - ``horizon``: the number of steps :math:`N`, None without a time limit;
     - ``solved``: how many maximisations were run (0 when the vertices are enough).
     """
 
@@ -550,7 +554,7 @@ class ContinuousInputResult:
     limit: np.ndarray
     upper: np.ndarray | None
     policy: np.ndarray
-    horizon: int
+    horizon: int | None
     solved: int = 0
 
 
@@ -599,8 +603,12 @@ def frozen_model(model, policy) -> tuple[IntervalTransitions, np.ndarray]:
     """``(finite, choice)``: the interval model that has only the inputs of ``policy``
     (N, |Q|, m), with input number ``t`` for step ``t``, and the policy in these numbers
     (N, |Q|), -1 where none is needed. Every solver of :mod:`ddma.core` can check a result with it,
-    for example ``finite.safety_probability(safe, N, policy=choice)``."""
+    for example ``finite.safety_probability(safe, N, policy=choice)``. A policy (|Q|, m) that uses
+    the same inputs at every step gives the numbers (|Q|,)."""
     policy = np.asarray(policy, float)
+    if policy.ndim == 2:
+        finite, choice = frozen_model(model, policy[None])
+        return finite, choice[0]
     if policy.ndim != 3 or policy.shape[1] != model.n_states:
         raise ValueError("policy must have the shape (N, |Q|, m)")
     N, n, m = policy.shape
@@ -619,7 +627,8 @@ def frozen_model(model, policy) -> tuple[IntervalTransitions, np.ndarray]:
 
 class ContinuousInputTransitions(StochasticModel):
     """The finite random model whose input is a vector from the set ``bounds.inputs``, as the core
-    asks it (:class:`~ddma.core.StochasticModel`). All N-step solvers of the core work on it:
+    asks it (:class:`~ddma.core.StochasticModel`). The solvers of the core work on it, with a time
+    limit and without one:
     :meth:`~ddma.core.StochasticModel.safety_probability` and
     :meth:`~ddma.core.StochasticModel.reach_avoid_probability`, also for a given controller of
     input vectors.
@@ -697,7 +706,7 @@ class ContinuousInputTransitions(StochasticModel):
         near = np.tile(self._A.center, (states.size, 1)) if near is None else np.asarray(near)
         return np.array(
             [
-                _favourable(self.model, self._A, int(q), V, a, self.tol)
+                _favourable(self.model, self._A, int(q), V, a, self.tol)[0]
                 for q, a in zip(states, near, strict=True)
             ]
         )
@@ -720,6 +729,34 @@ class ContinuousInputTransitions(StochasticModel):
             out[at] = _rows(lower, upper).mean(V, highest, states[at], backend)
             left = np.delete(left, first)
         return out
+
+    def numbered(self, states, inputs) -> IntervalTransitions:
+        """The interval model with these inputs only, numbered per state in the order given."""
+        states, n = np.asarray(states, np.int64), self.n_states
+        _refuse_missing(self.model, states)
+        count, number = np.zeros(n, np.int64), np.zeros(states.size, np.int64)
+        for i, q in enumerate(states):
+            number[i], count[q] = count[q], count[q] + 1
+        lower, upper = np.zeros((2, n, max(int(count.max()), 1), n))
+        if states.size:
+            lower[states, number], upper[states, number] = _checked(self.model, states, inputs)
+        return _rows(lower, upper)
+
+    def high_input(self, V, states) -> np.ndarray:
+        """The point at which the search of :meth:`highest_mean` ended."""
+        V, A = self._values(V), self._A
+        self._look(np.asarray(states, np.int64))
+        near = [_favourable(self.model, A, int(q), V, A.center, self.tol)[1] for q in states]
+        return np.array(near).reshape(-1, A.dim)
+
+    def enough_inputs(self, states):
+        """The vertices, where they are enough (Cors. 3.4, 3.6 of
+        `delimpaltadakis2023interval`)."""
+        if not self._corners:
+            return None
+        self._look(np.asarray(states, np.int64))
+        k = len(self._A.vertices)
+        return np.repeat(states, k), np.tile(self._A.vertices, (len(states), 1))
 
 
 def expected_reward(
@@ -757,34 +794,29 @@ def _states(A, n: int, name: str) -> np.ndarray:
 
 
 def safety_probability(
-    model, safe, horizon: int, *, tol: float = 1e-7, upper: bool = True
+    model, safe, horizon: int | None, *, tol: float = 1e-7, upper: bool = True
 ) -> ContinuousInputResult:
     """The probability that :math:`q_0, \\dots, q_N` all lie in ``safe`` (a mask), as
     :meth:`ddma.core.StochasticTransitions.safety_probability` but with inputs from the whole set
-    :math:`\\mathcal A` (Remark 2 of `delimpaltadakis2023interval`; R-0136, item 1)."""
+    :math:`\\mathcal A` (Remark 2 of `delimpaltadakis2023interval`; R-0136, item 1).
+    ``horizon=None``: safe for ever (R-0142)."""
     safe, finite = _states(safe, model.n_states, "safe"), ContinuousInputTransitions(model, tol)
-    r = finite.safety_probability(safe, _limited(horizon), upper=upper)
+    r = finite.safety_probability(safe, horizon, upper=upper)
     return ContinuousInputResult(r.lower, r.limit, r.upper, r.policy, r.horizon, finite.solved)
 
 
 def reach_avoid_probability(
-    model, target, avoid=None, horizon: int = 1, *, tol: float = 1e-7, upper: bool = True
+    model, target, avoid=None, horizon: int | None = 1, *, tol: float = 1e-7, upper: bool = True
 ) -> ContinuousInputResult:
     """The probability that ``target`` is reached within ``horizon`` steps and ``avoid`` is not
     entered before, as :meth:`ddma.core.StochasticTransitions.reach_avoid_probability` but with
     inputs from the whole set :math:`\\mathcal A` (Remark 2 of `delimpaltadakis2023interval`;
-    R-0136, item 1)."""
+    R-0136, item 1). ``horizon=None``: reached at any time (R-0142)."""
     target = _states(target, model.n_states, "target")
     avoid = None if avoid is None else _states(avoid, model.n_states, "avoid")
     finite = ContinuousInputTransitions(model, tol)
-    r = finite.reach_avoid_probability(target, avoid, _limited(horizon), upper=upper)
+    r = finite.reach_avoid_probability(target, avoid, horizon, upper=upper)
     return ContinuousInputResult(r.lower, r.limit, r.upper, r.policy, r.horizon, finite.solved)
-
-
-def _limited(horizon) -> int:
-    if horizon is None:
-        raise ValueError("horizon must be a non-negative integer (a goal with a time limit)")
-    return horizon
 
 
 # ------------------------------------------------------------------ inputs drawn at random

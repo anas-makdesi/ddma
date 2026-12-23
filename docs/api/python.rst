@@ -1813,6 +1813,9 @@ Finite stochastic models (wave 6; see :doc:`../guides/stochastic`):
 .. autofunction:: ddma.core.unlimited.lowest_reach
 .. autofunction:: ddma.core.unlimited.highest_reach
 
+.. automodule:: ddma.core.unlimited_inputs
+   :no-members:
+
 What a finite random model proves about a random system (wave 6; see
 :doc:`../guides/random-guarantees`):
 

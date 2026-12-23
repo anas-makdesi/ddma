@@ -190,7 +190,8 @@ If the inputs are not numbered, derive from {class}`~ddma.core.StochasticModel` 
 {meth}`~ddma.core.StochasticModel.best_input`: for these values of the next states, what is the best input in each
 state, which mean does it guarantee, and which mean does no input exceed? The answer may miss the best input a little. The
 solvers then return `limit` beside `lower`: no controller guarantees more than `limit`
-({doc}`R-0137 </theory/R-0137>`).
+({doc}`R-0137 </theory/R-0137>`). For goals without a time limit it also needs
+{meth}`~ddma.core.StochasticModel.numbered`: the model with a few given inputs as a finite one.
 
 ## Outside solvers
 
@@ -231,7 +232,19 @@ best.lower[0], best.policy[0, 0]  # 0.9**5 = 0.590, input 0.3
 model.safety_probability([True, False], 5, policy=np.full((2, 1), 0.5)).lower[0]  # 0.86**5 = 0.470
 ```
 
-Goals without a time limit, temporal logic, costs and guarantees for a real system still need numbered inputs.
+Without a time limit (`horizon=None`) the controller holds one input vector per state, the same at every step:
+
+```python
+model.safety_probability([True, False], None).limit[0]  # 2e-11 (0 is true): a leak of 0.1 per step fails some day
+r = model.reach_avoid_probability([False, True], None, None)
+r.lower[0], r.policy.shape  # 0.0, (2, 1): leaving state 0 is allowed, but not guaranteed
+```
+
+`lower` holds for that controller. That no input of the whole set does better than `limit` is checked afterwards, as for
+numbered inputs ({doc}`R-0142 </theory/R-0142>`). Where a run can circle for ever, the search over a continuous set may be
+too inexact for this check; then `limit` or `upper` is 1 there.
+
+Temporal logic, costs and guarantees for a real system still need numbered inputs.
 {func}`~ddma.methods.continuous_inputs.frozen_model` turns the inputs of a controller into numbers for those solvers.
 
 {class}`~ddma.methods.continuous_inputs.MixedInputs` is for inputs that are drawn at random, with
@@ -258,5 +271,7 @@ probabilities that the controller chooses from a polytope.
 - Without a time limit: both examples of Fig. 1 of `bahmani2026automata`, ruin probabilities of
   random walks, all stationary controllers against all stationary adversaries by enumeration,
   long horizons on random models, and ddma's winning sets on a learned abstraction.
+- Input vectors without a time limit: a formula for the best input, random models against a grid of inputs and against 200
+  steps, and searches that miss the best input on purpose (`tests/test_unlimited_inputs.py`).
 - IntervalMDP.jl gives the same values, or valid bounds when a model was widened to intervals
   (`tests/test_stochastic_convert.py`; runs in the workflow `outside-tools-intervalmdp.yml`).

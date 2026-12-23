@@ -45,6 +45,14 @@ r = safety_probability(bounds, np.array([True, False]), 5)
 r.lower[0], r.limit[0], r.policy[0, 0]  # 0.9**5 twice, input 0.3
 ```
 
+The source treats a fixed number of steps. With `horizon=None` ddma also answers "safe for ever" and "reached at any time",
+with one input per state and numbers that are checked after the computation ([R-0142](../theory/R-0142.md)):
+
+```python
+r = safety_probability(bounds, np.array([True, False]), None)
+r.lower[0], r.policy.shape  # 0.0, (2, 1): a leak of at least 0.1 per step fails some day
+```
+
 ## Guarantee
 
 For the finite model: the controller found guarantees `lower`, no controller guarantees more than

@@ -160,10 +160,8 @@ def test_wrong_controllers_and_goals_are_refused():
     ):
         with pytest.raises(ValueError, match=text):
             model.safety_probability(safe, 5, policy=policy)
-    with pytest.raises(NotImplementedError, match="horizon"):
-        model.safety_probability(safe, None)
     with pytest.raises(ValueError, match="horizon"):
-        ci.safety_probability(bounds(), safe, None)
+        ci.safety_probability(bounds(), safe, -1)
     r = model.safety_probability(safe, 0)
     assert np.array_equal(r.lower, [1, 0]) and r.policy.shape == (0, 2, 1)
 

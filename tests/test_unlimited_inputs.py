@@ -1,0 +1,303 @@
+"""Goals without a time limit on finite random models whose inputs are not numbered
+(ddma.core.unlimited_inputs, R-0142)."""
+
+import numpy as np
+import pytest
+from scipy.optimize import minimize_scalar
+from test_stochastic_model import N_INPUTS, N_STATES, Sloppy, bounds, random_model
+
+from ddma.core import BestInput, Box, MarkovTransitions, StochasticModel
+from ddma.core import unlimited_inputs as module
+from ddma.core.unlimited import lowest_reach
+from ddma.methods import continuous_inputs as ci
+
+
+def quadratic(n, lower, upper, m=1):
+    """Bounds from ``{(q, q'): (c0, c1, c2)}``, inputs in the unit box."""
+    parts = []
+    for entries in (lower, upper):
+        c = np.zeros((n, n)), np.zeros((n, n, m)), np.zeros((n, n, m))
+        for key, values in entries.items():
+            for table, value in zip(c, values, strict=False):
+                table[key] = value
+        parts.append(c)
+    return ci.QuadraticBounds(Box([0] * m, [1] * m), *parts)
+
+
+ENDS = {(1, 1): (1,), (2, 2): (1,)}  # state 1 is the goal, state 2 is lost
+GOAL, SAFE = np.array([False, True, False]), np.array([True, True, False])
+
+
+def curved(rng, n, m, loose):
+    """Random bounds of shape concave_convex; the last two states are ends."""
+    c, width = rng.dirichlet(np.full(n, 0.6), n), rng.random((n, n)) * loose
+    best, k = rng.random((n, n, m)), rng.random((n, n, m)) * c[..., None] * 0.6 / m
+    low = np.maximum(c - width, k.sum(-1) / 2)
+    parts = []
+    for level, sign in ((low, -1), (np.maximum(c + width, low), 1)):
+        parts.append(
+            (level + sign * (k * best**2).sum(-1) / 2, -sign * k * best, sign * k)
+        )  # sign * k / 2 * (a - best)^2 around the level
+    for q in (n - 2, n - 1):
+        for part in parts:
+            for table in part:
+                table[q] = 0
+            part[0][q, q] = 1
+    return ci.QuadraticBounds(Box([0] * m, [1] * m), *parts)
+
+
+def affine(rng, n, m):
+    """Random mixtures of the bounds of m + 1 numbered inputs, as affine functions of a."""
+    p = rng.dirichlet(np.full(n, 0.5), (m + 1, n))
+    p[:, n - 2 :] = np.eye(n)[n - 2 :]
+    lower, upper = p * rng.uniform(0.6, 1, p.shape), np.minimum(p * rng.uniform(1, 1.5, p.shape), 1)
+    upper[:, n - 2 :] = lower[:, n - 2 :] = np.eye(n)[n - 2 :]
+    # input i has weight a_i / m, the last one the rest
+    return ci.QuadraticBounds(
+        Box([0] * m, [1] * m),
+        *((b[m], np.moveaxis(b[:m] - b[m], 0, -1) / m) for b in (lower, upper)),
+    )
+
+
+def on_a_grid(model, k):
+    """The same model with only the inputs of a grid."""
+    m, n = model.input_set.dim, model.n_states
+    grid = np.array(np.meshgrid(*[np.linspace(0, 1, k)] * m)).reshape(m, -1).T
+    return model.numbered(np.repeat(np.arange(n), len(grid)), np.tile(grid, (n, 1)))
+
+
+def goals(n):
+    end = np.arange(n) == n - 1
+    return (
+        lambda model, N=None, **k: model.reach_avoid_probability(end, None, N, **k),
+        lambda model, N=None, **k: model.safety_probability(~end, N, **k),
+    )
+
+
+# ------------------------------------------------------------------ known values
+@pytest.mark.parametrize("speed", [1.0, 1e-3])
+def test_against_a_formula(speed):
+    """Goal with probability g(a) and failure with f(a) per step: g / (g + f) at the best a."""
+
+    def odds(a):
+        g, f = 0.3 - 0.5 * (a - 0.3) ** 2, 0.1 + 0.5 * (a - 0.7) ** 2
+        return g / (g + f)
+
+    best = minimize_scalar(lambda a: -odds(a), bounds=(0, 1), options={"xatol": 1e-12})
+    b = quadratic(
+        3,
+        {(0, 1): np.array([0.255, 0.3, -1.0]) * speed} | ENDS,
+        {(0, 0): (1,), (0, 1): (1,), (0, 2): np.array([0.345, -0.7, 1.0]) * speed} | ENDS,
+    )
+    model = ci.ContinuousInputTransitions(b)
+    for r, decided in (
+        (model.reach_avoid_probability(GOAL, None, None), 1),
+        (model.safety_probability(SAFE, None), 2),
+    ):
+        assert r.horizon is None and r.policy.shape == (3, 1)
+        assert r.lower[0] == pytest.approx(-best.fun, abs=1e-7)
+        assert r.limit[0] == pytest.approx(-best.fun, abs=1e-5)
+        assert r.lower[0] <= -best.fun + 1e-9 and r.limit[0] >= -best.fun - 1e-12
+        assert r.policy[0, 0] == pytest.approx(best.x, abs=1e-3)
+        assert np.isnan(r.policy[decided, 0]) and r.upper[0] == pytest.approx(1)
+
+
+def test_waiting_is_an_input():
+    """The run leaves with probability a, half of it to the goal: 1/2 for every a > 0. A bound
+    that adds something per step would be spoiled by a = 0."""
+    row = {(0, 0): (1, -1), (0, 1): (0, 0.5), (0, 2): (0, 0.5)} | ENDS
+    model = ci.ContinuousInputTransitions(quadratic(3, row, row))
+    r = model.reach_avoid_probability(GOAL, None, None)
+    assert r.policy[0, 0] > 0
+    for value in (r.lower, r.limit, r.upper):
+        assert value[0] == pytest.approx(0.5, abs=1e-8)
+    r = model.safety_probability(SAFE, None)  # waiting for ever is safe
+    assert (r.lower[0], r.limit[0], r.upper[0]) == (1, 1, 1) and r.policy[0, 0] == 0
+
+
+def test_safe_for_ever_at_a_single_input():
+    """The leak (a - 0.3)^2 vanishes at one point of a continuous set."""
+    b = quadratic(2, {(0, 0): (0.91, 0.6, -2), (1, 1): (1,)},
+                  {(0, 0): (1,), (0, 1): (0.09, -0.6, 2), (1, 1): (1,)})  # fmt: skip
+    r = ci.safety_probability(b, np.array([True, False]), None)
+    assert r.limit[0] == r.upper[0] == 1 and r.policy[0, 0] == pytest.approx(0.3, abs=1e-6)
+    assert r.lower[0] in (0, 1)  # not continuous: a rounding error in the input decides
+
+
+def test_a_leak_that_no_input_closes():
+    model = ci.ContinuousInputTransitions(bounds())  # stays with at least 0.9
+    r = model.safety_probability([True, False], None)
+    assert r.lower[0] == 0 <= r.limit[0] < 1e-9 and r.upper[0] == 1
+    r = model.reach_avoid_probability([False, True], None, None)
+    assert r.lower[0] == r.limit[0] == 0 and r.upper[0] == 1
+
+
+class Slower(StochasticModel):
+    """State 0 is left with probability a, for any 0 < a <= 1 (R-0142, example)."""
+
+    n_states, input_set = 2, Box([0], [1])
+
+    def best_input(self, V, states, near=None, backend="auto"):
+        V, states = np.asarray(V), np.asarray(states)
+        a = np.where(V[1] > V[0], 1.0, 1e-6)[None].repeat(states.size)
+        mean = np.where(states == 0, V[0] + a * (V[1] - V[0]), V[1])
+        return BestInput(a[:, None], mean, np.where(states == 0, V.max(), V[1]))
+
+    def highest_mean(self, V, states, near=None, backend="auto"):
+        return self.best_input(V, states).limit
+
+    def input_mean(self, V, states, inputs, highest=False, backend="auto"):
+        return np.where(np.asarray(states) == 0, V[0] + inputs[:, 0] * (V[1] - V[0]), V[1])
+
+    def numbered(self, states, inputs):
+        k = max(np.bincount(states).max(), 1)
+        p, count = np.zeros((2, k, 2)), [0, 0]
+        for q, a in zip(states, inputs[:, 0], strict=True):
+            p[q, count[q]] = [1 - a, a] if q == 0 else [0, 1]
+            count[q] += 1
+        return MarkovTransitions.from_dense(p)
+
+
+def test_every_step_moves_on_but_the_goal_can_be_missed():
+    """The inputs 2^-(t+1) stay in state 0 for ever with probability 0.289. The rule for finitely
+    many inputs ("no way to stay, so the goal is certain") would claim 0."""
+    r = Slower().safety_probability([True, False], None)
+    assert r.lower[0] == 0  # one input for all steps leaves for certain
+    assert r.limit[0] > 0.289 and r.upper[0] > 0.289
+    few = Slower().numbered(np.zeros(2, int), np.array([[1e-6], [1.0]]))
+    goal, pairs = np.array([False, True]), np.arange(2)
+    assert lowest_reach(few, pairs, goal)[0] == 1
+    # without the rule the bound pays for every step
+    assert lowest_reach(few, pairs, goal, (1e-9,), certain=False)[0] == pytest.approx(
+        0.998, abs=1e-5
+    )
+
+
+# ------------------------------------------------------------------ random models
+@pytest.mark.parametrize("seed", range(8))
+def test_curved_bounds_against_many_inputs(seed):
+    rng = np.random.default_rng(seed)
+    n, m = int(rng.integers(4, 7)), 1 + seed % 2
+    model = ci.ContinuousInputTransitions(curved(rng, n, m, rng.choice([0.02, 0.15])))
+    grid = on_a_grid(model, 41 if m == 1 else 9)
+    for goal in goals(n):
+        r, g, late = goal(model), goal(grid), goal(model, 200)
+        assert np.all(r.lower >= g.lower - 1e-7) and np.all(r.limit >= g.lower - 1e-9)
+        assert np.all(r.upper >= g.upper - 1e-9) and np.max(r.limit - r.lower) < 2e-5
+        # these models are decided long before 200 steps
+        np.testing.assert_allclose(r.lower, late.lower, atol=2e-5)
+        np.testing.assert_allclose(r.upper, late.upper, atol=2e-5)
+        # the controller, evaluated as one with numbered inputs
+        finite, choice = ci.frozen_model(model.model, r.policy)
+        np.testing.assert_allclose(goal(finite, policy=choice).lower, r.lower, atol=1e-9)
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_affine_bounds_against_many_inputs(seed):
+    """Vertices for the guarantee, the whole set for the upper value."""
+    rng = np.random.default_rng(seed)
+    n, m = 5, 1 + seed % 2
+    model = ci.ContinuousInputTransitions(affine(rng, n, m))
+    corners, grid = on_a_grid(model, 2), on_a_grid(model, 21 if m == 1 else 8)
+    for goal in goals(n):
+        r, c, g = goal(model), goal(corners), goal(grid)
+        np.testing.assert_allclose(r.lower, c.lower, atol=1e-10)
+        np.testing.assert_allclose(r.lower, g.lower, atol=1e-8)
+        assert np.max(r.limit - r.lower) < 1e-8 and np.all(r.upper >= g.upper - 1e-9)
+        np.testing.assert_allclose(r.upper, goal(model, 200).upper, atol=1e-5)
+
+
+# ------------------------------------------------------------------ inexact answers
+class Listed(Sloppy):
+    """:class:`Sloppy`, which also says what it is with a few numbered inputs."""
+
+    def high_input(self, V, states):
+        table = self.model._means(V, states, True, "auto")
+        return np.c_[table.argmax(axis=1), np.zeros(len(states))]
+
+    def numbered(self, states, inputs):
+        states, ptr = np.asarray(states), self.model.table()[0]
+        pair = states * N_INPUTS + np.asarray(inputs)[:, 0].astype(int)
+        full = np.zeros((2, N_STATES, max(np.bincount(states).max(), 1), N_STATES))
+        count = np.zeros(N_STATES, int)
+        _, idx, lower, upper = self.model.table()
+        for q, p in zip(states, pair, strict=True):
+            at = slice(ptr[p], ptr[p + 1])
+            full[0, q, count[q], idx[at]] = lower[at]
+            full[1, q, count[q], idx[at]] = upper[at]
+            count[q] += 1
+        return type(self.model).from_dense(*full)
+
+
+@pytest.mark.parametrize("eps", [0.0, 1e-7, 0.03])
+@pytest.mark.parametrize("seed", range(6))
+def test_inexact_answers_give_bounds_on_the_safe_side(seed, eps):
+    rng = np.random.default_rng(seed)
+    model = random_model(rng)
+    sloppy = Listed(model, eps, rng)
+    safe, target = rng.random((2, N_STATES)) < np.array([[0.8], [0.3]])
+    for goal in (
+        lambda m, **k: m.safety_probability(safe, None, **k),
+        lambda m, **k: m.reach_avoid_probability(target, None, None, **k),
+    ):
+        best, r = goal(model), goal(sloppy)
+        assert np.array_equal(np.isnan(r.policy[:, 0]), best.policy < 0)
+        own = goal(sloppy, policy=r.policy)
+        np.testing.assert_allclose(own.lower, r.lower, atol=1e-9)
+        assert np.all(r.lower <= best.limit + 1e-9) and np.all(best.lower <= r.limit + 1e-9)
+        assert np.all(best.upper <= r.upper + 1e-9)
+        assert np.all(own.upper <= best.upper + 1e-9)
+        if eps == 0:
+            np.testing.assert_allclose(r.lower, best.lower, atol=1e-7)
+            np.testing.assert_allclose(r.limit, best.limit, atol=1e-7)
+            np.testing.assert_allclose(r.upper, best.upper, atol=1e-7)
+
+
+def test_a_bad_optimiser_cannot_make_a_wrong_claim(monkeypatch):
+    b = curved(np.random.default_rng(1), 5, 2, 0.15)
+    good = [goal(ci.ContinuousInputTransitions(b)) for goal in goals(5)]
+    monkeypatch.setattr(ci, "_maximise", lambda f, A, start: start)
+    for goal, g in zip(goals(5), good, strict=True):
+        r = goal(ci.ContinuousInputTransitions(b))
+        assert np.all(r.lower <= g.limit + 1e-12) and np.all(r.limit >= g.lower - 1e-12)
+        assert np.all(r.lower <= r.limit) and np.all(r.limit <= r.upper)
+
+
+def test_a_check_that_never_passes_gives_the_trivial_bound(monkeypatch):
+    model = ci.ContinuousInputTransitions(curved(np.random.default_rng(1), 5, 1, 0.15))
+    true = module._broken
+
+    def broken(ask, model, x, states, room):
+        out = true(ask, model, x, states, room)
+        return (states, model.best_input(x, states).inputs, np.full(states.size, -1.0),
+                np.ones(states.size)) if states.size else out  # fmt: skip
+
+    monkeypatch.setattr(module, "_broken", broken)
+    for goal in goals(5):
+        r = goal(model)
+        assert np.all(r.limit[:3] == 1) and np.all(r.upper[:3] == 1) and np.all(r.lower[:3] < 1)
+
+
+# ------------------------------------------------------------------ the interface
+def test_controllers_and_shapes():
+    model, safe = ci.ContinuousInputTransitions(bounds()), np.array([True, False])
+    with pytest.raises(ValueError, match="shape"):
+        model.safety_probability(safe, None, policy=np.zeros((5, 2, 1)))
+    with pytest.raises(ValueError, match="outside"):
+        model.safety_probability(safe, None, policy=np.full((2, 1), 1.5))
+    r = model.safety_probability(safe, None, policy=np.full((2, 1), 0.5), upper=False)
+    assert r.lower[0] == 0 and r.upper is None and np.isnan(r.policy[1, 0])
+    r = model.safety_probability(safe, None, upper=False)
+    assert r.upper is None and r.limit[0] < 1e-9
+    for r in (
+        model.safety_probability([False, False], None),
+        model.reach_avoid_probability([True, True], None, None),
+    ):  # nothing to choose
+        assert np.array_equal(r.lower, r.upper) and np.array_equal(r.lower, r.limit)
+        assert np.all(np.isnan(r.policy)) and r.lower[0] == r.lower[1]
+
+
+def test_a_model_that_cannot_number_its_inputs_is_refused():
+    model = Sloppy(random_model(np.random.default_rng(0)), 0.0, np.random.default_rng(0))
+    with pytest.raises(NotImplementedError, match="horizon"):
+        model.safety_probability(np.arange(N_STATES) > 1, None)
