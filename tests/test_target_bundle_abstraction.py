@@ -281,6 +281,25 @@ def test_goals_without_a_time_limit_use_the_interval_form():
     assert np.all(v.lower <= v.upper)
 
 
+@pytest.mark.parametrize("U", [([0], [np.inf]), ([-np.inf], [np.inf]), ([-1e9], [1e9])])
+def test_wide_and_unbounded_input_sets(U):
+    """The tolerance stays small against the cells, so single cells give the same bounds as the
+    model with target points."""
+    nominal = core.LinearSystem([[1.0]], [[1.0]], core.Box([-2], [2]), core.Box(*U))
+    X = ddma.RectangularPartition.uniform([-2], [2], [4])
+    goal, out = np.arange(5) == 2, np.arange(5) == 4
+    samples = np.random.default_rng(0).normal(0, 0.2, (500, 1))
+    for noise in (GaussianNoise(std=[0.2]), SampledNoise(samples)):
+        s = core.StochasticSystem.from_nominal(nominal, noise)
+        options = {} if isinstance(noise, GaussianNoise) else {"alpha": 0.05}
+        a = core.probability_bounds(target_point_abstraction(s, X, **options), 2, target=goal,
+                                    avoid=out).lower  # fmt: skip
+        for bundles in (None, cell_blocks(X, (3,), (1,))):
+            m = target_bundle_abstraction(s, X, bundles=bundles, **options)
+            b = core.probability_bounds(m, 2, target=goal, avoid=out).lower
+            assert np.all(b >= a - 1e-6) and b[1] > 0.8
+
+
 def test_blocks_of_cells():
     pairs, single = cell_blocks(GRID, (1, 2), (1, 1))
     assert pairs.shape == (6 * 4, 2) and np.all(pairs[:, 1] == pairs[:, 0] + 1)

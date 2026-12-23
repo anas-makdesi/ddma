@@ -56,8 +56,8 @@ controller that follows the same rule with the given bundles does better than th
    possible target. The middle of the edge between two cells is one, and it gives 0.59 on average, against 0.40 with bundles.
    So try other target points (`targets`) before bundles.
 4. **On grids where single targets work, pairs add nothing here.** For the double integrator with 18 x 18 cells and
-   more, the average guarantees with and without pairs agree to three decimals. The advantage printed in Table I is probably an
-   effect of the code, which seems to raise all lower bounds to at least $10^{-4}$ (inferred from the numbers).
+   more, the average guarantees with and without pairs agree to three decimals. The advantage printed in Table I may partly be an
+   effect of the code, if it raises all lower bounds to at least $10^{-4}$ as the code it is based on does (a guess; R-0134).
 5. **Cells without samples** get the probability 0 in the paper's experiments, which the samples do not justify (R-0101).
    ddma uses `pilot` instead.
 6. The confidence values printed in Table I do not follow from the formula of Thm. 2 (R-0134, item 5).
@@ -91,7 +91,8 @@ adjacent cells, both as in the source. Printed values in brackets.
 | 22 x 22 | 23,869 (22,422) | 83,587 (90,896) | 62.8 % (61.1 %) | 62.8 % (66.9 %) | 65.5 % |
 
 The 7.4 % and 4.0 % are the goal cells themselves. The numbers of transitions depend on the noise draw and on the rounding in the authors'
-code.
+code. The share of states on the coarse grids also does: 57.9, 46.3 and 53.7 % for three draws on 11 x 11, and 63.6, 62.0 and
+63.6 % with raised bounds.
 
 What is not regenerated is listed in `docs/REPRODUCTION.md`.
 

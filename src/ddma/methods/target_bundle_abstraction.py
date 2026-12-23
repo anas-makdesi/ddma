@@ -24,7 +24,8 @@ only knows that *one of* the rows of the bundle applies.
 
 1. *One of the rows, not their hull.* The source replaces the rows of a bundle by one interval per
    next state that covers them all (eq. (17)), so that existing tools can solve the model, and
-   leaves a better algorithm for future work. ``combine="rows"`` keeps the rows: the adversary picks
+   leaves a better algorithm for future work. (Its own model before that step, eq. (16), already
+   mixes the rows next state by next state.) ``combine="rows"`` keeps the rows: the adversary picks
    one of them, and the lowest mean is the lowest over the rows. ``combine="hull"`` is the source's
    model. Its lower values are never higher.
 2. *Confidence.* Thm. 2 of the source counts one interval per cell, bundle and point of the bundle.
@@ -70,8 +71,8 @@ __all__ = [
 SOURCE = "coppola2024bundled"
 RESULT = "R-0134"
 
-#: an input may miss the input set by this share of its width before it is moved back into the set;
-#: the resulting error of the successor is added to the band around the cell boundaries
+#: an input may miss the input set by this many units (:func:`_units`) before it is moved back into
+#: the set; the resulting error of the successor is added to the band around the cell boundaries
 _TOL = 1e-9
 
 
@@ -244,6 +245,7 @@ class TargetBundleInputs:
     ptr: np.ndarray
     member: np.ndarray
     input_set: Box
+    units: np.ndarray
     name: str = field(default="target_bundle_inputs", init=False)
 
     def points(self, q: int, p: int) -> np.ndarray:
@@ -259,7 +261,7 @@ class TargetBundleInputs:
         if q == self.first.size - 2:
             return U
         u = (self.points(q, int(u_a)) - self.c - self.A @ np.ravel(x_c)) @ self.B_inverse.T
-        miss = (np.maximum(U.lo - u, u - U.hi) / _widths(U)).max(axis=1)
+        miss = (np.maximum(U.lo - u, u - U.hi) / self.units).max(axis=1)
         fits = np.flatnonzero(miss <= _TOL)
         best = fits[0] if fits.size else int(np.argmin(miss))
         return FiniteSet(np.clip(u[best], U.lo, U.hi)[None])
@@ -269,10 +271,16 @@ class TargetBundleInputs:
         return {"type": "interface", "name": self.name, "n_targets": int(len(self.targets))}
 
 
-def _widths(U: Box) -> np.ndarray:
-    """The width of the input set per input (1 where it is a single number)."""
-    width = np.asarray(U.hi) - np.asarray(U.lo)
-    return np.where(width > 0, width, 1.0)
+def _units(U: Box, B, cell) -> np.ndarray:
+    """The unit in which each input is measured: the width of the input set, but at most what moves
+    the successor by the smallest cell width ``cell`` in some coordinate. So the tolerance stays
+    small against the cells also for very wide and unbounded input sets."""
+    with np.errstate(over="ignore"):
+        width = np.asarray(U.hi, float) - np.asarray(U.lo, float)
+    size = np.abs(B)
+    moves = np.divide(cell[:, None], size, out=np.full(size.shape, np.inf), where=size > 0)
+    unit = np.minimum(np.where(width > 0, width, np.inf), moves.min(axis=0))
+    return np.where(np.isfinite(unit), unit, 1.0)
 
 
 # ------------------------------------------------------------------ bundles
@@ -334,11 +342,12 @@ def _covered(low, high, slope, tol: float) -> bool:
     side per member are tried, and dropped as soon as some of the sides exclude each other."""
     sides = np.vstack([slope, -slope])  # violated: slope z - high > 0 or low - slope z > 0
     offsets = np.hstack([-high, low])
+    can = offsets + np.abs(sides).sum(axis=1) > tol  # sides that some state violates
     open_ = [()]
     for i in range(len(low)):
         longer = []
         for chosen in open_:
-            for side in range(len(sides)):
+            for side in np.flatnonzero(can[i]).tolist():
                 pick = [*chosen, side]
                 b = offsets[np.arange(i + 1), pick]
                 if _lp_value(b, sides[pick]) > tol:
@@ -347,15 +356,16 @@ def _covered(low, high, slope, tol: float) -> bool:
     return not open_
 
 
-def _enabled_bundles(X, targets, bundles, F, c, B_inv, U, chunk: int):
+def _enabled_bundles(X, targets, bundles, F, c, B_inv, U, units, chunk: int):
     """``(first, ptr, member)`` as in :class:`BundledRowTransitions`: the bundles for which every
     state of a cell reaches one of the points, each with the points that the rule of the interface
     can choose there (or a few more)."""
-    width, K, k = _widths(U), X.n_cells, len(targets)
+    K, k = X.n_cells, len(targets)
     lo, hi = X.cell_boxes(np.arange(K))
-    slope = F / width[:, None]  # inputs are counted in widths of the input set
-    goal = (targets - c) @ (B_inv.T / width)
-    U_lo, U_hi = U.lo / width, U.hi / width
+    slope = F / units[:, None]
+    goal = (targets - c) @ (B_inv.T / units)
+    with np.errstate(over="ignore"):
+        U_lo, U_hi = U.lo / units, U.hi / units
     # member a answers x when goal_a - U_hi <= F x <= goal_a - U_lo
     middle, half = 0.5 * (lo + hi), 0.5 * (hi - lo)
     mid, reach = middle @ slope.T, half @ np.abs(slope).T
@@ -410,7 +420,8 @@ def _pairs_cover(low, high, slope, half) -> np.ndarray:
     ``half`` (N, n)."""
     m = len(slope)
     sides = np.vstack([slope, -slope])[None] * half[:, None]  # (N, 2 m, n)
-    offsets = np.concatenate([-high, low], axis=2)  # (N, 2, 2 m)
+    # (N, 2, 2 m); a side without a bound is never violated
+    offsets = np.maximum(np.concatenate([-high, low], axis=2), -1e30)
     ok = np.ones(len(low), bool)
     for i in range(2 * m):
         for j in range(2 * m):
@@ -458,15 +469,16 @@ def target_bundle_abstraction(
     - ``bundles``: the sets of target points, each a list of numbers of target points (or an array
       with one bundle per row, such as those of :func:`cell_blocks`). From every state the first
       point in the list that can be reached is used. Default: all single cells and all pairs of
-      adjacent cells. The source uses the pairs only. Like the grid, the bundles may not depend on
-      the samples that are counted for the probabilities;
+      adjacent cells. The source uses the pairs only. The grid and the target points may not depend
+      on the samples that are counted for the probabilities; the bundles may (``R-0134``, item 4);
     - ``combine``: ``"rows"`` lets the adversary choose one of the target points that the rule can
       select in the cell; ``"hull"`` is the source's interval model (module docstring).
 
     A bundle is enabled in a cell when every state of the cell reaches one of its points with the
-    input :math:`B^+ (d - q - A x) \\in U`. This is decided exactly, up to :math:`10^{-9}` of the
-    width of the input set, by which an input may be off before it is moved back into the set
-    (``R-0134``, item 2). The effect of that on the successor is covered by the bounds.
+    input :math:`B^+ (d - q - A x) \\in U`. This is decided exactly, up to a
+    tolerance of :math:`10^{-9}` of the width of the input set, or less if that would move the
+    successor by more than :math:`10^{-9}` of a cell. An input that is off by so little is moved
+    back into the set (``R-0134``, item 2), and the bounds cover the effect on the successor.
 
     The model has the cells as states :math:`0, \\dots, K - 1` and one state :math:`K` for
     everything outside the grid, from which any distribution is allowed. The upper bound of
@@ -482,8 +494,9 @@ def target_bundle_abstraction(
     targets = _target_points(X, targets)
     K, k = X.n_cells, len(targets)
     bundles = _bundle_arrays(bundles, X, k, centres)
-    first, ptr, member = _enabled_bundles(X, targets, bundles, B_inv @ A, c, B_inv, U, chunk)
-    slack = np.abs(B) @ (2 * _TOL * _widths(U))
+    units = _units(U, B, np.array([np.diff(e).min() for e in X.edges]))
+    first, ptr, member = _enabled_bundles(X, targets, bundles, B_inv @ A, c, B_inv, U, units, chunk)
+    slack = np.abs(B) @ (2 * _TOL * units)
     rows = _target_rows(
         X, targets, system.law, linear, alpha, beta, pilot, interval, unseen, chunk, slack
     )
@@ -496,7 +509,7 @@ def target_bundle_abstraction(
     if combine == "hull":
         model = model.hull()
     witness, labels = CellOrOutside(X), IndexSet(K + 1)
-    interface = TargetBundleInputs(A, B_inv, c, targets, first, ptr, member, U)
+    interface = TargetBundleInputs(A, B_inv, c, targets, first, ptr, member, U, units)
     relation = Relation(KIND, "abstract", Equal(), Precision(), witness, interface)
     guarantee = Guarantee(
         RelationHolds(relation),

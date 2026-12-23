@@ -462,7 +462,9 @@ def _rounding(X, targets, A, B, B_inv, c, samples) -> np.ndarray:
     d = np.abs(targets).max(axis=0) + np.abs(c) + np.abs(A) @ x
     size = np.abs(B) @ (np.abs(B_inv) @ d) + d
     size += 0.0 if samples is None else np.abs(samples).max(axis=0)
-    return 8 * (sum(B.shape) + 3) * np.finfo(float).eps * size
+    # the computed inverse is off by more when the columns of B have very different sizes
+    inverse = 2 * np.abs(B @ B_inv - np.eye(len(B))) @ d
+    return 8 * (sum(B.shape) + 3) * np.finfo(float).eps * size + inverse
 
 
 def _between(first, last) -> np.ndarray:

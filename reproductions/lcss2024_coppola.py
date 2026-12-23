@@ -15,9 +15,9 @@ the paper does not say the last point; the printed numbers of transitions are po
 It has no confidence (theory page R-0101, item 3). "ddma" picks one row at a time and has 95 %
 confidence for the whole model, with 5,000 of the 20,000 samples used to choose cells.
 
-The share of states with a positive guarantee in Table I fits the paper on the coarse grids only if
-the lower bounds of possible transitions are raised to 1e-4, as the code of Badings et al. does, on
-which the paper's is based (R-0101 and R-0134, item 5). Both are shown.
+The share of states with a positive guarantee in Table I comes closer to the paper if the lower
+bounds of possible transitions are raised to 1e-4, as the code of Badings et al. does, on which the
+paper's is based (docs/methods/badings2023robust.md). Neither gives all printed values.
 
 The noise samples are ours, so numbers that depend on them agree only within their spread.
 
