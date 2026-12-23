@@ -742,6 +742,21 @@ static arr mean_interval(arri64 ptr, arri64 idx, arr lower, arr upper, arr V, ar
   return out;
 }
 
+static arr mean_overlap(arri64 ptr, arri64 idx, arr lower, arr upper, arr free, arr cut, arr V,
+                        arri64 rank, arri64 pairs) {
+  if (rank.size() != V.size() || V.size() == 0)
+    throw std::invalid_argument("rank and V must have one size");
+  if (free.size() != ptr.size() - 1 || cut.size() != ptr.size() - 1)
+    throw std::invalid_argument("free and cut need one number per pair");
+  const auto work = pair_work(ptr, pairs);
+  arr out(pairs.size());
+  double* o = out.mutable_data();
+  py::gil_scoped_release release;
+  ddma::mean_overlap(ptr.data(), idx.data(), lower.data(), upper.data(), free.data(), cut.data(),
+                     V.data(), rank.data(), V.size(), pairs.data(), pairs.size(), work, o);
+  return out;
+}
+
 static arr mean_clusters(arri64 ptr, arr prob, arri64 mptr, arri64 members, arr V, bool highest,
                          arri64 pairs) {
   // clusters, not members: a cheap estimate that only decides about threads
@@ -843,6 +858,8 @@ PYBIND11_MODULE(_core, mod) {
   mod.def("mean_transport", &mean_transport, "Lowest mean of V per pair (transport budget)");
   mod.def("mean_exact", &mean_exact, "Mean of V per pair (one distribution)");
   mod.def("mean_interval", &mean_interval, "Extreme mean of V per pair (probability bounds)");
+  mod.def("mean_overlap", &mean_overlap,
+          "Lowest mean of V per pair (probability bounds, a share may go anywhere)");
   mod.def("mean_clusters", &mean_clusters, "Extreme mean of V per pair (fixed cluster masses)");
   mod.def("monitor_list", &monitor_list, "Monitor level 2: one point against a list");
   mod.def("monitor_full", &monitor_full, "Monitor level 3: points [first, last) against all earlier ones");

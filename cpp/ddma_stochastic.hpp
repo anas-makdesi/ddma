@@ -120,6 +120,58 @@ inline void mean_interval(const std::int64_t* ptr, const std::int64_t* idx, cons
   });
 }
 
+// Bounds per successor as in mean_interval, and then a share cut[k] of the probability may go
+// anywhere: the lowest mean moves it from the successors with the largest V to the state with the
+// smallest V. `rank` orders the states by V, `free` is 1 minus the sum of the lower bounds
+// (negative by rounding: the bounds are scaled down). Schoen et al. 2024, eq. (13), for bounds.
+inline void mean_overlap(const std::int64_t* ptr, const std::int64_t* idx, const double* lower,
+                         const double* upper, const double* free, const double* cut,
+                         const double* V, const std::int64_t* rank, std::ptrdiff_t n_states,
+                         const std::int64_t* pairs, std::ptrdiff_t n, std::ptrdiff_t work,
+                         double* out) {
+  std::vector<std::int64_t> state(n_states);  // the state of each rank
+  for (std::ptrdiff_t t = 0; t < n_states; ++t) state[rank[t]] = t;
+  const double least = V[state[0]];
+  for_pairs(n, work, [&](std::ptrdiff_t a, std::ptrdiff_t b) {
+    std::vector<std::pair<std::int64_t, std::int64_t>> order;  // (rank, entry), best first
+    std::vector<std::int64_t> entry(n_states, -1);             // per state, -1: not in the row
+    std::vector<double> mass;
+    for (std::ptrdiff_t i = a; i < b; ++i) {
+      const std::int64_t k = pairs[i], e0 = ptr[k], e1 = ptr[k + 1];
+      order.clear();
+      if (8 * (e1 - e0) > n_states) {
+        for (std::int64_t e = e0; e < e1; ++e) entry[idx[e]] = e;
+        for (std::ptrdiff_t t = 0; t < n_states; ++t)
+          if (entry[state[t]] >= 0) order.emplace_back(t, entry[state[t]]);
+        for (std::int64_t e = e0; e < e1; ++e) entry[idx[e]] = -1;
+      } else {
+        for (std::int64_t e = e0; e < e1; ++e) order.emplace_back(rank[idx[e]], e);
+        std::sort(order.begin(), order.end());
+      }
+      const double scale = 1.0 - std::min(free[k], 0.0);
+      double left = free[k];
+      mass.assign(order.size(), 0.0);
+      for (std::size_t j = 0; j < order.size(); ++j) {
+        const std::int64_t e = order[j].second;
+        mass[j] = lower[e] / scale;
+        if (left > 0.0) {
+          const double take = std::min(upper[e] - lower[e], left);
+          mass[j] += take;
+          left -= take;
+        }
+      }
+      if (left > 0.0) mass[0] += left;
+      double s = 0.0, move = cut[k];
+      for (std::size_t j = order.size(); j-- > 0;) {
+        const double take = std::min(mass[j], move);
+        move -= take;
+        s += (mass[j] - take) * V[idx[order[j].second]] + take * least;
+      }
+      out[i] = s;
+    }
+  });
+}
+
 // Fixed probability per cluster of states, any landing inside it: sum over the clusters of
 // probability times the smallest (largest) V in the cluster (Gracia and Lahijanian 2025,
 // Thm. 5). Clusters of pair k: ptr[k]..ptr[k+1]; members of cluster c: mptr[c]..mptr[c+1].

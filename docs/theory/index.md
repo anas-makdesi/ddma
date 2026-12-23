@@ -122,6 +122,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0135](R-0135.md) | systems whose mode jumps at random: one finite model from those of the modes, jump and landing kept apart or multiplied as intervals, unknown jumps with and without the mode; one controller for all parts of a formula, pseudo-inverse inputs outside the input set, several steps as one [elementary] | Rickard et al. 2023 (`rickard2023formal`), Def. 4, Thms. 2, 3 (Secs. 5, 5.2, App. 2.1 corrected); Mathiesen et al. 2025 (`mathiesen2025scalable`), Thm. 4.3, eq. (15), Prop. 6.2 | {mod}`ddma.methods.jump_abstraction` |
 | [R-0136](R-0136.md) | finite random models with inputs from a continuous convex set: value iteration, one maximisation per state, proof of the numbers by tangent planes, why the vertices are not enough for the upper value, why the lowest mean is not concave in the input (corrects a later paper), inputs drawn at random with weights from a polytope [elementary] | Delimpaltadakis et al. 2023 (HSCC), Prop. 2.4, Thm. 3.2, Cors. 3.3-3.6; Jafarpour and Coogan 2023 (CDC), Thm. 4.2 (item 3); rest elementary, written out | {func}`ddma.methods.continuous_inputs.expected_reward`, {class}`ddma.methods.continuous_inputs.MixedInputs` |
 | [R-0137](R-0137.md) | bounds on N-step goals of a finite random model with any kind of inputs, when the best input of each step is found only approximately: what the controller found guarantees, what no controller guarantees, what no controller exceeds, and how far the first two can be apart [elementary] | Nilim and El Ghaoui 2005, Thm. 2 (finitely many inputs, errors in the adversary's step); rest elementary, written out | {meth}`ddma.core.StochasticModel.safety_probability`, {meth}`ddma.core.StochasticModel.reach_avoid_probability` |
+| [R-0145](R-0145.md) | one finite model for all parameters of a credible set from Bayesian linear regression: the right size of the set (the printed one is too small in the examples), exact largest gap to the posterior mean, worst distribution when a share of the probability may go anywhere, what goals without a time limit need [elementary] | published, with a correction; additions elementary | `schoen2024bayesian` |
 
 ## New results (statements kept private until published)
 
@@ -164,6 +165,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0077 | a lower-sparse abstraction (Saoud et al. 2026, eq. (7)) that loses from a cell rules out every concrete controller (any input in U, any memory) from every state above the cell's lower corner, also with ddma's winning extra state below the grid | new, reviewed (two independent reviews, 2026-12-15) | {meth}`ddma.methods.sparse_monotone.SparsePair.answers` (no pieces) |
 | R-0080 | the "for ever => for ever" reading of a contract (as printed in TAC 2024, spec (39)) follows from the step-by-step one and equals it when every run can be continued inside the assumption, but does not compose when parts can block (counterexample); loops of parts whose output depends on the current input fail (counterexample) | new, reviewed (2026-12-16) | none (explains the reading used by {mod}`ddma.core.contracts`) |
 | R-0083 | control through a reduced model with a measuring interface (R-0038) when the plant state is read with an error in a box, also at the start: the reading error as one more unmeasured input of the joint run, exact per-step ranges, certificate for true initial states | new, reviewed (2026-12-18); elementary | {func}`ddma.methods.reduced_control.interface_ranges` (`V`), {func}`ddma.methods.reduced_control.control_through_reduction_measured` (`reading_error`), {class}`ddma.methods.reduced_control.MeasuredReducedModelController` |
+| R-0146 | success probability of a controller for a system learned by Bayesian regression, taken over the posterior | new, unproven | not claimed in code |
 
 ## Retired IDs
 
@@ -260,4 +262,5 @@ R-0134
 R-0135
 R-0136
 R-0137
+R-0145
 ```

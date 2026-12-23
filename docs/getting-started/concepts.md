@@ -300,6 +300,8 @@ models ({doc}`../guides/stochastic`) are in ddma, and so are the relations betwe
 | $x^+ = f_0(x, u, w) + s(x, u, w) \odot \varsigma$ | system without noise plus noise of size $s \ge 0$ (coordinate by coordinate) | ddma's form of Soudjani and Abate 2013, eq. (6.2); {class}`~ddma.core.AffineNoise` |
 | $d_a$ | target point: the state to which abstract input $a$ steers the noise-free successor | Badings et al. 2023, eq. (8); {class}`~ddma.methods.target_point_abstraction.TargetPointInputs` |
 | $\mathcal W_s(p, \hat p) \le \varepsilon$ | noise law within the Wasserstein distance $\varepsilon$ (order $s$) of a nominal law $\hat p$ | Gracia et al. 2025, Sec. 3 ({class}`~ddma.methods.wasserstein_abstraction.WassersteinBall`) |
+| $\theta$, $f(x, u)$ | unknown parameter matrix $(m, n)$ and known features in $x^+ = \theta^\top f(x, u) + \varsigma$ | Schön et al. 2024, eq. (2) ({class}`~ddma.numerics.bayesian_regression.BayesianLinearModel`) |
+| $\Theta$, $1 - \alpha$ | credible set of $\theta$ and its posterior probability | Schön et al. 2024, Sec. III, with the corrected size (R-0145) |
 | $M = (X, \pi, \kappa, U, H, Y)$ | Markov decision process | Haesaert et al. 2017, Def. 1–2 ($T$ for the kernel, $h$ for the output map) |
 | $\kappa(\cdot \mid x, u)$ | stochastic kernel | Haesaert et al. 2017 ($T$) |
 | $\pi$ | initial distribution | Haesaert et al. 2017 |
