@@ -55,7 +55,7 @@ from ..core.stochastic_ct import Generator
 from ..core.supermartingale import LargestOutput
 from ..core.timedomain import TimeScope, register_time_scope
 from .incremental_stability import _sym, interval_vertices
-from .moment_symbolic import _affine_noise, _top
+from .moment_symbolic import _affine_noise, _linear_step, _top
 
 __all__ = [
     "DeviationBound",
@@ -130,10 +130,11 @@ def deviation_tail(q, n: int):
     flat = np.atleast_1d(q).ravel()
     out = np.ones(flat.shape)
     out[np.isinf(flat)] = 0.0
-    big = np.isfinite(flat) & (flat**2 > n)
+    big = np.isfinite(flat) & (flat > np.sqrt(n))
     if np.any(big):
         x = flat[big]
-        chernoff = np.exp(n / 2 * np.log(x**2 / n) + (n - x**2) / 2)
+        with np.errstate(over="ignore"):
+            chernoff = np.exp(n * np.log(x / np.sqrt(n)) + (n - x**2) / 2)
         out[big] = np.minimum(1.0, np.minimum(chernoff, _bessel_tail(x, n)) * (1 + _SLACK))
     out = out.reshape(q.shape)
     return out if q.ndim else float(out)
@@ -281,23 +282,29 @@ class DeviationBound:
         k = np.searchsorted(self.breaks, t, side="right") - 1
         return k, t - self.breaks[k]
 
-    def _integrate(self, t, start, source, power):
-        """Solve v' = power * c v + source from v(0) = start at the times t, c and the source
-        constant on each piece."""
+    def _log_integral(self, t, source, power):
+        """log of the integral of source * exp(-power * psi) from 0 to each t, for a source that
+        is constant on each piece. Logarithms, because psi can be far from 0 in long runs."""
+        with np.errstate(divide="ignore", invalid="ignore"):
+            log_source = np.log(np.asarray(source, dtype=float))
 
-        def move(v, c, s, dt):
-            z = power * c * dt
-            with np.errstate(over="ignore", invalid="ignore"):
-                ratio = np.where(np.abs(z) > 1e-12, np.expm1(z) / np.where(z == 0, 1, z), 1.0)
-                old = np.where(v > 0, np.exp(z) * v, 0.0)
-                return old + np.where(s * dt > 0, s * dt * ratio, 0.0)
+            def part(j, dt):  # over the first dt of piece j
+                z = -power * self.rate[j] * dt
+                size = np.abs(z)
+                # log((e^z - 1) / z), also for large and for tiny z
+                ratio = np.where(
+                    size > 1e-12,
+                    np.maximum(z, 0) + np.log(-np.expm1(-size)) - np.log(size),
+                    0.0,
+                )
+                return log_source[j] - power * psi[j] + np.log(dt) + ratio
 
-        at_breaks = [float(start)]
-        for c, s, dt in zip(self.rate, source, np.diff(self.breaks)):
-            at_breaks.append(float(move(at_breaks[-1], c, s, dt)))
-        k, dt = self._piece(t)
-        out = move(np.array(at_breaks)[k], self.rate[k], np.asarray(source)[k], dt)
-        return out if np.ndim(out) else float(out)
+            steps = np.diff(self.breaks)
+            psi = np.append(0.0, np.cumsum(self.rate[:-1] * steps))
+            parts = part(np.arange(len(steps)), steps)
+            before = np.append(-np.inf, np.logaddexp.accumulate(parts))
+            k, dt = self._piece(t)
+            return np.logaddexp(before[k], part(k, dt))
 
     def log_growth(self, t):
         """:math:`\\psi(t) = \\int_0^t c(s)\\,ds`."""
@@ -306,11 +313,21 @@ class DeviationBound:
         out = at_breaks[k] + self.rate[k] * dt
         return out if np.ndim(out) else float(out)
 
+    def _log_root(self, t):
+        """log of sqrt(Psi(t)) exp(-psi(t))."""
+        return self._log_integral(t, self.noise**2, 2.0) / 2
+
+    @staticmethod
+    def _exp(v):
+        with np.errstate(over="ignore"):
+            out = np.exp(v)
+        return out if np.ndim(out) else float(out)
+
     def spread(self, t):
         """:math:`\\Psi(t) = \\int_0^t \\sigma^2(s)\\, e^{2 (\\psi(t) - \\psi(s))}\\,ds` (eq.
         (10) of the source). :math:`n \\Psi(t)` bounds the average of
         :math:`\\|X_t - x_t\\|_M^2` (its eq. (9))."""
-        return self._integrate(t, 0.0, self.noise**2, 2.0)
+        return self._exp(2 * (self.log_growth(t) + self._log_root(t)))
 
     def flow_gap(self, t, start: float, input_gain: float = 0.0, input_radius: float = 0.0):
         """How far two runs of the **noise-free** system can be apart at time ``t`` in the M norm:
@@ -320,7 +337,9 @@ class DeviationBound:
         if not (start >= 0 and input_gain >= 0 and input_radius >= 0):
             raise ValueError("start, input_gain and input_radius must be >= 0")
         push = np.full(self.breaks.shape, float(input_gain) * float(input_radius))
-        return self._integrate(t, start, push, 1.0)
+        with np.errstate(divide="ignore"):
+            log = np.logaddexp(np.log(float(start)), self._log_integral(t, push, 1.0))
+        return self._exp(self.log_growth(t) + log)
 
     # -------------------------------------------------------------- one time
     def _everywhere(self):
@@ -350,29 +369,27 @@ class DeviationBound:
         """A lower bound on :math:`\\Pr[\\|X_t - x_t\\|_M <` ``level`` :math:`]` at the single time
         ``t``."""
         self._everywhere()
-        return 1.0 - self._tail(level, self.spread(t))
+        return 1.0 - self._tail(level, np.sqrt(self.spread(t)))
 
-    def _tail(self, level, spread):
-        level, spread = np.asarray(level, dtype=float), np.asarray(spread, dtype=float)
+    def _tail(self, level, size):
+        level, size = np.asarray(level, dtype=float), np.asarray(size, dtype=float)
         if not np.all(level > 0):
             raise ValueError("the level must be > 0")
-        with np.errstate(divide="ignore"):
-            return deviation_tail(level / np.sqrt(spread), self.n)
+        with np.errstate(divide="ignore", over="ignore"):
+            return deviation_tail(level / size, self.n)
 
     # -------------------------------------------------------------- whole runs
-    def _swell(self, a, b) -> np.ndarray:
-        """max of exp(psi(t) - psi(b)) over a <= t <= b, per row; psi is linear between breaks."""
-        end = self.log_growth(b)
-        top = np.maximum(self.log_growth(a), end)
+    def _highest(self, a, b) -> np.ndarray:
+        """The largest psi(t) over a <= t <= b, per row; psi is linear between breaks."""
+        top = np.maximum(self.log_growth(a), self.log_growth(b))
         turns = self.breaks[1:][(self.rate[:-1] > 0) & (self.rate[1:] <= 0)]
         for s in turns:  # where psi stops growing: a peak inside a piece has the value of one
             top = np.where((a < s) & (s < b), np.maximum(top, self.log_growth(s)), top)
-        with np.errstate(over="ignore"):
-            return np.exp(top - end)
+        return top
 
     def _cut(self, horizon: float, parts: int) -> tuple:
         t = np.linspace(0.0, horizon, parts + 1)
-        return t, self._swell(t[:-1], t[1:]) * np.sqrt(self.spread(t[1:]))
+        return t, self._exp(self._highest(t[:-1], t[1:]) + self._log_root(t[1:]))
 
     def _choices(self, parts):
         if parts is not None:
@@ -411,11 +428,10 @@ class DeviationBound:
 
     def _run_failure(self, level, horizon, parts=None) -> float:
         horizon = _positive_time(horizon, "the horizon")
-        if level > self.level:
+        if not level <= self.level:
             raise ValueError(f"the constants hold up to the level {self.level:.4g} only")
         fail = min(
-            float(np.sum(self._tail(level, self._cut(horizon, k)[1] ** 2)))
-            for k in self._choices(parts)
+            float(np.sum(self._tail(level, self._cut(horizon, k)[1]))) for k in self._choices(parts)
         )
         return min(1.0, fail)
 
@@ -425,6 +441,8 @@ class DeviationBound:
         if self.region is None:
             return np.inf
         X = np.atleast_2d(np.asarray(points, dtype=float))
+        if X.shape[1] != self.n or not np.all(np.isfinite(X)):
+            raise ValueError(f"the points must be finite rows of {self.n} numbers")
         gap = np.minimum(X - self.region.lo, self.region.hi - X) / self.half_widths
         return float(np.min(gap))
 
@@ -441,6 +459,7 @@ class DeviationBound:
                 "J'M + MJ <= 2cM for every Jacobian of the drift and g g' <= sigma^2 M^-1"
                 + ("" if self.region is None else ", on the region"),
                 parameters={"M": self.M, "rate": self.rate, "noise": self.noise},
+                certified=False,
             ),
         )
         return Guarantee(
@@ -468,7 +487,7 @@ class DeviationBound:
         if self.region is not None:
             if copy is None:
                 raise ValueError("the constants hold on a region only: give the noise-free run")
-            if level > self.room(copy):
+            if not level <= self.room(copy):
                 raise ValueError(
                     f"the run enlarged by {level:g} leaves the region; room {self.room(copy):.4g}"
                 )
@@ -521,7 +540,7 @@ class DeviationTube:
             raise ValueError("the tube covers its horizon only")
         end = self.times[np.maximum(np.searchsorted(self.times, t, side="left"), 1)]
         b = self.bound
-        out = np.exp(b.log_growth(t) - b.log_growth(end)) * np.sqrt(b.spread(end)) * self.factor
+        out = b._exp(b.log_growth(t) + b._log_root(end)) * self.factor
         return out if np.ndim(out) else float(out)
 
 
@@ -694,6 +713,7 @@ def contraction_bound(
         )
         + f"g g' is at most the bound used {where}",
         parameters={"M": M, "rate": rate, "noise": noise, "n_vertices": len(Js)},
+        certified=linear,  # else the matrices are given, and the noise is read at sample points
     )
     return DeviationBound(M, rate, noise, region=region, assumptions=(a,))
 
@@ -814,9 +834,10 @@ def plan_probability(plan, level: float, *, substeps: int = 50) -> float:
     :meth:`~ddma.methods.moment_symbolic.MomentPlan.probability_all`. Neither is always better:
     this one wins when the wanted probability is high.
 
-    The noise-free run is computed with ``substeps`` Runge-Kutta steps per period, without a bound
-    on the integration error. When the certificate holds on a region, the level is cut to the room
-    that this run leaves.
+    The noise-free run is computed at ``substeps`` or more times per period, exactly for a linear
+    system, else with Runge-Kutta steps; ValueError when twice as many steps give another run.
+    That is a test, not a bound on the integration error. When the certificate holds on a region,
+    the level is cut to the room that this run leaves.
     """
     cert = plan.model.certificate
     if not level > 0:
@@ -824,7 +845,7 @@ def plan_probability(plan, level: float, *, substeps: int = 50) -> float:
     flow = float(np.max(plan.flow_gap))
     if len(plan.choices) == 0:
         return float(flow < level)
-    X = _noise_free(plan, int(substeps))
+    X = _noise_free(plan, int(substeps), 0.01 * cert.alpha_lo * float(level))
     t = np.linspace(0.0, plan.times[-1], len(X))
     room = cert.alpha_lo * (float(level) - flow)
     if cert.region is not None:
@@ -832,18 +853,38 @@ def plan_probability(plan, level: float, *, substeps: int = 50) -> float:
     return bound_along(cert, t, X, room).run_probability(room, t[-1]) if room > 0 else 0.0
 
 
-def _noise_free(plan, substeps: int) -> np.ndarray:
+def _noise_free(plan, substeps: int, allowed: float) -> np.ndarray:
+    """The run without noise under a plan, at the same number of times in each period."""
     from ..core.statespace import rk4_step
 
+    if substeps < 1:
+        raise ValueError("substeps must be at least 1")
     system, tau = plan.model.system, plan.model.tau
+    linear = isinstance(system, LinearJumpDiffusion)
+    start = np.atleast_2d(np.asarray(plan.x0, dtype=float))
+    if linear:  # enough times to see the fastest part of the motion
+        steps = max(substeps, int(np.ceil(10 * np.linalg.norm(system.A, 2) * tau)))
+    else:
+        steps = max(substeps, int(plan.model.substeps))
 
     def rhs(x, u, w):
         return system.drift_at(x, u if system.n_u else None)
 
-    x = np.atleast_2d(np.asarray(plan.x0, dtype=float))
-    out = [x]
-    for u in plan.inputs:
-        for _ in range(substeps):
-            x = rk4_step(rhs, x, np.atleast_2d(u), None, tau / substeps, 1)
-            out.append(x)
-    return np.vstack(out)
+    def run(N):
+        x, out = start, [start]
+        for u in plan.inputs:
+            if linear:
+                E, shift = _linear_step(system, u if system.n_u else None, tau / N)
+            for _ in range(N):
+                x = x @ E.T + shift if linear else rk4_step(rhs, x, u[None], None, tau / N, 1)
+                out.append(x)
+        return np.vstack(out)
+
+    if linear:
+        return run(steps)
+    with np.errstate(over="ignore", invalid="ignore"):
+        coarse, fine = run(steps), run(2 * steps)
+        gap = plan.model.certificate.norm(fine[::2] - coarse)
+    if not np.all(gap <= allowed):
+        raise ValueError(f"{steps} Runge-Kutta steps per period are too few: increase substeps")
+    return fine

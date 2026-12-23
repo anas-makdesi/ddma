@@ -99,7 +99,8 @@ def test_printed_factors():
 
 def test_tail_of_extreme_arguments():
     assert np.array_equal(sd.deviation_tail([0.0, np.inf], 2), [1.0, 0.0])
-    assert sd.deviation_tail(1e4, 3) == 0.0
+    assert sd.deviation_tail(1e4, 3) == 0.0 and sd.deviation_tail(1e200, 2) == 0.0
+    assert sd.deviation_tail(1e200, 500) == 0.0
     assert 0 <= sd.deviation_tail(60.0, 2000) < 1e-50
 
 
@@ -268,6 +269,18 @@ def test_failure_probability_keeps_small_numbers():
     assert 0 < b.whole_run(7.0, 1.0).claim.probability < 1e-15
 
 
+@pytest.mark.parametrize("horizon", [300.0, 500.0, 1000.0, 1e5])
+def test_long_runs_after_the_noise_stops(horizon):
+    b = sd.DeviationBound(np.eye(1), -1.0, [1.0, 0.0], [0, 1.0])
+    short = b.tube(1.0, 0.1, parts=1)
+    one = b.tube(horizon, 0.1, parts=1)  # far in the noise-free part Psi(T) is below 1e-300
+    assert one.radius(1.0) == pytest.approx(short.radius(1.0), rel=1e-6)
+    assert one.largest == pytest.approx(short.largest, rel=1e-6)
+    assert b.run_probability(0.01, horizon) == 0.0
+    assert b.probability_at(1.0, horizon) == 1.0
+    assert sd.DeviationBound(np.eye(1), -1.0, 0.0).tube(horizon, 0.1).largest == 0.0
+
+
 def test_constants_near_the_copy_are_not_used_elsewhere():
     b = sd.DeviationBound(np.eye(1), -1.0, 0.1, level=0.5, until=2.0)
     assert b.run_probability(0.5, 2.0) > 0.9 and b.tube(2.0, 0.1).largest <= 0.5
@@ -301,6 +314,9 @@ def test_region_allows_whole_runs_only():
         b.whole_run(0.4, 1.0)
     with pytest.raises(ValueError, match="leaves the region"):
         b.whole_run(0.6, 1.0, copy)
+    for bad in ([[0.0, 0.0], [np.nan, np.nan]], np.zeros((5, 1))):
+        with pytest.raises(ValueError, match="finite rows"):
+            b.whole_run(0.4, 1.0, bad)
     g = b.whole_run(0.4, 1.0, copy)
     assert {a.name for a in g.assumptions} >= {"copy_in_region", "same_start_and_signals"}
 
@@ -431,6 +447,7 @@ def test_constants_of_linear_systems():
 def test_constants_of_a_nonlinear_system(paper):
     b = sd.contraction_bound(paper.pendulum(), jacobian=VERTICES)
     check_constants(b, VERTICES, [paper.G])
+    assert b.at_time(1.0, 0.1).conditional()  # nobody checked the given Jacobians
     box = (np.minimum(*VERTICES), np.maximum(*VERTICES))
     c = sd.contraction_bound(paper.pendulum(), jacobian=box, M=P)
     assert c.rate[0] == pytest.approx(-0.5075, abs=1e-4)
@@ -511,7 +528,7 @@ def test_plan_probability_is_a_lower_bound(plan):
 
 def test_bound_along_a_run_covers_the_noise_near_it(plan):
     cert = plan.model.certificate
-    X = sd._noise_free(plan, 50)
+    X = sd._noise_free(plan, 50, 0.01)
     t = np.linspace(0, plan.times[-1], len(X))
     b = sd.bound_along(cert, t, X, 0.3)
     root = np.linalg.cholesky(cert.M).T
@@ -538,6 +555,35 @@ def test_plan_probability_respects_the_region(plan):
     cert = dataclasses.replace(plan.model.certificate, region=Box([-0.35, -5], [0.35, 5]))
     near = dataclasses.replace(plan, model=dataclasses.replace(plan.model, certificate=cert))
     assert sd.plan_probability(near, 1.0) < sd.plan_probability(plan, 1.0)
+
+
+def test_plan_probability_of_a_fast_system():
+    s = core.LinearJumpDiffusion(A=[[-400.0]], B=[[400.0]], F=[[[2.0]]], G=[[1.0]],
+                                 state_space=free(1), input_space=Box([-1], [1]))  # fmt: skip
+    m = ms.build_moment_model(
+        s, ms.moment_certificate(s), U, Box([-1.5], [1.5]), tau=0.4, spacing=0.02
+    )
+    p = m.plan([0.31], [2, 2, 0, 1, 2])
+    got, fine = sd.plan_probability(p, 1.0), sd.plan_probability(p, 1.0, substeps=5000)
+    assert got <= fine + 1e-6 and fine > 0.8
+    assert got == pytest.approx(fine, abs=0.05)
+
+
+def test_plan_probability_refuses_too_few_steps():
+    s = core.JumpDiffusionSystem(
+        lambda x, u, w: -300.0 * x + 300 * u,
+        diffusion=lambda x, u, w: np.full((len(x), 1, 1), 0.1),
+        n_brownian=1, state_space=free(1), input_space=Box([-1], [1]),
+    )  # fmt: skip
+    c = ms.moment_certificate(s, jacobian=([[-300.0]], [[-300.0]]))
+    m = ms.build_moment_model(s, c, U, Box([-1.5], [1.5]), tau=0.4, spacing=0.02, substeps=400)
+    p = m.plan([0.31], [2, 0, 2])
+    assert sd.plan_probability(p, 1.0) > 0.99
+    import dataclasses
+
+    rough = dataclasses.replace(p, model=dataclasses.replace(m, substeps=40))
+    with pytest.raises(ValueError, match="too few"):
+        sd.plan_probability(rough, 1.0, substeps=40)
 
 
 # ---------------------------------------------------------------- the paper
