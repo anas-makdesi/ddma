@@ -1,8 +1,8 @@
 # Verification of an unknown system from noisy data (Skovbekk et al. 2025)
 
 **Source:** `skovbekk2025formal` (Skovbekk, Laurenti, Frew and Lahijanian, "Formal Verification of Unknown Dynamical Systems
-via Gaussian Process Regression", IEEE TAC 70(8), 2025, 4960-4975), read in full as arXiv:2201.00655, version 2, on 2026-12-23. The
-journal version could not be opened, so numbers and equations below are those of version 2. Error bounds: `whitehouse2023sublinear`,
+via Gaussian Process Regression", IEEE TAC 70(8), 2025, 4960-4975), read in full as arXiv:2201.00655, version 2, on 2026-12-23. Numbers
+and equations below are those of version 2; the propositions, theorems and their proofs were compared with the journal version (copy of TU Delft) and are the same. Error bounds: `whitehouse2023sublinear`,
 `chowdhury2017kernelized`. Theory register: [R-0124](../theory/R-0124.md).
 **Code:** {mod}`ddma.numerics.gp_confidence` ({class}`~ddma.numerics.gp_confidence.ConfidentGaussianProcess`,
 {func}`~ddma.numerics.gp_confidence.rkhs_approximation`), {mod}`ddma.methods.gp_verification`
