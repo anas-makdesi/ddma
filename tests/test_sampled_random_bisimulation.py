@@ -420,7 +420,10 @@ def test_borders_outside_the_set_do_no_harm(cells):
     assert m.transitions.table()[3].max() > 0.4
 
 
-def test_large_terms_that_cancel_count_as_rounding():
+@pytest.mark.parametrize(
+    "model", [dict(A=np.array([[0.0, 0.6], [0.0, 0.0]]), L_e=0.0), dict(L_e=0.6)]
+)
+def test_large_terms_that_cancel_count_as_rounding(model):
     """x1+ = 0.6 (x2 - V - 0.5) + (0 or 0.1) lies on a border, up to the rounding of 0.6 V."""
     V = 1e6
     atoms = (np.random.default_rng(5).random(201) < 0.5) * 0.1
@@ -430,11 +433,8 @@ def test_large_terms_that_cancel_count_as_rounding():
         return np.stack([0.6 * (x[:, 1] - (V + 0.5)) + up, np.full(len(x), V + 0.5)], 1)
 
     X = Box([-1.0, V], [1.0, V + 1])
-    A = np.array([[0.0, 0.6], [0.0, 0.0]])
     with pytest.raises(ValueError, match="border between cells"):
-        srb.fit_random_model(
-            step, X, np.zeros((1, 0)), (5, 3), 0.9, 1, L_e=0.0, A=A, noise_samples=200
-        )
+        srb.fit_random_model(step, X, np.zeros((1, 0)), (5, 3), 0.9, 1, noise_samples=200, **model)
 
 
 def test_no_inputs_and_many_steps():

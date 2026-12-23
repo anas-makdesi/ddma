@@ -114,7 +114,7 @@ Found by ddma's own calculation; R-0129, item 6 has the details.
 - **The printed function does not give 90 %.** The constant 16 in $S$ limits $\alpha$ to about 8.4, and Thm. 3.4 then bounds the
   probability by 3.9. With the printed $\psi$ and bounds on the coefficients, no function of the
   source's form gets below 3.88. The printed 10 % would need $\alpha = 331$, and $\alpha$ is not printed.
-  The statement itself holds: without the constant 16 and with a smaller $\psi$, Thm. 3.4 gives about 0.09 for a known model (own estimate), and ddma proves
+  This concerns the printed function, not the statement: without the constant 16 and with a smaller $\psi$, Thm. 3.4 gives about 0.09 for a known model (own estimate), and ddma proves
   at most 0.008 from data (same gap, steps and inputs, 29 × 29 cells, confidence 0.99; see above for what is counted).
 - **The gap 0.7 is larger than the set allows.** No state of $[-0.5, 0.5]^2$ is farther than 0.5 from the border, so nothing is left of
   the safe set after shrinking it by 0.7, and (3.3) says nothing. (Read literally, the source measures the distance only to states of the state set outside

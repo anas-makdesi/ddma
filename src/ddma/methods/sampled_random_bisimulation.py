@@ -223,7 +223,7 @@ class _Rounding:
     can_leave: np.ndarray  # (K J,), whether that box, moved to the next state, sticks out of X
 
 
-def _rounding(Y, w, lo, a, shape, beta: float, A) -> _Rounding:
+def _rounding(Y, w, lo, a, shape, beta: float, A, L_e: float) -> _Rounding:
     """``Y`` (K, J, n): next states of the centres under the reference noise; ``w`` (M, n): noise
     minus the reference noise."""
     K, J, n = Y.shape
@@ -251,9 +251,10 @@ def _rounding(Y, w, lo, a, shape, beta: float, A) -> _Rounding:
     n_w = len(window)
     ptr, idx, hits, out = [np.zeros(1, np.int64)], [], [], np.empty(K * J, np.int64)
     # a next state this close to a border (in cells) may be rounded to either side of it
-    # (the terms A x of a coordinate can be large and cancel, so their size counts too)
+    # (the terms A x and e(x) of a coordinate can be large and cancel, so their size counts too)
     size_x = np.maximum(np.abs(lo), np.abs(lo + a))
-    size_of = np.abs(lo) + a + np.abs(w).max(0) + np.abs(Y).max((0, 1)) + np.abs(A) @ size_x
+    size_of = np.abs(lo) + a + np.abs(w).max(0) + np.abs(Y).max((0, 1))
+    size_of += np.abs(A) @ size_x + L_e * np.linalg.norm(size_x)
     near = 64 * np.finfo(float).eps * (1 + size_of / side)
     block = max(1, 200_000 // M)  # small enough for the processor's cache
     for b in range(0, K * J, block):
@@ -761,7 +762,7 @@ def fit_random_model(
     w = runs(np.tile(base, (M, 1)), U[0], np.arange(1, M + 1)) - Y0[K // 2, 0]
     _check_added_noise(runs, xs, Ys, U, w)
     _check_residual(xs, Ys, A, L_e)
-    R = _rounding(Y0, w, lo, a, shape, beta / 2, A)
+    R = _rounding(Y0, w, lo, a, shape, beta / 2, A, float(L_e))
     ineq = _Inequality(xs, Ys, a / np.array(fine) / 2, centers, Y0, R, A, float(L_e), epsilon)
 
     h = a / np.array(shape) / 2
