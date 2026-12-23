@@ -28,7 +28,8 @@ factorisation. A signal so much larger than the noise that rounding would hide t
 variance is refused by the first two bounds; :meth:`GaussianProcess.box_moments` then gives the
 trivial range of :math:`\\sigma`, and :meth:`GaussianProcess.sample_error` infinity. The latter
 is infinite too when rounding could move :math:`\\mu` by more than a tenth of :math:`\\sigma`,
-which happens for data that do not fit the kernel and a noise below about 1e-5 signals.
+which happens for data that do not fit the kernel and a noise below about 1e-5 to 1e-3 signals
+(more for more and for larger data).
 """
 
 from __future__ import annotations
@@ -58,6 +59,8 @@ class GaussianProcess:
         self.signal, self.noise = float(signal), float(noise)
         if np.any(self.ell <= 0) or self.signal <= 0 or self.noise <= 0:
             raise ValueError("lengthscales, signal and noise must be positive")
+        if np.any(self.ell < 1e-150) or np.any(self.ell > 1e150):
+            raise ValueError("lengthscales must lie between 1e-150 and 1e150")
         K = self.kernel(self.Z, self.Z)
         K[np.diag_indices_from(K)] += self.noise**2
         self._L = cholesky(K, lower=True)
@@ -109,10 +112,10 @@ class GaussianProcess:
         return len(self.Z) * np.finfo(float).eps * (self.signal / self.noise) ** 2 <= 0.01
 
     def _mean_resolved(self) -> np.ndarray:
-        """Whether rounding moves the mean by at most a tenth of sigma, per output. The change of
+        """Whether rounding moves the mean by about a tenth of sigma at most, per output. The change of
         the kernel matrix moves it by at most N eps s^2 |w| |alpha| with the weights w of the data
-        at a point, and sigma >= noise |w|. This is a worst case (about five times the real change
-        on the models of `reed2023promises`), and the bound is more than two sigma."""
+        at a point, and sigma >= noise |w|. An estimate: the rounding of the solution itself is not
+        in it. In tests the mean moved by at most 0.23 sigma and 0.09 of the bound (beta 0.05)."""
         size = np.sqrt((self.alpha**2).sum(axis=0))
         return len(self.Z) * np.finfo(float).eps * self.signal**2 * size <= 0.1 * self.noise
 
@@ -260,7 +263,8 @@ class GaussianProcess:
         Gaussian vector and is bounded at the corners of the box; the terms of order n >= 2 are
         bounded by their distribution before any data, with a share :math:`\\beta 2^{-n}` each.
         `lederer2019uniform` bounds the same error with a finite cover and Lipschitz constants.
-        The bound is infinite when rounding hides the posterior variance (module docstring)."""
+        The bound is infinite when rounding hides the posterior variance or could move the mean
+        noticeably (module docstring)."""
         from scipy.special import chdtri, ndtri
 
         k, d = len(np.atleast_2d(z_lo)), self.n_in

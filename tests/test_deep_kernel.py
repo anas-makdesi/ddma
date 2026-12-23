@@ -393,6 +393,12 @@ def test_far_points_with_a_length_scale_that_is_not_a_power_of_two():
     assert far[0] == pytest.approx(near[0], rel=1e-2)
 
 
+def test_absurd_length_scales_are_refused():
+    for ell in (1e-155, 1e155):
+        with pytest.raises(ValueError, match="between"):
+            GaussianProcess([[0.0, 0.0]], [[1.0]], [ell, 1.0])
+
+
 def test_nothing_known_on_a_grid_far_larger_than_the_cover():
     """Without a bound the next state can be anywhere, also in an outer cell of a huge grid."""
     X = core.Box([-1.0], [1.0])
