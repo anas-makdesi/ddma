@@ -209,6 +209,10 @@ The upper number does not cover runs that use it before a separation. `resume=Tr
 start a new memory then, which helps in practice and is not part of the guarantee. The proofs are on
 [R-0100](../theory/R-0100.md).
 
+{doc}`../methods/vanhuijgevoort2020similarity` also couples the two noises, so that $\varepsilon$ can be made smaller at the
+price of a larger $\delta$, and puts the system or a smaller one on a grid in one step. Its
+{func}`~ddma.methods.coupling_compensator.robust_bounds` subtracts $\delta$ only until the goal is decided.
+
 ## Testing a relation
 
 `core.check_relation(model, rng=rng)` computes the law of the next cell at random states and tests

@@ -56,6 +56,7 @@ yang2024transition
 adams2022formal
 reed2025verification
 haesaert2017verification
+vanhuijgevoort2020similarity
 julius2009approximations
 yordanov2012temporal
 tabuada2006linear
