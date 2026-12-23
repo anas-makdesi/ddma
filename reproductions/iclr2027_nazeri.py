@@ -22,7 +22,10 @@ ad45267; no licence, nothing copied): simulated runs start in the cell of the fi
 widened by 10 % of a cell per side; 100 runs for MountainCar instead of 25,000. Where a set only
 touches a cell, both the code and we ignore the contact. Unlike the paper, CollisionAvoidance,
 PlanarRobot and Drone4D are trained without the penalty near unsafe sets: with it our controller for
-PlanarRobot reaches the target in 86 % of the simulated runs only and nothing is proven.
+PlanarRobot reaches the target in 86 % of the simulated runs only and nothing is proven. The
+battery has one more layer of cells, which holds only the full battery: with the 20 layers of the
+paper a full battery (100) falls to 95, still in the top cell [95, 100], so the model lets it stay
+full for ever and proves nothing. The smaller boxes of the authors' code leave this step out.
 
 Run:  python reproductions/iclr2027_nazeri.py            (under 2 min: the small systems)
       python reproductions/iclr2027_nazeri.py --full     (all of the above)
@@ -74,6 +77,7 @@ class Case:
     runs: int = 25_000
     bounds: object = None  # box around f over a cell; default: interval arithmetic
     widen: float = 0.1
+    grid_hi: list = None  # upper end of the grid if it is not that of the states
     options: dict = field(default_factory=dict)
 
     def box(self, sides, slack):
@@ -88,7 +92,7 @@ class Case:
 
     def system(self, shrink=0.0):
         X, U = (
-            core.Box(self.lo, self.hi),
+            core.Box(self.lo, self.grid_hi or self.hi),
             core.Box([-self.u] * len(self.n_u), [self.u] * len(self.n_u)),
         )
         bounds = self.bounds or (lambda a, b, c, d: natural_bounds(self.f, (a, b), (c, d)))
@@ -110,7 +114,7 @@ class Case:
         return np.stack(np.meshgrid(*axes, indexing="ij"), axis=-1).reshape(-1, len(axes))
 
     def grid(self, shape=None):
-        return RectangularPartition.uniform(self.lo, self.hi, shape or self.shape)
+        return RectangularPartition.uniform(self.lo, self.grid_hi or self.hi, shape or self.shape)
 
     def distance(self, x):
         """To the nearest unsafe box or side of the grid, in the axes ``near``."""
@@ -202,7 +206,9 @@ def quad4_battery_box(a, b, c, d):
     lo, hi = natural_bounds(lambda x, u: quad4(x, u, 0.1), (a[:, :4], b[:, :4]), (c, d))
     # the pad ends at edges of cells: a cell lies on it or not
     on = np.all([(a[:, i] >= p - TOUCH) & (b[:, i] <= r + TOUCH) for i, (p, r) in PAD.items()], 0)
-    q = [np.where(on, np.minimum(e[:, 4] + 10, 100), e[:, 4] - 5) for e in (a, b)]
+    # a battery is never above 100: the last cell [100, 105] holds the full battery only
+    full = [np.minimum(e[:, 4], 100) for e in (a, b)]
+    q = [np.where(on, np.minimum(e + 10, 100), e - 5) for e in full]
     return np.column_stack([lo, q[0]]), np.column_stack([hi, q[1]])
 
 
@@ -266,10 +272,10 @@ CASES = {
         open_axes=(1, 3)),
     "Quadcopter4D+battery": Case(
         quad4_battery, [0.15, 0, 0.15, 0, 0], [-10, -2, -10, -2, 0], [10, 2, 10, 2, 100], 1,
-        one(0.01, 0.01, -9, 0.01, 50), {0: (6, 10), 2: (6, 10), 4: (50, 100)},
+        one(0.01, 0.01, -9, 0.01, 50), {0: (6, 10), 2: (6, 10), 4: (50, 105)},
         [{0: (-5, 5), 2: (-1, 1)}, {0: (-1, 1), 2: (-5, 5)}],
-        [40, 10, 40, 10, 20], (5, 5), [10, 1, 10, 1, 1], [4, 2, 4, 2, 2], 25, 1_000_000, (0, 2),
-        bounds=quad4_battery_box,
+        [40, 10, 40, 10, 21], (5, 5), [10, 1, 10, 1, 1], [4, 2, 4, 2, 2], 25, 1_000_000, (0, 2),
+        bounds=quad4_battery_box, grid_hi=[10, 2, 10, 2, 105],
         open_axes=(1, 3, 4)),
     "CollisionAvoidance": Case(
         collision, [0.05, 0.05], [-1, -1], [1, 1], 1,

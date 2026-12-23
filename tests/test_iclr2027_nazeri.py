@@ -30,7 +30,8 @@ def test_boxes_contain_the_next_states(script):
         u = c.points()[rng.integers(0, len(c.points()), 300)]
         a, b = c.system().noise_form.nominal_box(lo, hi, u, u)
         for _ in range(10):
-            y = c.f(lo + (hi - lo) * rng.uniform(1e-6, 1 - 1e-6, lo.shape), u)
+            x = np.minimum(lo + (hi - lo) * rng.uniform(1e-6, 1 - 1e-6, lo.shape), c.hi)
+            y = c.f(x, u)
             assert np.all(y >= a - 1e-9) and np.all(y <= b + 1e-9), name
 
 
@@ -51,3 +52,12 @@ def test_collision_avoidance(script):
     # the larger tube is not worse
     small = script.tube_of(c, script.stored("CollisionAvoidance"), margin=[0, 0], k=3)
     assert script.first_value(c, script.solve(c, small)[1]) <= sound + 1e-3
+
+
+def test_full_battery_drains(script):
+    """One step after 100 the battery is in the layer below, in the model as in the system."""
+    c = script.CASES["Quadcopter4D+battery"]
+    lo, hi = c.grid().cell_boxes(c.grid().index_of(np.array([[0.1, 0.1, 6, 0.1, 100.0]])))
+    a, b = c.system().noise_form.nominal_box(lo, hi, np.zeros((1, 2)), np.zeros((1, 2)))
+    assert lo[0, 4] == 100 and a[0, 4] == b[0, 4] == 95
+    assert c.f(np.array([[0.1, 0.1, 6, 0.1, 100.0]]), np.zeros((1, 2)))[0, 4] == 95
