@@ -337,7 +337,8 @@ def credible_set_system(
     :math:`\\Theta`. A controller of the family is therefore a controller of the real system;
     that the family may change :math:`v` at every step only makes it harder. ``features``: an
     object with ``evaluate(z)`` and ``interval(lo, hi)`` for :math:`z = (x, u)`, such as
-    :class:`~ddma.methods.matrix_zonotope_nonlinear.MonomialBasis`."""
+    :class:`~ddma.methods.matrix_zonotope_nonlinear.MonomialBasis`.
+    For :func:`~ddma.core.interval_abstraction` the noise covariance must be diagonal."""
     _checked(model, features, input_space.dim)
     model.radius(alpha)  # checks alpha
     return _system(model, features, state_space, input_space, alpha)

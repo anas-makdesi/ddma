@@ -275,7 +275,8 @@ def finite_models(sizes, grids):
 
 def package_model(k=24):
     """The regions end on cell faces for k = 24. A cell that only touches a region with its closed
-    side shares no volume with it: the masks leave such cells out."""
+    side shares no volume with it: the masks leave such cells out. Regions given as closed sets
+    leave the choice to the adversary."""
     print(f"6. ddma, package delivery, {k} x {k} cells, 3 inputs per axis, no time limit, N = 1e6")
     edges = np.linspace(-6, 6, k + 1)
     lo, hi = RectangularPartition([edges] * 2).cell_boxes(np.arange(k * k))
@@ -283,9 +284,12 @@ def package_model(k=24):
         name: np.append(np.all((lo >= A.lo - 1e-9) & (hi <= A.hi + 1e-9), axis=1), False)
         for name, A in (("p1", P1), ("p2", P2), ("p3", P3))
     }
-    for name, a in both_models(PACKAGE, PACKAGE.learn(SIZES[-1]), k, 3):
-        low = trace_bounds(a, "F (p1 & (!p2 U p3))", goal).lower[:-1]
-        print(f"  {name:11s} probability at least {low.min():.2f} to {low.max():.2f}")
+    models = both_models(PACKAGE, PACKAGE.learn(SIZES[-1]), k, 3)
+    for regions, labels in (("masks", goal), ("closed sets", {"p1": P1, "p2": P2, "p3": P3})):
+        for name, a in models:
+            low = trace_bounds(a, "F (p1 & (!p2 U p3))", labels).lower[:-1]
+            print(f"  {regions:11s} {name:11s} probability at least {low.min():.3f} "
+                  f"to {low.max():.3f}")  # fmt: skip
 
 
 def main(full):

@@ -101,7 +101,7 @@ class BayesianLinearModel:
         """``root @ root.T`` is the covariance."""
         self._root, self.n_data = root, int(n_data)
         self._slack = 1.0 + _SLACK + 100 * max(self.d, 1) * np.finfo(float).eps * condition
-        if self._slack > 1.0 + _WORST:
+        if not self._slack <= 1.0 + _WORST:  # also when it is not a number
             raise ValueError(
                 "the posterior cannot be computed precisely enough: some features are almost "
                 "combinations of others on these data; drop one or use a smaller prior variance"
@@ -146,6 +146,10 @@ class BayesianLinearModel:
             prior_covariance = np.asarray(prior_covariance, float)
             if prior_covariance.shape != (d, d):
                 raise ValueError(f"prior_covariance must have the shape ({d}, {d})")
+            if not np.isfinite(prior_covariance).all():
+                raise ValueError("prior_covariance must be finite")
+            if not np.allclose(prior_covariance, prior_covariance.T, rtol=1e-12, atol=0.0):
+                raise ValueError("prior_covariance must be symmetric")
             variance = np.diag(prior_covariance)
         if not (np.isfinite(variance).all() and (variance > 0).all()):
             raise ValueError("the prior variances must be positive and finite")

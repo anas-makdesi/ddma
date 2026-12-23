@@ -213,3 +213,12 @@ def test_direct_construction_and_refusals():
         model.gap_range(f + 1, f, 0.1)
     with pytest.raises(ValueError, match="positive definite"):
         BayesianLinearModel(model.mean, -np.ones((8, 8)) + 2 * np.eye(8), NOISE)
+
+
+@pytest.mark.parametrize(
+    "prior", [[[1, 0.9], [0, 1]], [[1, np.nan], [np.nan, 1]], [[1, np.nan], [0, 1]]]
+)
+def test_prior_covariance_that_is_no_covariance_is_refused(prior):
+    z = np.random.default_rng(0).normal(size=(5, 2))
+    with pytest.raises(ValueError, match="prior_covariance must be"):
+        BayesianLinearModel.fit(z, z[:, :1], [[1.0]], prior_covariance=prior)
