@@ -114,7 +114,7 @@ def item_2(m):
         x = ROAD_FLOWS[ROAD_SCHEDULE[k % len(ROAD_SCHEDULE)]](x[None])[0]
         top = max(top, x.max())
     print(
-        f"2. road, printed schedule for 280 periods without noise: largest cell {top:.4f} (limit 16)"
+        f"2. road, printed schedule for 280 periods, no noise: largest cell {top:.4f} (limit 16)"
     )
     ok = m.without_runs(2, 4) & m.without_runs(3, 4)
     ctrl = sequence_safety_controller(m, ROAD_SAFE, admissible=ok)
