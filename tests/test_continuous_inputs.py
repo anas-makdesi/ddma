@@ -542,3 +542,47 @@ def test_states_without_bounds():
             lambda a: np.zeros((2, 1)), shape,
         )  # fmt: skip
         assert ci.safety_probability(part, safe, 2).lower == pytest.approx([0, 0.81])
+
+
+@pytest.mark.parametrize("scale", [1e-9, 1e-3, 1e6])
+def test_the_units_of_the_reward_do_not_matter(scale):
+    rng = np.random.default_rng(6)
+    for inputs in (CYLINDER, Box([0, 0], [1, 1])):
+        model, R = curved(rng, inputs), rng.random(6)
+        a, b = (ci.expected_reward(model, k * R, 3) for k in (1.0, scale))
+        for name in ("lower", "limit", "upper"):
+            assert getattr(b, name) / scale == pytest.approx(getattr(a, name), abs=1e-5)
+        assert np.all(b.limit - b.lower < 1e-5 * scale)
+
+
+def test_a_polytope_too_small_for_its_coordinates_is_refused():
+    """The core merges its vertices, so inputs would be missing without a word."""
+    size = 1e-10
+    small = Polytope([[-1, 0], [0, -1], [1, 1]], [0, 0, size])
+    c1 = np.zeros((2, 2, 2))
+    c1[:, 1, 0] = 0.9 / size
+    with pytest.raises(ValueError, match="too thin"):
+        ci.QuadraticBounds(small, (np.zeros((2, 2)), c1), (np.ones((2, 2)), 0 * c1))
+    flat = Polytope.from_vertices([[0, 0, 1], [1, 1, 1]])  # flat on purpose
+    assert len(ci._Inputs(flat).vertices) == 2
+
+
+def test_infinite_gradients_do_not_spoil_the_bounds():
+    zero, inf = np.zeros((2, 1)), np.inf
+    up = Own(
+        Box([0], [1]), lambda a: [0, 0], lambda a: [1, 0.5 * np.sqrt(a[0])], lambda a: zero,
+        lambda a: [[0], [0.25 / np.sqrt(a[0]) if a[0] else inf]], "convex_concave",
+    )  # fmt: skip
+    assert ci.expected_reward(up, [0, 1], 1).upper == pytest.approx([0.5, 1.5], abs=1e-6)
+
+    def model(box):
+        return Own(
+            box, lambda a: [0, 0.4 * np.sqrt(a[0]) + 0.5 * a[1]], lambda a: [1, 1],
+            lambda a: [[0, 0], [0.2 / np.sqrt(a[0]) if a[0] else inf, 0.5]],
+            lambda a: np.zeros((2, 2)),
+        )  # fmt: skip
+
+    r = ci.expected_reward(model(Box([0, 0], [0, 1])), [0, 1], 1)  # the first input is fixed
+    assert r.lower == pytest.approx([0.5, 1.5]) and r.limit == pytest.approx([0.5, 1.5], abs=1e-6)
+    r = ci.expected_reward(model(Box([0, 0], [0, 0])), [0, 1], 1, discount=0)
+    assert r.limit.tolist() == [0, 1]

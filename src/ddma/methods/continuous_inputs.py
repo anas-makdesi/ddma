@@ -93,12 +93,12 @@ class _Inputs:
         self.hull = hull
         self.center = _center(A)
         self.corners = _vertices(hull) if self.vertices is None else self.vertices
+        self.fixed = hull.hi <= hull.lo  # coordinates that cannot be chosen
 
-    def support(self, D) -> np.ndarray:
-        """Largest value of each row of ``D`` over the set."""
-        if self.vertices is not None:
-            return (np.atleast_2d(D) @ self.vertices.T).max(axis=1)
-        return self.set.support(D)
+    def rise(self, D, a) -> np.ndarray:
+        """:math:`\\max_{b \\in \\mathcal A} d^\\top (b - a)` for each row ``d``: the
+        support function, without the rounding of large coordinates."""
+        return _rise(self.set, np.atleast_2d(D), a)
 
     def inside(self, a) -> np.ndarray:
         """``a``, moved towards the centre if the optimiser left the set by rounding."""
@@ -130,6 +130,14 @@ def _vertices(A):
         V = A.vertices()
         if not len(V):
             raise ValueError("the input set is empty")
+        rank = np.linalg.matrix_rank(V - V[0], tol=1e-9 * max(np.ptp(V, axis=0).max(), 1e-300))
+        rows = 0 if A.H_eq is None or not len(A.H_eq) else np.linalg.matrix_rank(A.H_eq)
+        if rank < A.dim - rows:
+            # vertices closer than the tolerance of Polytope are merged, which would lose inputs
+            raise ValueError(
+                "the input polytope is too thin for its coordinates: scale and shift the inputs, "
+                "or give a flat set with equality rows"
+            )
         return V
     if isinstance(A, ProductSet):
         parts = [_vertices(f) for f in A.factors]
@@ -139,6 +147,17 @@ def _vertices(A):
     if isinstance(A, EuclideanBall):
         return None
     raise TypeError("the input set must be a Box, Polytope, EuclideanBall or a ProductSet of these")
+
+
+def _rise(A, D, a) -> np.ndarray:
+    if isinstance(A, ProductSet):
+        parts = zip(A.factors, A.slices, strict=True)
+        return np.sum([_rise(f, D[:, i], a[i]) for f, i in parts], axis=0)
+    if isinstance(A, EuclideanBall):
+        return D @ (np.asarray(A.center, float) - a) + A.radius * np.linalg.norm(D, axis=1)
+    if isinstance(A, Box):
+        return np.maximum(D * (A.lo - a), D * (A.hi - a)).sum(axis=1)
+    return (D @ (A.vertices() - a).T).max(axis=1)
 
 
 def _center(A) -> np.ndarray:
@@ -313,7 +332,7 @@ def _shifted(c, by: float) -> list:
 def _checked(model, q, a):
     """``model.bounds(q, a)``, refused where they are no bounds on a distribution."""
     lo, hi = model.bounds(q, a)
-    if isinstance(model, QuadraticBounds):
+    if type(model) is QuadraticBounds:
         return lo, hi  # checked by the constructor for every input, up to rounding
     if not (np.all(np.isfinite(lo)) and np.all(np.isfinite(hi))):
         raise ValueError("the bounds are not finite for some input")
@@ -355,9 +374,10 @@ def _pieces(model, q: int, a, V, order, bounds=_checked):
         return v + parts(lo, hi), parts(d_lo, d_hi)
 
 
-def _planes(value, slope):
+def _planes(A: _Inputs, value, slope):
     """The tangent planes that exist: a gradient may be infinite at the edge of the input set, as
-    for a square root. Where it is, the plane says nothing (offset infinity, slope 0)."""
+    for a square root. Where it is, the plane says nothing (value infinity, slope 0)."""
+    slope = np.where(A.fixed, 0.0, slope)
     ok = np.all(np.isfinite(slope), axis=1)
     return ok, np.where(ok[:, None], slope, 0.0), np.where(ok, value, np.inf)
 
@@ -378,7 +398,9 @@ def _maximise(f, A: _Inputs, start):
         }
 
     def negative(z):
-        value, slope = f(lo + width * z)
+        with np.errstate(invalid="ignore"):
+            value, slope = f(lo + width * z)
+        slope = np.where(A.fixed, 0.0, np.nan_to_num(slope, nan=0.0, posinf=1e6, neginf=-1e6))
         return -value, -slope * width
 
     r = minimize(
@@ -393,20 +415,25 @@ def _maximise(f, A: _Inputs, start):
 def _best_concave(model, A: _Inputs, q: int, V, start, tol: float):
     """``(input, value, limit, solved)``: an input with a large lowest mean of ``V``, that mean,
     a proven upper bound on the largest one, and the number of maximisations that were needed.
+    ``tol`` is a share of the spread of ``V``.
 
     At any point :math:`a_0`, :math:`g_j(a) \\le g_j(a_0) + \\nabla g_j(a_0)^\\top (a - a_0)`, and
     the largest value of the right-hand side is given by the support function of the input set.
     A :math:`j` whose bound does not exceed the best value found needs no maximisation."""
+    base, spread = float(V.min()), float(np.ptp(V))
+    if spread == 0:
+        return start, base, base, 0
+    V = (V - base) / spread  # so that the units of the values do not matter for the optimiser
     order = np.argsort(-V, kind="stable")
     v, n = V[order], V.size
-    cap = np.full(n, np.inf)
+    cap = np.ones(n)  # no mean is larger
     best, best_a, closed, solved = -np.inf, start, np.zeros(n, bool), 0
 
     def look(a):
         nonlocal best, best_a, cap
         g, d = _pieces(model, q, a, V, order)
-        _, slope, height = _planes(g, d)
-        cap = np.minimum(cap, height - slope @ a + A.support(slope))
+        _, slope, height = _planes(A, g, d)
+        cap = np.minimum(cap, height + A.rise(slope, a))
         if g.max() > best:
             best, best_a = float(g.max()), a
 
@@ -414,7 +441,8 @@ def _best_concave(model, A: _Inputs, q: int, V, start, tol: float):
     while True:
         j = int(np.argmax(np.where(closed, -np.inf, cap)))
         if closed[j] or cap[j] <= best + tol:
-            return best_a, best, max(best, float(cap.max())), solved
+            limit = max(best, float(cap.max()))
+            return best_a, base + spread * best, base + spread * limit, solved
         w = v - v[j]
         w_lower, w_upper = np.zeros(n), np.zeros(n)
         w_lower[order[:j]], w_upper[order[j + 1 :]] = w[:j], w[j + 1 :]
@@ -432,6 +460,10 @@ def _favourable(model, A: _Inputs, q: int, W, start, tol: float, rounds: int = 5
     are convex, :math:`\\max_a \\min_j h_j \\le \\min_j \\max_a h_j`, attained at vertices."""
     from scipy.optimize import linprog
 
+    base, spread = float(W.min()), float(np.ptp(W))
+    if spread == 0:
+        return base
+    W = (W - base) / spread  # so that the units of the values do not matter
     order = np.argsort(W, kind="stable")
 
     def formulas(model, q, a):
@@ -448,19 +480,24 @@ def _favourable(model, A: _Inputs, q: int, W, start, tol: float, rounds: int = 5
         return -g, -d
 
     if model.shape == "concave_convex":
-        return float(np.max([h(a)[0] for a in A.corners], axis=0).min())
+        return base + spread * float(np.max([h(a)[0] for a in A.corners], axis=0).min())
     exact = A.vertices is not None
     if not exact and model.shape != "linear":
         raise ValueError("convex_concave bounds need a polytope as input set")
-    points = A.corners
-    top, a, offsets, planes = float(W.max()), start, [], []
+    points = A.corners - A.center  # planes and points relative to the centre of the set
+    top, a, offsets, planes = 1.0, start, [], []
     for _ in range(rounds):
-        ok, slope, value = _planes(*h(a))
+        ok, slope, value = _planes(A, *h(a))
+        if not ok.any() and not planes:  # a vertex with infinite slopes: start in the middle
+            a = A.center
+            ok, slope, value = _planes(A, *h(a))
         if not ok.any():
             break
-        offsets.append((value - slope @ a)[ok])
+        offsets.append((value + slope @ (A.center - a))[ok])
         planes.append(slope[ok])
-        top = min(top, float((offsets[-1] + A.support(planes[-1])).min()))  # each plane alone
+        top = min(
+            top, float((offsets[-1] + A.rise(planes[-1], A.center)).min())
+        )  # each plane alone
         c, D = np.concatenate(offsets), np.concatenate(planes)
         # largest t with t <= c + D a, for a = a mixture of the vertices (weights mu)
         k = len(points)
@@ -474,11 +511,11 @@ def _favourable(model, A: _Inputs, q: int, W, start, tol: float, rounds: int = 5
         weight = np.maximum(-r.ineqlin.marginals, 0.0)
         if weight.sum() > 0:
             weight /= weight.sum()
-            top = min(top, float(weight @ c + A.support(weight @ D)[0]))
-        a = np.maximum(r.x[:k], 0.0) @ points / np.maximum(r.x[:k], 0.0).sum()
+            top = min(top, float(weight @ c + A.rise(weight @ D, A.center)[0]))
+        a = A.center + np.maximum(r.x[:k], 0.0) @ points / np.maximum(r.x[:k], 0.0).sum()
         if model.shape == "linear" or top <= h(a)[0].min() + tol:
             break
-    return top
+    return base + spread * top
 
 
 # ------------------------------------------------------------------ value iteration
@@ -580,7 +617,8 @@ def _solve(model, last, settled, free, horizon, gain, reward, tol, upper) -> Con
         raise ValueError("convex_concave bounds need a polytope as input set")
     rows = np.flatnonzero(free)
     policy = np.full((N, n, A.dim), np.nan)
-    _refuse_missing(model, rows)
+    if N:
+        _refuse_missing(model, rows)
     finite = _vertex_model(model, A, rows) if corners else None
     if A.vertices is not None and not corners:
         for q in rows:
@@ -596,9 +634,9 @@ def _solve(model, last, settled, free, horizon, gain, reward, tol, upper) -> Con
             previous[rows] = A.vertices[table.argmax(axis=1)]
             best = most = table.max(axis=1)
         elif rows.size:
-            most, step = np.zeros(rows.size), tol * max(np.ptp(V), 1e-300)
+            most = np.zeros(rows.size)
             for i, q in enumerate(rows):
-                a, _, most[i], k = _best_concave(model, A, int(q), V, previous[q], step)
+                a, _, most[i], k = _best_concave(model, A, int(q), V, previous[q], tol)
                 previous[q], solved = a, solved + k
             lo, hi = _checked(model, rows, previous[rows])
             here = _rows(*(_fill(b, rows, n) for b in (lo, hi)))
@@ -610,9 +648,9 @@ def _solve(model, last, settled, free, horizon, gain, reward, tol, upper) -> Con
             cap[rows] = reward[rows] + gain * (most + slack)
         slack = max(float((cap - new).max()), 0.0)  # raising V by s raises every mean by s
         if upper:
-            high, step = settled.copy(), tol * max(np.ptp(W), 1e-300)
+            high = settled.copy()
             for q in rows:
-                mean = _favourable(model, A, int(q), W, previous[q], step)
+                mean = _favourable(model, A, int(q), W, previous[q], tol)
                 high[q] = reward[q] + gain * mean
             W = high
         V, limit = new, cap
@@ -806,7 +844,8 @@ def mixture_bounds(model: IntervalTransitions, weights, ignore=None) -> Quadrati
     Bounds cannot say that a run fails, so a state in which an input that can be drawn is not
     enabled is refused. ``ignore`` (a mask) names states where this does not matter because no
     input is chosen there, such as unsafe states or the outside of a grid. A goal that chooses an
-    input there is refused (:func:`expected_reward` does in every state)."""
+    input there is refused (:func:`expected_reward` does in every state). The returned object
+    remembers these states; its ``bounds`` there are 0 and 1 and say nothing."""
     vertices = _vertices(weights)
     if vertices is None:
         raise ValueError("the set of weights must be a polytope")
