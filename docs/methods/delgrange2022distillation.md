@@ -104,7 +104,8 @@ million steps per system, seed 0. `L_P` and `L_R` are measured on 200,000 fresh 
   a random word per state and falls to about 0.5, which fits the entropy for *single* states. With that one ddma's CartPole behaves
   as in the source's figure: return 21 to 23 at first, then a jump to 161 to 196. With the entropy of the text it starts at 96 and ends at 137.
 - **Plain memory.** The source reports that the map collapses to one, two or few latent states without its weighted memory. This did not
-  happen here: CartPole used 118 latent states (112 with the weighted memory), MountainCar 163 (145), Acrobot 378 (383), Pendulum @@PU@@ (742).
+  happen here: CartPole used 118 latent states (112 with the weighted memory), MountainCar 163 (145), Acrobot 378 (383), Pendulum 613 (742). The
+  Pendulum's learned controller is worse at the end with the plain memory (return -301 against -173); one run each, so no more than a hint.
 - **What the model is good for.** The probability of a question answered on the model can be far off after many steps. MountainCar reaches its goal within
   130 steps in 99.8 % of the runs, the model says 62 %. For the pendulum (within 60 degrees of upright in 40 steps) both say 91 %.
 - **What the bounds say.** At $\gamma = 0.99$ the long-run bounds are 34 to 63 for a probability, so they say nothing. They are below 1 only
