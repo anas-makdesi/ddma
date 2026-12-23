@@ -258,7 +258,7 @@ class Favourable(Hidden):
 def test_a_small_gain_of_favourable_distributions_only_is_not_ignored(p):
     r = Favourable(p, 1.5e-15).reach_avoid_probability(GOAL, None, None)
     best = 0.5 + 1.5e-15 / p
-    # interval rows leave out the last 2e-15 of probability (R-0095), here a part of the gain
+    # interval rows leave out the last 2e-15 of probability (FREE_MASS_TOLERANCE), here a part of the gain
     assert r.lower[0] <= 0.5 + 1e-9 and r.upper[0] >= (best + 0.5) / 2
 
 
