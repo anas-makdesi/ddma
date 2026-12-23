@@ -91,7 +91,7 @@ def run_bound(v0, level: float, kappa: float, c: float, steps: int | None = None
             # 1 - (1 - v0 / level) (1 - c / level)^T, exact also for a very small c / level
             with np.errstate(divide="ignore"):
                 start = np.log1p(-np.minimum(v0 / level, 1.0))
-            out = -np.expm1(start + T * np.log1p(-c / level))
+                out = -np.expm1(start + T * np.log1p(-c / level))
         else:
             total = T if kappa == 1 else -np.expm1(T * np.log(kappa)) / (1 - kappa)
             out = (kappa**T * v0 + c * total) / level
@@ -252,8 +252,8 @@ class GapModel:
             raise ValueError("one input limit per column of G and G_hat is needed")
         if not all(np.all(np.isfinite(M)) for M in (self.F, self.G, self.G_hat)):
             raise ValueError("F, G and G_hat must be finite")
-        if not np.all(r >= 0):
-            raise ValueError("R must be >= 0")
+        if not np.all((r >= 0) & np.isfinite(r)):
+            raise ValueError("R must be >= 0 and finite")
         var = np.diag(self.S)
         if not (np.all(np.isfinite(self.S)) and np.all(var >= 0)):
             raise ValueError("S must be finite and positive semidefinite")
@@ -325,7 +325,12 @@ class TransferCertificate:
         ``joint`` is the matrix that maps :math:`(x, \\hat x)` to the coordinates of the model. Both
         systems need Gaussian noise that is added; whether the model describes them is checked at
         random points (:func:`check_model`), not proved, and is listed as an assumption."""
-        check_model(self.model, target, source, joint, epsilon=self.epsilon)
+        hidden = check_model(self.model, target, source, joint, epsilon=self.epsilon)
+        if not np.all(steps * hidden <= 1e-3 * self.model.box(self.epsilon)):
+            raise ValueError(
+                "so many steps far from the origin: an error of the model below rounding could add "
+                "up to a part of the band; shift the coordinates or take fewer steps"
+            )
         U, K = target.input_space, self.interface
         if np.any(K.lo < U.lo) or np.any(K.hi > U.hi):
             raise ValueError("the interface may leave the input set of the target")
@@ -425,7 +430,10 @@ def check_model(
     independent. Only rounding is allowed for, since a small error adds up over a long run: put any
     other error of the mean into ``R``, also the rounding of large numbers inside the dynamics
     (such as 273.15 added and taken away again). Values that are not finite are refused, and noise
-    too small beside the states to be measured."""
+    too small beside the states to be measured.
+
+    Returns the error of the mean per step that would pass as rounding, one number per
+    coordinate."""
     if not (has(target, StochasticDynamics) and has(source, StochasticDynamics)):
         raise ValueError("both systems must be random systems in discrete time")
     for s in (target, source):
@@ -500,7 +508,7 @@ def check_model(
     # rows: effect of one standard deviation of each noise value at the first point
     J = np.array([((after(m + e) - base) @ joint.T)[0] for e in np.diag(std)])
     seen = np.abs(J).max(axis=0)
-    if np.any((seen > 0) & (seen < 1e4 * tol)):
+    if np.any((seen > 0.1 * tol) & (seen < 1e4 * tol)):  # below: noise that cancels
         raise ValueError("the noise is too small beside the states to be compared")
     for scale in (0.5, 1.0, 3.0):
         d = scale * rng.normal(size=(k, m.size))
@@ -518,6 +526,7 @@ def check_model(
     slip = slip + ROUNDING * np.abs(J).T @ np.abs(cov) @ np.abs(J)  # terms that cancel
     if not np.all(np.abs(S - model.S) <= slip):
         raise ValueError("the model does not have the covariance of the two noises")
+    return tol
 
 
 def _input_planes(interface, lo, hi):

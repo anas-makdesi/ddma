@@ -8,12 +8,14 @@ import numpy as np
 import pytest
 
 from ddma import core
+from ddma.methods.network_training import random_network
 from ddma.methods.neural_network import NeuralNetwork
 from ddma.methods.neural_simulation import InterfaceNetwork
 from ddma.methods.stochastic_neural_simulation import (
     ExponentialSum,
     GapModel,
     PrintedConditions,
+    TransferCertificate,
     certify_transfer,
     check_model,
     fit_transfer,
@@ -492,3 +494,38 @@ def test_a_model_with_singular_noise_is_accepted():
         0.5 * np.eye(4), np.zeros((4, 1)), np.zeros((4, 1)), J @ J.T, [1], [1], [4] * 3
     )
     check_model(model, s, s, joint, epsilon=0.5)
+
+
+def test_noise_that_cancels_in_a_coordinate_is_accepted():
+    rng, X = np.random.default_rng(3), core.Box([-1, -1], [1, 1])
+    joint = np.array([[1.0, 0, -1, 0], [3, -1, 0, 0], [0, 0, 3, -1], [0, 1, 0, 0]])
+    for b1 in rng.uniform(0.05, 0.3, 30):
+        b = np.array([b1, 3 * b1])
+        s = core.StochasticSystem(
+            lambda x, u, w, s, b=b: 0.5 * x + 0 * u + s * b, X, core.Box([-1], [1]),
+            noise=core.GaussianNoise(std=[1.0]),
+            output_space=core.Box([-np.inf], [np.inf]), output_map=lambda x: x[..., :1],
+        )  # fmt: skip
+        J = joint @ np.r_[np.c_[b, 0 * b], np.c_[0 * b, b]]
+        J[1:3] = 0
+        zero = np.zeros((4, 1))
+        model = GapModel(0.5 * np.eye(4), zero, zero, J @ J.T, [1], [1], [4] * 3)
+        check_model(model, s, s, joint, epsilon=0.5)
+
+
+def test_far_from_the_origin_rounding_may_not_add_up():
+    # a drift of 7.9e-8 is below what can be told apart at 1e6, but moves the gap by 0.01 in 126,583
+    # steps
+    walk = core.StochasticSystem(
+        lambda x, u, w, s: x + 0 * u + s, core.Box([1e6], [1e6 + 1]), core.Box([-1], [1]),
+        noise=core.GaussianNoise(std=[0.0]),
+        output_space=core.Box([-np.inf], [np.inf]), output_map=lambda x: x,
+    )  # fmt: skip
+    drift = dataclasses.replace(walk, dynamics=lambda x, u, w, s: x + 0 * u + s + 7.9e-8)
+    model = GapModel([[1]], [[0]], [[0]], [[0]], [1], [1], [])
+    V = ExponentialSum(np.array([[500.0], [-500.0]]), np.array([-5.0, -5.0]))
+    K = InterfaceNetwork(random_network([2, 2, 1], np.random.default_rng(0)), [-1], [1])
+    cert = TransferCertificate(V, K, model, 0.01, 1.0, ((1.0, 0.0),), 1)
+    with pytest.raises(ValueError, match="far from the origin"):
+        cert.as_abstraction(drift, walk, [[1, -1]], 126_583, 0.02)
+    cert.as_abstraction(walk, walk, [[1, -1]], 10, 0.02)
