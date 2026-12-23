@@ -96,6 +96,8 @@ CHECKS = {
         ["reproductions/automatica2022_hashimoto.py", "--full"],
         "full",
     ),
+    "arxiv2026_riccardi": (["reproductions/arxiv2026_riccardi.py"], "quick"),
+    "arxiv2026_riccardi_full": (["reproductions/arxiv2026_riccardi.py", "--full"], "full"),
     "tac2025_skovbekk": (["reproductions/tac2025_skovbekk.py"], "quick"),
     "tac2025_skovbekk_full": (["reproductions/tac2025_skovbekk.py", "--full"], "full"),
     "tecs2023_majumdar": (["reproductions/tecs2023_majumdar.py"], "quick"),

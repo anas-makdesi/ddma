@@ -119,6 +119,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0132](R-0132.md) | abstraction of a nonlinear system from samples of its dynamics and of its noise: smallest scaling of a target cell that a whole cell can be steered into, relation, confidence; the source's formula for the scaling (eq. (10)) is too small for cells that are not cubes and factors below 1 or above 2; two printed examples cannot give the printed figures [correction, elementary] | Nazeri, Badings, Soudjani and Abate 2025 (L4DC, `nazeri2025formal`), Thms. 5, 7, 9, Def. 11, Lemma 13, Alg. 1; rest elementary, written out | {func}`ddma.methods.sampled_target_abstraction.reachable_targets`, {func}`ddma.methods.sampled_target_abstraction.sampled_target_abstraction`, {func}`ddma.methods.sampled_target_abstraction.smallest_scales` |
 | [R-0133](R-0133.md) | controllers from a learned Gaussian process whose error is fixed and not redrawn in every step: two printed theorems corrected (counterexamples); ranges of mean and deviation, and a bound on the error on a whole box at once; guarantee for runs of any length with confidence $1 - \delta$; leaving out unlikely moves of an interval model [items 2, 4 to 6 elementary] | corrects Reed, Laurenti and Lahijanian 2023 (L-CSS), Thms. 1, 2; Lederer, Umlauft and Hirche 2019, Thm. 3.1; Prékopa 1973 | {mod}`ddma.methods.deep_kernel`, {mod}`ddma.methods.sparse_traces`, {class}`ddma.numerics.gaussian_process.GaussianProcess` |
 | [R-0134](R-0134.md) | abstraction of a linear system whose abstract inputs aim at several target points: relation, exact test when every state of a cell reaches one of them, one row at a time against one interval that covers all rows, a confidence that does not depend on the number of bundles; the printed confidences do not follow from the source's formula [elementary] | Coppola et al. 2024 (`coppola2024bundled`), eqs. (5) to (17), Thm. 2; rest elementary, written out | {func}`ddma.methods.target_bundle_abstraction.target_bundle_abstraction`, {class}`ddma.methods.target_bundle_abstraction.BundledRowTransitions` |
+| [R-0140](R-0140.md) | one proven probability for a whole box of inputs per cell, for any choice inside it, also with memory; larger boxes prove less; leaving out unlikely cells and angles that close on themselves; a small change per step of the recursion says nothing about the distance to its limit; online plans that always respect the boxes [items 2 to 5 elementary]; what does not fit in the source's experiments | Riccardi, Badings, Laurenti, Abate and De Schutter 2026 (`riccardi2026temporal`), Thms. 1, 2, Cor. 1 | {mod}`ddma.methods.verified_input_sets` |
 
 ## New results (statements kept private until published)
 
@@ -254,4 +255,5 @@ R-0131
 R-0132
 R-0133
 R-0134
+R-0140
 ```
