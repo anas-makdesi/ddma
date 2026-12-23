@@ -242,6 +242,51 @@ def test_run_probability_of_brownian_motion():
     assert exact - 1e-4 < p <= sd.deviation_tail(level, 1) * (1 + 1e-9)
 
 
+def test_a_rate_that_stops_growing_with_a_pause():
+    # psi rises, stays and falls: its peak lies inside a single piece
+    b = sd.DeviationBound(np.eye(1), [2, 0, -2], [1, 0, 0], [0, 1, 2])
+    tube = b.tube(3.0, 0.1, parts=1)
+    assert tube.largest == pytest.approx(tube.radius(np.linspace(0, 3, 3001)).max())
+    # the state at time 1 is Gaussian with a known variance
+    assert 1 - b.run_probability(3.0, 3.0) >= 2 * norm.sf(3.0 / np.sqrt(np.expm1(4) / 4))
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_radius_and_level_agree_for_random_rates(seed):
+    rng = np.random.default_rng(seed)
+    k = rng.integers(2, 7)
+    breaks = np.r_[0, np.cumsum(rng.random(k - 1) + 0.1)]
+    b = sd.DeviationBound(np.eye(2), rng.integers(-2, 3, k), rng.integers(0, 3, k), breaks)
+    for parts in (1, 3, None):
+        tube = b.tube(4.0, 0.1, parts=parts)
+        top = tube.radius(np.r_[np.linspace(0, 4, 4001), b.breaks[b.breaks <= 4], tube.times])
+        assert top.max() <= tube.largest * (1 + 1e-9)
+
+
+def test_failure_probability_keeps_small_numbers():
+    b = sd.DeviationBound(np.eye(1), -1.0, 1.0)
+    assert 0 < b.whole_run(7.0, 1.0).claim.probability < 1e-15
+
+
+def test_constants_near_the_copy_are_not_used_elsewhere():
+    b = sd.DeviationBound(np.eye(1), -1.0, 0.1, level=0.5, until=2.0)
+    assert b.run_probability(0.5, 2.0) > 0.9 and b.tube(2.0, 0.1).largest <= 0.5
+    for call in (
+        lambda: b.radius(1.0, 0.1),
+        lambda: b.at_time(1.0, 0.1),
+        lambda: b.probability_at(0.1, 1.0),
+        lambda: b.run_probability(0.6, 2.0),
+        lambda: b.whole_run(0.6, 2.0),
+        lambda: b.whole_run(0.4, 2.1),
+        lambda: b.tube(2.0, 1e-9),
+        lambda: b.spread(2.1),
+        lambda: sd.DeviationBound(np.eye(1), -1.0, 0.1, level=0.0),
+        lambda: sd.DeviationBound(np.eye(1), -1.0, 0.1, [0, 1], until=1.0),
+    ):
+        with pytest.raises(ValueError):
+            call()
+
+
 # ---------------------------------------------------------------- regions
 def test_region_allows_whole_runs_only():
     b = sd.DeviationBound(np.eye(2), -1.0, 0.1, region=Box([-1, -1], [1, 1]))
@@ -277,6 +322,7 @@ def test_guarantees():
     assert one.claim.level == pytest.approx(b.radius(2.0, 0.01))
     run = b.whole_run(2.0, 5.0)
     assert isinstance(run.claim, core.LargestOutput)
+    assert one.time_scope.kind == "one_time" and run.time_scope.kind == "all_times"
     assert run.claim.probability == pytest.approx(1 - b.run_probability(2.0, 5.0))
     for g in (one, run):
         assert g.results == ("R-0141",)
@@ -476,6 +522,7 @@ def test_bound_along_a_run_covers_the_noise_near_it(plan):
         g = np.einsum("iab,kb->kai", cert.F, X[i] + e) + cert.G
         assert np.max(np.linalg.norm(root @ g, 2, axis=(1, 2))) <= b.noise[i] * (1 + 1e-9)
     assert b.rate[0] == pytest.approx(-cert.kappa_flow / 2)
+    assert b.level == 0.3 and b.until == plan.times[-1]
     for args in ((t[:-1], X, 0.3), (t + 1, X, 0.3), (t, X, 0.0), (t[:1], X[:1], 0.3)):
         with pytest.raises(ValueError):
             sd.bound_along(cert, *args)

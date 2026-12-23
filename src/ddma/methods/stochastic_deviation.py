@@ -26,7 +26,7 @@ One time, or the whole run
   :math:`\\|X_t - x_t\\|_M \\le \\sqrt{\\Psi(t)}\\, q_n(\\delta)` with probability
   :math:`1 - \\delta`. This says nothing about several times together.
 - **Whole run** :math:`[0, T]` (:meth:`DeviationBound.tube`): later work by the authors
-  (`liu2026safety`, Thm. 2) gives
+  (`liu2026safety`, Thm. 2; `liu2026timevarying`, Thm. 2, for a rate that changes in time) gives
   :math:`e^{\\psi(t) - \\psi(T)} \\sqrt{\\Psi(T)}\\, q_n(\\delta)` for all times together.
   ddma applies it to the horizons :math:`t_1 < \\dots < t_N = T` with
   :math:`\\delta / N` each and uses, on :math:`[t_{k-1}, t_k]`, the bound for the horizon
@@ -53,7 +53,7 @@ from ..core.builders import Scope
 from ..core.guarantees import Assumption, _claim_dict
 from ..core.stochastic_ct import Generator
 from ..core.supermartingale import LargestOutput
-from ..core.timedomain import TimeScope
+from ..core.timedomain import TimeScope, register_time_scope
 from .incremental_stability import _sym, interval_vertices
 from .moment_symbolic import _affine_noise, _top
 
@@ -71,6 +71,12 @@ __all__ = [
 
 JAFARPOUR = "jafarpour2025probabilistic"
 LIU = "liu2026safety"
+VARYING = "liu2026timevarying"
+register_time_scope(
+    "one_time",
+    "one single time of the continuous-time system, fixed in advance",
+    replace_existing=True,
+)
 SCOPE = Scope(
     time=("continuous",),
     disturbance="any",
@@ -207,6 +213,10 @@ class DeviationBound:
     ``region`` is the box where both hold, None for the whole state space. With a region only the
     bounds for whole runs are available, and only while the enlarged run fits in the region
     (:meth:`room`; R-0141, item 5).
+
+    ``level``: the constants hold only while the gap is below this level (in the M norm), None
+    without such a limit; then larger levels and bounds at one time are refused. ``until``: the
+    constants are known up to this time.
     """
 
     M: np.ndarray
@@ -215,6 +225,8 @@ class DeviationBound:
     breaks: np.ndarray = (0.0,)
     region: Box | None = None
     assumptions: tuple = ()
+    level: float = np.inf
+    until: float = np.inf
 
     def __post_init__(self):
         M = np.atleast_2d(np.asarray(self.M, dtype=float))
@@ -237,6 +249,8 @@ class DeviationBound:
             raise ValueError("the noise size must be finite and >= 0")
         if self.region is not None and self.region.dim != len(M):
             raise ValueError(f"the region must have dimension {len(M)}")
+        if not (self.level > 0 and self.until > breaks[-1]):
+            raise ValueError("level must be > 0, and until later than the last break")
         for name, v in (("M", _sym(M)), ("breaks", breaks), ("rate", rate), ("noise", noise)):
             object.__setattr__(self, name, v)
         object.__setattr__(self, "assumptions", tuple(self.assumptions))
@@ -262,6 +276,8 @@ class DeviationBound:
         t = np.asarray(t, dtype=float)
         if np.any(np.isnan(t)) or np.any(t < 0) or np.any(np.isinf(t)):
             raise ValueError("times must be finite and >= 0")
+        if np.any(t > self.until * (1 + 1e-12)):
+            raise ValueError(f"the constants are known up to time {self.until:g} only")
         k = np.searchsorted(self.breaks, t, side="right") - 1
         return k, t - self.breaks[k]
 
@@ -308,9 +324,10 @@ class DeviationBound:
 
     # -------------------------------------------------------------- one time
     def _everywhere(self):
-        if self.region is not None:
+        if self.region is not None or np.isfinite(self.level):
             raise ValueError(
-                "the constants hold on a region only: a bound at one time needs them everywhere. "
+                "the constants hold on a region or near the noise-free run only: a bound "
+                "at one time needs them everywhere. "
                 "Use the bounds for a whole run (tube, run_probability) with room()"
             )
 
@@ -347,8 +364,8 @@ class DeviationBound:
         """max of exp(psi(t) - psi(b)) over a <= t <= b, per row; psi is linear between breaks."""
         end = self.log_growth(b)
         top = np.maximum(self.log_growth(a), end)
-        turns = self.breaks[1:][(self.rate[:-1] > 0) & (self.rate[1:] < 0)]
-        for s in turns:  # the only places where psi can peak inside a piece
+        turns = self.breaks[1:][(self.rate[:-1] > 0) & (self.rate[1:] <= 0)]
+        for s in turns:  # where psi stops growing: a peak inside a piece has the value of one
             top = np.where((a < s) & (s < b), np.maximum(top, self.log_growth(s)), top)
         with np.errstate(over="ignore"):
             return np.exp(top - end)
@@ -379,18 +396,28 @@ class DeviationBound:
             top = float(np.max(size)) * q
             if best is None or top < best[0]:
                 best = (top, t, q)
+        if best[0] > self.level:
+            raise ValueError(
+                f"the tube needs the level {best[0]:.4g}, but the constants hold up to "
+                f"{self.level:.4g} only"
+            )
         return DeviationTube(self, float(delta), best[1], best[2], best[0])
 
     def run_probability(self, level: float, horizon: float, *, parts: int | None = None) -> float:
         """A lower bound on the probability that :math:`\\|X_t - x_t\\|_M <` ``level`` at **all**
         times in :math:`[0, T]` together: the best over the numbers of pieces of
         :math:`1 - \\sum_k` of the bounds for each piece."""
+        return 1.0 - self._run_failure(level, horizon, parts)
+
+    def _run_failure(self, level, horizon, parts=None) -> float:
         horizon = _positive_time(horizon, "the horizon")
+        if level > self.level:
+            raise ValueError(f"the constants hold up to the level {self.level:.4g} only")
         fail = min(
             float(np.sum(self._tail(level, self._cut(horizon, k)[1] ** 2)))
             for k in self._choices(parts)
         )
-        return max(0.0, 1.0 - fail)
+        return min(1.0, fail)
 
     def room(self, points) -> float:
         """The largest level for which the M-ball around every row of ``points`` lies in the
@@ -429,7 +456,7 @@ class DeviationBound:
         """The guarantee :class:`OutputAtTime` of :meth:`radius`."""
         t = _positive_time(t)
         claim = OutputAtTime(float(self.radius(t, delta)), float(delta), t, "M-norm of the gap")
-        return self._guarantee(claim, (Citation(JAFARPOUR, "Thm. 1"),), "all_times")
+        return self._guarantee(claim, (Citation(JAFARPOUR, "Thm. 1"),), "one_time")
 
     def whole_run(self, level: float, horizon: float, copy=None) -> Guarantee:
         """The guarantee :class:`~ddma.core.LargestOutput` of :meth:`run_probability`.
@@ -453,9 +480,11 @@ class DeviationBound:
                     certified=False,
                 ),
             )
-        p = 1.0 - self.run_probability(level, horizon)
+        p = self._run_failure(level, horizon)
         claim = LargestOutput(float(level), p, float(horizon), "M-norm of the gap")
-        return self._guarantee(claim, (Citation(LIU, "Thm. 2"),), "all_times", *more)
+        return self._guarantee(
+            claim, (Citation(LIU, "Thm. 2"), Citation(VARYING, "Thm. 2")), "all_times", *more
+        )
 
     def to_dict(self) -> dict:
         """Plain-data form."""
@@ -466,6 +495,8 @@ class DeviationBound:
             "rate": self.rate.tolist(),
             "noise": self.noise.tolist(),
             "region": None if self.region is None else self.region.to_dict(),
+            "level": None if np.isinf(self.level) else float(self.level),
+            "until": None if np.isinf(self.until) else float(self.until),
         }
 
 
@@ -750,8 +781,9 @@ def bound_along(certificate, times, states, level: float) -> DeviationBound:
     increasing) and ``states`` describe the run; between two of them the larger noise at the ends
     is used, so they must be dense. The noise size is
     :math:`\\|M^{1/2} g(x_t)\\| + \\sqrt a` ``level`` with
-    :math:`\\sum_i F_i^\\top M F_i \\preceq a M`. Use the result with :meth:`run_probability
-    <DeviationBound.run_probability>` for this level or a smaller one only.
+    :math:`\\sum_i F_i^\\top M F_i \\preceq a M`. The result refuses larger levels, times after the
+    end of the run, and bounds at one time. The run must not react to the noise (inputs fixed in
+    advance).
     """
     c = certificate
     t, X = np.asarray(times, dtype=float), np.atleast_2d(np.asarray(states, dtype=float))
@@ -770,7 +802,9 @@ def bound_along(certificate, times, states, level: float) -> DeviationBound:
         certified=False,
     )
     rate = -c.kappa_flow / 2
-    return DeviationBound(c.M, rate, noise, breaks=t[:-1], region=c.region, assumptions=(near,))
+    return DeviationBound(
+        c.M, rate, noise, t[:-1], c.region, (near,), level=float(level), until=float(t[-1])
+    )
 
 
 def plan_probability(plan, level: float, *, substeps: int = 50) -> float:

@@ -77,6 +77,7 @@ CHECKS = {
     "nahs2025_gracia": (["reproductions/nahs2025_gracia.py"], "quick"),
     "nahs2025_gracia_full": (["reproductions/nahs2025_gracia.py", "--full"], "full"),
     "jair2023_badings": (["reproductions/jair2023_badings.py"], "quick"),
+    "lcss2024_coppola": (["reproductions/lcss2024_coppola.py"], "quick"),
     "jair2023_badings_sizes": (["reproductions/jair2023_badings.py", "--sizes"], "full"),
     "aaai2023_badings": (["reproductions/aaai2023_badings.py"], "quick"),
     "aaai2023_badings_full": (["reproductions/aaai2023_badings.py", "--full"], "full"),

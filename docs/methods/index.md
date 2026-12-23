@@ -44,6 +44,7 @@ vanderschaft2004equivalence
 megawati2018bisimulation
 alanwar2023datadriven
 badings2023robust
+coppola2024bundled
 badings2023probabilities
 gracia2025efficient
 lahijanian2015formal

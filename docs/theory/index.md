@@ -113,6 +113,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0127](R-0127.md) | two linear systems with Gaussian noise and a compensator between the noises: best joint law for a wanted difference, $\varepsilon$ and $\delta$ from a matrix inequality for a grid, a smaller system or both at once [both at once: elementary], state for the outside of the grid, bounds that pay $\delta$ only until the goal is decided | van Huijgevoort and Haesaert 2022, Lemma 6, Thms. 8, 9, Sec. 5; Jacob et al. 2020, Sec. 4.1; Haesaert and Soudjani 2018, Thm. 4 | {func}`ddma.methods.coupling_compensator.compensated_relation`, {func}`ddma.methods.coupling_compensator.robust_bounds` |
 | [R-0128](R-0128.md) | finite models for a noise law within a Wasserstein distance of a nominal one: every law of the ball lies in the model, exact finite search for the worst distribution, why touching cells keep the bounds apart from those of the nominal law, what goals without a time limit need [elementary] | published, additions elementary | `gracia2025efficient`, `gracia2023distributionally` |
 | [R-0130](R-0130.md) | temporal goals met with probability 1, from the cells that a random system may reach and those that every state of a cell reaches with positive probability: the inner set and a controller; the largest *must* set for a box of successors, an outer set for every controller, a direct proof of the fixed point [elementary]; gaps in the proof of the source, whose theorem holds | Majumdar, Mallik, Schmuck and Soudjani 2024 (NAHS), Thms. 4.5, 4.7, eqs. (8), (11), Remark 3; Banerjee et al. 2023 | {func}`ddma.synthesis.almost_sure.almost_sure`, {func}`ddma.methods.support_games.almost_sure_control` |
+| [R-0134](R-0134.md) | abstraction of a linear system whose abstract inputs aim at several target points: relation, exact test when every state of a cell reaches one of them, one row at a time against one interval that covers all rows, a confidence that does not depend on the number of bundles; the printed confidences do not follow from the source's formula [elementary] | Coppola et al. 2024 (`coppola2024bundled`), eqs. (5) to (17), Thm. 2; rest elementary, written out | {func}`ddma.methods.target_bundle_abstraction.target_bundle_abstraction`, {class}`ddma.methods.target_bundle_abstraction.BundledRowTransitions` |
 | [R-0141](R-0141.md) | the gap between a random differential equation and its noise-free copy, with high probability: at one time and for a whole run; a smaller factor from Markov's inequality with a Bessel function, a whole run cut into pieces by horizons, constants that hold near the copy only [elementary]; the source's conclusion for all times from single times does not follow | Jafarpour, Liu and Chen 2025 (TAC), Thms. 1, 2; Liu, Jafarpour and Chen 2026 (TAC), Thms. 2, 3 | {mod}`ddma.methods.stochastic_deviation` |
 
 ## New results (statements kept private until published)
@@ -243,5 +244,6 @@ R-0126
 R-0127
 R-0128
 R-0130
+R-0134
 R-0141
 ```
