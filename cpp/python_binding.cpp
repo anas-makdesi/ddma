@@ -9,12 +9,15 @@
 #include "ddma_games.hpp"
 #include "ddma_growth.hpp"
 #include "ddma_monitor.hpp"
+#include "ddma_scaling.hpp"
 #include "ddma_small_lp.hpp"
 #include "ddma_stochastic.hpp"
+#include "ddma_transport.hpp"
 #include "ddma_synthesis.hpp"
 
 #include <algorithm>
 #include <chrono>
+#include <limits>
 #include <type_traits>
 
 namespace py = pybind11;
@@ -751,7 +754,93 @@ static arr mean_clusters(arri64 ptr, arr prob, arri64 mptr, arri64 members, arr 
   return out;
 }
 
+static py::tuple smallest_scales(arri64 x, arri64 target, arr gain, arr dist, arr need,
+                                 py::ssize_t n_targets) {
+  if (need.ndim() != 3 || dist.ndim() != 2 || gain.ndim() != 2)
+    throw std::invalid_argument("need must be (A, V, n), gain and dist (S, n)");
+  const py::ssize_t S = dist.shape(0), n = dist.shape(1), A = need.shape(0), V = need.shape(1);
+  if (need.shape(2) != n || gain.shape(0) != S || gain.shape(1) != n || x.size() != S ||
+      target.size() != S || n < 1 || n_targets < 0)
+    throw std::invalid_argument("the arrays do not fit each other");
+  for (py::ssize_t s = 0; s < S; ++s)
+    if (x.data()[s] < 0 || x.data()[s] >= A || target.data()[s] < 0 ||
+        target.data()[s] >= n_targets)
+      throw std::invalid_argument("a sample refers to a state or a target that is not there");
+  arr best({n_targets, V});
+  arri64 arg({n_targets, V});
+  std::fill_n(best.mutable_data(), best.size(), std::numeric_limits<double>::infinity());
+  std::fill_n(arg.mutable_data(), arg.size(), std::int64_t(-1));
+  double* b = best.mutable_data();
+  std::int64_t* a = arg.mutable_data();
+  {
+    py::gil_scoped_release release;
+    ddma::smallest_scales(x.data(), target.data(), gain.data(), dist.data(), S, need.data(), V, n,
+                          b, a);
+  }
+  return py::make_tuple(best, arg);
+}
+
+// Lowest mean under a transport budget: (mean, prob, state); the last two are empty unless
+// `plans` asks for distributions that attain the mean (2 * row length entries per pair).
+static py::tuple mean_transport(arri64 ptr, arri64 idx, arr lower, arr upper, arr free, arr lo, arr hi,
+                                arr out_lo, arr out_hi, double order, double slack, double budget,
+                                arr V, arri64 by_value, arri64 reach_ptr, arri64 reach_idx,
+                                arri64 pairs, bool plans) {
+  const auto n = std::ptrdiff_t(out_lo.size());
+  if (n < 1 || free.size() + 1 != ptr.size() || out_hi.size() != n || lo.size() != hi.size() || lo.size() % n ||
+      V.size() != lo.size() / n + 1 || by_value.size() != V.size() ||
+      (reach_ptr.size() && reach_ptr.size() != ptr.size()))
+    throw std::invalid_argument("sizes do not match");
+  const auto work = pair_work(ptr, pairs);
+  std::vector<std::int64_t> start(pairs.size() + 1, 0);
+  for (std::ptrdiff_t i = 0; i < std::ptrdiff_t(pairs.size()); ++i)
+    start[i + 1] = start[i] + ptr.data()[pairs.data()[i] + 1] - ptr.data()[pairs.data()[i]];
+  arr out(pairs.size()), prob(plans ? 2 * work : 0);
+  arri64 state(plans ? 2 * work : 0);
+  double *o = out.mutable_data(), *p = plans ? prob.mutable_data() : nullptr;
+  std::int64_t* s = plans ? state.mutable_data() : nullptr;
+  const ddma::BoxCosts c{lo.data(), hi.data(), out_lo.data(), out_hi.data(),
+                         std::ptrdiff_t(V.size()) - 1, n, order, slack};
+  const bool limited = reach_ptr.size() > 0;
+  {
+    py::gil_scoped_release release;
+    ddma::mean_transport(ptr.data(), idx.data(), lower.data(), upper.data(), free.data(), c, budget, V.data(),
+                         by_value.data(), limited ? reach_ptr.data() : nullptr,
+                         limited ? reach_idx.data() : nullptr, pairs.data(), pairs.size(), work, o,
+                         start.data(), p, s);
+  }
+  return py::make_tuple(out, prob, state);
+}
+
+// Lowest mean cost of moving all mass to the states with the label want[i] (one per pair).
+static arr cost_to_label(arri64 ptr, arri64 idx, arr lower, arr upper, arr free, arr lo, arr hi, arr out_lo,
+                         arr out_hi, double order, double slack, arri64 label, arri64 want,
+                         arri64 reach_ptr, arri64 reach_idx, arri64 pairs) {
+  const auto n = std::ptrdiff_t(out_lo.size());
+  if (n < 1 || free.size() + 1 != ptr.size() || out_hi.size() != n || lo.size() != hi.size() || lo.size() % n ||
+      label.size() != lo.size() / n + 1 || want.size() != pairs.size() ||
+      (reach_ptr.size() && reach_ptr.size() != ptr.size()))
+    throw std::invalid_argument("sizes do not match");
+  pair_work(ptr, pairs);
+  arr out(pairs.size());
+  double* o = out.mutable_data();
+  const ddma::BoxCosts c{lo.data(), hi.data(), out_lo.data(), out_hi.data(),
+                         std::ptrdiff_t(label.size()) - 1, n, order, slack};
+  const bool limited = reach_ptr.size() > 0;
+  {
+    py::gil_scoped_release release;
+    ddma::cost_to_label(ptr.data(), idx.data(), lower.data(), upper.data(), free.data(), c, label.data(),
+                        want.data(), limited ? reach_ptr.data() : nullptr,
+                        limited ? reach_idx.data() : nullptr, pairs.data(), pairs.size(), o);
+  }
+  return out;
+}
+
 PYBIND11_MODULE(_core, mod) {
+  mod.def("smallest_scales", &smallest_scales,
+          "Smallest scale per target set and piece of a cell, and the sample that attains it");
+  mod.def("cost_to_label", &cost_to_label, "Lowest mean cost of moving a pair's mass to a label");
+  mod.def("mean_transport", &mean_transport, "Lowest mean of V per pair (transport budget)");
   mod.def("mean_exact", &mean_exact, "Mean of V per pair (one distribution)");
   mod.def("mean_interval", &mean_interval, "Extreme mean of V per pair (probability bounds)");
   mod.def("mean_clusters", &mean_clusters, "Extreme mean of V per pair (fixed cluster masses)");

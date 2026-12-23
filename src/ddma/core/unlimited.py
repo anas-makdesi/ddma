@@ -444,7 +444,7 @@ def solve_unlimited(model, goal, free, policy, safety: bool):
         if np.shape(policy) != (n,):
             raise ValueError(f"without a time limit policy must have the shape ({n},)")
         rows = np.flatnonzero(free)
-        pairs = rows * m + model._policy(policy, 1, rows, enabled)[0, rows]
+        pairs = rows * m + model._policy(policy, 1, rows)[0, rows]
     if not safety:
         choice, lower = _reaching_controller(model, pairs, goal)
         chosen = choice[choice >= 0]

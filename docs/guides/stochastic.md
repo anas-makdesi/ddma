@@ -177,7 +177,7 @@ r.policy  # an input per step and state, -1 to stop
 
 ## A form of your own
 
-All solvers ask a model one question: the lowest and the highest mean of a value over
+With numbered inputs all solvers ask a model one question: the lowest and the highest mean of a value over
 $\Gamma(q, p)$. A subclass of {class}`~ddma.core.StochasticTransitions` that answers it
 (`mean`), with `n_states`, `n_inputs`, `enabled_mask` and `support`, gets all solvers for $N$
 steps and a widening to intervals. Without a time limit it also needs `extreme` (the distribution
@@ -185,6 +185,12 @@ that attains the mean) and `confined` (can the next state stay in a given set fo
 `tests/test_finite_stochastic.py` does this for all distributions within
 a given total variation of a nominal one. The sets of different pairs must be independent; sets
 linked across states do not fit.
+
+If the inputs are not numbered, derive from {class}`~ddma.core.StochasticModel` instead. Its N-step solvers ask
+{meth}`~ddma.core.StochasticModel.best_input`: for these values of the next states, what is the best input in each
+state, which mean does it guarantee, and which mean does no input exceed? The answer may miss the best input a little. The
+solvers then return `limit` beside `lower`: no controller guarantees more than `limit`
+({doc}`R-0137 </theory/R-0137>`).
 
 ## Outside solvers
 
@@ -199,6 +205,37 @@ s.value[: model.n_states]  # r.lower, or a bound below it when out.looser
 The table needs an action in every state, so states without an enabled input get a move to an
 extra last state (`out.sink`). For safety put it in the set to avoid: `out.mask(unsafe, True)`.
 {func}`~ddma.tools.probabilistic.from_interval_model` goes the other way.
+
+## Inputs from a continuous set
+
+The models above number their inputs. When the bounds on the probabilities are affine or quadratic functions of an
+input vector, {mod}`ddma.methods.continuous_inputs` finds the best input from the whole set, for
+safety, reach-avoid and expected rewards within $N$ steps
+({doc}`Delimpaltadakis et al. 2023 </methods/delimpaltadakis2023interval>`).
+{class}`~ddma.methods.continuous_inputs.ContinuousInputTransitions` is such a model for the core solvers. Its
+controllers hold input vectors, with the shape `(N, |Q|, m)`, and a controller of your own is evaluated the same way:
+
+```python
+import numpy as np
+from ddma.core import Box
+from ddma.methods.continuous_inputs import ContinuousInputTransitions, QuadraticBounds
+
+# two states; staying in state 0 has probability at least 0.9 - (a - 0.3)^2
+c0 = np.array([[0.81, 0.0], [0.0, 1.0]])
+c1, c2 = np.zeros((2, 2, 1)), np.zeros((2, 2, 1))
+c1[0, 0], c2[0, 0] = 0.6, -2.0
+bounds = QuadraticBounds(Box([0], [1]), (c0, c1, c2), (np.ones((2, 2)), np.zeros((2, 2, 1))))
+model = ContinuousInputTransitions(bounds)
+best = model.safety_probability([True, False], 5)
+best.lower[0], best.policy[0, 0]  # 0.9**5 = 0.590, input 0.3
+model.safety_probability([True, False], 5, policy=np.full((2, 1), 0.5)).lower[0]  # 0.86**5 = 0.470
+```
+
+Goals without a time limit, temporal logic, costs and guarantees for a real system still need numbered inputs.
+{func}`~ddma.methods.continuous_inputs.frozen_model` turns the inputs of a controller into numbers for those solvers.
+
+{class}`~ddma.methods.continuous_inputs.MixedInputs` is for inputs that are drawn at random, with
+probabilities that the controller chooses from a polytope.
 
 ## Checks
 

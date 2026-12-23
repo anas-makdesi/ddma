@@ -1,0 +1,20 @@
+Experiments 1, 2 (unicycle, eps 0.005): e_avg 0.045 (paper 0.05); without target and obstacles 0.050
+  bound for all controllers: mean gap 0.045
+  lower: mean 0.895, figure 0.891; cells differ by 0.004 on average, 0.23 at most
+  upper: mean 0.940, figure 0.940; cells differ by 0.000 on average, 0.00 at most
+  [<t> model, <t> bounds]
+Experiments 3, 4 (unicycle, eps 0.01): e_avg 0.160 (paper 0.18); without target and obstacles 0.178
+  bound for all controllers: mean gap 0.160
+  lower: mean 0.780, figure 0.766; cells differ by 0.014 on average, 0.14 at most
+  [<t> model, <t> bounds]
+Experiments 5, 6 (unicycle, eps 0.015): e_avg 0.316 (paper 0.33); without target and obstacles 0.351
+  bound for all controllers: mean gap 0.316
+  lower: mean 0.624, figure 0.612; cells differ by 0.013 on average, 0.14 at most
+  [<t> model, <t> bounds]
+Experiments 9, 10 (four nonlinear modes, eps 0.05): e_avg 0.573 (paper 0.25); without target and obstacles 0.729
+  bound for all controllers: mean gap 0.578
+  lower: mean 0.298, figure 0.365; cells differ by 0.067 on average, 0.73 at most
+  upper: mean 0.871, figure 0.619; cells differ by 0.259 on average, 1.00 at most
+  [<t> model, <t> bounds]
+  if mass outside the square may not come back (not the definition in the text):
+  upper: mean 0.609, figure 0.619; cells differ by 0.025 on average, 1.00 at most; e_avg 0.311
