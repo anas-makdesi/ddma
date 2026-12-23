@@ -172,6 +172,25 @@ def test_bounds_that_are_not_numbers_rule_nothing_out():
         SafeCells(T, [0, 1])
 
 
+def test_overflow_in_a_tanh_layer_rules_nothing_out():
+    # the first neuron's range is [-8.5e307, inf]; N(1, 1) = 2.03 lies outside the cell [-0.5, 2]
+    net = NeuralNetwork(
+        [[[1.7e308, 0.0], [0.0, 0.01]], [[0.5, 30.0]]], [[0.0, 0.0], [1.23]], activation="tanh"
+    )
+    P = RectangularPartition.uniform([-0.5], [2.0], [1])
+    with np.errstate(all="ignore"):
+        T = cell_transitions(net, P, inputs=([[-1.0]], [[1.0]]), max_boxes=500)
+        assert net([[1.0, 1.0]])[0, 0] > 2.0
+    assert T.possible[0, 0].all()
+
+
+def test_a_weak_input_does_not_cost_the_strong_one():
+    # x+ = x + 0.5 + 1e-5 u: the state decides the edges, the input hardly matters
+    net = NeuralNetwork([[[1.0, 1e-5]]], [[0.5]])
+    T = cell_transitions(net, grid(4, 1), inputs=([[-1.0]], [[1.0]]))
+    assert T.undecided == 0
+
+
 def test_many_dimensions():
     n = 12
     T = cell_transitions(affine(0.5 * np.eye(n), np.zeros(n)), grid(1, n), max_boxes=10)

@@ -196,10 +196,9 @@ def _images(model, lo, hi):
     return a - _MARGIN * (1 + np.abs(a)), b + _MARGIN * (1 + np.abs(b))
 
 
-def _widest(model, lo, hi, weight, wide):
-    """Per box the axis, among those marked in ``wide``, along which halving helps most: where the
-    affine bounds of the outputs vary most (relative to ``weight``, a length per output), else the
-    longest side."""
+def _widest(model, lo, hi, weight):
+    """Per box the axis along which halving helps most: where the affine bounds of the outputs
+    vary most (relative to ``weight``, a length per output), else the longest side."""
     if hasattr(model, "linear_bounds"):
         B = model.linear_bounds(lo, hi)
         s = (np.abs(B.A_lo) + np.abs(B.A_hi) + np.abs(B.A_hi - B.A_lo)) / weight[:, None]
@@ -207,16 +206,18 @@ def _widest(model, lo, hi, weight, wide):
         s = np.where(np.isfinite(s), s, 0.0)  # bounds that overflow: any axis
         longest = (hi - lo) / (hi - lo).max(axis=1, keepdims=True)
         s = s + (1e-9 * s.max(axis=1, keepdims=True) + 1e-300) * longest
-        return np.where(wide, s, -1.0).argmax(axis=1)
-    return np.where(wide, hi - lo, -1.0).argmax(axis=1)
+        return np.where(hi > lo, s, -1.0).argmax(axis=1)
+    return (hi - lo).argmax(axis=1)
 
 
 def _idle(model, lo, hi, y_lo, y_hi, weight, wide):
     """Per box whether halving the axes in ``wide`` gains nothing: with these axes shrunk to their
-    midpoint the image ``[y_lo, y_hi]`` stays the same up to 1e-6 of ``weight``."""
+    midpoint the image ``[y_lo, y_hi]`` stays the same up to 1e-6 of ``weight``, or has no finite
+    bounds even then."""
     mid = 0.5 * (lo + hi)
     a, b = _images(model, np.where(wide, mid, lo), np.where(wide, mid, hi))
-    return np.all((a - y_lo <= 1e-6 * weight) & (y_hi - b <= 1e-6 * weight), axis=1)
+    same = np.all((a - y_lo <= 1e-6 * weight) & (y_hi - b <= 1e-6 * weight), axis=1)
+    return same | ~(np.isfinite(a) & np.isfinite(b)).all(axis=1)
 
 
 def _halve(lo, hi, axis):
@@ -553,7 +554,7 @@ def cell_transitions(
             np.logical_or.at(kept, (q[stop], p[stop]), open_[stop])
             go = busy & ~small
             if go.any():
-                x, y = _halve(a[go], b[go], _widest(model, a[go], b[go], weight, wide[go]))
+                x, y = _halve(a[go], b[go], _widest(model, a[go], b[go], weight))
                 next_lo.append(x)
                 next_hi.append(y)
                 next_pair.append(np.concatenate([k[go], k[go]]))
