@@ -1,0 +1,92 @@
+
+Linear example: Figs. 3 and 4
+-----------------------------
+rate -0.400, noise size 1.4142 (paper -0.4, 1.4142)
+Fig. 3, bound at t = 1.5: 7.43 (read 7.45); ddma's factor: 5.69
+5000 random runs: largest gap 5.72; runs that ever pass the bound: 0
+
+Fig. 4 (a), squared bound at t = 2.5; 'exact' is the true quantile of the gap
+  n   1/delta   paper's formula   read   exact   ddma's factor
+  3        10           62.9        64     13.5         22.9
+  5        10           97.3        98     20.0         30.8
+ 10        10          183.3       184     34.6         48.0
+ 10    800000          238.9       240    100.1        114.0
+
+Fig. 4 (b), squared bound for n = 40; delta is not printed, 1e-4 fits
+  c = -1, t = 1: 293.3 (read 295)
+  c = -1, t = 2.5: 336.9 (read 339)
+  c = -1.5, t = 1: 214.9 (read 216)
+
+Pendulum with feedback: Fig. 5
+------------------------------
+printed matrix: rate -0.5075 (paper -0.5), noise size 0.1127 (paper 0.1130)
+Left: half the widths (angle, speed) of the enlarged ellipse, delta = 1e-3
+  t = 1: 0.300  1.591 (read 0.302, 1.60); ddma's factor 0.279  1.480
+  t = 2: 0.232  1.232 (read 0.235, 1.24); ddma's factor 0.208  1.102
+  t = 4: 0.158  0.839 (read 0.162, 0.86); ddma's factor 0.132  0.701
+Right: boxes in y = T x
+  corner of X0 in y: 0.354  0.314; printed start set reaches 0.327, so it does not hold X0
+  smallest factor that works: 1.127 instead of 1.04
+  printed start set: half the widths of the enlarged set
+    t = 1: 0.289  2.367 (read 0.288, 2.35); ddma's factor 0.268  2.256, 0 of 2000 runs outside
+    t = 2: 0.224  1.685 (read 0.224, 1.68); ddma's factor 0.199  1.555, 0 of 2000 runs outside
+    t = 4: 0.154  0.995 (read 0.156, 1.00); ddma's factor 0.128  0.857, 0 of 2000 runs outside
+  start set with the factor above: half the widths of the enlarged set
+    t = 1: 0.306  2.524; ddma's factor 0.285  2.413, 0 of 2000 runs outside
+    t = 2: 0.234  1.778; ddma's factor 0.209  1.648, 0 of 2000 runs outside
+    t = 4: 0.157  1.028; ddma's factor 0.131  0.890, 0 of 2000 runs outside
+Largest deviation (2-norm, angle) for t -> infinity, delta = 1e-3, ddma's factor:
+  printed matrix: rate -0.507, 0.453, 0.085
+  matrix found by ddma: rate -0.503, 0.448, 0.131
+
+The factor q for a unit spread: exact for Gaussian gaps, and three bounds
+-------------------------------------------------------------------------
+  n   delta   exact   ddma   2026 paper   2025 paper   Markov
+  1   1e-01    1.64   2.45       2.76         3.63        3.2
+  1   1e-03    3.29   3.90       4.21         4.87       31.6
+  1   1e-06    4.89   5.39       5.67         6.28     1000.0
+  2   1e-01    2.15   2.92       3.13         4.60        4.5
+  2   1e-03    3.72   4.31       4.52         5.62       44.7
+  2   1e-06    5.26   5.74       5.95         6.88     1414.2
+ 10   1e-01    4.00   4.71       4.78         9.21       10.0
+ 10   1e-03    5.44   5.99       6.07         9.76      100.0
+ 10   1e-06    6.85   7.30       7.39        10.54     3162.3
+ 40   1e-01    7.20   7.87       7.90        17.99       20.0
+ 40   1e-03    8.57   9.08       9.11        18.28      200.0
+ 40   1e-06    9.88  10.30      10.34        18.70     6324.6
+
+One time or the whole run
+-------------------------
+dX = -X dt + sqrt(2) dB, delta = 0.1, printed bound 3.63 for every single time
+  true probability to be outside at a late single time: 2.8e-04
+  random runs outside at some time up to 500: 73.5%, far more than delta
+  ddma's bound for the whole run: 5.37, 4096 pieces; 0.0% of the runs outside
+
+The same splitting in the 2026 paper (Thm. 3) and in ddma; rate -0.5, spread 0.1
+   10 pieces: 2.623 (Thm. 3, ddma's factor), 1.801 (ddma)
+  100 pieces: 1.964 (Thm. 3, ddma's factor), 1.597 (ddma)
+  best number of pieces, 64: 1.589
+
+The tracking law of Fig. 6 near its reference
+---------------------------------------------
+largest eigenvalue of the symmetric part of the Jacobian (contraction rate, 2-norm)
+  distance 1.0: 0.06
+  distance 0.1: 6.67
+  distance 0.01: 76.90
+  distance 0.001: 779.67
+It grows like 1/distance, so no finite rate holds where the vehicle starts.
+
+Plans of Zamani et al. (2014): lower bounds on staying near the plan at all instants
+------------------------------------------------------------------------------------
+motor, about <t>
+  within            0.50    0.60    0.80    1.00    1.50
+  average (2014)    1.4%    7.3%   27.6%   46.7%   73.6%
+  this method       0.0%    0.0%   97.5%  100.0%  100.0%
+pendulum, <t>
+  within            0.25    0.31    0.40    0.50    0.60
+  average (2014)   58.6%   73.1%   83.8%   89.6%   92.8%
+  this method       0.0%   41.8%   98.0%  100.0%  100.0%
+pendulum, <t>
+  within            0.25    0.31    0.40    0.50    0.60
+  average (2014)   27.9%   53.1%   71.9%   82.0%   87.5%
+  this method       0.0%   36.2%   98.0%  100.0%  100.0%
