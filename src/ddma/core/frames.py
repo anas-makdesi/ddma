@@ -669,6 +669,16 @@ class FrameCell:
         return f"FrameCell({self.frame.name!r}, {self.box!r})"
 
 
+def _add_up(a, b) -> np.ndarray:
+    """``a + b``, one float up where the sum was rounded down (exact sums stay)."""
+    with np.errstate(invalid="ignore", over="ignore"):
+        s = a + b
+        t = s - a
+        lost = (a - (s - t)) + (b - t)  # the rounding error of s, exactly (Knuth's two-sum)
+    # no number where the sum or the correction left the range of floats: up as well
+    return np.where(~(lost <= 0), np.nextafter(s, np.inf), s)
+
+
 class FramePartition:
     """A partition of the new coordinates read as a partition of the state space: cell
     :math:`q` is :math:`\\Phi^{-1}(X'_q)` (R-0050, Cor. 1, new, reviewed). With a grid of
@@ -749,13 +759,25 @@ class FramePartition:
         """Flat indices of cells that may meet ``S`` (a superset; sound). For an affine
         frame: the cells of the frame's partition meeting the box hull of :math:`\\Phi(S)`,
         computed from the support function of ``S`` when it has one, else from its box hull.
-        A polytope ``S`` in an invertible frame is mapped exactly first."""
+        For a polytope ``S`` the hull is proven to hold :math:`\\Phi(S)`."""
         f = self.frame
-        if isinstance(S, Polytope) and f.is_affine and f.bijective:
-            return self.partition.cells_meeting(S.affine_image(f.matrix, f.offset))
         if f.is_affine:
             M, b = f.matrix, f.offset
-            if hasattr(S, "support"):
+            if isinstance(S, Polytope):
+                if S.is_empty():
+                    return np.array([], dtype=np.intp)
+                # bounds proven for the rows of S as given, in the directions of the frame
+                hi, lo = _add_up(S._upper_bounds(M), b), -_add_up(S._upper_bounds(-M), -b)
+                if not np.all(np.isfinite(hi - lo)) and hasattr(self.partition, "lo"):
+                    # unbounded: only the part near the grid matters
+                    a, c = np.asarray(self.partition.lo), np.asarray(self.partition.hi)
+                    pad = 1e-6 * (1.0 + np.abs(a) + np.abs(c) + np.abs(b))
+                    near = Polytope.from_box(Box(a - pad, c + pad)).affine_preimage(M, b)
+                    part = S.intersection(near)
+                    hi = np.minimum(hi, _add_up(part._upper_bounds(M), b))
+                    lo = np.maximum(lo, -_add_up(part._upper_bounds(-M), -b))
+                lo, hi = np.minimum(lo, hi), np.maximum(lo, hi)
+            elif hasattr(S, "support"):
                 hi = S.support(M) + b
                 lo = -S.support(-M) + b
             elif hasattr(S, "box_hull"):

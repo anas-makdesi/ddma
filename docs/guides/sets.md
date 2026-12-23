@@ -50,7 +50,8 @@ line from the definitions (the line is in the docstring).
 | operation | method | exact? | source |
 |---|---|---|---|
 | membership, emptiness, boundedness | `contains`, `is_empty`, `is_bounded` | up to the tolerance | definition |
-| support function, box hull | `support`, `box_hull` | LP | [elementary] |
+| support function | `support` | LP | [elementary] |
+| box hull | `box_hull` | LP, checked in exact arithmetic | `guilbeau2017review`, eqs. (2), (5); [elementary] |
 | vertices, facets, redundant rows | `vertices`, `facets`, `minimal` | Qhull, LP | `belta2017formal`, eq. (A.1) |
 | intersection | `intersection` | yes | rows stacked |
 | affine pre-image $\{x : Ax + b \in X\}$ | `affine_preimage` | yes, any $A$ | `belta2017formal`, eqs. (A.6)-(A.7) |
@@ -86,8 +87,19 @@ successor set *may* reach a cell. `contains_set` compares support values from li
 programs, whose error (about $10^{-7}$) can go either way; for a decision that a set is
 *inside* another, pass a negative `tol` (a margin), and keep in mind that an inclusion in a
 set with equality rows then only holds exactly. `difference` drops pieces thinner than the
-tolerance. Exact rational arithmetic (as in cdd) is not used; a method whose
-guarantee needs it should say so on its page.
+tolerance. Exact rational arithmetic (as in cdd) is used for `box_hull` only; a method whose
+guarantee needs it elsewhere should say so on its page.
+
+`box_hull` holds every point of the set as stored, also with coefficients near $10^{-9}$, which
+HiGHS takes for zero. The linear programs only propose multipliers $y \ge 0$, $\mu$; with
+$r = \pm e_j - \mathsf{H}^\top y - \mathsf{H}_{=}^\top \mu$ the side of the box is
+$y^\top \mathsf{k} + \mu^\top \mathsf{k}_{=} + \max r^\top x$, evaluated in fractions and
+rounded outward (`guilbeau2017review`, eqs. (2) and (5); [elementary: linear programming
+duality]). Bounds of $x$ for the last term come from the same multipliers, by an argument given with its
+proof in `ddma.core._lp_bounds` (elementary; not found in a source). Solver errors can
+only make the box larger, or infinite. A set made with `from_vertices` has the smallest box around
+the points given. `support`, `vertices` and `is_empty` are still the solver's or Qhull's own
+answers: keep the numbers of a set between about $10^{-4}$ and $10^4$ when you rely on them.
 
 ## Zonotopes, constrained zonotopes and matrix zonotopes (for roadmap M3.3)
 

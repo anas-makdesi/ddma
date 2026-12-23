@@ -37,6 +37,7 @@ import itertools
 
 import numpy as np
 
+from ._lp_bounds import largest_on_points, upper_bounds
 from .sets import Box, Euclidean, Sampleable, SupportFunction
 from .zonotope import MeetsBoxes
 
@@ -180,6 +181,8 @@ class Polytope:
         for a in (self.H, self.k, self.H_eq, self.k_eq):
             a.setflags(write=False)
         self._vertices = None
+        self._points = None  # the points given to from_vertices
+        self._hull = None
         self._empty = None
         self._bounded = None
 
@@ -199,6 +202,7 @@ class Polytope:
         P = cls(H, k, H_eq, k_eq)
         P._vertices = verts.copy()
         P._vertices.setflags(write=False)
+        P._points = V.copy()
         P._empty, P._bounded = False, True
         return P
 
@@ -327,13 +331,36 @@ class Polytope:
         return out
 
     def box_hull(self) -> Box:
-        """The smallest box containing the set (2n linear programs, or the vertices when
-        known); infinite where the set is unbounded. Raises ``ValueError`` for the empty
-        set."""
-        if self.is_empty():
-            raise ValueError("the empty set has no box hull")
-        eye = np.eye(self.dim)
-        return Box(-self.support(-eye) + 0.0, self.support(eye) + 0.0)
+        """The smallest box containing the set, up to the solver's accuracy; infinite where
+        the set is unbounded. Raises ``ValueError`` for the empty set, by the answer of
+        :meth:`is_empty`, which is the solver's own. Cached.
+
+        Every side is a bound that holds for every point of the set as stored, with
+        coefficients of any size: 2n linear programs propose it and it is evaluated in exact
+        arithmetic (:mod:`ddma.core._lp_bounds`), so an inaccurate solver can only make the
+        box larger, or infinite. For a set built with :meth:`from_vertices` it is the
+        smallest box around the points given; copies and images of the set keep the points,
+        :meth:`to_dict` keeps the rows only."""
+        if self._hull is None:
+            if self.is_empty():
+                raise ValueError("the empty set has no box hull")
+            if self._points is not None:
+                self._hull = Box(self._points.min(axis=0) + 0.0, self._points.max(axis=0) + 0.0)
+            else:
+                eye = np.eye(self.dim)
+                up = self._upper_bounds(np.vstack([eye, -eye]))
+                lo, hi = -up[self.dim :] + 0.0, up[: self.dim] + 0.0
+                # a set that is empty by less than the solver's tolerance can have lo > hi
+                self._hull = Box(np.minimum(lo, hi), np.maximum(lo, hi))
+        return self._hull
+
+    def _upper_bounds(self, D) -> np.ndarray:
+        """Per row ``d`` of ``D`` a number that :math:`d^\\top x` never exceeds on the
+        (non-empty) set: :meth:`support` with the proof of :meth:`box_hull`."""
+        D = np.atleast_2d(np.asarray(D, float))
+        if self._points is None:
+            return upper_bounds(D, *self._lp_rows())
+        return largest_on_points(D, self._points)
 
     def is_bounded(self) -> bool:
         """Whether the set is bounded (the empty set is). Cached."""
@@ -466,6 +493,7 @@ class Polytope:
                 keep[i] = True
         P = Polytope(H[keep], k[keep], E, f)
         P._empty, P._bounded, P._vertices = False, self._bounded, self._vertices
+        P._points = self._points
         return P
 
     def facets(self) -> list[tuple[np.ndarray, float, np.ndarray]]:
@@ -608,20 +636,22 @@ class Polytope:
                         r[r == 0] = 1.0
                         M /= r[:, None]
                         v /= r
-            return Polytope(H, k, H_eq, k_eq)
+            return Polytope(H, k, H_eq, k_eq)._with_points(self, lambda V: V @ A.T + b)
         self._need_bounded("affine_image() with a singular or non-square map")
-        return Polytope.from_vertices(self.vertices() @ A.T + b)
+        return Polytope.from_vertices(self._spanning() @ A.T + b)
 
     def translate(self, v) -> Polytope:
         """:math:`X + v` (exact)."""
         v = np.asarray(v, float).reshape(-1)
-        return Polytope(self.H, self.k + self.H @ v, self.H_eq, self.k_eq + self.H_eq @ v)
+        P = Polytope(self.H, self.k + self.H @ v, self.H_eq, self.k_eq + self.H_eq @ v)
+        return P._with_points(self, lambda V: V + v)
 
     def reflect(self) -> Polytope:
         """:math:`-X = \\{-x : x \\in X\\}` (exact). The "Minkowski difference" of
         [belta2017formal], Def. A.8, is ``X.minkowski_sum(Y.reflect())``; the Pontryagin
         difference is :meth:`pontryagin_difference`."""
-        return Polytope(-self.H, self.k, -self.H_eq, self.k_eq)
+        P = Polytope(-self.H, self.k, -self.H_eq, self.k_eq)
+        return P._with_points(self, lambda V: -V)
 
     def minkowski_sum(self, other) -> Polytope:
         """:math:`X \\oplus Y = \\{x + y\\}` ([belta2017formal], Def. A.7) of two bounded
@@ -635,7 +665,7 @@ class Polytope:
             return Polytope.empty(self.dim)
         self._need_bounded("minkowski_sum()")
         Q._need_bounded("minkowski_sum()")
-        V, W = self.vertices(), Q.vertices()
+        V, W = self._spanning(), Q._spanning()
         S = (V[:, None, :] + W[None, :, :]).reshape(-1, self.dim)
         return Polytope.from_vertices(S)
 
@@ -791,10 +821,40 @@ class Polytope:
 
     __hash__ = None
 
+    def _with_points(self, source, f) -> Polytope:
+        """This set, with the points of ``source`` (see :meth:`from_vertices`) mapped by ``f``:
+        the box of an image is then still the one around the points."""
+        if source._points is not None:
+            with np.errstate(over="ignore", invalid="ignore"):
+                V = f(source._points) + 0.0
+            if np.all(np.isfinite(V)):
+                self._points, self._empty, self._bounded = V, False, True
+        return self
+
+    def _spanning(self) -> np.ndarray:
+        """Points whose hull is the (bounded) set: the vertices, with the points given that
+        Qhull dropped although they lie outside the rows by more than rounding (a set it took
+        for flat), or that the box of the set needs."""
+        V, given = self.vertices(), self._points
+        if given is None:
+            return V
+        H, k = np.vstack([self.H, self.H_eq, -self.H_eq]), np.r_[self.k, self.k_eq, -self.k_eq]
+        with np.errstate(over="ignore", invalid="ignore"):
+            room = 64 * np.finfo(float).eps * (np.abs(given) @ np.abs(H).T + np.abs(k))
+            add = ~np.all(given @ H.T - k <= room, axis=1)
+        for end in (np.min, np.max):
+            side = end(given, axis=0)
+            missed = side != end(V, axis=0)
+            add |= np.any((given == side) & missed, axis=1)
+        return np.vstack([V, np.unique(given[add], axis=0)]) if add.any() else V
+
     def __reduce__(self):
         return (
             type(self),
             (np.array(self.H), np.array(self.k), np.array(self.H_eq), np.array(self.k_eq)),
+            None
+            if self._points is None
+            else {"_points": self._points, "_empty": False, "_bounded": True},
         )
 
     def to_dict(self) -> dict:
