@@ -737,6 +737,44 @@ al. 2023, AAAI; R-0126); see :doc:`../methods/badings2023probabilities`.
 .. autoclass:: ddma.methods.target_set_abstraction.TargetSetInputs
    :members: target, concrete_inputs, steer, to_dict
 
+Finite models around a learned controller (``ddma.methods.guided_abstraction``)
+------------------------------------------------------------------------------------------------
+
+Set-valued models of a random system on the cells and inputs near a trained controller, and the controller with the
+largest guaranteed probability (Nazeri et al. 2026; R-0139); see :doc:`../methods/nazeri2026learning`.
+
+.. automodule:: ddma.methods.guided_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.guided_abstraction.guided_tube
+.. autofunction:: ddma.methods.guided_abstraction.full_tube
+.. autofunction:: ddma.methods.guided_abstraction.guided_abstraction
+.. autofunction:: ddma.methods.guided_abstraction.guided_reach_avoid
+.. autofunction:: ddma.methods.guided_abstraction.tube_masks
+.. autofunction:: ddma.methods.guided_abstraction.visited_cells
+.. autofunction:: ddma.methods.guided_abstraction.inflate_cells
+.. autofunction:: ddma.methods.guided_abstraction.nearest_inputs
+.. autoclass:: ddma.methods.guided_abstraction.Tube
+   :members: n_cells, n_pairs, state_of, cell_boxes
+.. autoclass:: ddma.methods.guided_abstraction.GuidedBounds
+   :members: at
+.. autoclass:: ddma.methods.guided_abstraction.BoxNoiseTransitions
+   :members: remainder, mean, explicit
+.. autoclass:: ddma.methods.guided_abstraction.TubeState
+.. autoclass:: ddma.methods.guided_abstraction.TubeInputs
+
+Training a controller by trial and error (``ddma.methods.policy_training``)
+------------------------------------------------------------------------------------------------
+
+Proximal policy optimisation in NumPy (Schulman et al. 2017), without any guarantee, as a guide for the module above.
+
+.. automodule:: ddma.methods.policy_training
+   :no-members:
+
+.. autofunction:: ddma.methods.policy_training.train_policy
+.. autoclass:: ddma.methods.policy_training.PolicyOptions
+.. autoclass:: ddma.methods.policy_training.TrainedPolicy
+
 Data-driven reachability with matrix zonotopes (``ddma.methods.matrix_zonotope_reachability``)
 -----------------------------------------------------------------------------------------------
 

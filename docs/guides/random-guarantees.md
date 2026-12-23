@@ -86,6 +86,13 @@ If the matrices are uncertain, or there are fewer inputs than states, use
 ({doc}`/methods/badings2023probabilities`). It steers to target sets, and its guarantees hold for all
 matrices in the hull of the given ones.
 
+## Too many cells: start from a learned controller
+
+If the grid on all states does not fit, train a controller first and keep only the cells it visits, their neighbours
+and a few inputs in each: {func}`~ddma.methods.guided_abstraction.guided_abstraction`
+({doc}`Nazeri et al. 2026 </methods/nazeri2026learning>`). The law of the noise must be known. The result is proven even
+if the learned controller is bad; then the probability is just low.
+
 ## Goals without a time limit
 
 `horizon=None` asks for ever: stay safe for ever, or reach the target at some time. Temporal logic
