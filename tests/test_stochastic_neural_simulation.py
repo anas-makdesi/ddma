@@ -1,5 +1,8 @@
 """Nadali, Trivedi and Zamani 2025: the printed conditions, and a bound for some steps."""
 
+import importlib.util
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -268,3 +271,34 @@ def test_model_is_compared_with_the_systems():
     object.__setattr__(wrong, "F", np.eye(2))
     with pytest.raises(ValueError, match="mean"):
         check_model(wrong, target, source, JOINT)
+
+
+@pytest.fixture(scope="module")
+def paper():
+    path = Path(__file__).resolve().parent.parent / "reproductions" / "neus2025_nadali.py"
+    spec = importlib.util.spec_from_file_location("neus2025_nadali", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_pendulum_model_contains_both_pendulums(paper):
+    rng, n, tau, g = np.random.default_rng(8), 100000, 0.01, 9.8
+    a, w, b = rng.uniform(-0.5, 0.5, (3, n))
+    gap = rng.uniform(-0.1, 0.1, (n, 2))
+    ah, wh = a - gap[:, 0], w - gap[:, 1]
+    inside = (np.abs(ah) <= 0.5) & (np.abs(wh) <= 0.5)
+    u, uh = rng.uniform(-1, 1, (2, n))
+    after = a + tau * w, w + tau * (g * np.sin(a) - np.sin(a - b) * w**2 + 30 * u)
+    source = ah + tau * wh, wh + tau * (g * np.sin(ah) + 9.1 * uh)
+    model = paper.pendulum(0.1)
+    rest = np.stack(after, 1) - np.stack(source, 1) - model.mean(gap, u[:, None], uh[:, None])
+    assert np.all(np.abs(rest)[inside] <= model.R + 1e-12)
+    assert np.abs(rest)[inside][:, 1].max() > 0.5 * model.R[1]
+
+
+def test_the_guarantees_of_the_stored_networks(paper):
+    for name, steps, least in (("vehicle", 200, 0.96), ("pendulum", 2000, 0.75)):
+        model, eps = paper.CASES[name][:2]
+        cert = certify_transfer(*paper.load(name), model, eps, kappas=(1.0,))
+        assert 1 - cert.failure([[0.0, 0.0]], steps)[0] > least
