@@ -164,6 +164,57 @@ def test_sets_that_reach_out_of_the_grid():
     assert M.check("P>=0.95 [ X !O ]", {"O": np.arange(8) >= 6}).yes[7]
 
 
+def test_sets_on_grids_with_very_wide_outer_cells():
+    """Edges are compared by the width of the cells, not of the grid (found by a late review)."""
+    P = RectangularPartition.with_margins([-1e9], [1e9], [-1], [1], 20)
+    lo, hi = P.cell_boxes(np.arange(P.n_cells))
+    kernel = RadialKernel()
+    z = np.linspace(-3, 3, 40)[:, None]
+    f = lambda x: -0.52 * np.exp(-(x[:, 0] ** 2) / 2)  # noqa: E731, norm 0.52
+    gp = ConfidentGaussianProcess(kernel, z, f(z), 0.52, 0.0, 0.05, regulariser=1e-3)
+    M = learned_transitions(LearnedMap([[gp]]), P)
+    D = Box([0.4], [0.5])
+    want = np.isclose(lo[:, 0], 0.4) & np.isclose(hi[:, 0], 0.5)
+    assert want.sum() == 1 and np.array_equal(M.mask(D)[:-1], want)
+    i = P.index_of(np.array([[0.02]]))[0]
+    assert not M.check("P>=1 [ X D ]", {"D": D}).yes[i]  # f(0.02) = -0.52
+    assert M.check("P<=0 [ X D ]", {"D": D}).yes[i]
+    wide = Box([-1e9], [-1])
+    assert M.mask(wide).sum() == np.sum(hi[:, 0] <= -1 + 1e-9)
+    for far in (1e9, 1e12, 1e15, 1e17):  # each face is compared by its own size
+        P = RectangularPartition.with_margins([-far], [far], [-1], [1], 20)
+        M = learned_transitions(Boxes(np.full((22, 1, 1), -1.2), np.full((22, 1, 1), -1.2)), P)
+        assert M.mask(Box([-far], [-1])).sum() == 1
+        for S in (Box([-far], [-1 - 1e-7]), Box([-1.4], [-0.9]), Box([-far], [-1.4])):
+            with pytest.raises(ValueError, match="cuts through"):
+                M.check("P>=1 [ X S ]", {"S": S})
+    P = RectangularPartition.uniform([2.0**52], [2.0**52 + 8], [8])  # cells of one rounding unit
+    M = learned_transitions(Boxes(P.lo + np.zeros((8, 1, 1)), P.lo + np.ones((8, 1, 1))), P)
+    assert np.flatnonzero(M.mask(Box([2.0**52 + 3], [2.0**52 + 4]))).tolist() == [3]
+
+
+def test_sets_thinner_than_a_cell_are_refused():
+    P = RectangularPartition.uniform([0], [1], [10])
+    M = learned_transitions(Boxes(np.full((10, 1, 1), 0.5), np.full((10, 1, 1), 0.5)), P)
+    thin = [(0.5, 0.5), (0.5 - 4e-11, 0.5 + 4e-11), (0, 0), (1, 1), (0, 5e-11), (1 - 5e-11, 1)]
+    for S in (Box([a], [b]) for a, b in thin):
+        with pytest.raises(ValueError, match="thinner than a cell"):
+            M.check("P>=0.9 [ X !O ]", {"O": S})
+        with pytest.raises(ValueError, match="thinner than a cell"):
+            M.mask([Box([0], [0.5]), S])
+    for S in (Box([1], [2]), Box([1 - 1e-12], [1.01]), Box([-1], [0]), Box([5], [5])):  # beside
+        assert not M.mask(S).any()
+
+
+def test_thin_sets_in_the_plane():
+    P = RectangularPartition.uniform([0, 0], [1, 1], [4, 4])
+    M = learned_transitions(Boxes(np.zeros((16, 1, 2)), np.zeros((16, 1, 2))), P)
+    for S in (Box([0, 0], [1, 0]), Box([0.5, -1], [0.5, 2]), Box([1, 0.5], [1, 0.75])):
+        with pytest.raises(ValueError, match="thinner than a cell"):
+            M.mask(S)
+    assert not M.mask(Box([0, -1], [1, 0])).any()
+
+
 def test_answers_on_faces_follow_the_cells():
     """f = 0.5, a common face: the state belongs to the upper cell, and so does the answer."""
     P = RectangularPartition.uniform([0], [1], [4])

@@ -87,6 +87,8 @@ class RadialKernel:
         ls = np.asarray(self.lengthscale, float)
         if ls.ndim > 1 or not np.all(np.isfinite(ls)) or np.any(ls <= 0):
             raise ValueError("lengthscale must be positive, one number or one per coordinate")
+        if np.any(ls < 1e-150) or np.any(ls > 1e150):  # its square is used
+            raise ValueError("lengthscale must lie between 1e-150 and 1e150")
         if not (np.isfinite(self.variance) and self.variance > 0):
             raise ValueError("variance must be positive")
         object.__setattr__(self, "lengthscale", float(ls) if ls.ndim == 0 else tuple(ls.tolist()))
@@ -108,8 +110,10 @@ class RadialKernel:
         """The matrix :math:`k(x_i, y_j)` for rows ``x`` (a, n) and ``y`` (b, n)."""
         from scipy.spatial.distance import cdist  # optional dependency
 
-        ls = np.asarray(self.lengthscale)
-        return self.variance * self.rho(cdist(np.asarray(x, float) / ls, np.asarray(y, float) / ls))
+        x, y = np.asarray(x, float), np.asarray(y, float)
+        # differences first, then lengths: x / l - y / l loses digits far from 0
+        V = np.broadcast_to(np.asarray(self.lengthscale, float) ** 2, x.shape[1:])
+        return self.variance * self.rho(cdist(x, y, "seuclidean", V=V))
 
     def distance(self, delta) -> np.ndarray:
         """The RKHS distance :math:`\\|k(x, \\cdot) - k(y, \\cdot)\\|_k =
