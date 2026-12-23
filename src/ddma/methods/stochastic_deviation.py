@@ -55,7 +55,7 @@ from ..core.stochastic_ct import Generator
 from ..core.supermartingale import LargestOutput
 from ..core.timedomain import TimeScope, register_time_scope
 from .incremental_stability import _sym, interval_vertices
-from .moment_symbolic import _affine_noise, _linear_step, _top
+from .moment_symbolic import _affine_noise, _linear_step, _rounding, _top_above
 
 __all__ = [
     "DeviationBound",
@@ -268,7 +268,7 @@ class DeviationBound:
     def half_widths(self) -> np.ndarray:
         """Half the widths of the box around :math:`\\|e\\|_M \\le 1`:
         :math:`\\sqrt{(M^{-1})_{ii}}`."""
-        return np.sqrt(np.diag(np.linalg.inv(self.M)))
+        return np.sqrt(np.diag(np.linalg.inv(self.M))) * (1 + _rounding(self.M))
 
     def norm(self, e) -> np.ndarray:
         """:math:`\\|e\\|_M` for one vector or rows."""
@@ -618,7 +618,8 @@ class EnlargedBox:
         Ti = np.linalg.inv(self.T)
         mid = Ti @ ((self.box.lo + self.box.hi) / 2)
         half = np.abs(Ti) @ ((self.box.hi - self.box.lo) / 2)
-        half = half + self.radius * np.sqrt(np.diag(np.linalg.inv(self.M)))
+        wide = np.sqrt(np.diag(np.linalg.inv(self.M))) * (1 + _rounding(self.M))
+        half = half + self.radius * wide
         return Box(mid - half, mid + half)
 
 
@@ -659,8 +660,10 @@ def _noise_matrices(system, region, noise_bound) -> list:
 
 
 def _size(M, H) -> float:
-    """The largest singular value of M^(1/2) H."""
-    return float(np.sqrt(max(np.linalg.eigvalsh(_sym(H.T @ M @ H))[-1], 0.0)))
+    """The largest singular value of M^(1/2) H, with the rounding added."""
+    top = max(float(np.linalg.eigvalsh(_sym(H.T @ M @ H))[-1]), 0.0)
+    slack = 10 * sum(H.shape) * np.finfo(float).eps
+    return float(np.sqrt(top + slack * np.linalg.norm(M, 2) * np.linalg.norm(H, 2) ** 2))
 
 
 def contraction_bound(
@@ -717,8 +720,7 @@ def contraction_bound(
     if M.shape != (n, n):
         raise ValueError(f"M must be a {n} x {n} matrix")
     DeviationBound(M, 0.0, 0.0)  # checks M
-    size = max(float(np.linalg.norm(J, 2)) for J in Js)
-    rate = _rate(M, Js) + 1e-12 * size * float(np.sqrt(np.linalg.cond(M)))
+    rate = _rate(M, Js)
     noise = max(_size(M, H) for H in Hs) * (1 + _SLACK)
     where = "at every state" if region is None else "at every state of the region"
     linear = isinstance(system, LinearJumpDiffusion)
@@ -738,7 +740,8 @@ def contraction_bound(
 
 
 def _rate(M, Js) -> float:
-    return max(_top(M, J.T @ M + M @ J) for J in Js) / 2
+    """The smallest rate c with J' M + M J <= 2 c M for every J, with the rounding added."""
+    return max(_top_above(M, J.T @ M + M @ J, 2 * float(np.linalg.norm(J, 2))) for J in Js) / 2
 
 
 def _find_matrix(Js, Hs, horizon, solver) -> np.ndarray:
@@ -833,6 +836,9 @@ def bound_along(certificate, times, states, level: float) -> DeviationBound:
     root = np.linalg.cholesky(c.M).T
     g = np.einsum("iab,kb->kai", c.F, X) + c.G
     size = np.linalg.norm(root @ g, 2, axis=(1, 2)) if g.shape[2] else np.zeros(len(X))
+    if g.shape[2]:  # rounding when M is close to singular
+        slack = 10 * sum(g.shape[1:]) * np.finfo(float).eps
+        size = size + slack * np.linalg.norm(root, 2) * np.linalg.norm(g, 2, axis=(1, 2))
     noise = (np.maximum(size[:-1], size[1:]) + np.sqrt(c.noise_share) * level) * (1 + _SLACK)
     near = Assumption(
         "constants_near_the_run",

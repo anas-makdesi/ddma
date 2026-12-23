@@ -611,3 +611,33 @@ def test_paper_numbers(paper):
     assert b.rate[0] <= -0.5 and b.noise[0] == pytest.approx(0.113, abs=5e-4)
     corner = np.abs(paper.T) @ paper.X0.hi
     assert corner[0] > 1.04 * np.pi / 10  # the printed start set does not hold X0
+
+
+def test_rate_and_noise_hold_in_exact_arithmetic_for_stretched_norms():
+    """2 c M - (A' M + M A) and s^2 M^-1 - G G' stay positive semidefinite in fractions."""
+    from fractions import Fraction as Fr
+
+    rng = np.random.default_rng(0)
+    for k in range(300):
+        a = rng.uniform(0, np.pi)
+        V = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])
+        M = V @ np.diag([1.0, 10.0 ** -rng.uniform(0, 11.5)]) @ V.T
+        M = (M + M.T) / 2
+        A = rng.normal(size=(2, 2)) * 10.0 ** rng.uniform(-1, 2)
+        if k % 2:
+            A = (A + A.T) / 2
+        g = rng.normal(size=(2, 1))
+        s = core.LinearJumpDiffusion(A=A, G=g, state_space=free(2), input_space=Box([], []))
+        b = sd.contraction_bound(s, M=M)
+        m, a, h = ([[Fr(float(v)) for v in row] for row in X] for X in (M, A, g))
+        c = Fr(float(b.rate[0]))
+        Q = [
+            [
+                2 * c * m[i][j] - sum(m[i][k] * a[k][j] + a[k][i] * m[k][j] for k in range(2))
+                for j in range(2)
+            ]
+            for i in range(2)
+        ]
+        assert Q[0][0] >= 0 and Q[1][1] >= 0 and Q[0][0] * Q[1][1] >= Q[0][1] ** 2
+        size = sum(h[i][0] * m[i][j] * h[j][0] for i in range(2) for j in range(2))
+        assert Fr(float(b.noise[0])) ** 2 >= size

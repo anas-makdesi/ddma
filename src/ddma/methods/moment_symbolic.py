@@ -132,6 +132,18 @@ def _top(M, S) -> float:
     return float(eigh(_sym(S), M, eigvals_only=True)[-1])
 
 
+def _top_above(M, S, size: float) -> float:
+    """A number above :func:`_top` with the rounding added: ``size`` bounds the sum of the norms
+    of the terms of S, divided by :math:`\\|M\\|`. The error grows with the condition of M."""
+    top = _top(M, S)
+    return top + _rounding(M) * (size + abs(top) * (size > 0))
+
+
+def _rounding(M) -> float:
+    """Relative size of the rounding errors when an eigenvalue or an inverse of M is used."""
+    return 10 * len(M) * float(np.finfo(float).eps * np.linalg.cond(M))
+
+
 @dataclass(frozen=True, eq=False)
 class MomentCertificate:
     """:math:`\\|x - x'\\|_M^2` decays on average along two runs with the same noise and input
@@ -270,8 +282,10 @@ def moment_certificate(
         if M.shape != (n, n) or not w[0] > 1e-12 * w[-1]:
             raise ValueError(f"M must be a positive definite {n} x {n} matrix")
     noise = np.einsum("iba,bc,icd->ad", F, M, F)
-    kappa = -max(_top(M, J.T @ M + M @ J + noise) for J in Vx)
-    flow = -max(_top(M, J.T @ M + M @ J) for J in Vx)
+    drift = 2 * max(float(np.linalg.norm(J, 2)) for J in Vx)
+    share_size = float(np.sum(F**2))
+    kappa = -max(_top_above(M, J.T @ M + M @ J + noise, drift + share_size) for J in Vx)
+    flow = -max(_top_above(M, J.T @ M + M @ J, drift) for J in Vx)
     if not kappa > 0:
         raise ValueError(
             f"the average gap of two runs does not decay with this M (rate {kappa:.4g}): "
@@ -279,7 +293,16 @@ def moment_certificate(
         )
     gain = None if Vu is None else _gain(M, Vu, distance)
     return MomentCertificate(
-        M, kappa, flow, max(_top(M, noise), 0.0), F, G, gain, region, distance, len(Vx)
+        M,
+        kappa,
+        flow,
+        max(_top_above(M, noise, share_size), 0.0),
+        F,
+        G,
+        gain,
+        region,
+        distance,
+        len(Vx),
     )
 
 
