@@ -171,7 +171,9 @@ def reach(grid):
 
 
 def bounds(case, goal, modes, model, k, n_inputs, gap, steps=80):
-    grid = Grid(case, model, k, case.inputs(n_inputs))
+    """``n_inputs``: inputs per axis, or an array of inputs."""
+    inputs = n_inputs if np.ndim(n_inputs) else case.inputs(n_inputs)
+    grid = Grid(case, model, k, inputs)
     first = [overlap_error(gap(model, f)) for f in grid.f]
     V, policy = grid.values([d + case.delta for d in first], goal(grid), modes, steps)
     return grid, np.max(first, axis=0), goal(grid)(V)[0], policy
@@ -180,9 +182,13 @@ def bounds(case, goal, modes, model, k, n_inputs, gap, steps=80):
 # ------------------------------------------------------------------ the sections
 def credible_sets():
     print("1. Credible set for 1 - alpha = 0.9: squared radius, and its real probability")
-    for name, n, d in (("package, Van der Pol", 2, 8), ("building", 7, 56)):
+    for name, n, d in (
+        ("package, Van der Pol", 2, 8),
+        ("building, n = 7 states", 7, 16),
+        ("building, n = 2 rows", 2, 16),
+    ):
         printed, right = n * chi2.isf(ALPHA, n), chi2.isf(ALPHA, d)
-        print(f"  {name:20s} {d:2d} unknowns: printed {printed:.2f} ({chi2.cdf(printed, d):.3f}), "
+        print(f"  {name:22s} {d:2d} unknowns: printed {printed:.2f} ({chi2.cdf(printed, d):.3f}), "
               f"correct {right:.2f} (0.900)")  # fmt: skip
 
 
@@ -199,6 +205,10 @@ def package_figures(k, n_inputs=5):
                   f"probability from {V.min():.2f} to {V.max():.2f}")  # fmt: skip
             if name == "printed":
                 last = model, grid, V, policy
+        few = np.array([[-1, -1], [-1, 1], [1, -1], [1, 1], [0, 0]], float)
+        V = bounds(PACKAGE, package, 2, model, k, few, printed_gap)[2]
+        print(f"  N = {N:7d} printed, only 5 inputs (corners and 0): "
+              f"probability from {V.min():.2f} to {V.max():.2f}")  # fmt: skip
     return last
 
 
@@ -264,9 +274,17 @@ def finite_models(sizes, grids):
 
 
 def package_model(k=24):
+    """The regions end on cell faces for k = 24. A cell that only touches a region with its closed
+    side shares no volume with it: the masks leave such cells out."""
     print(f"6. ddma, package delivery, {k} x {k} cells, 3 inputs per axis, no time limit, N = 1e6")
+    edges = np.linspace(-6, 6, k + 1)
+    lo, hi = RectangularPartition([edges] * 2).cell_boxes(np.arange(k * k))
+    goal = {
+        name: np.append(np.all((lo >= A.lo - 1e-9) & (hi <= A.hi + 1e-9), axis=1), False)
+        for name, A in (("p1", P1), ("p2", P2), ("p3", P3))
+    }
     for name, a in both_models(PACKAGE, PACKAGE.learn(SIZES[-1]), k, 3):
-        low = trace_bounds(a, "F (p1 & (!p2 U p3))", {"p1": P1, "p2": P2, "p3": P3}).lower[:-1]
+        low = trace_bounds(a, "F (p1 & (!p2 U p3))", goal).lower[:-1]
         print(f"  {name:11s} probability at least {low.min():.2f} to {low.max():.2f}")
 
 

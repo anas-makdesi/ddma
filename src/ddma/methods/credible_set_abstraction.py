@@ -208,9 +208,10 @@ class OverlapTransitions(StochasticTransitions):
         # with a share that may go anywhere, every state of the label is possible
         names, group = np.unique(want, return_inverse=True)
         members = [np.flatnonzero(label == w) for w in names]
-        can &= np.array([len(m) > 0 for m in members], bool)[group]
+        size = np.array([len(m) for m in members], np.int64)[group]
+        can &= size > 0
         rows = np.flatnonzero(can & (share > 0))
-        size = np.array([len(m) for m in members])[group[rows]]
+        size = size[rows]
         on = stays & (upper > 0) & ((lower > 0) | (self._free[pairs][row] > 0))
         on &= (can & (share == 0))[row]
         all_rows = np.concatenate([row[on], np.repeat(rows, size)])
@@ -254,9 +255,9 @@ class OverlapTransitions(StochasticTransitions):
         return _ShiftedTransitions(self, n_inputs, at, pairs, stride, shift)
 
     def to_intervals(self) -> tuple[IntervalTransitions, bool]:
-        """The smallest interval model that contains this one: each bound moves outward by
-        :math:`\\delta`. It is looser: it forgets that all moves share one :math:`\\delta`. Every
-        state is a possible successor, so it needs much memory."""
+        """An interval model that contains this one, the smallest when there are two or more states:
+        each bound moves outward by :math:`\\delta`. It is looser: it forgets that all moves share
+        one :math:`\\delta`. Every state is a possible successor, so it needs much memory."""
         ptr, idx, low, up = self._table
         row = _rows_of(ptr)
         # the smallest and the largest probability that the intervals really allow
@@ -398,8 +399,15 @@ def credible_set_abstraction(
     :math:`\\delta` of a cell is the largest one over the cell. It grows with
     :math:`|f(x, u)|`, so it is small only where the features are small against what the data
     have covered."""
-    n = getattr(model, "n_x", None)
-    if state_space is None and n is not None:
+    if not isinstance(model, BayesianLinearModel):
+        raise TypeError("model must be a BayesianLinearModel")
+    if np.count_nonzero(model.noise_cov - np.diag(np.diag(model.noise_cov))):
+        raise ValueError(
+            "the finite model needs a diagonal noise covariance: change the coordinates of the "
+            "state so that it becomes diagonal, and fit the model there"
+        )
+    n = model.n_x
+    if state_space is None:
         state_space = Box(np.full(n, -np.inf), np.full(n, np.inf))
     if input_space is None:
         input_space = U.set if isinstance(U, FinitePointPartition) else Box(U.lo, U.hi)

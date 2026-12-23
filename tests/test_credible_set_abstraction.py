@@ -210,6 +210,15 @@ def test_product_and_interval_model():
                 row += 1
 
 
+def test_goals_that_are_decided_at_the_start():
+    """Nothing is left to compute: the solvers ask about no pair at all."""
+    model, every = _random_model(np.random.default_rng(12)), np.ones(9, bool)
+    can, ptr, idx = model.confined(np.zeros(9), [])
+    assert can.size == 0 and ptr.tolist() == [0] and idx.size == 0
+    assert (model.reach_avoid_probability(every, None, None).lower == 1).all()
+    assert (model.safety_probability(~every, None).upper == 0).all()
+
+
 def test_disabled_pairs_and_empty_questions():
     lo = np.zeros((2, 2, 2))
     lo[0, 0] = [0.5, 0.5]
@@ -376,6 +385,9 @@ def test_refusals():
         )
     with pytest.raises(ValueError, match="alpha"):
         credible_set_abstraction(MODEL, LINEAR, GRID, U, alpha=0.0)
+    skew = BayesianLinearModel(MODEL.mean, MODEL.covariance, [[0.3, 0.1], [0.1, 0.3]])
+    with pytest.raises(ValueError, match="diagonal"):
+        credible_set_abstraction(skew, LINEAR, GRID, U, alpha=0.1)
     with pytest.raises(TypeError, match="Interval"):
         OverlapTransitions(None, 0.1)
     model = _random_model(np.random.default_rng(0))

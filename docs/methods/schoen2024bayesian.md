@@ -59,12 +59,17 @@ every step.
 
 ## Which of the two models to use
 
-On the same grid the usual treatment (disturbance) gave lower bounds at least as large in every case
-tried, and the difference can be large. Package delivery without a time limit, $24 \times 24$ cells, $N = 10^6$:
-0.67 against 0.11. The reason: with the overlap the adversary may send the share $\delta$ anywhere, for
-example out of the grid, in each step, although the real shift of the mean is tiny. The disturbance only
-shifts the mean. The overlap needs one finite model, whatever the number of unknown parameters is, and
-it fits together with the grid of the source below, which has far more cells.
+On the same grid the usual treatment (disturbance) gave lower bounds at least as large in every case tried.
+Van der Pol, $48 \times 48$ cells, from $(0, 0)$: 0.30 against 0.21 for $N = 10^4$, and 0.51 against 0.49 for
+$N = 10^6$. Package delivery without a time limit, $24 \times 24$ cells, $N = 10^6$: @DIST@ against @OVER@. With
+the overlap the adversary may send the share $\delta$ anywhere, for example out of the grid, in each step,
+although the real shift of the mean is tiny. The disturbance only shifts the mean. In favour of the
+overlap: it needs a finite model of one system only, whatever the number of unknown parameters is, and it
+fits together with the grid of the source, which has far more cells.
+
+A closed set that ends on a cell face touches the next cell too, and ddma then lets the adversary decide
+whether that cell counts. In the package delivery this costs much (0.67 and 0.11 instead of the numbers
+above). Give masks of the cells instead when that single face does not matter.
 
 ## Choices of ddma
 
@@ -86,9 +91,11 @@ it fits together with the grid of the source below, which has far more cells.
    the quantile of the chi-square law with $n$ degrees of freedom, $n$ the number of states. The
    quadratic form there is the squared length of a vector with one entry per unknown parameter, 8 in
    the examples. For $1 - \alpha = 0.9$ the printed squared radius is 9.21 instead of 13.36, and the set has
-   the posterior probability 0.675. For the building with 56 unknown parameters it happens to be large
-   enough (84.1 against 69.9). The proof of Thm. 4 uses that the set has probability $1 - \alpha$, so with
-   the printed set it gives $0.675\, p$ instead of $0.9\, p$.
+   the posterior probability 0.675. For the building, 16 parameters are unknown and the right value is 23.5.
+   The paper does not say which $n$ was used there: with the 7 states the formula gives 84.1, more than
+   enough; with the 2 unknown rows it gives 9.21, and the set has the probability 0.096. The proof of Thm. 4
+   uses that the set has probability $1 - \alpha$, so with the printed set of the two-state examples it gives
+   $0.675\, p$ instead of $0.9\, p$.
 2. **Eq. (26) is not a convex program.** It maximises a convex function. Its exact solution is a largest
    singular value. The source does not use (26) for its numbers but the bound (22), which is right
    for the set it is given.
@@ -110,9 +117,10 @@ The data of the source are not published, so ddma draws its own; the figures are
 | largest probability: figure / printed / corrected | 0.04 / 0.18 / 0.32 | 0.47 / 0.56 / 0.73 | 0.77 / 0.80 / 0.86 |
 
 The largest $\delta_1$ agrees. The probabilities agree within 0.03 for $N = 10^6$; for less data ddma's largest
-values are higher, 0.56 against 0.47 and 0.18 against 0.04, with the same $\delta_1$. The reason is not known. A controller made
-for the posterior mean alone and then checked with $\delta$ gives 0.12, 0.49, 0.77 on a coarser grid, closer
-to the figure; that the source does this is a guess. The largest values rise a little with finer grids.
+values are higher, 0.56 against 0.47 and 0.18 against 0.04. A possible cause: the source divides the inputs
+"into 5 partitions", ddma's grid has 5 values per axis, 25 in all. With only 5 inputs (the corners and 0) the
+largest values are 0.09, 0.45 and 0.75, closer to the figure, but the smallest ones are 0, 0.10 and 0.60,
+further from it ($100 \times 100$ points).
 
 In simulation the controller for $N = 10^6$ delivers in 94 % to 98 % of the runs within 60 steps, and in
 at least 99 % within 100 steps (source: 99 of 100 runs from $(-5, -5)$, "over infinite-horizon runs").

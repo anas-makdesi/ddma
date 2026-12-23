@@ -66,7 +66,8 @@ class BayesianLinearModel:
         scaled = covariance / np.outer(std, std)
         if np.abs(scaled - scaled.T).max(initial=0) > 1e-9:
             raise ValueError("covariance must be symmetric")
-        self._finish(std[:, None] * self._cholesky(scaled, "covariance"), 1.0, n_data)
+        root = std[:, None] * self._cholesky(scaled, "covariance")
+        self._finish(root, np.linalg.cond(scaled) if d else 1.0, n_data)
 
     def _shape(self, mean, noise_cov, unknown) -> int:
         self.mean = np.atleast_2d(np.asarray(mean, float)).copy()

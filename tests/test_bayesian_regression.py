@@ -159,6 +159,26 @@ def test_features_that_say_the_same_are_refused():
         BayesianLinearModel.fit(F, Y, NOISE, prior_variance=1e6)
 
 
+@pytest.mark.parametrize("small", [1e-9, 1e-12, 1e-14])
+def test_covariance_given_directly_that_is_almost_singular(small):
+    """The gap along the weak direction may not come out too small: compared with exact
+    rational arithmetic on the same numbers."""
+    turn = np.linalg.qr(np.random.default_rng(12).normal(size=(4, 4)))[0]
+    cov = turn @ np.diag([1, 1, 1, small]) @ turn.T
+    cov = 0.5 * (cov + cov.T)
+    f = turn[:, 3] * 500
+    try:
+        model = BayesianLinearModel(np.zeros((4, 1)), cov, [[1.0]])
+    except ValueError:
+        assert small < 1e-11
+        return
+    from fractions import Fraction
+
+    a, b = [[Fraction(v) for v in row] for row in cov], [Fraction(v) for v in f]
+    square = float(sum(x * a[i][j] * y for i, x in enumerate(b) for j, y in enumerate(b)))
+    assert model.gap(f, 0.1)[0] >= model.radius(0.1) * np.sqrt(square)
+
+
 def test_nothing_unknown():
     F, Y = _data(np.random.default_rng(10), 5)
     model = BayesianLinearModel.fit(
