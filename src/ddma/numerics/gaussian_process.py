@@ -112,10 +112,11 @@ class GaussianProcess:
         return len(self.Z) * np.finfo(float).eps * (self.signal / self.noise) ** 2 <= 0.01
 
     def _mean_resolved(self) -> np.ndarray:
-        """Whether rounding moves the mean by about a tenth of sigma at most, per output. The change of
-        the kernel matrix moves it by at most N eps s^2 |w| |alpha| with the weights w of the data
-        at a point, and sigma >= noise |w|. An estimate: the rounding of the solution itself is not
-        in it. In tests the mean moved by at most 0.23 sigma and 0.09 of the bound (beta 0.05)."""
+        """Whether rounding moves the mean by about a tenth of sigma at most, per output. The
+        change of the kernel matrix moves it by at most N eps s^2 |w| |alpha| with the weights w of
+        the data at a point, and sigma >= noise |w|. An estimate: the rounding of the solution
+        itself is not in it. In tests the mean moved by at most 0.23 sigma and 0.09 of the bound
+        (beta 0.05)."""
         size = np.sqrt((self.alpha**2).sum(axis=0))
         return len(self.Z) * np.finfo(float).eps * self.signal**2 * size <= 0.1 * self.noise
 
