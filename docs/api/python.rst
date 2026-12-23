@@ -1861,6 +1861,20 @@ Small random models learned from a controller, and checks of their error (wave 8
    :members: inner
 .. autoclass:: ddma.methods.latent_training.Environment
 
+.. automodule:: ddma.methods.noise_partitioning
+   :no-members:
+.. autofunction:: ddma.methods.noise_partitioning.component_noise_system
+.. autoclass:: ddma.methods.noise_partitioning.ComponentNoiseSystem
+   :members: landing_probability, landing_range
+.. autoclass:: ddma.methods.noise_partitioning.Mixture1D
+   :members:
+.. autofunction:: ddma.methods.noise_partitioning.sure_noise
+.. autofunction:: ddma.methods.noise_partitioning.possible_noise
+.. autofunction:: ddma.methods.noise_partitioning.piecewise_landing_range
+.. autofunction:: ddma.methods.noise_partitioning.cluster_bounds
+.. autoclass:: ddma.methods.noise_partitioning.ClusterBounds
+   :members: improved
+
 Progress facts (core change CR-2):
 
 .. autoclass:: ddma.core.ProgressFact

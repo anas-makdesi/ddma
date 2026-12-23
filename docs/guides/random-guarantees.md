@@ -157,6 +157,13 @@ r.lower, r.own_upper  # what the controller found gets, per cell
 
 See {doc}`/methods/adams2022formal`, where the dynamics are neural networks.
 
+## Noise that multiplies the state, or has several peaks
+
+{func}`~ddma.methods.noise_partitioning.component_noise_system` makes a random system whose noise is added to or
+multiplies each coordinate, with laws such as a mixture of two uniform ones; every function above accepts it.
+{func}`~ddma.methods.noise_partitioning.cluster_bounds` improves the two numbers without a finer grid. See
+{doc}`/methods/skovbekk2023formal`.
+
 ## Worst-case methods for a random system
 
 Cut the noise off at a box and treat it as a disturbance. Every method of ddma for bounded
