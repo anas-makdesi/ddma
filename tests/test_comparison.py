@@ -159,6 +159,12 @@ KNOWN_EMPTY = {
     ("ddma.neural_regions.safety", "acc2d_l4dc"),
     ("ddma.neural_regions.safety", "lorenz_tac"),
     ("ddma.neural_regions.safety", "jet_engine_lavaei"),
+    # Reed et al. 2025: one latent coordinate for two states (two for three); the hidden one
+    # moves the latent point by more than the safe set allows
+    ("ddma.latent_abstraction.safety", "acc2d_l4dc"),
+    ("ddma.latent_abstraction.safety", "dcdc_boost"),
+    ("ddma.latent_abstraction.safety", "jet_engine_lavaei"),
+    ("ddma.latent_abstraction.safety", "lorenz_tac"),
 }
 
 #: ok runs per built-in method in the quick preset (M1 review, H9): a change that drops
@@ -332,6 +338,8 @@ OK_RUNS = {
     # Abate et al. 2022, the linear pieces of a smaller network: the same entries
     "ddma.neural_regions.map": 2,
     "ddma.neural_regions.safety": 8,
+    # Reed et al. 2025, cells of a learned latent space: the entries of ddma.jacobian_image.safety
+    "ddma.latent_abstraction.safety": 9,
     # online_control task (ADHS 2024 unicycle, one lap in the quick preset)
     "ddma.compatible_mpc": 1,
     "ddma.compatible_mpc.frozen": 1,

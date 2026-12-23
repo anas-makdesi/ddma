@@ -842,6 +842,46 @@ ReLU networks as piecewise affine systems with an error per piece (Abate et al. 
 .. automodule:: ddma.methods.neural_regions_recipe
    :no-members:
 
+Abstractions on a latent space (``ddma.methods.latent_abstraction``)
+--------------------------------------------------------------------
+
+Cells of the latent space of an encoder, sound through a cover of the state set (Reed et al. 2025;
+R-0120); see :doc:`../methods/reed2025verification`.
+
+.. automodule:: ddma.methods.latent_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.latent_abstraction.latent_abstraction
+.. autofunction:: ddma.methods.latent_abstraction.inclusion_transitions
+.. autofunction:: ddma.methods.latent_abstraction.encoder_image
+.. autofunction:: ddma.methods.latent_abstraction.cover_grid
+.. autoclass:: ddma.methods.latent_abstraction.LatentAbstraction
+   :members:
+.. autoclass:: ddma.methods.latent_abstraction.LatentController
+   :members:
+.. autoclass:: ddma.methods.latent_abstraction.LatentCells
+   :members:
+.. automodule:: ddma.methods.latent_abstraction_recipe
+   :no-members:
+
+Convex encoders (``ddma.methods.latent_encoder``)
+-------------------------------------------------
+
+.. automodule:: ddma.methods.latent_encoder
+   :no-members:
+
+.. autofunction:: ddma.methods.latent_encoder.fit_encoder
+.. autofunction:: ddma.methods.latent_encoder.random_skip_network
+.. autoclass:: ddma.methods.latent_encoder.SkipNetwork
+   :members:
+.. autoclass:: ddma.methods.latent_encoder.EncoderFit
+
+Examples with a latent space (``ddma.benchmarks.latent_examples``)
+------------------------------------------------------------------
+
+.. automodule:: ddma.benchmarks.latent_examples
+   :members:
+
 Sets over a time horizon from affine bounds (``ddma.methods.inclusion_tube``)
 -----------------------------------------------------------------------------
 
@@ -1085,6 +1125,15 @@ pair of cell and input, and a network for its controller (Majumdar et al. 2023; 
    :members: inputs, error_rate, n_bytes
 .. automodule:: ddma.methods.network_compression_recipe
    :no-members:
+
+Gaussian processes with proven errors (``ddma.numerics.gaussian_process``)
+--------------------------------------------------------------------------
+
+.. automodule:: ddma.numerics.gaussian_process
+   :no-members:
+
+.. autoclass:: ddma.numerics.gaussian_process.GaussianProcess
+   :members:
 
 Taylor models (``ddma.numerics.taylor``)
 ----------------------------------------
