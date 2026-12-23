@@ -13,8 +13,9 @@ def face_slack(lo, hi):
     rounding of the largest coordinate, but **never more than 1e-6 g**: at most a millionth of the
     smaller of the two cells that meet there, whatever the grid. The largest coordinate is that of
     the face or of any face but the two outermost (the edges of a grid carry the rounding of its
-    ends, but an outer cell can be huge). Beside a cell so small that this is less than the
-    rounding of the grid, only the exact face counts."""
+    ends, but an outer cell can be huge). Where the next face is closer than about 1e6
+    units of rounding (a tiny cell, or cuts of other rows that differ by rounding), only nearly
+    exact faces count."""
     tlo, thi = np.zeros(lo.shape), np.zeros(hi.shape)
     for j in range(lo.shape[1]):
         e = np.unique(np.concatenate([lo[:, j], hi[:, j]]))
