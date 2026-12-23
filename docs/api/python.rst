@@ -1759,6 +1759,25 @@ Cells split where a temporal goal is undecided (:doc:`../methods/dutreix2021spec
 .. autoclass:: ddma.methods.goal_refinement.Round
 .. autofunction:: ddma.methods.goal_refinement.split_scores
 
+Temporal goals met with probability 1, from the set of values of the noise
+(:doc:`../methods/majumdar2024symbolic`):
+
+.. automodule:: ddma.methods.support_games
+   :no-members:
+.. autofunction:: ddma.methods.support_games.almost_sure_control
+.. autoclass:: ddma.methods.support_games.AlmostSureControl
+   :members: error, volumes, propositions, choose, closed_loop
+.. autofunction:: ddma.methods.support_games.support_boxes
+.. automodule:: ddma.synthesis.almost_sure
+   :no-members:
+.. autofunction:: ddma.synthesis.almost_sure.almost_sure
+.. autoclass:: ddma.synthesis.almost_sure.AlmostSure
+   :members: states, next_memory
+.. autoclass:: ddma.synthesis.almost_sure.BoxSupport
+   :members: meets
+.. autoclass:: ddma.synthesis.almost_sure.ListedSupport
+   :members: of, meets
+
 Random differential equations as grids without noise (wave 6; see
 :doc:`../methods/zamani2014symbolic`):
 

@@ -112,6 +112,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0126](R-0126.md) | abstraction of a linear system with uncertain matrices, target sets and noise known from samples: relation, valid boxes around the successors, interval of Clopper and Pearson, merged samples, confidence of the whole model; any upper bound for a cell without samples is at least $1 - \beta^{1/N}$; the count of intervals in Thm. 2 repaired; the matrices at the corners of a parameter box need not enclose the others [correction, elementary] | Badings, Romao, Abate and Jansen 2023 (AAAI, `badings2023probabilities`), Defs. 3-6, Lemmas 1, 2, 4, Thms. 1, 2, App. A, B; rest elementary, written out | {func}`ddma.methods.target_set_abstraction.target_set_abstraction`, {func}`ddma.methods.target_set_abstraction.transition_interval`, {func}`ddma.methods.target_set_abstraction.merge_samples` |
 | [R-0127](R-0127.md) | two linear systems with Gaussian noise and a compensator between the noises: best joint law for a wanted difference, $\varepsilon$ and $\delta$ from a matrix inequality for a grid, a smaller system or both at once [both at once: elementary], state for the outside of the grid, bounds that pay $\delta$ only until the goal is decided | van Huijgevoort and Haesaert 2022, Lemma 6, Thms. 8, 9, Sec. 5; Jacob et al. 2020, Sec. 4.1; Haesaert and Soudjani 2018, Thm. 4 | {func}`ddma.methods.coupling_compensator.compensated_relation`, {func}`ddma.methods.coupling_compensator.robust_bounds` |
 | [R-0128](R-0128.md) | finite models for a noise law within a Wasserstein distance of a nominal one: every law of the ball lies in the model, exact finite search for the worst distribution, why touching cells keep the bounds apart from those of the nominal law, what goals without a time limit need [elementary] | published, additions elementary | `gracia2025efficient`, `gracia2023distributionally` |
+| [R-0130](R-0130.md) | temporal goals met with probability 1, from the cells that a random system may reach and those that every state of a cell reaches with positive probability: the inner set and a controller; the largest *must* set for a box of successors, an outer set for every controller, a direct proof of the fixed point [elementary]; gaps in the proof of the source, whose theorem holds | Majumdar, Mallik, Schmuck and Soudjani 2024 (NAHS), Thms. 4.5, 4.7, eqs. (8), (11), Remark 3; Banerjee et al. 2023 | {func}`ddma.synthesis.almost_sure.almost_sure`, {func}`ddma.methods.support_games.almost_sure_control` |
 
 ## New results (statements kept private until published)
 
@@ -240,4 +241,5 @@ R-0125
 R-0126
 R-0127
 R-0128
+R-0130
 ```
