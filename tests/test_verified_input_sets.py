@@ -278,8 +278,28 @@ class TestAngles:
         np.testing.assert_allclose(np.abs(vis.nearest_target_center(t)([-2.5]) + 3.0), 0, atol=0.2)
 
     def test_refuses_sets_far_outside(self):
-        with pytest.raises(ValueError, match="period"):
-            self.solve(target=core.Box([-1.0], [0.0]), avoid=core.Box([9.5], [9.6]))
+        for a in (9.5, 2e6 * np.pi + 1):
+            with pytest.raises(ValueError, match="period"):
+                self.solve(target=core.Box([-1.0], [0.0]), avoid=core.Box([a], [a + 0.1]))
+
+    def test_sets_on_two_angles(self):
+        X = RectangularPartition.uniform([0.0, 0.0], [1.0, 1.0], (10, 10))
+        far = core.Box([2.4, 2.4], [2.6, 2.6])
+        for region in (far, core.UnionSet((core.Box([0, 0], [0.1, 0.1]), far))):
+            with pytest.raises(ValueError, match="period"):
+                vis._tests(region, X, (0, 1))
+        near = vis._tests(core.Box([0.4, 0.4], [0.6, 0.6]), X, (0, 1))
+        for shift in ([1, 1], [-1, 1], [0, -1]):
+            moved = core.Box(np.add([0.4, 0.4], shift), np.add([0.6, 0.6], shift))
+            again = vis._tests(moved, X, (0, 1))
+            np.testing.assert_array_equal(again[1] | near[1], again[1])
+
+    @pytest.mark.parametrize("end", [2.0, 2.0 + 5e-10])
+    def test_a_set_that_ends_one_period_outside(self, end):
+        """It holds the angle 0, so the first cell meets it."""
+        X = RectangularPartition.uniform([0.0], [1.0], (10,))
+        assert vis._tests(core.Box([1.85], [end]), X, (0,))[1][0]
+        assert vis._tests(core.Box([-1.0 - end + 2], [-0.95]), X, (0,))[1][0]
 
     @pytest.mark.parametrize("u", [-0.9, -2.7, -2.6, -1.8, -1.6])
     def test_no_noise_and_an_image_on_an_edge(self, u):
@@ -300,6 +320,14 @@ class TestAngles:
 
 
 class TestErrors:
+    def test_bounds_with_a_wrong_shape(self):
+        system = core.StochasticSystem.from_nominal(
+            core.DiscreteTimeSystem(step, SMALL_X, SMALL_U), core.GaussianNoise(std=[0.1, 0.1]),
+            nominal_box=lambda a, b, c, d: (step(a, c)[:1], step(b, d)[:1]),
+        )  # fmt: skip
+        with pytest.raises(ValueError, match="shape"):
+            vis.reach_avoid_sets(system, GRID, boxes(0.1), target=SMALL_GOAL)
+
     def test_bounds_the_wrong_way_round(self):
         space = core.Box([-3, -3], [3, 3])
         system = core.StochasticSystem.from_nominal(
@@ -455,6 +483,8 @@ class TestSelector:
         cost = vis.quadratic_cost([[1.0]], [[0.0]], periods={0: 2 * np.pi})
         a, _ = cost(np.array([[-3.0]]), np.array([[0.0]]), np.array([3.0]))
         np.testing.assert_allclose(a, (2 * np.pi - 6) ** 2)
+        whole = vis.quadratic_cost([[1]], [[0]], periods={0: 360})
+        assert whole(np.array([[1]]), np.array([[0]]), np.array([359]))[0] == 4
 
     def test_all_plans_fail(self, sets):
         """A predicted loss does not stop the controller: it applies the centre."""

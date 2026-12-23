@@ -47,6 +47,7 @@ from ..core.labels import box_tests
 from ..core.noise import BoxProbability, coordinate_least, coordinate_range
 from ..core.rectangular import RectangularPartition
 from ..core.sets import Box
+from ..core.statespace import _checked
 from ..core.stochastic import StochasticSystem
 from ..core.unlimited import lowest_reach
 
@@ -270,7 +271,8 @@ def _landing_model(system, X, inputs, free, periods, tail, chunk) -> IntervalTra
     for at in range(0, pairs.size, chunk):
         k = pairs[at : at + chunk]
         box = (*X.cell_boxes(k // P), *inputs.cell_boxes(k % P))
-        m, s = form.nominal_box(*box), form.scale_bounds(*box)
+        m = tuple(_checked(v, k.size, n) for v in form.nominal_box(*box))
+        s = form.scale_bounds(*box)
         for low, high, what in ((*m, "nominal_box"), (*s, "the scale")):
             if not (np.all(np.isfinite(low)) and np.all(np.isfinite(high)) and np.all(low <= high)):
                 raise ValueError(f"{what} must return finite bounds with lo <= hi")
@@ -438,23 +440,21 @@ def _tests(region, X, periods) -> tuple[np.ndarray, np.ndarray]:
     on itself also with the cell moved by one period; regions that reach further are refused."""
     lo, hi = X.cell_boxes(np.arange(X.n_cells))
     inner, meets = box_tests(region, lo, hi)
-    turn = X.hi - X.lo
-    for i in periods:  # what lies more than one period outside the grid
-        a, b = X.lo - turn * np.isin(np.arange(X.ndim), periods), X.hi.copy()
-        b = b + (X.lo - a)
-        for side in (-1, 1):
-            u, v = a.copy(), b.copy()
-            far = 1e6 * turn[i]
-            u[i], v[i] = (a[i] - far, a[i]) if side < 0 else (b[i], b[i] + far)
-            gap = 1e-9 * turn[i]
-            u[i], v[i] = (u[i], v[i] - gap) if side < 0 else (u[i] + gap, v[i])
-            if box_tests(region, u[None], v[None])[1][0]:
-                raise ValueError(
-                    f"a set reaches more than one period outside the grid in coordinate {i}"
-                )
-    for turns in itertools.product((-1, 0, 1), repeat=len(periods)):
+    turn, around = X.hi - X.lo, list(periods)
+    for i in around:
+        u, v = X.lo.copy(), X.hi.copy()
+        u[around], v[around] = -np.inf, np.inf
+        gap = 1e-9 * turn[i]  # covered by the copies two periods away
+        below, above = v.copy(), u.copy()
+        below[i], above[i] = X.lo[i] - turn[i] - gap, X.hi[i] + turn[i] + gap
+        if np.any(box_tests(region, np.stack([u, above]), np.stack([below, v]))[1]):
+            raise ValueError(
+                f"a set reaches more than one period outside the grid in coordinate {i}; give one "
+                "period of it, also for a set that holds every value"
+            )
+    for turns in itertools.product(range(-2, 3), repeat=len(around)):
         shift = np.zeros(X.ndim)
-        shift[list(periods)] = turns
+        shift[around] = turns
         if np.any(shift):
             more = box_tests(region, lo + shift * turn, hi + shift * turn)
             inner, meets = inner | more[0], meets | more[1]
@@ -561,7 +561,7 @@ def quadratic_cost(Q, R, periods: dict | None = None) -> Callable:
     Q, R = np.atleast_2d(np.asarray(Q, float)), np.atleast_2d(np.asarray(R, float))
 
     def cost(x, u, r):
-        d = np.atleast_2d(r) - x
+        d = np.atleast_2d(np.asarray(r, float)) - x
         for i, turn in (periods or {}).items():
             d[:, i] -= turn * np.round(d[:, i] / turn)
         return np.einsum("ij,jk,ik->i", d, Q, d), np.einsum("ij,jk,ik->i", u, R, u)
@@ -701,7 +701,7 @@ class PredictiveSelector:
         """One run from ``x0`` with the given ``noise`` (rows added to the noise-free next state,
         one per step at most) until a cell of the target is reached, the run is lost, or the noise
         is used up. ``target``: a set that also ends the run as soon as the state lies in it, for a
-        target that cuts through cells."""
+        target that cuts through cells; give it inside the grid."""
         xs, us, parts = [self.sets.wrap(np.asarray(x0, float).ravel())], [], []
 
         def arrived(x):
