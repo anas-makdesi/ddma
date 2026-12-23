@@ -126,7 +126,7 @@ ddma stops at the end of the run. The source's formulas for the return, and for 
 - **Claim that does not hold in ddma: a good model without counting.** The learned probabilities answer questions badly, although their losses look like the counted ones. For MountainCar the learned model has the smaller loss (0.318 against 0.360),
   but says that the goal is reached in 0.6 % of the runs instead of all. The step into the goal happens once per run, that is in 1 of 120 steps, and the learned model gives each of these steps a probability below 0.00002. The average loss
   hardly sees this. Count the transitions ({func}`~ddma.methods.latent_model.estimate_transitions`) before asking such questions.
-- **Pendulum: only in part.** The learned controller swings up, but its return is -399 against -149 of the given one, and -166 with the method of 2022. More than ten settings were tried, most ended between -550 and -1100.
+- **Pendulum: only in part.** The learned controller swings up, but its return is -399 against -149 of the given one, and -166 with the method of 2022. More than ten settings were tried, several of them stopped early; at their last reports most were between -550 and -1100. The stored one was chosen by its return.
 - **Printed settings.** With Table 3 and unscaled states the learned controller of CartPole stays between 56 and 140 of 200 for 400,000 steps, and $L_P$ of the learned probabilities at 0.96 to 1.00. Scaling the states to spread 1 alone brings 200 from the first report, with $L_P$ still at 0.98; the other weights and
   the falling step size bring it down.
 - **What the bounds say.** At $\gamma = 0.99$ the long-run bounds are 36 to 92 for a probability. They are below 1 only for discounts up to 0.52 to 0.73.
