@@ -567,7 +567,7 @@ def _radius(P: Polytope):
         return None, 0.0
     try:
         return P.chebyshev_ball()
-    except (TypeError, ValueError):  # LP without a solution (numerical trouble)
+    except (TypeError, ValueError, RuntimeError):  # LP without a solution (numerical trouble)
         return None, 0.0
 
 
@@ -819,7 +819,7 @@ def control_abstraction(
             if not T.is_empty():
                 try:
                     targets[lp] = T.minimal()
-                except (TypeError, ValueError):  # numerical trouble: keep the raw rows
+                except (TypeError, ValueError, RuntimeError):  # trouble: keep the raw rows
                     targets[lp] = T
         groups: dict = {}
         for piece, C in _split(sig, targets, rmin):
