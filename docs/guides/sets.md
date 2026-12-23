@@ -83,14 +83,14 @@ so it is marked new and elementary.
 Qhull through SciPy (the optional extra `ddma[lp]`). `contains` allows a relative $10^{-9}$ per row
 and `meets_boxes` errs only towards True (by that and by the linear program's feasibility
 tolerance, about $10^{-7}$ in HiGHS): the safe side when the test decides whether a
-successor set *may* reach a cell. `contains_set` compares support values from linear
-programs, whose error (about $10^{-7}$) can go either way; for a decision that a set is
-*inside* another, pass a negative `tol` (a margin), and keep in mind that an inclusion in a
-set with equality rows then only holds exactly. `difference` drops pieces thinner than the
-tolerance. Exact rational arithmetic (as in cdd) is used for `box_hull` only; a method whose
-guarantee needs it elsewhere should say so on its page.
+successor set *may* reach a cell. `contains_set` compares proven support values, which are never
+too small, with a tolerance; for a decision that a set is *inside* another, pass a negative
+`tol` (a margin), and keep in mind that an inclusion in a set with equality rows then only
+holds exactly. `difference` drops pieces thinner than the tolerance. Exact rational arithmetic
+checks the answers of `box_hull`, `support` and `is_empty`; a method whose guarantee needs it
+elsewhere should say so on its page.
 
-`box_hull` holds every point of the set as stored, also with coefficients near $10^{-9}$, which
+`box_hull` and `support` hold every point of the set as stored, also with coefficients near $10^{-9}$, which
 HiGHS takes for zero. The linear programs only propose multipliers $y \ge 0$, $\mu$; with
 $r = \pm e_j - \mathsf{H}^\top y - \mathsf{H}_{=}^\top \mu$ the side of the box is
 $y^\top \mathsf{k} + \mu^\top \mathsf{k}_{=} + \max r^\top x$, evaluated in fractions and
@@ -98,8 +98,17 @@ rounded outward (`guilbeau2017review`, eqs. (2) and (5); [elementary: linear pro
 duality]). Bounds of $x$ for the last term come from the same multipliers, by an argument given with its
 proof in `ddma.core._lp_bounds` (elementary; not found in a source). Solver errors can
 only make the box larger, or infinite. A set made with `from_vertices` has the smallest box around
-the points given. `support`, `vertices` and `is_empty` are still the solver's or Qhull's own
-answers: keep the numbers of a set between about $10^{-4}$ and $10^4$ when you rely on them.
+the points given.
+
+`is_empty` says "empty" only with multipliers $y \ge 0$, $\mu$ for which
+$y^\top \mathsf{k} + \mu^\top \mathsf{k}_{=} + \max r^\top x < 0$ with
+$r = -\mathsf{H}^\top y - \mathsf{H}_{=}^\top \mu$, again in fractions: a point of the set would make
+the left side at least 0 [elementary; Farkas' lemma. Checking such a certificate after the solver
+is known from `neumaier2004safe`]. `meets_boxes` answers False only with the same proof. So
+$\{10^{-10} x \le -1, -x \le 10^{11}\}$, the interval $[-10^{11}, -10^{10}]$, is not empty, although HiGHS
+finds no point in it. A set that misses by less than the solver's tolerance can still count
+as not empty. `vertices` and `chebyshev_ball` are Qhull's and the solver's own answers: keep
+the numbers of a set between about $10^{-4}$ and $10^4$ when you rely on them.
 
 ## Zonotopes, constrained zonotopes and matrix zonotopes (for roadmap M3.3)
 

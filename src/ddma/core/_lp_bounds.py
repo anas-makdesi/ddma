@@ -33,7 +33,7 @@ from fractions import Fraction
 
 import numpy as np
 
-__all__ = ["fixed_by_equations", "largest_on_points", "upper_bounds"]
+__all__ = ["fixed_by_equations", "largest_on_points", "proven_empty", "upper_bounds"]
 
 #: a bound further than this above the solver's own value (relative, at least 1) is tried again
 _GAP = 1e-7
@@ -157,14 +157,16 @@ def _evaluate(rows: _Rows, d, y):
     return v, {j: q for j, q in r.items() if q != 0}
 
 
-def _without_remainder(rows: _Rows, d, y):
+def _without_remainder(rows: _Rows, d, y, use=None):
     """Multipliers near ``y`` with remainder exactly zero (Gaussian elimination in fractions
-    on the rows in use), or ``None``. Needed where a coordinate has no bound: there any
-    remainder, however small, gives no bound at all."""
-    _, r = _evaluate(rows, d, y)
+    on the rows ``use``, default those with a multiplier that is not tiny), or ``None``. Needed
+    where a coordinate has no bound: there any remainder, however small, gives no bound at
+    all."""
     y = [Fraction(float(v)) for v in y]
-    top = max((abs(v) for v in y), default=Fraction(0))
-    use = [i for i, v in enumerate(y) if i >= rows.m or v > top * Fraction(1, 10**9)]
+    if use is None:
+        top = max((abs(v) for v in y), default=Fraction(0))
+        use = [i for i, v in enumerate(y) if i >= rows.m or v > top * Fraction(1, 10**9)]
+    use = list(use)
     use.sort(key=lambda i: -abs(y[i]))
     y = [v if i in set(use) else Fraction(0) for i, v in enumerate(y)]
     _, r = _evaluate(rows, d, y)
@@ -190,6 +192,130 @@ def _without_remainder(rows: _Rows, d, y):
     for q, c in enumerate(pivots):
         y[use[c]] += T[q][-1]
     return y if all(v >= 0 for v in y[: rows.m]) else None
+
+
+def _ray(rows: _Rows, scaled: bool):
+    """A proposal ``(y, size, miss)`` for a proof that the polyhedron is empty: ``y`` are the
+    multipliers of the smallest :math:`s \\ge 0` for which some point misses no row by more than
+    :math:`s`, ``size`` compares the entries of ``y``, and ``miss`` holds :math:`s` in the
+    units of each row. ``None`` without one."""
+    from scipy.optimize import linprog
+
+    if scaled:
+        if not rows.scaled():
+            return None
+        M, _, row, _ = rows.scaled()
+    else:
+        # every row divided by a power of two near its largest entry
+        top = np.abs(rows.M).max(axis=1, initial=0.0)
+        row = np.zeros(len(top), int)
+        row[top > 0] = -np.round(np.log2(top[top > 0])).astype(int)
+        with np.errstate(over="ignore"):
+            M = np.ldexp(rows.M, row[:, None])
+    with np.errstate(over="ignore"):
+        b = np.ldexp(rows.b, row)
+    top = np.abs(b).max(initial=0.0)
+    if not (np.isfinite(top) and np.all(np.isfinite(M))):
+        return None
+    unit = int(np.round(np.log2(top))) if top > 0 else 0  # one unit for all right sides
+    b = np.ldexp(b, -unit)
+    m, n = rows.m, rows.n
+    res = linprog(
+        np.r_[np.zeros(n), 1.0],
+        A_ub=np.hstack([np.vstack([M, -M[m:]]), -np.ones((len(b) + len(b) - m, 1))]),
+        b_ub=np.r_[b, -b[m:]],
+        bounds=[(None, None)] * n + [(0, None)],
+        method="highs",
+    )
+    if res.status != 0:
+        return None
+    w = np.maximum(-np.asarray(res.ineqlin.marginals, float), 0.0)
+    size = np.r_[w[:m], w[m : len(b)] - w[len(b) :]]
+    with np.errstate(over="ignore"):
+        y, miss = (
+            np.ldexp(size, row),
+            np.ldexp(np.full(len(b), max(float(res.fun), 0.0)), unit - row),
+        )
+    if not (np.all(np.isfinite(y)) and np.all(np.isfinite(miss))):
+        return None
+    return y, np.abs(size), miss
+
+
+def proven_empty(H, k, H_eq, k_eq) -> bool:
+    """Whether a proof is found that :math:`\\{\\mathsf{H} x \\le \\mathsf{k}, \\mathsf{H}_= x =
+    \\mathsf{k}_=\\}` (the numbers as stored) has no point: multipliers :math:`y \\ge 0`,
+    :math:`\\mu` and :math:`r = -\\mathsf{H}^\\top y - \\mathsf{H}_=^\\top \\mu` with
+
+    .. math:: y^\\top \\mathsf{k} + \\mu^\\top \\mathsf{k}_= + \\sup_x r^\\top x < 0,
+
+    because every point has :math:`0 \\le y^\\top \\mathsf{k} + \\mu^\\top \\mathsf{k}_= + r^\\top
+    x` [elementary; the easy half of Farkas' lemma with an inexact multiplier. Checking such a
+    certificate after the solver is known from `neumaier2004safe`]. A linear program proposes the multipliers; then :math:`r` is brought to 0, or :math:`r^\\top x` is bounded
+    by :func:`upper_bounds` on a larger set that has points (the same rows, each moved outward).
+    All of it is evaluated in exact arithmetic, so a failing solver can only cause a wrong
+    False."""
+    rows = _Rows(H, k, H_eq, k_eq)
+    if any(
+        not e and (q < 0 or (i >= rows.m and q != 0))
+        for i, (e, q) in enumerate(zip(rows.exact, rows.rhs))
+    ):
+        return True  # a row 0 <= -1
+    # rows that bound one coordinate, from above (True) or below
+    axis: dict = {}
+    for i, e in enumerate(rows.exact):
+        if len(e) == 1:
+            j, a = e[0]
+            for up in (True, False) if i >= rows.m else (a > 0,):
+                axis.setdefault((j, up), (i, a))
+    d = np.zeros(rows.n)
+    for scaled in (False, True):
+        ray = _ray(rows, scaled)
+        if ray is None:
+            continue
+        y, size, miss = ray
+        v, r = _evaluate(rows, d, y.tolist())
+        if not r and v < 0:
+            return True
+        # cancel r with rows that bound single coordinates
+        parts = [(axis.get((j, q > 0)), q) for j, q in r.items()]
+        if all(p is not None for p, _ in parts):
+            if v + sum((q / a * rows.rhs[i] for (i, a), q in parts), Fraction(0)) < 0:
+                return True
+        # or by a small change of the multipliers
+        for small in (1e-9, 1e-6, 1e-12):
+            use = [int(i) for i in np.flatnonzero(size > small * size.max(initial=0.0))]
+            z = _without_remainder(rows, d, y, use) if use else None
+            if z is not None and _evaluate(rows, d, z)[0] < 0:
+                return True
+        # or bound it: rows that are parallel only up to rounding meet far away
+        if v >= 0:
+            continue
+        sides = np.array([[math.copysign(1.0, q) if i == j else 0.0 for i in range(rows.n)]
+                          for j, q in r.items()])  # fmt: skip
+        m = rows.m
+        with np.errstate(over="ignore"):
+            out, wide, low = (
+                rows.k + 2 * miss[:m],
+                rows.k_eq + 2 * miss[m:],
+                2 * miss[m:] - rows.k_eq,
+            )
+        if not all(np.all(np.isfinite(a)) for a in (out, wide, low)):
+            continue
+        none = np.zeros((0, rows.n))
+        try:
+            top = upper_bounds(
+                sides, np.vstack([rows.H, rows.H_eq, -rows.H_eq]), np.r_[out, wide, low],
+                none, np.zeros(0),
+            )  # fmt: skip
+        except RuntimeError:
+            continue
+        if np.all(np.isfinite(top)):
+            if (
+                v + sum((abs(q) * Fraction(float(t)) for q, t in zip(r.values(), top)), Fraction(0))
+                < 0
+            ):
+                return True
+    return False
 
 
 def fixed_by_equations(H_eq) -> np.ndarray:

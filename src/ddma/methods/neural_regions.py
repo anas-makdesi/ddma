@@ -266,31 +266,12 @@ def _max_on_cut_box(g, H, room):
     return float(room @ v + np.abs(g - v @ H).sum()), res.x
 
 
-def _hull(P, scale=1e-9):
-    """A box around the bounded polytope P: its box hull by linear programs, widened by a
-    relative ``scale`` for their tolerance, but not beyond faces of P parallel to the axes."""
-    n = P.dim
-    lo, hi = np.empty(n), np.empty(n)
-    for j in range(n):
-        for sign, out in ((1.0, lo), (-1.0, hi)):
-            c = np.zeros(n)
-            c[j] = sign
-            status, x, _ = _lp(c, P.H, P.k)
-            if status != 0:
-                raise ValueError("a region is empty or unbounded")
-            out[j] = x[j]
-    lo, hi = np.minimum(lo, hi), np.maximum(lo, hi)
-    pad = scale * (1e-3 + np.maximum(np.abs(lo), np.abs(hi)))
-    a, b = lo - pad, hi + pad
-    for h, k in zip(P.H, P.k):
-        axis = np.flatnonzero(h)
-        if axis.size == 1:
-            j = axis[0]
-            if h[j] > 0:
-                b[j] = min(b[j], k / h[j])
-            else:
-                a[j] = max(a[j], k / h[j])
-    return a, np.maximum(a, b)
+def _hull(P):
+    """The proven box of the bounded polytope P (:meth:`ddma.core.Polytope.box_hull`)."""
+    if P.is_empty() or not P.is_bounded():
+        raise ValueError("a region is empty or unbounded")
+    B = P.box_hull()
+    return B.lo, B.hi
 
 
 def _stack_rows(regions):
@@ -417,7 +398,8 @@ def certify_region_errors(
         c, r = 0.5 * (lo + hi), 0.5 * (hi - lo)
         # does the box meet the region? (beyond one face: no)
         near = np.einsum("kpn,kn->kp", Hs[i], c) - np.einsum("kpn,kn->kp", np.abs(Hs[i]), r)
-        meets = np.all(near <= ks[i] + 1e-12 * (1 + np.abs(ks[i])), axis=1)
+        size = np.einsum("kpn,kn->kp", np.abs(Hs[i]), np.abs(c) + r)
+        meets = np.all(near <= ks[i] + 1e-12 * (1 + np.abs(ks[i])) + 1e-15 * n * size, axis=1)
         lo, hi, i, j, c, r = (a[meets] for a in (lo, hi, i, j, c, r))
         if not len(j):
             continue
@@ -725,7 +707,7 @@ class PiecewiseAffineAbstraction:
                 H = np.vstack([self._H[i], self._H[j]])
                 k = np.concatenate([self._k[i] + slack[i], self._k[j] + slack[j]])
                 keep = np.any(H != 0, axis=1)
-                if _lp(np.zeros(H.shape[1]), H[keep], k[keep])[0] == 0:
+                if not Polytope(H[keep], k[keep]).is_empty():
                     out.append((i, j))
         return out
 
