@@ -810,6 +810,31 @@ nominal one (Gracia et al. 2023, 2025; R-0128); see :doc:`../methods/gracia2025e
 .. autoclass:: ddma.methods.wasserstein_abstraction.TransportTransitions
    :members: mean, extreme, confined, support, embedded, to_intervals
 
+Bayesian linear regression (``ddma.numerics.bayesian_regression``)
+------------------------------------------------------------------
+
+.. automodule:: ddma.numerics.bayesian_regression
+   :no-members:
+
+.. autoclass:: ddma.numerics.bayesian_regression.BayesianLinearModel
+   :members:
+
+One model for all parameters of a credible set (``ddma.methods.credible_set_abstraction``)
+------------------------------------------------------------------------------------------
+
+Finite models of a system learned by Bayesian linear regression (Schön et al. 2024; R-0145); see
+:doc:`../methods/schoen2024bayesian`.
+
+.. automodule:: ddma.methods.credible_set_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.credible_set_abstraction.credible_set_abstraction
+.. autofunction:: ddma.methods.credible_set_abstraction.credible_set_system
+.. autofunction:: ddma.methods.credible_set_abstraction.credible_assumption
+.. autofunction:: ddma.methods.credible_set_abstraction.overlap_error
+.. autoclass:: ddma.methods.credible_set_abstraction.OverlapTransitions
+   :members: mean, extreme, confined, support, embedded, to_intervals
+
 Systems whose mode jumps at random (``ddma.methods.jump_abstraction``)
 ----------------------------------------------------------------------
 

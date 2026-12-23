@@ -1,0 +1,30 @@
+1. Credible set for 1 - alpha = 0.9: squared radius, and its real probability
+  package, Van der Pol    8 unknowns: printed 9.21 (0.675), correct 13.36 (0.900)
+  building, n = 7 states 16 unknowns: printed 84.12 (1.000), correct 23.54 (0.900)
+  building, n = 2 rows   16 unknowns: printed 9.21 (0.096), correct 23.54 (0.900)
+2. Package delivery, 100 x 100 points, 5 inputs per axis
+  read off: Fig. 7 largest delta_1 0.18 for N = 1e4; Fig. 10 min/max 0/0.04, 0.21/0.47, 0.66/0.77
+  N =   10000 printed   largest delta_1 0.178, probability from 0.00 to 0.15
+  N =   10000 corrected largest delta_1 0.051, probability from 0.00 to 0.29
+  N =   10000 printed, only 5 inputs (corners and 0): probability from 0.00 to 0.09
+  N =  100000 printed   largest delta_1 0.056, probability from 0.19 to 0.51
+  N =  100000 corrected largest delta_1 0.016, probability from 0.51 to 0.69
+  N =  100000 printed, only 5 inputs (corners and 0): probability from 0.10 to 0.45
+  N = 1000000 printed   largest delta_1 0.018, probability from 0.64 to 0.78
+  N = 1000000 corrected largest delta_1 0.005, probability from 0.74 to 0.84
+  N = 1000000 printed, only 5 inputs (corners and 0): probability from 0.60 to 0.75
+3. Simulated runs of the controller for N = 1e6, printed delta_1
+  60 steps, 16 starting points: met in 0.94 to 0.98 of 500 runs (guaranteed: 0.64 to 0.78); from (-5, -5): 0.96 of 1000 (Fig. 12: 99 of 100)
+  100 steps, 16 starting points: met in 0.99 to 1.00 of 500 runs (guaranteed: 0.64 to 0.78); from (-5, -5): 1.00 of 1000 (Fig. 12: 99 of 100)
+4. Van der Pol, 100 x 100 points, 5 inputs, from (-2, 0), (0, 0), (0, 2), (1.5, 0)
+  N =   10000 printed   largest delta_1 0.517, probability 0.00 0.01 0.00 0.33
+  N =   10000 corrected largest delta_1 0.071, probability 0.00 0.24 0.28 0.58
+  N =  100000 printed   largest delta_1 0.175, probability 0.00 0.38 0.41 0.65
+  N =  100000 corrected largest delta_1 0.022, probability 0.22 0.52 0.55 0.73
+  N = 1000000 printed   largest delta_1 0.056, probability 0.23 0.56 0.59 0.75
+  N = 1000000 corrected largest delta_1 0.007, probability 0.33 0.61 0.64 0.78
+5. ddma, Van der Pol, 5 inputs, 60 steps, at least, from the points of section 4
+  24 x 24 cells, N =   10000, overlap     0.00 0.01 0.02 0.16
+  24 x 24 cells, N =   10000, disturbance 0.00 0.02 0.03 0.19
+  24 x 24 cells, N = 1000000, overlap     0.00 0.06 0.08 0.28
+  24 x 24 cells, N = 1000000, disturbance 0.00 0.06 0.08 0.29

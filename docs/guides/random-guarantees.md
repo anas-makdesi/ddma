@@ -148,6 +148,17 @@ and a few inputs in each: {func}`~ddma.methods.guided_abstraction.guided_abstrac
 ({doc}`Nazeri et al. 2026 </methods/nazeri2026learning>`). The law of the noise must be known. The result is proven even
 if the learned controller is bad; then the probability is just low.
 
+## Unknown parameters and data
+
+If the system is $x^+ = \theta^\top f(x, u) + \varsigma$ with known functions $f$, Gaussian noise and an unknown
+matrix $\theta$, fit {class}`~ddma.numerics.bayesian_regression.BayesianLinearModel` to measured transitions.
+{func}`~ddma.methods.credible_set_abstraction.credible_set_system` then gives the family of all systems of
+the credible set for `interval_abstraction`, and
+{func}`~ddma.methods.credible_set_abstraction.credible_set_abstraction` a finite model made from the
+posterior mean ({doc}`Schön et al. 2024 </methods/schoen2024bayesian>`). Try the family first: it gave the
+better numbers on the grids we tried. The posterior probability of the set is not a probability of the
+noise. Keep the two apart, or multiply the final number once.
+
 ## Goals without a time limit
 
 `horizon=None` asks for ever: stay safe for ever, or reach the target at some time. Temporal logic

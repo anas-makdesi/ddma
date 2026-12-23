@@ -48,6 +48,7 @@ coppola2024bundled
 badings2023probabilities
 nazeri2025formal
 gracia2025efficient
+schoen2024bayesian
 rickard2023formal
 mathiesen2025scalable
 nazeri2026factored
