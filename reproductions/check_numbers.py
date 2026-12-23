@@ -71,6 +71,8 @@ CHECKS = {
     "tac2009_julius": (["reproductions/tac2009_julius.py", "--no-plot"], "quick"),
     "tac2004_vanderschaft": (["reproductions/tac2004_vanderschaft.py"], "quick"),
     "cdc2017_kopetzki": (["reproductions/cdc2017_kopetzki.py"], "quick"),
+    "nahs2025_gracia": (["reproductions/nahs2025_gracia.py"], "quick"),
+    "nahs2025_gracia_full": (["reproductions/nahs2025_gracia.py", "--full"], "full"),
     "jair2023_badings": (["reproductions/jair2023_badings.py"], "quick"),
     "jair2023_badings_sizes": (["reproductions/jair2023_badings.py", "--sizes"], "full"),
     "aaai2023_badings": (["reproductions/aaai2023_badings.py"], "quick"),
