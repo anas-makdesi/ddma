@@ -1,6 +1,6 @@
 Figs. 4 and 5: the example
   classes a: x <= 0, b: x > 0 and 2x <= y, c: x > 0 and 2x > y; steps aa ba bc cc
-  E F G x <= 0 & E G x > 0: true exactly in class b 
+  E F G x <= 0 & E G x > 0: true exactly in class b
 
 Tables 3 to 5: yes = from every start, no = from none, some = depends on the start
   term-loop-nd

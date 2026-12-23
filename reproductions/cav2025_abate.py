@@ -14,8 +14,8 @@ arXiv:2504.12246).
 Not reproduced: every time in the tables; the columns of nuXmv, Ultimate, CPAChecker and T2; one
 formula of the programs P25 to P27 (no bisimulation found in the time limit).
 
-Run:  python reproductions/cav2025_abate.py            (about 90 s)
-      python reproductions/cav2025_abate.py --full     (also Table 1, about 2 min)
+Run:  python reproductions/cav2025_abate.py            (2 to 4 min)
+      python reproductions/cav2025_abate.py --full     (also Table 1)
       python reproductions/cav2025_abate.py --times    (also ddma's own times)
 
 The programs follow the authors' files (doi:10.5281/zenodo.15313537, CC BY 4.0, copyright of the
@@ -311,7 +311,7 @@ def figure_4():
     edges = sorted(name[c] + name[d] for c, ds in enumerate(b.successor) for d in ds)
     print("  classes a: x <= 0, b: x > 0 and 2x <= y, c: x > 0 and 2x > y; steps", *edges)
     good = [name[c] for c, ok in enumerate(b.check(asked).classes) if ok]
-    print(f"  {formula}: true exactly in class", *good, "\n")
+    print(f"  {formula}: true exactly in class", *good, end="\n\n")
 
 
 def same_set(b, c, where):
