@@ -249,6 +249,14 @@ def test_slice_that_ends_where_the_state_is_cut_off(clip):
 
 def test_wrong_boxes_of_the_user_are_refused():
     grid, U1 = RectangularPartition.uniform([-2], [2], [4]), FinitePointPartition([[0.0]])
+    # one row for all cells is fine
+    one = one_axis(box=lambda a, b, c, d: (np.array([[-1.0]]), np.array([[1.0]])))
+    a, b = (
+        product_abstraction(one, grid, U1),
+        interval_abstraction(one, grid, U1),
+    )  # one row is fine
+    V = np.arange(5.0)
+    np.testing.assert_allclose(a.abstract.model.mean(V), b.abstract.model.mean(V), atol=1e-9)
     with pytest.raises(ValueError, match="lo <= hi"):
         product_abstraction(one_axis(box=lambda a, b, c, d: (0.5 * b, 0.5 * a)), grid, U1)
     scale = {"scale": lambda x, u, w=None: 1 + 0 * x}
@@ -335,6 +343,8 @@ def test_mixture():
     assert box.contains(np.atleast_2d(system.sample_step(rng, x, u))).size == 1
     three = [0.7, 0.2, 0.1]  # adds up to 1 - 1e-16: the stored weights differ in the last bit
     mixture_abstraction(MixtureSystem([parts[0]] * 3, three), X, U, weights=(three, three))
+    above = [1.0 + 2e-10]
+    mixture_abstraction(MixtureSystem(parts[:1], above), X, U, weights=(above, above))
     with pytest.raises(ValueError, match="contain the weights"):
         mixture_abstraction(system, X, U, weights=([0.8, 0.1], [0.9, 0.2]))
 

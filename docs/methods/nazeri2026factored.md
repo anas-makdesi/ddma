@@ -13,7 +13,8 @@
 $x_i^+ = f_i(x, u, \varsigma)$ with $f$ and the law of the noise unknown. Needed are
 
 - recorded transitions $(x, u, x^+)$, with noise that is independent between transitions and coordinates, and of all states and inputs together. So
-  the states and inputs are chosen before the transitions are recorded. One long run does not qualify, because each state depends on earlier noise;
+  the states and inputs are chosen before the transitions are recorded. One long run does not qualify, because each state depends on earlier noise. The grid, the inputs, the slopes and
+  the number of transitions are also fixed before the successors are seen;
 - bounds on how far each $f_i$ moves when $x$ (and $u$) change, for the same noise.
 
 ## Idea
@@ -55,7 +56,7 @@ slopes are assumed, not checked.
 
 1. **Slices that no transition meets.** By the paper's formula each of them may still have a small probability, 0.019 in its smallest example. There are about 45 of them per
    coordinate, and together they can take most of the probability. With this formula our guarantee for the double integrator is 0.00 %, where the paper prints
-   91.76 %. If they get the probability 0, it is 100 %, but the data do not justify that. The paper does not say what it does. ddma also bounds
+   91.76 %. If they get the probability 0, it is 100 %, but the data do not justify that. The paper says that every upper bound is non-zero, which does not fit its numbers. ddma also bounds
    the *sum* over all slices outside the range of what was seen (R-0144, item 7(c)), which gives 70.76 % with the promised confidence.
 2. **It is not better for every goal.** With a model per cell from the same data, the lowest guarantee over all cells to reach a set was 0 instead of 0.38 in our test.
    But the risk to leave the grid was only half as large, since that model has one bound for it and not one per coordinate.

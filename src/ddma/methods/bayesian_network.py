@@ -10,8 +10,9 @@ the error of the probability of staying in a box :math:`A = \\prod_j D_j` for :m
 .. math:: N \\sum_i O_i \\, \\delta_i, \\qquad O_i = \\sum_j d_{ij} \\, |D_j|, \\qquad
           d_{ij} = \\frac{\\sup |\\partial f_j / \\partial x_i|}{\\sigma_j^2 \\sqrt{2 \\pi e}}
 
-(Thm. 9, printed for a linear :math:`f`; the same proof covers bounded slopes; :math:`\\delta_i` is
-the width of the slices of coordinate :math:`i`). It grows with the number of dependencies and not
+(Thm. 9, whose other term is 0 because the grid fills the box; :math:`\\delta_i` is the width of
+the slices of coordinate :math:`i`). The source gives this :math:`d_{ij}` for a linear :math:`f`; it
+holds in the same way for bounded slopes. It grows with the number of dependencies and not
 exponentially with the dimension.
 
 The network is a :class:`~ddma.methods.product_form.ProductTransitions` with equal lower and upper
