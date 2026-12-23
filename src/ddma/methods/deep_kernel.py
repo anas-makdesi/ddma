@@ -65,10 +65,13 @@ def fit_hyperparameters(Z, y, *, noise=None, start=None) -> tuple:
     other points; no guarantee that it is the best."""
     from scipy.linalg import cho_solve, cholesky
     from scipy.optimize import minimize
+    from scipy.spatial.distance import cdist
 
     Z = np.atleast_2d(np.asarray(Z, float))
     y = np.asarray(y, float).reshape(-1)
     sq = np.maximum((Z * Z).sum(1)[:, None] + (Z * Z).sum(1) - 2 * Z @ Z.T, 0.0)
+    if (Z * Z).sum(1).max() > 1e5 * sq.max():  # far from the origin these differences cancel
+        sq = cdist(Z, Z, "sqeuclidean")
     N = len(y)
     size = max(float(np.sqrt(np.mean(y**2))), 1e-6)
     width = max(float(np.sqrt(sq.max() / 2)), 1e-6)
@@ -421,8 +424,9 @@ def fixed_error_system(
     maps, error = _Modes(models, pieces), _ErrorTable(tuple(models), cover, delta, pieces)
     n = states.dim
     # An infinite bound means that nothing is known about the next state. The cover and this much
-    # around it say the same: they hold the best and the worst place for every cell.
-    far = 1e6 * (cover.hi - cover.lo + std)
+    # around it say the same for every grid of a size that occurs, also for one that is much larger
+    # than the cover: they hold the best and the worst place for every cell.
+    far = np.maximum(1e100, 1e6 * (cover.hi - cover.lo + std))
 
     def step(x, u, w):
         e = error.at(x, u)
