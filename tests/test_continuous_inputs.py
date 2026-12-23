@@ -472,3 +472,73 @@ def test_upper_value_of_affine_bounds_on_a_ball():
     model = ci.QuadraticBounds(ball, (c0, 0 * slope), (one, slope))
     r = ci.expected_reward(model, [1, 0], 1)
     assert r.upper - [1, 0] == pytest.approx([0.5 + 0.5 / np.sqrt(2)] * 2)
+
+
+def test_steep_bounds_that_are_tight_on_the_edge():
+    """Lower bounds that vanish on the edges of a tiny triangle: a point 1e-9 outside the set
+    would break them, so the inputs found must lie inside."""
+    corners = 1e-5 * np.array([[0, 0], [1, 0.2], [0.3, 1]])
+    B = np.linalg.inv(np.c_[corners, np.ones(3)])  # barycentric coordinates
+    n, tri = 4, Polytope.from_vertices(corners)
+    c0, c1, u2 = np.zeros((n, n)), np.zeros((n, n, 2)), np.zeros((n, n, 2))
+    c0[:, :3], c1[:, :3], u2[:, 3] = 0.5 * B[2], 0.5 * B[:2].T, 0.1 / 1e-5**2
+    model = ci.QuadraticBounds(tri, (c0, c1, 0 * u2), (np.ones((n, n)), 0 * c1, u2))
+    for seed in range(5):
+        V = np.random.default_rng(seed).random(4) * [1, 1, 1, 0]
+        r = ci.expected_reward(model, V, 2)
+        lo, _ = model.bounds(np.arange(n), r.policy[0])
+        assert (
+            lo.min() > -1e-12 and np.all(r.lower <= r.limit) and np.all(r.limit <= r.upper + 1e-9)
+        )
+        assert np.all(r.limit - r.lower < 1e-5)
+
+
+@pytest.mark.parametrize("best", [0.0, 1.0])
+def test_a_gradient_may_be_infinite_at_a_vertex(best):
+    """Lower bound 0.5 sqrt(a) or 0.5 sqrt(1 - a) of the good state."""
+
+    def x(a):
+        return a[0] if best else 1 - a[0]
+
+    def slope(a):
+        with np.errstate(divide="ignore"):
+            return (1 if best else -1) * 0.25 / np.sqrt(x(a))
+
+    model = Own(
+        Box([0], [1]), lambda a: [0, 0.5 * np.sqrt(x(a))], lambda a: [1, 1],
+        lambda a: [[0], [slope(a)]], lambda a: np.zeros((2, 1)),
+    )  # fmt: skip
+    r = ci.expected_reward(model, [0, 1], 2)
+    assert r.lower == pytest.approx([1, 2], abs=1e-6)
+    assert np.all(r.limit - r.lower < 1e-5) and r.upper == pytest.approx([2, 3])
+
+
+def test_states_without_bounds():
+    """A decided state needs no bounds; a state that is ignored must be decided."""
+    lower = np.zeros((2, 1, 2))
+    lower[1, 0, 1] = 1.0
+    model, one = IntervalTransitions.from_dense(lower, lower), Box([1], [1])
+    linear, safe = ci.mixture_bounds(model, one, np.array([True, False])), np.array([False, True])
+    assert ci.safety_probability(linear, safe, 3).lower.tolist() == [0.0, 1.0]
+    assert ci.vertex_model(linear)[0].safety_probability(np.ones(2, bool), 3).lower.tolist() == [
+        0,
+        1,
+    ]
+    for call in (
+        lambda: ci.safety_probability(linear, np.ones(2, bool), 3),
+        lambda: ci.expected_reward(linear, [1, 1], 3),
+        lambda: ci.frozen_model(linear, np.ones((1, 2, 1))),
+    ):
+        with pytest.raises(ValueError, match="without bounds"):
+            call()
+
+    class Partly(Own):
+        def bounds(self, q, a):
+            return tuple(b * (np.asarray(q) == 1)[:, None] for b in super().bounds(q, a))
+
+    for shape in ("linear", "concave_convex"):
+        part = Partly(
+            Box([0], [1]), lambda a: [0, 0.9 * a[0]], lambda a: [1, 1], lambda a: [[0], [0.9]],
+            lambda a: np.zeros((2, 1)), shape,
+        )  # fmt: skip
+        assert ci.safety_probability(part, safe, 2).lower == pytest.approx([0, 0.81])

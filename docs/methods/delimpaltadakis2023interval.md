@@ -61,7 +61,7 @@ inputs. For real systems, a partition of the input set into cells
 1. **Most of the maximisations are not needed.** A tangent plane bounds each objective from above, and a
    $j$ whose bound is below the best value found can be skipped. In the example below less than 10 % of the
    programs are solved. Nothing is proven about how many remain in the worst case, so the question of the source's Remark 3
-(when can one stop early?) is answered only in part.
+(is there a criterion to stop early?) is answered only in part.
 2. **The vertices are not enough for the upper value.** The source uses vertices only for the guaranteed value, and
    rightly so; for the upper value it states a joint program over inputs and distributions (Sec. 5.2, (10)). Taking the vertices there
 as well would be wrong. Take two states and $a \in [0, 1]$: the good state has probability at most $a$, the bad one at least $a$. At

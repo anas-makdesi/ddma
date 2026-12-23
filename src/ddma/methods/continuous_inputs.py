@@ -104,10 +104,16 @@ class _Inputs:
         """``a``, moved towards the centre if the optimiser left the set by rounding."""
         if not np.all(np.isfinite(a)):
             return self.center
-        for shrink in (0.0, 1e-12, 1e-10, 1e-8, 1e-6, 1e-4, 1e-2):
-            b = self.center + (1.0 - shrink) * (a - self.center)
-            if np.all(self.set.contains(b[None])):
-                return b
+        rows = [c["fun"] for c in self.constraints() if c["type"] == "ineq"]
+        # first without any tolerance: steep bounds turn a tiny overshoot into a large one. A set
+        # without interior may need the tolerance of its own test
+        for exact in (True, False):
+            for shrink in (0.0, 1e-12, 1e-10, 1e-8, 1e-6, 1e-4, 1e-2):
+                b = self.center + (1.0 - shrink) * (a - self.center)
+                b = np.clip(b, self.hull.lo, self.hull.hi)
+                if np.all(self.set.contains(b[None])):
+                    if not exact or all(np.all(f(b) >= 0) for f in rows):
+                        return b
         return self.center
 
     def constraints(self) -> list:
@@ -181,8 +187,9 @@ class InputBounds(Protocol):
     upper bounds, and leave room for a distribution (lower bounds sum to at most 1, upper bounds
     to at least 1). For ``upper`` with a ball in the input set, the formulas must also be
     defined, and keep their shape, on the box ``inputs.box_hull()`` around it. ddma trusts a
-    user's own object here: the shape is never checked, the inequalities only at the inputs where
-    the bounds are evaluated and at the vertices."""
+    user's own object here: the shape is never checked, the inequalities only at the vertices, at
+    the inputs of the policy and where the guaranteed value is computed; states whose value is
+    already decided need no valid bounds."""
 
     inputs: object
     n_states: int
@@ -208,6 +215,9 @@ class QuadraticBounds:
     negative, and leave room for a distribution (lower bounds sum to at most 1, upper bounds to at
     least 1). It may refuse bounds that are correct: where the vertices do not decide it,
     the smallest box around :math:`\\mathcal A` has to satisfy the inequality."""
+
+    #: mask of states without bounds (:func:`mixture_bounds`), None if there are none
+    _missing = None
 
     def __init__(self, inputs, lower, upper):
         self.inputs, self._A = inputs, _Inputs(inputs)
@@ -303,6 +313,8 @@ def _shifted(c, by: float) -> list:
 def _checked(model, q, a):
     """``model.bounds(q, a)``, refused where they are no bounds on a distribution."""
     lo, hi = model.bounds(q, a)
+    if isinstance(model, QuadraticBounds):
+        return lo, hi  # checked by the constructor for every input, up to rounding
     if not (np.all(np.isfinite(lo)) and np.all(np.isfinite(hi))):
         raise ValueError("the bounds are not finite for some input")
     if np.any(lo < -_ROUNDING) or np.any(lo > hi + _ROUNDING):
@@ -330,8 +342,6 @@ def _pieces(model, q: int, a, V, order, bounds=_checked):
     states in ``order`` (decreasing ``V``)."""
     lo, hi = (b[0][order] for b in bounds(model, [q], a[None]))
     d_lo, d_hi = (d[order] for d in model.slopes(q, a))
-    if not (np.all(np.isfinite(d_lo)) and np.all(np.isfinite(d_hi))):
-        raise ValueError("the gradients of the bounds are not finite for some input")
     v = V[order]
 
     def parts(x, y):
@@ -341,23 +351,43 @@ def _pieces(model, q: int, a, V, order, bounds=_checked):
         after = y.sum(axis=0) - np.cumsum(y, axis=0), (w * y).sum(axis=0) - np.cumsum(w * y, axis=0)
         return before[1] + after[1] - w * (before[0] + after[0])
 
-    return v + parts(lo, hi), parts(d_lo, d_hi)
+    with np.errstate(invalid="ignore"):  # infinite gradients, see _planes
+        return v + parts(lo, hi), parts(d_lo, d_hi)
+
+
+def _planes(value, slope):
+    """The tangent planes that exist: a gradient may be infinite at the edge of the input set, as
+    for a square root. Where it is, the plane says nothing (offset infinity, slope 0)."""
+    ok = np.all(np.isfinite(slope), axis=1)
+    return ok, np.where(ok[:, None], slope, 0.0), np.where(ok, value, np.inf)
 
 
 def _maximise(f, A: _Inputs, start):
     """A point of the input set where the concave function ``f`` is (nearly) largest."""
     from scipy.optimize import minimize
 
-    def negative(a):
-        value, slope = f(a)
-        return -value, -slope
+    # in coordinates that run from 0 to 1, so that the units of the inputs do not matter
+    lo, width = A.hull.lo, np.where(A.hull.hi > A.hull.lo, A.hull.hi - A.hull.lo, 1.0)
 
-    box = list(zip(A.hull.lo, A.hull.hi, strict=True))
+    def scaled(c):
+        size = float(np.max(np.abs(c["jac"](A.hull.hi) * width))) or 1.0
+        return {
+            "type": c["type"],
+            "fun": lambda z: c["fun"](lo + width * z) / size,
+            "jac": lambda z: c["jac"](lo + width * z) * width / size,
+        }
+
+    def negative(z):
+        value, slope = f(lo + width * z)
+        return -value, -slope * width
+
     r = minimize(
-        negative, start, jac=True, method="SLSQP", bounds=box, constraints=A.constraints(),
+        negative, (start - lo) / width, jac=True, method="SLSQP",
+        bounds=list(zip(np.zeros(A.dim), (A.hull.hi - lo) / width, strict=True)),
+        constraints=[scaled(c) for c in A.constraints()],
         options={"ftol": 1e-13, "maxiter": 200},
     )  # fmt: skip
-    return A.inside(np.asarray(r.x, float))
+    return A.inside(lo + width * np.asarray(r.x, float))
 
 
 def _best_concave(model, A: _Inputs, q: int, V, start, tol: float):
@@ -375,7 +405,8 @@ def _best_concave(model, A: _Inputs, q: int, V, start, tol: float):
     def look(a):
         nonlocal best, best_a, cap
         g, d = _pieces(model, q, a, V, order)
-        cap = np.minimum(cap, g - d @ a + A.support(d))
+        _, slope, height = _planes(g, d)
+        cap = np.minimum(cap, height - slope @ a + A.support(slope))
         if g.max() > best:
             best, best_a = float(g.max()), a
 
@@ -424,10 +455,12 @@ def _favourable(model, A: _Inputs, q: int, W, start, tol: float, rounds: int = 5
     points = A.corners
     top, a, offsets, planes = float(W.max()), start, [], []
     for _ in range(rounds):
-        value, slope = h(a)
-        offsets.append(value - slope @ a)
-        planes.append(slope)
-        top = min(top, float((offsets[-1] + A.support(slope)).min()))  # each plane alone
+        ok, slope, value = _planes(*h(a))
+        if not ok.any():
+            break
+        offsets.append((value - slope @ a)[ok])
+        planes.append(slope[ok])
+        top = min(top, float((offsets[-1] + A.support(planes[-1])).min()))  # each plane alone
         c, D = np.concatenate(offsets), np.concatenate(planes)
         # largest t with t <= c + D a, for a = a mixture of the vertices (weights mu)
         k = len(points)
@@ -490,10 +523,26 @@ def vertex_model(model) -> tuple[IntervalTransitions, np.ndarray]:
         raise ValueError("the input set is not a polytope")
     if model.shape == "concave_convex":
         raise ValueError("with concave_convex bounds the best input need not be a vertex")
+    return _vertex_model(model, A, np.arange(model.n_states)), A.vertices
+
+
+def _vertex_model(model, A: _Inputs, states) -> IntervalTransitions:
+    """The model of :func:`vertex_model`; in the states that are not named no input is enabled."""
     n, k = model.n_states, len(A.vertices)
-    q = np.repeat(np.arange(n), k)
-    lo, hi = _checked(model, q, np.tile(A.vertices, (n, 1)))
-    return _rows(lo.reshape(n, k, n), hi.reshape(n, k, n)), A.vertices
+    if getattr(model, "_missing", None) is not None:
+        states = states[~model._missing[states]]
+    q = np.repeat(states, k)
+    lower, upper = np.zeros((2, n, k, n))
+    if q.size:
+        lo, hi = _checked(model, q, np.tile(A.vertices, (states.size, 1)))
+        lower[states], upper[states] = lo.reshape(-1, k, n), hi.reshape(-1, k, n)
+    return _rows(lower, upper)
+
+
+def _refuse_missing(model, states):
+    missing = getattr(model, "_missing", None)
+    if missing is not None and np.any(missing[states]):
+        raise ValueError("an input is chosen in a state without bounds (ignore in mixture_bounds)")
 
 
 def frozen_model(model, policy) -> tuple[IntervalTransitions, np.ndarray]:
@@ -507,6 +556,7 @@ def frozen_model(model, policy) -> tuple[IntervalTransitions, np.ndarray]:
     N, n, m = policy.shape
     t, q = np.nonzero(~np.isnan(policy).any(axis=2))
     used = policy[t, q]
+    _refuse_missing(model, q)
     if used.size and not np.all(model.inputs.contains(used)):
         raise ValueError("the policy uses an input outside the input set")
     lower, upper = np.zeros((2, n, max(N, 1), n))
@@ -530,10 +580,11 @@ def _solve(model, last, settled, free, horizon, gain, reward, tol, upper) -> Con
         raise ValueError("convex_concave bounds need a polytope as input set")
     rows = np.flatnonzero(free)
     policy = np.full((N, n, A.dim), np.nan)
-    finite = vertex_model(model)[0] if corners else None
-    if A.vertices is not None and not corners and rows.size:
-        k = len(A.vertices)
-        _checked(model, np.repeat(rows, k), np.tile(A.vertices, (rows.size, 1)))
+    _refuse_missing(model, rows)
+    finite = _vertex_model(model, A, rows) if corners else None
+    if A.vertices is not None and not corners:
+        for q in rows:
+            _checked(model, np.full(len(A.vertices), q), A.vertices)
     V, W, slack, solved = last, last, 0.0, 0
     previous = np.tile(A.center, (n, 1))
     for t in range(N - 1, -1, -1):
@@ -754,8 +805,8 @@ def mixture_bounds(model: IntervalTransitions, weights, ignore=None) -> Quadrati
 
     Bounds cannot say that a run fails, so a state in which an input that can be drawn is not
     enabled is refused. ``ignore`` (a mask) names states where this does not matter because no
-    input is chosen there, such as unsafe states or the outside of a grid; they get the bounds 0
-    and 1."""
+    input is chosen there, such as unsafe states or the outside of a grid. A goal that chooses an
+    input there is refused (:func:`expected_reward` does in every state)."""
     vertices = _vertices(weights)
     if vertices is None:
         raise ValueError("the set of weights must be a polytope")
@@ -773,4 +824,7 @@ def mixture_bounds(model: IntervalTransitions, weights, ignore=None) -> Quadrati
     lower[skip], upper[skip] = 0.0, 1.0
     zero = np.zeros((n, n))
     c = [b.transpose(0, 2, 1) for b in (lower, upper)]
-    return QuadraticBounds(weights, (zero, c[0]), (zero, c[1]))
+    out = QuadraticBounds(weights, (zero, c[0]), (zero, c[1]))
+    if skip.any():
+        out._missing = skip
+    return out
