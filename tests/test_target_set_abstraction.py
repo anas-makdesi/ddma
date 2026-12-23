@@ -362,6 +362,18 @@ def test_inputs_in_very_different_units_keep_their_vertices(unit):
         np.testing.assert_allclose(row, rows[0], atol=1e-6)
 
 
+def test_boxes_do_not_depend_on_the_samples():
+    """One sample far away must not change the boxes that are counted (independence)."""
+    s = LAW.sample(np.random.default_rng(0), 200)
+    far = s.copy()
+    far[-1] = 1e12
+    slack = [
+        target_set_abstraction(_system(SampledNoise(v)), GRID, alpha=0.05).relation.interface.slack
+        for v in (s, far)
+    ]
+    np.testing.assert_array_equal(*slack)
+
+
 def test_empty_input_set_is_refused():
     U = core.Polytope([[1.0, 0], [-1, 0], [0, 1], [0, -1]], [-1.0, -1, 1, 1])
     with pytest.raises(ValueError, match="empty"):

@@ -457,11 +457,13 @@ def _successor_boxes(X, D, nominal, targets, half, q, a, error: str, slack=0.0) 
     return lo + w[0], hi + w[1]
 
 
-def _size_of(X, D, nominal, targets, half, noise_size) -> np.ndarray:
-    """A bound on every number that is added up in a coordinate of the next state."""
+def _size_of(X, D, nominal, targets, half) -> np.ndarray:
+    """A bound on the numbers that are added up in a coordinate of the next state. The noise samples
+    are left out: the boxes must not depend on them (``R-0126``, item 3), and a sample larger than
+    four times this bound takes every box out of the grid anyway."""
     x = np.maximum(np.abs(X.lo), np.abs(X.hi))
     u = np.abs(D.input_vertices).max(axis=0)
-    size = np.abs(targets).max(axis=0) + half.max(axis=0) + noise_size + np.abs(D.c)
+    size = np.abs(targets).max(axis=0) + half.max(axis=0) + x + np.abs(D.c)
     for A, B in (*zip(D.A, D.B), nominal):
         size = np.maximum(size, np.abs(A) @ x + np.abs(B) @ u)
     return size + np.abs(D.w_range).max(axis=0)
@@ -686,8 +688,7 @@ def target_set_abstraction(
         if pilot and unseen == "zero":
             raise ValueError("pilot is for unseen='bounded'")
 
-    noise_size = 0.0 if samples is None else np.abs(samples).max(axis=0)
-    size = _size_of(X, D, (A, B), targets, half, noise_size)
+    size = _size_of(X, D, (A, B), targets, half)
     first, target_of = _enabled(X, targets, half, A, B, D.c, D.input_vertices, size, chunk)
     q = np.repeat(np.arange(K), np.diff(first))
     # the boxes grow by a small part of a cell, and by more than the tolerances for rounding: 1e-10
