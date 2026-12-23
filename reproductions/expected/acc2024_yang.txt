@@ -1,0 +1,15 @@
+Part 1: an own network with 40 neurons for a known system, 7 runs of 1000 states
+largest error of the network, proven on the box: 0.00080
+cells: 48, of which 21 with samples (56 % of the box); entropy 3.90 bits
+(timing) edges: <t> s
+edges from cells, network: 197, of which 2 neither proven nor refuted
+edges from cells, system: 288, of which 3 neither proven nor refuted
+loops deleted by counting samples: 20, of which 11 without a proof that every run of the system leaves the cell
+1000 random starts in the first cell: 100.0 % of the runs enter the part that the source deletes
+(timing) finer cells: <t> s
+question about the first cell          source's   ddma, 48    ddma, 768   runs
+                                          graph   cells       cells
+next other cell is the usual one            yes   undecided   undecided     72.1 %
+no run leaves the cells with samples        yes   undecided   undecided      0.0 %
+every run leaves the first cell             yes         yes         yes    100.0 %
+every run comes near rest or leaves the box yes   undecided         yes    100.0 %
