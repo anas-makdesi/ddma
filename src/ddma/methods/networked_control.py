@@ -33,14 +33,16 @@ inputs and the delays of their packets.
    :math:`x_{k-N}` (its own (4.4)). ``timing="received"`` (default) stores one state more;
    ``timing="source"`` is the tuple as printed.
 2. *Relation.* Thm. 5.1 is stated for alternating simulations in which the plant's input may
-   depend on the plant's state. With variable delays it then fails; it holds when the same
+   depend on the plant's state. It then fails as soon as one input can be applied for more than
+   one period; it holds when the same
    input is used on both sides, the source's modified condition (iii) of Sec. 5.1, which
    every feedback refinement relation has. Everything here rests on feedback refinement.
 3. *Lost input packets.* A lost packet can not be held until its largest delay. Input packets
    here repeat the last inputs, as many as may be lost in a row.
 
-The controller needs a plant without disturbance: with one, the present state is not a
-function of the packets (open in the source too, Remark 6.2).
+The controller needs a plant without disturbance and packets with the exact state: otherwise the
+present state is not a function of the packets. The source leaves synthesis with partial
+information to later work (Remark 6.2).
 """
 
 from __future__ import annotations
@@ -108,7 +110,10 @@ class NetworkDelays:
         object.__setattr__(self, "sensor", _interval(self.sensor, "sensor"))
         object.__setattr__(self, "actuator", _interval(self.actuator, "actuator"))
         for name in ("sensor_losses", "actuator_losses"):
-            object.__setattr__(self, name, _interval(getattr(self, name), name)[0])
+            n = getattr(self, name)
+            if not np.isscalar(n):
+                raise ValueError(f"{name} must be one number, the most packets lost in a row")
+            object.__setattr__(self, name, _interval(n, name)[0])
 
     @property
     def sensor_steps(self) -> int:
@@ -378,18 +383,17 @@ def _first_instants(T: FiniteTransitions, u0: int, end, steps: int, avoid, targe
     ends in ``end`` (values ``end``, inf outside) or meets ``target`` on the way, never
     entering ``avoid``; ``start`` holds the worst-case number of steps (inf: lost)."""
     v = np.asarray(end, float).copy()
-    ptr, idx = T._cached_rows()
-    pair = np.arange(T.n_states) * T.n_inputs + int(u0)
-    lens = ptr[pair + 1] - ptr[pair]
+    if steps == 0:
+        return v
+    # the successors of this one input only: the table of all inputs can be far larger
+    live = np.flatnonzero(np.asarray(T.enabled_mask, bool)[:, u0] & ~avoid & ~target)
+    succ = [np.asarray(T.successors(q, u0), np.int64) for q in live]
+    first = np.concatenate([[0], np.cumsum([len(s) for s in succ])])[:-1].astype(np.int64)
+    idx = np.concatenate(succ) if succ else np.zeros(0, np.int64)
     for _ in range(steps):
         new = np.full(T.n_states, np.inf)
-        rows = np.flatnonzero(lens)
-        if rows.size:
-            which = np.repeat(rows, lens[rows])
-            offs = np.arange(which.size) - np.repeat(np.cumsum(lens[rows]) - lens[rows], lens[rows])
-            worst = np.full(T.n_states, -np.inf)
-            np.maximum.at(worst, which, v[idx[ptr[pair[which]] + offs]])
-            new[rows] = 1 + worst[rows]
+        if live.size:
+            new[live] = 1 + np.maximum.reduceat(v[idx], first)
         new[target] = 0
         new[avoid] = np.inf
         v = new
@@ -440,7 +444,8 @@ class NetworkController:
         d = self.delays
         exact = Assumption(
             "exact_plant_step" if self.step is not None else "deterministic_finite_model",
-            "the plant follows the step used to compute the present state, without disturbance"
+            "the plant follows the step used to compute the present state, without disturbance, "
+            "and state packets carry the exact state"
             if self.step is not None
             else "the plant's finite model has one successor per pair and a feedback "
             "refinement relation to the plant, which has no disturbance",
@@ -563,6 +568,16 @@ class NetworkController:
 
 
 def _setup(abstraction, delays, step, initial_input):
+    if getattr(abstraction, "coverage", None) is not None:
+        raise ValueError(
+            "the abstraction is right for most states of a cell only (coverage), so nothing "
+            "is proven for a single state"
+        )
+    if not hasattr(getattr(abstraction, "U", None), "points"):
+        raise ValueError(
+            "the abstraction's inputs must be points (FinitePointPartition): the controller "
+            "computes the present state from the inputs it sent"
+        )
     T = as_finite(abstraction)
     if step is None and not isinstance(T, DeterministicTransitions):
         ptr, idx = T._cached_rows()
@@ -654,7 +669,6 @@ def simulate_network(
     rng=None,
     loss_share: float = 0.3,
     pick: str = "first",
-    stop_at_target: bool = True,
 ):
     """The loop with explicit packets: delays drawn uniformly within the bounds of
     ``controller.delays``, packets lost with probability ``loss_share`` as long as the bound on
@@ -663,8 +677,8 @@ def simulate_network(
     input until its largest delay. Nothing else passes between the two sides, so the run shows
     that the controller uses arrived packets only.
 
-    ``plant_step(x, u) -> x_next``. ``pick``: ``"first"`` or ``"random"`` among the allowed
-    inputs. Returns a dict: ``x`` (T+1, n), ``u`` (T, m) the applied inputs, ``ages`` (T,) the
+    ``plant_step(x, u) -> x_next``. A reach-avoid run ends at the target. ``pick``: ``"first"``
+    or ``"random"`` among the allowed inputs. Returns a dict: ``x`` (T+1, n), ``u`` (T, m) the applied inputs, ``ages`` (T,) the
     age of the newest state packet at the controller (-1: none yet), ``reached`` (the instant
     the target was reached, or None), ``modes``. ``RuntimeError`` when the controller has no
     input (a broken assumption), ``ValueError`` when the goal is not guaranteed from ``x0``."""
@@ -681,13 +695,15 @@ def simulate_network(
     lost_s, lost_a = deque(), deque()
     newest, sent, mode = (-1, None), [], 0
     known: dict = {}
-    reached = None
+
+    def there(x):
+        q = int(c.cell_of(x)[0])
+        return c.target is not None and q >= 0 and bool(c.target[q])
+
+    reached = 0 if there(x) else None
     for k in range(int(n_steps)):
-        if c.target is not None and stop_at_target:
-            q = int(c.cell_of(x)[0])
-            if q >= 0 and c.target[q]:
-                reached = k
-                break
+        if reached is not None:
+            break
         if not _losses(rng, loss_share, d.sensor_losses, lost_s):
             to_controller.append((k + int(rng.integers(d.sensor[0], d.sensor[1] + 1)), k,
                                   c._sample(x)))  # fmt: skip
@@ -714,6 +730,8 @@ def simulate_network(
         applied.append(np.asarray(u, float))
         x = np.asarray(plant_step(x, u), float).reshape(-1)
         states.append(x)
+        if there(x):
+            reached = k + 1
     return {
         "x": np.array(states),
         "u": np.array(applied),

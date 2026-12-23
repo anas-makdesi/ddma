@@ -43,7 +43,7 @@ def _needs_no_disturbance(view):
     if W is not None and np.any(np.asarray(W.hi, float) > np.asarray(W.lo, float)):
         return (
             "needs a plant without disturbance: the present state is computed from an old "
-            "packet (zamani2018symbolic, Remark 6.2)"
+            "packet (R-0149, item 4)"
         )
     return None
 

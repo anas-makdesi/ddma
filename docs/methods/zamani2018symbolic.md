@@ -60,9 +60,10 @@ builds the source's model with delays that vary; it is small enough only for tin
 From every cell of `start_cells` the goal is met at the sampling instants, for all delays and losses
 within the bounds. `steps_bound` counts the periods from the first instant, including those in which
 nothing has arrived yet. The guarantee rests on three assumptions, which `c.guarantee` lists: the
-bounds of the network hold and clocks agree; the plant follows the step used to compute the present state; the
-plant's finite model is right. A disturbance is not allowed, because the present state could not be
-computed (open in the source too, its Remark 6.2).
+bounds of the network hold and clocks agree; the plant follows the step used to compute the present state, and
+state packets carry the exact state; the plant's finite model is right. A disturbance or a measurement error is not
+allowed, because the present state could not be computed. The source leaves synthesis with partial information to later work
+(its Remark 6.2).
 
 ## What the delays cost
 
@@ -76,19 +77,21 @@ largest delay:
 | 2, 1 | 0.543 | 33.9 |
 | 1, 2 | 0.543 | 34.5 |
 
-In all cases no simulated run fails. A delay of inputs costs more memory than one of states: the
+The mean is over the starts that each row wins. In all cases no simulated run fails. A delay of inputs costs more memory than one of states: the
 game has $M$ times as many states for each period, $M$ the number of inputs.
 
 ## Known issues
 
 1. **State packets are used one period too early.** In the source's (4.6) a state sent at instant $j$
    with a delay of $N$ periods can be used at $j + N - 1$; by its own (4.4) it arrives at $j + N$. Take
-   $x^+ = 2x + u$ with $u \in \{-1, 0, 1\}$, to be kept in $[-1, 1]$, and a state delay of one period. From $x = 1$ the
-   first input must be $-1$, from $x = -1$ it must be $1$, but the controller has seen nothing yet. The source's model
-   says that both starts are fine. ddma uses the arrival time; `timing="source"` gives the printed model.
-2. **Thm. 5.1 is false when the plant's input may depend on its state.** Let the model's input be "go to
+   $x^+ = 2x + u$ with $u \in \{-1, 0, 1\}$, to be kept in $[-1, 1]$, all delays one period, and $u = 0$ held at first. From
+   $x = 1/2$ the first input sent must be $-1$, from $x = -1/2$ it must be $1$, but the controller has
+   seen nothing yet. The source's model says that both starts are fine. ddma uses the arrival
+   time; `timing="source"` gives the printed model.
+2. **Thm. 5.1 is false when the plant's input may depend on its state,** and Cor. 5.2 with it. Let the model's input be "go to
    cell 1" and the plant's answer a speed that fits the present position. If the next packet is late, this
-   speed is applied twice and the plant overshoots. With the same input on both sides the theorem holds. The
+   speed is applied twice and the plant overshoots. The same happens with constant delays when the first input is held for
+   two periods. With the same input on both sides the theorem holds. The
    source makes this change itself in Sec. 5.1, but for another reason (the map from model inputs to plant inputs sits at the actuator),
    and says that the theorem holds with and without it. Its examples all use the same input, so
    they are not affected.
@@ -99,12 +102,13 @@ game has $M$ times as many states for each period, $M$ the number of inputs.
    are those for 16 inputs. With 9 inputs the model for the delays (2, 2) has $2.1 \cdot 10^7$ transitions, not
    $6.4 \cdot 10^7$.
 5. **Misprints.** Table 1, Robot, delays (3, 4): $3.4 \cdot 10^{11}$ should be $1.4 \cdot 10^{11}$ (its neighbours differ by
-   the factor 16). In Sec. 8.2 both targets are called "Target1".
+   the factor 16). In Sec. 8.2 both targets are called "Target1". The robot's
+   dynamics are printed with $\upsilon_1$ in both coordinates; the second is $\upsilon_2$.
 
 ## Differences from the source
 
 - The past states are left out of the game (R-0149, item 4). For the robot with both delays 2 the game
-  has $4096 \cdot 81 = 331{,}776$ states. The source's model has about 2.4 million, stored as a decision diagram. A game with
+  has $3440 \cdot 81 = 278{,}640$ states outside the obstacles. The source's model has about 2.4 million, stored as a decision diagram. A game with
   the pending inputs as part of the state is known for delayed control of games on graphs
   (`chen2018unsure`).
 - The first periods, before any packet arrives, are part of `start_cells` and `steps_bound`.
@@ -112,7 +116,7 @@ game has $M$ times as many states for each period, $M$ the number of inputs.
 
 ## Results
 
-Table 1: nine of the ten sizes for the robot are equal in the printed digits, the tenth is the misprint
+Table 1: nine of the ten sizes for the robot are equal in the printed digits (the source cuts off, it does not round), the tenth is the misprint
 above. For the small system SM the printed sizes are larger by 6, 14 or 30, depending on the state delay
 only; ddma does not count the start states in which no packet has been sent, which may be the reason. Fig. 7: from
 (10, 10) the robot visits both targets again and again (12 changes of target in 600 periods) without touching an obstacle,

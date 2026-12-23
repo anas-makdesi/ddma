@@ -175,7 +175,8 @@ def test_waiting_repeats_the_last_input():
 @pytest.mark.parametrize("seed", range(4))
 def test_feedback_refinement_is_kept(seed):
     """R-0149, item 1: if Q is a feedback refinement relation from the plant to its finite
-    model, the lifted relation is one between the network models (brute force)."""
+    model that relates each state to one cell, the lifted relation is one between the network
+    models (brute force)."""
     rng = np.random.default_rng(seed)
     nc, nq, m = 5, 3, 2
     cell = np.concatenate([np.arange(nq), rng.integers(0, nq, nc - nq)])
@@ -203,6 +204,15 @@ def test_feedback_refinement_is_kept(seed):
             assert z.size and set(img[z]) <= set(A.successors(img[i], p).tolist())
 
 
+def test_feedback_refinement_needs_one_cell_per_state():
+    """R-0149, item 1, first example: with two related cells the stored past states break it."""
+    d = NetworkDelays(1, 1)
+    M = network_model(table([[[0, 1]], [[0, 1]]]), d, initial_inputs=[0])
+    both = [i for i, s in enumerate(M.states) if s[0] == (1, 1)]
+    reached = {M.states[z][0] for i in both for z in M.successors(i, 0)}
+    assert reached == {(0, 1), (1, 1)}  # the plant's next tuple (x, x) is related to (0, 0) too
+
+
 def largest_alternating(A, B, out_a, out_b):
     """The largest relation in which every input of A has an answer in B (Def. 3.3 (ii)-(iii)
     of the source with precision 0), by removing pairs."""
@@ -222,38 +232,52 @@ def largest_alternating(A, B, out_a, out_b):
 
 
 def counterexample():
-    """The plant x+ = x + v with v in {-1, 0, 1} (states 0, 1; 2 stands for every other state)
-    and the finite model with the inputs "go to 0" and "go to 1"."""
-    plant = table([[[2], [0], [1]], [[0], [1], [2]], [[2], [2], [2]]])
-    model = table([[[0], [1]], [[0], [1]]])
+    """The plant xi' = v, v in {-1, 0, 1}, sampled with period 1 and read as floor(xi) mod 3
+    (its exact finite quotient), and the model with the inputs "go to class r"."""
+    plant = table([[[(r + v) % 3] for v in (-1, 0, 1)] for r in range(3)])
+    model = table([[[0], [1], [2]]] * 3)
     return plant, model
 
 
 def test_theorem_5_1_fails_when_the_input_may_depend_on_the_state():
-    """R-0149, item 2: the finite model is related to the plant (precision 0), but with the
-    input delay in [1, 2] no alternating simulation relates the network models."""
+    """R-0149, item 2: plant and model are related both ways (precision 0, so also bisimilar),
+    but no longer once an input can be applied for more than one period."""
     plant, model = counterexample()
-    R = largest_alternating(model, plant, np.arange(2), np.arange(3))
-    assert R[0, 0] and R[1, 1]
-    seen = {}
-    for sensor, actuator, timing in [
-        (1, 1, "source"),
-        (1, (1, 2), "source"),
-        (1, (1, 2), "received"),
-        (2, 1, "source"),
-    ]:
+    out = np.arange(3)
+    np.testing.assert_array_equal(largest_alternating(model, plant, out, out), np.eye(3))
+    np.testing.assert_array_equal(largest_alternating(plant, model, out, out), np.eye(3))
+
+    def related(sensor, actuator, timing):
         d = NetworkDelays(sensor, actuator)
-        A = network_model(model, d, timing=timing)
-        B = network_model(plant, d, timing=timing)
-        R = largest_alternating(A, B, A.plant_state, B.plant_state)
-        ok = np.array([R[a, B.initial].any() for a in A.initial])
-        seen[sensor, actuator, timing] = ok.tolist()
-    assert all(seen[1, 1, "source"])  # constant delays, a state at the controller from the start
-    assert not any(seen[1, (1, 2), "source"])
-    assert not any(seen[1, (1, 2), "received"])
-    # constant delays too, when the held input is applied more than once at the start: from 1
-    # with "go to 0" held (initial states are ordered by plant state, then held input)
-    assert seen[2, 1, "source"] == [True, False, False, True]
+        A, B = network_model(model, d, timing=timing), network_model(plant, d, timing=timing)
+        ab = largest_alternating(A, B, A.plant_state, B.plant_state)
+        ba = largest_alternating(B, A, B.plant_state, A.plant_state)
+        return (
+            sum(ab[a, B.initial].any() for a in A.initial),
+            sum(ba[b, A.initial].any() for b in B.initial),
+        )
+
+    assert related(1, 1, "source") == (9, 9)  # every input is applied for one period
+    assert related(1, (1, 2), "source") == (0, 0)
+    assert related(1, (1, 2), "received") == (0, 0)
+    # constant delays, but the first input is held for two periods
+    for case in [(1, 2, "source"), (2, 1, "source"), (1, 1, "received")]:
+        assert related(*case)[0] == 3
+
+
+def test_a_state_packet_can_not_be_used_before_it_arrives():
+    """R-0149, item 3: x+ = 2x + u in [-1, 1] over delays of one period. The first input that
+    the controller chooses must be -1 from 1/2 and 1 from -1/2, before anything arrived."""
+    val = [-1, -0.5, 0, 0.5, 1]
+    P = table(
+        [[[val.index(2 * x + u)] if abs(2 * x + u) <= 1 else [5] for u in (-1, 0, 1)] for x in val]
+        + [[[5]] * 3]
+    )
+    for timing, won in (("source", [-0.5, 0, 0.5]), ("received", [0])):
+        M = network_model(P, NetworkDelays(1, 1), initial=range(5), initial_inputs=[1],
+                          timing=timing)  # fmt: skip
+        c = M.safety(M.plant_state < 5)
+        assert [val[M.plant_state[s]] for s in M.initial if c.winning[s]] == won
 
 
 # ------------------------------------------------------------------ counting
@@ -407,6 +431,30 @@ def test_a_broken_bound_is_seen():
     c.delays = NetworkDelays(1, 1)
     with pytest.raises(ValueError, match="no state packet"):
         c.decide(3, -1, None, [1, 1, 1])
+
+
+def test_run_that_ends_in_the_target_counts():
+    A = line(16)
+    c = network_reach_avoid(A, NetworkDelays(1, 1), np.arange(16) >= 13, step=step, initial_input=1)
+    n = int(c.steps_bound([8.0])[0])
+    run = simulate_network(c, step, [8.0], n)
+    assert run["reached"] == n == 7 and len(run["x"]) == 8
+    assert simulate_network(c, step, [14.0], 5)["reached"] == 0
+    with pytest.raises(ValueError, match="guaranteed"):
+        simulate_network(network_safety(A, NetworkDelays(1, 1), np.arange(16) < 0), step, [8.0], 1)
+
+
+def test_what_the_controllers_refuse():
+    with pytest.raises(ValueError, match="one number"):
+        NetworkDelays(1, 1, sensor_losses=(0, 2))
+    A = line()
+    A.coverage = "most states"
+    with pytest.raises(ValueError, match="coverage"):
+        network_safety(A, NetworkDelays(1, 1), np.ones(12, bool), step=step)
+    A = line()
+    A.U = grid_partition(Box([-1.5], [1.5]), [3])
+    with pytest.raises(ValueError, match="points"):
+        network_safety(A, NetworkDelays(1, 1), np.ones(12, bool), step=step)
 
 
 def test_quantized_needs_a_deterministic_model():

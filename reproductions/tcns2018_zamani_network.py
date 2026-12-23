@@ -150,18 +150,23 @@ def table(succ):
 
 def item4():
     print("4. Corrections")
-    # x+ = 2 x + u, x in {-1, 0, 1}, u in {-1, 0, 1}; state 3: outside
-    val = [-1, 0, 1]
-    P = table([[[val.index(2 * x + u)] if abs(2 * x + u) <= 1 else [3] for u in val] for x in val]
-              + [[[3]] * 3])  # fmt: skip
+    # x+ = 2 x + u, x in {-1, -1/2, 0, 1/2, 1}, u in {-1, 0, 1}; state 5: outside
+    val = [-1, -0.5, 0, 0.5, 1]
+    P = table([[[val.index(2 * x + u)] if abs(2 * x + u) <= 1 else [5] for u in (-1, 0, 1)] for x in val]
+              + [[[5]] * 3])  # fmt: skip
     for timing in ("source", "received"):
-        M = network_model(P, NetworkDelays(1, (0, 0)), initial=[0, 1, 2], initial_inputs=[1],
+        M = network_model(P, NetworkDelays(1, 1), initial=range(5), initial_inputs=[1],
                           timing=timing)  # fmt: skip
-        ctrl = ddma.safety(M, M.plant_state < 3)
+        ctrl = ddma.safety(M, M.plant_state < 5)
         won = [val[M.plant_state[s]] for s in M.initial if ctrl.domain[s]]
-        print(f"  x+ = 2x + u, stay in [-1, 1], state packets take 1 period, tuple '{timing}': "
+        print(f"  x+ = 2x + u, stay in [-1, 1], all packets take 1 period, tuple '{timing}': "
               f"possible from {won}")  # fmt: skip
-    print("  At instant 0 no packet has arrived, so -1 and 1 get the same input: one run leaves.")
+    print(
+        "  The input held is 0. The first input chosen must be -1 from 1/2 and 1 from -1/2, but no"
+    )
+    print(
+        "  packet has arrived when it is sent, so both starts get the same input and one run leaves."
+    )
 
 
 def _plot(x, path):
