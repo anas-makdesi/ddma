@@ -36,12 +36,14 @@ Two proofs of the step condition:
   related pair with an unrelated successor. Boxes on which the remainder hides the answer are split.
 
 :func:`fit_relation` trains the networks; it evaluates both systems and needs no equations. Nothing
-in the guarantee depends on it. Rounding: floating point, not outward rounded, and the answers of
-the integer programs hold up to the solver's tolerances; ``margin`` keeps a distance from them.
+in the guarantee depends on it. "No related pair with an unrelated successor" is proven by
+multipliers (weak duality), so it does not rest on the answers of a solver. Rounding: the programs
+are written in floating point, not outward rounded; ``margin`` keeps a distance from that.
 """
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
@@ -198,12 +200,12 @@ def _matrix(system, name) -> np.ndarray:
     if not isinstance(out, TaylorModel):
         raise ValueError(f"the output map of the {name} must be linear, y = H x")
     H = out.linear[0] / r
-    size = 1e-12 * (1 + np.abs(H) @ (np.abs(X.lo) + np.abs(X.hi)))
-    if np.any(np.abs(out.r_lo[0]) > size) or np.any(np.abs(out.r_hi[0]) > size):
+    size = 2e-14 * np.abs(H) @ (np.abs(X.lo) + np.abs(X.hi))  # rounding, in any units
+    if not np.all(np.maximum(np.abs(out.r_lo[0]), np.abs(out.r_hi[0])) <= size):
         raise ValueError(f"the output map of the {name} must be linear, y = H x")
     probe = np.vstack([X.lo, X.hi, 0.3 * X.lo + 0.7 * X.hi])
     got = _rows(system.output_map(probe), (3, None))
-    if got.shape[1] != len(H) or not np.allclose(got, probe @ H.T, rtol=1e-9, atol=1e-12):
+    if got.shape[1] != len(H) or not np.all(np.abs(got - probe @ H.T) <= size):
         raise ValueError(f"the output map of the {name} must be linear, y = H x")
     return H
 
@@ -241,13 +243,20 @@ class SystemPair:
         p = len(self.H)
         if len(self.Hh) != p:
             raise ValueError("the two systems must have the same number of outputs")
-        rows, rank = self.H, np.linalg.matrix_rank(self.H)
-        if rank < p:
+        # in units of the state set, every output with the largest coefficient 1
+        unit = np.where(self.X.hi > self.X.lo, 0.5 * (self.X.hi - self.X.lo), 1.0)
+        S = self.H * unit
+        top = np.abs(S).max(axis=1, keepdims=True)
+        if not np.all(top > 0) or np.linalg.matrix_rank(S / top) < p:
             raise ValueError("the outputs of the target must be linearly independent")
-        for unit in np.eye(self.n):  # coordinates of x that complete H
-            more = np.vstack([rows, unit])
-            if len(rows) < self.n and np.linalg.matrix_rank(more) > len(rows):
-                rows = more
+        rows, basis = self.H, np.linalg.qr((S / top).T)[0]
+        for _ in range(self.n - p):  # the coordinates of x that complete H best
+            left = 1 - np.sum(basis**2, axis=1)
+            i = int(np.flatnonzero(left >= left.max() - 1e-9)[0])
+            new = np.eye(self.n)[i] - basis @ basis[i]
+            new -= basis @ (basis.T @ new)
+            basis = np.column_stack([basis, new / np.linalg.norm(new)])
+            rows = np.vstack([rows, np.eye(self.n)[i]])
         # s = Q (x, x_hat), (x, x_hat) = P s
         self.Q = np.block(
             [
@@ -274,6 +283,11 @@ class SystemPair:
     def error(self, z) -> np.ndarray:
         """:math:`\\|h(x) - \\hat h(\\hat x)\\|_\\infty` for rows :math:`(x, \\hat x)`."""
         return np.abs(z[:, : self.n] @ self.H.T - z[:, self.n :] @ self.Hh.T).max(axis=1)
+
+    def output_rounding(self) -> np.ndarray:
+        """What rounding may do to the difference of the outputs on the state sets."""
+        far = [np.maximum(np.abs(b.lo), np.abs(b.hi)) for b in (self.X, self.Xh)]
+        return 2e-14 * (np.abs(self.H) @ far[0] + np.abs(self.Hh) @ far[1])
 
     def region(self, epsilon) -> tuple:
         """``(lo, hi)`` in the coordinates s: a box that contains every pair in
@@ -510,6 +524,15 @@ def _folded(network, A, c) -> NeuralNetwork:
     return NeuralNetwork(W, b, slope=network.slope, activation=network.activation)
 
 
+def _rounding(network, M, far) -> np.ndarray:
+    """What rounding may do to the outputs of a network whose input is a product of the matrix M
+    with numbers up to ``far``: large numbers that cancel are off by their last digits."""
+    size = np.abs(M) @ far
+    for W, b in zip(network.weights, network.biases):
+        size = np.abs(W) @ size + np.abs(b)
+    return 1e-15 * size
+
+
 class _Program:
     """A mixed-integer linear program that is written row by row."""
 
@@ -572,69 +595,131 @@ class _Program:
             for w, c in zip(W, b)
         ]
 
-    def solve(self, objective, seconds):
-        """Minimise: ``(status, point, value)`` with status ``"infeasible"``, ``"optimal"`` or
-        ``"open"`` (no answer in time)."""
-        from scipy.optimize import Bounds, LinearConstraint, milp
+    def scaled(self):
+        """``(A, L, U, mid, half, binary)`` of the program in variables over [-1, 1] (binaries
+        over {0, 1}), every row with the largest coefficient 1; None when the numbers are too
+        large or too small for that. The solver drops coefficients of about 1e-9, so those up to
+        1e-8 are taken out here and widen the limits of their row, like the rounding of the
+        shift: no solution is lost."""
         from scipy.sparse import csr_matrix, diags
 
-        c = np.zeros(len(self.lo))
-        for j, v in objective:
-            c[j] += v
-        # The solver drops coefficients of about 1e-9 and has absolute tolerances. So every
-        # variable runs over [-1, 1] (binaries over {0, 1}) and the largest coefficient of every
-        # row is 1. What is still tiny, the rounding of the shift, and 1e-6 widen the limits:
-        # with thinner rows HiGHS was seen to call feasible programs infeasible.
         lo, hi, binary = np.array(self.lo), np.array(self.hi), np.array(self.binary, bool)
+        n = len(lo)
         mid = np.where(binary, 0.0, 0.5 * (lo + hi))
         half = np.where(binary, 1.0, 0.5 * (hi - lo))
-        A = csr_matrix((self.v, (self.i, self.j)), shape=(len(self.L), len(c)))
+        A = csr_matrix((self.v, (self.i, self.j)), shape=(len(self.L), n))
         L, U = np.array(self.L), np.array(self.U)
         shift, size = A @ mid, abs(A) @ (np.abs(mid) + half)
         size = (
             size + np.where(np.isfinite(L), np.abs(L), 0) + np.where(np.isfinite(U), np.abs(U), 0)
         )
         if not (np.all(np.isfinite(size)) and np.all(np.isfinite(np.r_[mid, half]))):
-            return "open", None, -np.inf
+            return None
         A = (A @ diags(half)).tocsr()
         top = abs(A).max(axis=1).toarray().reshape(-1)
         top = np.where(top > 0, top, 1.0)
         if top.min() < 1e-290:
-            return "open", None, -np.inf
+            return None
         A = (diags(1 / top) @ A).tocsr()
         small = np.abs(A.data) <= 1e-8
         loose = csr_matrix((np.abs(A.data) * small, A.indices, A.indptr), A.shape).sum(axis=1)
-        loose = np.asarray(loose).reshape(-1) + 1e-6
-        loose = loose + (1e-14 + 1e-15 * len(c)) * size / top
+        loose = np.asarray(loose).reshape(-1) + (1e-14 + 1e-15 * n) * size / top
         A.data[small] = 0.0
         A.eliminate_zeros()
         L, U = (L - shift) / top - loose, (U - shift) / top + loose
         # limits that every point meets; the solver reads 1e20 as infinity, but not 1e19
-        reach = abs(A).sum(axis=1).reshape(-1)
-        reach = np.asarray(reach).reshape(-1)
+        reach = np.asarray(abs(A).sum(axis=1)).reshape(-1)
         L, U = np.where(L < -reach, -np.inf, L), np.where(U > reach, np.inf, U)
-        if np.any(L > reach + 1e-6) or np.any(U < -reach - 1e-6):
-            return "infeasible", None, np.inf
-        res = milp(
-            c * half,
-            integrality=self.binary,
-            bounds=Bounds(np.where(binary, 0.0, -1.0), 1.0),
-            constraints=LinearConstraint(A, L, U),
-            options={"time_limit": float(seconds)},
-        )
-        point = None if res.x is None else mid + half * res.x
-        if res.status == 2:
-            return "infeasible", None, np.inf
-        if res.status == 0:
-            return "optimal", point, float(res.fun + c @ mid)
-        return "open", point, -np.inf
+        return A, L, U, mid, half, binary
+
+    def solve(self, seconds) -> tuple:
+        """``(True, None)`` when the program provably has no solution; else ``(False, point)``
+        with a point that meets the rows up to the solver's accuracy and the last row as well as
+        its branch allows (None when time ran out or the numbers are too extreme)."""
+        scaled = self.scaled()
+        if scaled is None:
+            return False, None
+        A, L, U, mid, half, binary = scaled
+        proven, x = _no_solution(A, L, U, binary, time.monotonic() + float(seconds))
+        return proven, None if x is None else mid + half * x
+
+
+def _no_solution(A, L, U, binary, end) -> tuple:
+    """Whether no x with ``L <= A x <= U``, :math:`x_j \\in \\{0, 1\\}` for ``binary`` and
+    :math:`x_j \\in [-1, 1]` for the others exists: ``(True, None)`` with a proof, else
+    ``(False, x)`` with the point that stopped it (None when the time ``end`` did).
+
+    Branch and bound on the binaries. A branch, a box [l, u] of x, is closed only by numbers
+    :math:`y \\ge 0`, one per one-sided row :math:`g_i x \\le h_i`, with
+    :math:`\\min_{l \\le x \\le u} (y^T G) x > y^T h` by more than the rounding of this one line,
+    which no solution can satisfy (weak duality), however inexact y is. A solver only proposes y:
+    the multipliers of a linear program in which every row may be missed at a price, so that it
+    always has a solution. Solvers of integer programs were not reliable enough: HiGHS 1.12 was
+    seen to call programs with solutions infeasible.
+
+    First the last row, the goal of the search, is met as well as possible while the others cost
+    1000 times more; if that proves nothing and other rows are missed, all rows count alike."""
+    from scipy.optimize import linprog
+    from scipy.sparse import csr_matrix, hstack, vstack
+
+    up, down = np.isfinite(U), np.isfinite(L)
+    G = csr_matrix(vstack([A[up], -A[down]]))
+    h = np.r_[U[up], -L[down]]
+    k, n = G.shape
+    if not k:
+        return False, np.zeros(n)
+    goal = np.zeros((k, 1))
+    if up[-1]:
+        goal[int(up.sum()) - 1] = 1.0
+    T = csr_matrix(hstack([G, -goal, goal - 1.0]))
+    size, unit = abs(G), 4e-16 * (n + k + 4)
+    columns = size.T.tocsr()
+    first = np.r_[np.zeros(n), 1.0, 1000.0], -np.inf if up[-1] else 0.0
+    second = np.r_[np.zeros(n), 1.0, 1.0], 0.0
+
+    def attempt(lo, hi, cost, least):
+        """``(closed, x, y, how far other rows are missed)``."""
+        bounds = np.column_stack([np.r_[lo, least, 0.0], np.r_[hi, np.inf, np.inf]])
+        res = linprog(cost, A_ub=T, b_ub=h, bounds=bounds, method="highs")
+        if res.status != 0:
+            return False, None, None, np.inf
+        y = np.maximum(-res.ineqlin.marginals, 0.0)
+        q = G.T @ y
+        gap = np.minimum(q * lo, q * hi).sum() - y @ h
+        rounding = unit * ((columns @ y).sum() + y @ np.abs(h))
+        return bool(gap > rounding), res.x[:n], y, res.x[-1]
+
+    todo = [(np.where(binary, 0.0, -1.0), np.ones(n))]
+    while todo:
+        if time.monotonic() > end:
+            return False, None
+        lo, hi = todo.pop()
+        closed, x, y, missed = attempt(lo, hi, *first)
+        if not closed and missed > 1e-9:
+            closed, x2, y2, _ = attempt(lo, hi, *second)
+            x, y = (x, y) if x2 is None else (x2, y2)
+        if closed:
+            continue
+        free = np.flatnonzero(binary & (lo < hi))
+        part = np.full(len(free), 0.5) if x is None else np.minimum(x[free], 1 - x[free])
+        if not free.size or part.max() <= 1e-9 and missed <= 1e-9:
+            return False, x
+        # split the undecided neuron on which the multipliers weigh most
+        weight = np.ones(len(free)) if y is None else (columns @ y)[free]
+        i = int((part * (weight + 1e-9)).argmax())
+        j, high = free[i], x is not None and x[free[i]] >= 0.5
+        for v in (0.0, 1.0) if high else (1.0, 0.0):  # the nearer side is looked at first
+            a, b = lo.copy(), hi.copy()
+            a[j] = b[j] = v
+            todo.append((a, b))
+    return True, None
 
 
 def _program_assumption(margin, programs) -> Assumption:
     return Assumption(
         "integer_programs",
-        "the mixed-integer programs that were reported infeasible are infeasible; the "
-        "solver works in floating point, and each condition was tested with a margin",
+        "the mixed-integer programs, written in floating point with a margin on each condition, "
+        "stand for the exact ones; that they have no solution is proven by multipliers",
         parameters={"margin": margin, "programs": programs},
         source=PROGRAMS,
     )
@@ -672,7 +757,8 @@ class RelationCertificate:
         return (
             Assumption(
                 "known_dynamics",
-                "the two systems follow the given equations exactly, without disturbance",
+                "the two systems follow the given equations exactly, without disturbance; the "
+                "equations have a value at every state and input of the sets (tried on samples)",
             ),
             _program_assumption(self.margin, self.n_programs),
         )
@@ -705,6 +791,10 @@ class _Prover:
         self.n_binary = self.n_programs = 0
         self.state_lo = np.r_[p.X.lo, p.Xh.lo]
         self.state_hi = np.r_[p.X.hi, p.Xh.hi]
+        far = np.maximum(np.abs(self.state_lo), np.abs(self.state_hi))
+        Z, far_u = np.abs(p.P) @ np.abs(p.Q), np.maximum(np.abs(p.Uh.lo), np.abs(p.Uh.hi))
+        self.V_rounding = _rounding(relation.V, Z, far)
+        self.K_rounding = _rounding(relation.K.network, np.eye(len(T)), np.r_[Z @ far, far_u])
 
     def images(self, lo, hi, u_lo, u_hi) -> TaylorModel:
         """The next pair in the coordinates s, on the box of (s, u_hat) and inputs u."""
@@ -759,8 +849,8 @@ class _Prover:
 
     def program(self, lo, hi, goal):
         """The search for a related pair in the box whose successor misses the goal by less than
-        the margin or by more: ``(status, point)``; None when bounds alone exclude it. A box on
-        which the dynamics have no enclosure stays open."""
+        the margin or by more: ``(there is none, point)``; None when bounds alone exclude it. A
+        box on which the dynamics have no enclosure stays open."""
         p, m = self.p, _Program()
         c, r = 0.5 * (lo + hi), 0.5 * (hi - lo)
         x, reach = p.P @ c[: self.ns], np.abs(p.P) @ r[: self.ns]
@@ -771,7 +861,7 @@ class _Prover:
         try:
             y = self.images(lo[None], hi[None], u_lo[None], u_hi[None])[0]
         except EnclosureError:
-            return "open", None
+            return False, None
         half = np.r_[r, 0.5 * (u_hi - u_lo)]
         y_lo, y_hi = y.range()
         if goal is not None:
@@ -790,7 +880,7 @@ class _Prover:
         raw_lo, raw_hi = (v[0] for v in self.K.box_bounds(lo[None], hi[None]))
         for i, (terms, const) in enumerate(m.network(self.K, z, lo, hi)):
             v = m.var(raw_lo[i], raw_hi[i])
-            m.row([*terms, (v, -1.0)], -const, -const)
+            m.row([*terms, (v, -1.0)], -const - self.K_rounding[i], -const + self.K_rounding[i])
             a, b = p.U.lo[i], p.U.hi[i]
             if raw_lo[i] < a or raw_hi[i] > b:
                 clip = NeuralNetwork([[[1.0], [1.0]], [[1.0, -1.0]]], [[-a, -b], [a]])
@@ -818,8 +908,8 @@ class _Prover:
             m.row(terms, -np.inf, -(limit - self.margin * size))
         self.n_binary = max(self.n_binary, sum(m.binary))
         self.n_programs += 1
-        status, point, _ = m.solve(terms, self.seconds)
-        return status, None if point is None else point[: len(z)]
+        proven, point = m.solve(self.seconds)
+        return proven, None if point is None else point[: len(z)]
 
 
 def certify_relation(
@@ -847,8 +937,15 @@ def certify_relation(
     p, prover = relation.pair, _Prover(relation, float(margin), float(seconds))
     width = prover.state_hi - prover.state_lo
     far = np.maximum(np.abs(prover.state_lo), np.abs(prover.state_hi))
-    if np.any((width > 0) & (1e-14 * far > margin * width)):
+    if not np.all((width == 0) | (1e-14 * far <= margin * width)):
         raise ValueError("the state boxes are too far from 0 for floating point: shift them")
+    if not np.all(p.output_rounding() <= margin * relation.epsilon):
+        raise ValueError("the outputs are too large for floating point beside epsilon: shift them")
+    if not np.all(prover.V_rounding <= 0.1 * margin):
+        raise ValueError(
+            "V is too steep for floating point with states of this size: scale it or shift them"
+        )
+    _check_defined(p)
     a, b = p.region(relation.epsilon)
     a, b = np.r_[a, p.Uh.lo], np.r_[b, p.Uh.hi]
     todo = [(a, b, goal) for goal in prover.goals()[::-1]]
@@ -860,7 +957,7 @@ def certify_relation(
         lo, hi, goal = todo.pop()
         n_boxes += 1
         answer = prover.program(lo, hi, goal)
-        if answer is None or answer[0] == "infeasible":
+        if answer is None or answer[0]:
             continue
         if answer[1] is not None:
             s = np.clip(answer[1], lo, hi)
@@ -905,6 +1002,24 @@ def certify_relation(
     )
 
 
+def _check_defined(p, points=4096):
+    """Refuse dynamics without a value at a state of the sets (a root of a negative number):
+    corners and random points are tried."""
+    lo, hi = np.r_[p.X.lo, p.Xh.lo, p.U.lo, p.Uh.lo], np.r_[p.X.hi, p.Xh.hi, p.U.hi, p.Uh.hi]
+    rng = np.random.default_rng(0)
+    w = rng.random((points, len(lo)))
+    w[: points // 2] = np.round(w[: points // 2])  # corners
+    if len(lo) <= 11:  # all of them
+        w[: 2 ** len(lo)] = np.stack(np.unravel_index(np.arange(2 ** len(lo)), (2,) * len(lo)), 1)
+    v = np.clip(lo + (hi - lo) * w, lo, hi)
+    n = p.n + p.nh
+    with np.errstate(all="ignore"):
+        y = p.step(v[:, :n], v[:, n : n + p.m], v[:, n + p.m :])
+    if not np.all(np.isfinite(y)):
+        i = int(np.flatnonzero(~np.all(np.isfinite(y), axis=1))[0])
+        raise ValueError(f"the dynamics have no finite value at (x, x_hat, u, u_hat) = {v[i]}")
+
+
 def _some_pair(relation, points=20000):
     """One related pair, or None: a relation without pairs satisfies the step condition too."""
     p = relation.pair
@@ -928,30 +1043,35 @@ def certify_starts(
     if np.any(lo < p.Xh.lo) or np.any(hi > p.Xh.hi):
         raise ValueError("the source starts must lie in its state set")
 
-    def within(M, m, low, high):
+    def within(M, m, low, high, width):
         c, r = M @ (0.5 * (lo + hi)) + m, np.abs(M) @ (0.5 * (hi - lo))
-        tol = 1e-12 * (1 + np.abs(c) + r)
+        # rounding of this line, and never much beside the width
+        tol = 1e-15 * (np.abs(M) @ np.maximum(np.abs(lo), np.abs(hi)) + np.abs(m))
+        tol = np.minimum(tol, 1e-9 * width)
         return np.all(c - r >= low - tol) and np.all(c + r <= high + tol)
 
-    if not within(A, a, np.maximum(x0.lo, p.X.lo), np.minimum(x0.hi, p.X.hi)):
+    low, high = np.maximum(x0.lo, p.X.lo), np.minimum(x0.hi, p.X.hi)
+    if not within(A, a, low, high, p.X.hi - p.X.lo):
         return False
-    if not within(p.H @ A - p.Hh, p.H @ a, -relation.epsilon, relation.epsilon):
+    eps = relation.epsilon
+    if not np.all(p.output_rounding() <= margin * eps):  # large numbers cancel here
+        return False
+    if not within(p.H @ A - p.Hh, p.H @ a, -eps, eps, eps):
         return False
     # V on the graph of the starts, in the coordinates s so that differences cancel exactly
     graph = np.vstack([A, np.eye(p.nh)])
     V = _folded(relation.V, p.P, np.zeros(len(p.P)))
     offset = p.Q @ np.r_[a, np.zeros(p.nh)]
-    rounding = 1e-15 * (np.abs(V.weights[0]) @ (np.abs(p.Q) @ np.r_[np.abs(a), np.zeros(p.nh)]))
-    for W in V.weights[1:]:
-        rounding = np.abs(W) @ rounding
-    if not rounding[0] <= 0.1 * margin:  # large numbers cancel here
-        return False
+    far = np.maximum(np.abs(lo), np.abs(hi))
+    far = np.r_[np.abs(A) @ far + np.abs(a), far]
+    if not np.all(_rounding(relation.V, np.abs(p.P) @ np.abs(p.Q), far) <= 0.1 * margin):
+        return False  # large numbers cancel here
     V = _folded(V, p.Q @ graph, offset)
     m = _Program()
     z = [m.var(u, v) for u, v in zip(lo, hi)]
     ((terms, const),) = m.network(V, z, lo, hi)
     m.row(terms, -np.inf, LEVEL + margin - const)
-    return m.solve(terms, 60.0)[0] == "infeasible"
+    return m.solve(60.0)[0]
 
 
 # --------------------------------------------------------------------------------- training
