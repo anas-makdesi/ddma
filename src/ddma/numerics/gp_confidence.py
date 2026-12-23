@@ -282,7 +282,7 @@ def rkhs_approximation(
     # rounding: a kernel value is off by a few units, more for coordinates that are large in
     # length scales (their differences lose digits), and so is every sum of len(z) terms
     far = float(np.max(np.maximum(np.abs(lo), np.abs(hi)) / ls))
-    rounding = 8 * (len(z) + 4) * (1 + far) * np.finfo(float).eps * kernel.variance
+    rounding = 8 * (len(z) + 4 + far) * np.finfo(float).eps * kernel.variance
     size = float(np.abs(c).sum())
     B = float(np.sqrt(max(c @ K @ c, 0.0) + rounding * size**2))
     m = max(3, int(round(40_000 ** (1 / n))) if points is None else int(points))
