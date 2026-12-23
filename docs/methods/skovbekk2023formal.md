@@ -110,6 +110,11 @@ with the same answer (yes, no, undecided), "opposite" a yes against a no.
   needs the product of the probabilities, hence independence (example in R-0125).
 - **Alg. 1 with a time limit** can return a lower bound that is too large (example in R-0125, item 5). The figures that use it have no limit.
 - **More than one input** and split cells are not covered by `cluster_bounds`.
+- **Learned systems are not covered.** Thm. 1 and Alg. 1 are about a known $f$ and noise drawn anew in every step, and so is ddma. The learned example
+  (Figs. 4(a) to 4(c)) also needs a bound on the learning error, which the paper does not print; it refers to `jackson2021strategy` (read as arXiv:2104.02172).
+  There, Thm. 1 puts the probability that the learning error is small into the probability of a step, and Thm. 2 uses the result for whole runs. But this error does not change along a run, so
+  its probability must not be multiplied from step to step. If the figures were made that way (inferred, not stated), their answers are not guaranteed.
+  With a learned $f$, use an error bound that holds for all steps at once and keep its confidence apart.
 
 ## Not reproduced
 
