@@ -901,7 +901,11 @@ def search_bisimulation(
         return min(rest, query_timeout)
 
     data: dict = {}
-    program.check_domain(left())
+    try:
+        program.check_domain(left())
+    except SolverUndecided:
+        left()  # out of time: LearningFailed
+        raise
     verifier = verifier_class(program, features, strong, left)
     observed = verifier.observations()
     if not observed:
