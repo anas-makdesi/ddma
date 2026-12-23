@@ -279,15 +279,17 @@ def rkhs_approximation(
     z = mesh(int(centres))
     K = kernel(z, z)
     c = np.linalg.solve(K + ridge * kernel.variance * np.eye(len(z)), np.asarray(f(z), float))
-    # rounding: a kernel value is off by a few units, more for coordinates that are large in
-    # length scales (their differences lose digits), and so is every sum of len(z) terms
+    # rounding: a kernel value is off by a few units, and so is every sum of len(z) terms; the
+    # term for coordinates that are large in length scales is on the safe side
     far = float(np.max(np.maximum(np.abs(lo), np.abs(hi)) / ls))
     rounding = 8 * (len(z) + 4 + far) * np.finfo(float).eps * kernel.variance
     size = float(np.abs(c).sum())
-    B = float(np.sqrt(max(c @ K @ c, 0.0) + rounding * size**2))
+    unit = c / size if size > 0 else c  # so that squares of tiny weights do not become 0
+    B = size * float(np.sqrt(max(unit @ K @ unit, 0.0) + rounding))
     m = max(3, int(round(40_000 ** (1 / n))) if points is None else int(points))
     x = mesh(m)
-    h = (hi - lo) / (m - 1) / 2
+    # half the gap of the grid, whose points are rounded
+    h = (hi - lo) / (m - 1) / 2 + 2 * np.spacing(np.maximum(np.abs(lo), np.abs(hi)))
     r2 = float(np.sum((h / ls) ** 2))
     zeta = 0.0
     for i in range(0, len(x), _CHUNK):

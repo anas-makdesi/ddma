@@ -247,9 +247,6 @@ class _Period:
     def __init__(self, mode: LinearJumpDiffusion, safe_set, period: float, nodes: int):
         n = mode.n_x
         self.tau, self.n, self.K = period, n, int(nodes)
-        # a margin for rounding, relative to the terms of a sum: the doublings of _flow amplify it
-        # about as the size of F times the period
-        self.eps = 256 * n * _EPS * (1.0 + period * np.linalg.norm(mode.A, 1))
         t = np.linspace(0.0, period, self.K + 1)
         with np.errstate(over="ignore", invalid="ignore"):
             flow = [_flow(mode.A, mode.G @ mode.G.T, mode.c, s) for s in t]
@@ -281,6 +278,7 @@ class _Period:
         self.E = np.array([self.T @ e @ back for e in E])
         self.C = np.einsum("ij,kjl,ml->kim", self.T, cov, self.T)
         self.d = mean @ self.T.T
+        self.eps, self.cov, self.swing = self._rounding(mode)
         # row a[h, k] and r[h, k]: the mean of h z(t_k) given both ends is a z(0) + r z(tau) + b
         r = np.einsum("hi,kij,klj->hkl", h, self.C, np.array([self.E[self.K - k] for k in
                                                               range(self.K + 1)]))  # fmt: skip
@@ -322,14 +320,49 @@ class _Period:
         self.var = np.maximum(var_free - np.sum(r**2, axis=2), 0.0)
         self.var[:, [0, -1]] = 0.0
         # the difference can cancel, for example when F is unstable: its rounding error
-        wrong = np.linalg.norm(self.C[-1] - np.eye(n), 2)  # that of the coordinates
-        self.off = (self.eps + 8 * wrong) * (np.sum(h**2, axis=1)[:, None] + np.sum(r**2, axis=2))
+        self.off = (4 * self.eps + 8 * self.cov) * (
+            np.sum(h**2, axis=1)[:, None] + np.sum(r**2, axis=2)
+        )
         full = _norm(h)
         bend = 2 * _norm(hFF) * full + 2 * _norm(hF) ** 2 + 2 * np.abs(np.sum(hFQ * h, axis=1))
         self.tops_free = self._tops(self.var_free + self.off, curve * bend)
         bend = bend + 2 * grow**2 * (_norm(hF) + _norm(hQ)) ** 2
         bend = bend + 2 * grow**2 * full * (_norm(hFF) + _norm(hFQ - hQ @ F.T))
         self.tops = self._tops(self.var + self.off, curve * bend)
+
+    def _rounding(self, mode) -> tuple:
+        """``(eps, cov, swing)``: a margin for rounding, relative to the terms of a sum, one for the
+        difference between the covariance of :math:`z(\\Delta t)` and the identity, and the size of
+        the terms of the drift, which can cancel over a period (a rotation).
+
+        An error made at the time ``s`` is carried to the end by ``T E(t - s)``. That is large when
+        the noise is weak in a direction that the flow stretches; the computed covariance does not
+        show it. An estimate with a wide margin, not a proof."""
+        N = 32
+        flow = [_flow(mode.A, mode.G @ mode.G.T, mode.c, self.tau * k / N) for k in range(N + 1)]
+        E, cov = np.array([f[0] for f in flow]), np.array([f[1] for f in flow])
+        size = np.linalg.norm(cov, 2, axis=(1, 2))
+        half = np.arange(0, N + 1, 2)  # a doubling computes E C E^T with the terms of its middle
+        size[half] = np.maximum(
+            size[half], np.linalg.norm(E[half // 2], 2, axis=(1, 2)) ** 2 * size[half // 2]
+        )
+        carry = np.linalg.norm(self.T @ E, 2, axis=(1, 2)) ** 2
+        # per time: what the errors made until then have grown to
+        grown = np.array([(carry[: k + 1] * size[k::-1]).max() for k in range(N + 1)])
+        fed = self.tau * np.linalg.norm(mode.G, 2) ** 2 * carry  # the rounding of G G^T
+        grown = np.maximum.accumulate(np.maximum(grown, fed))
+        eps = 256 * self.n * _EPS * (1.0 + self.tau * np.linalg.norm(mode.A, 1))
+        wrong = np.linalg.norm(self.C[-1] - np.eye(self.n), 2)
+        # the weight of the end holds the covariance of a time and the flow from then on
+        stretch = np.linalg.norm(self.T @ E @ np.linalg.inv(self.T), 2, axis=(1, 2))
+        weight = eps * (grown * stretch[::-1]).max() + wrong
+        if not weight <= 1e-6:
+            raise ValueError(
+                "the noise is too weak in a direction that the dynamics stretch: rounding would "
+                "decide the result; use a shorter period"
+            )
+        swing = self.tau * _norm(E @ mode.c @ self.T.T).max()
+        return eps + weight, eps * (1.0 + grown[-1]) + wrong, swing
 
     # ------------------------------------------------------------- parts of the period
     @staticmethod
@@ -372,7 +405,8 @@ class _Period:
         P, M = np.maximum(self.E[-1], 0.0), np.minimum(self.E[-1], 0.0)
         a, b = lo @ P.T + hi @ M.T + self.d[-1], hi @ P.T + lo @ M.T + self.d[-1]
         size = np.maximum(np.abs(lo), np.abs(hi)).max(initial=0.0) + np.abs(self.d[-1]).max()
-        slack = 0.25 * self.eps * (size * np.abs(self.E[-1]).sum(axis=1).max() + 1.0)
+        size = size * np.abs(self.E[-1]).sum(axis=1).max() + self.swing + 1.0
+        slack = self.eps * size
         return a - slack, b + slack
 
     def _size(self, lo, hi):
@@ -382,7 +416,14 @@ class _Period:
         rows = max(
             np.abs(m).sum(axis=2).max() for m in (np.abs(self.r) @ end, self.r, self.a, self.a_free)
         )
-        return rows * big + np.abs(self.l).max() + np.abs(self.b).max() + np.abs(self.b_free).max()
+        drift = self.swing * _norm(self.h).max() * (1.0 + np.abs(self.r).sum(axis=2).max())
+        return (
+            rows * big
+            + drift
+            + np.abs(self.l).max()
+            + np.abs(self.b).max()
+            + np.abs(self.b_free).max()
+        )
 
     def stay_whole(self, lo, hi) -> tuple:
         """``(least, most)`` per cell: bounds on the probability of staying in the safe set for the
@@ -619,8 +660,8 @@ def diffusion_abstraction(
         results=(RESULT, "R-0096"),
         note="the lower bound on staying in the safe set between two instants is ddma's (R-0143, "
         "items 1 to 3), not the source's; the sums and exponentials carry a rounding margin, "
-        "but the rounding errors of the matrix exponentials and of the change to independent "
-        "noise are not bounded",
+        "but those for the matrix exponentials and for the change to independent noise are "
+        "estimates, not proven",
     )
     method = Method(
         "ddma.methods.switched_diffusion",
@@ -720,7 +761,9 @@ def _landing(p, ends, lo, hi, noise, far, a, stay) -> tuple:
     j = near[k]
     if near.size:
         p_lo, p_hi = noise.box_range(end_lo[near], end_hi[near], m_lo, m_hi)
-        p_lo, p_hi = p_lo[i, k], p_hi[i, k]
+        # the noise has the covariance I up to p.cov: at most this in total variation
+        wrong = 1.5 * p.n * p.cov
+        p_lo, p_hi = np.maximum(p_lo[i, k] - wrong, 0.0), np.minimum(p_hi[i, k] + wrong, 1.0)
     else:
         p_lo = p_hi = np.zeros(0)
     p_lo = np.where(inside[j], p_lo, 0.0)
@@ -730,7 +773,7 @@ def _landing(p, ends, lo, hi, noise, far, a, stay) -> tuple:
         least, whole_least = stay(a, lo, hi, end_lo, end_hi, i, j)
         least = np.minimum(least, most)
     sizes = np.bincount(i, minlength=lo.shape[0])
-    rest = np.where(sizes < meets.size, far, 0.0)
+    rest = np.where(sizes < meets.size, far + 1.5 * p.n * p.cov, 0.0)
     return (
         sizes, j, p_lo * least * (1 - 4 * _EPS), np.minimum(p_hi * most * (1 + 4 * _EPS), 1.0),
         np.maximum(1.0 - whole_most - 1e-14, 0.0), np.minimum(1.0 - whole_least + 1e-14, 1.0), rest,

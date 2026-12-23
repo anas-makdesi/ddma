@@ -328,3 +328,90 @@ def test_many_features():
     g = GaussianProcess(np.zeros((1, d)), np.zeros(1), 1.0, signal=1.0, noise=0.1)
     e = g.sample_error(np.full((1, d), -1.8), np.full((1, d), 1.8), 0.05)
     assert np.isfinite(e).all() and e[0, 0] > 1
+
+
+def test_data_far_from_the_origin_give_the_same_bounds():
+    """Distances between points far from the origin used to cancel: at 1e7 length scales the bound
+    was 0.0075 where the error was 0.118."""
+    x, lo = np.linspace(-3, 3, 13)[:, None], np.linspace(-3, 3, 61)[:-1, None]
+    for off in (2.0**20, 2.0**24, 2.0**30):  # sums with these numbers are exact enough
+        q = np.round(lo * 2**20) / 2**20
+        d = np.round(x * 2**20) / 2**20
+        near = GaussianProcess(d, np.sin(d), 1.0, noise=0.01)
+        far = GaussianProcess(d + off, np.sin(d), 1.0, noise=0.01)
+        assert np.allclose(far.mean(q + off), near.mean(q), atol=1e-7)
+        assert np.allclose(far.std(q + off), near.std(q), atol=1e-7)
+        assert np.allclose(far.mean_jacobian(q + off), near.mean_jacobian(q), atol=1e-6)
+        a = far.sample_error(q + off, q + 0.125 + off, 0.01)
+        assert np.allclose(a, near.sample_error(q, q + 0.125, 0.01), rtol=1e-4)
+
+
+def test_two_groups_of_data_far_apart():
+    """The same for data that are spread widely, so that no centre helps."""
+    x = np.linspace(-3, 3, 13)[:, None]
+    near = GaussianProcess(x, np.sin(x), 1.0, noise=0.01)
+    both = np.vstack([x - 2.0**26, x + 2.0**26])
+    far = GaussianProcess(both, np.sin(np.vstack([x, x])), 1.0, noise=0.01)
+    q = np.arange(-24, 25)[:, None] / 8.0
+    for off in (-(2.0**26), 2.0**26):
+        assert np.allclose(far.mean(q + off), near.mean(q), atol=1e-6)
+        assert np.allclose(far.std(q + off), near.std(q), atol=1e-6)
+
+
+def test_no_small_bound_when_rounding_hides_the_variance():
+    """Signal / noise = 1e8: the variance of 1e-4 at the data point disappears next to 1e12."""
+    g = GaussianProcess([[0.5]], [[0.5]], 1.0, signal=1e6, noise=0.01)
+    at = [[0.5]]
+    assert np.all(np.isinf(g.sample_error(at, at, 0.05)))
+    assert [float(v[0]) for v in g.box_moments(at, at)[2:]] == [0.0, 1e6]
+    with pytest.raises(ValueError, match="too large next to noise"):
+        g.error_bound(at, 1e6)
+    with pytest.raises(ValueError, match="too large next to noise"):
+        g.box_bounds(at, at, 1e6)
+    fine = GaussianProcess([[0.5]], [[0.5]], 1.0, signal=1e4, noise=0.01)
+    assert fine.sample_error(at, at, 0.05)[0, 0] >= 1.96 * 0.0099999
+
+
+def test_no_small_bound_when_rounding_moves_the_mean():
+    """Two values 1 and -0.3 at one point: the mean is 0.35, and 0.3516 with noise 2.5e-7."""
+    for noise, known in ((2.5e-7, False), (1e-6, False), (1e-4, True)):
+        g = GaussianProcess([[0.3], [0.3]], [[1.0, 0.0], [-0.3, 0.0]], 1.0, noise=noise)
+        e = g.sample_error([[0.3]], [[0.3]], 0.05)[0]
+        assert np.isfinite(e).tolist() == [known, True]  # the second output is zero
+        assert abs(g.mean([[0.3]])[0, 0] - 0.35) <= e[0]
+
+
+def test_far_points_with_a_length_scale_that_is_not_a_power_of_two():
+    z = np.array([[2.0**34]])
+    q = np.nextafter(z, np.inf)
+    g = GaussianProcess(z, [[0.0]], 1.1, noise=1e-6)
+    d2 = (float(q[0, 0] - z[0, 0]) / 1.1) ** 2
+    exact = np.sqrt(-np.expm1(-d2) + 1e-12)  # 1 - k^2 / (1 + noise^2), to first order
+    assert g.std(q)[0] == pytest.approx(exact, rel=1e-3)
+    x = np.linspace(-3, 3, 41)[:, None]
+    near, far = (fit_hyperparameters(x + off, np.sin(x), noise=0.01) for off in (0, 2.0**30))
+    assert far[0] == pytest.approx(near[0], rel=1e-2)
+
+
+def test_absurd_length_scales_are_refused():
+    for ell in (1e-155, 1e155):
+        with pytest.raises(ValueError, match="between"):
+            GaussianProcess([[0.0, 0.0]], [[1.0]], [ell, 1.0])
+
+
+def test_nothing_known_on_a_grid_far_larger_than_the_cover():
+    """Without a bound the next state can be anywhere, also in an outer cell of a huge grid."""
+    X = core.Box([-1.0], [1.0])
+    m = DeepKernelModel([[0.5]], [[0.5]], [1e-3], [1e10], [0.1])
+    system = fixed_error_system(
+        [m], X, core.GaussianNoise(0.0, std=[0.1]), cover=RectangularPartition([[-1.0, 1.0]]),
+        delta=0.05,
+    )  # fmt: skip
+    lo, hi = system.noise_form.nominal_box(
+        np.array([[-1.0]]), np.array([[1.0]]), *2 * [np.zeros((1, 1))]
+    )
+    assert lo[0, 0] < -1e90 and hi[0, 0] > 1e90
+    grid = RectangularPartition([[-1e9, -1.0, 1.0, 1e9]])
+    sides = [core.Box([-1e9], [-1.0]), core.Box([1.0], [1e9])]
+    r = sparse_trace_bounds(system, grid, "F d | X X i", {"d": sides, "i": [X]})
+    assert r.lower[1] <= 0.08  # P(|f(0)| < 1e9) for f(0) ~ N(0, 1e20)

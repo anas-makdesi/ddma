@@ -41,6 +41,7 @@ from ..synthesis.pctl import (
     parse_pctl,
     synthesize_formula,
 )
+from ._aligned import cells_in_box, face_slack, outer_faces
 
 __all__ = ["FormulaRefinement", "aligned_masks", "refine_for_formula"]
 
@@ -59,22 +60,23 @@ def aligned_masks(cells, sets: Mapping) -> dict:
     Two neighbouring cells share a face, so a test with closed boxes finds that the cell beside a
     set meets it. When a set is made up of whole cells, the mask says exactly which ones; a state
     on a common face belongs to the cell that :meth:`index_of` gives. ``ValueError`` if a set
-    cuts through a cell or reaches beyond the cells: no mask over the cells can say that a run that
-    leaves them may be in the set. Give such a set as a set."""
+    cuts through a cell, is thinner than a cell or reaches beyond the cells: no mask over the
+    cells can say that a run that leaves them may be in the set. Give such a set as a set.
+    A set face counts as equal to a cell face when they differ by rounding: by about 1e-9, never
+    more than 1e-6, of the distance to the next cell face on that axis."""
     lo, hi = cells.cell_boxes(np.arange(cells.n_cells))
-    slack = 1e-9 * (hi - lo)  # edges of a grid are rounded
-    low, high = lo.min(axis=0), hi.max(axis=0)
-    margin = 1e-9 * (high - low)
+    slack = face_slack(lo, hi)
+    low, high, slow, shigh = outer_faces(lo, hi, slack)
     out = {}
     for name, boxes in sets.items():
         mask = np.zeros(cells.n_cells, bool)
         for b in boxes if isinstance(boxes, (list, tuple)) else [boxes]:
-            if np.any(b.lo < low - margin) or np.any(b.hi > high + margin):
+            if np.any(low - b.lo > slow) or np.any(b.hi - high > shigh):
                 raise ValueError(f"the set {name!r} reaches beyond the cells")
-            inside = np.all((lo >= b.lo - slack) & (hi <= b.hi + slack), axis=1)
-            if np.any(np.all((hi > b.lo + slack) & (lo < b.hi - slack), axis=1) & ~inside):
-                raise ValueError(f"the set {name!r} cuts through a cell")
-            mask |= inside
+            part = cells_in_box(lo, hi, slack, b, f"the set {name!r}")
+            if not np.any(part):  # at most the rounding of the outer face
+                raise ValueError(f"the set {name!r} is thinner than a cell and holds none")
+            mask |= part
         out[name] = mask
     return out
 

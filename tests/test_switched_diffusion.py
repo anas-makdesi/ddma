@@ -217,6 +217,30 @@ def test_the_margin_covers_the_doublings(f, nodes, b, true):
     assert low <= true * (1 - 1e-4) and high >= true * (1 - 1e-4)
 
 
+def test_weak_noise_in_a_stretched_direction_is_refused():
+    """Rounding of G G^T alone, carried along by the flow, would spoil the covariance here (the
+    upper bound was 0.54, the truth is above 0.99)."""
+    f, s = 22.0, 0.6
+    R = np.array([[np.cos(s), -np.sin(s)], [np.sin(s), np.cos(s)]])
+    F = R @ np.diag([-1.0, f]) @ R.T
+    G = R @ np.diag([1.0, np.exp(-f) * np.sqrt(2 * f)])
+    X = core.Polytope(np.vstack([R.T, -R.T]), [8.0, 3.0, 8.0, 3.0])
+    system = SampledSwitchedDiffusion([mode(F, G)], X, 1.0)
+    with pytest.raises(ValueError, match="shorter period|does not reach"):
+        whitened_grids(system, 0.5)
+
+
+def test_a_drift_that_cancels_over_the_period():
+    """A full turn: the drift moves the state by about C / 6 and back, and the error of the sum is
+    of the size of the way, not of its end, 0."""
+    w, C = 2 * np.pi, 1e14
+    F, c = np.array([[0.0, -w], [w, 0.0]]), C * np.array([1.0, 0.3])
+    p = _Period(mode(F, np.eye(2), c), box(C, 2), 1.0, 16)
+    # the float w is not exactly 2 pi: the end is (e^F - I) F^-1 c with e^F - I about 2.4e-16
+    lo, hi = p.landing_shift(np.zeros((1, 2)), np.zeros((1, 2)))
+    assert np.all(lo <= -0.05) and np.all(hi >= 0.05)
+
+
 # ------------------------------------------------------------------ the whole horizon
 @pytest.mark.parametrize(
     "f, c, lo, hi, dt, T, cells",
