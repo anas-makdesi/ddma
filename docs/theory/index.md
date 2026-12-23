@@ -121,6 +121,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0134](R-0134.md) | abstraction of a linear system whose abstract inputs aim at several target points: relation, exact test when every state of a cell reaches one of them, one row at a time against one interval that covers all rows, a confidence that does not depend on the number of bundles; the printed confidences do not follow from the source's formula [elementary] | Coppola et al. 2024 (`coppola2024bundled`), eqs. (5) to (17), Thm. 2; rest elementary, written out | {func}`ddma.methods.target_bundle_abstraction.target_bundle_abstraction`, {class}`ddma.methods.target_bundle_abstraction.BundledRowTransitions` |
 | [R-0135](R-0135.md) | systems whose mode jumps at random: one finite model from those of the modes, jump and landing kept apart or multiplied as intervals, unknown jumps with and without the mode; one controller for all parts of a formula, pseudo-inverse inputs outside the input set, several steps as one [elementary] | Rickard et al. 2023 (`rickard2023formal`), Def. 4, Thms. 2, 3 (Secs. 5, 5.2, App. 2.1 corrected); Mathiesen et al. 2025 (`mathiesen2025scalable`), Thm. 4.3, eq. (15), Prop. 6.2 | {mod}`ddma.methods.jump_abstraction` |
 | [R-0136](R-0136.md) | finite random models with inputs from a continuous convex set: value iteration, one maximisation per state, proof of the numbers by tangent planes, why the vertices are not enough for the upper value, why the lowest mean is not concave in the input (corrects a later paper), inputs drawn at random with weights from a polytope [elementary] | Delimpaltadakis et al. 2023 (HSCC), Prop. 2.4, Thm. 3.2, Cors. 3.3-3.6; Jafarpour and Coogan 2023 (CDC), Thm. 4.2 (item 3); rest elementary, written out | {func}`ddma.methods.continuous_inputs.expected_reward`, {class}`ddma.methods.continuous_inputs.MixedInputs` |
+| [R-0137](R-0137.md) | bounds on N-step goals of a finite random model with any kind of inputs, when the best input of each step is found only approximately: what the controller found guarantees, what no controller guarantees, what no controller exceeds, and how far the first two can be apart [elementary] | Nilim and El Ghaoui 2005, Thm. 2 (finitely many inputs, errors in the adversary's step); rest elementary, written out | {meth}`ddma.core.StochasticModel.safety_probability`, {meth}`ddma.core.StochasticModel.reach_avoid_probability` |
 
 ## New results (statements kept private until published)
 
@@ -258,4 +259,5 @@ R-0133
 R-0134
 R-0135
 R-0136
+R-0137
 ```

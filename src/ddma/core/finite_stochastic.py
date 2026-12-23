@@ -46,6 +46,16 @@ much: a state that stays safe with probability 0.999 per step is safe for 100 st
 probability 0.905, for ever with probability 0. A new form needs
 :meth:`StochasticTransitions.extreme` and :meth:`StochasticTransitions.confined` for that.
 
+**Inputs that are not numbered.** The N-step solvers do not ask for a mean per input number but
+what the best input of a state is (:meth:`StochasticModel.best_input`).
+:class:`StochasticTransitions` (numbered inputs) answers from the table of its means. A model whose
+input is a vector from a continuous set answers by an optimisation, which may miss a little: it
+also says how much no input exceeds, and the solvers carry that through all steps (R-0137).
+:class:`StochasticModel` holds this contract and the N-step solvers. The first model with input
+vectors is :class:`ddma.methods.continuous_inputs.ContinuousInputTransitions`. Solvers without a
+time limit, products with automata, costs and relations to a real system need
+:class:`StochasticTransitions` so far.
+
 **What the numbers are about.** They are probabilities of the finite model. That they bound
 those of a concrete system is the claim of a relation between the two, which this module does
 not make. They are computed in double precision without outward rounding.
@@ -61,6 +71,7 @@ from math import fsum
 import numpy as np
 
 from .finite import ExplicitTransitions, FiniteTransitions, _gather_csr, _mask, _use_cpp
+from .sets import IndexSet
 from .unlimited import solve_unlimited
 
 try:  # optional compiled kernel
@@ -69,10 +80,12 @@ except ImportError:  # pragma: no cover
     _core = None
 
 __all__ = [
+    "BestInput",
     "IntervalTransitions",
     "MarkovTransitions",
     "ProbabilityResult",
     "SetValuedTransitions",
+    "StochasticModel",
     "StochasticTransitions",
 ]
 
@@ -141,26 +154,43 @@ class ProbabilityResult:
     """Bounds on the probability of a goal, per initial state.
 
     - ``lower`` (|Q|,): the controller ``policy`` succeeds with at least this probability,
-      whatever distributions the adversary picks. When the solver chose the controller and there
-      is a time limit, no controller has a larger guarantee.
+      whatever distributions the adversary picks. When the solver chose the controller, there
+      is a time limit and ``limit`` is None, no controller has a larger guarantee.
     - ``upper`` (|Q|,): when the solver chose the controller, *no* controller succeeds with a
       larger probability, even if the distributions are picked in its favour. When a policy
-      was given, the same for this policy only.
+      was given, the same for this policy only. None if it was not asked for.
     - ``policy`` (N, |Q|): the input to apply at step ``t`` in state ``q``; -1 where none is
-      needed (the goal is already decided) or none is enabled.
+      needed (the goal is already decided) or none is enabled. For a model whose inputs are
+      vectors (N, |Q|, m), with NaN there.
     - ``horizon``: the number of steps :math:`N`, or None without a time limit. Then ``policy``
       has the shape (|Q|,), the same input at every step.
-    - ``limit`` (|Q|,), only without a time limit: no controller (with a given policy: not this
-      policy) guarantees more than this. With a time limit ``lower`` is itself the largest
-      guarantee; without one it is a proven lower bound, so ``limit - lower`` is how much the
-      solver may have missed.
+    - ``limit`` (|Q|,): no controller (with a given policy: not this policy) guarantees more than
+      this, so ``limit - lower`` is how much the solver may have missed. It is there without a
+      time limit, and with one when the best inputs are found by a search that may miss a little
+      (:class:`StochasticModel`). None: ``lower`` is itself the largest guarantee; with a given
+      policy only that no other number was computed.
     """
 
     lower: np.ndarray
-    upper: np.ndarray
+    upper: np.ndarray | None
     policy: np.ndarray
     horizon: int | None
     limit: np.ndarray | None = None
+
+
+@dataclass(frozen=True)
+class BestInput:
+    """Answer to "what is the best input in these states?" (:meth:`StochasticModel.best_input`),
+    one entry per state asked.
+
+    - ``inputs``: input numbers (k,), or input vectors (k, m);
+    - ``mean`` (k,): the lowest mean that these inputs guarantee;
+    - ``limit`` (k,): no input guarantees a larger one. Equal to ``mean`` when the inputs are
+      exactly the best."""
+
+    inputs: np.ndarray
+    mean: np.ndarray
+    limit: np.ndarray
 
 
 # ------------------------------------------------------------------ checks and helpers
@@ -244,7 +274,232 @@ def _dense(a, name: str) -> np.ndarray:
 
 
 # ------------------------------------------------------------------ the contract
-class StochasticTransitions:
+class StochasticModel:
+    """A finite set of states and, for each state :math:`q` and each input :math:`a` that is
+    enabled in it, a non-empty set :math:`\\Gamma(q, a)` of distributions of the next state. The
+    inputs can be of any kind; :class:`StochasticTransitions` is the case of numbered ones.
+
+    A subclass implements :attr:`n_states`, :attr:`input_set`, :attr:`can_act` and the three
+    questions of the N-step solvers: :meth:`best_input`, :meth:`highest_mean` and
+    :meth:`input_mean`. What the solvers claim rests on these answers and on R-0137. An answer
+    need not be exact, but it must be on the safe side: ``mean`` holds for the inputs that are
+    returned, no input exceeds ``limit`` or :meth:`highest_mean`, and :meth:`input_mean` may be
+    too small for the lowest and too large for the highest mean, never the other way round."""
+
+    @property
+    def n_states(self) -> int:  # pragma: no cover - abstract
+        """:math:`|Q|`."""
+        raise NotImplementedError
+
+    @property
+    def input_set(self):  # pragma: no cover - abstract
+        """The set of all inputs: with ``dim`` and ``contains`` for input vectors, an
+        :class:`~ddma.core.IndexSet` for numbered inputs."""
+        raise NotImplementedError
+
+    @property
+    def can_act(self) -> np.ndarray:
+        """(|Q|,) bool: the states with an enabled input (default: all)."""
+        return np.ones(self.n_states, bool)
+
+    def best_input(self, V, states, near=None, backend: str = "auto") -> BestInput:
+        """For each state :math:`q` in ``states`` (increasing, each with an enabled input), an
+        input :math:`a` with a large lowest mean :math:`\\min_{\\gamma \\in \\Gamma(q, a)}
+        \\sum_{q'} \\gamma(q') V(q')`, that mean, and a bound that no input exceeds. ``near``: one
+        input per state where a search may start (it must not change what the answer means)."""
+        raise NotImplementedError  # pragma: no cover - abstract
+
+    def highest_mean(self, V, states, near=None, backend: str = "auto") -> np.ndarray:
+        """For each state in ``states`` a number that no input and no distribution of its set
+        exceeds as the mean of ``V``: :math:`\\sup_a \\sup_{\\gamma \\in \\Gamma(q, a)}
+        \\sum_{q'} \\gamma(q') V(q')`, or more."""
+        raise NotImplementedError  # pragma: no cover - abstract
+
+    def input_mean(
+        self, V, states, inputs, highest: bool = False, backend: str = "auto"
+    ) -> np.ndarray:
+        """The lowest (``highest``: the highest) mean of ``V`` in each state of ``states`` under
+        the input of the same position in ``inputs``. A state may be asked several times."""
+        raise NotImplementedError  # pragma: no cover - abstract
+
+    def _values(self, V) -> np.ndarray:
+        V = np.asarray(V, float)
+        if V.shape != (self.n_states,) or not np.all(np.isfinite(V)):
+            raise ValueError(f"V must hold {self.n_states} finite numbers")
+        return V
+
+    # -------------------------------------------------------------- finite horizon
+    def safety_probability(
+        self,
+        safe,
+        horizon: int | None,
+        policy=None,
+        backend: str = "auto",
+        *,
+        upper: bool = True,
+    ) -> ProbabilityResult:
+        """Bounds on the probability that the states :math:`q_0, \\dots, q_N` all lie in
+        ``safe`` (a mask), for :math:`N` = ``horizon``:
+
+        .. math:: V_0 = \\mathbf 1_S, \\qquad V_k(q) = \\mathbf 1_S(q) \\max_{p \\in
+           \\operatorname{enab}(q)} \\min_{\\gamma \\in \\Gamma(q, p)} \\sum_{q'} \\gamma(q')
+           V_{k-1}(q')
+
+        with ``lower`` :math:`= V_N`, and the same with :math:`\\max_\\gamma` for ``upper``. If
+        the best inputs are found only approximately, ``lower`` :math:`\\le V_N \\le` ``limit`` and
+        ``upper`` is at least that value (R-0137). Source: R-0089; for one distribution per pair
+        the recursion of `abate2008probabilistic`, Thm. 1. A state without an enabled input fails
+        as soon as a step has to be taken from it, as in :meth:`ddma.core.FiniteTransitions.safety`.
+
+        ``policy``: evaluate this controller instead of choosing one; ``(N, |Q|)`` inputs, or
+        ``(|Q|,)`` for the same inputs at every step (input vectors: ``(N, |Q|, m)`` or
+        ``(|Q|, m)``). ``upper=False``: leave out ``upper``, with a time limit only.
+
+        ``horizon=None``: safe for ever, with proven bounds (:mod:`ddma.core.unlimited`,
+        R-0095; numbered inputs only)."""
+        S = _mask(safe, self.n_states, "safe")
+        if horizon is None:
+            return self._unlimited(~S, S, policy, safety=True)
+        zero = np.zeros(self.n_states)
+        return self._probability(S.astype(float), zero, S, horizon, policy, backend, upper)
+
+    def reach_avoid_probability(
+        self,
+        target,
+        avoid=None,
+        horizon: int | None = 1,
+        policy=None,
+        backend: str = "auto",
+        *,
+        upper: bool = True,
+    ) -> ProbabilityResult:
+        """Bounds on the probability that ``target`` is reached at some step
+        :math:`k \\le N` = ``horizon`` with no state in ``avoid`` up to and including step
+        :math:`k` (both masks; a state in both counts as avoid):
+
+        .. math:: V_0 = \\mathbf 1_{T \\setminus A}, \\qquad V_k(q) = \\max_{p \\in
+           \\operatorname{enab}(q)} \\min_{\\gamma \\in \\Gamma(q, p)} \\sum_{q'} \\gamma(q')
+           V_{k-1}(q') \\quad (q \\notin T \\cup A),
+
+        :math:`V_k = 1` on :math:`T \\setminus A` and 0 on :math:`A`, with ``lower``
+        :math:`= V_N`, and the same with :math:`\\max_\\gamma` for ``upper``; for inputs found
+        approximately see :meth:`safety_probability` (R-0089, R-0137; without
+        an avoid set `mathiesen2024intervalmdp`, eq. (2)). A state outside the target without
+        an enabled input fails. ``policy`` and ``upper``: as in :meth:`safety_probability`.
+
+        ``horizon=None``: reached at any time, with proven bounds
+        (:mod:`ddma.core.unlimited`, R-0095; numbered inputs only)."""
+        T = _mask(target, self.n_states, "target")
+        A = np.zeros_like(T) if avoid is None else _mask(avoid, self.n_states, "avoid")
+        if horizon is None:
+            return self._unlimited(T & ~A, ~T & ~A, policy, safety=False)
+        goal = (T & ~A).astype(float)
+        return self._probability(goal, goal, ~T & ~A, horizon, policy, backend, upper)
+
+    def _unlimited(self, goal, free, policy, safety: bool) -> ProbabilityResult:
+        raise NotImplementedError(
+            f"{type(self).__name__} is not a StochasticTransitions, which problems without a time "
+            "limit need: give a horizon"
+        )
+
+    def _probability(self, last, settled, free, horizon, policy, backend, upper):
+        lower, limit, high, inputs = self._recursion(
+            last, settled, free, horizon, policy, backend, upper=upper
+        )
+        return ProbabilityResult(lower, high, inputs, int(horizon), limit)
+
+    def _recursion(
+        self, last, settled, free, horizon, policy=None, backend="auto", *,
+        upper=True, gain=1.0, reward=None, probability=True,
+    ):  # fmt: skip
+        """Backward recursion ``value = reward + gain * best mean`` from ``last``: ``(lower,
+        limit, upper, inputs)``. ``free``: the states where an input matters; the other states,
+        and free states without an enabled input, have the value ``settled`` at every step before
+        the last. ``limit`` is None when ``lower`` is exact or the policy is given, ``upper`` when
+        it is not asked for.
+        ``probability``: the goal is a probability, so cut the values off at 0 and 1 (R-0137)."""
+        if horizon != int(horizon) or horizon < 0:
+            raise ValueError("horizon must be a non-negative integer")
+        N = int(horizon)
+        rows = np.flatnonzero(free & self.can_act)
+        given = policy is not None
+        inputs = self._policy(policy, N, rows) if given else self._no_inputs(N)
+        gained = 0.0 if reward is None else reward[rows]
+
+        def step(best):
+            new = settled.copy()
+            new[rows] = gained + gain * best
+            if probability:
+                new[rows] = np.clip(new[rows], 0.0, 1.0)
+            return new
+
+        exact = given or self._exact
+        V, limit, slack = last, last, 0.0
+        for t in range(N - 1, -1, -1):
+            if not rows.size:
+                V = limit = settled
+                break
+            if given:
+                V = step(self.input_mean(V, rows, inputs[t, rows], False, backend))
+                continue
+            near = inputs[t + 1, rows] if t + 1 < N else None
+            best = self.best_input(V, rows, near, backend)
+            inputs[t, rows] = best.inputs
+            V = step(best.mean)
+            if not exact:
+                # raising V by the slack raises every mean by at most that (R-0137)
+                limit = np.maximum(step(np.maximum(best.limit, best.mean) + slack), V)
+                slack = float((limit - V).max())
+        W = last if upper else None
+        for t in range(N - 1, -1, -1) if upper else ():
+            if not rows.size:
+                W = settled
+                break
+            if given:
+                W = step(self.input_mean(W, rows, inputs[t, rows], True, backend))
+            else:
+                W = step(self.highest_mean(W, rows, inputs[t, rows], backend))
+        return V.copy(), None if exact else limit.copy(), W.copy() if upper else None, inputs
+
+    #: whether ``mean`` and ``limit`` of :meth:`best_input` are always equal
+    _exact = False
+
+    def _no_inputs(self, N: int) -> np.ndarray:
+        """A controller for ``N`` steps without any input."""
+        if isinstance(self.input_set, IndexSet):
+            return np.full((N, self.n_states), -1, np.int32)
+        return np.full((N, self.n_states, int(self.input_set.dim)), np.nan)
+
+    def _policy(self, policy, N: int, rows) -> np.ndarray:
+        """The given controller, checked, with inputs only in the states ``rows``."""
+        policy, out = np.asarray(policy), self._no_inputs(N)
+        if out.ndim == 2:  # numbered inputs
+            if policy.shape == (self.n_states,):
+                policy = np.broadcast_to(policy, out.shape)
+            if policy.shape != out.shape or not np.issubdtype(policy.dtype, np.integer):
+                raise ValueError(f"policy must hold integers, shape ({N}, |Q|) or (|Q|,)")
+            used = policy[:, rows]
+            if not np.all(self.input_set.contains(used)):
+                raise ValueError("policy has no input for a state where one is needed")
+            out[:, rows] = used
+            return out
+        policy = policy.astype(float)
+        if policy.shape == out.shape[1:]:
+            policy = np.broadcast_to(policy, out.shape)
+        if policy.shape != out.shape:
+            raise ValueError(
+                f"policy must hold input vectors, shape {out.shape} or {out.shape[1:]}"
+            )
+        used = policy[:, rows]
+        if not np.all(np.isfinite(used)):
+            raise ValueError("policy has no input for a state where one is needed")
+        if used.size and not np.all(self.input_set.contains(used.reshape(-1, out.shape[2]))):
+            raise ValueError("policy uses an input outside the input set")
+        out[:, rows] = used
+        return out
+
+
+class StochasticTransitions(StochasticModel):
     """A finite set :math:`\\Gamma(q, p)` of distributions per enabled pair, given implicitly
     (module docstring). The pair :math:`(q, p)` has the number ``q * n_inputs + p``.
 
@@ -358,111 +613,54 @@ class StochasticTransitions:
             raise ValueError("a pair is not enabled")
         return pairs
 
-    def _values(self, V) -> np.ndarray:
-        V = np.asarray(V, float)
-        if V.shape != (self.n_states,) or not np.all(np.isfinite(V)):
-            raise ValueError(f"V must hold {self.n_states} finite numbers")
-        return V
+    # -------------------------------------------------------------- the solvers' questions
+    _exact = True
 
-    # -------------------------------------------------------------- finite horizon
-    def safety_probability(
-        self, safe, horizon: int | None, policy=None, backend: str = "auto"
-    ) -> ProbabilityResult:
-        """Bounds on the probability that the states :math:`q_0, \\dots, q_N` all lie in
-        ``safe`` (a mask), for :math:`N` = ``horizon``:
+    @property
+    def input_set(self) -> IndexSet:
+        """The input numbers :math:`P`."""
+        return IndexSet(self.n_inputs)
 
-        .. math:: V_0 = \\mathbf 1_S, \\qquad V_k(q) = \\mathbf 1_S(q) \\max_{p \\in
-           \\operatorname{enab}(q)} \\min_{\\gamma \\in \\Gamma(q, p)} \\sum_{q'} \\gamma(q')
-           V_{k-1}(q')
+    @property
+    def can_act(self) -> np.ndarray:
+        """(|Q|,) bool: the states with an enabled input."""
+        return np.asarray(self.enabled_mask, bool).any(axis=1)
 
-        with ``lower`` :math:`= V_N`, and the same with :math:`\\max_\\gamma` for ``upper``
-        (R-0089; for one distribution per pair the recursion of `abate2008probabilistic`,
-        Thm. 1). A state without an enabled input fails as soon as a step has to be taken from
-        it, as in :meth:`ddma.core.FiniteTransitions.safety`.
+    def _means(self, V, states, highest: bool, backend: str) -> np.ndarray:
+        """The table (states, inputs) of :meth:`mean`, -inf at disabled pairs."""
+        states = np.asarray(states, np.int64)
+        enabled = np.asarray(self.enabled_mask, bool)[states]
+        row, p = np.nonzero(enabled)
+        table = np.full(enabled.shape, -np.inf)
+        table[row, p] = self.mean(V, highest, states[row] * self.n_inputs + p, backend)
+        return table
 
-        ``policy``: evaluate this controller instead of choosing one; ``(N, |Q|)`` inputs, or
-        ``(|Q|,)`` for the same inputs at every step.
+    def best_input(self, V, states, near=None, backend: str = "auto") -> BestInput:
+        """The input with the largest lowest mean, the first one on ties. Exact: ``limit`` is
+        ``mean``."""
+        table = self._means(V, states, False, backend)
+        choice = table.argmax(axis=1)
+        best = table[np.arange(choice.size), choice]
+        return BestInput(choice, best, best)
 
-        ``horizon=None``: safe for ever, with proven bounds (:mod:`ddma.core.unlimited`,
-        R-0095)."""
-        S = _mask(safe, self.n_states, "safe")
-        if horizon is None:
-            return solve_unlimited(self, ~S, S, policy, safety=True)
-        return self._solve(S.astype(float), np.zeros(self.n_states), S, horizon, policy, backend)
+    def highest_mean(self, V, states, near=None, backend: str = "auto") -> np.ndarray:
+        """The largest highest mean over the enabled inputs."""
+        return self._means(V, states, True, backend).max(axis=1)
 
-    def reach_avoid_probability(
-        self, target, avoid=None, horizon: int | None = 1, policy=None, backend: str = "auto"
-    ) -> ProbabilityResult:
-        """Bounds on the probability that ``target`` is reached at some step
-        :math:`k \\le N` = ``horizon`` with no state in ``avoid`` up to and including step
-        :math:`k` (both masks; a state in both counts as avoid):
+    def input_mean(
+        self, V, states, inputs, highest: bool = False, backend: str = "auto"
+    ) -> np.ndarray:
+        """:meth:`mean` of the pairs (state, input number)."""
+        pairs = np.asarray(states, np.int64) * self.n_inputs + np.asarray(inputs, np.int64)
+        return self.mean(V, highest, pairs, backend)
 
-        .. math:: V_0 = \\mathbf 1_{T \\setminus A}, \\qquad V_k(q) = \\max_{p \\in
-           \\operatorname{enab}(q)} \\min_{\\gamma \\in \\Gamma(q, p)} \\sum_{q'} \\gamma(q')
-           V_{k-1}(q') \\quad (q \\notin T \\cup A),
+    def _unlimited(self, goal, free, policy, safety: bool) -> ProbabilityResult:
+        return solve_unlimited(self, goal, free, policy, safety)
 
-        :math:`V_k = 1` on :math:`T \\setminus A` and 0 on :math:`A`, with ``lower``
-        :math:`= V_N`, and the same with :math:`\\max_\\gamma` for ``upper`` (R-0089; without
-        an avoid set `mathiesen2024intervalmdp`, eq. (2)). A state outside the target without
-        an enabled input fails. ``policy``: as in :meth:`safety_probability`.
-
-        ``horizon=None``: reached at any time, with proven bounds
-        (:mod:`ddma.core.unlimited`, R-0095)."""
-        T = _mask(target, self.n_states, "target")
-        A = np.zeros_like(T) if avoid is None else _mask(avoid, self.n_states, "avoid")
-        if horizon is None:
-            return solve_unlimited(self, T & ~A, ~T & ~A, policy, safety=False)
-        goal = (T & ~A).astype(float)
-        return self._solve(goal, goal, ~T & ~A, horizon, policy, backend)
-
-    def _solve(self, last, settled, free, horizon, policy, backend) -> ProbabilityResult:
-        """Backward recursion from ``last``. ``free``: the states where an input matters;
-        the other states, and free states without an enabled input, have the value
-        ``settled`` at every step before the last."""
-        if horizon != int(horizon) or horizon < 0:
-            raise ValueError("horizon must be a non-negative integer")
-        N, enabled = int(horizon), np.asarray(self.enabled_mask, bool)
-        rows = np.flatnonzero(free & enabled.any(axis=1))
-        given = policy is not None
-        if given:
-            inputs = self._policy(policy, N, rows, enabled)
-        else:
-            inputs = np.full((N, self.n_states), -1, np.int32)
-            pairs = np.flatnonzero((enabled & np.isin(np.arange(self.n_states), rows)[:, None]))
-            table = np.full(enabled.shape, -np.inf)  # stays -inf at disabled pairs
-        bounds = []
-        for highest in (False, True):
-            V = last
-            for t in range(N - 1, -1, -1):
-                new = settled.copy()
-                if rows.size:
-                    if given:
-                        k = rows * self.n_inputs + inputs[t, rows]
-                        best = self.mean(V, highest, k, backend)
-                    else:
-                        table.ravel()[pairs] = self.mean(V, highest, pairs, backend)
-                        choice = table[rows].argmax(axis=1)
-                        best = table[rows, choice]
-                        if not highest:
-                            inputs[t, rows] = choice
-                    new[rows] = np.clip(best, 0.0, 1.0)  # rounding only
-                V = new
-            bounds.append(V.copy())
-        return ProbabilityResult(bounds[0], bounds[1], inputs, N)
-
-    def _policy(self, policy, N, rows, enabled) -> np.ndarray:
-        policy = np.asarray(policy)
-        if policy.shape == (self.n_states,):
-            policy = np.broadcast_to(policy, (N, self.n_states))
-        if policy.shape != (N, self.n_states) or not np.issubdtype(policy.dtype, np.integer):
-            raise ValueError(f"policy must hold integers, shape ({N}, |Q|) or (|Q|,)")
-        used = policy[:, rows]
-        if used.size and (used.min() < 0 or used.max() >= self.n_inputs):
-            raise ValueError("policy has no input for a state where one is needed")
-        if not enabled[rows, used].all():
+    def _policy(self, policy, N: int, rows) -> np.ndarray:
+        out = super()._policy(policy, N, rows)
+        if not np.asarray(self.enabled_mask, bool)[rows, out[:, rows]].all():
             raise ValueError("policy uses an input that is not enabled")
-        out = np.full((N, self.n_states), -1, np.int32)
-        out[:, rows] = used
         return out
 
 
