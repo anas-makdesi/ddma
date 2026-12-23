@@ -332,6 +332,9 @@ OK_RUNS = {
     # Abate et al. 2022, the linear pieces of a smaller network: the same entries
     "ddma.neural_regions.map": 2,
     "ddma.neural_regions.safety": 8,
+    # Hashimoto et al. 2022: the entries with a declared affine part (acc2d_l4dc,
+    # jet_engine_lavaei)
+    "ddma.gp_abstraction.safety": 2,
     # online_control task (ADHS 2024 unicycle, one lap in the quick preset)
     "ddma.compatible_mpc": 1,
     "ddma.compatible_mpc.frozen": 1,
