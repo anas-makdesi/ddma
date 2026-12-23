@@ -12,7 +12,7 @@ the error of the probability of staying in a box :math:`A = \\prod_j D_j` for :m
 
 (Thm. 9, whose other term is 0 because the grid fills the box; :math:`\\delta_i` is the width of
 the slices of coordinate :math:`i`). The source gives this :math:`d_{ij}` for a linear :math:`f`; it
-holds in the same way for bounded slopes. It grows with the number of dependencies and not
+holds in the same way for bounded slopes. The bound grows with the number of dependencies and not
 exponentially with the dimension.
 
 The network is a :class:`~ddma.methods.product_form.ProductTransitions` with equal lower and upper

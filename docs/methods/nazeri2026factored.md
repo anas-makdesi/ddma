@@ -65,7 +65,7 @@ slopes are assumed, not checked.
 ## Reproduction
 
 `reproductions/arxiv2026_nazeri_factored.py`: the double integrator, 2,601 cells, 21 inputs, 1,000 transitions for each pair, from $(0, -8)$. **The printed
-numbers are not reproduced** (see above). The pendulum, the mountain car, the unicycle and the planar robot are not run, since the same open question decides their numbers.
+numbers are not reproduced** (see above). With 5,000 transitions ddma guarantees 94.18 %, the paper's formula 68.70 %, and the paper prints 98.47 %. The pendulum, the mountain car, the unicycle and the planar robot are not run, since the same open question decides their numbers.
 
 ## Complexity
 

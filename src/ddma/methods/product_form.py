@@ -999,7 +999,7 @@ def _product_model(system, X, U, enabled, order, chunk) -> ProductTransitions:
         m = _pairs(*form.nominal_box(*cells), n, "shift")
         s = _pairs(*form.scale_bounds(*cells), n, "noise scale", sign=True)
         for i in range(n):
-            for j, v in enumerate((*m, *s)):  # one row may stand for all
+            for j, v in enumerate((*m, *s)):  # one row of the shift may stand for all
                 keys[i][a : a + step, j] = v[:, i]
     marginals, rows = [], np.empty((pairs.size + 1, n), np.int32)
     for i, law in enumerate(laws):
@@ -1084,6 +1084,8 @@ def mixture_abstraction(
     w = system.weights  # stored with the sum 1, so they can differ from those given by rounding
     if np.any(lower > w + SUM_TOLERANCE) or np.any(upper < w - SUM_TOLERANCE):
         raise ValueError("the bounds must contain the weights of the system")
+    if np.any(lower < -SUM_TOLERANCE) or np.any(upper > 1 + SUM_TOLERANCE):
+        raise ValueError("the bounds of the weights must lie in [0, 1]")
     lower, upper = np.clip(np.minimum(lower, w), 0, 1), np.clip(np.maximum(upper, w), 0, 1)
     parts = [_product_model(s, X, U, enabled, order, chunk) for s in system.systems]
     model = MixtureTransitions(parts, lower, upper)

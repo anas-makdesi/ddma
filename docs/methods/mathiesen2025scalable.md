@@ -78,9 +78,11 @@ cells.
 | building, 4D | 0.263 (0.263) | 0.7336 (0.7336) | 0.090 (0.090) | 0.9076 (0.9076) |
 | Van der Pol | 0.113 (0.069) | 0.2704 (0.3367) | see the script | |
 | linear, 6D | 0.971 (0.958) | 0.0291 (0.0419) | the paper has none | |
+| linear, 7D | 0.967 (0.952) | 0.0332 (0.0483) | the paper has none | |
 | switched system | 0.120 (0.411) | 0.1742 (0.2828) | see the script | |
 
-- **Figs. 2 and 6:** 2.16 and 2.06, as printed. **Table 4:** mean gap after 100 steps 0.0204 (0.0204) for 2,500 cells and 0.0088 (0.0107) for 10,000.
+- **Figs. 2 and 6:** 2.16 and 2.06, as printed. **Table 4:** mean gap after 100 steps 0.0204 (0.0204) for 2,500 cells, 0.0088 (0.0107) for 10,000,
+  0.0057 (0.0070) for 22,500 and 0.0028 (0.0028) for 90,000.
 - **Linear systems:** "N(0, 0.1 I)" is read as standard deviation 0.1. As a variance it gives 0.027 instead of 0.958.
 - **Van der Pol:** the paper does not say how it bounds the dynamics over a cell. ddma's bound is exact.
 - **Switched system:** the region of the grid is not given. No region we tried gives the printed numbers.

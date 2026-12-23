@@ -34,8 +34,8 @@ Close but not equal, cause unknown: the linear systems (0.971 for 0.958) and Van
 0.069; the paper does not say how it bounds the dynamics over a cell, and a wider bound lowers V).
 The switched system differs (0.120 for 0.411), and no region that was tried gives the printed pair.
 
-Run:  python reproductions/hscc2025_mathiesen.py             (about 40 s)
-      python reproductions/hscc2025_mathiesen.py --full      (7D and the finest grids)
+Run:  python reproductions/hscc2025_mathiesen.py             (about 1 min)
+      python reproductions/hscc2025_mathiesen.py --full      (7D, finest grids; 10 min)
 """
 
 import argparse
