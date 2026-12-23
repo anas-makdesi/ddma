@@ -106,6 +106,8 @@ CHECKS = {
         ["reproductions/l4dc2025_nazeri.py", "--full", "--no-plot"],
         "full",
     ),
+    "iclr2027_nazeri": (["reproductions/iclr2027_nazeri.py"], "quick"),
+    "iclr2027_nazeri_full": (["reproductions/iclr2027_nazeri.py", "--full"], "full"),
     "tac2023_alanwar": (["reproductions/tac2023_alanwar.py"], "quick"),
     "tac2023_alanwar_full": (["reproductions/tac2023_alanwar.py", "--full"], "full"),
     "arxiv2025_mathiesen": (["reproductions/arxiv2025_mathiesen.py"], "quick"),

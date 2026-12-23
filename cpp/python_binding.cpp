@@ -13,6 +13,7 @@
 #include "ddma_product.hpp"
 #include "ddma_scaling.hpp"
 #include "ddma_small_lp.hpp"
+#include "ddma_box_noise.hpp"
 #include "ddma_stochastic.hpp"
 #include "ddma_transport.hpp"
 #include "ddma_synthesis.hpp"
@@ -756,6 +757,38 @@ static arr mean_clusters(arri64 ptr, arr prob, arri64 mptr, arri64 members, arr 
   return out;
 }
 
+// A box per row moved by independent noise on a uniform grid; V in C order over the grid.
+static arr mean_box_noise(arr lo, arr hi, arri64 rows, arr V, double outside, bool highest,
+                          arr origin, arr width, arri64 shape,
+                          py::array_t<std::uint8_t, py::array::c_style | py::array::forcecast> wraps,
+                          arri64 nptr, arr w_lo, arr w_hi, arr prob, double snap) {
+  const auto d = shape.size();
+  if (d < 1 || lo.ndim() != 2 || lo.shape(1) != d || hi.ndim() != 2 || hi.shape(1) != d ||
+      hi.shape(0) != lo.shape(0) || origin.size() != d || width.size() != d || wraps.size() != d ||
+      nptr.size() != d + 1)
+    throw std::invalid_argument("one entry per axis needed");
+  std::int64_t cells = 1;
+  for (py::ssize_t i = 0; i < d; ++i) {
+    cells *= shape.data()[i];
+    if (nptr.data()[i + 1] <= nptr.data()[i]) throw std::invalid_argument("axis without noise cell");
+  }
+  const auto m = nptr.data()[d];
+  if (nptr.data()[0] != 0 || w_lo.size() != m || w_hi.size() != m || prob.size() != m)
+    throw std::invalid_argument("noise arrays must have one size");
+  if (V.size() != cells) throw std::invalid_argument("V needs one value per cell");
+  for (py::ssize_t i = 0; i < rows.size(); ++i)
+    if (rows.data()[i] < 0 || rows.data()[i] >= lo.shape(0))
+      throw std::invalid_argument("row out of range");
+  const ddma::BoxNoiseGrid g{int(d), origin.data(), width.data(), shape.data(), wraps.data(),
+                             nptr.data(), w_lo.data(), w_hi.data(), prob.data(), snap};
+  arr out(rows.size());
+  double* o = out.mutable_data();
+  py::gil_scoped_release release;
+  ddma::mean_box_noise(g, lo.data(), hi.data(), rows.data(), rows.size(), V.data(), outside,
+                       highest, o);
+  return out;
+}
+
 static py::tuple smallest_scales(arri64 x, arri64 target, arr gain, arr dist, arr need,
                                  py::ssize_t n_targets) {
   if (need.ndim() != 3 || dist.ndim() != 2 || gain.ndim() != 2)
@@ -929,6 +962,8 @@ static arr cost_to_label(arri64 ptr, arri64 idx, arr lower, arr upper, arr free,
 }
 
 PYBIND11_MODULE(_core, mod) {
+  mod.def("mean_box_noise", &mean_box_noise,
+          "Extreme mean of V per row (a box moved by independent noise on a uniform grid)");
   mod.def("product_step", &product_step,
           "Lowest or highest mean over one coordinate of product-form distributions");
   mod.def("mean_clustered", &mean_clustered, "Lowest mean of V per pair (bounds per state and cluster)");

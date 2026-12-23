@@ -1,0 +1,9 @@
+Table 2: smallest guaranteed probability over the set of first states
+  (the paper stops once it passes 0.99)       ddma  as code  simulated  paper
+  CollisionAvoidance     PPO       1268 x  9    0.999  0.999    1.000      0.999
+  PlanarRobot            PPO       7530 x  9    0.997  0.997    1.000      0.994
+The input with the best final value instead of the one that raised it last (first states)
+  CollisionAvoidance   best final value  largest loss of any cell 0.000000
+  CollisionAvoidance   kept              largest loss of any cell 0.000000
+  PlanarRobot          best final value  largest loss of any cell 0.000000
+  PlanarRobot          kept              largest loss of any cell 0.000000
