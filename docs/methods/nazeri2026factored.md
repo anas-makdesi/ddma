@@ -12,7 +12,8 @@
 
 $x_i^+ = f_i(x, u, \varsigma)$ with $f$ and the law of the noise unknown. Needed are
 
-- recorded transitions $(x, u, x^+)$, with noise that is independent of $(x, u)$, between transitions and between coordinates;
+- recorded transitions $(x, u, x^+)$, with noise that is independent between transitions and coordinates, and of all states and inputs together. So
+  the states and inputs are chosen before the transitions are recorded. One long run does not qualify, because each state depends on earlier noise;
 - bounds on how far each $f_i$ moves when $x$ (and $u$) change, for the same noise.
 
 ## Idea
@@ -40,7 +41,7 @@ low, high = X.cell_boxes(np.arange(100))
 goal = np.append(np.all((low > -0.81) & (high < 0.81), axis=1), False)
 outside = np.arange(101) == 100
 r = model.reach_avoid_probability(goal, outside, 5, upper=False)
-r.lower[X.index_of(np.array([[1.9, 1.9]]))]  # RESULT, with confidence 95 %
+r.lower[X.index_of(np.array([[1.9, 1.9]]))]  # 0.910, with confidence 95 %
 ```
 
 With a record of the system, `counts.abstraction(system, alpha)` adds the relation and works with {func}`ddma.core.probability_bounds`.
@@ -72,6 +73,6 @@ inputs only through a logarithm.
 
 ## When to use it
 
-- Many recorded transitions of a nonlinear system in about 2 to 4 dimensions, and slopes that are known roughly.
+- Many transitions from chosen or random states of a nonlinear system in about 2 to 4 dimensions, and slopes that are known roughly.
 - Noise-free simulations are possible: [Nazeri et al. 2025](nazeri2025formal.md) needs far fewer data.
 - Known dynamics: [the model without data](mathiesen2025scalable.md).

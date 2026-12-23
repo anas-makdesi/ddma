@@ -226,6 +226,40 @@ def test_abstraction(noise, options):
         assert check_relation(wrong, states=POINTS[:12]).refuted
 
 
+def one_axis(noise=0.5, box=lambda a, b, c, d: (0.5 * a, 0.5 * b), **options):
+    line = Box([-np.inf], [np.inf])
+    f = DiscreteTimeSystem(lambda x, u, w=None: 0.5 * x, line, Box([-1], [1]))
+    law = GaussianNoise([0], [[noise**2]])
+    return StochasticSystem.from_nominal(f, law, nominal_box=box, **options)
+
+
+@pytest.mark.parametrize("clip", [(0, 1.5), (-1, 1), (-0.5, 0.5), (-2, 2)])
+def test_slice_that_ends_where_the_state_is_cut_off(clip):
+    """Slices are half-open: the one that ends at the lower end of clip_to is never hit."""
+    s = one_axis(clip_to=Box([clip[0]], [clip[1]]))
+    grid = RectangularPartition.uniform([-2], [2], [4])
+    U1 = FinitePointPartition([[0.0]])
+    a, b = product_abstraction(s, grid, U1), interval_abstraction(s, grid, U1)
+    for V in np.eye(5):
+        mine, other = a.abstract.model, b.abstract.model
+        np.testing.assert_allclose(mine.mean(V), other.mean(V), atol=1e-9)
+        assert np.all(mine.mean(V, True) <= other.mean(V, True) + 1e-9)
+    assert not check_relation(a, states=np.linspace(-1.9, 1.9, 9)[:, None]).refuted
+
+
+def test_wrong_boxes_of_the_user_are_refused():
+    grid, U1 = RectangularPartition.uniform([-2], [2], [4]), FinitePointPartition([[0.0]])
+    with pytest.raises(ValueError, match="lo <= hi"):
+        product_abstraction(one_axis(box=lambda a, b, c, d: (0.5 * b, 0.5 * a)), grid, U1)
+    scale = {"scale": lambda x, u, w=None: 1 + 0 * x}
+    for low, high, text in ((-1, 1, "negative"), (2, 1, "lo <= hi")):
+        s = one_axis(
+            scale_box=lambda a, b, c, d, lo=low, hi=high: (lo + 0 * a, hi + 0 * a), **scale
+        )
+        with pytest.raises(ValueError, match=text):
+            product_abstraction(s, grid, U1)
+
+
 def test_simulated_runs_respect_the_bounds():
     system = linear_system(GaussianNoise([0, 0], np.eye(2) * 0.16))
     fine = RectangularPartition.uniform([-2, -2], [2, 2], [20, 20])
@@ -299,6 +333,8 @@ def test_mixture():
     p = float(system.landing_probability(x, u, box))
     assert box.contains(y).mean() == pytest.approx(p, abs=0.015)
     assert box.contains(np.atleast_2d(system.sample_step(rng, x, u))).size == 1
+    three = [0.7, 0.2, 0.1]  # adds up to 1 - 1e-16: the stored weights differ in the last bit
+    mixture_abstraction(MixtureSystem([parts[0]] * 3, three), X, U, weights=(three, three))
     with pytest.raises(ValueError, match="contain the weights"):
         mixture_abstraction(system, X, U, weights=([0.8, 0.1], [0.9, 0.2]))
 

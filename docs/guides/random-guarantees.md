@@ -113,7 +113,7 @@ two).
 
 If the dynamics are unknown and only noisy transitions $(x, u, x^+)$ were recorded, use
 {class}`~ddma.methods.sampled_product.TransitionCounts` ({doc}`/methods/nazeri2026factored`). It needs bounds on how fast the dynamics change,
-independent noise coordinates, and many transitions.
+independent noise coordinates, and many transitions from states that were chosen beforehand (not one long run).
 
 ## A noise law that may be off
 

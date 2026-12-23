@@ -23,8 +23,9 @@ better, by up to a factor of the number of coordinates in the risk.
 **Slices that no transition meets.** By eq. (22b) of the source each of them may still have a
 probability of up to :math:`1 - \\beta^{1/N}` (0.019 in its smallest example). There are
 many such slices, and together they can take almost all the mass: then nothing is guaranteed.
-The numbers in the source's tables come out only when these slices get the probability 0, for
-which the data give no confidence (``R-0144``, item 7). ddma also bounds their *sum*
+With the probability 0 for these slices the guarantee is about 1, but the data give no confidence
+for that. Neither gives the numbers printed in the source (``R-0144``, item 7). ddma also bounds
+their *sum*
 (``unseen="joint"``): all intervals seen from a pair span a range, and the next one leaves it
 with probability at most :math:`2 (1 - (\\beta / 2)^{1/N})` (0.04 in the example), by the one-sided
 tolerance limits of `wilks1941determination`.
@@ -103,8 +104,10 @@ class TransitionCounts:
     - ``product``: ``"factored"`` counts per slice, ``"intervals"`` per cell.
 
     ``X``, ``U``, the slopes and the number of transitions must be chosen without looking at the
-    successors. The states and inputs may be chosen in any way, as long as the noise of a
-    transition is independent of them and of the noise of the others."""
+    successors. The noise values must be independent of each other and of *all* states and inputs
+    together. So choose the states and inputs before the transitions are recorded, for example at
+    random. A state that depends on earlier successors breaks the confidence, and so does a single
+    long run."""
 
     def __init__(
         self, X: RectangularPartition, U: FinitePointPartition, state_slope, input_slope=None,
@@ -304,8 +307,9 @@ class TransitionCounts:
                 ),
                 results=(RESULT, "R-0096"),
                 note="needs the given slopes, noise independent between coordinates and "
-                "transitions; the confidence is about the transitions and is not multiplied with "
-                "any probability",
+                "transitions, and states and inputs chosen before the transitions were recorded; "
+                "the confidence is about the transitions and is not multiplied with any "
+                "probability",
             )
 
         method = Method(

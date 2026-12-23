@@ -23,8 +23,8 @@ mean over the larger set
           \\gamma_n(t_n \\mid t_1, \\dots, t_{n-1}) : \\text{every } \\gamma_i(\\cdot \\mid \\dots)
           \\in \\Gamma_i(q, p) \\},
 
-which lies between the products and the intervals that one gets by multiplying the bounds. ddma
-takes this set as the definition. Then the model fulfils the contract of
+which lies between the products and the intervals that one gets by multiplying the bounds. (In
+imprecise probability it is the forward irrelevant product, `decooman2009forward`.) ddma takes this set as the definition. Then the model fulfils the contract of
 :class:`~ddma.core.StochasticTransitions` exactly, and every solver of ddma applies, with or
 without a time limit. The set depends on the order of the coordinates (``order``); every order is
 correct.
@@ -62,7 +62,7 @@ from ..core.finite_stochastic import (
     _sums,
 )
 from ..core.guarantees import Citation, Guarantee, RelationHolds
-from ..core.noise import coordinate_range
+from ..core.noise import _pairs, coordinate_range
 from ..core.random_abstraction import KIND, _check_inputs, _enabled, _record
 from ..core.rectangular import RectangularPartition
 from ..core.relations import Precision
@@ -961,18 +961,19 @@ def _slice_rows(law, edges, m, s, clip) -> tuple:
     lo, hi = np.append(edges[:-1], edges[0]), np.append(edges[1:], edges[-1])
     inner = hi.copy()  # slices are half-open, except the last one
     inner[:-2] = np.maximum(np.nextafter(hi[:-2], -np.inf), lo[:-2])
-    reach = np.ones(lo.size, bool)
+    reach = holds = np.ones(lo.size, bool)
     ends = [lo, hi, inner]
     if clip is not None:  # a coordinate that would leave clip stays on its end
         a, b = clip
         reach = (lo <= b) & (hi >= a)
+        holds = (lo <= b) & (inner >= a)  # a slice that ends at a does not contain it
         ends = [
             np.where(lo <= a, -np.inf, lo),
             np.where(hi >= b, np.inf, hi),
             np.where(inner >= b, np.inf, inner),
         ]
     box = (m[:, :1], m[:, 1:], s[:, :1], s[:, 1:])
-    low = coordinate_range(law, ends[0], ends[2], *box)[0] * reach
+    low = coordinate_range(law, ends[0], ends[2], *box)[0] * holds
     high = coordinate_range(law, ends[0], ends[1], *box)[1] * reach
     low[:, -1], high[:, -1] = 1.0 - high[:, -1], 1.0 - low[:, -1]  # leaving the grid
     return np.clip(low, 0.0, 1.0), np.clip(np.maximum(low, high), 0.0, 1.0)
@@ -994,7 +995,8 @@ def _product_model(system, X, U, enabled, order, chunk) -> ProductTransitions:
     for a in range(0, pairs.size, step):
         k = pairs[a : a + step]
         cells = (*X.cell_boxes(k // P), *U.cell_boxes(k % P))
-        m, s = form.nominal_box(*cells), form.scale_bounds(*cells)
+        m = _pairs(*form.nominal_box(*cells), n, "shift")
+        s = _pairs(*form.scale_bounds(*cells), n, "noise scale", sign=True)
         for i in range(n):
             keys[i][a : a + step] = np.column_stack([v[:, i] for v in (*m, *s)])
     marginals, rows = [], np.empty((pairs.size + 1, n), np.int32)
@@ -1076,8 +1078,11 @@ def mixture_abstraction(
         raise TypeError("needs a MixtureSystem")
     enabled = _checked(system, X, U, enabled)
     lower, upper = (system.weights, system.weights) if weights is None else weights
-    if np.any(np.asarray(lower) > system.weights) or np.any(np.asarray(upper) < system.weights):
+    lower, upper = np.asarray(lower, float), np.asarray(upper, float)
+    w = system.weights  # stored with the sum 1, so they can differ from those given by rounding
+    if np.any(lower > w + SUM_TOLERANCE) or np.any(upper < w - SUM_TOLERANCE):
         raise ValueError("the bounds must contain the weights of the system")
+    lower, upper = np.minimum(lower, w), np.maximum(upper, w)
     parts = [_product_model(s, X, U, enabled, order, chunk) for s in system.systems]
     model = MixtureTransitions(parts, lower, upper)
     method = Method("ddma.methods.mixture_abstraction", parameters={"order": order})

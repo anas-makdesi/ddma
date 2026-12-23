@@ -53,7 +53,7 @@ The model is a {class}`~ddma.core.StochasticTransitions`, so all solvers of ddma
 - **Fewer computations.** If the next value of a coordinate depends on few states, many cells have the same row for it. ddma finds these groups and
   computes each inner minimum once (as in factored decision processes, `boutilier2000stochastic`). The 6D example, with 262,144 cells, takes seconds this way.
 - **The set behind the numbers.** The source defines the model by products of distributions but computes with a larger set. ddma states this set, which is convex
-  and depends on the order (R-0144, item 1).
+  and depends on the order (R-0144, item 1). It is known in statistics as the forward irrelevant product (`decooman2009forward`).
 - **An optional C++ kernel**, with the same results as NumPy.
 
 ## What ddma found when checking the source
