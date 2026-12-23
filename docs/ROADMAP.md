@@ -40,7 +40,7 @@ from #40 on with its item.
 |---|---|---|
 | M0 Foundations | done; follow-ups mostly done | — |
 | M1 Core records and contracts | done (MATLAB help-text names left) | — |
-| M2 External methods, deterministic | 28 of 31 items done (M2.1, M2.3, M2.6 to M2.27, M2.30, M2.31, M2.33, M2.34); open: sampling interface in the core (M2.2), Gaussian processes (M2.4, M2.5) | waves 1 to 4, 7, 8 |
+| M2 External methods, deterministic | 30 of 31 items done (M2.1, M2.3 to M2.27, M2.30, M2.31, M2.33, M2.34); open: sampling interface in the core (M2.2) | waves 1 to 4, 7 to 9 |
 | MS Specifications and synthesis | MS.1 done; games for any automaton acceptance in Python ([#109](https://github.com/anas-makdesi/ddma/pull/109)); next: the patrol problem of Reissig et al. (MS.6) | — |
 | M3 Sets beyond boxes | in progress: zonotopes ([#88](https://github.com/anas-makdesi/ddma/pull/88)) the partition core ([#97](https://github.com/anas-makdesi/ddma/pull/97)) and polytopes ([#120](https://github.com/anas-makdesi/ddma/pull/120)); next: wave 5 | wave 4 (partition core), wave 5 |
 | M4 Stochastic systems | not started | wave 6 |
@@ -142,7 +142,8 @@ join the wave whose machinery they need.
 | 8 Neural networks | 240 (methods catalogue) | Delgrange, Nowé, Pérez 2022 | M2.34 | done [#250](https://github.com/anas-makdesi/ddma/pull/250) |
 | before waves | 35 | Ajeleye, Lavaei, Zamani 2023 | M2.1 | done |
 | before waves | 36 | Kazemi et al. 2024 | M2.3 | done |
-| not yet placed | 37, 38 | Hashimoto et al. 2022; Skovbekk et al. 2025 | M2.5, M4.4 | planned |
+| 9 Models learned from noisy data | 37 | Hashimoto, Saoud, Kishida, Ushio, Dimarogonas 2022 | M2.5 (with M2.4) | done [#253](https://github.com/anas-makdesi/ddma/pull/253) |
+| 9 Models learned from noisy data | 38 | Skovbekk et al. 2025 | M4.4 | planned |
 | not yet placed | 28 | Saoud et al. 2026, complete abstractions | M5.3 | planned |
 
 ## M0: Foundations
@@ -280,8 +281,8 @@ in wave order. MATLAB parity of each method is tracked on the [parity](guides/pa
 | M2.1 | **Ajeleye, Lavaei, Zamani (L-CSS 2023)**: growth bounds from samples with Lipschitz bounds, deterministic guarantee. | Closest relative of `GrowthMap`; uses M1.2 and M1.3, and its experiments sample per cell, so the sampling interface (M2.2) lands before or with it. The cleanest first test of the method template, the reproduction rule and the comparison harness. | done: Python [#50](https://github.com/anas-makdesi/ddma/pull/50), harness registration [#55](https://github.com/anas-makdesi/ddma/pull/55), MATLAB [#53](https://github.com/anas-makdesi/ddma/pull/53), corrected bias R-0027 [#58](https://github.com/anas-makdesi/ddma/pull/58), exact constraints [#62](https://github.com/anas-makdesi/ddma/pull/62), maze benchmark and reach-avoid task [#56](https://github.com/anas-makdesi/ddma/pull/56), [#61](https://github.com/anas-makdesi/ddma/pull/61), grid optimisation (16) [#107](https://github.com/anas-makdesi/ddma/pull/107); Table I and Figs. 2 and 4 are in REPRODUCTION.md, "Not yet reproduced" |
 | M2.2 | **Sampling interface.** Methods that choose their own samples (per cell and input) take a system instead of a fixed data set. | Needed by M2.3 and already used by M2.1's experiments. | harness part done [#55](https://github.com/anas-makdesi/ddma/pull/55) (`access="simulator"`, `view.simulate(x, u)`); a core-level query interface (budget of queries, MATLAB) open |
 | M2.3 | **Kazemi, Majumdar, Salamati, Soudjani, Wooding (NAHS 2024)**: scenario growth bounds with confidence $1-\beta$. | The first guarantee with a confidence level and an estimated quantity, which M1.1 must represent. Needs a linear-programming solver in both languages (decision in the thread). | Python done [#54](https://github.com/anas-makdesi/ddma/pull/54); corrected variant with a reviewed proof (R-0028) [#57](https://github.com/anas-makdesi/ddma/pull/57), [#59](https://github.com/anas-makdesi/ddma/pull/59); MATLAB open; Tables I to IV in REPRODUCTION.md, "Not yet reproduced" |
-| M2.4 | **Gaussian-process regression** in ddma (posterior mean and a deterministic error bound), with MATLAB parity, without a heavy dependency. | Shared by M2.5 and M4.4. | planned |
-| M2.5 | **Hashimoto, Saoud, Kishida, Ushio, Dimarogonas (Automatica 2022)**: Gaussian-process symbolic abstraction with deterministic bounds. | Fits ddma's data model with a known part $g$; adds a learned model class that is not on a grid. | planned |
+| M2.4 | **Gaussian-process regression** in ddma (posterior mean and a deterministic error bound), with MATLAB parity, without a heavy dependency. | Shared by M2.5 and M4.4. | done: Python [#253](https://github.com/anas-makdesi/ddma/pull/253) (`ddma.numerics.rkhs_regression`); MATLAB planned |
+| M2.5 | **Hashimoto, Saoud, Kishida, Ushio, Dimarogonas (Automatica 2022)**: Gaussian-process symbolic abstraction with deterministic bounds. | Fits ddma's data model with a known part $g$; adds a learned model class that is not on a grid. | done: Python [#253](https://github.com/anas-makdesi/ddma/pull/253) (`ddma.methods.gp_abstraction`, R-0123); the example's printed settings admit no safe set, the control experiments run with corrected ones; MATLAB planned |
 | M2.6 | **Reissig, Weber, Rungger (TAC 2017)**: growth-bound abstraction on a grid, feedback refinement. Wave 1, #13. | Model-based parent of M2.1 and M2.3, so the price of data can be measured. | done [#67](https://github.com/anas-makdesi/ddma/pull/67); SCOTS cross-check [#106](https://github.com/anas-makdesi/ddma/pull/106); patrol problem waits for MS.6 |
 | M2.7 | **Coogan, Arcak (HSCC 2015)**: mixed-monotone abstraction, two evaluations per cell. Wave 1, #15. | Model-based parent of ddma's monotone data models. | done [#68](https://github.com/anas-makdesi/ddma/pull/68); traffic controller of Sec. 5.2 reproduced [#109](https://github.com/anas-makdesi/ddma/pull/109) |
 | M2.8 | **Bounded-derivative abstraction of a known system** (Makdesi thesis 2023, Ch. 3; TAC 2024): the model track as a method of its own. Wave 1, #16. | Model-based parent of ddma's data models. | done [#69](https://github.com/anas-makdesi/ddma/pull/69), [#70](https://github.com/anas-makdesi/ddma/pull/70); Jacobian bounds for `dcdc_boost` and finite inputs [#95](https://github.com/anas-makdesi/ddma/pull/95) |
@@ -522,3 +523,4 @@ linked in the M0 and M1 tables.
 | [#247](https://github.com/anas-makdesi/ddma/pull/247) | M2.31 |
 | [#249](https://github.com/anas-makdesi/ddma/pull/249) | M2.33 |
 | [#250](https://github.com/anas-makdesi/ddma/pull/250) | M2.34 |
+| [#253](https://github.com/anas-makdesi/ddma/pull/253) | M2.4, M2.5 |
