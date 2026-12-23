@@ -39,7 +39,10 @@ def step(x, u):  # a cart: position and speed, one period of 0.5 s
 A = np.array([[1, 0.5], [0, 1]])
 cart = build_abstraction(
     lambda x, u, w: np.stack([step(a, b) for a, b in zip(x, u)]),
-    Box([-3, -2], [3, 2]), [[-1.0], [0.0], [1.0]], [150, 100], lambda r, u: A @ r,
+    Box([-3, -2], [3, 2]),
+    [[-1.0], [0.0], [1.0]],
+    [150, 100],
+    lambda r, u: A @ r,
 )
 lo, hi = cart.X.cell_boxes(np.arange(cart.n_states))
 goal = np.all((lo >= -1) & (hi <= 1), axis=1)
