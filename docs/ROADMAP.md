@@ -43,7 +43,7 @@ from #40 on with its item.
 | M2 External methods, deterministic | 33 of 34 items done (M2.1, M2.3 to M2.31, M2.33 to M2.35); open: sampling interface in the core (M2.2) | waves 1 to 4, 7 to 9 |
 | MS Specifications and synthesis | MS.1 done; games for any automaton acceptance in Python ([#109](https://github.com/anas-makdesi/ddma/pull/109)); next: the patrol problem of Reissig et al. (MS.6) | — |
 | M3 Sets beyond boxes | in progress: zonotopes ([#88](https://github.com/anas-makdesi/ddma/pull/88)) the partition core ([#97](https://github.com/anas-makdesi/ddma/pull/97)) and polytopes ([#120](https://github.com/anas-makdesi/ddma/pull/120)); next: wave 5 | wave 4 (partition core), wave 5 |
-| M4 Stochastic systems | in progress: M4.2, M4.5 to M4.11 and M4.13 to M4.16 done | waves 6 and 9 |
+| M4 Stochastic systems | in progress: M4.2, M4.5 to M4.11, M4.13 to M4.16 and M4.18 done | waves 6 and 9 |
 | M5 Relations without a partition | 5 of 11 items done (M5.1, M5.6 to M5.9) | waves 2, 3, 5 |
 | M6 Breadth | switched systems ([#94](https://github.com/anas-makdesi/ddma/pull/94)) and compositional networks ([#98](https://github.com/anas-makdesi/ddma/pull/98)) arrived through wave 3 | — |
 | Long-term targets | not started; kept open by every design choice | — |
@@ -151,6 +151,7 @@ join the wave whose machinery they need.
 | 9 Models learned from noisy data | 103 (methods catalogue) | van Huijgevoort, Haesaert 2022 | M4.15 | done [#259](https://github.com/anas-makdesi/ddma/pull/259) |
 | 9 Models learned from noisy data | 168 (methods catalogue) | Skovbekk, Laurenti, Frew, Lahijanian 2023 (known model, general noise) | M4.13 | done [#261](https://github.com/anas-makdesi/ddma/pull/261) |
 | 9 Models learned from noisy data | 84 (methods catalogue) | Gracia, Boskos, Laurenti, Mazo 2023 (extended with Lahijanian 2025) | M4.16 | done [#263](https://github.com/anas-makdesi/ddma/pull/263) |
+| 9 Models learned from noisy data | 125 (methods catalogue) | Majumdar, Mallik, Schmuck, Soudjani 2024 | M4.18 | done [#264](https://github.com/anas-makdesi/ddma/pull/264) |
 | not yet placed | 28 | Saoud et al. 2026, complete abstractions | M5.3 | planned |
 
 ## M0: Foundations
@@ -400,6 +401,7 @@ time, when a reproduction needs them.
 | M4.14 | **Badings, Romao, Abate, Jansen (AAAI 2023)**: linear systems with uncertain matrices and noise known from samples. Wave 9. | Guarantees that hold for every matrix in a set, on top of the noise from samples of M4.9; its counting of boxes can be reused by methods for nonlinear systems. | done: Python [#258](https://github.com/anas-makdesi/ddma/pull/258) (`ddma.methods.target_set_abstraction`, R-0126): Figs. 5 and 10 and the sizes of Table 1 reproduced, Figs. 7 and 11 not; cells without samples keep an upper bound, which the authors' code leaves out; not in the comparison harness yet (needs a task whose answer is a probability); MATLAB planned |
 | M4.15 | **van Huijgevoort, Haesaert (Automatica 2022)**: coupling compensator for $(\varepsilon, \delta)$ simulation relations. Wave 9, methods catalogue #103. | Paper results reproduced on M4.5. | done: Python [#259](https://github.com/anas-makdesi/ddma/pull/259) (`ddma.methods.coupling_compensator`, R-0127); Fig. 1 and all $(\varepsilon, \delta)$ reproduced, Fig. 2 within 0.05. Open: MATLAB; the harness (no measure for probabilities yet) |
 | M4.16 | **Gracia et al. (HSCC 2023, NAHS 2025)**: noise laws within a Wasserstein distance of a nominal one. Wave 9, methods catalogue #84. | Paper results reproduced. | done: Python [#263](https://github.com/anas-makdesi/ddma/pull/263) (`ddma.methods.wasserstein_abstraction`, R-0128), no core change: maps of Experiments 1 to 6 and 11 to 13 agree with the figures, 7 and 8 roughly, 9 and 10 not (reason unknown); not in the comparison harness yet (needs a task whose answer is a probability); MATLAB planned |
+| M4.18 | **Majumdar, Mallik, Schmuck, Soudjani (NAHS 2024)**: temporal goals met with probability 1, from the set of values of the noise. Wave 9, #125. | Paper results reproduced; the solver agrees with a direct search on small random models. | done: Python [#264](https://github.com/anas-makdesi/ddma/pull/264) (`ddma.synthesis.almost_sure`, `ddma.methods.support_games`, R-0130); all ten errors of Table 1, run times and memory not compared (see REPRODUCTION.md); MATLAB later |
 
 ## M5: Relations without a partition, and ddma's own unpackaged results
 
@@ -545,3 +547,4 @@ linked in the M0 and M1 tables.
 | [#259](https://github.com/anas-makdesi/ddma/pull/259) | M4.15 |
 | [#261](https://github.com/anas-makdesi/ddma/pull/261) | M4.13 |
 | [#263](https://github.com/anas-makdesi/ddma/pull/263) | M4.16 |
+| [#264](https://github.com/anas-makdesi/ddma/pull/264) | M4.18 |
