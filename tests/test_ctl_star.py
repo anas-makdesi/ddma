@@ -175,3 +175,16 @@ def test_simplified_operators_agree_on_all_labels():
         ]:
             one, two = (check_ctl_star(g, f"E ({t})", sets) for t in (left, right))
             assert np.array_equal(one, two)
+
+
+def test_same_answers_as_the_ctl_checker():
+    """On formulas of computation tree logic both checkers agree."""
+    from ddma.synthesis.ctl import check_ctl
+
+    rng = np.random.default_rng(3)
+    texts = ["AG (!a | EF b)", "E [ a U AG b ]", "AF EG a", "A [ a U EX b ]", "EG !b & AX a"]
+    for _ in range(40):
+        rows, props = random_graph(rng, 6)
+        for text in texts:
+            star = check_ctl_star(graph(rows), text, props)
+            assert np.array_equal(star, check_ctl(graph(rows), text, props, exact=True).yes), text
