@@ -14,10 +14,16 @@ import math
 
 import numpy as np
 
-__all__ = ["linear_flow", "matrix_exponential"]
+__all__ = ["ExponentialOutOfRange", "linear_flow", "matrix_exponential"]
 
 _TERMS = 24
+_MAX_HALVINGS = 30
 _TOO_LARGE = "the exponential of this matrix over this duration is too large for a number"
+
+
+class ExponentialOutOfRange(OverflowError, ValueError):
+    """A matrix exponential that floating-point numbers cannot hold, or that rounding would
+    spoil: use a shorter time."""
 
 
 def _halvings(F, t: float) -> int:
@@ -30,11 +36,19 @@ def _halvings(F, t: float) -> int:
         return 0
     N = F / size
     N4 = np.linalg.matrix_power(N, 4)
-    size *= float(max(np.linalg.norm(N4, 1) ** 0.25, np.linalg.norm(N4 @ N, 1) ** 0.2))
-    small = 4.0 * abs(t) * size
+    root = float(max(np.linalg.norm(N4, 1) ** 0.25, np.linalg.norm(N4 @ N, 1) ** 0.2))
+    if root < 1e-70 and np.linalg.matrix_power((F != 0).astype(float), 4).any():
+        root = 1e-70  # the products underflow
+    small = 4.0 * abs(t) * (root * size)
     if not math.isfinite(small):
-        raise OverflowError(_TOO_LARGE)
-    return max(0, math.ceil(math.log2(small))) if small > 0 else 0
+        raise ExponentialOutOfRange(_TOO_LARGE)
+    k = max(0, math.ceil(math.log2(small))) if small > 0 else 0
+    if k > _MAX_HALVINGS:
+        raise ExponentialOutOfRange(
+            f"the exponential of this matrix over this duration needs {k} doublings, and the "
+            "rounding of each is doubled by the next: the dynamics are too fast for the duration"
+        )
+    return k
 
 
 def linear_flow(F, t: float, *, Q=None, c=None) -> tuple:
@@ -51,10 +65,15 @@ def linear_flow(F, t: float, *, Q=None, c=None) -> tuple:
     (`vanloan1978computing`), without his block matrix, which holds :math:`-F` and grows
     without bound for a fast stable system.
 
-    The rounding error grows with the size of ``F t`` (tests: below 256 n eps (1 + t |F|)
-    relative to the largest entry). For small dense matrices: about 40 matrix products.
-    Raises OverflowError when an entry is too large for a floating-point number (an infinite or
-    undefined entry could pass a later comparison unseen)."""
+    Not outward rounded. The error is like that of a relative change of ``F`` by a few eps (here
+    a few times (1 + t |F|) eps in slow modes, when others are fast), times the conditioning of
+    the problem; ``d``, and ``C`` for an indefinite ``Q``, can cancel to less than their errors.
+    For small dense matrices: about 40 matrix products.
+
+    Raises :class:`ExponentialOutOfRange` (an OverflowError and a ValueError) when an entry is
+    too large for a floating-point number (an infinite or undefined entry could pass a later
+    comparison unseen) and when t times the size of ``F`` is above about 2.7e8, where rounding
+    could spoil more than the last digits."""
     F = np.asarray(F, dtype=float)
     t = float(t)
     if F.ndim != 2 or F.shape[0] != F.shape[1]:
@@ -73,7 +92,7 @@ def linear_flow(F, t: float, *, Q=None, c=None) -> tuple:
     with np.errstate(over="ignore", invalid="ignore"):  # checked in the end
         out = _series(F, t, Q, c)
     if not all(v is None or np.all(np.isfinite(v)) for v in out):
-        raise OverflowError(_TOO_LARGE)
+        raise ExponentialOutOfRange(_TOO_LARGE)
     return out
 
 

@@ -116,7 +116,7 @@ from .dynamics import (
     as_box_dynamics,
     box_successors,
 )
-from .exponential import linear_flow, matrix_exponential
+from .exponential import ExponentialOutOfRange, linear_flow, matrix_exponential
 from .falsify import Counterexample, FalsificationReport, check_relation
 from .families import (
     AbstractionFamily,
@@ -442,6 +442,7 @@ __all__ = [
     "LinearJumpDiffusion",
     "Quadratic",
     "joint_system",
+    "ExponentialOutOfRange",
     "linear_flow",
     "matrix_exponential",
     "DriftCheck",

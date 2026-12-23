@@ -44,7 +44,7 @@ from typing import Any
 import numpy as np
 
 from ..core.abstractions import Abstraction, Method
-from ..core.exponential import linear_flow
+from ..core.exponential import ExponentialOutOfRange, linear_flow
 from ..core.guarantees import Citation, Guarantee, RelationHolds, ValueBounds
 from ..core.multiresolution import AdaptiveBoxPartition
 from ..core.noise import GaussianNoise, _upper_tail
@@ -229,7 +229,7 @@ class _Period:
         t = np.linspace(0.0, period, self.K + 1)
         try:
             flow = [linear_flow(mode.A, s, Q=mode.G @ mode.G.T, c=mode.c) for s in t]
-        except OverflowError as err:
+        except ExponentialOutOfRange as err:
             raise ValueError(_TOO_FAST) from err
         E, cov, mean = (np.array(v) for v in zip(*flow))
         lam, V = np.linalg.eigh(cov[-1])

@@ -44,7 +44,7 @@ from typing import Any, Protocol, runtime_checkable
 import numpy as np
 
 from .capability import register_capability
-from .exponential import linear_flow, matrix_exponential
+from .exponential import ExponentialOutOfRange, linear_flow, matrix_exponential
 from .noise import GaussianNoise
 from .sets import same_set
 from .statespace import (
@@ -581,7 +581,10 @@ class LinearJumpDiffusion(JumpDiffusionSystem):
         start = np.concatenate([S0.ravel(), np.outer(z0, z0).ravel()])
         means, covs = np.empty((t.size, n)), np.empty((t.size, n, n))
         for i, s in enumerate(t):
-            v = matrix_exponential(K * s) @ start
+            try:
+                v = matrix_exponential(K * s) @ start
+            except ExponentialOutOfRange as err:
+                raise ExponentialOutOfRange(f"the moments at t = {s:g}: {err}") from err
             means[i] = v[nn:].reshape(n + 1, n + 1)[:n, n]
             P = v[:nn].reshape(n, n)
             covs[i] = 0.5 * (P + P.T)

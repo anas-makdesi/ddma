@@ -9,7 +9,9 @@ import pytest
 
 import ddma
 from ddma.benchmarks import arch_linear
-from ddma.core import linear_flow, matrix_exponential
+from ddma.core import ExponentialOutOfRange, LinearJumpDiffusion, linear_flow, matrix_exponential
+from ddma.methods.forward_complete import linear_beta, linear_gamma
+from ddma.methods.symbolic import LipschitzGrowthBound
 
 
 @pytest.mark.parametrize("f", [3.0, -2.0])
@@ -123,3 +125,37 @@ def test_no_other_matrix_exponential_in_ddma():
         if re.search(r"\bexpm\b|\bexpm_multiply\b|cont2discrete|\bc2d\(", line)
     ]
     assert found == []
+
+
+def test_extreme_sizes_are_right_or_refused():
+    # the products that measure F underflow here; a plain power series would give -1e7
+    with pytest.raises(ValueError):  # ExponentialOutOfRange is a ValueError too
+        matrix_exponential(np.array([[0, 1e82], [-1e-82, 0]]) * 20)
+    with pytest.raises(ExponentialOutOfRange):
+        matrix_exponential([[-1.0, 1e80], [0.0, -1.0]])
+    with pytest.raises(ExponentialOutOfRange):
+        linear_flow(np.diag([-1e12, -1.0]), 1.0)
+    E = matrix_exponential([[0.0, 1e200], [0.0, 0.0]])
+    np.testing.assert_array_equal(E, [[1.0, 1e200], [0.0, 1.0]])
+
+
+@pytest.mark.parametrize("a", [1e3, 1e6, 1.9e7, 1e8])
+def test_growth_bound_of_a_stiff_system(a):
+    """The slow entry loses about 2^k eps in k doublings: the fixed margin 1e-9 did not cover it
+    for a = 1.9e7."""
+    for y in np.linspace(1.0, 2.0, 40):
+        slow = 2.376923076923077 * y
+        r = LipschitzGrowthBound(np.diag([-a * y, -slow]), 1.0)([0.0, 1.0])
+        assert np.exp(-slow) <= r[1] <= np.exp(-slow) * (1 + 1e-4)
+
+
+def test_bounds_out_of_range_are_infinite():
+    assert np.all(np.isinf(LipschitzGrowthBound([[800.0]], 1.0)([1.0])))
+    assert linear_beta([[800.0]])(1.0, 1.0) == np.inf
+    assert linear_gamma([[800.0]], [[1.0]])(1.0, 1.0) == np.inf
+
+
+def test_moments_name_the_time_that_is_out_of_range():
+    s = LinearJumpDiffusion(A=[[1.0]], G=[[1.0]])
+    with pytest.raises(ExponentialOutOfRange, match="t = 400"):
+        s.moments([1.0], [1.0, 400.0])

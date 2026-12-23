@@ -45,7 +45,7 @@ from collections.abc import Callable
 import numpy as np
 
 from ..core import Assumption, Citation, Guarantee, RelationHolds
-from ..core.exponential import linear_flow
+from ..core.exponential import ExponentialOutOfRange, linear_flow
 
 __all__ = [
     "GridAbstraction",
@@ -175,12 +175,21 @@ class LipschitzGrowthBound:
         return out
 
     def __call__(self, r, u=None) -> np.ndarray:
-        """:math:`\\beta(r, u)` for half-widths ``r`` (n,) and one input point ``u``."""
-        Phi, psi = self.matrices(u)
+        """:math:`\\beta(r, u)` for half-widths ``r`` (n,) and one input point ``u``;
+        infinite when the exponential is out of range."""
         r = np.asarray(r, float)
         if np.any(r < 0):
             raise ValueError("r must be nonnegative")
-        return (Phi @ r + psi) * (1 + _MARGIN)
+        try:
+            Phi, psi = self.matrices(u)
+        except ExponentialOutOfRange:
+            return np.full(r.shape, np.inf)
+        # the rounding of a slow direction grows with the fastest one: an estimate with a wide
+        # margin (measured: below 1e-15 tau |L|), not a proof; no larger than _MARGIN until
+        # n tau |L| is about 7e4
+        size = 1.0 + self.tau * np.linalg.norm(self.matrix(u), 1)
+        rounding = 64 * len(Phi) * np.finfo(float).eps * size
+        return (Phi @ r + psi) * (1 + max(_MARGIN, rounding))
 
     def assumption(self) -> Assumption:
         """The hypothesis of Thm. VIII.5 as an :class:`ddma.core.Assumption`."""

@@ -93,7 +93,7 @@ from collections.abc import Callable
 import numpy as np
 
 from ..core import Box, Citation, Guarantee
-from ..core.exponential import matrix_exponential
+from ..core.exponential import ExponentialOutOfRange, matrix_exponential
 from ..core.guarantees import Assumption, RelationHolds
 from ..core.relations import CellInputs, Distance, Precision, Relation
 from .symbolic import GridAbstraction
@@ -137,7 +137,11 @@ def linear_beta(A) -> Callable:
     A = np.atleast_2d(np.asarray(A, float))
 
     def beta(r, t, u=None):
-        return float(np.linalg.norm(matrix_exponential(A * float(t)), np.inf) * float(np.max(r)))
+        try:
+            E = matrix_exponential(A * float(t))
+        except ExponentialOutOfRange:
+            return float("inf")
+        return float(np.linalg.norm(E, np.inf) * float(np.max(r)))
 
     beta.source = Citation(ZPMT, "(2.2)")
     return beta
@@ -159,7 +163,10 @@ def linear_gamma(A, B, quad_points: int = 200) -> Callable:
             return 0.0
         h = t / quad_points
         s = np.arange(quad_points) * h
-        vals = [np.linalg.norm(matrix_exponential(A * sk) @ B, np.inf) for sk in s]
+        try:
+            vals = [np.linalg.norm(matrix_exponential(A * sk) @ B, np.inf) for sk in s]
+        except ExponentialOutOfRange:
+            return float("inf")
         return float(np.exp(nA * h) * h * np.sum(vals) * float(r))
 
     gamma.source = Citation(ZPMT, "(2.2)")

@@ -28,7 +28,7 @@ from ..catalogue._records import concrete_of
 from ..comparison._core import register
 from ..core import Box, Citation
 from ..core.builders import Scope
-from ..core.exponential import linear_flow, matrix_exponential
+from ..core.exponential import ExponentialOutOfRange, linear_flow, matrix_exponential
 from ..core.statespace import LinearSystem
 
 MAX_N_X = 4
@@ -313,7 +313,10 @@ def _matches_run(sysm, b) -> bool:
         else np.vstack([np.asarray(W.lo, float), np.asarray(W.hi, float)])
     )
     c = np.zeros(n) if getattr(sysm, "c", None) is None else np.asarray(sysm.c, float)
-    Phi, _, inputs = linear_flow(sysm.A, tau, c=np.hstack([sysm.B, E, c[:, None]]))
+    try:
+        Phi, _, inputs = linear_flow(sysm.A, tau, c=np.hstack([sysm.B, E, c[:, None]]))
+    except ExponentialOutOfRange:
+        return False
     F = np.hstack([Phi, inputs])
     rng = np.random.default_rng(0)
     xs = rng.uniform(X.lo, X.hi, (4, n))

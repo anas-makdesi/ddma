@@ -44,7 +44,7 @@ from ..core import (
     ReachSetInclusion,
     Zonotope,
 )
-from ..core.exponential import linear_flow
+from ..core.exponential import ExponentialOutOfRange, linear_flow
 from ..core.timedomain import TimeScope
 from ..numerics.taylor import EnclosureError
 
@@ -208,7 +208,7 @@ def inclusion_tube(
             side = t_hi - t_lo
             try:
                 P, I1, W = _phi(M, h)
-            except OverflowError:
+            except ExponentialOutOfRange:
                 small = False
             else:
                 z = c + P @ (z - c) + I1 @ (0.5 * (e_lo + e_hi))
