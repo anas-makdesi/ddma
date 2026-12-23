@@ -32,14 +32,15 @@ __all__ = ["PolicyOptions", "TrainedPolicy", "train_policy"]
 @dataclass(frozen=True)
 class PolicyOptions:
     """Settings of :func:`train_policy`; the defaults are the PPO column of Table 3 of
-    [nazeri2026learning].
+    [nazeri2026learning] (the penalty per step also counts in the last step of a run).
 
     - ``steps``: simulated steps in total; ``runs``: runs at the same time; ``length``: steps of
       each run per round; ``horizon``: steps after which a run is stopped and a new one started;
     - ``epochs``, ``batch``: passes over the data of a round, and rows per update;
     - ``discount``, ``trace``: :math:`\\gamma` and :math:`\\lambda` of the advantages;
-    - ``clip``: how far the probability of an input may move per round; ``entropy``: the weight that
-      keeps the controller random; ``value_weight``: the weight of the value error;
+    - ``clip``: beyond which change of the probability of an input a round gains nothing more;
+      ``entropy``: the weight that keeps the controller random; ``value_weight``: the weight of
+      the value error;
     - ``rate``, ``gradient_norm``: step size, and largest norm of a gradient (here per network);
     - ``hidden``: widths of the hidden layers of both networks;
     - ``goal``, ``fail``, ``step``: the rewards."""
@@ -82,12 +83,23 @@ class TrainedPolicy:
     u_lo: np.ndarray
     u_hi: np.ndarray
     record: np.ndarray
+    periodic: tuple = ()
 
     def __call__(self, x) -> np.ndarray:
-        """The input per row of ``x``."""
-        z = _scaled(np.atleast_2d(np.asarray(x, float)), self.x_lo, self.x_hi)
+        """The input per row of ``x``; coordinates on ``periodic`` axes are wrapped first."""
+        x = _wrap(np.atleast_2d(np.asarray(x, float)), self.x_lo, self.x_hi, self.periodic)
+        z = _scaled(x, self.x_lo, self.x_hi)
         y = np.clip(forward(self.network, z)[0], -1.0, 1.0)
         return self.u_lo + 0.5 * (y + 1.0) * (self.u_hi - self.u_lo)
+
+
+def _wrap(x, lo, hi, axes):
+    if not len(axes):
+        return x
+    x = np.array(x)
+    for i in axes:
+        x[:, i] = lo[i] + np.mod(x[:, i] - lo[i], hi[i] - lo[i])
+    return x
 
 
 def _scaled(x, lo, hi):
@@ -123,8 +135,7 @@ def train_policy(
     - ``periodic``: axes on which ``X`` wraps (an angle)."""
     o = PolicyOptions() if options is None else options
     x_lo, x_hi, u_lo, u_hi = (np.asarray(v, float) for v in (X.lo, X.hi, U.lo, U.hi))
-    wraps = np.zeros(x_lo.size, bool)
-    wraps[list(periodic)] = True
+    periodic = tuple(int(i) for i in periodic)
 
     def fresh(k):
         x = rng.uniform(x_lo, x_hi, (k, x_lo.size)) if starts is None else starts(rng, k)
@@ -154,9 +165,7 @@ def train_policy(
             a = mean + np.exp(log_std) * rng.standard_normal(mean.shape)
             Z[t], act[t], logp[t], val[t] = z, a, _log_density(a, mean, log_std), value(z)
             u = u_lo + 0.5 * (np.clip(a, -1, 1) + 1) * (u_hi - u_lo)
-            x = np.asarray(system.sample_step(rng, x, u), float)
-            if wraps.any():
-                x = np.where(wraps, x_lo + np.mod(x - x_lo, x_hi - x_lo), x)
+            x = _wrap(np.asarray(system.sample_step(rng, x, u), float), x_lo, x_hi, periodic)
             age += 1
             bad = np.any((x < x_lo) | (x > x_hi), axis=1) | np.asarray(avoid(x), bool)
             good = np.asarray(target(x), bool) & ~bad
@@ -204,4 +213,4 @@ def train_policy(
                 spread[1] += 0.001 * (g_std**2 - spread[1])
                 size = np.sqrt(spread[1] / (1 - 0.999**updates)) + 1e-8
                 log_std = log_std - o.rate * (spread[0] / (1 - 0.9**updates)) / size
-    return TrainedPolicy(actor, x_lo, x_hi, u_lo, u_hi, np.array(record))
+    return TrainedPolicy(actor, x_lo, x_hi, u_lo, u_hi, np.array(record), periodic)

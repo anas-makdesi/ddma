@@ -59,7 +59,7 @@ inline void cell_range(const BoxNoiseGrid& g, int i, double a, double b, std::in
     return;
   }
   auto index = [&](double v) {
-    if (v >= n && v <= n + g.snap) return n - 1;
+    if (std::abs(v - n) <= g.snap) return n - 1;
     return std::min(std::max(floor_small(v + g.snap), -1.0), n);
   };
   first = std::int64_t(index(s));

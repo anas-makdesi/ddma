@@ -424,3 +424,73 @@ def test_open_axes_keep_the_last_closed_cell_sound():
     V = np.array([0.0, 0, 0, 1, 0])
     assert q == 3 and tube.state_of([[3.0]])[0] == 3
     assert model.mean(V, True, pairs=np.array([q * 2 + 1]))[0] == 1
+
+
+# ------------------------------------------------------------------ found in the reviews
+@needs_kernel
+@pytest.mark.parametrize("cells", [10, 50, 100, 128])
+def test_states_cut_off_at_the_top_stay_in_the_last_cell(cells):
+    """x+ = min(x + 0.2, 0.5): every run reaches the last cell, however edges are rounded."""
+    box = core.Box([-0.5], [0.5])
+
+    def f(x, v):
+        return np.minimum(x + v, 0.5)
+
+    system = core.StochasticSystem.from_nominal(
+        core.DiscreteTimeSystem(lambda x, v, w: f(x, v), box, box),
+        GaussianNoise(std=[0.0]), nominal_box=lambda a, b, c, d: (f(a, c), f(b, d)),
+    )  # fmt: skip
+    tube = ga.full_tube(RectangularPartition.uniform([-0.5], [0.5], [cells]), [[0.2]])
+    for open_axes in ((), 0):
+        a = ga.guided_abstraction(system, tube, noise_cells=1, open_axes=open_axes)
+        target = np.arange(cells + 1) == cells - 1
+        r = ga.guided_reach_avoid(a, target)
+        np.testing.assert_allclose(r.lower[:-1], 1)
+        V = np.append(np.ones(cells), 0.0)
+        model = a.abstract.stochastic_transitions()
+        np.testing.assert_allclose(model.mean(V), model.explicit().mean(V), atol=1e-12)
+
+
+def test_states_on_edges_follow_the_model():
+    """0.5 + 0.1 is just below the stored edge 0.6: the state is still read as on the edge."""
+    grid = RectangularPartition.uniform([0], [1], [10])
+    cells = ga.grid_cells(grid, [[0.5 + 0.1], [1.0], [0.0], [1.001], [-0.001], [np.nan], [np.inf]])
+    np.testing.assert_array_equal(cells, [6, 9, 0, -1, -1, -1, -1])
+    np.testing.assert_array_equal(ga.grid_cells(grid, [[1.0], [2.05], [-0.05]], (0,)), [0, 0, 9])
+
+
+def test_clipped_grid_is_refused():
+    grid = core.rectangular.ClippedGrid.centred(core.Box([0], [4]), [5])
+    with pytest.raises(ValueError, match="border"):
+        ga.full_tube(grid, [[1.0]])
+
+
+def test_noise_range_must_hold_noise():
+    system, _ = small()
+    tube = ga.full_tube(RectangularPartition.uniform([-4], [4], [8]), inputs(1))
+    with pytest.raises(ValueError, match="n_std"):
+        ga.guided_abstraction(system, tube, noise_cells=4, n_std=0)
+
+
+def test_sets_on_a_periodic_axis_are_described_inside_the_grid():
+    grid = RectangularPartition.uniform([-np.pi, 0], [np.pi, 1], [32, 2])
+    tube = ga.full_tube(grid, [[0.0]], periodic=(0,))
+    with pytest.raises(ValueError, match="periodic axis 0"):
+        ga.tube_masks(tube, core.Box([-1, 0], [0, 1]), core.Box([3.2, 0], [4, 1]))
+    # up to the end of the grid, or free on that axis: fine
+    T, A = ga.tube_masks(tube, core.Box([-1, 0], [np.pi, 1]), core.Box([-100, 0.7], [100, 0.9]))
+    assert T.sum() > 0 and A[:-1].sum() == 32
+
+
+def test_a_huge_box_of_one_input_does_not_hide_the_others():
+    box = core.Box([0.0], [4.0])
+    system = core.StochasticSystem.from_nominal(
+        core.DiscreteTimeSystem(lambda x, v, w: 0 * x + 1.2, box, core.Box([0.0], [1.0])),
+        GaussianNoise(std=[0.0]),
+        nominal_box=lambda a, b, c, d: (0 * a + 1, 1.5 + 1e20 * d),
+    )  # fmt: skip
+    tube = ga.full_tube(RectangularPartition.uniform([0], [4], [4]), [[0.0], [1.0]])
+    r = ga.guided_reach_avoid(
+        ga.guided_abstraction(system, tube, noise_cells=1), core.Box([1], [2])
+    )
+    np.testing.assert_allclose(r.lower[:-1], 1)

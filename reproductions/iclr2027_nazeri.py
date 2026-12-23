@@ -6,7 +6,7 @@ What is regenerated:
 
 - Table 1: size of the model and guaranteed probability, on the full grid ("dense") and on the tube
   around a controller trained with PPO, for the systems that fit into about 10 GB;
-- Table 2: the four systems of the comparison with neural certificates, stopped at 0.99;
+- Table 2: the four systems of the comparison with neural certificates (the paper stops at 0.99);
 - Table 4: the full grid with as many pairs as the tube has;
 - Table 5: the effect of the two tube sizes;
 - the simulated success rate of the controllers (Fig. 3 shows the runs);
@@ -16,11 +16,13 @@ Not here: SAC, CartPole, Quadcopter6D with and without battery, Crossroads, Fig.
 guides of Tables 6 and 7, and all times (see docs/REPRODUCTION.md).
 
 The trained controllers are ours, one per system, stored in ``data/iclr2027_nazeri.npz``;
-``--train`` trains them again (about 40 min). The paper gives the median of 10 trained controllers.
+``--train`` trains them again (about 40 min). The paper gives the median of 5 trained controllers.
 Settings are those of App. G.2, with these choices from the authors' code (tbadings/LGA, commit
 ad45267; no licence, nothing copied): simulated runs start in the cell of the first state,
-widened by 10 % of a cell per side; 100 runs for MountainCar and 1000 for Quadcopter4D with battery
-instead of 25,000. Where a set only touches a cell, both the code and we ignore the contact.
+widened by 10 % of a cell per side; 100 runs for MountainCar instead of 25,000. Where a set only
+touches a cell, both the code and we ignore the contact. Unlike the paper, CollisionAvoidance,
+PlanarRobot and Drone4D are trained without the penalty near unsafe sets: with it our controller for
+PlanarRobot reaches the target in 86 % of the simulated runs only and nothing is proven.
 
 Run:  python reproductions/iclr2027_nazeri.py            (under 2 min: the small systems)
       python reproductions/iclr2027_nazeri.py --full     (all of the above)
@@ -267,7 +269,7 @@ CASES = {
         one(0.01, 0.01, -9, 0.01, 50), {0: (6, 10), 2: (6, 10), 4: (50, 100)},
         [{0: (-5, 5), 2: (-1, 1)}, {0: (-1, 1), 2: (-5, 5)}],
         [40, 10, 40, 10, 20], (5, 5), [10, 1, 10, 1, 1], [4, 2, 4, 2, 2], 25, 1_000_000, (0, 2),
-        runs=1000, bounds=quad4_battery_box,
+        bounds=quad4_battery_box,
         open_axes=(1, 3, 4)),
     "CollisionAvoidance": Case(
         collision, [0.05, 0.05], [-1, -1], [1, 1], 1,
@@ -296,7 +298,7 @@ CASES = {
         open_axes=(0, 2)),
 }  # fmt: skip
 
-# what the paper prints: dense, PPO median, (smallest, largest) of 10 seeds; cells of the PPO tube
+# what the paper prints: dense, PPO median, (smallest, largest) of 5 seeds; cells of the PPO tube
 TABLE_1 = {
     "MountainCar": (0.977, 0.963, (0.962, 0.964), 3.6e4),
     "Pendulum": (0.991, 0.979, (0.968, 0.986), 6.4e4),
@@ -328,7 +330,9 @@ def stored(name):
                             [d[f"{name}/b{i}"].astype(float) for i in range(n)])  # fmt: skip
     c = CASES[name]
     U = c.system().input_space
-    return TrainedPolicy(net, np.array(c.lo), np.array(c.hi), U.lo, U.hi, np.zeros((0, 3)))
+    return TrainedPolicy(
+        net, np.array(c.lo), np.array(c.hi), U.lo, U.hi, np.zeros((0, 3)), c.periodic
+    )
 
 
 def store(policies):

@@ -92,7 +92,7 @@ the finite model can prove at most. It does not limit what other controllers of 
 A box that ends exactly on the edge of the next cell counts as meeting that cell. If inputs move a state by whole
 cells, this can cost almost everything, although the state never gets there. `open_axes` names the axes where the
 end is never taken, for example when $x_i^+ = x_i + g(x, u)$ (R-0139, item 5). In the example of the 4-D quadcopter
-below the guarantee is 0.951 with it and 0.510 without.
+below the guarantee is 0.951 with it and 0.708 without. (Axes with noise need no such claim.)
 
 ## What ddma found when checking the source
 
@@ -109,17 +109,20 @@ below the guarantee is 0.951 with it and 0.510 without.
    - numbers are rounded to 32 bits without a safe direction;
    - the guide acts at the centre of the cell and with the nearest grid input, not at the state itself;
    - simulated runs start in the cell of the first state, widened by 10 % of a cell, not in the set $X_0$ as printed;
-     MountainCar uses 100 runs and the quadcopter with battery 1000, not 25,000;
+     MountainCar uses 100 runs, not 25,000;
+   - in CollisionAvoidance the code applies twice the input that is printed in `badings2025policy`, to which the text refers; ddma follows the print;
    - the widening of the tube goes round on angles, which the text does not say.
-4. **Benchmarks.** MountainCar is said to have the original dynamics of Gymnasium, but has no wall and no reset of the
-   speed at the left end. The four systems of Table 2 are said to be taken from `badings2025policy`; there the noise is
-   triangular, and its half-width is used here as the standard deviation of a Gaussian.
+4. **Benchmarks.** MountainCar and Pendulum are said to have the original dynamics of Gymnasium. But MountainCar has no wall and
+   no reset of the speed at the left end, and in Pendulum the speed is not cut off at 8, so a faster swing counts as a failure.
+   The four systems of Table 2 are said to be taken from `badings2025policy`. There the noise is triangular, and the authors use
+   its half-width as the standard deviation of a Gaussian.
 
 ## Results
 
 One trained controller per system (ours, seed 0). "ddma" uses boxes that contain all next states, "as code" the smaller
-boxes of the authors' code. The paper's column for PPO is the median of 10 controllers, with the smallest and the
-largest value. "Simulated" is the share of 1000 runs of ddma's controller that reach the target.
+boxes of the authors' code. The paper's column for PPO is the median of 5 controllers, with the smallest and the
+largest value. "Simulated" is the share of 1000 runs of ddma's controller that reach the target. As in the authors' code, a cell
+that an unsafe set or the set of first states only touches does not belong to it.
 
 RESULT_TABLE
 

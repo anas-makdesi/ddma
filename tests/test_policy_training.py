@@ -62,3 +62,10 @@ def test_shares_are_not_a_number_when_no_run_ends():
 def test_bad_options():
     with pytest.raises(ValueError, match="runs must be positive"):
         PolicyOptions(runs=0)
+
+
+def test_trained_controller_wraps_periodic_axes():
+    options = PolicyOptions(steps=4_000, hidden=(8,))
+    p = train_policy(shift(), ONE, ONE, lambda x: x[:, 0] > 0.6, nowhere,
+                     np.random.default_rng(0), options, periodic=(0,))  # fmt: skip
+    np.testing.assert_allclose(p([[0.3], [-0.9]]), p([[2.3], [1.1]]), atol=1e-12)

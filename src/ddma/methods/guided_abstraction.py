@@ -36,7 +36,7 @@ cells when they are needed, because lists of cells do not fit into memory.
    impossible or ``open_axes`` says that the end is never taken. When inputs move a state by whole
    cells, this can decide whether anything is proven (item 5).
 4. *Rounding.* Probabilities are rounded in the safe direction. The boxes around :math:`f` are not:
-   an end within 1e-9 of a cell width of an edge is read as on the edge.
+   an end, or a state, within 1e-9 of a cell width of an edge is read as on the edge.
 """
 
 from __future__ import annotations
@@ -112,7 +112,12 @@ class Tube:
     periodic: tuple = ()
 
     def __post_init__(self):
-        self.grid.lattice()  # ValueError unless uniform
+        origin, width = self.grid.lattice()  # ValueError unless uniform
+        ends = np.array([e[-1] for e in self.grid.edges])
+        if np.any(np.abs(origin + width * self.grid.shape - ends) > 1e-6 * width) or np.any(
+            origin != [e[0] for e in self.grid.edges]
+        ):
+            raise ValueError("the cells at the border of the grid must be as large as the others")
         cells = np.asarray(self.cells, np.int64)
         points = np.atleast_2d(np.asarray(self.points, float))
         choices = np.asarray(self.choices, np.int64)
@@ -158,22 +163,31 @@ def _axes(axes, n: int) -> tuple:
     return out
 
 
-def _wrapped(grid, x, periodic) -> np.ndarray:
-    """Rows of ``x`` with the periodic coordinates moved into the grid."""
-    X = np.array(np.atleast_2d(np.asarray(x, float)))
-    for i in periodic:
-        lo, hi = grid.edges[i][0], grid.edges[i][-1]
-        X[:, i] = lo + np.mod(X[:, i] - lo, hi - lo)
-    return X
+def _lattice(grid) -> tuple:
+    """First edge and cell width per axis; the width is that of the whole axis over its number
+    of cells, which hits the last edge up to one rounding."""
+    first = np.array([e[0] for e in grid.edges])
+    return first, (np.array([e[-1] for e in grid.edges]) - first) / np.asarray(grid.shape)
 
 
 def grid_cells(grid, x, periodic=()) -> np.ndarray:
-    """The number of the grid cell of each row of ``x``, -1 outside the grid."""
-    X = _wrapped(grid, x, periodic)
+    """The number of the grid cell of each row of ``x``, -1 outside the grid. A coordinate within
+    1e-9 of a cell width of an edge is read as on the edge, as for the boxes of the model."""
+    X = np.atleast_2d(np.asarray(x, float))
+    first, width = _lattice(grid)
+    n = np.asarray(grid.shape)
+    v = (X - first) / width
+    ok = np.isfinite(v).all(axis=1)
+    at = np.floor(np.where(ok[:, None], v, -1.0) + SNAP)
+    for i in range(n.size):
+        if i in periodic:
+            at[:, i] = np.mod(at[:, i], n[i])
+        else:
+            at[np.abs(v[:, i] - n[i]) <= SNAP, i] = n[i] - 1
+    ok &= np.all((at >= 0) & (at < n), axis=1)
     out = np.full(len(X), -1, np.int64)
-    inside = grid.covers(X)
-    if inside.any():
-        out[inside] = grid.index_of(X[inside])
+    if ok.any():
+        out[ok] = np.ravel_multi_index(tuple(at[ok].astype(np.int64).T), grid.shape)
     return out
 
 
@@ -366,7 +380,7 @@ class BoxNoiseTransitions(StochasticTransitions):
         anywhere = V.max() if highest else V.min()
         G = np.full(self.tube.grid.n_cells, V[-1])
         G[self.tube.cells] = V[:-1]
-        origin, width = self.tube.grid.lattice()
+        origin, width = _lattice(self.tube.grid)
         wraps = np.zeros(origin.size, np.uint8)
         wraps[list(self.tube.periodic)] = 1
         out = np.full(pairs.size, float(anywhere))
@@ -384,14 +398,14 @@ class BoxNoiseTransitions(StochasticTransitions):
         """Per active cell the first and the last grid cell per axis that any input and any noise
         interval can hit (a box of cells around them; on a periodic axis ``last`` may pass the
         end of the grid)."""
-        origin, width = self.tube.grid.lattice()
+        origin, width = _lattice(self.tube.grid)
         shape, K = np.asarray(self.tube.grid.shape), self.tube.n_cells
         first, last = np.empty((2, K, shape.size), np.int64)
         for i, n in enumerate(shape):
             a = self._lo[:, i].reshape(K, -1).min(axis=1) + self.w_lo[i].min()
             b = self._hi[:, i].reshape(K, -1).max(axis=1) + self.w_hi[i].max()
-            f = np.floor((a - origin[i]) / width[i] + SNAP).astype(np.int64)
-            e = np.floor((b - origin[i]) / width[i] + SNAP).astype(np.int64)
+            f = np.floor((a - origin[i]) / width[i] + SNAP)
+            e = np.floor((b - origin[i]) / width[i] + SNAP)
             if i in self.tube.periodic:
                 e = np.minimum(e - f, n - 1)
                 f = np.mod(f, n)
@@ -422,7 +436,7 @@ class BoxNoiseTransitions(StochasticTransitions):
     # -------------------------------------------------------------- listing all cells
     def _ranges(self, k: int, i: int) -> list:
         """The cells of axis ``i`` per noise interval, for pair ``k``; None is the outside."""
-        origin, width = self.tube.grid.lattice()
+        origin, width = _lattice(self.tube.grid)
         n, out = self.tube.grid.shape[i], []
         for a, b in zip(self.w_lo[i] + self._lo[k, i], self.w_hi[i] + self._hi[k, i]):
             s, t = (a - origin[i]) / width[i], (b - origin[i]) / width[i]
@@ -430,7 +444,7 @@ class BoxNoiseTransitions(StochasticTransitions):
                 f, e = int(np.floor(s + SNAP)), int(np.floor(t + SNAP))
                 out.append(sorted({c % n for c in range(f, min(e, f + n - 1) + 1)}))
                 continue
-            f, e = (n - 1 if n <= v <= n + SNAP else int(np.floor(v + SNAP)) for v in (s, t))
+            f, e = (n - 1 if abs(v - n) <= SNAP else int(np.floor(v + SNAP)) for v in (s, t))
             inside = list(range(max(f, 0), min(e, n - 1) + 1))
             out.append(inside + [None] * (f < 0 or e >= n))
         return out
@@ -551,14 +565,17 @@ def _noise_intervals(system, noise_cells, n_std: float) -> tuple:
     ends_lo, ends_hi, prob = [], [], []
     for law, s, n in zip(laws, scale, count):
         a, b = law.lower, law.upper
+        point = a == b or getattr(law, "std", 1.0) == 0
         if hasattr(law, "std"):
             a, b = max(a, law.mean - n_std * law.std), min(b, law.mean + n_std * law.std)
-        if s == 0 or a == b:
-            value = 0.0 if s == 0 else s * a
+        if s == 0 or point:
+            value = 0.0 if s == 0 else s * (law.mean if hasattr(law, "std") else a)
             e, p = np.array([value, value]), np.ones(1)
         else:
             if not (np.isfinite(a) and np.isfinite(b)):
                 raise ValueError("the noise of an axis has no finite range to cut into cells")
+            if a >= b:
+                raise ValueError("no noise lies within n_std standard deviations of the mean")
             e = np.linspace(a, b, n + 1)
             p, err = law.mass(e[:-1], e[1:])
             p, e = np.maximum(p - err, 0.0), s * e
@@ -582,10 +599,11 @@ def guided_abstraction(
       the whole range of a bounded law. The rest of the probability may land anywhere;
     - ``open_axes``: axes :math:`i` without noise for which you know that :math:`f_i(x, u)` is
       *strictly* below the upper end of the box around :math:`f` for every state :math:`x` of the
-      cell with :math:`x_i` below the cell's upper edge. This holds when
-      :math:`f_i(x, u) = x_i + g(x, u)` and the box comes from interval arithmetic on this sum,
-      also when the sum is then cut off at the ends of the grid. A box that ends on an edge then
-      does not meet the next cell. ddma does not check the claim. Axes with noise need no claim
+      cell with :math:`x_i` below the cell's upper edge, unless the box is a single point on this
+      axis or ends at the end of the grid. This holds when :math:`f_i(x, u) = x_i + g(x, u)` and
+      the box comes from interval arithmetic on this sum, also when the sum is then cut off at the
+      ends of the grid. A box that ends on an edge then does not meet the next cell. ddma does not
+      check the claim. Axes with noise need no claim, because the law of the noise has a density
       (``R-0139``, item 5).
 
     On a periodic axis of the tube :math:`f` must respect the wrapping: moving :math:`x` by the
@@ -615,7 +633,7 @@ def guided_abstraction(
     open_axes = _axes(open_axes, tube.grid.ndim)
     noise = _noise_intervals(system, noise_cells, n_std)
     # an end moved down by twice SNAP is read as below the edge that it lies on
-    down = 2 * SNAP * tube.grid.lattice()[1]
+    down = 2 * SNAP * _lattice(tube.grid)[1]
     for i, (a, b) in enumerate(zip(*noise[:2])):
         noise[1][i] = np.where(b > a, np.maximum(b - down[i], a), b)
     lo, hi = np.empty((2, tube.n_pairs, tube.grid.ndim))
@@ -661,10 +679,29 @@ def guided_abstraction(
 def tube_masks(tube: Tube, target, avoid=None) -> tuple:
     """``(target, avoid)`` as masks over the states of the finite model: the active cells that
     lie in ``target``, and those that meet ``avoid`` together with the outside. Sets of states, such
-    as a :class:`~ddma.core.Box`; a closed cell that only touches ``avoid`` meets it."""
+    as a :class:`~ddma.core.Box`; a closed cell that only touches ``avoid`` meets it.
+
+    On a periodic axis a state is in a set when its copy inside the grid is, so describe the sets
+    there. A set that says something else about the next two turns on either side is refused."""
     lo, hi = tube.cell_boxes()
-    T = np.append(box_tests(target, lo, hi)[0], False)
-    A = np.zeros(tube.n_cells, bool) if avoid is None else box_tests(avoid, lo, hi)[1]
+
+    def test(S, k, *box):
+        return box_tests(S, *box)[k]
+
+    for S, k in ((target, 0), (avoid, 1)):
+        for i in tube.periodic if S is not None else ():
+            turn = tube.grid.edges[i][-1] - tube.grid.edges[i][0]
+            slack = 1e-6 * (hi - lo) * (np.arange(lo.shape[1]) == i)  # touching ends do not count
+            a, b = lo + slack, hi - slack
+            for shift in (-2, -1, 1, 2):
+                by = np.where(np.arange(lo.shape[1]) == i, shift * turn, 0.0)
+                if np.any(test(S, k, a + by, b + by) > test(S, k, a, b)):
+                    raise ValueError(
+                        f"a set reaches beyond the grid on the periodic axis {i}: "
+                        "describe it inside the grid"
+                    )
+    T = np.append(test(target, 0, lo, hi), False)
+    A = np.zeros(tube.n_cells, bool) if avoid is None else test(avoid, 1, lo, hi)
     return T, np.append(A, True)
 
 
