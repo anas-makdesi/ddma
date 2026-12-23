@@ -478,6 +478,23 @@ def test_a_part_for_another_input_set_is_refused():
     jump_abstraction(JumpSystem(modes, SOME, KNOWN), parts)
 
 
+def test_an_input_set_that_misses_inputs_of_a_mode_is_refused():
+    modes = _modes()
+    s = JumpSystem(modes, SOME, KNOWN)
+    small = core.Box([0, -0.1, -0.1], [1, 0.1, 0.1])
+    for wrong in (small, core.Box([0, -0.6, -0.6], [0, 0.6, 0.6])):  # the second: one action only
+        with pytest.raises(ValueError, match="input_space must hold"):
+            JumpSystem(modes, SOME, KNOWN, input_space=wrong)
+        with pytest.raises(ValueError, match="input_space must hold"):
+            replace(s, input_space=wrong)
+    replace(s, input_space=core.Box([0, -0.6, -0.6], [1, 0.6, 0.6]))
+    replace(s, name="copy")
+    points = [replace(m, input_space=core.FiniteSet([[0.0, 0.0], [0.5, 0.0]])) for m in modes]
+    JumpSystem(points, SOME, KNOWN)
+    with pytest.raises(ValueError, match="input_space must hold"):
+        JumpSystem(points, SOME, KNOWN, input_space=small)
+
+
 def test_lower_bounds_above_one_count_against_the_side_asked_for():
     t = np.full((3, 1, 3), 1 / 3 + 1e-10)  # the sum is above 1, within the tolerance
     stay = MarkovTransitions.from_dense(np.ones((1, 1, 1)))

@@ -41,6 +41,7 @@ are known up to a set (its Assumption A) or not at all (its Assumption B).
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -58,7 +59,7 @@ from ..core.products import ProductSet
 from ..core.random_abstraction import KIND, CellOrOutside, FiniteStochasticSystem, _is_model_of
 from ..core.rectangular import RectangularPartition
 from ..core.relations import Equal, Precision, Relation
-from ..core.sets import Box, FiniteSet, IndexSet
+from ..core.sets import Box, FiniteSet, IndexSet, Sampleable
 from ..core.stochastic import StochasticDynamics
 from ..core.systems import _SignatureMixin, with_output
 from .target_point_abstraction import SharedRowTransitions, target_point_abstraction
@@ -95,6 +96,16 @@ def _equal_sets(a, b) -> bool:
         return False
 
 
+def _some_inputs(U) -> np.ndarray:
+    """Inputs of ``U`` that show whether a convex set holds it: all points of a finite set, the
+    corners of a box. Of other sets 100 random points, or none."""
+    if isinstance(U, FiniteSet):
+        return U.points
+    if isinstance(U, Box) and U.dim <= 12:
+        return np.array(list(itertools.product(*zip(U.lo, U.hi))))
+    return U.sample(np.random.default_rng(0), 100) if has(U, Sampleable) else np.zeros((0, U.dim))
+
+
 def _any_jump(n: int) -> IntervalTransitions:
     """One switching action per mode, after which every mode may follow."""
     return IntervalTransitions.from_dense(np.zeros((n, 1, n)), np.ones((n, 1, n)))
@@ -114,7 +125,11 @@ class JumpSystem(_SignatureMixin):
     - ``law``: the true jump probabilities, for simulation only (default: ``switching`` when it is
       a :class:`~ddma.core.MarkovTransitions`). It must have the enabled actions of ``switching``.
       No guarantee reads it;
-    - ``modes``: a :class:`~ddma.core.Modes` set or names (default: numbers).
+    - ``modes``: a :class:`~ddma.core.Modes` set or names (default: numbers);
+    - ``input_space``: only needed when the modes have different input sets. It must hold
+      :math:`(b, u)` for every switching action :math:`b` of a mode and every input :math:`u` of
+      that mode, because the abstractions use all of them. A set that misses a corner of a mode's
+      box or a point of its finite set is refused; for other sets this is only tried on points.
 
     A state is the vector :math:`(z, x)` and an input the vector :math:`(b, u)`, mode and action
     as numbers. The step uses the dynamics and the noise of the *current* mode; :math:`x^+` and
@@ -194,7 +209,17 @@ class JumpSystem(_SignatureMixin):
         if self.input_space is None:
             space = ProductSet((_numbers_set(switching.n_inputs), first.input_space), ("b", "u"))
             object.__setattr__(self, "input_space", space)
+        self._check_inputs()
         super().__post_init__()
+
+    def _check_inputs(self) -> None:
+        for s, enabled in zip(self.systems, self.switching.enabled_mask):
+            u = _some_inputs(s.input_space)
+            for b in np.flatnonzero(enabled):
+                if not all(self.input_space.contains(np.append(float(b), v)) for v in u):
+                    raise ValueError(
+                        "input_space must hold (b, u) for all actions b and inputs u of every mode"
+                    )
 
     @property
     def n_modes(self) -> int:
