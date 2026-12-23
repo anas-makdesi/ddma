@@ -209,6 +209,10 @@ class GPOracle:
             statement="; ".join(parts),
             parameters=params,
             certified=not self.clip,
+            # processes whose bounds hold with a probability only (R-0124): union bound
+            confidence=max(
+                0.0, 1.0 - sum(1.0 - r.gp.assumption().confidence for r in self.residuals)
+            ),
             source=Citation(SOURCE, "Assumptions 1 and 2"),
         )
 
@@ -341,6 +345,12 @@ def safe_exploration(
     known, idle = None, 0
     if observe is None:
         for r in oracle.residuals:
+            if np.isinf(r.gp.noise_bound):
+                raise ValueError(
+                    f"the process of coordinate {r.output} expects random errors with mean 0, but "
+                    "the noise of the system is only bounded; use NoisyGaussianProcess or pass "
+                    "observe"
+                )
             if r.gp.noise_bound < oracle.noise[r.output]:
                 raise ValueError(
                     f"the process of coordinate {r.output} assumes errors up to "

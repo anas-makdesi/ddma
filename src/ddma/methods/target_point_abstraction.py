@@ -44,6 +44,7 @@ own share of ``alpha``. Its Sec. 5.3 (states merged by value) is not implemented
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from math import fsum
 
 import numpy as np
 
@@ -51,6 +52,7 @@ from ..core.abstractions import Abstraction, Method
 from ..core.capability import has
 from ..core.finite import ExplicitTransitions
 from ..core.finite_stochastic import (
+    FREE_MASS_TOLERANCE,
     SUM_TOLERANCE,
     IntervalTransitions,
     StochasticTransitions,
@@ -149,6 +151,7 @@ class SharedRowTransitions(StochasticTransitions):
                 f"upper bounds to {high[r]:.12g}"
             )
         self._spare = 1.0 - low  # the mass the adversary distributes
+        self._free = None
 
     @property
     def n_states(self) -> int:
@@ -267,6 +270,130 @@ class SharedRowTransitions(StochasticTransitions):
         in_run = worth[j] - rest * (before[kj] - before[kj - whole]) - rest * part * last
         return out + np.where(left >= 0, on_entry, in_run)
 
+    def _block_rows(self, pairs, V=None, highest: bool = False) -> tuple:
+        """``(ptr, state, lower, upper)`` per pair: the entries of its row and one more for the
+        block of the other states, at the best of them for ``V`` (state -1 when there is none)."""
+        rest = self._rest[self.rows_of(pairs)]
+        if not self.joint and np.any((rest > 0) & (rest < 1)):  # 1 each is 1 for all of them
+            raise NotImplementedError(
+                "without a time limit, a bound for each state without an entry is not supported: "
+                "use pilot samples (one bound for all of them), or to_intervals() for small models"
+            )
+        used, back = np.unique(self.rows_of(pairs), return_inverse=True)
+        size = np.diff(self._ptr)[used]
+        ptr = np.append(0, np.cumsum(size + 1))
+        of = np.repeat(np.arange(used.size), size)
+        at = np.arange(of.size) + of  # one free place after each row
+        e = np.arange(of.size) - (ptr[:-1] - np.arange(used.size))[of] + self._ptr[used][of]
+        state, lower, upper = np.full(ptr[-1], -1, np.int64), *np.zeros((2, ptr[-1]))
+        state[at], lower[at], upper[at] = self._idx[e], self._lower[e], self._upper[e]
+        last, any_left = ptr[1:] - 1, size < self._n
+        if V is not None:  # the first rank that no entry has
+            order = np.argsort(-V if highest else V, kind="stable")
+            rank = np.empty(self._n, np.int64)
+            rank[order] = np.arange(self._n)
+            ranks = np.sort(of * self._n + rank[self._idx[e]]) - of * self._n
+            place = np.arange(of.size) - (ptr[:-1] - np.arange(used.size))[of]
+            best = size.copy()
+            gap = np.flatnonzero(ranks > place)
+            np.minimum.at(best, of[gap], place[gap])
+            state[last[any_left]] = order[best[any_left]]
+        upper[last] = np.where(any_left, self._rest[used], 0.0)
+        # one copy per pair
+        n = np.diff(ptr)[back]
+        out = np.append(0, np.cumsum(n))
+        e = np.arange(out[-1]) - np.repeat(out[:-1] - ptr[:-1][back], n)
+        return out, state[e], lower[e], upper[e]
+
+    def _free_mass(self, rows) -> np.ndarray:
+        """As in :class:`~ddma.core.IntervalTransitions`: 1 minus the sum of the lower bounds of
+        each row, where up to 2e-15 counts as 0."""
+        out = np.array([-fsum([-1.0, *self._lower[self._ptr[r] : self._ptr[r + 1]]]) for r in rows])
+        out[np.abs(out) <= FREE_MASS_TOLERANCE] = 0.0
+        return out
+
+    def _left(self, pairs) -> np.ndarray:
+        if self._free is None:
+            self._free = self._free_mass(range(self.n_rows))
+        return self._free[self.rows_of(pairs)]
+
+    def extreme(self, V, highest: bool = False, pairs=None):
+        """See :meth:`ddma.core.StochasticTransitions.extreme`: as for
+        :class:`~ddma.core.IntervalTransitions`, where the block of the states without an entry
+        gives its mass to the best of them. For ``joint=True``, or where ``rest`` is 0."""
+        V, pairs = self._values(V), self._pairs(pairs)
+        ptr, state, lower, upper = self._block_rows(pairs, V, highest)
+        if not pairs.size:
+            return ptr, state, lower
+        row = np.repeat(np.arange(pairs.size), np.diff(ptr))
+        state = np.where(state < 0, state[ptr[:-1]][row], state)  # an empty block has the bound 0
+        value = -V[state] if highest else V[state]
+        by = np.lexsort((state, value, row))  # rows best first
+        state, prob, gap = state[by], lower[by], (upper - lower)[by]
+        left, size = self._left(pairs).copy(), np.diff(ptr)
+        prob = prob / np.maximum(1.0 - np.minimum(left, 0), 1.0)[row]
+        # as in IntervalTransitions: the j-th best entry of every row, so that the rounding
+        # error depends on the length of a row only, not on the size of the model
+        r = np.flatnonzero(left > 0)
+        for j in range(int(size.max())):
+            r = r[(size[r] > j) & (left[r] > 0)]
+            if not r.size:
+                break
+            take = np.minimum(gap[ptr[r] + j], left[r])
+            prob[ptr[r] + j] += take
+            left[r] -= take
+        # upper bounds that miss 1 by rounding: against the side asked for
+        prob[ptr[:-1]] += np.maximum(left, 0)
+        return ptr, state, prob
+
+    def confined(self, label, pairs=None):
+        """See :meth:`ddma.core.StochasticTransitions.confined`. The states without an entry are
+        listed one by one where they can be reached, so the list can have as many entries as the
+        written-out model (refused above ``2e8``). For ``joint=True``, or where ``rest`` is 0."""
+        pairs, label = self._pairs(pairs), np.asarray(label)
+        if label.shape != (self._n,):
+            raise ValueError(f"label must have {self._n} entries")
+        ptr, state, lower, upper = self._block_rows(pairs)
+        n = self._n
+        row = np.repeat(np.arange(pairs.size), np.diff(ptr))
+        entry = state >= 0
+        r, s, lo, up = row[entry], state[entry], lower[entry], upper[entry]
+        own = label[pairs // self.n_inputs]
+        stays = label[s] == own[r]
+        names, code = np.unique(label, return_inverse=True)
+        total = np.bincount(code)[np.searchsorted(names, own)]  # states with the own label
+        others = total - np.bincount(r[stays], minlength=pairs.size)
+        rest = np.where(others > 0, upper[ptr[1:] - 1], 0.0)
+        must_leave = np.bincount(r[~stays & (lo > 0)], minlength=pairs.size)
+        room = np.bincount(r, up * stays, pairs.size) + rest
+        can = (must_leave == 0) & (room >= 1 - SUM_TOLERANCE)
+        some = self._left(pairs) > 0
+        on = stays & (up > 0) & ((lo > 0) | some[r]) & can[r]
+        block = np.flatnonzero(can & some & (rest > 0))
+        if not block.size:
+            key = r[on] * n + s[on]
+        else:  # all states of the label except the entries, plus the entries that are reached
+            if total[block].sum() > _MOST_LISTED:
+                raise ValueError(
+                    f"without a time limit this model needs a list of {total[block].sum():.3g} "
+                    "moves, because any state may be reached: use a coarser grid or a time limit"
+                )
+            is_block = np.zeros(pairs.size, bool)
+            is_block[block] = True
+            at = is_block[r]
+            keys = [r[on & ~at] * n + s[on & ~at]]
+            r, s, on = r[at], s[at], on[at]  # sorted by r
+            parts = min(block.size, block.size * n // _AT_ONCE + 1)
+            for some in np.array_split(block, parts):
+                hit = label[None] == own[some, None]
+                part = slice(*np.searchsorted(r, [some[0], some[-1] + 1]))
+                hit[np.searchsorted(some, r[part]), s[part]] = on[part]
+                i, t = np.nonzero(hit)
+                keys.append(some[i] * n + t)
+            key = np.sort(np.concatenate(keys))
+        count = np.bincount(key // n, minlength=pairs.size)[can]
+        return can, np.append(0, np.cumsum(count)), key % n
+
     def support(self) -> ExplicitTransitions:
         """Every state with a positive upper bound that the other lower bounds leave room for.
         Written out per pair: for small models only."""
@@ -276,7 +403,8 @@ class SharedRowTransitions(StochasticTransitions):
     def to_intervals(self) -> tuple[IntervalTransitions, bool]:
         """One row per pair; looser with ``joint=True``, whose bound on the sum is lost. For small
         models only: with a positive ``rest`` every pair lists every state. Goals without a time
-        limit (``horizon=None``) need this form."""
+        limit (``horizon=None``) need this form when each state without an entry has a bound of
+        its own."""
         P, enabled = self.n_inputs, self.enabled_mask
         lower, upper = np.zeros((2, self._n * P, self._n))
         for pair in np.flatnonzero(enabled):
@@ -300,6 +428,12 @@ class SharedRowTransitions(StochasticTransitions):
 
 
 # ------------------------------------------------------------------ the interface
+#: longest list of single moves that :meth:`SharedRowTransitions.confined` makes
+_MOST_LISTED = 200_000_000
+#: how many pairs of a move and a state it looks at together
+_AT_ONCE = 50_000_000
+
+
 @dataclass(frozen=True, eq=False)
 class TargetPointInputs:
     """The input that answers the ``p``-th enabled target point :math:`d` of cell ``q`` at the
@@ -462,7 +596,9 @@ def _rounding(X, targets, A, B, B_inv, c, samples) -> np.ndarray:
     d = np.abs(targets).max(axis=0) + np.abs(c) + np.abs(A) @ x
     size = np.abs(B) @ (np.abs(B_inv) @ d) + d
     size += 0.0 if samples is None else np.abs(samples).max(axis=0)
-    return 8 * (sum(B.shape) + 3) * np.finfo(float).eps * size
+    # the computed inverse is off by more when the columns of B have very different sizes
+    inverse = 2 * np.abs(B @ B_inv - np.eye(len(B))) @ d
+    return 8 * (sum(B.shape) + 3) * np.finfo(float).eps * size + inverse
 
 
 def _between(first, last) -> np.ndarray:
@@ -615,6 +751,115 @@ def _confidence(alpha, beta, intervals: int) -> tuple:
     return beta, max(0.0, 1.0 - beta * intervals)
 
 
+@dataclass
+class _Rows:
+    """One row of bounds per target point and a last one that allows every distribution, in the
+    arrays of :class:`SharedRowTransitions`; ``confidence``, ``note`` and ``parameters`` are for
+    the guarantee and the method record."""
+
+    ptr: np.ndarray
+    state: np.ndarray
+    low: np.ndarray
+    high: np.ndarray
+    rest: np.ndarray
+    joint: bool
+    confidence: float
+    note: str
+    parameters: dict
+
+
+def _target_points(X, targets) -> np.ndarray:
+    """``targets`` as a (k, n) array, by default the centres of the cells."""
+    if targets is None:
+        return X.cell_centers(X.all_indices())
+    targets = np.array(targets, float)
+    shape_ok = targets.ndim == 2 and targets.shape[1] == X.ndim and len(targets)
+    if not shape_ok or not np.all(np.isfinite(targets)):
+        raise ValueError("targets must be a non-empty finite (k, n) array")
+    return targets
+
+
+def _check_options(pilot, interval: str, unseen: str) -> None:
+    if unseen not in ("bounded", "zero"):
+        raise ValueError("unseen must be 'bounded' or 'zero'")
+    if pilot and unseen == "zero":
+        raise ValueError("pilot is for unseen='bounded'")
+    if interval not in ("clopper_pearson", "scenario"):
+        raise ValueError("interval must be 'clopper_pearson' or 'scenario'")
+
+
+def _steered(system, X) -> tuple:
+    """``(A, B, B^+, c)`` of a system whose noise-free successor can be steered to any point."""
+    nominal = _linear(system)
+    A, B = nominal.A, nominal.B
+    if X.ndim != A.shape[0]:
+        raise ValueError(f"the grid has {X.ndim} coordinates, the system {A.shape[0]}")
+    if np.linalg.matrix_rank(B) < A.shape[0]:
+        raise ValueError(
+            "the input cannot move the state in every direction (B lacks full row rank): "
+            "group several steps with group_steps first"
+        )
+    return A, B, np.linalg.pinv(B), nominal.c
+
+
+def _target_rows(
+    X, targets, law, linear, alpha, beta, pilot, interval, unseen, chunk: int, slack=0.0
+) -> _Rows:
+    """The bounds on the law of ``target + noise`` for every target point (R-0101, items 2 to 5).
+    ``linear`` is the result of :func:`_steered`; ``slack`` (per coordinate) is how far the
+    noise-free successor may miss the target point beside rounding errors."""
+    A, B, B_inv, c = linear
+    K, k = X.n_cells, len(targets)
+    known = has(law, BoxProbability) and has(law, BoxProbabilityRange)
+    samples = None if known else getattr(law, "samples", None)
+    if not known and samples is None:
+        raise TypeError(
+            "the noise must be SampledNoise or have known box probabilities (box_probability "
+            "and box_range)"
+        )
+    width = np.array([np.diff(e).min() for e in X.edges])
+    band = np.maximum(_BAND * width, _rounding(X, targets, A, B, B_inv, c, samples)) + slack
+    if known:
+        if alpha is not None or beta is not None or pilot or unseen != "bounded":
+            raise ValueError("alpha, beta, pilot and unseen are for noise known from samples")
+        blocks = list(_known_rows(X, targets, law, band, chunk))
+        rest = np.concatenate([b[4] for b in blocks])
+        t, state, low, high = (np.concatenate([b[i] for b in blocks]) for i in range(4))
+        confidence, note = 1.0, "known noise law; "
+        parameters = {}
+    else:
+        if pilot != int(pilot) or not 0 <= pilot < len(samples):
+            raise ValueError("pilot must leave at least one sample for counting")
+        first_batch, samples = samples[: int(pilot)], samples[int(pilot) :]
+        n = len(samples)
+        counts = _count_landings(X, targets, samples, band, chunk, first_batch if pilot else None)
+        intervals = counts.intervals
+        beta, confidence = _confidence(alpha, beta, intervals)
+        # one table for all entries
+        table = landing_interval(np.arange(n + 1), n, beta, interval)
+        t, state = counts.target, counts.state
+        low, high = table[0][counts.sure], table[1][counts.possible]
+        rest = table[1][counts.other] if pilot else np.full(k, table[1][0])
+        note = f"{n} noise samples, {intervals} intervals at the level {1 - beta:.10g} each; "
+        if pilot:
+            note += f"cells chosen by {int(pilot)} other samples; "
+        if unseen == "zero":
+            rest[:], confidence = 0.0, 0.0
+            note += (
+                "cells without samples were given the probability 0, which the samples do not "
+                "justify (R-0101, item 3): no confidence; "
+            )
+        parameters = {
+            "beta": beta, "intervals": intervals, "samples": n, "pilot": int(pilot),
+            "interval": interval, "unseen": unseen,
+        }  # fmt: skip
+    order = np.argsort(t * (K + 1) + state)
+    t, state, low, high = t[order], state[order], low[order], high[order]
+    ptr = np.concatenate([[0], np.cumsum(np.bincount(t, minlength=k + 1))])
+    rest = np.append(rest, 1.0)
+    return _Rows(ptr, state, low, high, rest, bool(pilot), confidence, note, parameters)
+
+
 def target_point_abstraction(
     system: StochasticSystem, X: RectangularPartition, *, targets=None,
     alpha: float | None = None, beta: float | None = None,
@@ -660,93 +905,28 @@ def target_point_abstraction(
     every step, not about all controllers."""
     if not isinstance(X, RectangularPartition):
         raise TypeError("the state partition must be a RectangularPartition")
-    if unseen not in ("bounded", "zero"):
-        raise ValueError("unseen must be 'bounded' or 'zero'")
-    if pilot and unseen == "zero":
-        raise ValueError("pilot is for unseen='bounded'")
-    if interval not in ("clopper_pearson", "scenario"):
-        raise ValueError("interval must be 'clopper_pearson' or 'scenario'")
-    nominal, law = _linear(system), system.law
-    A, B, c, U = nominal.A, nominal.B, nominal.c, system.input_space
-    if X.ndim != A.shape[0]:
-        raise ValueError(f"the grid has {X.ndim} coordinates, the system {A.shape[0]}")
-    if np.linalg.matrix_rank(B) < A.shape[0]:
-        raise ValueError(
-            "the input cannot move the state in every direction (B lacks full row rank): "
-            "group several steps with group_steps first"
-        )
-    centres = targets is None
-    if centres:
-        targets = X.cell_centers(X.all_indices())
-    targets = np.array(targets, float)
-    shape_ok = targets.ndim == 2 and targets.shape[1] == X.ndim and len(targets)
-    if not shape_ok or not np.all(np.isfinite(targets)):
-        raise ValueError("targets must be a non-empty finite (k, n) array")
-    B_inv = np.linalg.pinv(B)
+    _check_options(pilot, interval, unseen)
+    linear = A, B, B_inv, c = _steered(system, X)
+    U, targets = system.input_space, _target_points(X, targets)
     first, row = _enabled_targets(X, targets, A, B_inv @ A, c, B_inv, U, chunk)
+    rows = _target_rows(X, targets, system.law, linear, alpha, beta, pilot, interval, unseen, chunk)
     K, k = X.n_cells, len(targets)
-    known = has(law, BoxProbability) and has(law, BoxProbabilityRange)
-    samples = None if known else getattr(law, "samples", None)
-    if not known and samples is None:
-        raise TypeError(
-            "the noise must be SampledNoise or have known box probabilities (box_probability "
-            "and box_range)"
-        )
-    width = np.array([np.diff(e).min() for e in X.edges])
-    band = np.maximum(_BAND * width, _rounding(X, targets, A, B, B_inv, c, samples))
-    if known:
-        if alpha is not None or beta is not None or pilot or unseen != "bounded":
-            raise ValueError("alpha, beta, pilot and unseen are for noise known from samples")
-        blocks = list(_known_rows(X, targets, law, band, chunk))
-        rest = np.concatenate([b[4] for b in blocks])
-        t, state, low, high = (np.concatenate([b[i] for b in blocks]) for i in range(4))
-        confidence, note = 1.0, "known noise law; "
-        parameters = {}
-    else:
-        if pilot != int(pilot) or not 0 <= pilot < len(samples):
-            raise ValueError("pilot must leave at least one sample for counting")
-        first_batch, samples = samples[: int(pilot)], samples[int(pilot) :]
-        n = len(samples)
-        counts = _count_landings(X, targets, samples, band, chunk, first_batch if pilot else None)
-        intervals = counts.intervals
-        beta, confidence = _confidence(alpha, beta, intervals)
-        # one table for all entries
-        table = landing_interval(np.arange(n + 1), n, beta, interval)
-        t, state = counts.target, counts.state
-        low, high = table[0][counts.sure], table[1][counts.possible]
-        rest = table[1][counts.other] if pilot else np.full(k, table[1][0])
-        note = f"{n} noise samples, {intervals} intervals at the level {1 - beta:.10g} each; "
-        if pilot:
-            note += f"cells chosen by {int(pilot)} other samples; "
-        if unseen == "zero":
-            rest[:], confidence = 0.0, 0.0
-            note += (
-                "cells without samples were given the probability 0, which the samples do not "
-                "justify (R-0101, item 3): no confidence; "
-            )
-        parameters = {
-            "beta": beta, "intervals": intervals, "samples": n, "pilot": int(pilot),
-            "interval": interval, "unseen": unseen,
-        }  # fmt: skip
-    order = np.argsort(t * (K + 1) + state)
-    t, state, low, high = t[order], state[order], low[order], high[order]
     # the outside state has one input, whose row (the last) allows every distribution
-    ptr = np.concatenate([[0], np.cumsum(np.bincount(t, minlength=k + 1))])
     first, row = np.append(first, first[-1] + 1), np.append(row, k)
-    model = SharedRowTransitions(K + 1, ptr, state, low, high, np.append(rest, 1.0), first, row,
-                                 joint=bool(pilot))  # fmt: skip
+    model = SharedRowTransitions(K + 1, rows.ptr, rows.state, rows.low, rows.high, rows.rest,
+                                 first, row, joint=rows.joint)  # fmt: skip
     witness, labels = CellOrOutside(X), IndexSet(K + 1)
     interface = TargetPointInputs(A, B_inv, c, targets, first, row, U)
     relation = Relation(KIND, "abstract", Equal(), Precision(), witness, interface)
     guarantee = Guarantee(
         RelationHolds(relation),
-        confidence=confidence,
+        confidence=rows.confidence,
         sources=(
             Citation(BADINGS, "Defs. 5, 6, Thm. 2"),
             Citation("badings2025probabilistic", "Def. 7 (the relation)"),
         ),
         results=(RESULT, "R-0096"),
-        note=note + "noise independent over time with one law; the confidence is about the "
+        note=rows.note + "noise independent over time with one law; the confidence is about the "
         "samples and is not multiplied with any probability; not rounded outward",
     )
     return Abstraction(
@@ -754,5 +934,5 @@ def target_point_abstraction(
         FiniteStochasticSystem(model, output_space=labels),
         relation,
         (guarantee,),
-        Method("ddma.methods.target_point_abstraction", parameters=parameters),
+        Method("ddma.methods.target_point_abstraction", parameters=rows.parameters),
     )
