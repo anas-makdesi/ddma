@@ -114,6 +114,9 @@ never leave the bounds by more than 5 standard errors.
   `test_the_undecided_part_need_not_vanish`). The follow-up `dutreix2022abstraction` (Sec. 4.3.3)
   says that convergence is only conjectured. The theorems and the answers are not affected, only the
   promise that the rounds end; ddma stops at `max_rounds` or `max_cells` and says so in `finished`.
+  Related published results: `gracia2026optimality`, Thm. 4, shows for reach-avoid goals that the bounds
+  need not become tight, already for one step, when the disturbance is cut into finitely many parts. For
+  safety over finitely many steps the bounds do converge (`laurenti2026unifying`, Thm. 4).
 - **More rounds can make a bound worse** (Sec. VI of the source; example on R-0096).
 
 ## Not reproduced
