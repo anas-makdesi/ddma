@@ -81,6 +81,11 @@ CHECKS = {
     "jair2023_badings_sizes": (["reproductions/jair2023_badings.py", "--sizes"], "full"),
     "aaai2023_badings": (["reproductions/aaai2023_badings.py"], "quick"),
     "aaai2023_badings_full": (["reproductions/aaai2023_badings.py", "--full"], "full"),
+    "l4dc2025_nazeri": (["reproductions/l4dc2025_nazeri.py"], "quick"),
+    "l4dc2025_nazeri_full": (
+        ["reproductions/l4dc2025_nazeri.py", "--full", "--no-plot"],
+        "full",
+    ),
     "tac2023_alanwar": (["reproductions/tac2023_alanwar.py"], "quick"),
     "tac2023_alanwar_full": (["reproductions/tac2023_alanwar.py", "--full"], "full"),
     "arxiv2025_mathiesen": (["reproductions/arxiv2025_mathiesen.py"], "quick"),

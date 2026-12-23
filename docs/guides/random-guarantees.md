@@ -91,6 +91,15 @@ If the matrices are uncertain, or there are fewer inputs than states, use
 ({doc}`/methods/badings2023probabilities`). It steers to target sets, and its guarantees hold for all
 matrices in the hull of the given ones.
 
+## Unknown noise and a nonlinear system
+
+If the dynamics are nonlinear, and known from a simulator or from noise-free data together with bounds on their
+partial derivatives, use {func}`~ddma.methods.sampled_target_abstraction.sampled_target_abstraction`
+({doc}`/methods/nazeri2025formal`). It finds inputs that steer a whole cell into a scaled target cell from samples.
+
+The models of these three functions work with `horizon=None` as they are when `pilot` is used (always the default of the last
+two).
+
 ## A noise law that may be off
 
 If a noise law is given but may not be exact, or if you have a few measured noise values and a distance
