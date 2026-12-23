@@ -5,7 +5,13 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from ddma.methods.input_sequences import build_sequence_model, source_state
+from ddma.core import Box
+from ddma.methods.input_sequences import (
+    build_sequence_model,
+    sequence_reach_controller,
+    sequence_safety_controller,
+    source_state,
+)
 from ddma.methods.switched_symbolic import affine_flow, switched_certificate
 
 A = [np.array([[-1.0, 0.5], [0.0, -1.2]]), np.array([[-0.8, 0.0], [0.4, -1.0]])]
@@ -126,3 +132,52 @@ def test_six_rooms_gap_is_larger_than_printed():
                 y, z = F(y), F(z)
             worst = max(worst, float(np.linalg.norm(y - z)))
     assert worst == pytest.approx(0.459, abs=1e-3)
+
+
+def test_safety_controller_and_plan():
+    m = build_sequence_model(FLOWS, CERT, [0.0, 0.0], depth=9, tau=TAU)
+    safe = Box([-0.75, -0.4], [0.75, 0.5])
+    ctrl = sequence_safety_controller(m, safe)
+    assert 0 < ctrl.n_winning < m.n_states
+    assert ctrl.guarantee.status == "new_unproven"
+    rng = np.random.default_rng(2)
+    for s in rng.choice(np.flatnonzero(ctrl.winning), 15):
+        d = rng.normal(size=2)
+        x0 = m.points[s] + 0.999 * m.eps * d / np.linalg.norm(d)
+        assert ctrl.contains(x0[None])[0]
+        x, y = x0, x0
+        for p in ctrl.plan(x0, 60):
+            x = FLOWS[p - 1](x[None])[0]
+            y = FLOWS[int(ctrl.safe_input(y[None])[0, 0]) - 1](y[None])[0]
+            for z in (x, y):
+                assert np.all((z >= safe.lo) & (z <= safe.hi))
+
+
+def test_limit_on_switching():
+    m = build_sequence_model(FLOWS, CERT, [0.0, 0.0], depth=9, tau=TAU)
+    words = m.sequence(np.arange(m.n_states))
+    ok = m.without_runs(2, 3)
+    assert np.array_equal(ok, ["222" not in "".join(map(str, w)) for w in words])
+    big = Box([-9, -9], [9, 9])
+    ctrl = sequence_safety_controller(m, big, admissible=ok & m.without_runs(1, 2))
+    s = int(np.flatnonzero(ctrl.winning)[0])
+    text = "".join(map(str, ctrl.plan(m.points[s], 80)))
+    assert len(text) == 80 and "222" not in text and "11" not in text
+    with pytest.raises(ValueError, match="cannot show"):
+        m.without_runs(1, 10)
+    with pytest.raises(ValueError, match="admissible"):
+        sequence_safety_controller(m, big, admissible=np.arange(5))
+
+
+def test_reach_controller_and_plan():
+    m = build_sequence_model(FLOWS, CERT, [0.0, 0.0], depth=9, tau=TAU)
+    safe, target = Box([-2, -2], [2, 2]), Box([0.5, -0.1], [1.1, 0.3])
+    ctrl = sequence_reach_controller(m, safe, target)
+    assert ctrl.winning.all()
+    x0 = m.points[m.n_states - 1] + np.array([0.0, 0.5 * m.eps])
+    plan = ctrl.plan(x0)
+    assert 0 < len(plan) == ctrl.entry_bound(x0[None])[0]
+    x = run(plan, x0)
+    assert np.all((x >= target.lo) & (x <= target.hi))
+    with pytest.raises(ValueError, match="not related"):
+        ctrl.plan([50.0, 50.0])

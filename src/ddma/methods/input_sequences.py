@@ -37,6 +37,20 @@ as :math:`N` grows (:meth:`SequenceModel.gap_bound`).
 
 The relation covers only the states near some point :math:`q_w`, not a whole box: the sources
 restrict the initial states in the same way (Cor. 5.17, Thm. 5.7).
+
+Controllers
+-----------
+
+:func:`sequence_safety_controller` and :func:`sequence_reach_controller` solve the model for
+the goal contracted by :math:`\\varepsilon` and refine through :math:`R`
+(`girard2012controller` Thm. 3.6 and 4.4, which hold for any two approximately bisimilar
+systems with shared labels). Two things are special here [elementary]:
+
+- a limit on the switching (for example "never the same light red four times in a row") is a
+  set of sequences, so it needs no extra states (``admissible``,
+  :meth:`SequenceModel.without_runs`);
+- the model has one successor per mode, so a whole run can be planned from the first state
+  alone, without measuring the state again (``plan``): the relation is kept by equal modes.
 """
 
 from __future__ import annotations
@@ -46,16 +60,31 @@ from typing import Callable, Sequence
 
 import numpy as np
 
-from ..core import Citation, Guarantee
+from ..core import Box, Citation, Guarantee
 from ..core.finite import DeterministicTransitions
-from ..core.guarantees import Assumption, RelationHolds
+from ..core.guarantees import Assumption, RelationHolds, SpecificationSatisfied
 from ..core.relations import BallWitness, Distance, InputPoints, Precision, Relation
-from .switched_symbolic import SwitchedCertificate
+from .switched_symbolic import (
+    CommonReachController,
+    CommonSafetyController,
+    SwitchedCertificate,
+    _safe_points,
+    _target_points,
+)
 
-__all__ = ["SequenceModel", "build_sequence_model", "source_state"]
+__all__ = [
+    "SequenceModel",
+    "build_sequence_model",
+    "source_state",
+    "SequenceSafetyController",
+    "SequenceReachController",
+    "sequence_safety_controller",
+    "sequence_reach_controller",
+]
 
 ZTA17 = "zamani2017scalable"
 ZAG15 = "zamani2015switched"
+GIR12 = "girard2012controller"
 _CHUNK = 500_000
 
 
@@ -149,6 +178,22 @@ class SequenceModel:
             raise ValueError(f"state numbers must be in 0..{self.n_states - 1}")
         m = self.n_modes
         return np.stack([(s // m**k) % m for k in range(self.depth - 1, -1, -1)], axis=1) + 1
+
+    def without_runs(self, mode: int, length: int) -> np.ndarray:
+        """Whether each sequence has no ``length`` equal modes ``mode`` (``1..m``) in a row,
+        as a mask for ``admissible``."""
+        if not (1 <= int(mode) <= self.n_modes) or int(length) < 1:
+            raise ValueError("needs a mode in 1..m and a length >= 1")
+        if length > self.depth:
+            raise ValueError(f"sequences of length {self.depth} cannot show a run of {length}")
+        s = np.arange(self.n_states, dtype=np.int64)
+        run = np.zeros(self.n_states, np.int64)
+        ok = np.ones(self.n_states, bool)
+        for _ in range(self.depth):
+            s, digit = np.divmod(s, self.n_modes)
+            run = np.where(digit == mode - 1, run + 1, 0)
+            ok &= run < length
+        return ok
 
     def gap_bound(self) -> float:
         """The sources' bound :math:`f^N \\max_p V(F_p(x_s), x_s)` on the gap of the computed
@@ -343,3 +388,102 @@ def build_sequence_model(
         X, N, x, float(eps), float(g), first, c, tau, float(flow_error),
         bool(flow_error_certified),
     )  # fmt: skip
+
+
+def _plan(ctrl, x, steps: int) -> np.ndarray:
+    q = int(ctrl.witness(np.asarray(x, float)[None])[0])
+    if q < 0:
+        raise ValueError("the state is not related to a winning sequence")
+    m, M = ctrl.model.n_modes, ctrl.model.n_states
+    out = []
+    for _ in range(int(steps)):
+        if not ctrl.allowed[q].any():
+            break
+        p = int(np.argmax(ctrl.allowed[q]))
+        out.append(p + 1)
+        q = (q * m + p) % M
+    return np.array(out, dtype=np.int64)
+
+
+def _refined(model, kind: str, where: str) -> Guarantee:
+    return Guarantee(
+        SpecificationSatisfied(kind),
+        sources=(Citation(GIR12, where), Citation(ZTA17, "Cor. 5.8")),
+        depends_on=(model.guarantee,),
+        results=("R-0150", "R-0044"),
+        note="refinement through R for the goal contracted by eps; one allowed mode of a "
+        "related winning sequence is a non-empty part of the source's controller [elementary]",
+    )
+
+
+class SequenceSafetyController(CommonSafetyController):
+    """The maximal safety controller of a :class:`SequenceModel`
+    (:func:`sequence_safety_controller`): ``winning`` and ``allowed`` over the sequences,
+    ``safe_input`` from a measured state, :meth:`plan` without measuring."""
+
+    def plan(self, x, steps: int) -> np.ndarray:
+        """``steps`` modes (``1..m``) that keep the system started in ``x`` safe, found from
+        ``x`` alone; ValueError when ``x`` is not related to a winning sequence."""
+        return _plan(self, x, steps)
+
+    @property
+    def guarantee(self) -> Guarantee:
+        """Safety from :meth:`contains`: `girard2012controller` Thm. 3.6 on R-0150."""
+        return _refined(self.model, "safety", "Thm. 3.6, Lemma 3.2")
+
+
+class SequenceReachController(CommonReachController):
+    """The reach-avoid controller of a :class:`SequenceModel`
+    (:func:`sequence_reach_controller`): ``value`` is the number of steps to the target,
+    ``reach_input`` acts on a measured state, :meth:`plan` without measuring."""
+
+    def plan(self, x) -> np.ndarray:
+        """The modes (``1..m``) that take the system from ``x`` to the target, found from
+        ``x`` alone (:meth:`entry_bound` many); ValueError when ``x`` is not related to a
+        winning sequence."""
+        bound = float(self.entry_bound(np.asarray(x, float)[None])[0])
+        return _plan(self, x, bound if np.isfinite(bound) else 0)
+
+    @property
+    def guarantee(self) -> Guarantee:
+        """Reach-avoid from :meth:`contains` within :meth:`entry_bound` steps:
+        `girard2012controller` Thm. 4.4 on R-0150."""
+        return _refined(self.model, "reach_avoid", "Thm. 4.4, (4.2), (4.3)")
+
+
+def _safe_sequences(model, safe, avoid, admissible) -> np.ndarray:
+    ok = _safe_points(model, safe, avoid)
+    if admissible is not None:
+        adm = np.asarray(admissible)
+        if adm.dtype != bool or adm.shape != (model.n_states,):
+            raise ValueError(f"admissible must hold one yes or no per sequence ({model.n_states})")
+        ok &= adm
+    return ok
+
+
+def sequence_safety_controller(
+    model: SequenceModel, safe: Box, avoid: Sequence[Box] = (), *, admissible=None
+) -> SequenceSafetyController:
+    """The maximal controller that keeps the points :math:`q_w` at least
+    :math:`\\varepsilon` inside ``safe`` and more than :math:`\\varepsilon` away from every box
+    of ``avoid``, so the real system in ``safe`` and out of ``avoid``. ``admissible``
+    (m^N,): the sequences the controller may produce (a limit on the switching). It also
+    judges the sequence a run starts from, whose modes were never applied; this only leaves
+    out start states."""
+    res = model.finite_transitions().safety(_safe_sequences(model, safe, avoid, admissible))
+    return SequenceSafetyController(
+        model, safe, tuple(avoid), res.winning, res.allowed, res.iterations
+    )
+
+
+def sequence_reach_controller(
+    model: SequenceModel, safe: Box, target: Box, avoid: Sequence[Box] = (), *, admissible=None
+) -> SequenceReachController:
+    """The controller that enters ``target`` in the fewest steps of the model while staying in
+    ``safe`` and out of ``avoid``, both contracted by :math:`\\varepsilon`; ``admissible`` as in
+    :func:`sequence_safety_controller`."""
+    ok = _safe_sequences(model, safe, avoid, admissible)
+    res = model.finite_transitions().reach_avoid(ok & _target_points(model, target), ~ok)
+    return SequenceReachController(
+        model, safe, target, tuple(avoid), res.winning, res.value, res.allowed, res.iterations
+    )
