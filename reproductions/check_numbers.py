@@ -60,6 +60,7 @@ CHECKS = {
     "tac2017_reissig": (["reproductions/tac2017_reissig.py"], "quick"),
     "siads2013_soudjani": (["reproductions/siads2013_soudjani.py"], "full"),
     "tac2014_zamani": (["reproductions/tac2014_zamani.py"], "full"),
+    "tac2025_jafarpour": (["reproductions/tac2025_jafarpour.py"], "full"),
     "tac2015_lahijanian": (["reproductions/tac2015_lahijanian.py"], "full"),
     "lcss2022_adams": (["reproductions/lcss2022_adams.py"], "full"),
     "neus2025_nadali": (["reproductions/neus2025_nadali.py"], "full"),
