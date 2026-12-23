@@ -48,8 +48,18 @@ class Line:  # a point pushed left or right; a run is over outside [-1, 1]
 env, rng = Line(), np.random.default_rng(0)
 given = lambda y, rng: (y[:, 0] < 0).astype(int)  # the controller to imitate
 options = tr.TransportOptions(
-    bits=5, steps=20_000, start=1000, hidden=(32, 32), activation="relu", slope=0.2, rate=3e-3,
-    critic_rate=3e-3, weight_transition=20, weight_stationary=20, critic_updates=2, scale=True,
+    bits=5,
+    steps=20_000,
+    start=1000,
+    hidden=(32, 32),
+    activation="relu",
+    slope=0.2,
+    rate=3e-3,
+    critic_rate=3e-3,
+    weight_transition=20,
+    weight_stationary=20,
+    critic_updates=2,
+    scale=True,
 )
 record = tr.train_latent_transport(env, given, options)
 small, learned = record.controller, record.transitions
