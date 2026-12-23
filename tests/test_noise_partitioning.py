@@ -395,7 +395,18 @@ def test_clusters_refuse_a_model_for_other_disturbances():
     big = replace(small, disturbance=big.disturbance, nominal_box=big.nominal_box)
     _, model = model_of(small, [8])
     inside = np.append(np.ones(8, bool), False)
-    assert cluster_bounds(small, model, 5, safe=inside).lower.max() > 0.9
+    r = cluster_bounds(small, model, 5, safe=inside)
+    assert r.lower.max() > 0.9
+    # constant disturbances lie between the worst and the best case
+    rng, x = np.random.default_rng(11), np.linspace(-0.99, 0.99, 34)[:, None]
+    q = model.relation.witness.partition.index_of(x)
+    for w in (-0.05, 0.0, 0.05):
+        y, stays = np.repeat(x, 3000, axis=0), np.ones(34 * 3000, bool)
+        for _ in range(5):
+            y = 0.5 * y + w + rng.normal(0, 0.1, y.shape)
+            stays &= np.abs(y[:, 0]) <= 1
+        p = stays.reshape(34, -1).mean(axis=1)
+        assert np.all(p >= r.lower[q] - 0.02) and np.all(p <= r.upper[q] + 0.02)
     with pytest.raises(ValueError, match="not a model"):
         cluster_bounds(big, model, 5, safe=inside)
 
