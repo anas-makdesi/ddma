@@ -298,6 +298,24 @@ def test_factors_of_another_system_are_noticed():
         sampled_target_abstraction(_system(), GRID, 0 * SLOPES, inputs=INPUTS, pieces=3)
 
 
+def test_recorded_data_needs_no_formula():
+    def unknown(x, u, w=None):
+        raise NotImplementedError("unknown f")
+
+    rng = np.random.default_rng(4)
+    x, u = rng.uniform(-1, 1, (20_000, 2)), rng.uniform(-0.5, 0.5, (20_000, 2))
+    x[0], u[0] = 5, 3  # outside the grid: not used
+    s = _system(SampledNoise(LAW.sample(rng, 200)), unknown)
+    data = ddma.TransitionData(x, u, _f(x, u))
+    a = sampled_target_abstraction(s, GRID, SLOPES, data=data, pieces=2, alpha=0.1)
+    assert a.guarantees[0].confidence == pytest.approx(0.9)
+    assert _model(a).enabled_mask[:-1].any()
+    assert "noise_free_samples" in {h.name for h in a.guarantees[0].assumptions}
+    u[1] = 3
+    with pytest.raises(ValueError, match="outside the input set"):
+        reachable_targets(s, GRID, SLOPES, data=ddma.TransitionData(x, u, _f(x, u)))
+
+
 def test_choice_of_the_cells_does_not_depend_on_the_counted_samples():
     s = LAW.sample(np.random.default_rng(0), 200)
     far = s.copy()

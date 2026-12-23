@@ -119,7 +119,8 @@ class ReachableTargets:
     ``target_of`` and ``scale`` hold the target cell :math:`j` and the factor
     :math:`\\lambda_{qj}` per number, ``chosen`` (numbers, pieces) the row of ``inputs`` for each
     piece of the cell. ``X``: the grid, ``targets``: the grid of the target cells, ``pieces``: how
-    many pieces per axis, ``rule``: how the factors were computed."""
+    many pieces per axis, ``rule``: how the factors were computed, ``from_data``: whether the
+    samples were recorded data."""
 
     X: RectangularPartition
     targets: RectangularPartition
@@ -130,6 +131,7 @@ class ReachableTargets:
     chosen: np.ndarray
     inputs: np.ndarray
     rule: str
+    from_data: bool = False
 
     @property
     def cell_of(self) -> np.ndarray:
@@ -200,6 +202,7 @@ def _input_rows(inputs, n_u: int) -> np.ndarray:
 
 def _check_inputs(system, U: np.ndarray) -> None:
     U = np.unique(U, axis=0)
+    U = np.vstack([U, U[:1]]) if len(U) == U.shape[1] else U  # rows and columns differ in number
     ok = np.asarray(system.input_space.contains(U))
     if ok.shape != (len(U),):  # a set that answers for one point at a time
         ok = [bool(np.all(system.input_space.contains(u))) for u in U]
@@ -209,10 +212,13 @@ def _check_inputs(system, U: np.ndarray) -> None:
 
 def _check_reach(step: Callable, system, reach: ReachableTargets, band) -> None:
     """One state per number (the centre of a piece): the system must bring it into the scaled
-    target cell. Finds samples, slopes or a ``reach`` that belong to another system."""
+    target cell. Finds slopes or a ``reach`` that belong to another system. Not for recorded data,
+    where the system need not be able to compute :math:`f`."""
     if not reach.scale.size:
         return
     _check_inputs(system, reach.inputs[np.unique(reach.chosen)])
+    if reach.from_data:
+        return
     e = np.arange(reach.scale.size)
     middle = _middles(reach.pieces)
     v = e % len(middle)
@@ -222,8 +228,8 @@ def _check_reach(step: Callable, system, reach: ReachableTargets, band) -> None:
     lo, hi = reach.boxes()
     if not np.all((y >= lo - band) & (y <= hi + band)):
         raise ValueError(
-            "the system does not bring a cell into its scaled target cell: the slopes, the data "
-            "or reach do not belong to this system"
+            "the system does not bring a cell into its scaled target cell: the slopes or reach "
+            "do not belong to this system"
         )
 
 
@@ -284,7 +290,7 @@ def reachable_targets(
         inside = inside[np.argsort(home, kind="stable")]
         at = np.append(0, np.cumsum(np.bincount(home, minlength=K)))
         pieces = 1 if pieces is None else pieces
-    _check_inputs(system, U)
+    _check_inputs(system, U if data is None else U[inside])
     pieces = _per_axis(pieces, n, "pieces")
     middle = _middles(pieces)
     t_lo, t_hi = T.cell_boxes(np.arange(T.n_cells))
@@ -334,7 +340,9 @@ def reachable_targets(
     else:
         target_of, factor, chosen = np.zeros(0, int), np.zeros(0), np.zeros((0, V), int)
     first = np.append(0, np.cumsum(count))
-    return ReachableTargets(X, T, pieces, first, target_of, factor, chosen, U, scale)
+    return ReachableTargets(
+        X, T, pieces, first, target_of, factor, chosen, U, scale, data is not None
+    )
 
 
 # ------------------------------------------------------------------ the interface
@@ -389,7 +397,7 @@ def sampled_target_abstraction(
     - ``X``, ``slopes`` and ``sampling`` (``inputs``, ``states``, ``data``, ``pieces``,
       ``max_scale``, ``targets``, ``scale``): see :func:`reachable_targets`. A result of that
       function can be given as ``reach`` instead, for several models of the same system (checked
-      at one state per input);
+      at one state per input, unless it comes from ``data``);
     - ``alpha``: the probability over the noise samples that some bound of the model is wrong. It is
       split evenly over the :math:`M` intervals of the model;
     - ``pilot``: how many of the samples, taken from the front, only choose cells (default: a

@@ -383,7 +383,8 @@ class SharedRowTransitions(StochasticTransitions):
             at = is_block[r]
             keys = [r[on & ~at] * n + s[on & ~at]]
             r, s, on = r[at], s[at], on[at]  # sorted by r
-            for some in np.array_split(block, block.size * n // _AT_ONCE + 1):
+            parts = min(block.size, block.size * n // _AT_ONCE + 1)
+            for some in np.array_split(block, parts):
                 hit = label[None] == own[some, None]
                 part = slice(*np.searchsorted(r, [some[0], some[-1] + 1]))
                 hit[np.searchsorted(some, r[part]), s[part]] = on[part]
