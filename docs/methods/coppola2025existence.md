@@ -24,7 +24,7 @@ for. The sets are cells of a Voronoi diagram, made larger until $f$ maps each se
 
 1. Sample pairs $(x, f(x))$ and cluster them; the centres are the points $\xi_q$.
 2. Follow the graph of the model and enlarge each cell as little as possible.
-3. Where a set is larger than the error allows, cut this cell and all cells that lead to it, and start again.
+3. Where a set is larger than the error allows, cut this cell and all cells that lead to it (only this cell if it is too large before it grows), and start again.
 4. The solver Z3 looks for a state that breaks the claim. If there is none, the claim is proven. Otherwise the state joins
    the samples.
 
@@ -54,7 +54,7 @@ Write the step map of a {class}`~ddma.core.statespace.DiscreteTimeSystem` with `
 Take any $x_0 \in X$ and the run of the model from the cell of $x_0$. At every step $k$ the state $x_k$ is within
 `bounds[q_k]` of `points[q_k]`, and this bound is at most the one asked for. If no step leaves $X$ (Z3 proves it), the relation is a
 bisimulation. If steps can leave $X$, the statement holds until the run leaves, and only in this
-direction. The proof trusts Z3 and takes the constants of $f$ as written.
+direction. Then `as_abstraction()` and `finite_transitions()` refuse, because the finite model does not show where runs leave; `run` and `avoids` work. The proof trusts Z3 and takes the constants of $f$ as written.
 
 ## Choices of ddma
 
@@ -64,25 +64,29 @@ direction. The proof trusts Z3 and takes the constants of $f$ as written.
   first mesh works. The paper does not say which form its experiments use. `template="cell"` gives the printed form.
 - *New mesh after a cut.* ddma takes the Voronoi cells of the old and new points (`refine="voronoi"`). The source keeps the
   halves (`refine="cut"`).
+- *Slow cycles.* A cycle of cells that still grows after `max_passes` = 300 rounds counts as failed. Raise the number for systems that shrink
+  distances slowly.
 - *Cycles.* The least factors exist on every graph (R-0152, item 2), so cycles are repeated until nothing changes. The source
   solves each cycle as one problem.
 - *Points near small bounds.* The clustering weights a sample with one over the error allowed there.
 
 ## Known issues
 
-1. **Thm. 2 needs a lower bound on the error allowed.** It is stated for every positive function $\varepsilon(x, \xi)$. For
-   $\varepsilon(x, \xi) = |x - \xi| / 2$ ($x \ne \xi$), $\varepsilon(x, x) = 1$, no finite model exists. With $\inf \varepsilon > 0$ the theorem holds, also without its assumption
-   that runs stay close to each other (R-0152, items 3 and 4). All examples of the paper have such a lower bound.
-2. **The theorem covers no system beyond the known class.** On a compact set that $f$ maps into itself, a continuous
-   system with an attracting stable equilibrium is always incrementally stable (δ-GAS; R-0152, item 5). The
-   paper says that its class is strictly larger.
-3. **The example "Non δ-GAS System" (Sec. VII-C) is δ-GAS on its domain.** The distance of two runs is at most $2^{-k}$ times a constant
-   multiple of the first distance.
+1. **Thm. 2 is too general as printed.** It is stated for every positive function $\varepsilon(x, \xi)$. For $\varepsilon(x, \xi) = |x - \xi| / 2$ ($x \ne \xi$),
+   $\varepsilon(x, x) = 1$, no finite model exists. The proof uses a function of $\xi$ only, which the paper assumes from Sec. V-C on "for notational simplicity".
+   In that case the theorem is true, also without its assumption that runs stay close to each other (R-0152, items 3 and 4). So the
+   examples and the algorithm are not affected.
+2. **Thm. 2 covers no system beyond the known class.** The systems whose runs stay close to each other (δ-UB) are more than the
+   incrementally stable ones (δ-GAS). But Thm. 2 also asks for a compact set and an attracting stable equilibrium, and then every
+   continuous system is δ-GAS (R-0152, item 5). Cor. 4, for domains that every run leaves, does go further.
+3. **The example "Non δ-GAS System" (Sec. VII-C) is δ-GAS on its domain.** For first differences $a$ and $b$ of two runs, the differences after $k$ steps are at most
+   $2^{-k} |a|$ and $2^{-k} (|b| + 12 |a|)$. The distance can grow at first, which the definition allows. On the whole plane the system is not δ-GAS.
 4. **Domains that steps leave.** The definitions need $f : X \to X$. In Sec. VII-C $f(3, 5) = (1.5, 7)$ lies outside $X = [-0.5, 3] \times [-0.5, 5]$, and in
    Example 1 $f(16) = 32 \notin [1, 16]$. No relation can then meet the printed definition. Cor. 4 asks for a domain that every run
-   leaves, which contradicts $f : X \to X$. ddma reads the system as one that stops.
+   leaves, so with $f : X \to X$ it speaks about no system. ddma reads the system as one that stops, and then all this makes sense.
 5. **Prop. 1, first item.** The minimum of $\varepsilon$ has to be taken over all pairs, not only over those with $d(x, \xi) \le \varepsilon(x, \xi)$. Take $\varepsilon = 1$ for
-   $|x - \xi| \le 1/2$ and $0.1$ otherwise. The printed minimum is 1, but a pair at distance 0.8 is within 1 and not within $\varepsilon$.
+   $|x - \xi| \le 1/2$ and $0.1$ otherwise. The printed minimum is 1, but a pair at distance 0.8 is within 1 and not within $\varepsilon$. This needs an $\varepsilon$ that
+   jumps in $x$ or a domain that is not convex, so the examples are not affected.
 6. That 16 states are the fewest in Example 1 is stated without a proof; ddma did not check it.
 
 ## Results

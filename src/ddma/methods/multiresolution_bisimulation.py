@@ -45,7 +45,8 @@ For a given mesh all conditions (ii) are monotone in :math:`\\theta`, so there i
 on every graph, also one with cycles (R-0152; Prop. 2 and Cor. 2 of the source for graphs without
 cycles). It is computed on finitely many points of each set, made larger by a small margin, and
 handed to Z3; a state that Z3 finds against it joins the points. Where the least solution exceeds
-the bound asked for, that cell and all cells that lead to it are cut in two (Sec. V-F).
+the bound asked for, that cell and all cells that lead to it are cut in two (Sec. V-F); a cell that
+is too large by itself is cut alone.
 
 Limits: no inputs, no disturbance; the box and the map are exact; Z3 may fail to decide polynomials
 of high degree or dimension (then an error, never a claim). The search can fail to end near an
@@ -67,6 +68,7 @@ from ..core.finite import DeterministicTransitions
 from ..core.guarantees import Assumption, RelationHolds
 from ..core.relations import Distance, Precision, Relation
 from ..core.statespace import LinearSystem
+from ..core.systems import identity_output
 from .integer_program import SolverUndecided, _z3, no_python_branches
 
 __all__ = [
@@ -84,9 +86,7 @@ __all__ = [
 
 PAPER = "coppola2025existence"
 BOOK = "tabuada2009verification"
-GRID = 2.0**-24  # abstract points and cut directions are multiples of this
 RADIUS_MARGIN = 1e-9
-MAX_PASSES = 300  # rounds over a cycle before it counts as failed
 
 
 def piecewise(value, negative, otherwise):
@@ -124,6 +124,8 @@ class _StepMap:
             )
         if not hasattr(system, "step") or getattr(system, "is_discrete_time", True) is False:
             raise ValueError("the method needs a system in discrete time")
+        if getattr(system, "output_map", None) not in (None, identity_output):
+            raise ValueError("the output of the system must be its state")
         self.system, self.n = system, int(system.n_x)
 
     def __call__(self, x) -> np.ndarray:
@@ -179,8 +181,15 @@ def _val(q):
 # ---------------------------------------------------------------------------------- the mesh
 
 
-def _snap(x) -> np.ndarray:
-    return np.round(np.asarray(x, float) / GRID) * GRID
+def _snap(x, size: float = 1.0) -> np.ndarray:
+    """``x`` rounded to multiples of a power of 2, about ``size`` / 2**24, so that the exact
+    fractions stay short."""
+    unit = 2.0 ** (np.floor(np.log2(size)) - 24)
+    return np.round(np.asarray(x, float) / unit) * unit
+
+
+def _size(X: Box) -> float:
+    return 0.5 * float(np.min(X.hi - X.lo))
 
 
 def _frac(v) -> list:
@@ -208,8 +217,10 @@ class Mesh:
         :math:`\\xi_q` than to its neighbours, :math:`(\\xi_j - \\xi_q)^\\top (x - \\xi_q) \\le
         \\tfrac12 \\|\\xi_j - \\xi_q\\|^2`. Rows are exact fractions, so the cells cover ``X``: a
         row that is left out by a rounding error in the list of neighbours makes a cell larger,
-        never smaller. The points are rounded to multiples of :math:`2^{-24}` first."""
-        P = np.unique(_snap(np.atleast_2d(np.asarray(points, float))), axis=0)
+        never smaller. First the points are rounded, to about :math:`2^{-24}` times half the
+        shortest side of the box."""
+        P = np.atleast_2d(np.asarray(points, float))
+        P = np.unique(_snap(P, _size(X)), axis=0)
         if P.shape[1] != X.dim or not (np.all(P > X.lo) and np.all(P < X.hi)):
             raise ValueError("the points must lie in the interior of the box")
         exact = [_frac(p) for p in P]
@@ -305,7 +316,7 @@ class Mesh:
                 part = [*self.rows[q], (g, Fraction(0))]  # rows around the old point
                 gf = np.array([float(a) for a in g])
                 W = _cut(V, gf, float(gf @ self.points[q]))
-                y = _snap(_centroid(W))
+                y = _snap(_centroid(W), _size(self.X))
                 shift = [b - a for a, b in zip(x, _frac(y))]
                 moved = tuple((a, s - _dot(a, shift)) for a, s in part)
                 if any(s <= 0 for _, s in moved) or not (
@@ -327,7 +338,7 @@ def _pairwise(V) -> np.ndarray:
 def _cut(V, g, c) -> np.ndarray:
     """Points whose hull is the part :math:`g^\\top x \\le c` of the hull of ``V``."""
     v = V @ g - c
-    v[np.abs(v) < 1e-12] = 0.0
+    v[np.abs(v) < 1e-12 * np.max(np.abs(v))] = 0.0
     inside, outside = V[v <= 0], V[v > 0]
     a, b = v[v <= 0], v[v > 0]
     t = b[None, :, None] / (b[None, :, None] - a[:, None, None])
@@ -421,8 +432,8 @@ def _bounds(resolution, points) -> np.ndarray:
 @dataclass(frozen=True, eq=False)
 class LeastScales:
     """The answer of :func:`least_scales`: ``scale`` one number per row of the mesh (nan where not
-    computed), ``radius`` (N,) of the sets :math:`R_q`, ``failed`` the states whose bound cannot be
-    met on this mesh, before any state behind them was looked at."""
+    computed), ``radius`` (N,) of the sets :math:`R_q`, ``failed`` the states whose bound was not
+    met with the margins and the number of passes, before any state behind them was looked at."""
 
     scale: np.ndarray
     radius: np.ndarray
@@ -447,7 +458,7 @@ def _probe(V, x, straight: bool) -> np.ndarray:
 
 def least_scales(mesh: Mesh, f, successor, asked, *, template: str = "rows",
                  straight: bool = False, stops: bool = False, extra=None,
-                 margin: float = 1e-6) -> LeastScales:  # fmt: skip
+                 margin: float = 1e-6, max_passes: int = 300) -> LeastScales:  # fmt: skip
     """The least scales :math:`\\theta \\ge 1` with :math:`f(R_q) \\subseteq R_{\\delta(q)}` at the
     probed points, made larger by ``margin`` (R-0152, item 2).
 
@@ -456,7 +467,7 @@ def least_scales(mesh: Mesh, f, successor, asked, *, template: str = "rows",
     per cell); ``straight``: :math:`f` is affine, so the vertices of :math:`R_q` suffice;
     ``stops``: only steps that stay in ``mesh.X`` count; ``extra``: more points, used in every set
     that contains them. States are taken in the order of the graph; the states of a cycle are
-    repeated until nothing changes; a cycle still growing after ``MAX_PASSES`` rounds counts as
+    repeated until nothing changes; a cycle still growing after ``max_passes`` rounds counts as
     failed."""
     if template not in ("rows", "cell"):
         raise ValueError("template must be 'rows' or 'cell'")
@@ -466,6 +477,7 @@ def least_scales(mesh: Mesh, f, successor, asked, *, template: str = "rows",
     first = mesh.first
     E = np.zeros((0, X.dim)) if extra is None else np.atleast_2d(np.asarray(extra, float))
     fE = f(E) if len(E) else E
+    near = 1e-9 * (X.hi - X.lo)  # a next state on a side of the box may be rounded out of it
 
     def ratio(q, y):
         r = slice(first[q], first[q + 1])
@@ -478,7 +490,7 @@ def least_scales(mesh: Mesh, f, successor, asked, *, template: str = "rows",
             r = slice(first[q], first[q + 1])
             y = np.vstack([y, fE[np.all(ratio(q, E) <= theta[r] * (1 + 1e-12), axis=1)]])
         if stops:
-            y = y[np.all((y >= X.lo) & (y <= X.hi), axis=1)]
+            y = y[np.all((y >= X.lo - near) & (y <= X.hi + near), axis=1)]
         v = ratio(d[q], y)
         v = v.max(axis=0) if len(v) else np.zeros(v.shape[1])
         return np.full(len(v), v.max(initial=0.0)) if template == "cell" else v
@@ -524,7 +536,7 @@ def least_scales(mesh: Mesh, f, successor, asked, *, template: str = "rows",
             moved, passes = False, passes + 1
             # leave room for rounding, unless that alone keeps the scales growing (isometries)
             room = margin / 2 if passes <= 50 else -1e-12
-            if passes > MAX_PASSES:
+            if passes > max_passes:
                 failed.append(cycle[0])
                 lost[cycle] = True
                 break
@@ -750,6 +762,9 @@ class MultiresolutionBisimulation:
     def run(self, x0, steps: int) -> np.ndarray:
         """Abstract states of the run from the cell of ``x0``: at every step :math:`k` the true
         state is within ``bounds[q_k]`` of ``points[q_k]``, as long as it has not left the box."""
+        x0 = np.asarray(x0, float).reshape(-1)
+        if np.any(x0 < self.mesh.X.lo) or np.any(x0 > self.mesh.X.hi):
+            raise ValueError("the run must start in the box of the model")
         q = [int(self.mesh.index_of(x0)[0])]
         for _ in range(int(steps)):
             q.append(int(self.successor[q[-1]]))
@@ -780,7 +795,10 @@ class MultiresolutionBisimulation:
         """True when it is proven that no run from ``start`` (default: every state of the box)
         meets the box ``unsafe`` before it leaves :math:`X`: no abstract state that is reached
         from a cell that meets ``start`` has a set :math:`R_q` that meets ``unsafe``. False means
-        not proven, not that a run meets it."""
+        not proven, not that a run meets it. ``start`` must lie in :math:`X`."""
+        X = self.mesh.X
+        if start is not None and (np.any(start.lo < X.lo) or np.any(start.hi > X.hi)):
+            raise ValueError("the start set must lie in the box of the model")
         v = _Verifier(_StepMap(self.system), self.mesh.X, timeout)
 
         def meets(q, S, scale):
@@ -801,8 +819,18 @@ class MultiresolutionBisimulation:
         return True
 
     def finite_transitions(self) -> DeterministicTransitions:
-        """The model on the shared finite contract: one input, one next state."""
+        """The model on the shared finite contract: one input, one next state. Only when no step
+        leaves the box: the model does not show where runs leave it, so an answer such as "every
+        state stays in the box" would be false for the system."""
+        self._needs_closed_box()
         return DeterministicTransitions(self.successor[:, None])
+
+    def _needs_closed_box(self):
+        if not self.two_sided:
+            raise ValueError(
+                "steps can leave the box, so the model speaks about runs only until they leave it; "
+                "take a box that no step leaves, or use run() and avoids()"
+            )
 
     def relation(self) -> Relation:
         """The core relation: an approximate simulation of the system by the model, two-sided
@@ -826,15 +854,15 @@ class MultiresolutionBisimulation:
         domain = (
             "no step leaves the box (proven)"
             if self.two_sided
-            else "steps can leave the box: the system is read as one that stops there, and the "
-            "relation is a simulation by the model only"
+            else "the run has not left the box: steps can leave it, and nothing is said about a "
+            "run after that"
         )
         return Guarantee(
             RelationHolds(relation),
             assumptions=(
                 Assumption("known_map", "the step map is exact, with constants as written in "
                            "decimals", certified=False),
-                Assumption("domain", domain),
+                Assumption("domain", domain, certified=True if self.two_sided else False),
                 Assumption("solver", "answers 'no such state' of Z3 are trusted"),
             ),
             sources=(Citation(PAPER, "Defs. 5, 7, 8, Sec. V"),
@@ -845,7 +873,8 @@ class MultiresolutionBisimulation:
 
     def as_abstraction(self):
         """The record: a :class:`ddma.core.Abstraction` from the system on the box to the model
-        (outputs: the points), related by :meth:`relation`."""
+        (outputs: the points), related by :meth:`relation`. Only when no step leaves the box."""
+        self._needs_closed_box()
         from ..core import Abstraction, Method
         from ..core.systems import FiniteTransitionSystem, PointOutput
 
@@ -880,6 +909,7 @@ def multiresolution_bisimulation(
     max_refinements: int = 20,
     max_states: int = 20_000,
     max_repairs: int = 50,
+    max_passes: int = 300,
     margin: float | None = None,
     timeout: float = 60.0,
 ) -> MultiresolutionBisimulation:
@@ -895,7 +925,7 @@ def multiresolution_bisimulation(
     ``margin``: how much larger the scales are than the probed points ask (default :math:`10^{-6}`
     for a linear map, 1 % otherwise). A mesh is cut at most ``max_refinements`` times, up to
     ``max_states`` cells; Z3 may send back states at most ``max_repairs`` times per mesh;
-    ``timeout`` in seconds is per question to Z3.
+    ``max_passes``: see :func:`least_scales`; ``timeout`` in seconds is per question to Z3.
 
     Raises :class:`MeshTooCoarse` when no model was found within the limits, and
     :class:`SolverUndecided` when Z3 cannot decide a question."""
@@ -925,7 +955,8 @@ def multiresolution_bisimulation(
         proven, before = np.zeros(mesh.n_cells, bool), np.full(mesh.first[-1], np.nan)
         for _ in range(max_repairs + 1):
             least = least_scales(mesh, f, successor, asked, template=template, straight=straight,
-                                 stops=stops, extra=extra, margin=margin)  # fmt: skip
+                                 stops=stops, extra=extra, margin=margin,
+                                 max_passes=max_passes)  # fmt: skip
             if not least.ok:
                 break
             scale, bounds = least.scale, least.radius
@@ -962,7 +993,10 @@ def multiresolution_bisimulation(
                 mesh,
                 least.failed,
             )
-        mesh, _ = mesh.split(cut)
+        try:
+            mesh, _ = mesh.split(cut)
+        except ValueError as e:
+            raise MeshTooCoarse(f"no model found: {e}", mesh, least.failed) from e
         if refine == "voronoi":
             mesh = Mesh.voronoi(X, mesh.points)
 

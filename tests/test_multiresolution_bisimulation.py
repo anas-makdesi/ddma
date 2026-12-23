@@ -365,7 +365,12 @@ def test_record(rotation, leaving):
     assert a.abstract.model.n_states == 30
     g = rotation.guarantee
     assert "R-0152" in g.results and g.assumptions[0].certified is False
-    assert not leaving.as_abstraction().relation.two_sided
+    assert g.assumptions[1].certified is True
+    assert leaving.guarantee.assumptions[1].certified is False
+    # the finite model does not show where runs leave the box
+    for refused in (leaving.as_abstraction, leaving.finite_transitions):
+        with pytest.raises(ValueError, match="leave the box"):
+            refused()
     assert "30 states" in rotation.describe() and "left" in leaving.describe()
 
 
@@ -403,6 +408,51 @@ def test_piecewise_on_numbers_and_terms():
 
 
 # --------------------------------------------------------------------------------- refusals
+
+
+def test_outputs_other_than_the_state_are_refused():
+    s = nonlinear()
+    s = dataclasses.replace(s, output_map=lambda x: -x, output_space=SOURCE_BOX)
+    with pytest.raises(ValueError, match="output"):
+        multiresolution_bisimulation(s, 0.5, 9)
+    with pytest.raises(ValueError, match="output"):
+        multiresolution_bisimulation(dataclasses.replace(ROTATION, C=5 * np.eye(2)), 0.5, 9)
+
+
+def test_starts_outside_the_box_are_refused(rotation):
+    with pytest.raises(ValueError, match="start"):
+        rotation.run([1.5, 0.0], 3)
+    with pytest.raises(ValueError, match="start"):
+        rotation.avoids(Box([0.5, -1], [1, 1]), start=Box([1.5, -0.1], [2, 0.1]))
+
+
+def test_next_states_on_a_side_of_the_box_that_rounding_moves_out():
+    # found by the review: Z3 sent back one state again and again
+    X = Box([-0.6, -1.3], [2.1, 0.1])
+    s = dataclasses.replace(linear([[-0.03, 0.62], [-0.61, -0.64]], X), c=np.array([-0.56, 0.25]))
+    m = multiresolution_bisimulation(s, 3.0, points=grid(X, 4), max_refinements=0)
+    m.verify()
+
+
+def test_small_units_and_cells_that_cannot_be_cut():
+    X = Box([-1e-7], [1e-7])
+    m = multiresolution_bisimulation(linear([[0.5]], X), 3e-8, 9)
+    m.verify()
+    with pytest.raises(MeshTooCoarse):
+        multiresolution_bisimulation(linear([[1.3]], Box([-0.01], [0.01])), 0.005, 6)
+
+
+def test_slow_cycles_need_more_passes():
+    c, s = 0.995 * np.cos(0.02), 0.995 * np.sin(0.02)
+    system = linear([[c, -s], [s, c]])
+    mesh = Mesh.voronoi(SQUARE, grid(SQUARE, 4))
+    f = lambda x: step(system, x)  # noqa: E731
+    successor = mesh.index_of(f(mesh.points))
+    few, many = (
+        least_scales(mesh, f, successor, np.full(16, 50.0), straight=True, max_passes=n)
+        for n in (20, 3000)
+    )
+    assert not few.ok and many.ok
 
 
 def test_systems_that_are_refused():
