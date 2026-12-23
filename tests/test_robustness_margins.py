@@ -9,6 +9,7 @@ import pytest
 import ddma
 from ddma.core import Box, ExplicitTransitions
 from ddma.core.finite import as_finite
+from ddma.methods.frame_abstraction import FrameSymbolicAbstraction
 from ddma.methods.robustness_margins import (
     GOALS,
     ReachBoxes,
@@ -388,6 +389,61 @@ def test_abstraction_that_stores_only_cells():
     m = robustness_margins(R, c)
     exact = ReachBoxes.from_box_image(image, X, U)
     assert np.all(m.margin <= robustness_margins(exact, c).margin + 1e-12)
+
+
+def test_data_driven_abstraction():
+    """A monotone abstraction from data: the boxes are its successor cells."""
+    rng = np.random.default_rng(0)
+    z = rng.uniform(0, 1, (4000, 3))  # states and input
+    z[:2] = [[0, 0, 0], [1, 1, 1]]  # bounds for the cells at the border
+    y = 0.1 + 0.4 * z[:, :2] + 0.1 * z[:, 1::-1] + 0.2 * z[:, 2:] + rng.uniform(0, 0.02, (4000, 2))
+    X, U = RP.uniform([0, 0], [1, 1], [10, 10]), RP.uniform([0], [1], [3])
+    model = ddma.PartitionedSimulatingMap.from_data(z, y, RP.product(X, U), [0, 0], [0.02, 0.02])
+    abst = ddma.SymbolicAbstraction(X, U, model)
+    R = ReachBoxes.from_abstraction(abst)
+    T = as_finite(abst)
+    np.testing.assert_array_equal(R.enabled_mask, T.enabled_mask)
+    for q, p in zip(*np.nonzero(R.enabled_mask)):
+        np.testing.assert_array_equal(R.successors(q, p), np.sort(T.successors(q, p)))
+    c = ddma.safety(abst, np.ones(100, bool))
+    m = robustness_margins(R, c)
+    assert m.margin.max() > 0 and m.guarantee.depends_on
+
+
+def test_no_margin_without_progress_to_the_target():
+    """reach has more successors than the controller was solved with: a pair that may stay
+    where it is gets no margin, although all its successors can reach the target."""
+    R = _line([[(1.4, 1.6)], [(1.4, 1.6)], [(1.4, 2.6)], []], 4)
+    table = ExplicitTransitions(R.enabled_mask, [0, 1, 2, 3, 3], [1, 1, 1])
+    c = ddma.reach_avoid(table, [False, True, False, False])
+    assert list(c.value[:3]) == [1, 0, 1]
+    assert list(robustness_margins(R, c).margin[:, 0]) == [pytest.approx(0.4, abs=1e-9), 0, 0, 0]
+
+
+def test_abstractions_whose_grid_distance_is_no_state_disturbance_are_refused():
+    def halve(x, u, w):
+        return 0.5 * x + 0.25
+
+    def beta(r, u):
+        return 0.5 * r
+
+    X, U = Box([0, 0], [1, 1]), [[0.0]]
+    centred = build_abstraction(halve, X, U, [5, 5], beta, centred=True)
+    clipped = build_abstraction(halve, X, U, [5, 5], beta, centred=True, clip=True)
+    for a in (centred, clipped):
+        with pytest.raises(ValueError):
+            ReachBoxes.from_abstraction(a)
+    frame = object.__new__(FrameSymbolicAbstraction)  # distances are in frame coordinates
+    with pytest.raises(TypeError):
+        ReachBoxes.from_abstraction(frame)
+    plain = build_abstraction(halve, X, U, [5, 5], beta)
+    R = ReachBoxes.from_abstraction(plain)
+    c = ddma.safety(plain, np.ones(25, bool))
+    g = robustness_margins(R, c).guarantee
+    assert [d.claim.kind for d in g.depends_on] == ["relation_holds"]
+    plain.coverage = object()  # a relation that holds for most states only
+    with pytest.raises(ValueError, match="every state"):
+        robustness_margins(R, c)
 
 
 def test_results_and_guarantee():

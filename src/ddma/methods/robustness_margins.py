@@ -84,6 +84,8 @@ class ReachBoxes(FiniteTransitions):
     """
 
     explicit = False
+    #: the abstraction the boxes were taken from (:meth:`from_abstraction`), else None
+    abstraction = None
 
     def __init__(
         self,
@@ -183,17 +185,36 @@ class ReachBoxes(FiniteTransitions):
 
     @classmethod
     def from_abstraction(cls, abst, *, scale=None) -> ReachBoxes:
-        """From a grid abstraction (:class:`ddma.methods.symbolic.GridAbstraction` or
-        anything with the same fields).
+        """From a :class:`ddma.methods.symbolic.GridAbstraction` or a
+        :class:`ddma.SymbolicAbstraction`.
 
         With a growth bound the boxes are the successors of the centres plus or minus the
         growth radii. An abstraction that does not store its boxes is read through its
         successor cells: the box is their hull. That is a larger box, so the margins are
         smaller, but valid (:meth:`on_cells`). (Periodic axes need the real boxes: use
-        :meth:`from_box_image`.)"""
+        :meth:`from_box_image`.)
+
+        Refused, because a distance on their grid is not a disturbance that may be added to
+        the state: other classes (for example grids in a linear frame, or relations that hold
+        for most states only), clipped grids, and grids larger than the state set."""
+        from .data_abstraction import SymbolicAbstraction
+        from .symbolic import GridAbstraction
+
+        if type(abst) not in (GridAbstraction, SymbolicAbstraction):
+            raise TypeError(
+                f"margins of a {type(abst).__name__} are not supported; give the boxes "
+                "themselves to ReachBoxes"
+            )
         X = abst.X
         if type(X) is not RectangularPartition:
             raise ValueError("margins need a plain rectangular grid (no clipped cells)")
+        D = abst.domain
+        if D is not None:
+            ends = np.array([[e[0], e[-1]] for e in X.edges])
+            if not np.allclose(ends, np.stack([D.lo, D.hi], 1), rtol=0, atol=1e-9 * np.ptp(ends)):
+                raise ValueError("the grid must cover exactly the set on which pairs are enabled")
+        if abst.succ_ptr is not None:
+            raise ValueError("abstractions with stored successor lists are not supported")
         kw = dict(periodic=getattr(abst, "periodic", ()), scale=scale)
         kw["inputs"] = getattr(abst.U, "points", None)
         centre = getattr(abst, "centre_successors", None)
@@ -202,7 +223,9 @@ class ReachBoxes(FiniteTransitions):
                 r = abst.radius[None]
             else:
                 r = abst.radius_patterns[abst.radius_pattern]
-            return cls(X, centre - r, centre + r, abst.enabled, **kw)
+            out = cls(X, centre - r, centre + r, abst.enabled, **kw)
+            out.abstraction = abst
+            return out
         if kw["periodic"]:
             raise ValueError(
                 "this abstraction has periodic axes and does not store its boxes: build "
@@ -217,7 +240,9 @@ class ReachBoxes(FiniteTransitions):
         middle = [(e[1:] + e[:-1]) / 2 for e in X.edges]
         lo = np.stack([m[first[..., j]] for j, m in enumerate(middle)], -1)
         hi = np.stack([m[last[..., j]] for j, m in enumerate(middle)], -1)
-        return cls(X, lo, hi, abst.enabled, **kw).on_cells()
+        out = cls(X, lo, hi, abst.enabled, **kw).on_cells()
+        out.abstraction = abst
+        return out
 
     def on_cells(self) -> ReachBoxes:
         """The same transitions with every box enlarged to the cells it meets. The margins
@@ -439,8 +464,9 @@ def layered_controller(reach: FiniteTransitions, goal: str, target, safe=None):
     ``target``, ``safe``: masks over the cells. ``safe``: cells that may be used at all
     (for reachability: up to the visit); obstacles are left out here. The controller allows
     the inputs of the first round in which the cell is won (eqs. (6), (9), (11), (14)). The
-    sets are those of the source's algorithms run on the system without the pairs of the
-    other cells. Any :class:`ddma.core.FiniteTransitions` can be solved; margins need
+    sets are those of the source's algorithms run without the other cells (their pairs are
+    dropped, and recurrence starts from ``safe`` in place of ``X``). Any
+    :class:`ddma.core.FiniteTransitions` can be solved; margins need
     :class:`ReachBoxes`."""
     if goal not in GOALS:
         raise ValueError(f"goal must be one of {GOALS}")
@@ -581,6 +607,7 @@ class RobustnessMargins:
     def guarantee(self) -> Guarantee:
         """The goal is met for every added disturbance below the margin."""
         goal = self.controller.goal
+        abst = self.controller.reach.abstraction
         return Guarantee(
             SpecificationSatisfied(goal),
             assumptions=(
@@ -597,6 +624,7 @@ class RobustnessMargins:
                     certified=False,
                 ),
             ),
+            depends_on=() if abst is None else (abst.as_abstraction().guarantee,),
             sources=(Citation(SOURCE, f"Thm. 2, {_THEOREM[goal]}"),),
             note="the condition is needed only for the inputs the controller uses "
             "[elementary, R-0148]",
@@ -605,14 +633,15 @@ class RobustnessMargins:
 
 
 def robustness_margins(reach: ReachBoxes, controller) -> RobustnessMargins:
-    """The largest added disturbance for which ``controller`` keeps its proof, per cell and
-    allowed input: :math:`\\gamma` of eq. (5).
+    """An added disturbance, per cell and allowed input, below which ``controller`` keeps its
+    proof: :math:`\\gamma` of eq. (5). Larger ones may be harmless too (R-0148, item 7).
 
     ``controller``: a :class:`LayeredController` on ``reach`` (or on the ``reach`` whose
     :meth:`~ReachBoxes.on_cells` is given), or a :class:`ddma.Controller`
     made by :func:`ddma.safety` or :func:`ddma.reach_avoid` on the abstraction ``reach`` was
-    made from (without progress facts). A pair of such a controller whose box touches the
-    border of ``X`` gets the margin 0.
+    made from (without progress facts). A pair of such a controller gets the margin 0 when its
+    box touches the border of ``X``, or when ``reach`` has successors with which the
+    controller's own argument does not work.
 
     For the safety, reachability and persistence controllers this is the value of Props. 3, 5
     and 7 of the source. (Props. 5 and 7 are printed for all winning pairs; they hold for the
@@ -637,6 +666,8 @@ def robustness_margins(reach: ReachBoxes, controller) -> RobustnessMargins:
         start = np.maximum(first[q] - 1, 1)  # a smaller set would have won the cell earlier
         left = np.arange(q.size)
         for k, Z in enumerate(family, 1):
+            if c.goal == "reachability":  # only sets won before the cell itself: progress
+                left = left[c.layer[q[left]] > k]
             now = left[start[left] <= k]
             if now.size == 0:
                 continue
@@ -671,6 +702,8 @@ def _from_controller(reach, ctrl) -> LayeredController:
     # other classes keep other fixed points (their values are costs or ranks)
     if type(ctrl) is not Controller or ctrl.allowed is None:
         raise TypeError("controller must come from layered_controller, safety or reach_avoid")
+    if not ctrl.certifies_points or getattr(ctrl.abstraction, "frame", None) is not None:
+        raise ValueError("the controller's abstraction must hold for every state, without a frame")
     if ctrl.progress:
         raise ValueError("margins of controllers that rely on progress facts are not known")
     allowed, domain = np.asarray(ctrl.allowed, bool), np.asarray(ctrl.domain, bool)

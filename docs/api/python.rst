@@ -124,7 +124,7 @@ known: box images from Jacobian bounds of any sign, grid abstractions; see
 .. autofunction:: ddma.methods.jacobian_image.safety_controller
 
 Extra disturbance a grid controller tolerates (``ddma.methods.robustness_margins``)
-----------------------------------------------------------------------------------
+-----------------------------------------------------------------------------------
 
 Margins per cell and input below which a finished controller still meets its goal (Ait Si et al.
 2026; R-0148); see :doc:`../methods/aitsi2026specification`.

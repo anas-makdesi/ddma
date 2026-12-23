@@ -16,8 +16,8 @@ A controller was made on a grid, for disturbances of a known size. The real dist
 The method gives a number for each cell and input. As long as the extra disturbance stays below it in every step, the same controller still meets the same goal.
 Nothing is computed again.
 
-*Example.* A cart on $[0, 6]$ with speeds in $[-6, 6]$ must stay in this range. The model allows disturbances of 0.01 on the acceleration. At position 0.5 and speed 1
-the state may be pushed by up to 0.99 in both coordinates in the next step, about a hundred times more, without losing the guarantee.
+*Example.* A cart on $[0, 6]$ with speeds in $[-6, 6]$ must stay in this range. The model allows disturbances that move the state by at most 0.005 in one step. At position 0.5 and speed 1
+the state may be pushed by up to 0.99 in both coordinates in the next step without losing the guarantee.
 
 ## System class and goals
 
@@ -63,7 +63,7 @@ margins.uniform  # one number that is good for all states
 ```
 
 For a grid abstraction of ddma use `ReachBoxes.from_abstraction(abstraction)`. The margins of a controller made by `ddma.safety` or `ddma.reach_avoid` are
-`robustness_margins(reach, controller)`.
+`robustness_margins(reach, controller)`. Grids in a linear frame, grids larger than the state set and models that hold for most states only are refused.
 
 ## Guarantee
 
@@ -73,8 +73,8 @@ Where the margin is 0, nothing may be added.
 ## What ddma changes or found
 
 1. **Two formulas hold only for the inputs the controller uses.** Props. 5 and 7 give the margin of every winning pair by a short formula. For an input that also wins, but later than the best one, the
-   formula gives 0 where the right margin is 0.4 (examples in R-0148). It is never too large. The controllers use only inputs for which the formulas are right.
-2. **The row "This paper" of Table II is not eq. (4).** It is the distance measured from the successor *cells* instead of the box of successors. This is a valid but smaller margin: 1.35 instead of 1.42 on the 80 x 80 grid.
+   formula gives 0 where the right margin is 0.4 (examples in R-0148). For reachability it also fails in the target. It is never too large. The controllers use only inputs for which the formulas are right.
+2. **The row "This paper" of Table II is not eq. (4).** It agrees with the distance measured from the successor *cells* instead of the box of successors. This is a valid but smaller margin: 1.35 instead of 1.42 on the 80 x 80 grid.
    `ReachBoxes.on_cells` gives this version. The same holds for the largest margin of the robot, 0.7.
 3. **Only the inputs the controller uses need to respect the margin** (elementary).
 4. **"Tight" means less than it sounds.** Above the margin the sets of the computation change. For goals other than safety the controller can still work (example in R-0148).
