@@ -793,13 +793,24 @@ class ContinuousInputTransitions(StochasticModel):
         inputs, near = np.array(inputs, float), 1e-9 * (A.hull.hi - A.hull.lo)
         moved = np.where(inputs - A.hull.lo <= near, A.hull.lo, inputs)
         moved = np.where(A.hull.hi - moved <= near, A.hull.hi, moved)
-        # a move must not use the tolerance of the set's own test
-        rows = [c["fun"] for c in A.constraints() if c["type"] == "ineq"]
-        inside = np.array([all(np.all(f(a) >= 0) for f in rows) for a in moved], bool)
-        inside[inside] = A.set.contains(moved[inside]) if inside.any() else False
-        moved = np.where(inside[:, None], moved, inputs)
-        for v in A.vertices if A.vertices is not None else ():
-            moved[np.all(np.abs(inputs - v) <= near, axis=1)] = v
+        rows = A.constraints()
+
+        def fits(a, old):
+            """In the set without the tolerance of its own test; not further from its plane."""
+            return bool(A.set.contains(a[None])[0]) and all(
+                np.all(c["fun"](a) >= 0)
+                if c["type"] == "ineq"
+                else np.all(np.abs(c["fun"](a)) <= np.abs(c["fun"](old)))
+                for c in rows
+            )
+
+        for i, old in enumerate(inputs):
+            if np.any(moved[i] != old) and not fits(moved[i], old):
+                moved[i] = old
+            for v in A.vertices if A.vertices is not None else ():
+                # a computed vertex can itself be off by rounding
+                if np.all(np.abs(old - v) <= near) and (fits(v, old) or not fits(moved[i], old)):
+                    moved[i] = v
         return moved
 
     def high_input(self, V, states) -> np.ndarray:

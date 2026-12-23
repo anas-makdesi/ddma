@@ -131,8 +131,12 @@ def _low(model, V, states, near=None):
 
 def _high(model, V, states, near=None):
     """The same for the highest mean."""
-    inputs = model.high_input(V, states) if near is None else near
+    inputs = np.array(model.high_input(V, states))
     mean = model.input_mean(V, states, inputs, highest=True)
+    if near is not None:  # the better of the two
+        other = model.input_mean(V, states, near, highest=True)
+        first = other >= mean
+        inputs[first], mean = near[first], np.maximum(mean, other)
     return inputs, mean, np.maximum(model.highest_mean(V, states, inputs), mean)
 
 

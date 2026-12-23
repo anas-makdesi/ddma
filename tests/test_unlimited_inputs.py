@@ -6,7 +6,7 @@ import pytest
 from scipy.optimize import minimize_scalar
 from test_stochastic_model import N_INPUTS, N_STATES, Sloppy, bounds, random_model
 
-from ddma.core import BestInput, Box, MarkovTransitions, StochasticModel
+from ddma.core import BestInput, Box, MarkovTransitions, Polytope, StochasticModel
 from ddma.core import unlimited_inputs as module
 from ddma.core.unlimited import lowest_reach
 from ddma.methods import continuous_inputs as ci
@@ -184,11 +184,55 @@ class Rare(StochasticModel):
         return MarkovTransitions.from_dense(full)
 
 
-@pytest.mark.parametrize("p", [1e-14, 1e-13, 1e-12, 1e-11])
+class Hidden(Rare):
+    """A search that misses gains below 1e-13, unless the state's own value is 0."""
+
+    def _poor(self, V, states):
+        b = super().best_input(V, states)
+        own = np.asarray(V)[states]
+        miss = (own != 0) & (b.mean - own < 1e-13) & (b.inputs[:, 0] == 2)
+        return BestInput(np.where(miss, 0.0, b.inputs[:, 0])[:, None],
+                         np.where(miss, own, b.mean), b.limit)  # fmt: skip
+
+    def best_input(self, V, states, near=None, backend="auto"):
+        return self._poor(V, states)
+
+    def highest_mean(self, V, states, near=None, backend="auto"):
+        return super().best_input(V, states).limit
+
+    def high_input(self, V, states):
+        return self._poor(V, states).inputs
+
+
+@pytest.mark.parametrize("p", [1e-14, 1e-13])
 def test_a_gain_as_small_as_rounding_is_not_ignored(p):
     best = 0.5 + 1.5e-15 / p
-    r = Rare(p, 1.5e-15).reach_avoid_probability(GOAL, None, None)
-    assert r.limit[0] >= best - 1e-3 * (best - 0.5) and r.upper[0] >= best - 1e-3 * (best - 0.5)
+    r = Hidden(p, 1.5e-15).reach_avoid_probability(GOAL, None, None)
+    assert r.limit[0] >= best - 1e-3 * (best - 0.5)
+    assert r.upper[0] >= best - 1e-3 * (best - 0.5)
+
+
+def test_tidying_keeps_an_input_in_its_set():
+    n = np.zeros((2, 2))
+    n[[0, 1], [0, 1]] = 1
+
+    def model(A):
+        k = A.dim
+        return ci.ContinuousInputTransitions(
+            ci.QuadraticBounds(A, (n, np.zeros((2, 2, k))), (n, np.zeros((2, 2, k))))
+        )
+
+    simplex = Polytope(-np.eye(3), np.zeros(3), H_eq=np.ones((1, 3)), k_eq=np.ones(1))
+    a = np.array([[0.1, 0.8999999995, 5e-10]])
+    assert np.array_equal(model(simplex).tidy_inputs(a), a)  # 0 would leave the plane
+    triangle = Polytope([[-1.0, 0], [0, -1], [1, 1]], [0.0, 0, 1])
+    moved = model(triangle).tidy_inputs(np.array([[0.0, 0], [3e-10, 0.5], [1e-12, 2e-11]]))
+    assert np.array_equal(moved[0], [0, 0]) and np.all(moved >= -1e-16)
+    slanted = Polytope([[0.01, 1.0], [-0.01, 1], [0, -1], [1, 0], [-1, 0]], [1.0, 1, 0, 1, 1])
+    a = np.array([[1e-8, 1 - 5e-10]])
+    assert np.array_equal(model(slanted).tidy_inputs(a), a)
+    box = model(Box([0, 0], [1, 2])).tidy_inputs(np.array([[1e-17, 2 - 1e-12], [0.5, 1]]))
+    assert np.array_equal(box, [[0, 2], [0.5, 1]])
 
 
 def test_answers_that_are_no_numbers_prove_nothing():
