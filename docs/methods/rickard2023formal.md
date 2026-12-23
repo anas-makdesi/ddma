@@ -26,7 +26,7 @@ Build a finite model for each mode, as in [Badings et al. 2023](badings2023robus
 target point $d$". Then put the models together. The next pair of mode and cell is a jump times a landing.
 
 When nothing is known about the jumps, the source drops the mode from the finite model and asks for bounds that hold for all modes
-at once. ddma offers this model too, but keeping the mode and allowing every jump is never worse.
+at once. ddma offers this model too, but keeping the mode and allowing every jump never gives a lower guarantee.
 
 ```python
 import numpy as np
@@ -65,17 +65,19 @@ jump probabilities are within the given intervals, also if they change over time
    keeps them apart (`product="factored"`, default), an idea published by Mathiesen et al. 2025 (`mathiesen2025scalable`) for the
    coordinates of the state. In the source's example with jump probabilities between 0.4 and 0.6 the average guarantee rises from 0.76
    to 0.89.
-2. **Unknown jumps.** Keeping the mode is never worse than the source's model. In its example the average rises from 0.25 to 0.34.
+2. **Unknown jumps.** Keeping the mode (with the sharper product) never gives a lower guarantee than the source's model. In its example the average rises from 0.25 to 0.34.
 3. **A formula with two parts.** The source finds one controller for each part and chooses one when the system runs. Then only
    that part is guaranteed. Example: with input 1 the system goes to $a$, with input 2 to $b$. Both "reach $a$ next" and "reach $b$ next"
-   have a controller, but no controller does both. In the source's example one controller for both parts was found for about 60 % of the
-   initial states, not for the 66 % and 70 % that its Fig. 8 shows.
+   have a controller, but no controller does both. In the source's example each part has a controller in 64 % and 69 % of the
+   initial states (for the two initial modes), and one controller for both was found in 59 % and 62 %. It comes from a simple rule, so a
+   better one may cover more.
 4. **The drone.** The source takes two time steps as one and keeps the mode fixed in between, although the wind can change after each step. The
    guarantee is then not justified. In a small example with the drone's numbers the model promises 0.999 and the true
    probability is about 0.92.
 5. **More inputs than states.** The source's controller uses the pseudo-inverse, which can ask for an input outside $U$ although another input would do. ddma does not
    enable such a target point.
-6. **Cells without samples** and the confidence: as for Badings et al. (R-0101). The rows "source" below have no confidence.
+6. **Cells without samples.** The paper does not say how it treats them. The rows "source" below assume the probability 0, the rule of
+   Badings et al. 2023, which has no confidence (R-0101).
 
 ## Results
 
@@ -86,14 +88,14 @@ ddma uses 6,400 samples, because Fig. 5 fits then, and success with probability 
 | what is known about the jumps | model | guarantee | printed | confidence |
 |---|---|---|---|---|
 | nothing | source, without the mode (Fig. 5) | 0.247 | 0.259 | none |
-| nothing | source's intervals, with the mode | 0.338 | | none |
+| nothing | samples as in "source", with the mode, sharper product | 0.338 | | none |
 | nothing | ddma | 0.302 | | 95 % |
 | steered, success 0.9 | source (Fig. 7) | 0.934 | 0.932 | none |
 | steered, success in $[0.8, 0.9]$ | source | 0.901 | | none |
-| same | source's intervals, sharper product | 0.931 | | none |
+| same | samples as in "source", sharper product | 0.931 | | none |
 | same | ddma | 0.852 | | 95 % |
 | not steered, $[0.4, 0.6]$ | source (Fig. 9) | 0.758 | 0.885 | none |
-| same | source's intervals, sharper product | 0.885 | 0.885 | none |
+| same | samples as in "source", sharper product | 0.885 | 0.885 | none |
 
 Printed values are averages of the colours of the figures. For success 0.9 exactly both products give 0.934. The model
 without the mode has 19 times fewer transitions than the product (printed: about 18).
@@ -106,7 +108,8 @@ without the mode has 19 times fewer transitions than the product (printed: about
 | one controller for each part | 0.639 | 0.688 |
 | one controller for both | 0.591 | 0.623 |
 
-The first two rows agree in 98 % and 96 % of the cells, if the lower limit of 21 degrees is for room 2. The text says room 1.
+The first two rows agree in 98 % and 96 % of the cells, if the lower limit of 21 degrees is for room 2, as the axis
+labels of Fig. 8 say. The text and the labels of Fig. 6 say room 1.
 
 **Drone**: 51,030 states, as printed. Transitions in millions, without the goal and the obstacles, which are not printed:
 

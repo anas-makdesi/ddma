@@ -31,8 +31,8 @@ are known up to a set (its Assumption A) or not at all (its Assumption B).
    published for the coordinates of a state ([mathiesen2025scalable], Thm. 4.3, eq. (15)).
 2. *Unknown jumps.* The source drops the mode from the finite model, lets the controller ignore
    it and joins the intervals of all modes. The factored model with *every* jump
-   probability allowed is never worse, and the controller may use the mode, which it measures
-   anyway.
+   probability allowed never has a lower guarantee, and the controller may use the mode, which
+   it measures anyway.
 3. *Samples.* Everything said in :mod:`~ddma.methods.target_point_abstraction` about cells without
    samples and about the confidence holds for every mode.
 4. *Several formulas at once.* The source finds one controller per part of a conjunction and picks
@@ -48,10 +48,12 @@ from typing import Any
 import numpy as np
 
 from ..core.abstractions import Abstraction, Method
+from ..core.capability import has
 from ..core.finite import ExplicitTransitions
 from ..core.finite_stochastic import IntervalTransitions, MarkovTransitions, StochasticTransitions
 from ..core.guarantees import Citation, Guarantee, RelationHolds
 from ..core.modes import Modes
+from ..core.noise import BoxProbability, BoxProbabilityRange
 from ..core.products import ProductSet
 from ..core.random_abstraction import KIND, CellOrOutside, FiniteStochasticSystem, _is_model_of
 from ..core.rectangular import RectangularPartition
@@ -135,6 +137,13 @@ class JumpSystem(_SignatureMixin):
                 raise TypeError("the controller needs the exact state: no measurement noise")
         if len({(s.n_x, s.n_u) for s in systems}) != 1:
             raise ValueError("all modes need the same numbers of states and inputs")
+        for name in ("state_space", "input_space"):
+            sets = [getattr(s, name).to_dict() for s in systems]
+            if getattr(self, name) is None and any(d != sets[0] for d in sets):
+                raise ValueError(
+                    f"the modes have different sets {name}: give {name}, a set of vectors that "
+                    "holds those of all modes, with the mode or action in front"
+                )
         if len({s.time.period for s in systems}) != 1:
             raise ValueError("all modes need the same sampling period")
         modes = Modes(M) if self.modes is None else self.modes
@@ -252,7 +261,9 @@ class JumpTransitions(StochasticTransitions):
     - ``product="intervals"``: the source's intervals
       :math:`[\\underline t(z') \\underline p(s'), \\overline t(z') \\overline p(s')]`. If the
       single models have one bound for all states that are not listed (``rest``), the largest over
-      :math:`z'` is used for them. That can be looser than the source, never sharper.
+      :math:`z'` is used for them. That can be looser than the source, never sharper. If the
+      bound is one for their sum (``pilot``), it is kept as one for the sum over all modes, which
+      is sharper than an interval for each state.
 
     Goals without a time limit need :meth:`to_intervals` first."""
 
@@ -307,10 +318,8 @@ class JumpTransitions(StochasticTransitions):
         state of a :class:`SharedRowTransitions`, with the number of the first row per mode."""
         out, start, count = [], [0], 0
         tables = [_rows(p) for p in self.parts]
-        joint = {t[5] for t in tables}
-        if len(joint) > 1:
-            raise ValueError("the models of the modes must all be built with or without pilot")
-        joint = joint.pop()
+        # a bound on the sum of the unlisted states also bounds each of them
+        joint = all(t[5] for t in tables)
         for z, (ptr, idx, lower, upper, rest, _, _) in enumerate(tables):
             size, R = np.diff(ptr), ptr.size - 1
             for b in range(self.B):
@@ -323,8 +332,10 @@ class JumpTransitions(StochasticTransitions):
                 lo, hi = (t_lo[:, None] * lower).ravel(), (t_hi[:, None] * upper).ravel()
                 # with joint bounds the mass of the unlisted states is that of one mode's row
                 more = rest if joint else rest * t_hi.max()
-                if not on:  # never asked for
-                    lo, hi, more = lo * 0, hi * 0 + 1, np.ones(R)
+                # rows that are never asked for: the action or the input is disabled
+                more = np.ones(R) if not on else np.where((size == 0) & (more == 0), 1.0, more)
+                if not on:
+                    lo, hi = lo * 0, hi * 0 + 1
                 keep = (hi > 0) | (more[r] > 0)
                 by = np.argsort(r[keep] * self.n_states + state[keep], kind="stable")
                 r, state, lo, hi = (v[keep][by] for v in (r, state, lo, hi))
@@ -361,8 +372,9 @@ class JumpTransitions(StochasticTransitions):
         """As :meth:`ddma.core.StochasticTransitions.mean`."""
         V, (z, b, k) = self._values(V), self.split(self._pairs(pairs))
         if self._table is not None:
-            row = self._interval_row(z, b, k)
-            return self._table[0].mean(V, highest, row) if row.size else np.zeros(0)
+            # by row, because the pairs of this table would need a mask of all states and rows
+            used, back = np.unique(self._interval_row(z, b, k), return_inverse=True)
+            return self._table[0]._row_means(V, highest, used)[back] if used.size else np.zeros(0)
         inner = np.zeros((z.size, self.M))
         for m, part in enumerate(self.parts):
             at = np.flatnonzero(z == m)
@@ -602,8 +614,17 @@ def _mode_models(system, X, alpha, options) -> list:
     if alpha is not None:
         if not 0 < alpha < 1:
             raise ValueError("alpha must lie strictly between 0 and 1")
-        options = {**options, "alpha": alpha / system.n_modes}
-    return [target_point_abstraction(s, X, **options) for s in system.systems]
+        options = {**options, "alpha": alpha}
+    known = [has(s.law, BoxProbability) and has(s.law, BoxProbabilityRange) for s in system.systems]
+    if all(known):  # the arguments for samples are then refused
+        return [target_point_abstraction(s, X, **options) for s in system.systems]
+    if alpha is not None:
+        options["alpha"] = alpha / known.count(False)
+    exact = {name: v for name, v in options.items() if name in ("targets", "chunk")}
+    return [
+        target_point_abstraction(s, X, **(exact if k else options))
+        for s, k in zip(system.systems, known)
+    ]
 
 
 def jump_target_abstraction(
@@ -615,12 +636,15 @@ def jump_target_abstraction(
     together by :func:`jump_abstraction`.
 
     ``alpha`` is the probability over the samples that some interval of the whole model is wrong;
-    each mode gets an equal share. ``options`` (``targets``, ``beta``, ``pilot``, ``interval``,
-    ``unseen``) go to every mode. The source's own model is ``product="intervals"``,
-    ``interval="scenario"``, ``unseen="zero"`` with a ``beta``; it has no confidence.
+    each mode with samples gets an equal share. ``options`` (``targets``, ``beta``, ``pilot``,
+    ``interval``, ``unseen``) go to every mode, those about samples only to modes whose noise law is
+    not known. The source's own model is ``product="intervals"``, ``interval="scenario"`` with a
+    ``beta``. What it does with cells without samples is not stated; ``unseen="zero"`` is the rule
+    of [badings2023robust], on which it builds, and has no confidence.
 
-    When nothing is known about the jumps (``switching=None``), this model is never worse than
-    the source's (:func:`mode_blind_abstraction`) for the same samples and options."""
+    When nothing is known about the jumps (``switching=None``), the guarantee of the factored
+    model is never lower than that of :func:`mode_blind_abstraction` for the same samples and
+    options. With ``product="intervals"`` it can be much lower."""
     return jump_abstraction(system, _mode_models(system, X, alpha, options), product=product)
 
 
@@ -639,7 +663,7 @@ def _joined_rows(models, k: int) -> tuple:
         lower, upper = np.minimum(lower, l_here), np.maximum(upper, u_here)
     ptr = np.append(0, np.cumsum(np.bincount(every // n, minlength=k + 1)))
     rest = np.max([t[4] for t in tables], axis=0)
-    return ptr, every % n, lower, upper, rest, models[0].joint
+    return ptr, every % n, lower, upper, rest, all(m.joint for m in models)
 
 
 def mode_blind_abstraction(
@@ -651,10 +675,10 @@ def mode_blind_abstraction(
     modes (eq. (15)). Thm. 3 of the source: the bounds hold for every sequence of modes.
 
     The controller applies the input of the current mode for a target point that was chosen
-    without looking at the mode. :func:`jump_target_abstraction` is never worse on a system with
-    ``switching=None``, at :math:`M` times as many states. What this model has in addition: its
-    bounds also hold when the next mode depends on where :math:`x^+` lands. Arguments as in
-    :func:`jump_target_abstraction`; sets must not depend on the mode."""
+    without looking at the mode. The guarantee of :func:`jump_target_abstraction` (factored) is
+    never lower on a system with ``switching=None``, at :math:`M` times as many states. What this
+    model has in addition: its bounds also hold when the next mode depends on where :math:`x^+`
+    lands. Arguments as in :func:`jump_target_abstraction`; sets must not depend on the mode."""
     parts, X = _checked_parts(system, _mode_models(system, X, alpha, options))
     n, inputs = X.n_cells + 1, [p.relation.interface for p in parts]
     if system.switching.n_inputs > 1:

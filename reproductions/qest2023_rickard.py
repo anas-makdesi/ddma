@@ -12,7 +12,7 @@ What is regenerated:
 The paper does not print the number of samples, the confidence, the constant a_21, or how often a
 switching action fails. Used here: 6,400 samples (chosen because Fig. 5 fits), 1 % per interval,
 a_21 = a_12, success with probability 0.9. So the agreement below is a fit, not a check of these
-numbers.
+numbers. The upper bounds are about controllers that steer to target points.
 
 It also shows, on small examples, three points of the theory page R-0135: one controller per part
 of a conjunction does not satisfy the conjunction (item 5), and steps can only be grouped in
@@ -101,7 +101,7 @@ def goal_and_outside(abstraction, X):
 
 
 def average(abstraction, X):
-    """Largest guarantee and largest possible probability, averaged over cells and modes."""
+    """Guarantee and upper bound for controllers that steer to target points, averaged."""
     goal, outside = goal_and_outside(abstraction, X)
     b = probability_bounds(abstraction, K, target=goal, avoid=outside)
     return b.lower[~outside].mean(), b.upper[~outside].mean()
@@ -109,7 +109,7 @@ def average(abstraction, X):
 
 def heater(quick=False):
     print("Two rooms: both between 22 and 23 degrees within 32 steps, never below 20 or above 25")
-    print("  average over the cells and modes        guarantee   no controller above   confidence")
+    print("  average over the cells and modes        guarantee      upper bound        confidence")
     exact, between = steered(0.9, 0.9), steered(0.8, 0.9)
     rows = [
         ("Fig. 5", "nothing known, mode not recorded", None, "blind", SOURCE),
@@ -137,7 +137,8 @@ def heater(quick=False):
 def formula_sets(room=2):
     """Masks (mode, room 1, room 2) of the initial states that satisfy (17): as the paper reads it
     (one controller for each part), and with one controller for both parts at once. ``room``: the
-    room that T_L keeps from being below 21 degrees; the text says 1, Fig. 8 fits 2."""
+    room that T_L keeps from being below 21 degrees: 1 in the text and by the labels of Fig. 6, 2 by
+    those of Fig. 8, which fit Example 1."""
     system, X = rooms(steered(0.9, 0.9))
     a = jump_target_abstraction(system, X, **SOURCE)
     goal, outside = goal_and_outside(a, X)
@@ -163,7 +164,8 @@ def formula_sets(room=2):
 
 def formula():
     print(
-        "Formula (17), T_L for room 2 (Fig. 8; the text says room 1): share of the initial states"
+        "Formula (17), T_L for room 2 (labels of Fig. 8; text and Fig. 6: room 1): "
+        "share of the states"
     )
     print("that satisfy it, with the fan in room 1 and in room 2")
     white = [np.unpackbits(np.frombuffer(bytes.fromhex(h), np.uint8)) for h in FIG_8]

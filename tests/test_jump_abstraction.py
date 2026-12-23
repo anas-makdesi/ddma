@@ -216,11 +216,12 @@ def test_true_law_lies_in_the_model(product):
     )
 
 
-def test_modes_abstracted_by_another_method():
+@pytest.mark.parametrize("product", ["factored", "intervals"])
+def test_modes_abstracted_by_another_method(product):
     s = _system()
     U = ddma.RectangularPartition.uniform([-0.6, -0.6], [0.6, 0.6], [2, 2])
     parts = [core.interval_abstraction(m, GRID, U) for m in s.systems]
-    a = jump_abstraction(s, parts)
+    a = jump_abstraction(s, parts, product=product)
     model, rng = _model(a), np.random.default_rng(2)
     for _ in range(10):
         z, x = int(rng.integers(2)), rng.uniform(-1, 1, 2)
@@ -231,7 +232,8 @@ def test_modes_abstracted_by_another_method():
         law = _true_law(A[z] @ x + B[z] @ u + [0.05, 0.0], z, int(b))
         assert model.contains(q * model.n_inputs + u_a, law, 1e-9)
     # one mode by one method, the other by the other
-    mixed = jump_abstraction(s, [parts[0], target_point_abstraction(s.systems[1], GRID)])
+    parts = [parts[0], target_point_abstraction(s.systems[1], GRID)]
+    mixed = jump_abstraction(s, parts, product=product)
     safe = mixed.relation.witness.lift(np.ones(GRID.n_cells, bool))
     b = core.probability_bounds(mixed, 3, safe=safe)
     assert np.all(b.lower <= b.upper + 1e-12) and b.lower.max() > 0.3
@@ -272,6 +274,36 @@ def test_confidence_adds_up_over_the_modes():
     assert np.all(sampled.lower <= exact.lower + 1e-9)
     assert np.all(sampled.upper >= exact.upper - 1e-9)
     json.dumps(a.to_dict())
+
+
+@pytest.mark.parametrize("options", [{}, {"pilot": 100}])
+def test_one_noise_law_known_and_one_from_samples(options):
+    systems = [_modes()[0], _modes(400)[1]]
+    s = JumpSystem(systems, SOME, KNOWN)
+    safe, low = np.ones(GRID.n_cells, bool), []
+    for product in ("factored", "intervals"):
+        a = jump_target_abstraction(s, GRID, alpha=0.1, product=product, **options)
+        assert a.guarantees[0].confidence == pytest.approx(0.9)
+        assert [g.confidence for g in a.guarantees[0].depends_on] == pytest.approx([1.0, 0.9])
+        low.append(core.probability_bounds(a, 3, safe=a.relation.witness.lift(safe)).lower)
+    assert np.all(low[0] >= low[1] - 1e-9)
+    # without the mode: every pair contains the rows of both modes
+    blind = _model(mode_blind_abstraction(JumpSystem(systems), GRID, alpha=0.1, **options))
+    V = np.random.default_rng(0).random(GRID.n_cells + 1)
+    for z, mode in enumerate(systems):
+        own = {"alpha": 0.1, **options} if z else {}
+        part = target_point_abstraction(mode, GRID, **own)
+        interface = part.relation.interface
+        for q in range(GRID.n_cells):
+            shared = blind.input_rows[blind._first[q] : blind._first[q + 1]]
+            rows = interface.row[interface.first[q] : interface.first[q + 1]]
+            assert set(shared) <= set(rows)
+        used = np.unique(blind.input_rows)
+        for highest, sign in ((False, 1), (True, -1)):
+            wide = blind._row_means(V, highest, used)
+            assert np.all(
+                sign * wide <= sign * part.abstract.model._row_means(V, highest, used) + 1e-9
+            )
 
 
 # ------------------------------------------------------------------ unknown jumps
@@ -371,6 +403,11 @@ def test_wrong_arguments():
         JumpSystem([])
     with pytest.raises(TypeError, match="StochasticSystem"):
         JumpSystem([modes[0].noise_form.nominal.__self__])
+    nominal = core.LinearSystem(A[1], B[1], core.Box([-1, -1], [1, 1]), core.Box([-2, -2], [2, 2]))
+    wide = core.StochasticSystem.from_nominal(nominal, LAWS[1])
+    with pytest.raises(ValueError, match="different sets input_space"):
+        JumpSystem([modes[0], wide])
+    JumpSystem([modes[0], wide], input_space=core.Box([0, -2, -2], [0, 2, 2]))
     with pytest.raises(ValueError, match="mode names"):
         JumpSystem(modes, modes=["one"])
     with pytest.raises(TypeError, match="switching"):
