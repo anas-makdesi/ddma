@@ -226,3 +226,40 @@ def test_records_and_refusals():
         g.box_range([[0.0, 0.0]], [[-1.0, 0.0]])
     with pytest.raises(ValueError, match="parts"):
         g.box_range([[0.0, 0.0]], [[1.0, 0.0]], parts=0)
+
+
+def test_bounds_do_not_depend_on_the_place_of_the_data():
+    """Moving data and points far from 0 changes no standard deviation (found by a late review:
+    it was up to 35 times too small for derivatives at 1e6 length scales)."""
+    t = np.linspace(-1, 1, 40)[:, None]
+    p = np.array([[0.0], [0.25], [0.75]])
+    out = []
+    for far in (0.0, 2.0**20, 2.0**30):
+        # multiples of 2^-20 are moved without rounding
+        x, q = np.round(t * 2**20) / 2**20 + far, p + far
+        y = np.exp(-((x[:, 0] - far) ** 2) / 2)
+        gp = ConfidentGaussianProcess(
+            RadialKernel(lengthscale=0.7), x, y, 1.0, 0.0, 0.05, regulariser=4e-6
+        )
+        assert np.array_equal(gp.x, x)
+        mean, sd, _ = gp._functionals(q, True)
+        again, var = gp.posterior(q)
+        np.testing.assert_allclose(again, mean[:, 0], atol=1e-9)
+        out.append((mean, sd, var, *gp.interval(q), gp.add(x[:1], y[:1]).interval(q)[0]))
+    for other in out[1:]:
+        for a, b in zip(out[0], other):
+            np.testing.assert_array_equal(a, b)
+
+
+def test_known_function_of_tiny_size_or_on_a_fine_grid():
+    kernel = RadialKernel()
+    f = lambda x: 1e-170 * np.exp(-(x[:, 0] ** 2) / 2)  # noqa: E731
+    slope = lambda x: -x * f(x)[:, None]  # noqa: E731
+    B, zeta = rkhs_approximation(kernel, f, slope, 1e-170, [-1], [1])
+    assert B > 0.9e-170 and zeta < 1e-172
+    # the points of the check are coarser than asked for near 2^50 (spacing 1/4)
+    far = 2.0**50
+    g = lambda x: np.sin(8 * np.pi * (x[:, 0] - far))  # noqa: E731, 0 at every such number
+    dg = lambda x: 8 * np.pi * np.cos(8 * np.pi * (x - far))  # noqa: E731
+    _, zeta = rkhs_approximation(kernel, g, dg, (8 * np.pi) ** 2, [far], [far + 1])
+    assert zeta >= 1  # g(far + 1/16) = 1, between the numbers

@@ -68,7 +68,12 @@ class ConfidentGaussianProcess(NoisyGaussianProcess):
         # The parent checks the data and factors the matrix. Its own error bound is not used; it is
         # given errors as large as the values, which no data contradict (the function 0 fits).
         largest = float(np.max(np.abs(y), initial=0.0))
-        super().__init__(kernel, x, y, norm_bound, largest, regulariser, bound="last")
+        # Points are measured from the first one: far from 0, differences of x / l lose digits.
+        x = np.asarray(x, float)
+        x = x.reshape(-1, 1) if x.ndim == 1 else x
+        origin = x[:1] if len(x) else np.zeros((1, x.shape[1]))
+        super().__init__(kernel, x - origin, y, norm_bound, largest, regulariser, bound="last")
+        self._origin, self._near, self.x = origin, self.x, x
         self.noise_bound = np.inf  # random errors have no sure bound
         self.noise_scale, self.delta = float(noise_scale), float(delta)
         self.misfit = float(misfit)
@@ -113,6 +118,9 @@ class ConfidentGaussianProcess(NoisyGaussianProcess):
         )
 
     # ------------------------------------------------------------------ at points
+    def _cross(self, x):
+        return self.kernel(self._near, x - self._origin)
+
     def _functionals(self, x, gradient: bool):
         """Mean, standard deviation and sum of the absolute data weights at the rows ``x``, of the
         value (index 0) and, with ``gradient``, of the partial derivatives (1..n)."""
@@ -124,10 +132,11 @@ class ConfidentGaussianProcess(NoisyGaussianProcess):
         weight = np.zeros((k, m))
         if len(self) == 0:
             return mean, sd, weight
-        K = self.kernel(self.x, x)  # (T, k)
+        K = self._cross(x)  # (T, k)
+        z, x = self._near, x - self._origin
         grow = 1 + self._dk / self.regulariser**2
         for j in range(m):
-            c = K if j == 0 else K * (self.x[:, j - 1, None] - x[None, :, j - 1]) / ls[j - 1] ** 2
+            c = K if j == 0 else K * (z[:, j - 1, None] - x[None, :, j - 1]) / ls[j - 1] ** 2
             mean[:, j] = self._w @ c
             a = _solve(self._L, c)
             var = prior[j] - np.einsum("tk,tk->k", a, a)
@@ -284,10 +293,11 @@ def rkhs_approximation(
     far = float(np.max(np.maximum(np.abs(lo), np.abs(hi)) / ls))
     rounding = 8 * (len(z) + 4 + far) * np.finfo(float).eps * kernel.variance
     size = float(np.abs(c).sum())
-    B = float(np.sqrt(max(c @ K @ c, 0.0) + rounding * size**2))
+    unit = c / size if size > 0 else c  # so that squares of tiny weights do not become 0
+    B = size * float(np.sqrt(max(unit @ K @ unit, 0.0) + rounding))
     m = max(3, int(round(40_000 ** (1 / n))) if points is None else int(points))
     x = mesh(m)
-    h = (hi - lo) / (m - 1) / 2
+    h = (hi - lo) / (m - 1) / 2 + np.spacing(np.maximum(np.abs(lo), np.abs(hi)))
     r2 = float(np.sum((h / ls) ** 2))
     zeta = 0.0
     for i in range(0, len(x), _CHUNK):

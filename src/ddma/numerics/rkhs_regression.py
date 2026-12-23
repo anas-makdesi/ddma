@@ -255,12 +255,16 @@ class NoisyGaussianProcess:
             raise ValueError(f"points must have {self.dim} coordinates")
         return x
 
+    def _cross(self, x):
+        """The kernel matrix (T, k) between the data and the points ``x``."""
+        return self.kernel(self.x, x)
+
     def posterior(self, x):
         """``(mean, variance)`` at the points ``x`` (k, n), given all data."""
         x = self._points(x)
         mean, var = np.zeros(len(x)), np.zeros(len(x))
         for i in range(0, len(x), _CHUNK):
-            a = _solve(self._L, self.kernel(self.x, x[i : i + _CHUNK]))
+            a = _solve(self._L, self._cross(x[i : i + _CHUNK]))
             mean[i : i + _CHUNK] = a.T @ self._z
             var[i : i + _CHUNK] = self.kernel.variance - np.sum(a**2, axis=0)
         return mean, np.maximum(var, 0.0)
@@ -284,7 +288,7 @@ class NoisyGaussianProcess:
         lo, hi = np.full(len(x), -top), np.full(len(x), top)
         if len(self) == 0:
             return lo, hi
-        a = _solve(self._L, self.kernel(self.x, x))
+        a = _solve(self._L, self._cross(x))
         # one Cholesky factor holds the factors of all prefixes, so the sums over its first t
         # rows are the posterior given the first t data [elementary]
         if self.bound in ("prefixes", "both"):
