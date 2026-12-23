@@ -58,14 +58,15 @@ bounds.at([-0.5])  # at least 0.62
 ## Guarantee
 
 From a related start the controller meets the goal within $N$ steps with at least the probability that
-{func}`~ddma.methods.coupling_compensator.robust_bounds` gives. $\delta$ is subtracted once per step until the goal is decided (`haesaert2018robust`, eq. (29)). {func}`~ddma.core.probability_bounds` accepts the same
-abstraction and subtracts it for all $N$ steps, which gives 0.40 in place of 0.75 at $x = 3.5$ for $\delta = 0.018$, $N = 40$.
+{func}`~ddma.methods.coupling_compensator.robust_bounds` gives. $\delta$ is subtracted once per step until the goal is decided (`haesaert2018robust`, eq. (29)). Subtracting
+$1 - (1 - \delta)^N$ at the end instead would give 0.40 in place of 0.75 at $x = 3.5$ for $\delta = 0.018$, $N = 40$. For staying in a set, where nothing is decided early, the later subtraction is slightly better
+(0.907 against 0.903 for the building below).
 
 The guarantee needs independent Gaussian noise, exactly known matrices and an exact measurement of the state, and holds up to rounding in double precision.
 
 ## Complexity
 
-One semidefinite program of size $O(n_x)$ per value of $\lambda$ and corner of a cell, about 60 values. The finite model has one row per cell and input; entries below `drop` can be moved to the state for the
+One semidefinite program per value of $\lambda$, about 60 values, with one matrix condition per pair of opposite corners of a cell. The finite model has one row per cell and input; entries below `drop` can be moved to the state for the
 outside, which keeps the lower bound valid.
 
 ## Results in ddma
@@ -75,16 +76,16 @@ outside, which keeps the lower bound valid.
 | car, 1 state: $(\varepsilon, \delta)$ | (0.05, 0.018), (0.2, 0.012), (0.5, 0) | the same |
 | Fig. 1, from $x = -10$ (read off) | 0.34, 0.43, 0.49 | 0.34, 0.43, 0.49 |
 | car, 2 states: $(\varepsilon, \delta)$ | (0.141, 0.051), (1.005, 0.016), (1.414, 0) | the same |
-| Fig. 2, three points per plot (positions read off) | 0.43 0.55 0.95; 0.50 0.67 0.91; 0.56 0.72 0.84 | 0.38 0.56 0.90; 0.47 0.67 0.89; 0.55 0.72 0.83 |
+| Fig. 2, three points per plot (positions read off) | 0.43 0.55 0.95; 0.50 0.67 0.91; 0.56 0.72 0.84 | 0.38 0.56 0.90; 0.48 0.68 0.89; 0.54 0.73 0.83 |
 | building, 7 states through 2, 6 steps | at least 0.9035 with $(0.35, 0.0161)$ | at least 0.9034 with $(0.36, 0.0161)$ on 40 x 40 cells |
-| the same with $\delta = 0.001$ | | at least 0.994 |
+| the same with $\delta = 0.001$ | | at least 0.994 with $\varepsilon = 0.29$ on 60 x 40 cells |
 
 **On a plain grid, intervals do better here.** The interval abstraction ({func}`~ddma.core.interval_abstraction`) on the same cells, inputs and steps guarantees 0.70 to 0.89 for the car with
-one state, where the three relations give between 0.34 and 0.79, and 0.87 to 1.00 for the car with two. The sets end on grid lines, so the interval model loses nothing at their edges, while a relation shrinks the target and grows the forbidden set by $\varepsilon$.
+one state, where the three relations give between 0.34 and 0.79, and 0.87 to 1.00 for the car with two. The interval model loses at most part of a cell at the edges of the sets, while a relation shrinks the target and grows the forbidden set by $\varepsilon$ and also pays $\delta$ in every step.
 What a grid relation offers instead is one distribution per cell, and a relation with a smaller system, which intervals do not give.
 
-**The building's number is the failure probability.** $0.9035 = 1 - 6 \cdot 0.0161$: inside the safe range the finite model succeeds almost surely, so the choice of $\delta$ sets the result. With $\delta = 0.001$ the error $\varepsilon$ grows little.
-The source's formula has the time steps 0 to 5, and ddma asks for one more, which matches the printed number.
+**The building's number is the failure probability.** $1 - 6 \cdot 0.0161 = 0.9034$, the printed 0.9035 up to the rounding of $\delta$: inside the safe range the finite model succeeds almost surely, so the choice of $\delta$ sets the result. With $\delta = 0.001$ the error $\varepsilon$ grows by about a third on the same cells (0.22 to 0.29 on 60 x 40).
+The source's formula has the time steps 0 to 5, and ddma asks for one more, which fits the printed number.
 
 ## Differences from the source
 

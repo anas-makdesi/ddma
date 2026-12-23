@@ -17,7 +17,7 @@ from ddma.methods.coupling_compensator import (
     compensator_radius,
     robust_bounds,
 )
-from ddma.methods.linear_gaussian_reduction import LinearGaussianSystem
+from ddma.methods.linear_gaussian_reduction import LinearGaussianSystem, decoupled
 
 CAR = benchmarks.get("car_parking_1d")
 CAR2 = benchmarks.get("car_parking_2d")
@@ -274,9 +274,15 @@ def test_bounds_pay_delta_only_until_the_goal_is_decided():
     r = _hand(F=-0.9)
     a = r.as_abstraction([-1, 0, 1])
     goal = dict(target=CAR.spec.sets["target"], avoid=CAR.spec.sets["avoid"])
-    sharp, plain = robust_bounds(a, 40, **goal), core.probability_bounds(a, 40, **goal)
-    assert np.all(sharp.lower >= plain.lower - 1e-9)
-    assert sharp.at([-0.45])[0] > plain.at([-0.45])[0] + 0.15
+    sharp = robust_bounds(a, 40, **goal)
+    # delta taken off for all steps at the end
+    free = robust_bounds(dataclasses.replace(r, delta_coupling=0.0).as_abstraction([-1, 0, 1]), 40,
+                         **goal)  # fmt: skip
+    gap = 1 - (1 - r.delta) ** 40
+    assert sharp.at([-0.45])[0] > free.at([-0.45])[0] - gap + 0.15
+    # the plain function would count leaving the grid as a certain failure in its upper bound
+    with pytest.raises(ValueError, match="robust_bounds"):
+        core.probability_bounds(a, 40, **goal)
     # points of Fig. 1, read off to about 0.02
     for x, value in ((-9.95, 0.34), (4.6, 0.79)):
         assert sharp.at([x])[0] == pytest.approx(value, abs=0.02)
@@ -390,3 +396,61 @@ def test_records_are_plain_data():
     w, i = a.relation.witness.to_dict(), a.relation.interface.to_dict()
     assert json.loads(json.dumps(w))["shape"] == [10] and json.loads(json.dumps(i))["name"]
     assert "R-0127" in a.guarantees[0].results
+
+
+# ------------------------------------------------------------------ cases found in review
+
+
+def test_a_touched_set_counts_when_the_output_has_no_density():
+    """The noise does not reach the output, so it can land on the boundary of ``avoid`` for
+    sure."""
+    c = LinearGaussianSystem(
+        core.LinearSystem(np.zeros((2, 2)), [[0.0], [1.0]], _whole(2), core.Box([0.0], [2.0]),
+                          C=[[0.0, 1.0]]),
+        [[1.0], [0.0]],
+    )  # fmt: skip
+    r = compensated_relation(
+        c, cells=ddma.RectangularPartition.uniform([-8, 0], [8, 2], [4, 4]), F=np.zeros((1, 2)),
+        K=np.zeros((1, 2)), R=np.eye(1), M=np.diag([1e-12, 1.0]),
+    )  # fmt: skip
+    b = robust_bounds(r.as_abstraction([0.0, 1.0]), 1, target=core.Box([1.0], [1.5]),
+                      avoid=core.Box([0.0], [1.0]))  # fmt: skip
+    assert r.epsilon == pytest.approx(0.25)
+    assert b.at([0.0, 1.75])[0] == 0.0  # the input 1 ends on y = 1, which is forbidden
+
+
+def test_first_state_next_to_the_grid():
+    b = robust_bounds(_hand(F=0.0).as_abstraction([0.0]), 5, safe=core.Box([-20.0], [20.0]))
+    low, high = b.at([-10.3])  # 0.35 from the centre of the first cell, epsilon is 0.5
+    assert 0.75 < low and high > 1 - 1e-12
+
+
+def test_an_error_that_shrinks_slowly():
+    pytest.importorskip("cvxpy")
+    s = _system([[0.99]], [[0.5]], [[1.0]], [[1.0]], 1.0)
+    X = ddma.RectangularPartition.uniform([-10.0], [10.0], [200])
+    r = compensated_relation(s, cells=X, delta=0.0)
+    assert r.epsilon == pytest.approx(0.05 / 0.01, rel=1e-3)
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_equal_noise_in_other_coordinates(seed):
+    """G and P G_a then differ by rounding, which needs no delta_noise."""
+    pytest.importorskip("cvxpy")
+    rng = np.random.default_rng(seed)
+    A, G = rng.uniform(-0.5, 0.5, (2, 2)), rng.normal(size=(2, 2))
+    c = _system(A, np.eye(2), [[1.0, 0.0]], G)
+    small, T = decoupled(_system(A, np.eye(2), [[1.0, 0.0]], G, 1.0))
+    r = compensated_relation(c, small, P=np.linalg.inv(T), Q=np.zeros((2, 2)), delta=0.01)
+    assert r.delta_noise == 0.0 and r.epsilon < 1e-3
+
+
+def test_feedback_limit_that_fills_the_room():
+    pytest.importorskip("cvxpy")
+    c, a = _two_states()
+    c = _system(*c.matrices, bound=0.53)
+    X = ddma.RectangularPartition.uniform([-3.0], [3.0], [60])
+    r = compensated_relation(c, a, cells=X, delta=0.02, delta_noise=0.01, feedback_limit=0.03)
+    assert r.feedback[0] <= 0.03
+    model = r.as_abstraction([-0.5, 0.0, 0.5]).abstract.stochastic_transitions()
+    assert model.enabled_mask[:60].all()

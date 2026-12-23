@@ -31,8 +31,8 @@ strong pull costs probability and a weak one leaves a large error. With
 - :meth:`CompensatedRelation.as_abstraction`: the finite model, or the smaller system, with the
   relation and the joint law that a controller needs;
 - :func:`robust_bounds`: bounds on the probability of a goal that pay :math:`\\delta` only until
-  the goal is decided (`haesaert2018robust`, Thms. 4, 5). :func:`ddma.core.probability_bounds`
-  accepts the abstraction as well and pays for every step.
+  the goal is decided (`haesaert2018robust`, Thm. 4, and an upper bound). Without a grid, use
+  :func:`ddma.core.probability_bounds` with a finite model of the smaller system.
 
 Whatever produced the matrices, :math:`\\varepsilon` and :math:`\\delta` are computed again from
 them. Rounding is not certified.
@@ -70,7 +70,6 @@ from .linear_gaussian_reduction import (
     RANK_TOL,
     ROUND_TOL,
     LinearGaussianSystem,
-    _error_terms,
     _factor,
     _given,
     _minimise,
@@ -96,6 +95,8 @@ __all__ = [
 SOURCE = "vanhuijgevoort2020similarity"
 _ROBUST = "haesaert2018robust"
 _RESULT = "R-0127"
+#: two terms of the error equation that agree up to this are taken as equal
+SAME_TOL = 1e-11
 #: relative tolerance of the radius when a ball is compared with a set
 TIE_TOL = 1e-9
 
@@ -190,14 +191,14 @@ class CompensatedWitness:
         return self._near(x_c, self.point(x_a))
 
     def first_abstract_state(self, x_c):
-        """The abstract state closest to ``x_c`` in the distance of the relation (on a grid, the
-        cell of that point), or None when it lies outside the grid or is not related to
-        ``x_c``."""
+        """The abstract state closest to ``x_c`` in the distance of the relation, on a grid the
+        cell of that point (moved into the grid); None when it is not related to ``x_c``. On a
+        grid another cell may still be related."""
         z = self._first @ np.asarray(x_c, float)
         if self.cells is None:
             return z if self._near(x_c, z) else None
-        q = self._cell.abstract_state(z)
-        return q if q != self.outside and self._near(x_c, self._centers[q]) else None
+        q = self._cell.abstract_state(np.clip(z, self.cells.lo, self.cells.hi))
+        return q if self._near(x_c, self._centers[q]) else None
 
     def abstract_noise(self, rng, w, gamma):
         """A draw of :math:`w_a` given ``w``, for the wanted difference ``gamma``."""
@@ -297,7 +298,7 @@ class GridInterface:
 
 @dataclass(frozen=True, eq=False)
 class _CenterOutput:
-    """:math:`C_a \\hat x_q`; not a number for the outside."""
+    """:math:`C_a \\hat x_q`; the outside has none."""
 
     C: np.ndarray
     centers: np.ndarray
@@ -305,7 +306,10 @@ class _CenterOutput:
     def __call__(self, q):
         q = int(np.ravel(q)[0])
         if q >= len(self.centers):
-            return np.full(self.C.shape[0], np.nan)
+            raise ValueError(
+                "the state for the outside of the grid is related to every state and has no "
+                "output: use ddma.methods.coupling_compensator.robust_bounds"
+            )
         return self.C @ self.centers[q]
 
 
@@ -511,6 +515,13 @@ def _corners(cells) -> np.ndarray:
     return (signs.reshape(-1, half.size) * half)[: 2 ** (half.size - 1)]
 
 
+def _difference(X, Y) -> np.ndarray:
+    """:math:`X - Y`, with entries that are rounding of the terms set to zero."""
+    out = X - Y
+    size = max(np.abs(X).max(initial=0.0), np.abs(Y).max(initial=0.0))
+    return np.where(np.abs(out) <= SAME_TOL * size, 0.0, out)
+
+
 def _smallest_epsilon(S, D, U, corners, c_w: float, c_u: float) -> tuple:
     """``(epsilon, (lambda, a, b))``: the smallest
 
@@ -608,7 +619,7 @@ def _optimise(concrete, abstract, corners, P, K, R, F, r, c_w, c_u, limit) -> tu
     A, B, C, G = concrete.matrices
     _, H, _, Ga = abstract.matrices
     n, m, d, p, q = A.shape[0], B.shape[1], G.shape[1], C.shape[0], H.shape[1]
-    D = G - P @ Ga
+    D = _difference(G, P @ Ga)
     X = cp.Variable((n, n), symmetric=True)
     rules = []
     if F is not None:
@@ -623,7 +634,7 @@ def _optimise(concrete, abstract, corners, P, K, R, F, r, c_w, c_u, limit) -> tu
     if limit is not None and K is None:
         for i in range(m):
             row = KX[i : i + 1, :]
-            big = cp.bmat([[X, row.T], [row, np.array([[limit[i] ** 2]])]])
+            big = cp.bmat([[X, row.T], [row, np.array([[(limit[i] * (1 - 1e-5)) ** 2]])]])
             rules.append(0.5 * (big + big.T) >> 0)
     Rv = cp.Variable((m, q)) if R is None else R
     a, b, c, s = (cp.Variable(nonneg=True) for _ in range(4))
@@ -632,7 +643,7 @@ def _optimise(concrete, abstract, corners, P, K, R, F, r, c_w, c_u, limit) -> tu
     step = A @ X + B @ KX + G @ Y
     columns = [(step, lam * X)]
     use_w = bool(np.any(D)) and c_w > 0
-    use_u = R is None or np.any(np.abs(U) > 1e-13 * np.abs(P @ H).max(initial=0.0))
+    use_u = R is None or np.any(_difference(B @ R, P @ H))
     if use_w:
         columns.append((D, a * np.eye(d)))
     if use_u:
@@ -679,13 +690,17 @@ def _optimise(concrete, abstract, corners, P, K, R, F, r, c_w, c_u, limit) -> tu
         found[v] = (0.5 * (Mi + Mi.T), *gains)
         return float(s.value)
 
-    _, best = _minimise(cost, 0.0, 1.0, 20, rounds=3)
+    # lambda = 1 - 10^(-t), as an error that shrinks slowly needs lambda close to 1
+    _, best = _minimise(lambda t: cost(1.0 - 10.0**-t), 0.0, 6.0, 15, rounds=4)
     if best is None:
         raise ValueError(
             "no invariant ellipsoid found: allow a larger delta, or K when the error can only be "
             "corrected through the input"
         )
-    return found[best]
+    M, K_, R_, F_ = found[1.0 - 10.0**-best]
+    if R is None and np.any(R_):  # any R is valid; digits beyond the solver's accuracy go
+        R_ = np.round(R_, 6 - int(np.ceil(np.log10(np.abs(R_).max()))))
+    return M, K_, R_, F_
 
 
 def compensated_relation(
@@ -761,11 +776,13 @@ def compensated_relation(
     else:
         c_u = _radius(abstract) ** 2
     if M is None:
-        dof = _rank(G - P @ abstract.noise_matrix)
+        dof = _rank(_difference(G, P @ abstract.noise_matrix))
         c_w = _quantile(delta_noise, dof) if dof else 0.0
         if not np.isfinite(c_w):
             raise ValueError("the noise matrices differ (G and P G_a): give delta_noise > 0")
-        if not np.isfinite(c_u) and (R is None or np.any(B @ R - P @ abstract.nominal.B)):
+        if not np.isfinite(c_u) and (
+            R is None or np.any(_difference(B @ R, P @ abstract.nominal.B))
+        ):
             raise ValueError("the input set of the abstract system must be bounded")
         c_bound = c_u if np.isfinite(c_u) else 0.0
         args = (corners, P, K, R, F, radius, c_w, c_bound, feedback_limit)
@@ -783,8 +800,9 @@ def compensated_relation(
     M = M * size**2  # the least multiple with M >= C'C; the set of related pairs is the same
     L = _factor(M)
     Li = np.linalg.inv(L)
-    S, D, V = _error_terms(concrete, abstract, P, R, K + 0.0, M)
-    S = S + L @ G @ F @ Li
+    S = L @ (A + B @ K + G @ F) @ Li
+    D = L @ _difference(G, P @ abstract.noise_matrix)
+    V = L @ _difference(B @ R, P @ abstract.nominal.B)
     if np.linalg.norm(S) <= 1e-13 * np.linalg.norm(L @ A) * np.linalg.norm(Li):
         S = np.zeros_like(S)
     dof = _rank(D)
@@ -806,8 +824,9 @@ def compensated_relation(
 @dataclass(frozen=True, eq=False)
 class RobustBounds(ProbabilityBounds):
     """What :func:`robust_bounds` returns. ``lower`` and ``upper`` are per abstract state, for the
-    worst related first state. :meth:`at` is sharper: it reads the known first state itself
-    (`haesaert2018robust`, eq. (22)), so it is 1 in the target and 0 where the goal is lost.
+    worst related first state (for ``lower``, one whose output is not on the boundary of
+    ``avoid``). :meth:`at` is sharper and has no such exception: it reads the known first state
+    itself, so it is 1 in the target and 0 where the goal is lost.
 
     ``open_lower`` and ``open_upper``: the bounds per abstract state for a first state at which
     the goal is still open; ``sets``: ``(safe, target, avoid)`` as given."""
@@ -817,8 +836,8 @@ class RobustBounds(ProbabilityBounds):
     sets: tuple = (None, None, None)
 
     def at(self, x) -> tuple:
-        """``(lower, upper)`` at the state ``x`` (or at each row of ``x``); (0, 1) when no
-        abstract state is related to it and the goal is open."""
+        """``(lower, upper)`` at the state ``x`` (or at each row of ``x``); (0, 1) when the goal
+        is open and the witness's ``first_abstract_state`` finds no related abstract state."""
         x = np.asarray(x, float)
         if x.ndim > 1:
             pairs = np.array([self.at(row) for row in x], float).reshape(-1, 2)
@@ -833,6 +852,16 @@ class RobustBounds(ProbabilityBounds):
             return 1.0, 1.0
         q = int(self.controller.model_state(x))
         return (0.0, 1.0) if q < 0 else (float(self.open_lower[q]), float(self.open_upper[q]))
+
+
+def _output_has_density(witness) -> bool:
+    """Whether the noise reaches every direction of the concrete output, so that the output is
+    on the boundary of a box or a union of boxes with probability 0."""
+    system = getattr(witness, "concrete", None)
+    if not isinstance(system, LinearGaussianSystem):
+        return False
+    CG = system.nominal.C @ system.noise_matrix
+    return _rank(CG) == CG.shape[0]
 
 
 def robust_bounds(
@@ -852,11 +881,19 @@ def robust_bounds(
     where :math:`V_k` is 1 where the ball of radius :math:`\\varepsilon` around the output is in the
     target, 0 where it meets the forbidden set, and :math:`W_k` elsewhere. A run whose goal is
     decided pays nothing more, so for goals that are reached early the number is much larger. The
-    upper bound adds :math:`\\delta` and reads the sets the other way round (Thm. 5). It holds for
+    upper bound adds :math:`\\delta` and reads the sets the other way round (``R-0127``, item 6;
+    not Thm. 5 of the source, which is about all controllers and needs the relation in the other
+    direction). It holds for
     every controller that answers enabled abstract inputs through the interface while the two are
-    related, with any continuation after that, and gives 1 outside the grid. Balls are
-    compared with sets up to :math:`10^{-9} \\varepsilon` (rounding): one that only touches
-    ``avoid`` does not meet it.
+    related, with any continuation after that, and gives 1 outside the grid and where no input is
+    enabled.
+
+    For staying in ``safe`` the lower bound is about :math:`1 - N \\delta` at most, slightly less
+    than :math:`(1 - \\delta)^N`.
+
+    A ball that only touches ``avoid``, up to :math:`10^{-9} \\varepsilon`, does not count as
+    meeting it when the noise reaches every direction of the output: the output then hits the
+    boundary of ``avoid`` with probability 0. Otherwise it counts.
 
     For ``target`` the lower bound also holds without a time limit."""
     r = abstraction.relation
@@ -879,21 +916,22 @@ def robust_bounds(
     model = abstraction.abstract.stochastic_transitions()
     n, n_p = model.n_states, model.n_inputs
     enabled = np.asarray(model.enabled_mask, bool)
-    y = np.array([np.ravel(abstraction.abstract.output(q)) for q in range(n)], float)
-    known = np.all(np.isfinite(y), axis=1)  # the outside of a grid has no output
+    known = np.arange(n) != getattr(r.witness, "outside", None)  # the outside has no output
+    y = np.array([np.ravel(abstraction.abstract.output(q)) for q in np.flatnonzero(known)], float)
     eps = np.asarray(r.precision.epsilon, float)
 
     def tests(A, default, radius):
         if A is None:
             return np.full(n, default), np.full(n, default)
         inside, meeting = np.zeros(n, bool), np.ones(n, bool)
-        inside[known], meeting[known] = box_tests(A, y[known] - radius, y[known] + radius)
+        inside[known], meeting[known] = box_tests(A, y - radius, y + radius)
         return inside, meeting
 
-    small, large = eps * (1 - TIE_TOL), eps * (1 + TIE_TOL)
-    (S_in, _), (_, S_out) = tests(safe, True, small), tests(safe, True, large)
-    (T_in, _), (_, T_out) = tests(target, False, small), tests(target, False, large)
-    (_, A_out), (A_in, _) = tests(avoid, False, small), tests(avoid, False, large)
+    large = eps * (1 + TIE_TOL)
+    ties = eps * (1 - TIE_TOL) if _output_has_density(r.witness) else large
+    (S_in, _), (_, S_out) = tests(safe, True, ties), tests(safe, True, large)
+    (T_in, _), (_, T_out) = tests(target, False, ties), tests(target, False, large)
+    (_, A_out), (A_in, _) = tests(avoid, False, ties), tests(avoid, False, large)
     lost, surely_lost = A_out | ~S_in | ~known, A_in | ~S_out
     pairs = np.flatnonzero(enabled)
     last = float(target is None)  # staying safe is done after the last step
@@ -922,7 +960,7 @@ def robust_bounds(
             "remember the abstract state and, while the two are related and an abstract input is "
             "enabled, answer one through the interface",
         ),
-        sources=(Citation(_ROBUST, "eq. (29), Thms. 4, 5"),),
+        sources=(Citation(_ROBUST, "eq. (29), Thm. 4 (lower bound)"),),
         depends_on=abstraction.guarantees,
         results=(_RESULT, "R-0100"),
         note="the controller sees the exact state; noise independent over time; not rounded "

@@ -6,7 +6,8 @@ Sec. 6.
    read off to about 0.02. The number of steps (40) and the inputs -1, 0, 1 are from arXiv v1.
 3. ddma's interval abstraction on the same grid, with the same inputs and steps.
 4. The building with 7 states: 2 states, then a grid. The source's smaller model is not printed,
-   so the one here is ddma's own; the source's 0.9035 is 1 - 6 delta for delta = 0.0161.
+   so the one here is ddma's own; the source's 0.9035 is 1 - 6 delta
+   up to the rounding of delta = 0.0161.
 5. Fig. 2 (with --full): the car in two dimensions, at the points that carry a number.
 
 Not reproduced (docs/REPRODUCTION.md): 0.95 in Fig. 2a, the source's smaller model of the building
@@ -55,7 +56,13 @@ def pairs_and_bounds(bid, points, runs=0, drop=0.0):
     b, system, cells, inputs, goal = car(bid)
     for epsilon, delta in b.reported["epsilon_delta"]:
         r = compensated_relation(system, cells=cells, delta=MORE_DIGITS.get(delta, delta))
-        print(f"  printed ({epsilon}, {delta}): epsilon {r.epsilon:.3f}, delta {r.delta:.4f}")
+        print(f"  printed ({epsilon}, {delta}): epsilon {r.epsilon:.3f}, delta {r.delta:.3f}")
+        # M is a multiple of the identity here; F with two digits makes the rest independent of the
+        # solver's rounding
+        n = len(r.M)
+        r = compensated_relation(system, cells=cells, F=np.round(r.F, 2), M=np.eye(n),
+                                 K=np.zeros((n, n)), R=np.eye(n))  # fmt: skip
+        print(f"    with F = {r.F[0, 0]:.2f} I: epsilon {r.epsilon:.4f}, delta {r.delta:.4f}")
         bounds = robust_bounds(r.as_abstraction(inputs, drop=drop), b.spec.horizon, **goal,
                                recovery=lambda x, t: np.zeros(len(x)))  # fmt: skip
         low, high = bounds.at(points)
