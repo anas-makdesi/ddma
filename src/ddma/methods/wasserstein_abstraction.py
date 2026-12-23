@@ -37,7 +37,8 @@ the smallest distance between the two cells to the power :math:`s`:
 1. *Neighbouring cells.* Two cells that touch have the cost 0, so mass moves between them for free
    whatever the radius is. For :math:`\\varepsilon \\to 0` the :math:`N`-step bounds do not tend
    to those of the nominal model; the loss is about one cell in every direction, and only smaller
-   cells reduce it.
+   cells reduce it. For a nominal law of measured values even that need not help, see the method
+   page.
 2. *No time limit.* The source iterates from below until the values stop changing. A value found
    that way is not a proven upper bound; ``horizon=None`` returns checked bounds (``R-0095``).
 3. *What the upper bound is about.* :func:`~ddma.core.probability_bounds` bounds every controller
@@ -519,10 +520,11 @@ class TransportTransitions(StochasticTransitions):
 
     def confined(self, label, pairs=None):
         """A pair can when the cheapest way to bring all mass to the label costs at most the budget
-        (up to a relative 1e-9, and without the last 1e-9 of free mass; in doubt yes). With a
-        positive budget a little mass can then reach every state of the label, so all of them
-        are listed; when the cheapest way uses up the whole budget, that may be too many: the
-        safe side for :mod:`ddma.core.unlimited`."""
+        (up to a relative 1e-9, and without a rest of at most 1e-9 of free mass that remains
+        when the cheaper states are full; in doubt yes). With a positive budget a little mass
+        can then reach every state of the label, so all of them are listed; when the cheapest
+        way uses up the whole budget, that may be too many: the safe side for
+        :mod:`ddma.core.unlimited`."""
         pairs, label = self._pairs(pairs), np.asarray(label)
         if label.shape != (self.n_states,):
             raise ValueError(f"label must have {self.n_states} entries")

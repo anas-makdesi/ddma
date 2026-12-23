@@ -64,10 +64,17 @@ confidence, give it to `WassersteinBall`; it is passed on to the guarantee.
 
 1. **Touching cells cost nothing.** Mass moves to a neighbouring cell for free, however small
    $\varepsilon$ is. An obstacle next to a cell where the system lands is hit with certainty in the
-   worst case. This is in the definition of the source (eq. (5.4)) and is sound, but it means that a
-   smaller $\varepsilon$ alone does not bring back the bounds of the nominal law. For goals with a time
-   limit, smaller cells together with a smaller $\varepsilon$ do, unless the nominal law can land exactly on
-   the border of a target, an obstacle or the grid: from there any $\varepsilon > 0$ reaches the other side.
+   worst case. This is in the definition of the source (eq. (5.4)) and is sound, but it means that
+   a smaller $\varepsilon$ alone does not bring back the bounds of the nominal law. For goals with
+   a time limit, a continuous $f$ and a nominal law with a density, smaller cells together with a
+   smaller $\varepsilon$ do. For a nominal law made of measured values they need not. (a) If a
+   landing point lies exactly on the border of a target, an obstacle or the grid with positive
+   probability, any $\varepsilon > 0$ reaches the other side. (b) If the image of a cell, shifted
+   by a sample, touches several cells, the interval model gives each of them the upper bound $1/N$,
+   so the mass of one sample can be counted at another, however small the cells are. Example: $x^+
+   = x + 0.013 + \varsigma$ on $[0, 1]$, noise 0 or 0.5 with probability 1/2 each, target $[0.5,
+   1]$, one step from $x = 0.2013$: the true value is 0.5, the bounds are 0 and 1 for 50, 200 and
+   800 cells, also for $\varepsilon = 0$.
 2. **Printed data that do not fit** (Sec. 7 of arXiv:2212.14260v3):
    - The text gives the unicycle a step of length 1 on a square of side 1. The runs in the figures
      have steps of length 0.1, and 0.15 in Experiment 13.
