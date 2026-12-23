@@ -209,9 +209,9 @@ def reachable_targets(
     - ``system``: a :class:`~ddma.core.StochasticSystem` made by ``from_nominal``; only noise-free
       successors at the samples are used;
     - ``slopes``: the bounds :math:`J_q`, an (n, n) matrix, one matrix per cell, or a function
-      ``(x_lo, x_hi) -> (cells, n, n)``. They must hold for every input of the samples. A Lipschitz
-      constant :math:`L` in the largest norm is *not* such a bound entry by entry; use
-      ``scale="ball"`` with the matrix that has :math:`L / n` everywhere (``R-0132``, item 1 (c));
+      ``(x_lo, x_hi) -> (cells, n, n)``. They must hold for every input of the samples. From a
+      Lipschitz constant :math:`L` in the largest norm, take the matrix with :math:`L` everywhere
+      (``R-0132``, item 1);
     - the samples: either ``inputs`` (k, n_u) and ``states``, the number of states per axis of each
       cell (at the centres of a uniform cut), all combined; or ``data``, a
       :class:`~ddma.core.TransitionData` with *noise-free* successors;

@@ -86,6 +86,15 @@ If the matrices are uncertain, or there are fewer inputs than states, use
 ({doc}`/methods/badings2023probabilities`). It steers to target sets, and its guarantees hold for all
 matrices in the hull of the given ones.
 
+## Unknown noise and a nonlinear system
+
+If the dynamics are nonlinear, and known from a simulator or from noise-free data together with bounds on their
+partial derivatives, use {func}`~ddma.methods.sampled_target_abstraction.sampled_target_abstraction`
+({doc}`/methods/nazeri2025datadriven`). It finds inputs that steer a whole cell into a scaled target cell from samples.
+
+The models of these three functions work with `horizon=None` as they are when `pilot` is used (always the default of the last
+two).
+
 ## Goals without a time limit
 
 `horizon=None` asks for ever: stay safe for ever, or reach the target at some time. Temporal logic

@@ -717,7 +717,7 @@ R-0101); see :doc:`../methods/badings2023robust`.
 .. autoclass:: ddma.methods.target_point_abstraction.TargetPointInputs
    :members: target, concrete_inputs, to_dict
 .. autoclass:: ddma.methods.target_point_abstraction.SharedRowTransitions
-   :members: n_rows, input_rows, table, rows_of, row_bounds, mean, support, to_intervals, n_transitions
+   :members: n_rows, input_rows, table, rows_of, row_bounds, mean, extreme, confined, support, to_intervals, n_transitions
 
 Uncertain matrices and noise samples (``ddma.methods.target_set_abstraction``)
 ------------------------------------------------------------------------------
@@ -736,6 +736,23 @@ al. 2023, AAAI; R-0126); see :doc:`../methods/badings2023probabilities`.
    :members: w_range, successor_box
 .. autoclass:: ddma.methods.target_set_abstraction.TargetSetInputs
    :members: target, concrete_inputs, steer, to_dict
+
+Target cells reached by sampled inputs (``ddma.methods.sampled_target_abstraction``)
+------------------------------------------------------------------------------------
+
+Finite models of a nonlinear system from samples of its dynamics and of its noise (Nazeri et al. 2025;
+R-0132); see :doc:`../methods/nazeri2025datadriven`.
+
+.. automodule:: ddma.methods.sampled_target_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.sampled_target_abstraction.sampled_target_abstraction
+.. autofunction:: ddma.methods.sampled_target_abstraction.reachable_targets
+.. autofunction:: ddma.methods.sampled_target_abstraction.smallest_scales
+.. autoclass:: ddma.methods.sampled_target_abstraction.ReachableTargets
+   :members: cell_of, boxes, piece_of
+.. autoclass:: ddma.methods.sampled_target_abstraction.SampledTargetInputs
+   :members: number, target, concrete_inputs, to_dict
 
 Data-driven reachability with matrix zonotopes (``ddma.methods.matrix_zonotope_reachability``)
 -----------------------------------------------------------------------------------------------
