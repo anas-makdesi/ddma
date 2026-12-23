@@ -415,9 +415,9 @@ def upper_bounds(D, H, k, H_eq, k_eq, *, box=None, rounded=False) -> np.ndarray:
 
     ``box = (lo, hi)``: bounds of the coordinates known to hold on the set; they save the
     programs per coordinate. ``rounded``: a remainder of rounding size (``_TINY`` relative to
-    the terms it is left from) counts as 0 in a coordinate without a bound. Rows that are
-    parallel only up to rounding then bound each other, as a test with a tolerance expects,
-    but such a bound is not proven."""
+    the direction and to the terms it is left from) counts as 0 in a coordinate without a bound.
+    Rows that are parallel only up to rounding then bound each other, as a test with a tolerance
+    expects, but such a bound is not proven."""
     D = np.atleast_2d(np.asarray(D, float))
     rows = _Rows(H, k, H_eq, k_eq)
     n, K = rows.n, D.shape[0]
@@ -461,8 +461,10 @@ def upper_bounds(D, H, k, H_eq, k_eq, *, box=None, rounded=False) -> np.ndarray:
         known = np.concatenate([np.asarray(box[1], float), -np.asarray(box[0], float)])
 
     def tiny(i, y):
-        """Per coordinate what counts as a remainder of rounding size."""
-        return _TINY * (np.abs(dirs[i]) + np.abs(np.asarray(y, float)) @ np.abs(rows.M))
+        """Per coordinate what counts as a remainder of rounding size. Not more than that of
+        the direction itself: nearly parallel rows have huge multipliers."""
+        terms = np.abs(dirs[i]) + np.abs(np.asarray(y, float)) @ np.abs(rows.M)
+        return _TINY * np.minimum(terms, np.abs(dirs[i]).max(initial=0.0))
 
     def complete(ids):
         """Proposals for the coordinates that remainders of ``ids`` use, and theirs."""

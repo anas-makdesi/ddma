@@ -421,3 +421,20 @@ def test_difference_with_a_slightly_larger_set_is_empty():
         H = np.vstack([rng.normal(size=(6, n)), np.eye(n), -np.eye(n)])
         X = Polytope(H, np.ones(len(H)))
         assert X.difference(Polytope(H, 1 + 2e-7 * np.linalg.norm(H, axis=1))) == []
+
+
+def test_nearly_parallel_rows_do_not_count_as_parallel():
+    """Two rows with an angle of 1e-12 have multipliers near 1e12; what they leave over is not
+    rounding."""
+    X = Polytope([[-0.7000000000001999, 0.4999999999995, -8e-13], [0.7, -0.5, 0]], [1e-12, 0])
+    x = np.array([-7.142857142857143, -10, 6.7851400136688005])
+    Y = Polytope([[-0.2, -0.5, -0.8]], [1.0004])
+    assert X.contains(x) and not Y.contains(x)
+    assert not Y.contains_set(X)
+
+
+def test_minimal_keeps_a_row_with_tiny_numbers():
+    P = Polytope([[1e-15], [-1.0]], [1.0, 0.0]).minimal()
+    np.testing.assert_allclose([P.box_hull().lo[0], P.box_hull().hi[0]], [0, 1e15])
+    Q = Polytope(np.zeros((0, 2)), [], [[1.0, 0], [0, 1e-11]], [1.0, 1e-11]).minimal()
+    np.testing.assert_allclose(Q.box_hull().hi, [1, 1])

@@ -513,6 +513,8 @@ class Polytope:
         if E.shape[0]:
             # keep the first linearly independent equality rows (the set is non-empty, so
             # the dropped ones are implied by the kept ones)
+            nE = np.linalg.norm(E, axis=1)
+            E, f = E[nE > 0] / nE[nE > 0, None], f[nE > 0] / nE[nE > 0]
             rows, basis = [], np.zeros((0, n))
             for i in range(E.shape[0]):
                 cand = np.vstack([basis, E[i]])
@@ -520,15 +522,12 @@ class Polytope:
                     basis = cand
                     rows.append(i)
             E, f = E[rows], f[rows]
-            nE = np.linalg.norm(E, axis=1)
-            E, f = E / nE[:, None], f / nE
-        H, k = self.H, self.k
-        nrm = np.linalg.norm(H, axis=1)
-        zero = nrm <= 1e-14
-        H, k = H[~zero] / nrm[~zero, None], k[~zero] / nrm[~zero]
+        nrm = np.linalg.norm(self.H, axis=1)
+        some = nrm > 0
+        H, k, nrm = self.H[some] / nrm[some, None], self.k[some] / nrm[some], nrm[some]
         tol = 1e-9 * self._scale()
-        keep = np.ones(H.shape[0], bool)
-        for i in range(H.shape[0]):
+        keep = nrm > 1e-14  # smaller rows are mostly rounding; the proof below decides
+        for i in np.flatnonzero(keep):
             keep[i] = False
             st, val = _largest(H[i], H[keep], k[keep], E, f)
             keep[i] = st not in (0, 2) or (st == 0 and val > k[i] + tol)
