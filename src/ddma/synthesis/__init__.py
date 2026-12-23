@@ -6,8 +6,11 @@
   (Reissig and Rungger 2019);
 - :mod:`ddma.synthesis.games`: two-player games with Emerson-Lei (Muller) conditions;
 - :mod:`ddma.synthesis.omega`: omega-regular specifications through automaton products;
+- :mod:`ddma.synthesis.ctl_star`: formulas of CTL* on finite graphs (some run, every run);
 - :mod:`ddma.synthesis.stochastic`: the same goals on finite stochastic models: the best guaranteed
   probability;
+- :mod:`ddma.synthesis.almost_sure`: the same goals met with probability 1, from the possible and
+  the sure successors alone;
 - :mod:`ddma.synthesis.random_goals`: these bounds for a system with random noise;
 - :mod:`ddma.synthesis.pctl`: formulas of probabilistic computation tree logic (PCTL) on finite
   random models and on systems with random noise;
