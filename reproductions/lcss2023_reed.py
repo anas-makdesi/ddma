@@ -12,8 +12,8 @@ from it). Networks and data are our own, so the numbers can only agree roughly. 
 3. the planar control example: rule of the source, and the corrected rule;
 4. Fig. 1 as numbers;
 5. with --table: parts 1 and 2 for the car and for the five states (about 4 min);
-6. with --car, --five: Table III and the five-state example (about 20 and 15 min, up to
-   10 GB of memory; not checked in CI).
+6. with --car, --five: Table III and the five-state example (about two hours each, up to
+   12 GB of memory; not checked in CI).
 
 Theorem 2 of the source is false (R-0133, item 3; example in tests/test_deep_kernel.py), so the
 percentages of the rule of the source are no guarantees for the real system.
@@ -356,11 +356,14 @@ if __name__ == "__main__":
         table_2("5D")
     elif "--car" in sys.argv:
         control("3D", [("short", "DKL^S", "source"), ("short", "DKL^S", "program"),
-                       ("short", "DKL^F", "source"),
-                       ("short", "GP", "source"), ("full", "GP", "source"),
+                       ("short", "DKL^F", "source"), ("short", "DKL^F", "program"),
+                       ("full", "GP", "source"),
+                       ("full", "GP", "program"),
                        ("full", "GP", "corrected")])  # fmt: skip
+        control("3D", [("short", "GP", "source")], rounds=0)  # more rounds need over 15 GB
     elif "--five" in sys.argv:
-        control("5D", [("full", "GP", "corrected"), ("short", "DKL^S", "source")])
+        control("5D", [("short", "DKL^S", "source"), ("short", "DKL^S", "program"),
+                       ("full", "GP", "corrected")])  # fmt: skip
     else:
         table_2("2D")
         control("2D", [("short", "DKL^F", "source"), ("full", "GP", "source"),

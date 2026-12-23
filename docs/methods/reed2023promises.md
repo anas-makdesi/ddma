@@ -121,12 +121,24 @@ before refinement.
 | car, printed, all features | 20,482 | 18.6 | 36.3 | 45.1 | 40,490 | 38.1 | 39.0 | 22.9 |
 | car, printed, own feature | 20,482 | 20.1 | 36.5 | 43.5 | 38,885 | 42.7 | 44.1 | 13.3 |
 | car, own feature, short training, rule of the source | 20,482 | 24.1 | 34.5 | 41.5 | 40,482 | 39.2 | 36.3 | 24.5 |
+| the same, lowest scores refined first | 20,482 | 24.1 | 34.5 | 41.5 | 40,482 | 41.9 | 36.1 | 22.0 |
+| car, all features, short training, rule of the source | 20,482 | 18.2 | 32.1 | 49.7 | 40,482 | 18.3 | 33.2 | 48.6 |
+| the same, lowest scores refined first | 20,482 | 18.2 | 32.1 | 49.7 | 40,482 | 21.3 | 34.6 | 44.1 |
+| car, plain process, short training, rule of the source | 20,482 | 12.9 | 28.8 | 58.2 | | | | |
 | car, plain process, maximised, rule of the source | 20,482 | 30.8 | 34.6 | 34.6 | 39,336 | 42.2 | 37.2 | 20.6 |
+| the same, lowest scores refined first | 20,482 | 30.8 | 34.6 | 34.6 | 39,336 | 43.7 | 37.8 | 18.5 |
 | **car, plain process, maximised, corrected, confidence 0.99** | 20,482 | 23.7 | 34.0 | 42.4 | 40,482 | 29.7 | 35.0 | 35.3 |
 | five states, printed, own feature | 21,171 | 17.1 | 15.9 | 67.0 | 42,633 | 44.4 | 16.2 | 39.5 |
+| five states, own feature, short training, rule of the source | 21,171 | 11.3 | 14.1 | 74.6 | 41,171 | 11.3 | 14.1 | 74.6 |
+| the same, lowest scores refined first | 21,171 | 11.3 | 14.1 | 74.6 | 41,171 | 14.8 | 14.6 | 70.6 |
+| **five states, plain process, maximised, corrected, confidence 0.99** | 21,171 | 16.8 | 14.1 | 69.1 | 41,171 | 16.8 | 14.1 | 69.1 |
 
-For the car the first abstraction again agrees with the printed one (1 to 4 points apart). After two refinements more cells stay undecided than in the source. The corrected rule guarantees 24 % of the volume before and 30 % after refinement, where
-the false rule says 31 % and 42 % for the same model. The networks of the source are not published, so the gap after refinement could not be traced. Neither the order in which cells are refined nor the false upper bound of Theorem 1 explains it in the planar example (both tested, same percentages).
+- The first abstractions of the car agree with the printed ones: 18 to 24 % yes for the deep kernels, against 19 to 20 %, and 13 % against 18 % for the plain process with short training. Its refinement needs more than 15 GB of memory and was not run. For the five states ddma guarantees 11.3 % where the source has 17.1 %.
+- The order of refinement matters when more than 10,000 cells are open. With the order in the text of the source (highest score first) the deep kernels gain little or nothing. With that of the authors' program (lowest first) the car with the own feature
+  reaches 41.9 % yes, close to the printed 42.7 %. The gains of the car with all features (38.1 %) and of the five states (44.4 %) were not reached. The networks of the source are not published, so the reason could not be traced. In the planar example the order
+  makes no difference, and the false upper bound of Theorem 1 does not either (tested, same percentages).
+- The corrected rule guarantees 24 % of the volume for the car before and 30 % after refinement, where the false rule says 31 % and 42 % for the same model.
+- For the five states the source shows no plain process, since it "cannot scale". Trained to the end it runs here (75 min for three rounds), and with the corrected rule it guarantees as much before refinement as the source reports for a deep kernel (16.8 % against 17.1 %).
 
 **Runs of the true system.** From 200 states of the yes part, 20 runs each: all met the goal, also with the uncorrected rule. Its error does no harm in these examples, because a run seldom visits the same place twice.
 
