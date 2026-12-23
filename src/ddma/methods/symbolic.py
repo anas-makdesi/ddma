@@ -45,6 +45,7 @@ from collections.abc import Callable
 import numpy as np
 
 from ..core import Assumption, Citation, Guarantee, RelationHolds
+from ..core.exponential import ExponentialOutOfRange, linear_flow, rounding_margin
 
 __all__ = [
     "GridAbstraction",
@@ -102,9 +103,7 @@ class LipschitzGrowthBound:
       the theorem's hypothesis (False for estimated bounds; the guarantee is then
       conditional).
 
-    Both terms come from one matrix exponential (Van Loan): the exponential of
-    :math:`\\begin{pmatrix} L & \\bar w \\\\ 0 & 0 \\end{pmatrix}\\tau` holds
-    :math:`e^{L\\tau}` and :math:`\\int_0^\\tau e^{Ls}\\bar w\\,ds`. Results are widened by
+    Both terms come from :func:`~ddma.core.exponential.linear_flow`. Results are widened by
     a relative 1e-9 against rounding and cached per input point.
     """
 
@@ -136,6 +135,7 @@ class LipschitzGrowthBound:
         self.origin = origin
         self.certified = bool(certified)
         self._cache: dict = {}
+        self._margins: dict = {}
 
     @staticmethod
     def _check(L):
@@ -170,21 +170,30 @@ class LipschitzGrowthBound:
         w = np.zeros(n) if self.w_bar is None else self.w_bar
         if w.size != n:
             raise ValueError(f"w_bar has {w.size} entries but L(u) is {n} x {n}")
-        M = np.zeros((n + 1, n + 1))
-        M[:n, :n] = L
-        M[:n, n] = w
-        E = _expm(M * self.tau)
-        out = (np.maximum(E[:n, :n], 0.0), np.maximum(E[:n, n], 0.0))
+        Phi, _, psi = linear_flow(L, self.tau, c=w)
+        out = (np.maximum(Phi, 0.0), np.maximum(psi, 0.0))
         self._cache[key] = out
         return out
 
+    def _rounding(self, u) -> float:
+        key = None if not callable(self._L) else tuple(np.asarray(u, float).ravel())
+        if key not in self._margins:
+            self._margins[key] = rounding_margin(self.matrix(u), self.tau)
+        return self._margins[key]
+
     def __call__(self, r, u=None) -> np.ndarray:
-        """:math:`\\beta(r, u)` for half-widths ``r`` (n,) and one input point ``u``."""
-        Phi, psi = self.matrices(u)
+        """:math:`\\beta(r, u)` for half-widths ``r`` (n,) and one input point ``u``;
+        infinite when the exponential is out of range."""
         r = np.asarray(r, float)
         if np.any(r < 0):
             raise ValueError("r must be nonnegative")
-        return (Phi @ r + psi) * (1 + _MARGIN)
+        try:
+            Phi, psi = self.matrices(u)
+            rounding = self._rounding(u)
+        except ExponentialOutOfRange:
+            return np.full(r.shape, np.inf)
+        # wider than _MARGIN only for very stiff systems: n tau |L| above about 7e4
+        return (Phi @ r + psi) * (1 + max(_MARGIN, rounding))
 
     def assumption(self) -> Assumption:
         """The hypothesis of Thm. VIII.5 as an :class:`ddma.core.Assumption`."""
@@ -204,24 +213,6 @@ class LipschitzGrowthBound:
             certified=self.certified,
             source=GROWTH_SOURCE,
         )
-
-
-def _expm(M) -> np.ndarray:
-    """Matrix exponential by scaling and squaring with a degree-20 Taylor polynomial (numpy
-    only; small matrices). Agrees with scipy.linalg.expm to about 1e-14 relative on the
-    matrices of the tests."""
-    M = np.asarray(M, float)
-    norm = float(np.max(np.sum(np.abs(M), axis=0))) if M.size else 0.0
-    s = max(0, int(np.ceil(np.log2(norm))) + 1) if norm > 0 else 0
-    A = M / 2.0**s
-    E = np.eye(M.shape[0])
-    term = np.eye(M.shape[0])
-    for k in range(1, 21):
-        term = term @ A / k
-        E = E + term
-    for _ in range(s):
-        E = E @ E
-    return E
 
 
 def flow_bound_growth(L_x: float, L_w: float, w_bar) -> Callable:

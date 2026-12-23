@@ -28,6 +28,7 @@ from ..catalogue._records import concrete_of
 from ..comparison._core import register
 from ..core import Box, Citation, SwitchedSystem, is_discrete_time
 from ..core.builders import Scope
+from ..core.exponential import ExponentialOutOfRange
 from ..core.sets import FiniteSet
 
 MAX_N_X = 4
@@ -356,7 +357,10 @@ def _ct_modes(b):
         return "needs the sampling period"
     pts = np.random.default_rng(0).uniform(lo, hi, (8, len(lo)))
     for (A, off), u in zip(modes, np.asarray(b.sets["U"].points, float)):
-        exact = affine_flow(A, off, float(tau))(pts)
+        try:
+            exact = affine_flow(A, off, float(tau))(pts)
+        except ExponentialOutOfRange as exc:
+            return str(exc)
         run = np.asarray(b.system.step(pts, np.tile(u, (len(pts), 1)), None), float)
         if not np.allclose(run, exact, rtol=1e-6, atol=1e-9 * (1 + np.abs(exact).max())):
             return "the entry's continuous-time system does not match the sampled system run"

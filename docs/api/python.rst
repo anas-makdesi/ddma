@@ -2340,6 +2340,15 @@ Random systems (wave 6; see :doc:`../guides/random-systems`):
 .. autoclass:: ddma.core.BoxProbabilityRange
 .. autofunction:: ddma.core.clopper_pearson
 
+Matrix exponentials (every one in ddma is computed here):
+
+.. automodule:: ddma.core.exponential
+   :no-members:
+.. autofunction:: ddma.core.linear_flow
+.. autofunction:: ddma.core.matrix_exponential
+.. autofunction:: ddma.core.exponential.rounding_margin
+.. autoclass:: ddma.core.ExponentialOutOfRange
+
 Random systems in continuous time (wave 6; see :doc:`../guides/random-continuous-time`):
 
 .. automodule:: ddma.core.stochastic_ct

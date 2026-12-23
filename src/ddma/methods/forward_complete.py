@@ -93,6 +93,7 @@ from collections.abc import Callable
 import numpy as np
 
 from ..core import Box, Citation, Guarantee
+from ..core.exponential import ExponentialOutOfRange, matrix_exponential, rounding_margin
 from ..core.guarantees import Assumption, RelationHolds
 from ..core.relations import CellInputs, Distance, Precision, Relation
 from .symbolic import GridAbstraction
@@ -130,19 +131,20 @@ def lipschitz_beta(L: float) -> Callable:
     return beta
 
 
-def _expm(M):
-    from scipy.linalg import expm
-
-    return expm(np.asarray(M, float))
-
-
 def linear_beta(A) -> Callable:
     """:math:`\\beta(r, t) = \\|e^{At}\\|_\\infty r` for :math:`\\dot x = Ax + Bu`
     (`zamani2012symbolic` (2.2)). Returns ``beta(r, t, u=None)``."""
     A = np.atleast_2d(np.asarray(A, float))
 
     def beta(r, t, u=None):
-        return float(np.linalg.norm(_expm(A * float(t)), np.inf) * float(np.max(r)))
+        try:
+            E = matrix_exponential(A * float(t))
+        except ExponentialOutOfRange:
+            return float("inf")
+        rounding = rounding_margin(A, t)
+        if rounding <= _MARGIN:  # covered by the margin of build_symbolic_model
+            rounding = 0.0
+        return float(np.linalg.norm(E, np.inf) * float(np.max(r))) * (1 + rounding)
 
     beta.source = Citation(ZPMT, "(2.2)")
     return beta
@@ -164,7 +166,10 @@ def linear_gamma(A, B, quad_points: int = 200) -> Callable:
             return 0.0
         h = t / quad_points
         s = np.arange(quad_points) * h
-        vals = [np.linalg.norm(_expm(A * sk) @ B, np.inf) for sk in s]
+        try:
+            vals = [np.linalg.norm(matrix_exponential(A * sk) @ B, np.inf) for sk in s]
+        except ExponentialOutOfRange:
+            return float("inf")
         return float(np.exp(nA * h) * h * np.sum(vals) * float(r))
 
     gamma.source = Citation(ZPMT, "(2.2)")

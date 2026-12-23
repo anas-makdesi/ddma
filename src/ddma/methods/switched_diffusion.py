@@ -44,6 +44,7 @@ from typing import Any
 import numpy as np
 
 from ..core.abstractions import Abstraction, Method
+from ..core.exponential import ExponentialOutOfRange, linear_flow
 from ..core.guarantees import Citation, Guarantee, RelationHolds, ValueBounds
 from ..core.multiresolution import AdaptiveBoxPartition
 from ..core.noise import GaussianNoise, _upper_tail
@@ -215,28 +216,6 @@ def _norm(a):
     return np.sqrt(np.sum(np.square(a), axis=-1))
 
 
-def _flow(F, Q, c, t: float) -> tuple:
-    """``(E, C, d)`` for the time ``t``: :math:`e^{Ft}`, the covariance
-    :math:`\\int_0^t e^{Fs} Q e^{F^\\top s} ds` and the drift :math:`\\int_0^t e^{Fs} c\\, ds`.
-    Power series for a short time ``s``, then doublings: :math:`E(2s) = E(s)^2`,
-    :math:`C(2s) = C(s) + E(s) C(s) E(s)^\\top`, :math:`d(2s) = d(s) + E(s) d(s)`.
-
-    Not ``scipy.linalg.expm``: SciPy 1.18.1 is wrong by up to 30 % for triangular matrices with two
-    nearly equal diagonal entries (test ``test_the_matrix_exponential``)."""
-    k = max(0, int(np.ceil(np.log2(max(4.0 * t * np.linalg.norm(F, 1), 1e-300)))))
-    s = t / 2.0**k
-    E, C, d = np.eye(len(F)), np.zeros_like(Q), np.zeros_like(c)
-    P, L, v = np.eye(len(F)), s * Q, s * c
-    for j in range(1, 25):
-        C, d = C + L, d + v
-        P = P @ F * (s / j)
-        E = E + P
-        L, v = (F @ L + L @ F.T) * (s / (j + 1)), F @ v * (s / (j + 1))
-    for _ in range(k):
-        C, d, E = C + E @ C @ E.T, d + E @ d, E @ E
-    return E, 0.5 * (C + C.T), d
-
-
 class _Period:
     """One mode over one period in the coordinates :math:`z = T x` with
     :math:`T = \\Lambda^{-1/2} V^\\top`, in which the covariance of :math:`z(\\Delta t)` is the
@@ -248,11 +227,11 @@ class _Period:
         n = mode.n_x
         self.tau, self.n, self.K = period, n, int(nodes)
         t = np.linspace(0.0, period, self.K + 1)
-        with np.errstate(over="ignore", invalid="ignore"):
-            flow = [_flow(mode.A, mode.G @ mode.G.T, mode.c, s) for s in t]
+        try:
+            flow = [linear_flow(mode.A, s, Q=mode.G @ mode.G.T, c=mode.c) for s in t]
+        except ExponentialOutOfRange as err:
+            raise ValueError(_TOO_FAST) from err
         E, cov, mean = (np.array(v) for v in zip(*flow))
-        if not all(np.all(np.isfinite(v)) for v in (E, cov, mean)):
-            raise ValueError(_TOO_FAST)
         lam, V = np.linalg.eigh(cov[-1])
         if not lam[0] * _MAX_CONDITION > lam[-1]:
             raise ValueError(
@@ -339,7 +318,10 @@ class _Period:
         the noise is weak in a direction that the flow stretches; the computed covariance does not
         show it. An estimate with a wide margin, not a proof."""
         N = 32
-        flow = [_flow(mode.A, mode.G @ mode.G.T, mode.c, self.tau * k / N) for k in range(N + 1)]
+        flow = [
+            linear_flow(mode.A, self.tau * k / N, Q=mode.G @ mode.G.T, c=mode.c)
+            for k in range(N + 1)
+        ]
         E, cov = np.array([f[0] for f in flow]), np.array([f[1] for f in flow])
         size = np.linalg.norm(cov, 2, axis=(1, 2))
         half = np.arange(0, N + 1, 2)  # a doubling computes E C E^T with the terms of its middle

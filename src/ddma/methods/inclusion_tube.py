@@ -44,6 +44,7 @@ from ..core import (
     ReachSetInclusion,
     Zonotope,
 )
+from ..core.exponential import ExponentialOutOfRange, linear_flow
 from ..core.timedomain import TimeScope
 from ..numerics.taylor import EnclosureError
 
@@ -132,16 +133,9 @@ def _held(bounds, lo, hi, X, h, tries):
 
 def _phi(M, h):
     """:math:`e^{Mh}`, :math:`\\int_0^h e^{Ms} ds` and :math:`\\int_0^h e^{|M|s} ds`."""
-    from scipy.linalg import expm
-
-    n = len(M)
-
-    def pair(Q):
-        E = expm(np.block([[Q, np.eye(n)], [np.zeros((n, 2 * n))]]) * h)
-        return E[:n, :n], E[:n, n:]
-
-    P, G = pair(M)
-    return P, G, pair(np.abs(M))[1]
+    eye = np.eye(len(M))
+    P, _, G = linear_flow(M, h, c=eye)
+    return P, G, linear_flow(np.abs(M), h, c=eye)[2]
 
 
 def inclusion_tube(
@@ -211,12 +205,18 @@ def inclusion_tube(
             e_lo = F.b_lo[0] - np.abs(F.A_lo[0] - S).sum(-1)
             e_hi = F.b_hi[0] + np.abs(F.A_hi[0] - S).sum(-1)
             M = np.divide(S, r, out=np.zeros_like(S), where=r > 0)
-            P, I1, W = _phi(M, h)
-            z = c + P @ (z - c) + I1 @ (0.5 * (e_lo + e_hi))
-            w = W @ (0.5 * (e_hi - e_lo)) + _WIDEN * (1 + np.abs(z))
-            G = np.hstack([P @ G, np.diag(w)])
-            rad, side = np.abs(G).sum(axis=1), t_hi - t_lo
-            if np.all(np.isfinite(z)) and np.all(rad <= 10 * side + 1e-9 * (1 + np.abs(c))):
+            side = t_hi - t_lo
+            try:
+                P, I1, W = _phi(M, h)
+            except ExponentialOutOfRange:
+                small = False
+            else:
+                z = c + P @ (z - c) + I1 @ (0.5 * (e_lo + e_hi))
+                w = W @ (0.5 * (e_hi - e_lo)) + _WIDEN * (1 + np.abs(z))
+                G = np.hstack([P @ G, np.diag(w)])
+                rad = np.abs(G).sum(axis=1)
+                small = np.all(np.isfinite(z)) and np.all(rad <= 10 * side + 1e-9 * (1 + np.abs(c)))
+            if small:
                 Z = Zonotope(z, G).reduce(order)
             else:  # a steep field on a small box: the box of the whole step is better
                 Z = Zonotope(0.5 * (t_lo + t_hi), np.diag(0.5 * side + pad))

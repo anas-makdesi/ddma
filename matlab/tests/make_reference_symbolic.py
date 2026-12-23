@@ -22,13 +22,11 @@ INPUTS = np.array([[0.0, 0.0], [0.3, 0.0], [0.0, -0.3]])
 
 
 def flow_matrices():
-    """P = e^{A tau}, G = int_0^tau e^{A s} ds (Van Loan, numpy only)."""
-    from ddma.methods.symbolic import _expm
+    """P = e^{A tau}, G = int_0^tau e^{A s} ds (numpy only)."""
+    from ddma.core.exponential import linear_flow
 
-    M = np.zeros((4, 4))
-    M[:2, :2], M[:2, 2:] = A, np.eye(2)
-    E = _expm(M * TAU)
-    return E[:2, :2], E[:2, 2:]
+    P, _, G = linear_flow(A, TAU, c=np.eye(2))
+    return P, G
 
 
 def to_matlab_order(arr, shape):
