@@ -205,8 +205,10 @@ def quantization_counterexample(
 
     - ``"controller"``: a state is read as the abstract state from which its input was taken,
       whichever that is. For a memoryless concretization relation nothing is found, whatever
-      the abstract controller; for any other relation and any choice of (nonempty) answers
-      some abstract controller gives a counterexample (theory page R-0147);
+      the abstract controller; for any other strict relation and any choice of (nonempty)
+      answers some abstract controller gives a counterexample (theory page R-0147; a successor
+      that is related to nothing is not reported here, only by
+      :func:`relation_counterexample`);
     - ``"any"``: a state may be read as any related abstract state, also when the input was
       taken from another one. This is Property 2 (eq. (9)) as printed. Thm. 4 of the source
       claims it for every memoryless concretization relation; that is not so when a state is
@@ -368,6 +370,15 @@ def _check_memoryless(concrete, abstract, relation: Relation) -> None:
             raise RelationError("the cells do not cover the concrete state space")
 
 
+def _some_input(answer):
+    """One input of an interface answer: every element of a set of answers is an answer."""
+    pts = getattr(answer, "points", None)
+    if pts is not None:
+        return np.asarray(pts, float)[0]
+    u = _one_input(answer)
+    return np.asarray(answer.lo, float) if u is None else u
+
+
 @dataclass(frozen=True, eq=False)
 class _ThroughMiddle:
     """Witness and interface of two chained relations: a concrete and an abstract state are
@@ -394,8 +405,9 @@ class _ThroughMiddle:
         if q is None:
             raise ValueError("the states are not related")
         u = self.outer.interface.concrete_inputs(q, x_a, u_a)
+        u = _some_input(u)
         if isinstance(self.middle.input_space, IndexSet):
-            u = _number(_one_input(u))
+            u = _number(u)
         return self.inner.interface.concrete_inputs(x_c, q, u)
 
     def to_dict(self) -> dict:
@@ -409,7 +421,7 @@ class _ThroughMiddle:
 
 def _compose_memoryless(inner, outer):
     """Prop. 1 (2): memoryless concretization relations chain. ``None`` when a step has no
-    witness or its middle inputs are not single inputs."""
+    witness or no interface."""
     r1, r2 = inner.relation, outer.relation
     if r1 is None or r2 is None or r1.kind != KIND or r2.kind != KIND:
         return None
@@ -446,6 +458,11 @@ def _refine_memoryless(controller, abstraction) -> RefinedController:
     r = abstraction.relation
     if r.witness is None:
         raise ValueError("refinement needs the relation's witness")
+    # a controller of a FeedbackAbstraction speaks of the cells of that abstraction only
+    own = getattr(getattr(controller, "abstraction", None), "transitions", None)
+    model = getattr(abstraction.abstract, "model", None)
+    if own is not None and model is not None and own is not model:
+        raise ValueError("the controller was synthesised on another abstraction")
     g = Guarantee(
         ClosedLoopSimulated(),
         sources=(Citation(CALBERT, "Def. 7, Sec. IV"),),
@@ -873,13 +890,17 @@ def feedback_abstraction(
     - ``gains`` (g, m, n): the feedback gains; default :func:`cancelling_gains` of the middle
       of the Jacobian bounds, which starts with 0. With the gain 0 and no overlap the result
       is the abstraction of
-      :func:`ddma.methods.jacobian_image.build_jacobian_bound_abstraction`, so with the gain
-      0 among others its controllers win from at least the same states [elementary];
+      :func:`ddma.methods.jacobian_image.build_jacobian_bound_abstraction`, except at the
+      border of ``X`` (below); more gains then only add winning states [elementary];
     - ``points_per_axis``, ``origin``, ``certified``: as for
       :class:`~ddma.methods.jacobian_image.JacobianBoundImage`.
 
     A pair is enabled when the feedback stays in ``U`` on the cell and the box around the
-    image lies in ``X``; its successors are all cells that meet this box."""
+    image lies in ``X``; its successors are all cells that meet this box. The box includes
+    margins for rounding (a relative 1e-12) and there is no tolerance at the border of ``X``:
+    a state outside ``X`` lies in no cell, so a step that could leave ``X`` by the last digit
+    is not enabled. The other grids of ddma accept a relative 2e-12 there, so they can enable
+    a pair whose image ends exactly on the border where this one does not."""
     A_lo, A_hi, B_lo, B_hi = (np.atleast_2d(np.asarray(J, float)) for J in jacobian)
     X = Box(X.lo, X.hi)
     n, m = B_lo.shape
@@ -906,15 +927,13 @@ def feedback_abstraction(
     lo, hi = cover.cell_boxes()
     states = np.arange(n_q)
     x_max = np.maximum(np.abs(X.lo), np.abs(X.hi))
-    # the image boxes are widened by a relative 1e-12 against rounding: a box that passes a
-    # face of X only by that much stays enabled (as in build_box_abstraction)
-    s_lo, s_hi = 2e-12 * (1 + np.abs(X.lo)), 2e-12 * (1 + np.abs(X.hi))
     count = 0
     for g, K in enumerate(interface.gains):
         moving = bool(K.any())
         pad = np.zeros(n)
         if moving:  # rounding of the feedback, seen in the next state
-            size = np.maximum(np.abs(box.lo), np.abs(box.hi)) + 2 * np.abs(K) @ x_max
+            # |v| is at most the largest input point plus half the range of K (x - c)
+            size = np.abs(points).max(axis=0) + 4 * np.abs(K) @ x_max
             err = 4 * (n + 4) * np.finfo(float).eps * size
             pad = np.maximum(np.abs(B_lo), np.abs(B_hi)) @ err
 
@@ -939,7 +958,7 @@ def feedback_abstraction(
             )
             if not (np.all(np.isfinite(y_lo)) and np.all(np.isfinite(y_hi))):
                 raise ValueError("f gave a value that is not finite")
-            enabled[q, p] = np.all((y_lo >= X.lo - s_lo) & (y_hi <= X.hi + s_hi), axis=1)
+            enabled[q, p] = np.all((y_lo >= X.lo) & (y_hi <= X.hi), axis=1)
             first[q, p], last[q, p] = cover.index_boxes(y_lo, y_hi)
         count += image.n_evaluations
     assumption = Assumption(

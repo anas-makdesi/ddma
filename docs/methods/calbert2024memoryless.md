@@ -26,7 +26,7 @@ The source asks more of the abstraction instead: a step must lead to **all** cel
 | **memoryless concretization** | may depend on the state | all must be expected | the state is enough |
 | alternating simulation (Tabuada 2009) | may depend on the state | one must be expected | needs memory |
 
-With cells that do not overlap the last two agree. What is left is the first difference: an abstract input may stand for a **local
+When every state lies in exactly one cell the last two agree. What is left is the first difference: an abstract input may stand for a **local
 feedback** $\kappa(x)$, which can pull the states of a cell together.
 
 ## System class and what ddma builds
@@ -41,7 +41,7 @@ An abstract input is an input point $u_i$ and a gain $K$: in cell $q$ with centr
 
 $$\kappa(x) = v + K (x - c_q),$$
 
-where $v$ is $u_i$, moved just enough for $\kappa(x) \in U$ on the whole cell. The gain 0 is always tried too. The box around the next
+where $v$ is $u_i$, moved just enough for $\kappa(x) \in U$ on the whole cell. The gain 0 is one of the default gains. The box around the next
 states comes from the growth cones of Anas Makdesi's thesis (`makdesi2023thesis`, Sec. 3.1.2), applied to $f(x, \kappa(x))$.
 
 ```python
@@ -63,7 +63,8 @@ abstraction = feedback_abstraction(
     w_hi=0.01,
 )
 controller = abstraction.reach_avoid(Box([-0.2, -0.2], [0.2, 0.2]))
-controller.contains([[0.9, 0.9]]), controller.steps_bound([[0.9, 0.9]]), controller([0.9, 0.9])
+x = [0.5, 0.5]
+controller.contains([x]), controller.steps_bound([x]), controller(x)
 ```
 
 The finite tools of the source are there too: {func}`~ddma.methods.memoryless_concretization.extended_relation` and
@@ -75,7 +76,7 @@ registry, `memoryless_concretization`: {func}`ddma.core.refine`, {func}`ddma.cor
 ## Guarantee
 
 If the bounds on the derivatives hold, the controller keeps the state in the safe set for ever, or reaches the target without entering the
-sets to avoid, from every state it claims, for every disturbance. The number of steps to the target is bounded. A state counts as won as soon as
+sets to avoid, from every state it claims, for every disturbance. A step that could leave the grid by the last digit is refused. The number of steps to the target is bounded. A state counts as won as soon as
 **one** of its cells wins [elementary, R-0147].
 
 ## What ddma found
@@ -101,17 +102,21 @@ inputs only the target itself wins, with feedback every state does.
 |---|---|---|---|
 | unstable, two states, 12 x 12 cells (script) | reach $[-0.2, 0.2]^2$ | 7.2 % | 95.9 % |
 | same | reach $[-0.4, 0.4]^2$ | 95.9 % | 95.9 % |
-| `marine_vessel`, 40 cells per axis, 27 input points | reach | 92.2 %, one of the two given starts | 93.3 %, both given starts |
+| `marine_vessel`, 40 cells per axis, 27 input points | reach | 92.2 %, one of the two given starts | 92.6 %, both given starts |
 | `lorenz_tac`, quick grid | stay safe | 56.0 % | 57.2 % |
 | `jet_engine_lavaei`, quick grid | stay safe | 18.7 % | 19.0 % |
+| `acc2d_l4dc`, quick grid | stay safe | 90.5 % | 88.7 % |
 | other entries for safety, quick grid | stay safe | | same |
 
+The loss on `acc2d_l4dc` comes from the border of the grid, not from the feedbacks: some steps may end exactly on it, within rounding.
+This method refuses them, since a state outside every cell gets no input; `ddma.jacobian_image` accepts them with a tolerance of about $10^{-12}$.
+
 So feedbacks matter when the target is about as small as a cell and little time is left for a natural contraction. For the benchmark
-entries, which are sampled quickly, the gain is small and costs about three times the transitions. With a gain for all cells computed from
+entries, which are sampled quickly, the gain is small and costs two to three times the transitions. With a gain for all cells computed from
 the middle of the derivative bounds, nothing is gained when these bounds are symmetric around 0 (the vehicle entries).
 
-**Overlap does not pay on a grid.** On `acc2d_l4dc` (20 cells per axis) cells wider by 25 % and 50 % on each side win 89.2 % and 80.0 %, against 90.5 %
-without overlap, on `jet_engine_lavaei` nothing. Each step must expect more cells. Overlap can win slightly more when the goal does not fit the grid lines.
+**Overlap rarely pays on a grid.** On `acc2d_l4dc` (20 cells per axis) cells wider by 25 % and 50 % on each side win 89.2 % and 80.0 %, against 88.7 %
+without overlap; on `jet_engine_lavaei` they win nothing, against 19.0 %. Each step must expect more cells. Overlap can win slightly more when the goal does not fit the grid lines.
 
 ## Complexity
 

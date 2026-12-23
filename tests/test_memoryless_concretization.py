@@ -2,6 +2,8 @@
 ddma.methods.memoryless_concretization, theory page R-0147)."""
 
 import itertools
+from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -408,3 +410,78 @@ def test_harness_contains_the_constant_input_method():
     ):
         old, new = (by[(f"{n}.{t}", entry)] for n in names)
         assert new[key] >= old[key] > 0
+
+
+def test_no_step_leaves_the_grid_by_rounding():
+    # x+ = 1.2 x + u from the corner -0.7: with the usual tolerance at the border of X the
+    # step ended at -0.7000000000000001, in no cell
+    Y = core.Box([-0.7], [0.7])
+    jac = ([[1.2]], [[1.2]], [[1.0]], [[1.0]])
+    pts = np.linspace(-0.7, 0.7, 6)[:, None]
+    ctrl = mc.feedback_abstraction(lambda x, u: 1.2 * x + u, jac, Y, Y, 11, pts).safety(Y)
+    x = np.array([[-0.7], [0.7], [0.0]])
+    assert ctrl.contains(x).all()
+    for _ in range(50):
+        x = 1.2 * x + ctrl.safe_inputs(x)[0]
+        assert ctrl.contains(x).all()
+    # an image that ends exactly on the border, or just behind it, is refused
+    for w in (0.0, 9e-13):
+        ab = mc.feedback_abstraction(
+            lambda x, u: u, ([[0.0]], [[0.0]], [[1.0]], [[1.0]]), U1, U1, 4, [[1.0]], w_hi=w
+        )
+        assert not ab.transitions.enabled_arr.any()
+
+
+U1 = core.Box([-1], [1])
+
+
+def _shift(cells, box=U1, points=((-0.5,), (0.0,), (0.5,))):
+    one = np.ones((1, 1))
+    return mc.feedback_abstraction(lambda x, u: x + u, (one, one, one, one), U1, box, cells, points)
+
+
+def test_refinement_refuses_the_controller_of_another_abstraction():
+    system = core.DiscreteTimeSystem(lambda x, u, w: x + u, U1, U1, None)
+    coarse, fine = _shift(5), _shift(20)
+    ctrl = fine.safety(U1)
+    assert core.refine(ctrl, fine.as_abstraction(system)).answers([0.1])
+    with pytest.raises(ValueError, match="another abstraction"):
+        core.refine(ctrl, coarse.as_abstraction(system))
+
+
+def test_chain_accepts_a_set_of_answers():
+    # one state, two inputs that do the same: the outer interface answers with both
+    T = finite(1, 2, [(0, 0, 0), (0, 1, 0)])
+    rec = mc.finite_abstraction(T, T, np.eye(1, dtype=bool))
+    both = SimpleNamespace(
+        concrete_inputs=lambda x, q, p: core.FiniteSet([[0], [1]]), to_dict=lambda: {}
+    )
+    outer = mc.finite_abstraction(rec.abstract, T, np.eye(1, dtype=bool))
+    relation = replace(outer.relation, interface=both)
+    claim = replace(outer.guarantees[0], claim=core.RelationHolds(relation))
+    outer = replace(outer, relation=relation, guarantees=(claim,))
+    ref = core.refine(lambda q: [0], core.compose(rec, outer))
+    assert len(ref.answers(0)) == 1
+
+
+def test_unbounded_input_box():
+    ab = _shift(5, core.Box([-np.inf], [np.inf]))
+    assert ab.n_inputs == 9 and ab.safety(U1).domain.all()
+
+
+@pytest.mark.parametrize("overlap", [0.0, 0.25])
+def test_stored_controller_answers_like_the_original(overlap):
+    from ddma.comparison import codecs
+    from ddma.methods import memoryless_concretization_recipe  # noqa: F401 (registers it)
+
+    codec = codecs()["cell_feedbacks"]
+    ab = _build(overlap=overlap)
+    x = X.sample(np.random.default_rng(3), 500)
+    for ctrl in (ab.safety(X), ab.reach_avoid(core.Box([-0.4] * 2, [0.4] * 2))):
+        assert codec.matches(ctrl)
+        back = codec.decode(*codec.encode(ctrl, "set"))
+        assert np.array_equal(back.cells(x), ctrl.cells(x))
+        assert np.array_equal(back.steps_bound(x), ctrl.steps_bound(x))
+        for u, v in zip(back.safe_inputs(x), ctrl.safe_inputs(x)):
+            assert np.array_equal(u, v, equal_nan=u.dtype.kind == "f")
+    assert {"enabled", "first", "last"} <= set(codec.encode(ctrl, "full")[0])
