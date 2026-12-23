@@ -139,10 +139,12 @@ from .finite import (
     as_finite,
 )
 from .finite_stochastic import (
+    BestInput,
     IntervalTransitions,
     MarkovTransitions,
     ProbabilityResult,
     SetValuedTransitions,
+    StochasticModel,
     StochasticTransitions,
 )
 from .frames import (
@@ -431,6 +433,7 @@ from .zonotope_reduction import (
 )
 
 __all__ = [
+    "BestInput",
     "Generator",
     "Jump",
     "JumpDiffusionSystem",
@@ -661,6 +664,7 @@ __all__ = [
     "MarkovTransitions",
     "ProbabilityResult",
     "SetValuedTransitions",
+    "StochasticModel",
     "StochasticTransitions",
     "GridFiniteSystem",
     "FiniteTransitionSystem",

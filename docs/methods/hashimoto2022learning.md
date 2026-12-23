@@ -2,8 +2,10 @@
 
 **Source:** `hashimoto2022learning` (Hashimoto, Saoud, Kishida, Ushio and Dimarogonas,
 "Learning-based symbolic abstractions for nonlinear control systems", Automatica 146, 2022,
-110646), read in full as arXiv:2004.01879, version 4 of 4 August 2022, on 2026-12-23; the journal
-version could not be opened, so numbers and equations below are those of version 4. Error bounds:
+110646), read in full as arXiv:2004.01879, version 4 of 4 August 2022, on 2026-12-23, and
+compared with a copy on an author's website dated 25 August 2022 (marked "Preprint submitted to Automatica"; the
+publisher's own page could not be opened). That copy has the same model, printed settings and numbers, so every remark below on the main text holds for
+it too; it leaves out the appendices, Table 1 and the memory figure and points to the arXiv version for them. Numbers and equations below are those of version 4. Error bounds:
 `srinivas2012information`, `reed2025error`. Theory register: [R-0123](../theory/R-0123.md).
 **Code:** {mod}`ddma.numerics.rkhs_regression`
 ({class}`~ddma.numerics.rkhs_regression.NoisyGaussianProcess`,

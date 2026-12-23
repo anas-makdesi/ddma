@@ -1,0 +1,4 @@
+Drone, both modes: transitions in millions, without goal and obstacles (not printed)
+  states without the outside: 51030 (printed 51030)
+  100 samples: 79.6 with noise at both steps, 106.4 with one noise per pair (printed 92.7)
+  200 samples: 136.7 with noise at both steps, 198.1 with one noise per pair (printed 154.0)
