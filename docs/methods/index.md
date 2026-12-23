@@ -44,6 +44,8 @@ vanderschaft2004equivalence
 megawati2018bisimulation
 alanwar2023datadriven
 badings2023robust
+badings2023probabilities
+gracia2025efficient
 lahijanian2015formal
 lavaei2023datadriven
 banse2023datadriven
@@ -53,13 +55,16 @@ abate2022neural
 nadali2024transfer
 edwards2023tradeoff
 abate2024bisimulation
+abate2025branching
 yang2024transition
 adams2022formal
 nadali2025stochastic
 delgrange2022distillation
 reed2025verification
 hashimoto2022learning
+skovbekk2023formal
 haesaert2017verification
+vanhuijgevoort2020similarity
 julius2009approximations
 yordanov2012temporal
 tabuada2006linear

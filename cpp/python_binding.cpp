@@ -11,6 +11,7 @@
 #include "ddma_monitor.hpp"
 #include "ddma_small_lp.hpp"
 #include "ddma_stochastic.hpp"
+#include "ddma_transport.hpp"
 #include "ddma_synthesis.hpp"
 
 #include <algorithm>
@@ -751,7 +752,65 @@ static arr mean_clusters(arri64 ptr, arr prob, arri64 mptr, arri64 members, arr 
   return out;
 }
 
+// Lowest mean under a transport budget: (mean, prob, state); the last two are empty unless
+// `plans` asks for distributions that attain the mean (2 * row length entries per pair).
+static py::tuple mean_transport(arri64 ptr, arri64 idx, arr lower, arr upper, arr free, arr lo, arr hi,
+                                arr out_lo, arr out_hi, double order, double slack, double budget,
+                                arr V, arri64 by_value, arri64 reach_ptr, arri64 reach_idx,
+                                arri64 pairs, bool plans) {
+  const auto n = std::ptrdiff_t(out_lo.size());
+  if (n < 1 || free.size() + 1 != ptr.size() || out_hi.size() != n || lo.size() != hi.size() || lo.size() % n ||
+      V.size() != lo.size() / n + 1 || by_value.size() != V.size() ||
+      (reach_ptr.size() && reach_ptr.size() != ptr.size()))
+    throw std::invalid_argument("sizes do not match");
+  const auto work = pair_work(ptr, pairs);
+  std::vector<std::int64_t> start(pairs.size() + 1, 0);
+  for (std::ptrdiff_t i = 0; i < std::ptrdiff_t(pairs.size()); ++i)
+    start[i + 1] = start[i] + ptr.data()[pairs.data()[i] + 1] - ptr.data()[pairs.data()[i]];
+  arr out(pairs.size()), prob(plans ? 2 * work : 0);
+  arri64 state(plans ? 2 * work : 0);
+  double *o = out.mutable_data(), *p = plans ? prob.mutable_data() : nullptr;
+  std::int64_t* s = plans ? state.mutable_data() : nullptr;
+  const ddma::BoxCosts c{lo.data(), hi.data(), out_lo.data(), out_hi.data(),
+                         std::ptrdiff_t(V.size()) - 1, n, order, slack};
+  const bool limited = reach_ptr.size() > 0;
+  {
+    py::gil_scoped_release release;
+    ddma::mean_transport(ptr.data(), idx.data(), lower.data(), upper.data(), free.data(), c, budget, V.data(),
+                         by_value.data(), limited ? reach_ptr.data() : nullptr,
+                         limited ? reach_idx.data() : nullptr, pairs.data(), pairs.size(), work, o,
+                         start.data(), p, s);
+  }
+  return py::make_tuple(out, prob, state);
+}
+
+// Lowest mean cost of moving all mass to the states with the label want[i] (one per pair).
+static arr cost_to_label(arri64 ptr, arri64 idx, arr lower, arr upper, arr free, arr lo, arr hi, arr out_lo,
+                         arr out_hi, double order, double slack, arri64 label, arri64 want,
+                         arri64 reach_ptr, arri64 reach_idx, arri64 pairs) {
+  const auto n = std::ptrdiff_t(out_lo.size());
+  if (n < 1 || free.size() + 1 != ptr.size() || out_hi.size() != n || lo.size() != hi.size() || lo.size() % n ||
+      label.size() != lo.size() / n + 1 || want.size() != pairs.size() ||
+      (reach_ptr.size() && reach_ptr.size() != ptr.size()))
+    throw std::invalid_argument("sizes do not match");
+  pair_work(ptr, pairs);
+  arr out(pairs.size());
+  double* o = out.mutable_data();
+  const ddma::BoxCosts c{lo.data(), hi.data(), out_lo.data(), out_hi.data(),
+                         std::ptrdiff_t(label.size()) - 1, n, order, slack};
+  const bool limited = reach_ptr.size() > 0;
+  {
+    py::gil_scoped_release release;
+    ddma::cost_to_label(ptr.data(), idx.data(), lower.data(), upper.data(), free.data(), c, label.data(),
+                        want.data(), limited ? reach_ptr.data() : nullptr,
+                        limited ? reach_idx.data() : nullptr, pairs.data(), pairs.size(), o);
+  }
+  return out;
+}
+
 PYBIND11_MODULE(_core, mod) {
+  mod.def("cost_to_label", &cost_to_label, "Lowest mean cost of moving a pair's mass to a label");
+  mod.def("mean_transport", &mean_transport, "Lowest mean of V per pair (transport budget)");
   mod.def("mean_exact", &mean_exact, "Mean of V per pair (one distribution)");
   mod.def("mean_interval", &mean_interval, "Extreme mean of V per pair (probability bounds)");
   mod.def("mean_clusters", &mean_clusters, "Extreme mean of V per pair (fixed cluster masses)");

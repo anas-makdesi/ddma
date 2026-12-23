@@ -81,6 +81,20 @@ If the system is linear and the input can move the state in every direction, use
 probabilities depend on the input only and all cells share the same samples. Its result goes into
 `probability_bounds` as above.
 
+If the matrices are uncertain, or there are fewer inputs than states, use
+{func}`~ddma.methods.target_set_abstraction.target_set_abstraction`
+({doc}`/methods/badings2023probabilities`). It steers to target sets, and its guarantees hold for all
+matrices in the hull of the given ones.
+
+## A noise law that may be off
+
+If a noise law is given but may not be exact, or if you have a few measured noise values and a distance
+that surely covers the true law, use
+{func}`~ddma.methods.wasserstein_abstraction.wasserstein_abstraction`
+({doc}`Gracia et al. 2023 and 2025 </methods/gracia2025efficient>`). The bounds then hold for every law
+within that distance. The system need not be linear. Mass moves between touching cells for free, so
+use cells that are small compared with the obstacles.
+
 ## Goals without a time limit
 
 `horizon=None` asks for ever: stay safe for ever, or reach the target at some time. Temporal logic
@@ -156,6 +170,13 @@ r.lower, r.own_upper  # what the controller found gets, per cell
 
 See {doc}`/methods/adams2022formal`, where the dynamics are neural networks.
 
+## Noise that multiplies the state, or has several peaks
+
+{func}`~ddma.methods.noise_partitioning.component_noise_system` makes a random system whose noise is added to or
+multiplies each coordinate, with laws such as a mixture of two uniform ones; every function above accepts it.
+{func}`~ddma.methods.noise_partitioning.cluster_bounds` improves the two numbers without a finer grid. See
+{doc}`/methods/skovbekk2023formal`.
+
 ## Worst-case methods for a random system
 
 Cut the noise off at a box and treat it as a disturbance. Every method of ddma for bounded
@@ -212,6 +233,10 @@ the input after the two have separated, or when the controller of the smaller mo
 The upper number does not cover runs that use it before a separation. `resume=True` in {class}`~ddma.core.RememberingPolicy` makes the controller
 start a new memory then, which helps in practice and is not part of the guarantee. The proofs are on
 [R-0100](../theory/R-0100.md).
+
+{doc}`../methods/vanhuijgevoort2020similarity` also couples the two noises, so that $\varepsilon$ can be made smaller at the
+price of a larger $\delta$, and puts the system or a smaller one on a grid in one step. Its
+{func}`~ddma.methods.coupling_compensator.robust_bounds` subtracts $\delta$ only until the goal is decided.
 
 ## Testing a relation
 

@@ -1,9 +1,9 @@
 # Bisimulation learning for deterministic integer programs (Abate et al. 2024)
 
 **Source:** `abate2024bisimulation` (Abate, Giacobbe and Schnitzer, "Bisimulation Learning", CAV
-2024), read in full as arXiv:2405.15723v1 on 2026-12-23; the version of the publisher was not
-opened. The authors' files (doi:10.5281/zenodo.11109292, MIT licence) were read and not run. The
-extension to several successors, `abate2025branching` (catalogue #115), was read and is not built.
+2024), read in full as arXiv:2405.15723v1 on 2026-12-23; the version of the publisher was
+compared on the same day (same theorems and table numbers). The authors' files (doi:10.5281/zenodo.11109292, MIT licence) were read and not run. The
+extension to several successors is {doc}`abate2025branching </methods/abate2025branching>`.
 Theory register: [R-0117](../theory/R-0117.md).
 **Code:** {mod}`ddma.methods.integer_program`, {mod}`ddma.methods.bisimulation_learning`;
 reproduction `reproductions/cav2024_abate.py`; tests `tests/test_bisimulation_learning.py`. Needs the
