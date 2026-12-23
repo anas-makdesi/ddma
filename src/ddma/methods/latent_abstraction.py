@@ -423,7 +423,8 @@ def latent_abstraction(
     latent_cells : cells per latent axis, on the smallest box that holds the image of X.
     cover_cells : cells per axis of the cover of X, or its edges (:func:`cover_grid`).
     goal, unsafe : boxes in the coordinates of ``system`` (``unsafe``: one or several); the goal
-        must not overlap an unsafe set.
+        must not share interior points with an unsafe set inside X; states in both are never
+        counted as goal.
     inputs : the input points (rows); default the single point of an input set of dimension 0.
     observe : :math:`o`, the state as a function of the source coordinates.
     image : replaces ``encoder_image(encoder, observe)``: Taylor models of source coordinates to
@@ -434,7 +435,8 @@ def latent_abstraction(
         cover the image of X.
     goal_reading : ``"all states"`` (sound), or ``"image"``: the source's case studies, where a
         cell is a goal cell when it lies in the image of the goal set (App. B.7), here
-        in a box around it. The result then says ``sound=False``.
+        in a box around it (no cell if the goal has no width inside X). The result then says
+        ``sound=False``.
     assumptions : further assumptions for the guarantee, such as those behind ``step``.
     """
     if goal_reading not in ("all states", "image"):
