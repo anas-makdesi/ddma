@@ -28,7 +28,9 @@ to it exactly.
 
 Numerics: floating point, linear programs by SciPy's HiGHS and vertex/facet enumeration by
 Qhull (SciPy, the optional ``lp`` extra). Every method says which way its rounding can err;
-the tests check exact cases and compare with linear programs.
+the tests check exact cases and compare with linear programs. The answers that guarantees rest
+on (:meth:`Polytope.box_hull`, :meth:`Polytope.support`, "empty" and "does not meet the box")
+are checked in exact arithmetic (:mod:`ddma.core._lp_bounds`).
 """
 
 from __future__ import annotations
@@ -37,7 +39,7 @@ import itertools
 
 import numpy as np
 
-from ._lp_bounds import largest_on_points, upper_bounds
+from ._lp_bounds import largest_on_points, proven_empty, upper_bounds
 from .sets import Box, Euclidean, Sampleable, SupportFunction
 from .zonotope import MeetsBoxes
 
@@ -83,6 +85,25 @@ def _lp(c, A_ub=None, b_ub=None, A_eq=None, b_eq=None):
         st, _, _ = _lp(np.zeros(n), A_ub, b_ub, A_eq, b_eq)
         return (3, None, None) if st == 0 else (2, None, None)
     raise RuntimeError(f"linear program failed: {res.message}")  # pragma: no cover
+
+
+def _no_point(H, k, H_eq, k_eq) -> bool:
+    """Whether the rows have no point: the solver finds none, and there is a proof."""
+    try:
+        st, _, _ = _lp(np.zeros(H.shape[1]), H, k, H_eq, k_eq)
+    except RuntimeError:  # the solver failed: only the proof counts
+        st = 2
+    return st == 2 and proven_empty(H, k, H_eq, k_eq)
+
+
+def _largest(d, H, k, H_eq, k_eq):
+    """The solver's ``(status, value)`` of the largest ``d @ x``; status ``None`` when it
+    fails."""
+    try:
+        st, _, val = _lp(-np.asarray(d, float), H, k, H_eq, k_eq)
+    except RuntimeError:
+        return None, None
+    return st, (None if val is None else -val)
 
 
 def _nullspace(E, n, tol=1e-10):
@@ -307,33 +328,33 @@ class Polytope:
         return bool(ok[0]) if single else ok
 
     def is_empty(self) -> bool:
-        """Whether the set has no point (one linear program; cached)."""
+        """Whether the set, with the numbers as stored, has no point; cached. "Empty" only
+        with a proof checked in exact arithmetic (:mod:`ddma.core._lp_bounds`): a linear program
+        that finds no point is not enough, since the solver takes tiny coefficients for zero.
+        A set that is empty by less than the solver's tolerance (about 1e-7) can count as not
+        empty."""
         if self._empty is None:
-            st, _, _ = _lp(np.zeros(self.dim), *self._lp_rows())
-            self._empty = st == 2
+            self._empty = _no_point(*self._lp_rows())
         return self._empty
 
     def support(self, D) -> np.ndarray:
         """Support function :math:`h(d) = \\sup_{x} d^\\top x` for each row of ``D``
-        (capability :class:`~ddma.core.SupportFunction`): one linear program per direction;
-        ``+inf`` where unbounded, ``-inf`` for every direction of the empty set."""
+        (capability :class:`~ddma.core.SupportFunction`); ``+inf`` where unbounded, ``-inf``
+        for every direction of the empty set. Never below :math:`d^\\top x` for a point of the
+        set, whatever the size of the coefficients, and above the largest one by no more than
+        the solver's accuracy: linear programs propose the bound, exact arithmetic evaluates
+        it, as in :meth:`box_hull`."""
         D = np.atleast_2d(np.asarray(D, float))
         if D.shape[1] != self.dim:
             raise ValueError(f"directions must have {self.dim} coordinates")
         if self.is_empty():
             return np.full(D.shape[0], -np.inf)
-        if self._vertices is not None:
-            return (D @ self._vertices.T).max(axis=1)
-        out = np.empty(D.shape[0])
-        for i, d in enumerate(D):
-            st, _, val = _lp(-d, *self._lp_rows())
-            out[i] = np.inf if st == 3 else -val
-        return out
+        return self._upper_bounds(D)
 
     def box_hull(self) -> Box:
         """The smallest box containing the set, up to the solver's accuracy; infinite where
         the set is unbounded. Raises ``ValueError`` for the empty set, by the answer of
-        :meth:`is_empty`, which is the solver's own. Cached.
+        :meth:`is_empty`. Cached.
 
         Every side is a bound that holds for every point of the set as stored, with
         coefficients of any size: 2n linear programs propose it and it is evaluated in exact
@@ -354,12 +375,14 @@ class Polytope:
                 self._hull = Box(np.minimum(lo, hi), np.maximum(lo, hi))
         return self._hull
 
-    def _upper_bounds(self, D) -> np.ndarray:
+    def _upper_bounds(self, D, rounded=False) -> np.ndarray:
         """Per row ``d`` of ``D`` a number that :math:`d^\\top x` never exceeds on the
-        (non-empty) set: :meth:`support` with the proof of :meth:`box_hull`."""
+        (non-empty) set (:mod:`ddma.core._lp_bounds`): :meth:`support` without its checks.
+        ``rounded``: see :func:`ddma.core._lp_bounds.upper_bounds`; for tests
+        with a tolerance only."""
         D = np.atleast_2d(np.asarray(D, float))
         if self._points is None:
-            return upper_bounds(D, *self._lp_rows())
+            return upper_bounds(D, *self._lp_rows(), rounded=rounded)
         return largest_on_points(D, self._points)
 
     def is_bounded(self) -> bool:
@@ -415,11 +438,29 @@ class Polytope:
                 st, _, val = _lp(H[i], H[rest], k[rest], Eall, fall)
                 if st == 0 and k[i] - val <= tol:  # min of h_i x over the set is k_i
                     found[i] = True
-            if not found.any():  # pragma: no cover - numerical corner
+            if not found.any():
+                U = self._unit_rows()
+                if U is not None:  # the solver takes small coefficients for zero
+                    return U._affine_hull()
                 raise RuntimeError(
                     "could not find the affine hull of this polytope (numerically degenerate)"
                 )
             implicit |= found
+
+    def _unit_rows(self) -> Polytope | None:
+        """The same set with rows of unit length (up to rounding), for the solver; ``None``
+        when they have it."""
+        out, change = [], False
+        for M, v in ((self.H, self.k), (self.H_eq, self.k_eq)):
+            r = np.linalg.norm(M, axis=1)
+            r[r == 0] = 1.0
+            change = change or bool(np.any(np.abs(r - 1.0) > 1e-9))
+            out += [M / r[:, None], v / r]
+        if not change:
+            return None
+        U = Polytope(*out)
+        U._empty = self._empty
+        return U
 
     def vertices(self) -> np.ndarray:
         """The vertices :math:`V(X)` (one per row), so that the set is their convex hull
@@ -463,7 +504,8 @@ class Polytope:
     def minimal(self) -> Polytope:
         """The same set with redundant inequality rows removed (one linear program per row:
         a row is dropped when the other rows already keep :math:`h_i^\\top x \\le k_i`, up to
-        the tolerance) and independent equality rows; rows are scaled to unit length."""
+        the tolerance; at the end the rows kept must prove that of every row dropped) and
+        independent equality rows; rows are scaled to unit length."""
         if self.is_empty():
             return Polytope.empty(self.dim)
         n = self.dim
@@ -471,6 +513,8 @@ class Polytope:
         if E.shape[0]:
             # keep the first linearly independent equality rows (the set is non-empty, so
             # the dropped ones are implied by the kept ones)
+            nE = np.linalg.norm(E, axis=1)
+            E, f = E[nE > 0] / nE[nE > 0, None], f[nE > 0] / nE[nE > 0]
             rows, basis = [], np.zeros((0, n))
             for i in range(E.shape[0]):
                 cand = np.vstack([basis, E[i]])
@@ -478,19 +522,20 @@ class Polytope:
                     basis = cand
                     rows.append(i)
             E, f = E[rows], f[rows]
-            nE = np.linalg.norm(E, axis=1)
-            E, f = E / nE[:, None], f / nE
-        H, k = self.H, self.k
-        nrm = np.linalg.norm(H, axis=1)
-        zero = nrm <= 1e-14
-        H, k = H[~zero] / nrm[~zero, None], k[~zero] / nrm[~zero]
+        nrm = np.linalg.norm(self.H, axis=1)
+        some = nrm > 0
+        H, k, nrm = self.H[some] / nrm[some, None], self.k[some] / nrm[some], nrm[some]
         tol = 1e-9 * self._scale()
-        keep = np.ones(H.shape[0], bool)
-        for i in range(H.shape[0]):
+        keep = nrm > 1e-14  # smaller rows are mostly rounding; the proof below decides
+        for i in np.flatnonzero(keep):
             keep[i] = False
-            st, _, val = _lp(-H[i], H[keep], k[keep], E, f)
-            if st == 3 or (st == 0 and -val > k[i] + tol):
-                keep[i] = True
+            st, val = _largest(H[i], H[keep], k[keep], E, f)
+            keep[i] = st not in (0, 2) or (st == 0 and val > k[i] + tol)
+        # the solver can miss the use of a row: what it dropped needs a proof
+        gone = np.flatnonzero(~keep)
+        if gone.size:
+            up = upper_bounds(H[gone], H[keep], k[keep], E, f, rounded=True)
+            keep[gone[up > k[gone] + tol]] = True
         P = Polytope(H[keep], k[keep], E, f)
         P._empty, P._bounded, P._vertices = False, self._bounded, self._vertices
         P._points = self._points
@@ -548,9 +593,16 @@ class Polytope:
         c[-1] = -1.0
         flat = self.H_eq.shape[0] > 0 and np.linalg.matrix_rank(self.H_eq, tol=1e-12) > 0
         if flat:
-            _, x, _ = _lp(np.zeros(n), *self._lp_rows())
+            st, x, _ = _lp(np.zeros(n), *self._lp_rows())
+        else:
+            st, sol, _ = _lp(c, A, b, Aeq, self.k_eq)
+        if st == 2:  # the solver finds no point, and there is no proof that there is none
+            U = self._unit_rows()
+            if U is None:
+                raise RuntimeError("the linear program of the Chebyshev ball finds no point")
+            return U.chebyshev_ball()
+        if flat:
             return x, 0.0
-        st, sol, _ = _lp(c, A, b, Aeq, self.k_eq)
         if st == 3:
             _, x, _ = _lp(np.zeros(n), *self._lp_rows())
             return x, float("inf")
@@ -706,26 +758,33 @@ class Polytope:
         """Whether ``other`` (any set with a support function) is a subset: every row
         satisfies :math:`h_{Y}(h_i) \\le k_i` and every equality row holds on all of
         ``other`` [elementary]. Each comparison allows ``tol`` times the size of the data, so
-        rounding errs towards True; the support values come from linear programs (for a
-        polytope ``other``) whose own error, about HiGHS's feasibility tolerance (1e-7),
-        can go either way. A negative ``tol`` asks for a margin: then a set with equality
-        rows contains nothing but sets on which those rows hold exactly (in practice: no
-        inclusion is certified). The empty set is a subset of everything."""
+        rounding errs towards True by that much; the support values of a polytope ``other``
+        are proven bounds (:meth:`support`), never too small, except that in a direction
+        without a bound two rows that are parallel up to rounding count as parallel. A
+        negative ``tol`` asks for a margin: then a set with equality rows contains
+        nothing but sets on which those rows hold exactly (in practice: no inclusion is
+        certified). The empty set is a subset of everything."""
         if not hasattr(other, "support"):
             raise TypeError("contains_set needs a set with a support function")
         if getattr(other, "is_empty", None) is not None and callable(other.is_empty):
             if other.is_empty():
                 return True
         eps = tol * self._scale()
+        support = other.support
+        if isinstance(other, Polytope) and tol >= 0:
+
+            def support(D):
+                return other._upper_bounds(D, rounded=True)
+
         if self.H.shape[0]:
-            h = np.asarray(other.support(self.H), float)
+            h = np.asarray(support(self.H), float)
             if np.all(h == -np.inf):
                 return True
             if np.any(h > self.k + eps):
                 return False
         if self.H_eq.shape[0]:
-            up = np.asarray(other.support(self.H_eq), float)
-            dn = -np.asarray(other.support(-self.H_eq), float)
+            up = np.asarray(support(self.H_eq), float)
+            dn = -np.asarray(support(-self.H_eq), float)
             e = max(eps, 0.0)  # a negative tol asks equality rows to hold exactly
             if np.any(up > self.k_eq + e) or np.any(dn < self.k_eq - e):
                 return False
@@ -735,9 +794,9 @@ class Polytope:
         """One boolean per row of the closed boxes ``[lo, hi]`` (k, n): False only when the
         set and the box are disjoint (capability :class:`~ddma.core.MeetsBoxes`). A box is
         first dropped when one row of the polytope separates it, then a linear program
-        decides the rest. Both steps err only towards True (by ``tol`` and by the linear
-        program's feasibility tolerance, about 1e-7 in HiGHS), the safe side for a test of
-        which cells a successor set may reach. Boxes
+        and a proof as in :meth:`is_empty` decide the rest. Both steps err only towards True (by
+        ``tol`` and by the linear program's feasibility tolerance, about 1e-7 in HiGHS), the
+        safe side for a test of which cells a successor set may reach. Boxes
         with an infinite bound answer True unless a row separates them."""
         lo = np.atleast_2d(np.asarray(lo, float))
         hi = np.atleast_2d(np.asarray(hi, float))
@@ -754,16 +813,18 @@ class Polytope:
             with np.errstate(invalid="ignore"):
                 a = np.where(self.H[None] == 0, 0.0, self.H[None] * lo[:, None, :])
                 b = np.where(self.H[None] == 0, 0.0, self.H[None] * hi[:, None, :])
-            mins = np.minimum(a, b).sum(axis=2)  # (k, m)
-            out &= ~np.any(mins > self.k + eps, axis=1)
+            low = np.minimum(a, b)
+            mins = low.sum(axis=2)  # (k, m)
+            with np.errstate(invalid="ignore"):
+                room = 4 * (self.dim + 1) * np.finfo(float).eps * np.abs(low).sum(axis=2)
+                out &= ~np.any(mins - room > self.k + eps, axis=1)
         n = self.dim
         eye = np.eye(n)
         for i in np.flatnonzero(out):
             fin_hi, fin_lo = np.isfinite(hi[i]), np.isfinite(lo[i])
             A = np.vstack([self.H, eye[fin_hi], -eye[fin_lo]])
             b = np.concatenate([self.k + eps, hi[i][fin_hi] + eps, -lo[i][fin_lo] + eps])
-            st, _, _ = _lp(np.zeros(n), A, b, self.H_eq, self.k_eq)
-            out[i] = st != 2
+            out[i] = not _no_point(A, b, self.H_eq, self.k_eq)
         return out
 
     def projection(self, dims) -> Polytope:
@@ -791,6 +852,7 @@ class Polytope:
             return [self]
         Hq = np.vstack([Q.H, Q.H_eq, -Q.H_eq])
         kq = np.concatenate([Q.k, Q.k_eq, -Q.k_eq])
+        hull = self.box_hull()
         pieces = []
         for j in range(Hq.shape[0]):
             P = Polytope(
@@ -799,12 +861,15 @@ class Polytope:
                 self.H_eq,
                 self.k_eq,
             )
-            if P.is_empty():
-                continue
-            st, _, val = _lp(-Hq[j], *P._lp_rows())
             thr = tol * max(1.0, abs(kq[j]), float(np.linalg.norm(Hq[j])))
-            if st == 3 or (st == 0 and -val - kq[j] > thr):
-                pieces.append(P)
+            # dropped only with a proof that h_j x - k_j <= thr on the rest of the set
+            rest = (np.vstack([self.H, Hq[:j]]), np.r_[self.k, kq[:j]], self.H_eq, self.k_eq)
+            st, val = _largest(Hq[j], *rest)
+            if st in (0, 2) and not (st == 0 and val - kq[j] > thr):
+                up = upper_bounds(Hq[j], *rest, box=(hull.lo, hull.hi), rounded=True)[0]
+                if up - kq[j] <= thr or _no_point(*rest):
+                    continue
+            pieces.append(P)
         return pieces
 
     # ------------------------------------------------------------------ records

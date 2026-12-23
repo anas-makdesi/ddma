@@ -22,6 +22,7 @@ from ddma.methods.neural_network import LinearBounds, NeuralNetwork, fit_network
 from ddma.methods.neural_regions import (  # noqa: E402
     LinearRegion,
     PiecewiseAffineAbstraction,
+    _hull,
     _max_on_cut_box,
     certify_region_errors,
     linear_regions,
@@ -434,6 +435,16 @@ def paper():
         yield module
     finally:
         sys.path.remove(str(REPRO))
+
+
+def test_box_of_a_region_with_a_tiny_coefficient():
+    """x1 + 0.9e-9 x2 <= 1 with x2 >= -1e3 reaches 1 + 0.9e-6; the solver alone stops at 1."""
+    P = Polytope([[1, 0.9e-9], [-1, 0], [0, 1], [0, -1]], [1, 0, 1e3, 1e3])
+    lo, hi = _hull(P)
+    assert hi[0] >= 1 + 0.9e-6 - 1e-15 and hi[0] < 1 + 1e-6
+    f = lambda x: x[:, :1]  # noqa: E731
+    region = LinearRegion(P, np.array([[1.0, 0.0]]), np.zeros(1))
+    assert certify_region_errors(f, [region], 1e-3).holds
 
 
 def test_reproduction_published_models(paper):
