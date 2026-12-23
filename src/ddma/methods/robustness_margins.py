@@ -714,10 +714,22 @@ def _same_cells(A, B) -> bool:
     return len(a) == len(b) and all(np.array_equal(x, y) for x, y in zip(a, b))
 
 
-def _same_points(U, inputs) -> bool:
-    """False when both are lists of input points and differ."""
-    points = getattr(U, "points", None)
-    return points is None or inputs is None or np.array_equal(points, inputs)
+def _same_inputs(cells, points, other_cells, other_points) -> bool:
+    """False when input ``p`` means different inputs on the two sides; a point agrees with a
+    cell that holds it."""
+    if points is not None and other_points is not None:
+        return np.array_equal(points, other_points)
+    if points is None and other_points is None:
+        return _same_cells(cells, other_cells)
+    if points is None:
+        points = other_points
+    else:
+        cells = other_cells
+    if getattr(cells, "edges", None) is None:
+        return True
+    lo, hi = cells.cell_boxes(np.arange(cells.n_cells))
+    pts = np.asarray(points, float)
+    return pts.shape == lo.shape and bool(np.all((lo <= pts) & (pts <= hi)))
 
 
 def _from_controller(reach, ctrl) -> LayeredController:
@@ -737,10 +749,14 @@ def _from_controller(reach, ctrl) -> LayeredController:
     allowed, domain = np.asarray(ctrl.allowed, bool), np.asarray(ctrl.domain, bool)
     if allowed.shape != (reach.n_states, reach.n_inputs):
         raise ValueError("the controller and reach have different cells or inputs")
+    points = getattr(src, "inputs", None) if isinstance(src, ReachBoxes) else None
+    if isinstance(src, ReachBoxes) and src.abstraction is not None:
+        src = src.abstraction
+    U = getattr(src, "U", None)
+    points = getattr(U, "points", None) if points is None else points
     if src is not None and not (
         _same_cells(getattr(src, "X", None), reach.X)
-        and _same_cells(getattr(src, "U", None), getattr(reach.abstraction, "U", None))
-        and _same_points(getattr(src, "U", None), reach.inputs)
+        and _same_inputs(U, points, getattr(reach.abstraction, "U", None), reach.inputs)
     ):
         raise ValueError("the controller was made on another grid or with other inputs")
     if ctrl.value is None:

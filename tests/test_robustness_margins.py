@@ -537,3 +537,36 @@ def test_wrong_arguments():
         ReachBoxes(X, z + 1, z)
     with pytest.raises(ValueError):
         ReachBoxes(X, z[:2], z[:2])
+
+
+def test_controllers_of_other_inputs_are_refused():
+    X, ok = ddma.RectangularPartition.uniform([0], [4], [8]), np.ones(8, bool)
+    U = np.array([[-1.0], [0.0], [1.0]])
+
+    def image(lo, hi, u):
+        return 0.5 * lo + 1 + 0.3 * u, 0.5 * hi + 1 + 0.3 * u
+
+    def learned(a, b):
+        P = ddma.RectangularPartition.uniform([a], [b], [3])
+        z = np.random.default_rng(0).uniform([0, a], [4, b], (4000, 2))
+        z[:2] = [0, a], [4, b]
+        y = 0.5 * z[:, :1] + 1 + 0.3 * z[:, 1:]
+        f = ddma.PartitionedSimulatingMap.from_data(
+            z, y, ddma.RectangularPartition.product(X, P), [0], [0.02]
+        )
+        return ddma.SymbolicAbstraction(X, P, f)
+
+    A = build_box_abstraction(image, Box([0], [4]), U, [8])
+    R, far = ReachBoxes.from_abstraction(A), learned(1.5, 2.5)
+    for reach, source in (
+        (R, far),  # points against cells that do not hold them
+        (ReachBoxes.from_abstraction(far), A),
+        (R, ReachBoxes.from_box_image(image, X, U / 2)),
+        (R, ReachBoxes.from_abstraction(far)),
+    ):
+        with pytest.raises(ValueError, match="other inputs"):
+            robustness_margins(reach, ddma.safety(source, ok))
+    # the same abstraction read twice, and points inside the cells
+    m = robustness_margins(R, ddma.safety(ReachBoxes.from_abstraction(A), ok))
+    assert len(m.guarantee.depends_on) == 1
+    assert len(robustness_margins(R, ddma.safety(learned(-1, 1), ok)).guarantee.depends_on) == 2
