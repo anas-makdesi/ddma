@@ -33,26 +33,42 @@ from ddma import core
 from ddma.core.rectangular import RectangularPartition
 from ddma.methods import guided_abstraction as ga
 
+
 def f(x, u):  # position and speed; the speed stays in [-1, 1]
     v = np.minimum(np.maximum(x[:, 1] + u[:, 0], -1), 1)
     return np.stack([x[:, 0] + v, v], axis=1)
 
+
 def box(a, b, c, d):  # f grows with x and u, so its corners bound it
     return f(a, c), f(b, d)
+
 
 X, U = core.Box([0, -1], [10, 1]), core.Box([-0.5], [0.5])
 system = core.StochasticSystem.from_nominal(
     core.DiscreteTimeSystem(lambda x, u, w: f(x, u), X, U),
-    core.GaussianNoise(std=[0.1, 0]), nominal_box=box)
+    core.GaussianNoise(std=[0.1, 0]),
+    nominal_box=box,
+)
 grid = RectangularPartition.uniform([0, -1], [10, 1], [50, 8])
 points = np.linspace(-0.5, 0.5, 5)[:, None]
+
 
 def guide(x):  # any controller, for example a trained network: be fast on the way, brake at 8.5
     return np.clip(np.clip(8.5 - x[:, :1], -0.8, 0.8) - x[:, 1:], -0.5, 0.5)
 
+
 target, start = core.Box([8, -1], [9, 1]), [[1.0, 0.0]] * 1000
-tube = ga.guided_tube(system, grid, points, guide, start, margin=(2, 1), n_inputs=3,
-                      steps=30, rng=np.random.default_rng(0))
+tube = ga.guided_tube(
+    system,
+    grid,
+    points,
+    guide,
+    start,
+    margin=(2, 1),
+    n_inputs=3,
+    steps=30,
+    rng=np.random.default_rng(0),
+)
 model = ga.guided_abstraction(system, tube, noise_cells=[10, 1], open_axes=1)
 result = ga.guided_reach_avoid(model, target)
 tube.n_pairs, grid.n_cells * len(points)  # 468 of 2000
