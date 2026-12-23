@@ -12,6 +12,13 @@ For the squared-exponential kernel :math:`\\kappa(z, z') = s^2 \\exp(-\\tfrac12 
 - :meth:`GaussianProcess.box_bounds`: bounds of all such :math:`\\Psi` on whole boxes
   (``R-0120``, item 8, elementary).
 
+For a function that is itself *drawn* from the process (a Bayesian reading, with Gaussian errors of
+variance :math:`\\sigma_n^2` in the data):
+
+- :meth:`GaussianProcess.box_moments`: ranges of :math:`\\mu` and :math:`\\sigma` on boxes;
+- :meth:`GaussianProcess.sample_error`: a bound on :math:`|\\Psi - \\mu|` on a whole box that holds
+  with a chosen probability, for all points of the box at once (``R-0133``, item 4).
+
 **The norm bound B is an assumption that data cannot prove.** A Lipschitz constant does not give
 one for this kernel: its functions are analytic, and most Lipschitz functions are not in the space.
 :meth:`GaussianProcess.norm` is the norm of the interpolant, a lower bound on every possible B.
@@ -144,3 +151,108 @@ class GaussianProcess:
         two = dev[0][:, None] * radius + s * np.broadcast_to(np.asarray(B, float), size.shape) * rho
         w = np.minimum(one, two)
         return mu - w, mu + w
+
+    def _local(self, lo, hi) -> tuple:
+        """At the centre c of each box, in the coordinates :math:`v = (z - c) / \\ell`: the half
+        widths (k, d), the value and the partial derivatives of :math:`\\mu` (k, 1 + d, m), and the
+        posterior covariance matrix of the value and the partial derivatives (k, 1 + d, 1 + d).
+        Before any data that matrix is :math:`s^2 I`."""
+        from scipy.linalg import solve_triangular
+
+        k, p = len(lo), self.n_in + 1
+        c, v = 0.5 * (lo + hi), 0.5 * (hi - lo) / self.ell
+        K = self.kernel(c, self.Z)  # (k, N)
+        gap = (self.Z[None] - c[:, None]) / self.ell  # (k, N, d)
+        rows = np.concatenate([K[:, None], np.moveaxis(K[..., None] * gap, 2, 1)], axis=1)
+        value = rows @ self.alpha
+        V = solve_triangular(self._L, rows.reshape(k * p, -1).T, lower=True, check_finite=False)
+        V = V.T.reshape(k, p, -1)
+        J = self.signal**2 * np.eye(p) - V @ np.moveaxis(V, 1, 2)
+        return v, value, J
+
+    @staticmethod
+    def _corners(v) -> np.ndarray:
+        """The corners of the boxes [-v, v]: (k, 2^d, d)."""
+        d = v.shape[1]
+        return v[:, None] * (1.0 - 2.0 * ((np.arange(2**d)[:, None] >> np.arange(d)) & 1))
+
+    @staticmethod
+    def _size(J, w) -> np.ndarray:
+        """:math:`\\sqrt{w^\\top J w}` for the rows w (k, corners, p)."""
+        return np.sqrt(np.maximum(((w @ J) * w).sum(axis=2), 0.0))
+
+    def _boxes(self, z_lo, z_hi, chunk: int = 4096):
+        lo, hi = np.atleast_2d(np.asarray(z_lo, float)), np.atleast_2d(np.asarray(z_hi, float))
+        if lo.shape != hi.shape or lo.shape[1] != self.n_in or not np.all(lo <= hi):
+            raise ValueError(f"boxes need {self.n_in} columns and lo <= hi")
+        for at in range(0, len(lo), chunk):
+            rows = slice(at, at + chunk)
+            yield rows, *self._local(lo[rows], hi[rows])
+
+    def box_moments(self, z_lo, z_hi) -> tuple:
+        """``(mean_lo, mean_hi, std_lo, std_hi)`` with :math:`\\mu(z)` in ``[mean_lo, mean_hi]``
+        (k, m) and :math:`\\sigma(z)` in ``[std_lo, std_hi]`` (k,) for every z in a box (rows).
+
+        Both are compared with their first-order values at the centre: with
+        :math:`\\rho^2 = \\sum_i v_i^2` for the half widths :math:`v` in length scales, the kernel
+        functions of z and of the centre differ from the first-order term by at most
+        :math:`\\tfrac{\\sqrt 3}{2} s \\rho^2` in the norm of the kernel (``R-0120``, item 8;
+        ``R-0133``, item 2). `patane2022adversarial` solves optimisation problems for the same
+        ranges."""
+        k = len(np.atleast_2d(z_lo))
+        lo, hi = np.empty((2, k, self.n_out))
+        s_lo, s_hi = np.empty((2, k))
+        # the norm of the mean itself: alpha' K alpha
+        size = np.sqrt(np.maximum((self.alpha * (self.Y - self.noise**2 * self.alpha)).sum(0), 0))
+        for rows, v, value, J in self._boxes(z_lo, z_hi):
+            rest = 0.5 * np.sqrt(3) * self.signal * (v**2).sum(axis=1)
+            w = (np.abs(value[:, 1:]) * v[..., None]).sum(axis=1) + rest[:, None] * size
+            lo[rows], hi[rows] = value[:, 0] - w, value[:, 0] + w
+            corners = self._corners(v)
+            ones = np.ones((*corners.shape[:2], 1))
+            top = self._size(J, np.concatenate([ones, corners], axis=2)).max(axis=1)
+            slope = self._size(J[:, 1:, 1:], corners).max(axis=1)
+            s_hi[rows] = np.minimum(top + rest, self.signal)
+            s_lo[rows] = np.maximum(np.sqrt(np.maximum(J[:, 0, 0], 0.0)) - slope - rest, 0.0)
+        return lo, hi, np.minimum(s_lo, s_hi), s_hi
+
+    def sample_error(self, z_lo, z_hi, beta) -> np.ndarray:
+        """A number e per box and output (k, m): if :math:`\\Psi` is drawn from this process and the
+        data are its values plus independent Gaussian errors of standard deviation ``noise``, then,
+        given the data, :math:`|\\Psi(z) - \\mu(z)| \\le e` holds *for all z in the box at once*
+        with probability at least :math:`1 - \\beta`, for each output (``R-0133``, item 4).
+
+        ``beta``: one number, or one per box. The first-order part of the error at the centre is a
+        Gaussian vector and is bounded at the corners of the box; the terms of order n >= 2 are
+        bounded by their distribution before any data, with a share :math:`\\beta 2^{-n}` each.
+        `lederer2019uniform` bounds the same error with a finite cover and Lipschitz constants."""
+        from scipy.special import chdtri, ndtri
+
+        k, d = len(np.atleast_2d(z_lo)), self.n_in
+        beta = np.broadcast_to(np.asarray(beta, float), (k,))
+        if not np.all((beta > 0) & (beta < 1)):
+            raise ValueError("beta must lie between 0 and 1")
+        out = np.empty(k)
+        for rows, v, _, J in self._boxes(z_lo, z_hi):
+            b = beta[rows]
+            corners = self._corners(v)
+            w = np.concatenate([np.ones((*corners.shape[:2], 1)), corners], axis=2)
+            first = -ndtri(b / 4 / 2**d) * self._size(J, w).max(axis=1)
+            rho2 = (v**2).sum(axis=1)
+            last = max(d, 6, int(np.ceil(8 * rho2.max(initial=0))))
+            term, rest, n, count = 0.0, 0.0, 1, d
+            power = np.sqrt(rho2)  # rho^n / sqrt(n!)
+            while n < last:
+                n += 1
+                count = count * (n + d - 1) // n  # monomials of degree n
+                power = power * np.sqrt(rho2 / n)
+                share = b * 0.5**n
+                if n <= 4:
+                    radius = np.sqrt(chdtri(count, share))
+                else:  # Chernoff bound, R-0133, item 4
+                    radius = np.sqrt(count) + np.sqrt(-2 * np.log(share))
+                term = radius * power
+                rest = rest + term
+            # from here on every term is at most half of the one before
+            out[rows] = first + self.signal * (rest + term)
+        return np.repeat(out[:, None], self.n_out, axis=1)
