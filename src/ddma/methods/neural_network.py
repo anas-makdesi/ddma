@@ -69,6 +69,13 @@ def _boxes(lo, hi, d):
     return lo, hi
 
 
+def _open_ends(lo, hi):
+    """Bounds without the ends that overflowed: these say nothing, as a sum of huge terms may be
+    finite after all."""
+    lo = np.where(np.isnan(lo) | (lo == np.inf), -np.inf, lo)
+    return lo, np.where(np.isnan(hi) | (hi == -np.inf), np.inf, hi)
+
+
 def _s_lines(f, rate, lo, up):
     """A line above and a line below an increasing function ``f`` with derivative ``rate`` that is
     convex for y < 0 and concave for y > 0, on [lo, up]: ``(slope, constant)`` of each
@@ -226,6 +233,7 @@ class NeuralNetwork:
                     B = self._backward(np.eye(b.size)[free], j, out, c, r)
                     nl[:, free] = np.maximum(nl[:, free], B.b_lo - np.abs(B.A_lo).sum(-1))
                     nu[:, free] = np.minimum(nu[:, free], B.b_hi + np.abs(B.A_hi).sum(-1))
+            nl, nu = _open_ends(nl, nu)
             nl = np.minimum(nl, nu)  # crossed by rounding only
             size = size @ np.abs(W).T + np.abs(b)
             if self._kind(j) == "step":
@@ -249,7 +257,7 @@ class NeuralNetwork:
         kind = self._kind(layer)
         if kind == "step":
             flat = np.zeros(np.broadcast(lo, up).shape)
-            return flat, (up > 0).astype(float), flat, (lo > 0).astype(float)
+            return flat, (~(up <= 0)).astype(float), flat, (lo > 0).astype(float)
         if kind != "relu":
             return _s_lines(self._activate, self._rate, lo, up)
         a = self.slope
@@ -304,6 +312,20 @@ class NeuralNetwork:
         c, r = 0.5 * (lo + hi), 0.5 * (hi - lo)
         return self._backward(np.eye(self.n_out), len(self.weights) - 1, self._ranges(c, r), c, r)
 
+    def lipschitz_bound(self) -> float:
+        """A Lipschitz constant in the infinity norm: the largest row sum of
+        :math:`|W_L| \\cdots |W_1|`. All activations here have slopes in [0, 1], so every
+        generalised Jacobian is :math:`W_L D_{L-1} \\cdots D_1 W_1` with diagonal
+        :math:`0 \\le D_k \\le I` and is bounded entrywise by that product [elementary]. Never
+        larger than the product of the norms of the layers, the plain bound that
+        [combettes2020lipschitz] improve on in their setting."""
+        if self.activation not in ("relu", "tanh", "sigmoid"):
+            raise ValueError(f"no Lipschitz bound for activation {self.activation!r}")
+        S = np.ones(self.n_in)
+        for W in self.weights:
+            S = np.abs(W) @ S
+        return float(S.max())
+
     def _output_bounds(self, outputs, c, r) -> LinearBounds:
         """Affine bounds of output ``outputs[i]`` alone on box ``i`` (one row per box)."""
         C = np.eye(self.n_out)[outputs][:, None, :]
@@ -312,7 +334,7 @@ class NeuralNetwork:
     def box_bounds(self, z_lo, z_hi) -> tuple:
         """``(lo, hi)`` (k, n_out) containing the network's values on each box (the
         contract :class:`ddma.core.IntervalMap`)."""
-        return self.linear_bounds(z_lo, z_hi).interval()
+        return _open_ends(*self.linear_bounds(z_lo, z_hi).interval())
 
     def to_dict(self) -> dict:
         """Plain-data form."""
