@@ -5,30 +5,24 @@ import numpy as np
 __all__ = []
 
 
-def _gaps(e):
-    """The distance from each of the sorted faces ``e`` to the next one, on either side."""
-    d = np.diff(e)
-    return np.minimum(np.append(d, np.inf), np.insert(d, 0, np.inf))
+def face_slack(lo, hi):
+    """``(tlo, thi)`` for cells ``[lo, hi]`` (K, n): how far a set face may be from each cell face
+    to count as the same, since both are rounded.
 
-
-def face_slack(cells):
-    """``(tlo, thi)`` for the cells of a partition, (K, n) each: how far a set face may be from
-    each cell face to count as the same, since both are rounded.
-
-    It is 1e-9 of the distance to the next cell face of that axis or, if more, 4 units of rounding
-    of the face, but at most 1e-3 of that distance. For a face of the grid that an
-    ``AdaptiveBoxPartition`` was split from, the 1e-9 refer to the distance in that grid, since
-    the face is as inexact as before the splits. A huge cell on one side never adds slack."""
-    lo, hi = cells.cell_boxes(np.arange(cells.n_cells))
-    root = getattr(cells, "root", cells)
-    rlo, rhi = root.cell_boxes(np.arange(root.n_cells))
-    tlo, thi = np.empty(lo.shape), np.empty(hi.shape)
+    It is 1e-9 of the distance g to the next cell face of that axis or, if more, 4 units of
+    rounding of the largest coordinate, but **never more than 1e-6 g**: at most a millionth of the
+    smaller of the two cells that meet there, whatever the grid. The largest coordinate is that of
+    the face or of any face but the two outermost (the edges of a grid carry the rounding of its
+    ends, but an outer cell can be huge). Beside a cell so small that this is less than the
+    rounding of the grid, only the exact face counts."""
+    tlo, thi = np.zeros(lo.shape), np.zeros(hi.shape)
     for j in range(lo.shape[1]):
-        e, r = (np.unique(np.concatenate([a[:, j], b[:, j]])) for a, b in ((lo, hi), (rlo, rhi)))
-        gap = _gaps(e)
-        first = gap.copy()
-        first[np.searchsorted(e, r)] = _gaps(r)  # the splits keep the faces of the grid
-        t = np.minimum(np.maximum(1e-9 * first, 4 * np.spacing(np.abs(e))), 1e-3 * gap)
+        e = np.unique(np.concatenate([lo[:, j], hi[:, j]]))
+        gap = np.diff(e)
+        gap = np.minimum(np.append(gap, np.inf), np.insert(gap, 0, np.inf))
+        gap[~np.isfinite(gap)] = 0.0  # a single face, or an overflow: exact
+        size = np.maximum(np.abs(e), np.max(np.abs(e[1:-1]), initial=0.0))
+        t = np.minimum(np.maximum(1e-9 * gap, 4 * np.spacing(size)), 1e-6 * gap)
         tlo[:, j], thi[:, j] = t[np.searchsorted(e, lo[:, j])], t[np.searchsorted(e, hi[:, j])]
     return tlo, thi
 
