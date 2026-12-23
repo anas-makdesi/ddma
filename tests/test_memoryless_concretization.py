@@ -460,7 +460,7 @@ def test_chain_accepts_a_set_of_answers():
     relation = replace(outer.relation, interface=both)
     claim = replace(outer.guarantees[0], claim=core.RelationHolds(relation))
     outer = replace(outer, relation=relation, guarantees=(claim,))
-    ref = core.refine(lambda q: [0], core.compose(rec, outer))
+    ref = core.refine(SimpleNamespace(allowed_inputs=lambda q: [0]), core.compose(rec, outer))
     assert len(ref.answers(0)) == 1
 
 
