@@ -202,6 +202,32 @@ def test_partial_overflow_rules_nothing_out():
         assert T.possible[1, 0, int(y)]
 
 
+def test_an_output_that_overflows_does_not_stop_the_others():
+    # y1 = 0.5 abs(x1); y2 is beyond the largest double
+    net = NeuralNetwork(
+        [[[1.0, 0.0], [-1.0, 0.0], [0.0, 0.0]], [[0.5, 0.5, 0.0], [0.0, 0.0, 1.7e308]]],
+        [[0.0, 0.0, 1.0], [0.0, 1.7e308]],
+    )
+    P = grid(8)
+    with np.errstate(all="ignore"):
+        a, b = net.box_bounds(np.zeros((1, 2)), np.zeros((1, 2)))
+        T = cell_transitions(net, P, max_boxes=5_000)
+    assert a[0, 0] == b[0, 0] == 0.0 and b[0, 1] == np.inf
+    below = P.cell_boxes(np.arange(64))[1][:, 0] < -1e-9  # cells with x1 < 0 are not reached
+    assert not T.possible[:-1, 0, :-1][:, below].any()
+
+
+def test_small_cells_far_from_zero_keep_their_confirmed_edges():
+    # the error model adds a margin for rounding, 1e-12 of the value, wider than 1e-6 of a cell
+    net = NeuralNetwork([[[0.5]]], [[0.5e5]])
+    lo, hi = [1e5 - 0.01], [1e5 + 0.01]
+    f = lambda x: 0.5 * x + 0.5e5  # noqa: E731
+    M = NeuralAbstraction(net, certify_error(f, net, lo, hi, bounds=TaylorBounds(f)))
+    P = RectangularPartition.uniform(lo, hi, [10])
+    T, N = cell_transitions(M, P), cell_transitions(net, P)
+    assert T.confirmed[:-1].any(axis=2).all() and (T.confirmed | ~N.confirmed).all()
+
+
 def test_a_jump_at_a_test_point_confirms_nothing_in_between():
     # the network takes only the values 0.5 and 3.5; it jumps in the middle of the first cell
     net = NeuralNetwork([[[1.0]], [[3.0]]], [[-0.5], [0.5]], activation="step")
