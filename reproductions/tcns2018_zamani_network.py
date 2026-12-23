@@ -152,21 +152,20 @@ def item4():
     print("4. Corrections")
     # x+ = 2 x + u, x in {-1, -1/2, 0, 1/2, 1}, u in {-1, 0, 1}; state 5: outside
     val = [-1, -0.5, 0, 0.5, 1]
-    P = table([[[val.index(2 * x + u)] if abs(2 * x + u) <= 1 else [5] for u in (-1, 0, 1)] for x in val]
+    P = table([[[val.index(2 * x + u)] if abs(2 * x + u) <= 1 else [5] for u in (-1, 0, 1)]
+               for x in val]
               + [[[5]] * 3])  # fmt: skip
     for timing in ("source", "received"):
         M = network_model(P, NetworkDelays(1, 1), initial=range(5), initial_inputs=[1],
                           timing=timing)  # fmt: skip
         ctrl = ddma.safety(M, M.plant_state < 5)
         won = [val[M.plant_state[s]] for s in M.initial if ctrl.domain[s]]
-        print(f"  x+ = 2x + u, stay in [-1, 1], all packets take 1 period, tuple '{timing}': "
-              f"possible from {won}")  # fmt: skip
+        print(f"  x+ = 2x + u, stay in [-1, 1], all delays 1, tuple '{timing}': of the starts "
+              f"{val} won {won}")  # fmt: skip
     print(
         "  The input held is 0. The first input chosen must be -1 from 1/2 and 1 from -1/2, but no"
     )
-    print(
-        "  packet has arrived when it is sent, so both starts get the same input and one run leaves."
-    )
+    print("  packet has arrived when it is sent, so both get the same input and one run leaves.")
 
 
 def _plot(x, path):

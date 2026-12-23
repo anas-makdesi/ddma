@@ -91,7 +91,7 @@ game has $M$ times as many states for each period, $M$ the number of inputs.
 2. **Thm. 5.1 is false when the plant's input may depend on its state,** and Cor. 5.2 with it. Let the model's input be "go to
    cell 1" and the plant's answer a speed that fits the present position. If the next packet is late, this
    speed is applied twice and the plant overshoots. The same happens with constant delays when the first input is held for
-   two periods. With the same input on both sides the theorem holds. The
+   two periods. With the same input on both sides, in both relations that the theorem assumes, it holds. The
    source makes this change itself in Sec. 5.1, but for another reason (the map from model inputs to plant inputs sits at the actuator),
    and says that the theorem holds with and without it. Its examples all use the same input, so
    they are not affected.
