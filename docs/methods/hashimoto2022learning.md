@@ -97,14 +97,14 @@ The example is a car that follows another one (Sec. 6). **The printed settings c
 5. The lattice with $\eta_x = 0.2$ has 522,801 points. The figures show sets that fill a large part of it, but at most 44,000 points are reported.
 
 **With settings that work** (Matérn 3/2 kernel, $B = 2$, noise only where it acts, margins per cell, leader in $[17, 25]$ m/s, distances
-above 80 m counted as 80 m) ddma runs all the source's experiments on a grid with the same step of 0.2:
+above 80 m counted as 80 m) ddma runs the source's control experiments on a grid with the same step of 0.2:
 
 | experiment | source | ddma |
 |---|---|---|
 | cells of the invariant set, first to last round | 18,500 to 41,300 in 10 rounds | 209,954 to 210,037 in 4 rounds; 239,592 when 5 rounds without progress are allowed |
 | no learning, drag anywhere in $[0.30, 0.71]$ | 36,000 | 388,235 |
 | drag known exactly | not given | 392,426 |
-| $B$ = 2, 50, 200 | 41,033, 40,210, 32,617 | 1000 equally spaced observations: 392,426, 391,934, 389,929; 300 random ones: 392,066, 0, 0 |
+| $B$ = 2, 50, 200 | 41,033, 40,210, 32,617 | 1000 equally spaced observations (finer settings): 392,426, 391,934, 389,929; 300 random ones: 392,066, 0, 0 |
 | always safe, speed 22 m/s or time gap 2.4 s within two steps | one run | 35,213 winning cells of 240,000 on a finer grid (leader in $[17, 23]$ m/s); 50 runs of 200 steps meet it |
 
 What this says about the source's claims:
@@ -112,8 +112,8 @@ What this says about the source's claims:
 - **Learning helps only a little here.** Even with the drag known exactly the set is 1.1 % larger than with the fixed range (the source
   reports about 15 %), because the drag varies little. ddma's safe exploration stays below the fixed range (239,592 against
   388,235): it knows nothing about speeds it has not visited, while the fixed range is told the largest and smallest drag.
-- **A larger $B$ gives a smaller set, as in Table 1**, and it asks for more data: with $B = 50$ and gaps of 0.2 m/s between
-  observations nothing is left.
+- **A larger $B$ gives a smaller set, as in Table 1**, and it asks for more data: with $B = 50$ and 300 random
+  observations, whose largest gap is 0.2 m/s, nothing is left.
 
 Not reproduced: the sizes themselves, run times and memory ("Not yet reproduced" in `docs/REPRODUCTION.md`).
 

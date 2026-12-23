@@ -14,7 +14,7 @@ under which the example is solvable:
 - cells and one margin per coordinate (ddma.methods.gp_abstraction.GPOracle) in place of
   Def. 5, and exact observations of d (the leader's acceleration does not act on x2);
 - the leader stays in [17, 25] in place of [15, 25] (on a grid the car cannot keep its distance
-  to a leader that drives at the car's own lowest speed for ever);
+  to a leader that drives at the car's own lowest speed for ever; 17 is a round choice, 16 works too);
 - a distance above 80 m counts as 80 m (x3 = 80 stands for x3 >= 80).
 
 Run: python reproductions/automatica2022_hashimoto.py [--full]
@@ -259,6 +259,8 @@ def part5(xs, ys):
     """Baselines: uniform range (the paper's comparison), exact d, derivative bounds."""
     n = int(np.prod(np.round((X.hi - X.lo) / ETA)))
     print(f"5. Winning cells of {n}, by what is known about d")
+    # the paper's rounded range; d(25) = -0.715 lies just outside, and [-0.715, -0.303] wins the
+    # same number of cells
     uniform = KnownRange(lambda a, b, p: (np.full(len(a), -0.71), np.full(len(a), -0.30)))
     exact = KnownRange(lambda a, b, p: (d(b[:, 0]), d(a[:, 0])))
     print(f"   uniform range [-0.71, -0.30], no data      {count(uniform)}")
@@ -277,7 +279,10 @@ def part5(xs, ys):
 
 
 def part6(v):
-    """Table 1: the influence of B, with 300 random and 1000 equally spaced observations."""
+    """Table 1: the influence of B, with 300 random and 1000 equally spaced observations.
+
+    The second column also uses a smaller regulariser (1e-5 for 1e-3) and more parts per cell (400
+    for 20); neither changes the zeros of the first. B = 100 is left out."""
     print("6. Table 1 (paper: 41033, 40210, 39117, 32617 for B = 2, 50, 100, 200)")
     q, even = np.linspace(*SPEED, 401), np.linspace(*SPEED, 1000)
     for b in (2.0, 5.0, 50.0, 200.0):

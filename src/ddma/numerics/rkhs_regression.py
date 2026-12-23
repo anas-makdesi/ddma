@@ -293,7 +293,8 @@ class NoisyGaussianProcess:
         else:
             mean, var = (self._z @ a)[None], (s - np.sum(a**2, axis=0))[None]
             beta = self._beta[-1:, None]
-        sd = np.sqrt(np.maximum(var, 0.0) + self._dk)
+        grow = 1 + self._dk / self.regulariser**2
+        sd = np.sqrt(np.maximum(var, 0.0) * grow + self._dk)
         if self.bound != "reed":
             lo = np.maximum(lo, np.max(mean - beta * sd, axis=0))
             hi = np.minimum(hi, np.min(mean + beta * sd, axis=0))

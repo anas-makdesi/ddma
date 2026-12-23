@@ -60,7 +60,7 @@ def _applies(view):
     parameters={
         "data": f"options['gp_data'], default {GP_DATA}",
         "kernel": "Knowledge.partly_known: Matern 3/2, length scale 1, 1.5 times the exact norm",
-        "regulariser": "the noise bound, 1e-3 for exact data",
+        "regulariser": "the noise bound, at least 1e-3",
         "cells": "budget cells per state axis, uniform grid on X",
         "inputs": "options['input_cells'] (default: budget cells) points per input axis, "
         "ends included",
