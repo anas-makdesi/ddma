@@ -13,6 +13,7 @@ from ddma.core import (
     StochasticModel,
 )
 from ddma.methods import continuous_inputs as ci
+from ddma.methods.pwa_control import EuclideanBall
 
 N_STATES, N_INPUTS = 8, 4
 
@@ -221,7 +222,7 @@ def test_many_inputs_for_one_state_in_several_models(monkeypatch):
         one = [
             model.input_mean(V, states[i : i + 1], inputs[i : i + 1], highest)[0] for i in range(60)
         ]
-        for entries in (1, 3 * model.n_states**2, 10**6):  # 1, 3 or all inputs per model
+        for entries in (1, 3 * model.n_states**2, 10**6):  # few or all in one model
             monkeypatch.setattr(ci, "_MODEL_ENTRIES", entries)
             assert np.array_equal(model.input_mean(V, states, inputs, highest), one)
 
@@ -241,7 +242,27 @@ def test_wrong_questions_are_refused():
                 ask(V, states)
         with pytest.raises(ValueError, match="state"):
             model.input_mean(V, states, a)
-    assert model.input_mean(V, [], np.zeros((0, model.input_set.dim))).shape == (0,)
+    assert model.input_mean(V, [], []).shape == (0,)
+
+
+def test_a_start_point_outside_the_input_set_is_not_used():
+    """The bounds go on outside the ball, so a search that starts there could stop there."""
+    c1, p = np.zeros((3, 3, 2)), np.full((3, 3), 1 / 3)
+    c1[:, 0, 0], c1[:, 1, 0] = 0.15, -0.15
+    c2 = np.zeros((3, 3, 2))
+    c2[:, 0] = -0.01
+    ball = EuclideanBall([0, 0], 1)
+    model = ci.ContinuousInputTransitions(ci.QuadraticBounds(ball, (p / 2, c1, c2), (p * 1.5, c1)))
+    V, want = np.array([1, 0.4, 0]), None
+    for near in (None, [[5, 0]], [[np.nan, 0]]):
+        best, high = model.best_input(V, [0], near), model.highest_mean(V, [0], near)
+        assert ball.contains(best.inputs[0])
+        want = want or (best.mean[0], best.limit[0], high[0])
+        assert (best.mean[0], best.limit[0], high[0]) == want
+    for near in ([0, 0], [[0, 0], [1, 1]]):
+        for ask in (model.best_input, model.highest_mean):
+            with pytest.raises(ValueError, match="near"):
+                ask(V, [0], near)
 
 
 def test_an_inexact_search_over_numbered_inputs():

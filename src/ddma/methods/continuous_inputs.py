@@ -681,7 +681,7 @@ class ContinuousInputTransitions(StochasticModel):
             table = self._finite.mean(V, pairs=pairs, backend=backend).reshape(-1, k)
             best = table.max(axis=1)
             return BestInput(A.vertices[table.argmax(axis=1)], best, best)
-        near = np.tile(A.center, (states.size, 1)) if near is None else np.asarray(near, float)
+        near = self._start(near, states.size)
         inputs, limit = np.zeros((states.size, A.dim)), np.zeros(states.size)
         for i, q in enumerate(states):
             inputs[i], _, limit[i], solved = _best_concave(
@@ -696,7 +696,7 @@ class ContinuousInputTransitions(StochasticModel):
         item 4)."""
         V, states = self._values(V), self._asked(states)
         self._look(states)
-        near = np.tile(self._A.center, (states.size, 1)) if near is None else np.asarray(near)
+        near = self._start(near, states.size)
         return np.array(
             [
                 _favourable(self.model, self._A, int(q), V, a, self.tol)
@@ -710,6 +710,8 @@ class ContinuousInputTransitions(StochasticModel):
         """The mean on the ordinary interval model that has the given inputs only. ``inputs``: one
         input vector of the input set per entry of ``states``, shape (len(states), m)."""
         V, states, inputs = self._values(V), self._asked(states), np.asarray(inputs, float)
+        if not states.size and not inputs.size:
+            return np.zeros(0)
         if inputs.shape != (states.size, self._A.dim):
             raise ValueError(
                 f"inputs must have the shape {(states.size, self._A.dim)}, one input vector per "
@@ -738,20 +740,32 @@ class ContinuousInputTransitions(StochasticModel):
         if not states.size:
             return np.zeros(0)
         lo, hi = _checked(self.model, states, inputs)
-        # the finite model numbers the inputs asked for the same state 0, 1, ...; with many of them
-        # it is split into several models of limited size
-        n, order = self.n_states, np.argsort(states, kind="stable")
-        number = np.empty(states.size, np.int64)
-        number[order] = np.arange(states.size) - np.searchsorted(states[order], states[order])
-        k = min(int(number.max()) + 1, max(1, _MODEL_ENTRIES // n**2))
-        part, number = np.divmod(number, k)
-        out, order = np.empty(states.size), np.argsort(part, kind="stable")
-        for at in np.split(order, np.flatnonzero(np.diff(part[order])) + 1):
-            q, p = states[at], number[at]
-            lower, upper = np.zeros((2, n, k, n))
-            lower[q, p], upper[q, p] = lo[at], hi[at]
-            out[at] = _rows(lower, upper).mean(V, highest, q * k + p, backend)
+        # the mean of a row does not depend on its state, so question i takes row i of a finite
+        # model; many questions are split over several models of limited size
+        n, out = self.n_states, np.empty(states.size)
+        size = n * max(1, _MODEL_ENTRIES // n**2)
+        for start in range(0, states.size, size):
+            part = slice(start, start + size)
+            m = lo[part].shape[0]
+            k = -(-m // n)
+            lower, upper = np.zeros((2, n * k, n))
+            lower[:m], upper[:m] = lo[part], hi[part]
+            finite = _rows(lower.reshape(n, k, n), upper.reshape(n, k, n))
+            out[part] = finite.mean(V, highest, np.arange(m), backend)
         return out
+
+    def _start(self, near, size: int) -> np.ndarray:
+        """Where the searches start: ``near``, or the centre of the input set in place of a point
+        that is not in it."""
+        center = np.tile(self._A.center, (size, 1))
+        if near is None or not size:
+            return center
+        near = np.asarray(near, float)
+        if near.shape != center.shape:
+            raise ValueError(f"near must have the shape {center.shape}, one input vector per state")
+        inside = np.isfinite(near).all(axis=1)
+        inside[inside] = self.input_set.contains(near[inside])
+        return np.where(inside[:, None], near, center)
 
 
 def expected_reward(
