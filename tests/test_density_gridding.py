@@ -132,7 +132,7 @@ def test_variation_bounds_the_total_variation_distance(make):
 
 @pytest.mark.parametrize("n, exact, product", [(1, 0.0399, 0.0399), (2, 0.0564, 0.0782),
                                                (3, 0.0690, 0.1149)])  # fmt: skip
-def test_variation_is_exact_for_noise_of_constant_size(n, exact, product):
+def test_variation_is_exact_for_a_diagonal_system_and_constant_noise(n, exact, product):
     """The mean moves by 0.1 noise sizes per coordinate: van Huijgevoort and Haesaert, Lemma 6."""
     slopes = linear(0.5 * np.eye(n), 0.5, core.Box(-np.ones(n), np.ones(n)))
     got = slopes.variation(np.zeros(n), np.full(n, 0.1))[0]

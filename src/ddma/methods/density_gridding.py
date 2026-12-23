@@ -297,8 +297,8 @@ class GaussianSlopes:
         costs at most :math:`2\\Phi(\\|\\gamma\\| / 2) - 1` (`vanhuijgevoort2020similarity`,
         Lemma 6), changing the sizes at most :math:`1 - \\prod_l (1 - w_l)`. The bound is their
         sum or, where that is smaller,
-        :math:`1 - \\prod_l (2 - 2\\Phi(\\gamma_l / 2) - w_l)` [elementary, R-0102]. For noise of
-        constant size it is the first term alone."""
+        :math:`1 - \\prod_l (2 - 2\\Phi(\\gamma_l / 2) - w_l)`, every factor at least 0
+        [elementary, R-0102]. For noise of constant size it is the first term alone."""
         from math import erf
 
         m1, m2, s1, s2, _, _ = self._cells(lo, hi)
