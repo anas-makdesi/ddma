@@ -896,6 +896,52 @@ ReLU networks as piecewise affine systems with an error per piece (Abate et al. 
 .. automodule:: ddma.methods.neural_regions_recipe
    :no-members:
 
+Neural simulation relations (``ddma.methods.neural_simulation``)
+----------------------------------------------------------------
+
+Two networks that relate two given systems, with a proof (Nadali et al. 2024; R-0114); see
+:doc:`../methods/nadali2024transfer`.
+
+.. automodule:: ddma.methods.neural_simulation
+   :no-members:
+
+.. autoclass:: ddma.methods.neural_simulation.SystemPair
+   :members:
+.. autoclass:: ddma.methods.neural_simulation.InterfaceNetwork
+   :members:
+.. autoclass:: ddma.methods.neural_simulation.NeuralRelation
+   :members:
+.. autofunction:: ddma.methods.neural_simulation.learn_relation
+.. autofunction:: ddma.methods.neural_simulation.fit_relation
+.. autofunction:: ddma.methods.neural_simulation.certify_relation
+.. autoclass:: ddma.methods.neural_simulation.RelationCertificate
+   :members: holds, assumptions
+.. autofunction:: ddma.methods.neural_simulation.certify_starts
+.. autofunction:: ddma.methods.neural_simulation.check_on_samples
+.. autoclass:: ddma.methods.neural_simulation.SampleCheck
+   :members: holds, assumptions
+.. autoclass:: ddma.methods.neural_simulation.TransferLipschitz
+   :members:
+.. autofunction:: ddma.methods.neural_simulation.validity_conditions
+.. autofunction:: ddma.methods.neural_simulation.box_cover
+.. autofunction:: ddma.methods.neural_simulation.cover_size
+.. autofunction:: ddma.methods.neural_simulation.transfer
+.. autofunction:: ddma.methods.neural_simulation.as_abstraction
+
+Training small networks (``ddma.methods.network_training``)
+-----------------------------------------------------------
+
+.. automodule:: ddma.methods.network_training
+   :no-members:
+
+.. autofunction:: ddma.methods.network_training.random_network
+.. autofunction:: ddma.methods.network_training.forward
+.. autofunction:: ddma.methods.network_training.backward
+.. autofunction:: ddma.methods.network_training.difference_gradient
+.. autoclass:: ddma.methods.network_training.Adam
+   :members:
+.. autofunction:: ddma.methods.network_training.train_networks
+
 Transition systems of networks (``ddma.methods.network_transitions``)
 ---------------------------------------------------------------------
 
@@ -1717,6 +1763,26 @@ Networks with random noise as dynamics, for goals on finite runs (wave 8; see
 .. autofunction:: ddma.synthesis.finite_traces.prefix_automaton
 .. autofunction:: ddma.synthesis.finite_traces.holds_on_word
 .. autofunction:: ddma.synthesis.finite_traces.prefix_probability
+
+Controllers moved between random systems with networks (wave 8; see
+:doc:`../methods/nadali2025stochastic`):
+
+.. automodule:: ddma.methods.stochastic_neural_simulation
+   :no-members:
+.. autoclass:: ddma.methods.stochastic_neural_simulation.GapModel
+   :members: mean, box
+.. autoclass:: ddma.methods.stochastic_neural_simulation.ExponentialSum
+   :members: after
+.. autofunction:: ddma.methods.stochastic_neural_simulation.fit_transfer
+.. autofunction:: ddma.methods.stochastic_neural_simulation.certify_transfer
+.. autoclass:: ddma.methods.stochastic_neural_simulation.TransferCertificate
+   :members: failure, as_abstraction
+.. autofunction:: ddma.methods.stochastic_neural_simulation.check_model
+.. autofunction:: ddma.methods.stochastic_neural_simulation.run_bound
+.. autofunction:: ddma.methods.stochastic_neural_simulation.grid_slack
+.. autofunction:: ddma.methods.stochastic_neural_simulation.samples_needed
+.. autoclass:: ddma.methods.stochastic_neural_simulation.PrintedConditions
+   :members: slacks, possible, best_probability
 
 Small random models learned from a controller, and checks of their error (wave 8; see
 :doc:`../methods/delgrange2022distillation`):

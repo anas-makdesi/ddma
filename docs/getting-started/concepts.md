@@ -317,6 +317,7 @@ models ({doc}`../guides/stochastic`) are in ddma, and so are the relations betwe
 | $\mathcal L V$ | generator: average rate of change of $V$ along the runs | Julius and Pappas 2009, eq. (23) |
 | $\mathcal L V \le -\kappa V + c$ | drift condition; the number $\kappa \ge 0$ is a decay rate, not the kernel $\kappa(\cdot \mid x, u)$ | Zamani et al. 2014, Def. 3.2 ($c = \rho(\lVert u - u' \rVert)$); {class}`~ddma.core.DriftCondition` |
 | $\phi(x_c, x_a)$ | stochastic (bi)simulation function: at least the squared gap of the outputs, and it does not grow on average when both systems run on the same noise. Gives $\Pr[\sup_t \lVert y_c - y_a \rVert \ge \varepsilon] \le \phi_0 / \varepsilon^2$ (relation kind `stochastic_simulation_function`, with $\delta = \phi_0 / \varepsilon^2$ for the whole run, not per step) | Julius and Pappas 2009, Defs. 2, 5, Thm. 3 |
+| $V(x, \hat x)$, $c$ | the same in discrete time with growth: $\mathbb{E}[V^+] \le \kappa V + c$, so $\delta$ grows with the number of steps (same relation kind; for $T$ steps) | Lavaei, Soudjani and Zamani 2019, Def. 3.3, Thm. 3.6 |
 | $\mu$ | a probability distribution | |
 
 Two kinds of probability stay apart: $\delta$ (the **system** is stochastic) and $1 - \beta$

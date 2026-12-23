@@ -60,6 +60,7 @@ CHECKS = {
     "tac2014_zamani": (["reproductions/tac2014_zamani.py"], "full"),
     "tac2015_lahijanian": (["reproductions/tac2015_lahijanian.py"], "full"),
     "lcss2022_adams": (["reproductions/lcss2022_adams.py"], "full"),
+    "neus2025_nadali": (["reproductions/neus2025_nadali.py"], "full"),
     "book2009_tabuada_behaviours": (["reproductions/book2009_tabuada_behaviours.py"], "quick"),
     "book2017_bertsekas_inventory": (
         ["reproductions/book2017_bertsekas_inventory.py"],
@@ -83,6 +84,7 @@ CHECKS = {
     ),
     "tecs2023_majumdar": (["reproductions/tecs2023_majumdar.py"], "quick"),
     "tecs2023_majumdar_full": (["reproductions/tecs2023_majumdar.py", "--full"], "full"),
+    "arxiv2024_nadali": (["reproductions/arxiv2024_nadali.py"], "quick"),
     "aaai2022_delgrange": (["reproductions/aaai2022_delgrange.py"], "quick"),
     "cav2024_abate": (["reproductions/cav2024_abate.py"], "quick"),
     "cav2024_abate_full": (["reproductions/cav2024_abate.py", "--full"], "full"),
