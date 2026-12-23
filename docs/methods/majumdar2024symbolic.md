@@ -2,7 +2,8 @@
 
 **Source:** `majumdar2024symbolic` (Majumdar, Mallik, Schmuck and Soudjani, "Symbolic control for stochastic
 systems via finite parity games", Nonlinear Analysis: Hybrid Systems 51, 101430, 2024), read in arXiv
-version 3 (2101.00834v3) on 2026-12-23. **Code:** {mod}`ddma.methods.support_games`
+version 3 (2101.00834v3) and compared with the journal text on 2026-12-23 (same statements, proofs and
+table). **Code:** {mod}`ddma.methods.support_games`
 ({func}`~ddma.methods.support_games.almost_sure_control`), with the solver
 {func}`ddma.synthesis.almost_sure.almost_sure`; theory page [R-0130](../theory/R-0130.md); reproduction
 `reproductions/nahs2024_majumdar.py`; tests `tests/test_support_games.py`, `tests/test_almost_sure.py`.
