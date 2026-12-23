@@ -54,6 +54,20 @@ class PartlyKnown:
     residuals: tuple
 
 
+@dataclass(frozen=True)
+class WholeMap:
+    """What a method may know that learns every coordinate of the map from data (the setting of
+    [skovbekk2025formal]): on X x U, each :math:`f_i - c_i` is within ``misfit[i]`` of a function
+    whose norm in the function space of the squared exponential kernel with variance 1 and these
+    length scales is at most ``norm_bound[i]``. No linear map lies in that space itself (R-0124,
+    item 2)."""
+
+    lengthscale: tuple
+    centre: tuple
+    norm_bound: tuple
+    misfit: tuple
+
+
 def _polynomial_residual(output, feature, coefficients, X, lengthscale=1.0, margin=1.5):
     """One entry of :attr:`PartlyKnown.residuals` for a polynomial of one state coordinate: the
     Matern 3/2 kernel and ``margin`` times the exact norm on the coordinate's range (R-0123,
@@ -110,6 +124,9 @@ class Knowledge:
       (:class:`PartlyKnown`; ``None``: not declared). Like ``polynomial_degree`` it is not in
       the store's keys: raise the version of the recipes that read it when it changes
       (:mod:`ddma.methods.gp_abstraction_recipe`).
+    - ``whole_map``: what is known about the entry's map as a whole (:class:`WholeMap`; ``None``:
+      not declared). Not in the store's keys either; read by
+      :mod:`ddma.methods.gp_verification_recipe`.
     - ``periodic``: state axes on which the unknown map is periodic, ``{axis: period}``
       (e.g. a heading angle: ``{2: 2 pi}``); the entry's state set spans one period on
       such an axis, and a state outside it stands for the same state shifted by whole
@@ -133,19 +150,19 @@ class Knowledge:
     offset: np.ndarray | None = None
     polynomial_degree: int | None = None
     partly_known: PartlyKnown | None = None
+    whole_map: WholeMap | None = None
 
     def __repr__(self) -> str:
-        """The dataclass repr without ``offset``, ``polynomial_degree`` and ``partly_known`` (part
-        of the entry's system, and leaving them out keeps stored runs valid), with the
-        fields added after the result store's keys were fixed (``state_order``, ``input_order``,
-        ``periodic``) shown
-        only when set, so that stored runs of entries without them stay valid; an order is
-        shown with its facets or generators (the repr of :class:`ddma.core.OrderCone` names
-        only its kind)."""
+        """The dataclass repr without ``offset``, ``polynomial_degree``, ``partly_known`` and
+        ``whole_map`` (part of the entry's system, and leaving them out keeps stored runs
+        valid), with the fields added after the result store's keys were fixed
+        (``state_order``, ``input_order``, ``periodic``) shown only when set, so that stored
+        runs of entries without them stay valid; an order is shown with its facets or
+        generators (the repr of :class:`ddma.core.OrderCone` names only its kind)."""
         parts = []
         for f in fields(self):
             v = getattr(self, f.name)
-            if f.name in ("offset", "polynomial_degree", "partly_known"):
+            if f.name in ("offset", "polynomial_degree", "partly_known", "whole_map"):
                 continue
             if f.name in _LATER_FIELDS:
                 if v is None:
@@ -213,6 +230,9 @@ def _acc2d_l4dc(b):
             np.array([[0.0], [T0]]),
             np.array([-p["v_c"] * T0, 0.0]),
             (_polynomial_residual(1, 1, [-T0 * q / M for q in (p["f0"], f1, f2)], b.sets["X"]),),
+        ),
+        whole_map=WholeMap(  # rkhs_approximation, norms times 1.5 (tests/test_gp_verification.py)
+            (50.0, 5.0, 19.64), (20.0, 19.98169241), (153.0, 16.4), (1.4e-3, 1.7e-4)
         ),
         origin="derived from eq. (4) of L4DC 2021 on X x U (no disturbance); all partial "
         "derivatives are >= 0 there, so the map is increasing in (d, v, u)",
@@ -768,6 +788,9 @@ def _jet_engine_lavaei(b):
             np.array([[0.0], [-TAU]]),
             np.zeros(2),
             (_polynomial_residual(0, 0, [0, 0, -1.5 * TAU, -0.5 * TAU], b.sets["X"]),),
+        ),
+        whole_map=WholeMap(  # rkhs_approximation, norms times 1.5 (tests/test_gp_verification.py)
+            (2.5, 2.5, 2.5), (0.0, 0.0), (7.5, 7.7), (7e-5, 7e-5)
         ),
         origin="derived from eq. (6.1) of Lavaei and Frazzoli 2023 on X (no disturbance)",
     )

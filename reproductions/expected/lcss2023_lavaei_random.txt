@@ -1,0 +1,46 @@
+1. Sample sizes and constants, beta_1 = beta_2 = 0.01
+  eps_2 = (0.04 / 9.39)^2 = 1.815e-05 (printed 1.81e-05)
+  N, c = 4 (alpha, q1, q2, q3, as stated): 553559
+  N, c = 5 (the optimal value counted too): 639499
+    printed 553559
+  M = 783 (printed 783) belongs to a variance bound Q = 1.958e-04, which is not printed
+  Lemma 9.2 with lambda_max(P) <= 0.02: L = 0.116 (printed 9.39)
+  Lemma 6.1, one transition probability within 0.01, confidence 0.99: 250000 runs per cell and input
+
+2. The program (4.3b): 1,000 samples, 20 x 20 cells, 3 inputs, 200 noise values
+  best value over |q1|, |q2| <= 0.01:       -0.0420
+  the printed coefficients 0.01, 0.01:      -0.0418 (printed value -0.041)
+  the constant function (q1 = q2 = 0):      -0.0420, for every system
+  and without data: the quadratic part is at most 0.01 (1 + 1) = 0.02 < psi = 0.047 on X,
+  so (3.2) holds for the printed function whatever the system does inside X
+
+3. Theorem 3.4 with the printed function, gap 0.7, 5 steps
+  20 x 20 cells: (3.1) needs alpha <= 8.43; the bound is then 3.93
+  29 x 29 cells: (3.1) needs alpha <= 8.29; the bound is then 4.00
+  a bound of 0.1 needs alpha = 331
+  smallest bound over all q3 >= 0, |q1|, |q2| <= 0.01, same psi, 20 x 20 cells: 3.88
+  no state keeps the distance 0.7 from all states outside X (at most 0.5): with this
+  gap the smaller safe set in (3.3) is empty, whatever the probability is
+
+4. The two finite models (29 x 29 cells of diameter below 0.05, 21 inputs) and Fig. 2
+  P(safe for 5 steps) from (-0.3, 0.3): 1.000000 from data, 1.000000 from the model
+  largest difference over all cells: 0.0043
+  the two controllers choose the same input in 39 % of the cells
+  Fig. 2 (top): 10 runs, x1 in [-0.36, -0.28], x2 in [0.25, 0.32], all in X: True
+    (figure: x1 in about [-0.38, -0.28], x2 in [0.28, 0.34])
+  Fig. 2 (bottom): largest distance per step: [0.    0.    0.005 0.008 0.008 0.01 ]
+    all inputs -0.5 against all inputs 0.5, no noise: [0.01 0.02 0.03 0.04 0.05]
+    (figure: up to about 0.04). Inputs hardly matter in 5 steps, so a small distance
+    does not show that the two models are close
+
+5. ddma: S = d' P d without a constant, noise added, confidence 0.99, 3 inputs
+   cells     gap    runs  P(gap reached)  P(safe) from (-0.3, 0.3)  model alone
+  28 x 28   0.20   22400           0.104                     0.000        0.000
+(timing) <t> s
+  40 x 40   0.15   24848           0.065                     0.808        0.874
+(timing) <t> s
+  60 x 60   0.10   30848           0.060                     0.928        0.988
+(timing) <t> s
+  the source's setting (gap 0.7, 29 x 29 cells, 21 inputs, 37709 runs): gap reached with probability at most 0.0077
+  gap of 0.1 over longer runs, 60 x 60 cells: 0.060 (5 steps), 0.118 (10 steps), 0.288 (20 steps)
+  300 simulated runs: 300 stay in X, largest gap 0.044
