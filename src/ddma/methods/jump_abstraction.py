@@ -49,18 +49,22 @@ import numpy as np
 
 from ..core.abstractions import Abstraction, Method
 from ..core.capability import has
+from ..core.constrained_zonotope import ConstrainedZonotope
 from ..core.finite import ExplicitTransitions
 from ..core.finite_stochastic import IntervalTransitions, MarkovTransitions, StochasticTransitions
 from ..core.guarantees import Citation, Guarantee, RelationHolds
+from ..core.labels import box_tests
 from ..core.modes import Modes
 from ..core.noise import BoxProbability, BoxProbabilityRange
+from ..core.polytope import Polytope
 from ..core.products import ProductSet
 from ..core.random_abstraction import KIND, CellOrOutside, FiniteStochasticSystem, _is_model_of
 from ..core.rectangular import RectangularPartition
 from ..core.relations import Equal, Precision, Relation
-from ..core.sets import Box, FiniteSet, IndexSet
+from ..core.sets import Box, FiniteSet, IndexSet, UnionSet
 from ..core.stochastic import StochasticDynamics
 from ..core.systems import _SignatureMixin, with_output
+from ..core.zonotope import Zonotope
 from .target_point_abstraction import SharedRowTransitions, target_point_abstraction
 
 __all__ = [
@@ -84,14 +88,64 @@ def _numbers_set(n: int) -> FiniteSet:
 
 
 def _equal_sets(a, b) -> bool:
-    """True only when the sets are known to be equal."""
+    """True only when the sets are known to be equal: the same object, or the same data for the
+    kinds of sets whose plain form holds everything that decides membership."""
     if a is b:
         return True
-    if isinstance(a, ProductSet) and isinstance(b, ProductSet):
-        return len(a.factors) == len(b.factors) and all(map(_equal_sets, a.factors, b.factors))
-    if type(a) is not type(b) or not hasattr(a, "to_dict"):
+    if type(a) is not type(b):
         return False
-    return a.to_dict() == b.to_dict()
+    if type(a) in (ProductSet, UnionSet):
+        a, b = (s.factors if type(s) is ProductSet else s.members for s in (a, b))
+        return len(a) == len(b) and all(map(_equal_sets, a, b))
+    if type(a) in (Box, FiniteSet, Polytope, Zonotope, ConstrainedZonotope):
+        return bool(a.to_dict() == b.to_dict())
+    return False
+
+
+def _boxes_inside(S, lo, hi) -> np.ndarray:
+    """Per box: True only when ``S`` is known to hold it. As :func:`ddma.core.box_tests`, also for
+    products."""
+    if type(S) is ProductSet and S.flat:
+        if S.dim != lo.shape[1]:
+            raise ValueError("the set has another dimension")
+        parts = zip(S.factors, S.slices)
+        return np.all([_boxes_inside(f, lo[:, at], hi[:, at]) for f, at in parts], axis=0)
+    if type(S) is UnionSet:
+        return np.any([_boxes_inside(m, lo, hi) for m in S.members], axis=0)
+    if type(S) not in (Box, FiniteSet, Polytope, Zonotope, ConstrainedZonotope):
+        raise TypeError("not known for this kind of set")
+    return box_tests(S, lo, hi)[0]
+
+
+def _sure_hull(U) -> tuple[np.ndarray, np.ndarray]:
+    """Corners of a box that surely contains ``U``. A polytope is refused: its hull comes from
+    linear programs, which can take very small coefficients for zero."""
+    if type(U) is ProductSet and U.flat:
+        parts = [_sure_hull(f) for f in U.factors]
+        return tuple(np.concatenate(side) for side in zip(*parts))
+    if type(U) is UnionSet:
+        lo, hi = zip(*(_sure_hull(m) for m in U.members))
+        return np.min(lo, axis=0), np.max(hi, axis=0)
+    if type(U) not in (Box, FiniteSet, Zonotope, ConstrainedZonotope):
+        raise TypeError("not known for this kind of set")
+    box = U.box_hull()
+    return box.lo, box.hi
+
+
+def _surely_holds(S, b: int, U) -> bool:
+    """True only when the set ``S`` is known to hold :math:`(b, u)` for every :math:`u` in ``U``."""
+    front = np.array([[float(b)]])
+    try:
+        if type(S) is ProductSet and len(S.factors) == 2 and _equal_sets(S.factors[1], U):
+            return bool(_boxes_inside(S.factors[0], front, front)[0])
+        if type(U) is FiniteSet:
+            lo = hi = U.points
+        else:
+            lo, hi = (side[None] for side in _sure_hull(U))
+        front = np.repeat(front, len(lo), axis=0)
+        return bool(np.all(_boxes_inside(S, np.hstack([front, lo]), np.hstack([front, hi]))))
+    except (AttributeError, ImportError, RuntimeError, TypeError, ValueError):
+        return False
 
 
 def _any_jump(n: int) -> IntervalTransitions:
@@ -113,7 +167,15 @@ class JumpSystem(_SignatureMixin):
     - ``law``: the true jump probabilities, for simulation only (default: ``switching`` when it is
       a :class:`~ddma.core.MarkovTransitions`). It must have the enabled actions of ``switching``.
       No guarantee reads it;
-    - ``modes``: a :class:`~ddma.core.Modes` set or names (default: numbers).
+    - ``modes``: a :class:`~ddma.core.Modes` set or names (default: numbers);
+    - ``input_space``: only needed when the modes have different input sets. It must hold
+      :math:`(b, u)` for every switching action :math:`b` of a mode and every input :math:`u` of
+      that mode, because the abstractions use all of them. This is checked when an abstraction is
+      built, which is refused when it is not known to be true. It is known for the default,
+      for a product of numbers with the mode's own input set, and when a box, a finite set, a
+      product of these or one member of a union of these holds the box around the mode's
+      inputs (or every point, for a ``FiniteSet``). Inputs in a polytope are known only in the
+      first two cases.
 
     A state is the vector :math:`(z, x)` and an input the vector :math:`(b, u)`, mode and action
     as numbers. The step uses the dynamics and the noise of the *current* mode; :math:`x^+` and
@@ -264,8 +326,9 @@ def _weight_mean(inner, lower, upper, highest: bool) -> np.ndarray:
     spare = 1.0 - lo.sum(axis=1)
     before = np.cumsum(gap, axis=1) - gap
     given = np.clip(spare[:, None] - before, 0.0, gap)
-    # mass that finds no room by rounding is counted against the side asked for
-    given[:, 0] += spare - given.sum(axis=1)
+    # mass that is missing or in excess by rounding is counted against the side asked for
+    given[:, 0] += np.maximum(spare - given.sum(axis=1), 0.0)
+    given[:, -1] += np.minimum(spare, 0.0)
     return ((lo + given) * value).sum(axis=1)
 
 
@@ -293,7 +356,8 @@ class JumpTransitions(StochasticTransitions):
       all modes, which is sharper than an interval for each state. Otherwise it is used for each
       state.
 
-    Goals without a time limit need :meth:`to_intervals` first."""
+    Goals without a time limit need :meth:`to_intervals` first (they stop with
+    ``NotImplementedError`` otherwise)."""
 
     def __init__(self, switching, parts: Sequence, product: str = "factored"):
         if product not in PRODUCTS:
@@ -505,7 +569,12 @@ class ModeAndCell:
             return cells
         on = np.ones(self.n_modes, bool) if modes is None else np.zeros(self.n_modes, bool)
         if modes is not None:
-            on[np.asarray(modes, int)] = True
+            modes = np.asarray(modes)
+            if modes.size and (
+                modes.dtype.kind not in "iu" or not 0 <= modes.min() <= modes.max() < on.size
+            ):
+                raise ValueError(f"modes must list mode numbers from 0 to {on.size - 1}")
+            on[modes.astype(int)] = True
         return (on[:, None] & cells).ravel()
 
     def to_dict(self) -> dict:
@@ -568,6 +637,15 @@ def _checked_parts(system, parts) -> tuple:
             raise ValueError("the abstractions of the modes must have the same cells")
         if not _is_model_of(part, mode):
             raise ValueError("an abstraction belongs to another system than its mode")
+        if not _equal_sets(part.concrete.input_space, mode.input_space):
+            raise ValueError("an abstraction was built for another input set than its mode has")
+    for mode, enabled in zip(system.systems, system.switching.enabled_mask):
+        for b in np.flatnonzero(enabled):
+            if not _surely_holds(system.input_space, b, mode.input_space):
+                raise ValueError(
+                    "input_space of the jump system is not known to hold (b, u) for all actions b "
+                    "and inputs u of every mode"
+                )
     return parts, grid
 
 
@@ -576,10 +654,8 @@ def _record(system, X, model, interface, see_mode, parts, note, method) -> Abstr
     labels = IndexSet(model.n_states)
     relation = Relation(KIND, "abstract", Equal(), Precision(), witness, interface)
     held = [g for p in parts for g in p.guarantees if isinstance(g.claim, RelationHolds)]
-    confidence = max(0.0, 1.0 - sum(1.0 - g.confidence for g in held))
     guarantee = Guarantee(
         RelationHolds(relation),
-        confidence=confidence,
         sources=(
             Citation(RICKARD, "Thm. 2" if see_mode else "Thm. 3"),
             Citation("badings2025probabilistic", "Def. 7 (the relation)"),
@@ -611,8 +687,9 @@ def jump_abstraction(
     - ``product``: ``"factored"`` or the source's ``"intervals"``, see :class:`JumpTransitions`.
 
     Use the result with :func:`ddma.core.probability_bounds` or :mod:`ddma.synthesis.pctl`; sets
-    are given as masks, which :meth:`ModeAndCell.lift` makes. The confidence is 1 minus the sum of
-    the failure probabilities of the parts; this holds also when modes share samples."""
+    are given as masks, which :meth:`ModeAndCell.lift` makes. The confidence
+    (:meth:`ddma.core.Guarantee.overall_confidence`) is 1 minus the sum of the failure probabilities
+    of the parts; this holds also when modes share samples."""
     parts, X = _checked_parts(system, parts)
     models = [p.abstract.stochastic_transitions() for p in parts]
     model = JumpTransitions(system.switching, models, product)

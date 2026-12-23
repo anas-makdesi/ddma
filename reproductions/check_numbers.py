@@ -79,6 +79,8 @@ CHECKS = {
     "cdc2017_kopetzki": (["reproductions/cdc2017_kopetzki.py"], "quick"),
     "nahs2025_gracia": (["reproductions/nahs2025_gracia.py"], "quick"),
     "nahs2025_gracia_full": (["reproductions/nahs2025_gracia.py", "--full"], "full"),
+    "l4dc2025_gracia": (["reproductions/l4dc2025_gracia.py"], "quick"),
+    "l4dc2025_gracia_full": (["reproductions/l4dc2025_gracia.py", "--full"], "full"),
     "hscc2023_delimpaltadakis": (
         ["reproductions/hscc2023_delimpaltadakis.py", "--no-plot"],
         "quick",

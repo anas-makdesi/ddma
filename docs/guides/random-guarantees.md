@@ -115,6 +115,17 @@ If the dynamics are unknown and only noisy transitions $(x, u, x^+)$ were record
 {class}`~ddma.methods.sampled_product.TransitionCounts` ({doc}`/methods/nazeri2026factored`). It needs bounds on how fast the dynamics change,
 independent noise coordinates, and many transitions from states that were chosen beforehand (not one long run).
 
+## Noise that enters a nonlinear system in any way
+
+If you can bound $f$ over boxes of states and noise values, cut the noise into pieces:
+
+- with a known law, {func}`~ddma.methods.polytopic_abstraction.set_valued_abstraction` gives the tightest bounds;
+- with samples only, use {func}`~ddma.methods.polytopic_abstraction.polytopic_abstraction`, which bounds
+  the probability of blocks of cells as well.
+
+Give the target and the obstacles as `apart=`: this often helps more than smaller cells
+({doc}`Gracia et al. 2025 and 2026 </methods/gracia2025temporal>`).
+
 ## A noise law that may be off
 
 If a noise law is given but may not be exact, or if you have a few measured noise values and a distance
