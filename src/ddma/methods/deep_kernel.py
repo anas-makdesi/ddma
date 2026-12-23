@@ -346,9 +346,19 @@ class _ErrorTable:
         self.table = np.stack([m.error_bound(lo, hi, share, pieces=pieces) for m in models])
 
     def at(self, x, u):
-        """The bound of the cell of each state; outside the grid that of the nearest cell."""
-        q = self.cover.index_of(np.clip(x, self.cover.lo, self.cover.hi))
-        return self.table[np.asarray(u)[:, 0].astype(int), q]
+        """The bound of the cell of each state, the smallest one on a common side of cells; outside
+        the grid that of the nearest cell."""
+        a = np.asarray(u)[:, 0].astype(int)
+        x = np.clip(x, self.cover.lo, self.cover.hi)
+        at = np.stack(np.unravel_index(self.cover.index_of(x), self.cover.shape), axis=1)
+        sides = [e[at[:, i]] == x[:, i] for i, e in enumerate(self.cover.edges)]
+        side = np.stack(sides, axis=1) & (at > 0)
+        out = np.full(x.shape, np.inf)
+        for shift in np.ndindex(*(side.any(axis=0) + 1)):
+            rows = np.all(side | (np.asarray(shift) == 0), axis=1)
+            q = np.ravel_multi_index(tuple((at[rows] - shift).T), self.cover.shape)
+            out[rows] = np.minimum(out[rows], self.table[a[rows], q])
+        return out
 
     def over(self, x_lo, x_hi, u):
         """The largest bound of the cells that meet each box."""
@@ -375,7 +385,8 @@ def fixed_error_system(
     """:math:`x^+ = \\mu_a(x) + e_a(x) \\odot w + v` with a worst-case :math:`w \\in [-1, 1]^n` and
     the noise :math:`v` alone as the random part.
 
-    When every :math:`f_{a,j}` is a draw from its process, then with probability at least
+    When the :math:`f_{a,j}` are independent draws from their processes, then with probability at
+    least
     :math:`1 - \\delta`, given the data, :math:`|f_{a,j}(x) - \\mu_{a,j}(x)| \\le e_{a,j}(x)` for
     all states of ``states``, all inputs and all coordinates at once (``R-0133``, item 5). Then the
     real system is this one for one choice of :math:`w`, in every step of every run. A lower bound
@@ -421,8 +432,9 @@ def model_assumption(models: Sequence[DeepKernelModel], delta: float) -> Assumpt
     """What :func:`fixed_error_system` assumes about the unknown system, with its confidence."""
     return Assumption(
         "gaussian_process",
-        "every coordinate of every f_a is a draw from its Gaussian process, whose "
-        "network and hyperparameters do not depend on the conditioning data; the data have "
+        "every coordinate of every f_a is a draw from its Gaussian process, independent of the "
+        "other coordinates and inputs; network and hyperparameters "
+        "do not depend on the conditioning data; the data have "
         "independent Gaussian errors with the variance used in the process",
         parameters={"inputs": len(models), "data": [m.n_data for m in models]},
         certified=False,

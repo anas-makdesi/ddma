@@ -152,6 +152,11 @@ r.lower, r.own_upper  # what the controller found gets, per cell
 
 See {doc}`/methods/adams2022formal`, where the dynamics are neural networks.
 
+When the system is learned from noisy data, the error of the learned model is not noise: it is the same at every
+visit of a state, so it must not be drawn again in every step.
+{func}`~ddma.methods.deep_kernel.fixed_error_system` treats it as a disturbance, and
+{doc}`/methods/reed2023promises` shows an example where the other way promises 0.88 and the truth is 0.14.
+
 ## Worst-case methods for a random system
 
 Cut the noise off at a box and treat it as a disturbance. Every method of ddma for bounded

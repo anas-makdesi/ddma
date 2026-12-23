@@ -239,20 +239,23 @@ class GaussianProcess:
             w = np.concatenate([np.ones((*corners.shape[:2], 1)), corners], axis=2)
             first = -ndtri(b / 4 / 2**d) * self._size(J, w).max(axis=1)
             rho2 = (v**2).sum(axis=1)
-            last = max(d, 6, int(np.ceil(8 * rho2.max(initial=0))))
+            last = np.maximum(max(d, 6), np.ceil(8 * rho2))  # per box
             term, rest, n, count = 0.0, 0.0, 1, d
-            power = np.sqrt(rho2)  # rho^n / sqrt(n!)
-            while n < last:
+            wide = last > 1000  # hopelessly wide boxes: the bound would exceed e^500
+            log_power = np.log(np.maximum(rho2, 1e-300)) / 2  # log of rho^n / sqrt(n!)
+            step = log_power.copy()
+            while n < last[~wide].max(initial=0):
                 n += 1
                 count = count * (n + d - 1) // n  # monomials of degree n
-                power = power * np.sqrt(rho2 / n)
-                share = b * 0.5**n
+                log_power = log_power + step - 0.5 * np.log(n)
                 if n <= 4:
-                    radius = np.sqrt(chdtri(count, share))
+                    radius = np.sqrt(chdtri(count, b * 0.5**n))
                 else:  # Chernoff bound, R-0133, item 4
-                    radius = np.sqrt(count) + np.sqrt(-2 * np.log(share))
-                term = radius * power
-                rest = rest + term
+                    radius = np.sqrt(count) + np.sqrt(-2 * (np.log(b) - n * np.log(2)))
+                more = (n <= last) & ~wide
+                term = np.where(more, radius * np.exp(np.where(more, log_power, 0.0)), term)
+                rest = rest + np.where(more, term, 0.0)
+            term = np.where(wide, np.inf, term)
             # from here on every term is at most half of the one before
             out[rows] = first + self.signal * (rest + term)
         return np.repeat(out[:, None], self.n_out, axis=1)

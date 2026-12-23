@@ -50,7 +50,7 @@ r = sparse_trace_bounds(system, cells, "G !o & F d", sets, rounds=1)
 r.lower[r.index_of(np.array([[-0.5, 0.0]]))]  # the controller found reaches this
 ```
 
-`r.lower` holds for the unknown real system with confidence 0.99, *if* each coordinate of $f_a$ is a draw from the Gaussian process that was fitted
+`r.lower` holds for the unknown real system with confidence 0.99, *if* the coordinates of the $f_a$ are independent draws from the Gaussian processes that were fitted
 (the next section). {func}`~ddma.methods.deep_kernel.model_assumption` records this condition.
 
 ## Two readings of the learning error
@@ -74,11 +74,64 @@ of the source's own examples it does not (see below), and the data at hand do no
 
 | Source | ddma |
 |---|---|
-| range of the variance of the mean and deviation on a cell by branch and bound (Patanè et al. 2022) | a formula with the slope at the centre of a box of features (R-0133, item 2); smaller boxes with `pieces`, `cuts` |
+| ranges of the mean and the deviation on a cell from one quadratic and three linear programs (after Patanè et al. 2022) | a formula with the slope at the centre of a box of features (R-0133, item 2); smaller boxes with `pieces`, `cuts` |
 | largest landing probability at one of the two extreme variances | the correct largest value ([R-0090](../theory/R-0090.md)); the printed one can be too small (R-0133, item 1) |
-| linear bounds of the network from auto_LiRPA | CROWN bounds, as for {doc}`mathiesen2025certified` |
-| short training of the kernel with Adam | the likelihood is maximised (L-BFGS) |
+| linear bounds of the network from auto_LiRPA (authors' program) | CROWN bounds, as for {doc}`mathiesen2025certified` |
+| short training of the kernel with Adam (authors' program) | the likelihood is maximised (L-BFGS) |
 | moves of the abstraction with small probability | left out soundly, through two extra states (R-0133, item 6) |
-| cells are cut along the axis that the linear bounds stretch most | the same ({func}`~ddma.methods.deep_kernel.split_axis`) |
+| cells are halved along the axis that makes the volume of the box of features smallest | the same ({func}`~ddma.methods.deep_kernel.split_axis`) |
 | score of a cell (Sec. V) | the same; `score="lowest"` is what the authors' program does |
 
+## Reproduction
+
+The networks and data are our own (sizes of Table I), and the dynamics and the settings of the training are those of the authors' program. Run times are not compared.
+
+**Accuracy (Table II).** Largest error of the mean / largest standard deviation, first input, 100,000 points. "Short training" uses the training settings of the authors' program, "maximised" the maximum of the likelihood on the same data.
+
+| | 2 states: printed | short | maximised | 3 states: printed | short | maximised | 5 states: printed | short | maximised |
+|---|---|---|---|---|---|---|---|---|---|
+| plain process | 0.678 / 0.347 | 0.92 / 0.51 | **0.053** / 0.042 | 1.852 / 0.526 | 1.09 / 0.36 | **0.011** / 0.007 | 0.748 / 0.782 | 0.63 / 0.80 | **0.073** / 0.038 |
+| network + process on its error | 0.059 / 0.322 | 0.04 / 0.46 | 0.041 / 0.000 | 0.116 / 0.521 | 0.09 / 0.32 | 0.073 / 0.001 | 0.286 / 0.780 | 0.25 / 0.80 | 0.101 / 0.001 |
+| deep kernel, all features | 0.258 / 0.182 | 0.46 / 0.27 | 0.051 / 0.008 | 0.214 / 0.164 | 0.64 / 0.16 | 0.072 / 0.005 | 0.191 / 0.263 | 0.29 / 0.28 | 0.105 / 0.026 |
+| deep kernel, own feature | 0.172 / 0.128 | 0.21 / 0.10 | 0.052 / 0.007 | 0.086 / 0.154 | 0.11 / 0.05 | 0.072 / 0.004 | 0.129 / 0.178 | 0.11 / 0.05 | 0.108 / 0.016 |
+
+- With short training the order of the source comes out: the plain process is worst in every dimension, and the deep kernel on its own feature is the better of the two deep kernels.
+- **The advantage over the plain process disappears when the likelihood is maximised.** After the short training the length scale and the noise level are still near their starting values (noise
+  about 0.1 instead of 0.01). Trained to the end, on the same 100 to 400 transitions, the plain process beats or matches every model of the source's table, without a network and
+  without the 900 to 49,600 transitions that train one.
+- Trained to the end, the deep kernels are overconfident: 43 to 85 % of the values lie within two standard deviations, where 95 % are expected. The source reports this effect for one of its models (21 %).
+
+**The planar example** (goal $\varphi_2$: avoid $b$, visit $a$ and $c$). Percent of the volume where the goal is met with probability at least 0.95 (yes), or less than 0.95 (no):
+
+| | states | yes | no | undecided | after two refinements: yes | no | undecided |
+|---|---|---|---|---|---|---|---|
+| printed, all features | 861 | 53.2 | 20.0 | 26.8 | 73.5 | 26.5 | 0.1 |
+| all features, short training, rule of the source | 861 | 55.2 | 18.6 | 26.3 | 64.9 | 20.6 | 14.5 |
+| plain process, maximised, rule of the source | 861 | 71.9 | 17.6 | 10.5 | 75.0 | 19.0 | 6.0 |
+| **plain process, maximised, corrected, confidence 0.99** | 861 | 59.3 | 17.0 | 23.7 | 65.4 | 17.4 | 17.2 |
+
+The first abstraction agrees with the printed one. After two refinements ddma leaves 14.5 % undecided where the source has 0.07 %. The corrected rule with a well-trained plain process guarantees more than the source's method did with a deep kernel
+before refinement.
+
+@@CAR@@
+
+**Runs of the true system.** From 200 states of the yes part, 20 runs each: all met the goal, also with the uncorrected rule. Its error does no harm in these examples, because a run seldom visits the same place twice.
+
+**Fig. 1** (a planar field, 100 transitions, noise of variance 0.01): at the 25 points of the picture the largest radius of the 95 % circle is 0.72 for the plain process and 0.19 for the deep kernel after
+short training, 0.52 and 0.08 with the likelihood maximised. Here the deep kernel is better (largest error 0.19 against 0.47): the field varies quickly and the 100 points leave gaps.
+
+## Known issues
+
+- **Theorem 1**, upper bound: false when the interval of the variance contains the most dangerous value in its inside (R-0133, item 1).
+- **Theorem 2**: false for runs of more than one step (R-0133, item 3).
+- **Data used twice.** The network is trained on data that contain the transitions of the regression, and length scale and signal are fitted on them. The posterior is then not the law of the function given the data. For a
+  guarantee, train and fit on separate transitions (`hyper_data`).
+- **The model may be wrong.** With confidence 0.99 the error bound should hold everywhere. For the plain process it did at all of 50,000 points, in 2, 3 and 5 dimensions. For the deep kernels up to
+  20 % of the points were outside in the planar example and up to 68 % for the car (in one coordinate), and up to 2 % for the five states.
+- **The authors' program** computes the reported deviation as a sum of standard deviations, where the paper defines the square root of the summed variances, and it refines the cells with the lowest scores first.
+
+## Not reproduced
+
+- The authors' networks and random data, so all numbers differ in the digits.
+- The variants of Table II whose networks are trained on the few transitions only (rows "L").
+- Run times; Figs. 3 and 4 as drawn; the 1,000 simulated runs from the marked states (ddma simulates from states of its own yes part).

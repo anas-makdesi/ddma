@@ -171,9 +171,9 @@ class _Cells:
                 out[k] = len(self.lo) + self.region_of_root[root]
                 continue
             at = np.arange(self.ptr[root], self.ptr[root + 1])
-            hit = np.all((self.lo[at] <= x[k]) & (x[k] <= self.hi[at]), axis=1)
             # cells are half-open: on a common side the upper cell has the point
-            out[k] = at[hit][np.lexsort(self.lo[at[hit]].T)[-1]]
+            below_top = (x[k] < self.hi[at]) | (self.hi[at] == self.grid.hi)
+            out[k] = at[np.all((self.lo[at] <= x[k]) & below_top, axis=1)][0]
         return out
 
 
@@ -196,10 +196,15 @@ def _rows(system, cells: _Cells, laws, x_lo, x_hi, u, reach, drop):
     for i, law in enumerate(laws):
         e = grid.edges[i]
         row = (m_lo[:, i], m_hi[:, i], s_lo[:, i], s_hi[:, i])
-        first[:, i] = np.clip(
-            np.searchsorted(e, row[0] - reach * row[3], "right") - 1, 0, e.size - 2
-        )
-        last[:, i] = np.clip(np.searchsorted(e, row[1] + reach * row[3], "left") - 1, 0, e.size - 2)
+        # how far the noise reaches below and above its nominal value, before scaling
+        down, up = law.lower, law.upper
+        if hasattr(law, "std"):
+            down = max(down, law.mean - reach * law.std)
+            up = min(up, law.mean + reach * law.std)
+        start = row[0] + np.minimum(down * row[2], down * row[3])
+        end = row[1] + np.maximum(up * row[2], up * row[3])
+        first[:, i] = np.clip(np.searchsorted(e, start, "right") - 1, 0, e.size - 2)
+        last[:, i] = np.clip(np.searchsorted(e, end, "left") - 1, 0, e.size - 2)
         last[:, i] = np.maximum(last[:, i], first[:, i])
         # what lies in the grid but beyond the window is lost
         below = coordinate_range(law, e[0], e[first[:, i]], *row)[1]

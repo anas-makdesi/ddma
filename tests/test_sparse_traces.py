@@ -6,7 +6,7 @@ import pytest
 from ddma import RectangularPartition, core
 from ddma.benchmarks import switched_jackson as sj
 from ddma.methods.formula_refinement import aligned_masks
-from ddma.methods.sparse_traces import sparse_trace_bounds
+from ddma.methods.sparse_traces import _Cells, sparse_trace_bounds
 from ddma.methods.stochastic_network import trace_bounds
 
 PHI = "G !o & F d1 & F d2"
@@ -97,3 +97,12 @@ def test_refuses(system):
         sparse_trace_bounds(None, GRID, "F d2", sj.SETS)
     with pytest.raises(ValueError, match="score is"):
         sparse_trace_bounds(system, GRID, "F d2", sj.SETS, score="any")
+
+
+def test_points_on_sides_after_uneven_cuts():
+    cells = _Cells(RectangularPartition.uniform([0.0, 0.0], [1.0, 1.0], [1, 1]), [])
+    cells.split(np.array([0]), np.array([0]))
+    left = np.flatnonzero(cells.lo[:, 0] == 0)
+    cells.split(left, np.array([1]))
+    q = cells.index_of(np.array([[0.5, 0.75], [0.25, 0.5], [1.0, 1.0], [0.0, 0.0]]))
+    assert np.array_equal(cells.lo[q], [[0.5, 0], [0, 0.5], [0.5, 0], [0, 0]])

@@ -284,7 +284,7 @@ def control(name: str, runs, rounds: int = 2) -> None:
                 m.cuts = (1, 1, 2, 2, 2)
             models.append(m)
         pieces = 4 if kind == "DKL^S" else 2 if name == "2D" else 1
-        if rule == "source":
+        if rule != "corrected":
             system = redrawn_error_system(models, case.X, noise, pieces=pieces)
         else:
             system = fixed_error_system(
@@ -292,9 +292,14 @@ def control(name: str, runs, rounds: int = 2) -> None:
             )
         r = sparse_trace_bounds(
             system, grid, goal, sets, merge=merge, rounds=rounds, per_round=10_000,
+            score="lowest" if rule == "program" else "highest",
             split_axis=split_axis(models), reach=5.0, drop=1e-6 if name == "5D" else 1e-7,
         )  # fmt: skip
-        rule = "rule of the source" if rule == "source" else "corrected, 99 %"
+        rule = {
+            "source": "rule of the source",
+            "program": "rule of the source, lowest scores cut first as in the authors' program",
+            "corrected": "corrected, 99 %",
+        }[rule]
         print(f"  {kind}, {training} training, {rule}")
         for i, (states, yes, no, rest) in enumerate(r.history):
             print(f"    {i} {states:6d} {yes:6.1%} {no:6.1%} {rest:6.1%}")
@@ -350,7 +355,8 @@ if __name__ == "__main__":
         table_2("3D")
         table_2("5D")
     elif "--car" in sys.argv:
-        control("3D", [("short", "DKL^S", "source"), ("short", "DKL^F", "source"),
+        control("3D", [("short", "DKL^S", "source"), ("short", "DKL^S", "program"),
+                       ("short", "DKL^F", "source"),
                        ("short", "GP", "source"), ("full", "GP", "source"),
                        ("full", "GP", "corrected")])  # fmt: skip
     elif "--five" in sys.argv:

@@ -8,6 +8,7 @@ from ddma import RectangularPartition, core
 from ddma.core.noise import Normal1D, coordinate_range
 from ddma.methods.deep_kernel import (
     DeepKernelModel,
+    _ErrorTable,
     fit_deep_kernel,
     fit_hyperparameters,
     fixed_error_system,
@@ -272,3 +273,20 @@ def test_split_axis_takes_the_smaller_feature_box():
     assert split_axis([model(rng, features=stretch)])(lo, hi)[0] in (0, 1)
     assert split_axis([model(rng, features=turn)])(lo, hi)[0] == 1
     assert split_axis([model(rng)])(lo, np.array([[0.2, 0.3]]))[0] == 1
+
+
+def test_wide_boxes_do_not_spoil_the_others():
+    g = GaussianProcess(np.array([[0.0], [1.0]]), np.array([0.0, 1.0]), 1.0, signal=1.0, noise=0.1)
+    lo, hi = np.array([[-1.0], [-0.01], [0.0]]), np.array([[1.0], [0.01], [24.0]])
+    e = g.sample_error(lo, hi, 0.05)
+    assert np.allclose(e[:2], g.sample_error(lo[:2], hi[:2], 0.05)) and np.isinf(e[2, 0])
+
+
+def test_error_on_a_common_side_is_the_smaller_one():
+    X = core.Box([-1.0], [1.0])
+    x = np.array([[0.5], [0.8]])
+    m = DeepKernelModel(x, x, [0.5], [1.0], [0.1])
+    cover = RectangularPartition.uniform(X.lo, X.hi, [2])
+    table = _ErrorTable((m,), cover, 0.05, 1)
+    at = table.at(np.array([[-0.5], [0.0], [0.5]]), np.zeros((3, 1)))[:, 0]
+    assert at[1] == min(at[0], at[2]) and at[0] != at[2]

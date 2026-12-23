@@ -1741,6 +1741,25 @@ Networks with random noise as dynamics, for goals on finite runs (wave 8; see
 .. autofunction:: ddma.methods.stochastic_network.refine_for_trace
 .. autoclass:: ddma.methods.stochastic_network.TraceRefinement
    :members: volume
+Systems learned with Gaussian processes on the features of a network, and goals on finite runs for
+sparse models with many cells (wave 9; see :doc:`../methods/reed2023promises`):
+
+.. automodule:: ddma.methods.deep_kernel
+   :no-members:
+.. autoclass:: ddma.methods.deep_kernel.DeepKernelModel
+   :members:
+.. autofunction:: ddma.methods.deep_kernel.fit_deep_kernel
+.. autofunction:: ddma.methods.deep_kernel.fit_hyperparameters
+.. autofunction:: ddma.methods.deep_kernel.fixed_error_system
+.. autofunction:: ddma.methods.deep_kernel.redrawn_error_system
+.. autofunction:: ddma.methods.deep_kernel.model_assumption
+.. autofunction:: ddma.methods.deep_kernel.split_axis
+.. automodule:: ddma.methods.sparse_traces
+   :no-members:
+.. autofunction:: ddma.methods.sparse_traces.sparse_trace_bounds
+.. autoclass:: ddma.methods.sparse_traces.SparseTraceBounds
+   :members:
+
 .. automodule:: ddma.synthesis.finite_traces
    :no-members:
 .. autofunction:: ddma.synthesis.finite_traces.prefix_automaton
