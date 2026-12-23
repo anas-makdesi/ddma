@@ -375,8 +375,10 @@ def _some_input(answer):
     pts = getattr(answer, "points", None)
     if pts is not None:
         return np.asarray(pts, float)[0]
-    u = _one_input(answer)
-    return np.asarray(answer.lo, float) if u is None else u
+    if isinstance(answer, IndexSet):
+        return np.zeros(1)
+    u = _one_input(answer)  # None: a box; its point closest to 0
+    return np.clip(0.0, answer.lo, answer.hi) if u is None else u
 
 
 @dataclass(frozen=True, eq=False)
@@ -454,15 +456,41 @@ class _MemorylessRefinement(RefinedController):
         ]
 
 
+def _check_same_abstraction(own, abstraction) -> None:
+    """Raise unless ``own``, the abstraction a controller was computed on, has the same finite
+    system as the record ``abstraction`` (compared by content, so an equal copy is fine)."""
+    T, model = own.transitions, getattr(abstraction.abstract, "model", None)
+    if T is None:
+        raise ValueError(
+            "a controller loaded from a stored set does not hold its abstraction; compute it "
+            "again to refine it"
+        )
+    if T is model:
+        return
+    w, i = abstraction.relation.witness, abstraction.relation.interface
+    same = isinstance(w, BoxCover) and isinstance(i, CellFeedbacks)
+    if same:
+        c, j = own.cover, own.interface
+        pairs = [(c._lo, w._lo), (c._hi, w._hi), ((j.points,), (i.points,))]
+        pairs += [((j.gains,), (i.gains,)), ((T.enabled_arr,), (model.enabled_arr,))]
+        pairs += [((T.first, T.last), (model.first, model.last))]
+        same = all(
+            len(a) == len(b) and all(np.array_equal(x, y) for x, y in zip(a, b)) for a, b in pairs
+        )
+        # the input box moves the feedbacks (CellFeedbacks.offsets)
+        same = same and (j.U is None) == (i.U is None)
+        if same and j.U is not None:
+            same = np.array_equal(j.U.lo, i.U.lo) and np.array_equal(j.U.hi, i.U.hi)
+    if not same:
+        raise ValueError("the controller was synthesised on another abstraction")
+
+
 def _refine_memoryless(controller, abstraction) -> RefinedController:
     r = abstraction.relation
     if r.witness is None:
         raise ValueError("refinement needs the relation's witness")
-    # a controller of a FeedbackAbstraction speaks of the cells of that abstraction only
-    own = getattr(getattr(controller, "abstraction", None), "transitions", None)
-    model = getattr(abstraction.abstract, "model", None)
-    if own is not None and model is not None and own is not model:
-        raise ValueError("the controller was synthesised on another abstraction")
+    if isinstance(controller, MemorylessController):
+        _check_same_abstraction(controller.abstraction, abstraction)
     g = Guarantee(
         ClosedLoopSimulated(),
         sources=(Citation(CALBERT, "Def. 7, Sec. IV"),),
@@ -897,7 +925,8 @@ def feedback_abstraction(
 
     A pair is enabled when the feedback stays in ``U`` on the cell and the box around the
     image lies in ``X``; its successors are all cells that meet this box. The box includes
-    margins for rounding (a relative 1e-12) and there is no tolerance at the border of ``X``:
+    margins for rounding (a relative 1e-12, enough when ``f`` is evaluated at least that
+    accurately) and there is no tolerance at the border of ``X``:
     a state outside ``X`` lies in no cell, so a step that could leave ``X`` by the last digit
     is not enabled. The other grids of ddma accept a relative 2e-12 there, so they can enable
     a pair whose image ends exactly on the border where this one does not."""

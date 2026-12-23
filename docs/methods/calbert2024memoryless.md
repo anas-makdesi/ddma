@@ -76,7 +76,7 @@ registry, `memoryless_concretization`: {func}`ddma.core.refine`, {func}`ddma.cor
 ## Guarantee
 
 If the bounds on the derivatives hold, the controller keeps the state in the safe set for ever, or reaches the target without entering the
-sets to avoid, from every state it claims, for every disturbance. A step that could leave the grid by the last digit is refused. The number of steps to the target is bounded. A state counts as won as soon as
+sets to avoid, from every state it claims, for every disturbance. A step that could leave the grid by the last digit is refused (as long as $f$ itself is computed to a relative $10^{-12}$). The number of steps to the target is bounded. A state counts as won as soon as
 **one** of its cells wins [elementary, R-0147].
 
 ## What ddma found

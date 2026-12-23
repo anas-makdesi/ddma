@@ -2,6 +2,9 @@
 ddma.methods.memoryless_concretization, theory page R-0147)."""
 
 import itertools
+import pickle
+import subprocess
+import sys
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -9,6 +12,7 @@ import numpy as np
 import pytest
 
 from ddma import core
+from ddma.comparison import codecs
 from ddma.core.rectangular import ClippedGrid, RectangularPartition
 from ddma.methods import memoryless_concretization as mc
 from ddma.methods.jacobian_image import JacobianBoundImage, build_jacobian_bound_abstraction
@@ -395,7 +399,7 @@ def test_figure_9_needs_a_feedback():
     assert ctrl.contains(x).all() and ctrl.steps_bound(x).max() == 1
 
 
-def test_harness_contains_the_constant_input_method():
+def test_harness_wins_at_least_as_much_as_constant_inputs_here():
     from ddma import comparison as cmp
 
     names = ["ddma.jacobian_image", "ddma.memoryless_concretization"]
@@ -435,9 +439,10 @@ def test_no_step_leaves_the_grid_by_rounding():
 U1 = core.Box([-1], [1])
 
 
-def _shift(cells, box=U1, points=((-0.5,), (0.0,), (0.5,))):
+def _shift(cells, box=U1, points=((-0.5,), (0.0,), (0.5,)), w=0.0):
     one = np.ones((1, 1))
-    return mc.feedback_abstraction(lambda x, u: x + u, (one, one, one, one), U1, box, cells, points)
+    jac = (one, one, one, one)
+    return mc.feedback_abstraction(lambda x, u: x + u, jac, U1, box, cells, points, w_hi=w)
 
 
 def test_refinement_refuses_the_controller_of_another_abstraction():
@@ -447,6 +452,16 @@ def test_refinement_refuses_the_controller_of_another_abstraction():
     assert core.refine(ctrl, fine.as_abstraction(system)).answers([0.1])
     with pytest.raises(ValueError, match="another abstraction"):
         core.refine(ctrl, coarse.as_abstraction(system))
+    # equal content is enough: the same grid built again, a pickled controller
+    assert core.refine(ctrl, _shift(20).as_abstraction(system)).answers([0.1])
+    back = pickle.loads(pickle.dumps(ctrl))
+    assert core.refine(back, fine.as_abstraction(system)).answers([0.1])
+    # the same grid for another system, and a stored set, which lost its abstraction
+    with pytest.raises(ValueError, match="another abstraction"):
+        core.refine(ctrl, _shift(20, w=0.1).as_abstraction(system))
+    codec = codecs()["cell_feedbacks"]
+    with pytest.raises(ValueError, match="stored set"):
+        core.refine(codec.decode(*codec.encode(ctrl, "set")), coarse.as_abstraction(system))
 
 
 def test_chain_accepts_a_set_of_answers():
@@ -471,9 +486,6 @@ def test_unbounded_input_box():
 
 @pytest.mark.parametrize("overlap", [0.0, 0.25])
 def test_stored_controller_answers_like_the_original(overlap):
-    from ddma.comparison import codecs
-    from ddma.methods import memoryless_concretization_recipe  # noqa: F401 (registers it)
-
     codec = codecs()["cell_feedbacks"]
     ab = _build(overlap=overlap)
     x = X.sample(np.random.default_rng(3), 500)
@@ -485,3 +497,18 @@ def test_stored_controller_answers_like_the_original(overlap):
         for u, v in zip(back.safe_inputs(x), ctrl.safe_inputs(x)):
             assert np.array_equal(u, v, equal_nan=u.dtype.kind == "f")
     assert {"enabled", "first", "last"} <= set(codec.encode(ctrl, "full")[0])
+
+
+def test_a_new_process_loads_the_stored_controller(tmp_path):
+    from ddma import comparison as cmp
+
+    name = "ddma.memoryless_concretization.safety"
+    cmp.compare(["jet_engine_lavaei"], [name], store=cmp.ResultStore(tmp_path), workers=1)
+    code = (
+        "import sys; from ddma.comparison import ResultStore; "
+        "e = ResultStore(sys.argv[1]).entries()[0]; print(type(e.set()).__name__)"
+    )
+    out = subprocess.run(
+        [sys.executable, "-c", code, str(tmp_path)], capture_output=True, text=True, check=True
+    )
+    assert out.stdout.strip() == "MemorylessController"
