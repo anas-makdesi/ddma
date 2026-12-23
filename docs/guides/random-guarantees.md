@@ -105,6 +105,17 @@ partial derivatives, use {func}`~ddma.methods.sampled_target_abstraction.sampled
 The models of these three functions work with `horizon=None` as they are when `pilot` is used (always the default of the last
 two).
 
+## Noise that enters a nonlinear system in any way
+
+If you can bound $f$ over boxes of states and noise values, cut the noise into pieces:
+
+- with a known law, {func}`~ddma.methods.polytopic_abstraction.set_valued_abstraction` gives the tightest bounds;
+- with samples only, use {func}`~ddma.methods.polytopic_abstraction.polytopic_abstraction`, which bounds
+  the probability of blocks of cells as well.
+
+Give the target and the obstacles as `apart=`: this often helps more than smaller cells
+({doc}`Gracia et al. 2025 and 2026 </methods/gracia2025temporal>`).
+
 ## A noise law that may be off
 
 If a noise law is given but may not be exact, or if you have a few measured noise values and a distance
