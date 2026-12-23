@@ -24,12 +24,13 @@ touches a cell, both the code and we ignore the contact. Unlike the paper, Colli
 PlanarRobot and Drone4D are trained without the penalty near unsafe sets: with it our controller for
 PlanarRobot reaches the target in 86 % of the simulated runs only and nothing is proven. The
 battery has one more layer of cells, which holds only the full battery: with the 20 layers of the
-paper a full battery (100) falls to 95, still in the top cell [95, 100]. So the model must allow that
-it stays full away from the pad, where the tube has no such cells, and nothing is proven for the
-first state. The smaller boxes of the authors' code leave this step out.
+paper a full battery (100) falls to 95, still in the top cell [95, 100]. So the model must allow
+that it stays full away from the pad, where the tube has no such cells, and nothing is proven for
+the first state. The smaller boxes of the authors' code leave this step out.
 
-Run:  python reproductions/iclr2027_nazeri.py            (under 2 min: the small systems)
-      python reproductions/iclr2027_nazeri.py --full     (all of the above)
+Run:  python reproductions/iclr2027_nazeri.py            (seconds: two small systems)
+      python reproductions/iclr2027_nazeri.py --full     (minutes: the small and medium ones)
+      python reproductions/iclr2027_nazeri.py --large    (about an hour, 6 GB: all of the above)
       python reproductions/iclr2027_nazeri.py --train    (train again first)
 """
 
@@ -505,6 +506,7 @@ def best_input_part():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--full", action="store_true")
+    parser.add_argument("--large", action="store_true")
     parser.add_argument("--train", nargs="*", metavar="SYSTEM")
     parser.add_argument("--only", nargs="*", metavar="SYSTEM", help="Tables 1 and 2, these systems")
     args = parser.parse_args()
@@ -518,15 +520,17 @@ def main():
         return
     dense = ["MountainCar", "Pendulum", "Dubins3D", "Quadcopter4D"]
     quick = ["CollisionAvoidance", "PlanarRobot"]
-    names = args.only or ([*TABLE_1, *TABLE_2] if args.full else quick)
+    medium = ["MountainCar", "Pendulum", *TABLE_2]
+    names = args.only or ([*TABLE_1, *TABLE_2] if args.large else medium if args.full else quick)
     if any(n in TABLE_1 for n in names):
         table_1([n for n in names if n in TABLE_1], dense)
     if any(n in TABLE_2 for n in names):
         table_2([n for n in names if n in TABLE_2])
     if args.only is None:
         best_input_part()
-    if args.full:
-        table_4(TABLE_4)
+    if args.full or args.large:
+        table_4(TABLE_4 if args.large else ["MountainCar", "Pendulum"])
+    if args.large:
         table_5()
 
 
