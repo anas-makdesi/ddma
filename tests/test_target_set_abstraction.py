@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
@@ -502,3 +503,27 @@ def test_drone_example_with_and_without_the_rule_for_unseen_cells():
     assert np.mean(paper.success(a, b, *true, 100, 1) >= low["DDMA"]) >= 0.98
     a, b = paper.drone_bounds([nominal], nominal, noise, **paper.CODE)
     assert np.mean(paper.success(a, b, *true, 100, 1) >= b.lower[:-1]) < 0.96
+
+
+def test_a_coordinate_of_much_smaller_numbers():
+    # the second row of B is a billion times larger, so the computed inverse is off by 1e-7 or so in
+    # the first input, which is no longer small against the numbers of the first coordinate
+    rng = np.random.default_rng(1)
+    X, slack = core.rectangular.RectangularPartition([np.arange(4.0)] * 2), np.array([5e-9, 5.0])
+    cell, half = np.array([0]), np.zeros((1, 2))
+    exact = np.vectorize(Fraction)
+    for _ in range(100):
+        entries = rng.normal(size=3)
+        B = np.array([[entries[0], 0], [entries[1], 1e9 * entries[2]]])
+        other = B * [[rng.uniform(0.5, 1.5), 1], [1, 1]]
+        dynamics = tsa.UncertainLinearDynamics(
+            np.zeros((2, 2, 2)), np.array([B, other]), np.zeros(2),
+            np.array([[-2.0, -2], [-2, 2], [2, -2], [2, 2]]),
+        )  # fmt: skip
+        u = rng.uniform(-1, 1, 2)
+        lo, hi = tsa._successor_boxes(
+            X, dynamics, (np.zeros((2, 2)), B), (B @ u)[None], half, cell, np.array([0]),
+            "answering", slack=slack,
+        )  # fmt: skip
+        true = exact(other) @ exact(u)
+        assert np.all(exact(lo[0] - slack) <= true) and np.all(true <= exact(hi[0] + slack))
