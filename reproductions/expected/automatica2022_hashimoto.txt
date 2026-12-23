@@ -2,13 +2,13 @@
    squared exponential exp(-|x-y|^2)      exact    inf, App. A with 500 points, regulariser 1e-2, 1e-3, 1e-4: 1.368 1.394 1.416
    exponential exp(-|x-y|), as printed    exact  1.262, App. A with 500 points, regulariser 1e-2, 1e-3, 1e-4: 1.262 1.262 1.262
    Matern 3/2, length scale 1             exact  1.194, App. A with 500 points, regulariser 1e-2, 1e-3, 1e-4: 1.192 1.193 1.193
-2. Def. 6 as printed (eps = eta_x = 0.2, L_f = 3, sigma_v = 0.2, B = 2)
+2. Def. 5 as printed (eps = eta_x = sigma_v = 0.2, B = 2; L_f = 3, the smallest valid one)
    squared exponential      margin on x2 2.172 per side, winning speeds 0 of 51
    exponential              margin on x2 2.265 per side, winning speeds 0 of 51
    no margin for d at all   margin on x2 1.000 per side, winning speeds 0 of 51
    (d known exactly; with learned bounds the sets are smaller still)
 3. Mean half width of the bound on d, 300 points on [15, 25], B = 2, Matern 3/2
-   observation error 0.20: Lemma 2 1.1251, over all prefixes 0.7562, bound of Reed et al. 2025 0.3782
+   observation error 0.20: Lemma 2 1.1239, over all prefixes 0.7562, bound of Reed et al. 2025 0.3782
    observation error 0.02: Lemma 2 0.2469, over all prefixes 0.1722, bound of Reed et al. 2025 0.0568
    observation error 0.00: Lemma 2 0.0089, over all prefixes 0.0089, bound of Reed et al. 2025 0.0089
    Matern 3/2: the norms of d and of the constant 0.2 add up to 1.656 <= 2, so
@@ -17,12 +17,13 @@
    no sound bound for errors up to 0.2 goes below 0.2 if they happen to be 0, as here
    without data, the paper's uniform range: 0.2050
 4. Safe exploration, 30 steps per round, B = 2, exact observations of d
-   rho = 0.0: winning cells per round [157394, 157474, 157477, 157477] (fixed point)
+   rho = 0.0: winning cells per round [209954, 210034, 210037, 210037] (fixed point)
    93 visited states, all safe: True; ranges of d computed: 200 (50 per round without Alg. 4)
-5. Winning cells of 375000, by what is known about d
-   uniform range [-0.71, -0.30], no data      288735
-   30 observations, RKHS norm <= 2            157394
-   30 observations, bounds on the derivative  292434
-   300 observations on all of [15, 25], RKHS  292566
-   300 observations, derivative               292926
-   d known exactly                            292926
+5. Winning cells of 500000, by what is known about d
+   uniform range [-0.71, -0.30], no data      388235
+   d within 0.2, the limit of part 3          389685
+   30 observations, RKHS norm <= 2            209954
+   30 observations, bounds on the derivative  391934
+   300 observations on all of [15, 25], RKHS  392066
+   300 observations, derivative               392426
+   d known exactly                            392426

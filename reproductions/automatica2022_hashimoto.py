@@ -12,9 +12,9 @@ under which the example is solvable:
 - a kernel whose function space contains d (Matern 3/2, length scale 1; the paper's B = 2 is
   then a true bound) in place of the squared exponential one, for which no bound exists;
 - cells and one margin per coordinate (ddma.methods.gp_abstraction.GPOracle) in place of
-  Def. 6, and exact observations of d (the leader's acceleration does not act on x2);
-- the leader stays in [17, 23], inside the car's own range (a grid cannot keep the distance to
-  a leader that drives at the car's own top or bottom speed for ever);
+  Def. 5, and exact observations of d (the leader's acceleration does not act on x2);
+- the leader stays in [17, 25] in place of [15, 25] (on a grid the car cannot keep its distance
+  to a leader that drives at the car's own lowest speed for ever);
 - a distance above 80 m counts as 80 m (x3 = 80 stands for x3 >= 80).
 
 Run: python reproductions/automatica2022_hashimoto.py [--full]
@@ -33,7 +33,7 @@ from ddma.methods.gp_abstraction import (
     AffineImage,
     GPOracle,
     Residual,
-    definition6_margin,
+    definition5_margin,
     gp_safety,
     safe_exploration,
 )
@@ -46,7 +46,7 @@ from ddma.numerics.rkhs_regression import (
 )
 
 COEF = -np.array([60.0, 1.2, 1.0]) / 1000
-LEAD, SPEED, DIST = (17.0, 23.0), (15.0, 25.0), (30.0, 80.0)
+LEAD, SPEED, DIST = (17.0, 25.0), (15.0, 25.0), (30.0, 80.0)
 ETA = 0.2
 INPUTS = np.linspace(-1, 1, 11)[:, None]
 X = Box([LEAD[0], SPEED[0], DIST[0]], [LEAD[1], SPEED[1], DIST[1]])
@@ -101,21 +101,21 @@ def grid():
     return grid_partition(X, np.round((X.hi - X.lo) / ETA).astype(int))
 
 
-def oracle(gp, freeze=0.0, parts=20):
+def oracle(gp, freeze=0.0, parts=20, lead=LEAD):
     """The successor oracle with friction model ``gp``."""
     return GPOracle(
-        known_box, [Residual(1, (1,), gp)], [0.2, 0, 0], parts=parts, clip={0: LEAD}, freeze=freeze
+        known_box, [Residual(1, (1,), gp)], [0.2, 0, 0], parts=parts, clip={0: lead}, freeze=freeze
     )
 
 
-def solve(gp):
+def solve(gp, parts=20):
     """The safety game with friction model ``gp``."""
-    return gp_safety(oracle(gp), X, INPUTS, grid(), safe)
+    return gp_safety(oracle(gp, parts=parts), X, INPUTS, grid(), safe)
 
 
-def count(gp):
+def count(gp, parts=20):
     """Winning cells with friction model ``gp``."""
-    return int(solve(gp).domain.sum())
+    return int(solve(gp, parts).domain.sum())
 
 
 def part1():
@@ -136,8 +136,10 @@ def part1():
 
 
 def part2():
-    """Def. 6 with the printed settings: the game on x2 alone, d known exactly."""
-    print("2. Def. 6 as printed (eps = eta_x = 0.2, L_f = 3, sigma_v = 0.2, B = 2)")
+    """Def. 5 with the printed settings: the game on x2 alone, d known exactly."""
+    print(
+        "2. Def. 5 as printed (eps = eta_x = sigma_v = 0.2, B = 2; L_f = 3, the smallest valid one)"
+    )
     v = np.round(np.arange(SPEED[0], SPEED[1] + ETA / 2, ETA), 10)
     for name, kernel in (
         ("squared exponential", RadialKernel("squared_exponential", 0.5**0.5)),
@@ -145,7 +147,7 @@ def part2():
         ("no margin for d at all", None),
     ):
         holder = 0.0 if kernel is None else kernel.holder_constant(B2)
-        m = float(definition6_margin(ETA, ETA, 3.0, holder, 0.2))
+        m = float(definition5_margin(ETA, ETA, 3.0, holder, 0.2))
         y = v[:, None] + INPUTS[:, 0] + d(v)[:, None]
         first = np.ceil((y - m - SPEED[0]) / ETA - 1e-9)
         last = np.floor((y + m - SPEED[0]) / ETA + 1e-9)
@@ -204,12 +206,12 @@ def first_phase(rng, steps=30):
     return x, np.array(xs), np.array(ys)
 
 
-def plant(x, u, rng):
+def plant(x, u, rng, lead=LEAD):
     """One step of the real system."""
     a = rng.uniform(-0.2, 0.2)
     return np.array(
         [
-            np.clip(x[0] + a, *LEAD),
+            np.clip(x[0] + a, *lead),
             x[1] + u[0] + d(x[1]),
             min(x[2] + x[0] - x[1], DIST[1]),
         ]
@@ -260,6 +262,8 @@ def part5(xs, ys):
     uniform = KnownRange(lambda a, b, p: (np.full(len(a), -0.71), np.full(len(a), -0.30)))
     exact = KnownRange(lambda a, b, p: (d(b[:, 0]), d(a[:, 0])))
     print(f"   uniform range [-0.71, -0.30], no data      {count(uniform)}")
+    floor = KnownRange(lambda a, b, p: (d(b[:, 0]) - 0.2, d(a[:, 0]) + 0.2))
+    print(f"   d within 0.2, the limit of part 3          {count(floor)}")
     gp = NoisyGaussianProcess(MATERN, xs, ys, B2, 0.0)
     print(f"   30 observations, RKHS norm <= 2            {count(gp)}")
     print(f"   30 observations, bounds on the derivative  {count(derivative_ranges(xs, ys))}")
@@ -273,13 +277,16 @@ def part5(xs, ys):
 
 
 def part6(v):
-    """Table 1: the influence of B, with 300 observations on all of [15, 25]."""
+    """Table 1: the influence of B, with 300 random and 1000 equally spaced observations."""
     print("6. Table 1 (paper: 41033, 40210, 39117, 32617 for B = 2, 50, 100, 200)")
+    q, even = np.linspace(*SPEED, 401), np.linspace(*SPEED, 1000)
     for b in (2.0, 5.0, 50.0, 200.0):
         gp = NoisyGaussianProcess(MATERN, v, d(v), b, 0.0)
-        q = np.linspace(*SPEED, 401)
+        fine = NoisyGaussianProcess(MATERN, even, d(even), b, 0.0, regulariser=1e-5)
         print(
-            f"   B = {b:5.0f}: {count(gp):6d} cells, mean half width {gp.half_width(q).mean():.3f}"
+            f"   B = {b:3.0f}: 300 random {count(gp):6d} cells (mean half width "
+            f"{gp.half_width(q).mean():.3f}), 1000 equally spaced {count(fine, 400):6d} "
+            f"({fine.half_width(q).mean():.4f})"
         )
 
 
@@ -287,13 +294,15 @@ def part7(v):
     """The temporal logic goal of Sec. 6: always safe, and mode i now means spec i in two steps.
 
     mode 1 (keep 22 m/s within 0.2): x3 >= 60; mode 2 (distance / speed = 2.4 within 0.2):
-    x3 < 60, as in the paper's figure (its text prints x3 <= 60 for mode 1). The state of the
+    x3 < 60, as in the paper's figure (its text prints x3 <= 60 for mode 1). The leader stays in
+    [17, 23]: up to 25 m/s ddma finds no controller on this grid. The state of the
     game is the cell and the mode one step ago, so two sets of cells suffice."""
     print("7. always safe, and mode_i implies spec_i two steps later (1000 observations)")
     inputs = np.linspace(-1, 1, 21)[:, None]
-    cells = grid_partition(X, np.round((X.hi - X.lo) / [0.5, 0.1, 0.25]).astype(int))
+    box = Box([17.0, X.lo[1], X.lo[2]], [23.0, X.hi[1], X.hi[2]])
+    cells = grid_partition(box, np.round((box.hi - box.lo) / [0.5, 0.1, 0.25]).astype(int))
     gp = NoisyGaussianProcess(MATERN, v, d(v), B2, 0.0)
-    ctrl = gp_safety(oracle(gp, parts=100), X, inputs, cells, safe)
+    ctrl = gp_safety(oracle(gp, parts=100, lead=(17.0, 23.0)), box, inputs, cells, safe)
     abst = ctrl.abstraction
     game = as_finite(abst)
     lo, hi = abst.X.cell_boxes(np.arange(abst.n_states))
@@ -321,6 +330,11 @@ def part7(v):
         f"   {abst.n_states} cells, {abst.n_inputs} inputs: {int(win[0].sum())} winning cells "
         f"after mode 1, {int(win[1].sum())} after mode 2"
     )
+    start = np.zeros(abst.n_states, bool)
+    for now in (0, 1):
+        ask = ctrl.domain & (mode == now)
+        start |= np.asarray(game.pre(win[now], among=ask), bool) & ask
+    print(f"   {int(start.sum())} winning cells at the start, when no mode came before")
     if not win[0].any():
         return
     rng, runs, worst = np.random.default_rng(2), 0, [0.0, 0.0]
@@ -328,11 +342,11 @@ def part7(v):
         for q in rng.choice(np.flatnonzero(win[m0]), 25):
             x, last = rng.uniform(lo[q], hi[q]), m0
             for _ in range(200):
-                q = int(abst.cell_of(np.minimum(x, X.hi - 1e-9)[None])[0])
+                q = int(abst.cell_of(np.minimum(x, box.hi - 1e-9)[None])[0])
                 goal = spec[last] & win[mode[q]]
                 ps = np.flatnonzero(game.all_in_row(q, goal))
                 due, last = last, mode[q]
-                x = plant(x, inputs[rng.choice(ps)], rng)
+                x = plant(x, inputs[rng.choice(ps)], rng, (17.0, 23.0))
                 error = abs(x[1] - 22) if due == 0 else abs(x[2] / x[1] - 2.4)
                 worst[due] = max(worst[due], error)
                 assert x[2] >= 2 * x[1] - 1e-9

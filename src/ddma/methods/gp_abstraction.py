@@ -14,16 +14,16 @@ every successor, and with it a finite abstraction.
 
 Two constructions:
 
-- :func:`definition6_box`: the successor set of a lattice point exactly as printed in
-  [hashimoto2022learning], Def. 6, with the margins :math:`L_f\\varepsilon +
+- :func:`definition5_box`: the successor set of a lattice point exactly as printed in
+  [hashimoto2022learning], Def. 5, with the margins :math:`L_f\\varepsilon +
   L_i\\sqrt{\\varepsilon} + \\eta_x`. :math:`R(\\varepsilon) = \\{(x_q, x): \\|x_q - x\\|_\\infty
   \\le \\varepsilon\\}` is then an approximate alternating simulation relation (Prop. 1);
 - :class:`GPOracle`: the same idea per cell and per coordinate, as a successor oracle
   (:mod:`ddma.core.oracles`): the known part on the cell, plus the range of each :math:`d_i`
   over the cell, plus the noise of each coordinate. "x lies in the cell" is a feedback
   refinement relation [elementary] (theory page R-0123, item 5). No lattice margin is needed,
-  coordinates without an unknown part get none, and the result is never coarser than Def. 6
-  on the same cells.
+  coordinates without an unknown part get none, and for
+  :math:`\\varepsilon = \\eta_x` the box is never larger than that of Def. 5.
 
 :func:`gp_safety` runs the safety game, and :func:`safe_exploration` the loop of
 [hashimoto2022learning], Algs. 2 to 5: explore inside the invariant set, learn, abstract
@@ -45,8 +45,8 @@ __all__ = [
     "ExplorationRound",
     "GPOracle",
     "Residual",
-    "definition6_box",
-    "definition6_margin",
+    "definition5_box",
+    "definition5_margin",
     "gp_safety",
     "safe_exploration",
 ]
@@ -95,7 +95,8 @@ class GPOracle:
       (:meth:`~ddma.numerics.rkhs_regression.NoisyGaussianProcess.box_range`);
     - ``clip``: ``{coordinate: (lo, hi)}``, ranges in which a successor coordinate is ASSUMED
       to stay whatever the controller does (the speed of the car in front, for example). It
-      becomes an uncertified assumption: the guarantee is then conditional on it;
+      becomes an uncertified assumption: the guarantee is then conditional on it. A cell with no
+      successor in the range is refused, so the grid must fit the range;
     - ``freeze``: :math:`\\rho` of [hashimoto2022learning], Alg. 4: the range over a cell is not
       computed again by :meth:`update` once its half width is at most ``freeze`` (0: only
       exact ranges are kept).
@@ -137,7 +138,8 @@ class GPOracle:
             self.clip,
             self.freeze,
         )
-        new._old = self._ranges
+        old = getattr(self, "_old", [{} for _ in self.residuals])
+        new._old = [{**a, **b} for a, b in zip(old, self._ranges)]
         new.n_ranges_computed = self.n_ranges_computed
         return new
 
@@ -207,20 +209,20 @@ class GPOracle:
             statement="; ".join(parts),
             parameters=params,
             certified=not self.clip,
-            source=Citation(SOURCE, "Assumptions 1 to 3"),
+            source=Citation(SOURCE, "Assumptions 1 and 2"),
         )
 
     @property
     def sources(self) -> tuple:
         """Citations of the error bounds and of the idea of the abstraction."""
-        out = [Citation(SOURCE, "Def. 6, Prop. 1")]
+        out = [Citation(SOURCE, "Def. 5, Prop. 1")]
         for r in self.residuals:
             out += [c for c in r.gp.sources if c not in out]
         return tuple(out)
 
 
-def definition6_margin(epsilon, eta_x, lipschitz, holder, noise) -> np.ndarray:
-    """What [hashimoto2022learning], Def. 6, adds on each side of a successor interval:
+def definition5_margin(epsilon, eta_x, lipschitz, holder, noise) -> np.ndarray:
+    """What [hashimoto2022learning], Def. 5, adds on each side of a successor interval:
     :math:`\\sigma_v + L_f\\varepsilon + L_i\\sqrt\\varepsilon + \\eta_x`, per coordinate
     (``holder``: the :math:`L_i` of Lemma 1, 0 for a coordinate without unknown part)."""
     if not epsilon >= eta_x > 0:
@@ -228,9 +230,9 @@ def definition6_margin(epsilon, eta_x, lipschitz, holder, noise) -> np.ndarray:
     return noise + lipschitz * epsilon + np.asarray(holder, float) * np.sqrt(epsilon) + eta_x
 
 
-def definition6_box(f, residuals, x, u, margin):
+def definition5_box(f, residuals, x, u, margin):
     """The successor box of lattice points ``x`` (k, n) under ``u`` (k, m) exactly as in
-    [hashimoto2022learning], Def. 6 (iii): ``[f_i + r_lo,i - margin_i, f_i + r_hi,i +
+    [hashimoto2022learning], Def. 5 (iii): ``[f_i + r_lo,i - margin_i, f_i + r_hi,i +
     margin_i]``, with ``[r_lo,i, r_hi,i]`` the interval of the process at the lattice point.
     The successors are the lattice points in it."""
     y = np.asarray(f(x, u), float)
@@ -313,7 +315,7 @@ def safe_exploration(
     reuse: bool = True,
     patience: int = 1,
 ) -> Exploration:
-    """The loop of [hashimoto2022learning], Alg. 3: abstract, explore ``steps`` steps inside
+    """The loop of [hashimoto2022learning], Alg. 2: abstract, explore ``steps`` steps inside
     the invariant set, learn from the visited states, repeat until the set stops growing.
 
     - ``plant(x, u) -> x'``: the real system, one state at a time;
@@ -323,20 +325,28 @@ def safe_exploration(
     - ``observe(x, u, x') -> values per residual``: how an observation of each :math:`d_i` is
       made; default :math:`x'_i - f_i(x, u)`, whose error is the noise :math:`\\bar v_i`;
     - ``reuse``: keep earlier winning cells (Alg. 5);
-    - ``patience``: stop after this many rounds in a row without a new cell. Alg. 3 stops
+    - ``patience``: stop after this many rounds in a row without a new cell. Alg. 2 stops
       after one, which says only that the last ``steps`` observations did not help, not that
       no further observation can.
 
     Among the allowed inputs of the current cell the one whose noise-free predicted successor
-    has the largest summed posterior variance is applied (Alg. 2, line 9). A state of the
+    has the largest summed posterior variance is applied (Alg. 3, line 4). A state of the
     invariant set stays in it, so every visited state is safe.
 
     Alg. 2 only tests that the first invariant set is non-empty before it hands over to this
-    loop; the state must also lie IN it (R-0123, item 6), and a ValueError says so when it
+    loop; the state must also lie IN it (R-0123, item 7), and a ValueError says so when it
     does not."""
     out = Exploration()
     x = np.asarray(x0, float).ravel()
     known, idle = None, 0
+    if observe is None:
+        for r in oracle.residuals:
+            if r.gp.noise_bound < oracle.noise[r.output]:
+                raise ValueError(
+                    f"the process of coordinate {r.output} assumes errors up to "
+                    f"{r.gp.noise_bound:g}, but the noise there is up to "
+                    f"{oracle.noise[r.output]:g}; pass observe if d is measured more exactly"
+                )
     gps = [r.gp for r in oracle.residuals]
     for k in range(int(max_rounds)):
         ctrl = gp_safety(oracle, X, inputs, cells, safe, known if reuse else None)

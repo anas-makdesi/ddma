@@ -24,7 +24,7 @@ First method of wave 9 (models learned from noisy data).
 ## System class
 
 $x^+ = f(x, u) + d(x) + v$, $|v_i| \le \bar v_i$. The part $f$ is known, $d$ is not. About each $d_i$ one knows a
-kernel and a bound $B_i$ on its norm in the function space of the kernel (Assumption 3). $B_i$ is prior knowledge: data can
+kernel and a bound $B_i$ on its norm in the function space of the kernel (Assumption 2). $B_i$ is prior knowledge: data can
 refute it, never prove it.
 
 ## Method
@@ -43,11 +43,11 @@ refute it, never prove it.
 
 ## What ddma does differently
 
-- **One margin per coordinate and per cell** in place of Def. 6, which adds $\sigma_v + L_f \varepsilon + L_i \sqrt \varepsilon + \eta_x$ on
-  each side of every coordinate. The printed form is kept as {func}`~ddma.methods.gp_abstraction.definition6_box`.
+- **One margin per coordinate and per cell** in place of Def. 5, which adds $\sigma_v + L_f \varepsilon + L_i \sqrt \varepsilon + \eta_x$ on
+  each side of every coordinate. The printed form is kept as {func}`~ddma.methods.gp_abstraction.definition5_box`.
 - **The regulariser is separate from the noise bound**, so exact data are possible.
 - **The first state must lie in the first invariant set.** Alg. 2 only asks that the set is not empty (R-0123, item 7).
-- The loop can go on after a round without progress (`patience`); Alg. 3 stops at once.
+- The loop can go on after a round without progress (`patience`); Alg. 2 stops at once.
 
 ## Guarantee
 
@@ -58,7 +58,7 @@ conditional on that range. Floating point, not outward rounded.
 ## Complexity
 
 Regression $O(T^3)$, each query point $O(T^2)$; the queries are the distinct cells of the axes $d_i$ depends on (50 in the example,
-not 375,000). Abstraction $O(|Q| |P|)$, then the game.
+not 500,000). Abstraction $O(|Q| |P|)$, then the game.
 
 ## Comparison harness
 
@@ -78,7 +78,7 @@ No simulated run left a winning set. On the jet engine some is lost because the 
 a cell are added although both depend on $x_1$; the gap closes with finer cells (0.241 against 0.289 at 40 cells, 0.320 against 0.345 at 80).
 
 **The same prior in another form.** On the source's example with the same 30 observations, a bound on the *derivative* of $d$
-([bounded derivatives](makdesi2023bounded.md)) wins 292,434 of 375,000 cells, the norm bound 157,394; the exact $d$ wins 292,926.
+([bounded derivatives](makdesi2023bounded.md)) wins 391,934 of 500,000 cells, the norm bound 209,954; the exact $d$ wins 392,426.
 Between observations a derivative bound limits the function everywhere, while the norm bound leaves $\pm 2$ away from the data.
 
 ## Reproduction (`reproductions/automatica2022_hashimoto.py`)
@@ -88,27 +88,32 @@ The example is a car that follows another one (Sec. 6). **The printed settings c
 1. The kernel is named "squared exponential". Its function space contains no polynomial except 0, so the drag has no finite norm and
    $B_2 = 2$ is not a bound. The formula printed for the kernel, $e^{-|x - y|}$, is a different kernel; for it the norm is 1.262 and $B_2 =
    2$ is right.
-2. Def. 6 adds 2.17 m/s (2.26 for $e^{-|x-y|}$) to each side of the next speed. The car can change its speed by at most 1 m/s
+2. Def. 5 adds 2.17 m/s (2.26 for $e^{-|x-y|}$) to each side of the next speed. The car can change its speed by at most 1 m/s
    per step, so no speed is safe, even if the drag were known exactly.
-3. The regression uses the noise bound 0.2 for every coordinate. Then no sound bound on the drag gets below 0.2 here, while the
-   source's comparison "without learning" has 0.205. So learning could not give the reported gain.
+3. The regression uses the noise bound 0.2 for every coordinate. Then no sound bound on the drag gets below 0.2 here, and the
+   source's comparison "without learning" has 0.205.
 4. The printed safe set excludes the start $(20, 20, 60)$; the figure shows the opposite inequality. Mode 1 is printed as $x_3 \le 60$, the
    figure shows $x_3 \ge 60$.
-5. The lattice with $\eta_x = 0.2$ has 522,801 points. The figures show sets that fill most of it, but at most 44,000 points are reported.
+5. The lattice with $\eta_x = 0.2$ has 522,801 points. The figures show sets that fill a large part of it, but at most 44,000 points are reported.
 
-**With settings that work** (Matérn 3/2 kernel, $B = 2$, noise only where it acts, margins per cell, leader in $[17, 23]$ m/s, distances
+**With settings that work** (Matérn 3/2 kernel, $B = 2$, noise only where it acts, margins per cell, leader in $[17, 25]$ m/s, distances
 above 80 m counted as 80 m) ddma runs all the source's experiments on a grid with the same step of 0.2:
 
 | experiment | source | ddma |
 |---|---|---|
-| cells of the invariant set, first to last round | 18,500 to 41,300 in 10 rounds | 157,394 to 157,477 in 4 rounds; 179,652 when 5 rounds without progress are allowed |
-| no learning, drag anywhere in $[0.30, 0.71]$ | 36,000 | 288,735 |
-| drag known exactly | not given | 292,926 |
-| $B$ = 2 and 50 and 200 | 41,033 and 40,210 and 32,617 | 292,566 and 0 and 0 (300 observations over all speeds) |
-| always safe, speed 22 m/s or time gap 2.4 s within two steps | one run | 10,938 and 28,275 winning cells (after mode 1 and 2) of 240,000 on a finer grid; 50 runs of 200 steps meet it |
+| cells of the invariant set, first to last round | 18,500 to 41,300 in 10 rounds | 209,954 to 210,037 in 4 rounds; 239,592 when 5 rounds without progress are allowed |
+| no learning, drag anywhere in $[0.30, 0.71]$ | 36,000 | 388,235 |
+| drag known exactly | not given | 392,426 |
+| $B$ = 2, 50, 200 | 41,033, 40,210, 32,617 | 1000 equally spaced observations: 392,426, 391,934, 389,929; 300 random ones: 392,066, 0, 0 |
+| always safe, speed 22 m/s or time gap 2.4 s within two steps | one run | 35,213 winning cells of 240,000 on a finer grid (leader in $[17, 23]$ m/s); 50 runs of 200 steps meet it |
 
-So the two main claims change. Learning can beat the fixed range by at most 1.5 % here (292,926 against 288,735), not by 15 %, because
-the drag varies little. And $B$ matters a lot: a bound 25 times too large leaves nothing.
+What this says about the source's claims:
+
+- **Learning helps only a little here.** Even with the drag known exactly the set is 1.1 % larger than with the fixed range (the source
+  reports about 15 %), because the drag varies little. ddma's safe exploration stays below the fixed range (239,592 against
+  388,235): it knows nothing about speeds it has not visited, while the fixed range is told the largest and smallest drag.
+- **A larger $B$ gives a smaller set, as in Table 1**, and it asks for more data: with $B = 50$ and gaps of 0.2 m/s between
+  observations nothing is left.
 
 Not reproduced: the sizes themselves, run times and memory ("Not yet reproduced" in `docs/REPRODUCTION.md`).
 

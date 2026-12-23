@@ -42,8 +42,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.linalg import cho_solve, solve_triangular
-from scipy.spatial.distance import cdist
 
 from ..core import Assumption, Citation
 
@@ -57,6 +55,14 @@ __all__ = [
 SOURCE = "hashimoto2022learning"
 KERNELS = ("squared_exponential", "exponential", "matern32", "matern52")
 _CHUNK = 20_000  # query points per matrix product
+#: rounding in K + sigma^2 I is taken as _ROUND * T * eps * k(x, x) (R-0123, last section)
+_ROUND = 10.0
+
+
+def _solve(L, b, lower=True):
+    from scipy.linalg import solve_triangular  # optional dependency
+
+    return solve_triangular(L, b, lower=lower)
 
 
 @dataclass(frozen=True)
@@ -100,6 +106,8 @@ class RadialKernel:
 
     def __call__(self, x, y) -> np.ndarray:
         """The matrix :math:`k(x_i, y_j)` for rows ``x`` (a, n) and ``y`` (b, n)."""
+        from scipy.spatial.distance import cdist  # optional dependency
+
         ls = np.asarray(self.lengthscale)
         return self.variance * self.rho(cdist(np.asarray(x, float) / ls, np.asarray(y, float) / ls))
 
@@ -152,7 +160,7 @@ class NoisyGaussianProcess:
       learnt from the data);
     - ``noise_bound``: :math:`\\bar v \\ge |y_t - d(x_t)|` for every observation;
     - ``regulariser``: :math:`\\sigma > 0` in :math:`K + \\sigma^2 I` (default: the noise bound,
-      the choice of [hashimoto2022learning], or :math:`10^{-3}\\sqrt{s}` for exact data);
+      the choice of [hashimoto2022learning], but at least :math:`10^{-3}\\sqrt{s}`);
     - ``bound``: ``"prefixes"`` (default), the intersection of the intervals of Lemma 2 of
       [hashimoto2022learning] over all prefixes of the data; ``"last"``, all data only;
       ``"reed"``, the bound of [reed2025error], Thm. 2, on all data; ``"both"``, the
@@ -177,7 +185,7 @@ class NoisyGaussianProcess:
         if not (np.isfinite(noise_bound) and noise_bound >= 0):
             raise ValueError("noise_bound must be a finite number >= 0")
         if regulariser is None:
-            regulariser = noise_bound if noise_bound > 0 else 1e-3 * np.sqrt(kernel.variance)
+            regulariser = max(noise_bound, 1e-3 * np.sqrt(kernel.variance))
         if not (np.isfinite(regulariser) and regulariser > 0):
             raise ValueError("regulariser must be positive")
         if bound not in ("prefixes", "last", "reed", "both"):
@@ -194,18 +202,24 @@ class NoisyGaussianProcess:
             )
         K = kernel(x, x)
         self._L = np.linalg.cholesky(K + s2 * np.eye(T))
-        self._z = solve_triangular(self._L, y, lower=True) if T else np.zeros(0)
+        self._z = _solve(self._L, y) if T else np.zeros(0)
         t = np.arange(T + 1)
         fit = np.concatenate([[0.0], np.cumsum(self._z**2)])
         beta2 = self.norm_bound**2 - fit + t * self.noise_bound**2 / s2
-        slack = 1e-9 * (1 + self.norm_bound**2 + fit)
-        if np.any(beta2 < -slack):
-            i = int(np.flatnonzero(beta2 < -slack)[0])
+        # rounding: relative to sigma^2 an error dK of the matrix changes fit by |dK| / sigma^2
+        self._dk = _ROUND * np.finfo(float).eps * kernel.variance * (1 + T)
+        slack = 1e-12 * (self.norm_bound**2 + fit) + self._dk / s2 * fit
+        beta2 = beta2 + slack
+        self._fit_low = max(fit[-1] - slack[-1], 0.0)
+        if np.any(beta2 < 0):
+            i = int(np.flatnonzero(beta2 < 0)[0])
             raise ValueError(
                 f"the first {i} observations contradict the prior knowledge: no function with "
                 f"RKHS norm <= {self.norm_bound:g} fits them within {self.noise_bound:g}"
             )
-        self._beta = np.sqrt(np.maximum(beta2, 0.0))
+        self._beta = np.sqrt(beta2)
+        if bound in ("reed", "both") and T:
+            self._reed_beta = self._make_reed_beta()
 
     def __len__(self) -> int:
         return len(self.y)
@@ -246,7 +260,7 @@ class NoisyGaussianProcess:
         x = self._points(x)
         mean, var = np.zeros(len(x)), np.zeros(len(x))
         for i in range(0, len(x), _CHUNK):
-            a = solve_triangular(self._L, self.kernel(self.x, x[i : i + _CHUNK]), lower=True)
+            a = _solve(self._L, self.kernel(self.x, x[i : i + _CHUNK]))
             mean[i : i + _CHUNK] = a.T @ self._z
             var[i : i + _CHUNK] = self.kernel.variance - np.sum(a**2, axis=0)
         return mean, np.maximum(var, 0.0)
@@ -270,40 +284,41 @@ class NoisyGaussianProcess:
         lo, hi = np.full(len(x), -top), np.full(len(x), top)
         if len(self) == 0:
             return lo, hi
-        a = solve_triangular(self._L, self.kernel(self.x, x), lower=True)
-        if self.bound == "last":
-            mean, var = self._z @ a, np.maximum(s - np.sum(a**2, axis=0), 0.0)
-            r = self._beta[-1] * np.sqrt(var)
-            return mean - r, mean + r
+        a = _solve(self._L, self.kernel(self.x, x))
+        # one Cholesky factor holds the factors of all prefixes, so the sums over its first t
+        # rows are the posterior given the first t data [elementary]
         if self.bound in ("prefixes", "both"):
-            # one Cholesky factor holds the factors of all prefixes, so the sums over its
-            # first t rows are the posterior given the first t data [elementary]
-            mean = np.cumsum(a * self._z[:, None], axis=0)
-            sd = np.sqrt(np.maximum(s - np.cumsum(a**2, axis=0), 0.0))
-            r = self._beta[1:, None] * sd
-            lo = np.maximum(lo, np.max(mean - r, axis=0))
-            hi = np.minimum(hi, np.min(mean + r, axis=0))
+            mean, var = np.cumsum(a * self._z[:, None], axis=0), s - np.cumsum(a**2, axis=0)
+            beta = self._beta[1:, None]
+        else:
+            mean, var = (self._z @ a)[None], (s - np.sum(a**2, axis=0))[None]
+            beta = self._beta[-1:, None]
+        sd = np.sqrt(np.maximum(var, 0.0) + self._dk)
+        if self.bound != "reed":
+            lo = np.maximum(lo, np.max(mean - beta * sd, axis=0))
+            hi = np.minimum(hi, np.min(mean + beta * sd, axis=0))
         if self.bound in ("reed", "both"):
-            w = solve_triangular(self._L.T, a, lower=False)  # (K + s^2 I)^-1 k_T(x)
-            var = np.maximum(s - np.sum(a**2, axis=0), 0.0)
-            r = self._reed_beta * np.sqrt(var) + self.noise_bound * np.sum(np.abs(w), axis=0)
-            mean = self._z @ a
-            lo, hi = np.maximum(lo, mean - r), np.minimum(hi, mean + r)
+            w = _solve(self._L.T, a, lower=False)  # (K + s^2 I)^-1 k_T(x)
+            r = self._reed_beta * sd[-1] + self.noise_bound * np.sum(np.abs(w), axis=0)
+            lo, hi = np.maximum(lo, mean[-1] - r), np.minimum(hi, mean[-1] + r)
         return lo, hi
 
-    @property
-    def _reed_beta(self) -> float:
-        """:math:`\\sqrt{B^2 - c^*}` of [reed2025error], Thm. 2, with :math:`c^*` a lower
+    def _make_reed_beta(self) -> float:
+        """:math:`\\sqrt{B^2 - c}` of [reed2025error], Thm. 2, with :math:`c` a lower
         bound on :math:`d_T^\\top G d_T`, :math:`G = (K + \\sigma^2 I)^{-1}`, over all value
         vectors within the noise bound of the data: the triangle inequality in the norm of G
         and :math:`\\|v\\|_G^2 \\le \\bar v^2 \\sum_{ij}|G_{ij}|` [elementary]."""
-        c = self.__dict__.get("_reed")
-        if c is None:
-            G = cho_solve((self._L, True), np.eye(len(self)))
-            noise = self.noise_bound * np.sqrt(np.abs(G).sum())
-            low = max(np.linalg.norm(self._z) - noise, 0.0)
-            c = self.__dict__["_reed"] = float(np.sqrt(max(self.norm_bound**2 - low**2, 0.0)))
-        return c
+        from scipy.linalg import cho_solve  # optional dependency
+
+        G = cho_solve((self._L, True), np.eye(len(self)))
+        noise = self.noise_bound * np.sqrt(np.abs(G).sum() * (1 + self._dk / self.regulariser**2))
+        low = max(np.sqrt(self._fit_low) - noise, 0.0)
+        if low > self.norm_bound * (1 + 1e-9):
+            raise ValueError(
+                "the data contradict the prior knowledge: every function that fits them within "
+                f"{self.noise_bound:g} has RKHS norm at least {low:g} > {self.norm_bound:g}"
+            )
+        return float(np.sqrt(max(self.norm_bound**2 - low**2, 0.0)))
 
     def half_width(self, x) -> np.ndarray:
         """Half the width of :meth:`interval`: the :math:`\\Delta(x)` of
@@ -336,7 +351,9 @@ class NoisyGaussianProcess:
         if parts > 1:
             one = self.box_range(lo, hi, 1)
             rlo, rhi = np.maximum(rlo, one[0]), np.minimum(rhi, one[1])
-        return rlo, rhi
+        if np.any(rlo > rhi + 1e-9 * (1 + top)):
+            raise ValueError("the data contradict norm_bound or noise_bound")
+        return np.minimum(rlo, rhi), np.maximum(rlo, rhi)
 
     def assumption(self) -> Assumption:
         """What every interval rests on: the bounds on the RKHS norm and on the noise."""
@@ -353,7 +370,7 @@ class NoisyGaussianProcess:
                 "norm_bound": self.norm_bound,
                 "noise_bound": self.noise_bound,
             },
-            source=Citation(SOURCE, "Assumption 3"),
+            source=Citation(SOURCE, "Assumption 2"),
         )
 
     @property
@@ -383,7 +400,7 @@ def rkhs_norm_lower_bound(kernel, x, y, regulariser: float, noise_bound: float =
     x = x[:, None] if x.ndim == 1 else x
     y = np.asarray(y, float).ravel()
     L = np.linalg.cholesky(kernel(x, x) + float(regulariser) ** 2 * np.eye(len(y)))
-    z = solve_triangular(L, y, lower=True)
+    z = _solve(L, y)
     return float(np.sqrt(max(z @ z - len(y) * (noise_bound / regulariser) ** 2, 0.0)))
 
 
@@ -391,7 +408,7 @@ def polynomial_rkhs_norm(coefficients, lo: float, hi: float, kernel) -> float:
     """The RKHS norm of the polynomial :math:`\\sum_i c_i x^i` on the interval ``[lo, hi]``.
 
     With :math:`\\lambda = 1/\\ell` (exponential) or :math:`\\sqrt3/\\ell` (Matérn 3/2) and
-    variance s (R-0123, item 4):
+    variance s (R-0123, item 4; the function is taken on the interval only):
 
     .. math::
 

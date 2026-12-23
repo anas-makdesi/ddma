@@ -64,7 +64,8 @@ def test_lemma_2_by_hand():
     mean, var = gp.posterior([0.0])
     np.testing.assert_allclose([mean[0], var[0], gp.beta**2], [0.48, 0.2, 1.712])
     lo, hi = gp.interval([0.0])
-    np.testing.assert_allclose(hi - lo, 2 * np.sqrt(1.712 * 0.2))
+    r = np.sqrt(1.712 * 0.2)
+    np.testing.assert_allclose([lo[0], hi[0]], [0.48 - r, 1.0])  # cut by |d| <= B
 
 
 def test_data_that_contradict_the_prior_are_refused():
@@ -137,6 +138,29 @@ def test_norm_estimate_with_noise_is_still_a_lower_bound():
     x = np.linspace(-2, 2, 40)
     y = f(x) + rng.uniform(-0.05, 0.05, 40)
     assert rkhs_norm_lower_bound(kernel, x, y, 1.0, 0.05) <= 2.0
+
+
+@pytest.mark.parametrize("bound", ["last", "prefixes", "both"])
+def test_repeated_points_and_small_regularisers_are_not_refused(bound):
+    """Data that agree with the bounds are never called contradictory (rounding margin)."""
+    kernel = RadialKernel("matern32")
+    q = np.linspace(-1, 1, 21)
+    for noise, reg in ((0.1, 1e-3), (0.1, 1e-4), (1e-4, None), (1e-6, None)):
+        for seed in range(25):
+            rng = np.random.default_rng(seed)
+            f = combination(kernel, rng)
+            x = np.repeat(rng.uniform(-1, 1, 6), 10)
+            y = f(x) + noise * rng.choice([-1.0, 1.0], 60)
+            lo, hi = NoisyGaussianProcess(kernel, x, y, 1.0, noise, reg, bound).interval(q)
+            assert np.all((lo <= f(q) + 1e-9) & (f(q) <= hi + 1e-9))
+
+
+@pytest.mark.parametrize("bound", ["last", "prefixes", "reed", "both"])
+def test_an_impossible_value_is_noticed(bound):
+    with pytest.raises(ValueError, match="contradict"):
+        NoisyGaussianProcess(RadialKernel(), [0.0], [10.0], 1.0, 1.0, 0.1, bound).box_range(
+            [0.0], [0.1]
+        )
 
 
 def test_bad_arguments():

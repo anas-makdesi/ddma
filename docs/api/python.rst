@@ -882,8 +882,8 @@ Abstractions from Gaussian processes (``ddma.methods.gp_abstraction``)
    :members:
 .. autoclass:: ddma.methods.gp_abstraction.ExplorationRound
    :members:
-.. autofunction:: ddma.methods.gp_abstraction.definition6_box
-.. autofunction:: ddma.methods.gp_abstraction.definition6_margin
+.. autofunction:: ddma.methods.gp_abstraction.definition5_box
+.. autofunction:: ddma.methods.gp_abstraction.definition5_margin
 
 .. automodule:: ddma.methods.gp_abstraction_recipe
    :no-members:

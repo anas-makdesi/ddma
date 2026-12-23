@@ -36,7 +36,7 @@ def _applies(view):
     if k.excluded:
         return f"excluded: {k.excluded}"
     if k.partly_known is None:
-        return "needs a known affine part and a norm bound on the rest (Assumptions 1 to 3)"
+        return "needs a known affine part and a norm bound on the rest (Assumptions 1 and 2)"
     if k.w_lo is None:
         return "needs a box bound on the additive noise in state units"
     if not hasattr(view.sets.get("U"), "lo"):
@@ -53,7 +53,7 @@ def _applies(view):
     applies=_applies,
     data_needs=ANY_TRUE_TRANSITIONS,
     sources=[
-        Citation("hashimoto2022learning", "Lemma 2, Def. 6, Prop. 1, Alg. 1"),
+        Citation("hashimoto2022learning", "Lemma 2, Def. 5, Prop. 1, Alg. 1"),
         Citation("srinivas2012information", "proof of Lemma 7.2"),
         Citation("reissig2017feedback", "Def. V.2, Thm. VI.3"),
     ],

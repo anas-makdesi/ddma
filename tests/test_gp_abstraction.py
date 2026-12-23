@@ -13,8 +13,8 @@ from ddma.methods.gp_abstraction import (  # noqa: E402
     AffineImage,
     GPOracle,
     Residual,
-    definition6_box,
-    definition6_margin,
+    definition5_box,
+    definition5_margin,
     gp_safety,
     safe_exploration,
 )
@@ -98,33 +98,33 @@ def test_guarantee_and_record():
     assert not clipped.assumption().certified and "not checked" in clipped.assumption().statement
 
 
-def test_never_coarser_than_definition_6():
-    """On lattice points: the box of the oracle at a point plus the margins of Def. 6 lies in the
-    box of Def. 6; Def. 6 also adds the margins to coordinates without an unknown part."""
+def test_never_coarser_than_definition_5():
+    """On lattice points: the box of the oracle at a point plus the margins of Def. 5 lies in the
+    box of Def. 5; Def. 5 also adds the margins to coordinates without an unknown part."""
     gp = process()
     res = [Residual(0, (1,), gp)]
     x = np.random.default_rng(0).uniform(-0.9, 0.9, (30, 2))
     u = np.zeros((30, 1))
     eps = eta = 0.05
     norm = float(np.abs(A).sum(axis=1).max())
-    m = definition6_margin(eps, eta, norm, [gp.norm_bound * np.sqrt(2 * KERNEL.slope()), 0], 0.02)
-    lo, hi = definition6_box(lambda x, u: x @ A.T + u @ B.T, res, x, u, m)
+    m = definition5_margin(eps, eta, norm, [gp.norm_bound * np.sqrt(2 * KERNEL.slope()), 0], 0.02)
+    lo, hi = definition5_box(lambda x, u: x @ A.T + u @ B.T, res, x, u, m)
     a, b = GPOracle(KNOWN, res, NOISE).box_image(x - eps, x + eps, u)
     assert np.all((lo <= a) & (b <= hi))
     with pytest.raises(ValueError, match="epsilon"):
-        definition6_margin(0.1, 0.2, 1.0, 0.0, 0.0)
+        definition5_margin(0.1, 0.2, 1.0, 0.0, 0.0)
 
 
-def test_definition_6_relates_nearby_states():
+def test_definition_5_relates_nearby_states():
     """Prop. 1: a state within epsilon of a lattice point has its successor within epsilon of a
     lattice point of the box."""
     gp, eps, eta = process(), 0.1, 0.1
     norm = float(np.abs(A).sum(axis=1).max())
-    m = definition6_margin(eps, eta, norm, [KERNEL.holder_constant(gp.norm_bound), 0], NOISE[0])
+    m = definition5_margin(eps, eta, norm, [KERNEL.holder_constant(gp.norm_bound), 0], NOISE[0])
     rng = np.random.default_rng(4)
     xq = np.round(rng.uniform(-0.8, 0.8, (200, 2)) / eta) * eta
     u = np.zeros((200, 1))
-    lo, hi = definition6_box(lambda x, u: x @ A.T + u @ B.T, [Residual(0, (1,), gp)], xq, u, m)
+    lo, hi = definition5_box(lambda x, u: x @ A.T + u @ B.T, [Residual(0, (1,), gp)], xq, u, m)
     y = step(xq + rng.uniform(-eps, eps, (200, 2)), u, rng.uniform(-1, 1, (200, 2)) * NOISE)
     near = np.round(y / eta) * eta
     assert np.all((lo <= near + 1e-9) & (near <= hi + 1e-9))
@@ -147,6 +147,24 @@ def test_updates_only_tighten_and_freeze_saves_work():
     again = lazy.update(more)
     np.testing.assert_array_equal(again.box_image(lo, hi, u), (a, b))
     assert again.n_ranges_computed == 10
+
+
+def test_two_updates_keep_the_ranges_of_the_first_model():
+    first = oracle()
+    lo, hi, u = np.array([[-0.1, 0.1]]), np.array([[0.1, 0.3]]), np.zeros((1, 1))
+    a, b = first.box_image(lo, hi, u)
+    weak = [NoisyGaussianProcess(KERNEL, np.zeros((0, 1)), [], 2.0, NOISE[0])]
+    np.testing.assert_allclose(first.update(weak).update(weak).box_image(lo, hi, u), (a, b))
+
+
+def test_exploration_refuses_a_process_that_expects_less_noise():
+    v = np.linspace(-1, 1, 20)
+    exact = NoisyGaussianProcess(KERNEL, v, d(v), 2.0)
+    with pytest.raises(ValueError, match="assumes errors up to 0"):
+        safe_exploration(
+            None, None, GPOracle(KNOWN, [Residual(0, (1,), exact)], NOISE), X, INPUTS, [8, 8],
+            everywhere, [0.0, 0.0], steps=1,
+        )  # fmt: skip
 
 
 def test_exploration_grows_the_set_and_stays_safe():
@@ -215,4 +233,4 @@ def test_paper_example_is_solved_with_a_valid_kernel(paper):
     uniform range; the counts are in reproductions/expected."""
     v = np.random.default_rng(1).uniform(15, 25, 300)
     gp = paper.NoisyGaussianProcess(paper.MATERN, v, paper.d(v), 2.0)
-    assert paper.count(gp) == 292566
+    assert paper.count(gp) == 392066
