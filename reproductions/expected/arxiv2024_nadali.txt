@@ -26,7 +26,7 @@ Double pendulum: V with 12 neurons, K with 16, trained by ddma
     every source state has a related target state (x_hat, 0, 0): True
     100 runs of 500 steps: largest output error 0.0455, at the end 0.0030
     relation: alternating_simulation, left=abstract, witness=neural_relation, interface=interface_network, two_sided=False
-    guarantee: relation_holds (confidence 1; published; nadali2024transfer, Defs. 5 and 8, Prop. 6; tjeng2019evaluating, Sec. 4; R-0114)
+    guarantee: relation_holds (confidence 1; published; nadali2024transfer, Defs. 5 and 8, Prop. 6; tjeng2019evaluating, Sec. 4.1, eq. (6); R-0114)
     holds: at every step
     assumptions: known_dynamics (given), integer_programs (given)
   epsilon = 0.01: proven, 31 boxes; related share of the pairs within epsilon 0.095

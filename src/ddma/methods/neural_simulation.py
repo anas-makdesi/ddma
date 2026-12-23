@@ -92,7 +92,7 @@ __all__ = [
 SOURCE = "nadali2024transfer"
 DEFINITION = Citation(SOURCE, "Defs. 5 and 8, Prop. 6")
 SAMPLES = Citation(SOURCE, "Assumption 9, Thm. 10 (corrected in R-0114)")
-PROGRAMS = Citation("tjeng2019evaluating", "Sec. 4")
+PROGRAMS = Citation("tjeng2019evaluating", "Sec. 4.1, eq. (6)")
 RESULT = "R-0114"
 LEVEL = 0.5  # the threshold of V in the source
 
@@ -511,7 +511,7 @@ class _Program:
     def network(self, N: NeuralNetwork, x, lo, hi) -> list:
         """Add the hidden layers of a (leaky) ReLU network with input variables ``x`` in the box
         ``[lo, hi]``; returns ``(terms, constant)`` of each output. A neuron whose sign is not
-        settled by its proven range [l, u] gets a binary d ([tjeng2019evaluating], Sec. 4.2):
+        settled by its proven range [l, u] gets a binary d ([tjeng2019evaluating], eq. (6)):
         y >= v, y <= v - (1 - d) l, 0 <= y <= u d, for its positive part y."""
         ranges = N._ranges(0.5 * (lo + hi)[None], 0.5 * (hi - lo)[None])
         x = [[(j, 1.0)] for j in x]  # each layer input as a sum of variables
