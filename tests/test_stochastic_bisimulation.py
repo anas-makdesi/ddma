@@ -140,7 +140,7 @@ def test_side_conditions_of_the_kind(found):
 
     good = found.as_abstraction(probability=0.25)
     k = core.relation_kind(KIND)
-    assert k.stochastic and k.compose is None and k.results == ("R-0110",)
+    assert k.stochastic and k.compose is None and k.results == ("R-0110", "R-0115")
 
     def build(concrete=good.concrete, abstract=good.abstract, **kw):
         relation = replace(good.relation, **kw)
