@@ -136,8 +136,88 @@ class LTLVerdict:
     counterexample: tuple | None
 
 
+class ClassifiedStates:
+    """What records of learned classes share: the classifier :math:`f` as ``trees`` over the
+    observations of ``program`` with ``features``, and one entry of ``successor`` per class."""
+
+    @property
+    def n_classes(self) -> int:
+        """The number of classes."""
+        return len(self.successor)
+
+    def class_of(self, x) -> int:
+        """:math:`f(x)`, computed in exact integer arithmetic."""
+        x = self.program._state(x)
+        if not self.program.in_domain(x):
+            raise ValueError(f"{x} lies outside the state set of {self.program.name}")
+        obs = self.program.observation(x)
+        phi = feature_values(self.features, x)
+        for tree in self.trees:
+            if tree.observation == obs:
+                return tree.leaf(phi)
+        raise ValueError(f"no state has the observation {set(obs)}")  # pragma: no cover
+
+    def region(self, classes):
+        """The states of the given classes (numbers) as a Z3 term over the variables of the
+        program (:meth:`IntegerProgram.terms`), valid inside :math:`S`."""
+        v = _Verifier(self.program, self.features, False, 60.0)
+        return v.z3.Or([v.inside(self, int(c)) for c in classes])
+
+    def _check_trees(self, per_class) -> None:
+        """Every leaf is a class of the record, a class has the observation of its only tree, and
+        the lists ``per_class`` have one entry per class."""
+        n = self.n_classes
+        per_class = (*per_class, self.observations, self.members, self.initial_members)
+        if any(len(v) != n for v in per_class):
+            raise ValueError(f"the record does not have {n} entries for its {n} classes")
+        if len({t.observation for t in self.trees}) != len(self.trees):
+            raise ValueError("two trees have the same observation")
+        owner = {}
+        for t in self.trees:
+            nodes, leaves = 2**t.depth - 1, 2**t.depth
+            if (len(t.weights), len(t.offsets), len(t.leaves)) != (nodes, nodes, leaves):
+                raise ValueError(f"a tree of depth {t.depth} needs {nodes} tests, {leaves} leaves")
+            for c in t.leaves:
+                if owner.setdefault(c, t.observation) != t.observation:
+                    raise ValueError(f"class {c} has states with different observations")
+        if set(owner) != set(range(n)):
+            raise ValueError(f"the trees must name exactly the classes 0..{n - 1}")
+        for c in range(n):
+            if frozenset(self.observations[c]) != owner[c]:
+                raise ValueError(f"class {c} does not have the observation of its tree")
+
+    def _prove_classes(self, v, cand) -> None:
+        """What :meth:`verify` asks the verifier ``v`` about the numbers ``cand``."""
+        v.check_observations([t.observation for t in self.trees])
+        for c in range(self.n_classes):
+            bad = v.violation(cand, c)
+            if bad is not None:
+                raise ValueError(f"class {c} violates the conditions at {bad}")
+            if self.class_of(self.members[c]) != c:
+                raise ValueError(f"{self.members[c]} is not in class {c}")
+            m = self.initial_members[c]
+            if m is None:
+                if v.member(cand, c, initial=True) is not None:
+                    raise ValueError(f"class {c} has an initial state that is not recorded")
+            elif not self.program.is_initial(m) or self.class_of(m) != c:
+                raise ValueError(f"{m} is not an initial state of class {c}")
+
+    def describe(self) -> str:
+        """The classes as text: observation, tests on the way to each leaf, next class."""
+        names = _feature_names(self.program, self.features)
+        lines = []
+        for c in range(self.n_classes):
+            where = []
+            for tree in self.trees:
+                if c in tree.leaves:
+                    where += [p for p in _paths(tree, c, names)]
+            obs = ", ".join(sorted(self.observations[c])) or "none"
+            lines.append(f"class {c} [{obs}]: {' or '.join(where)}; {self._then(c)}")
+        return "\n".join(lines)
+
+
 @dataclass(frozen=True, eq=False)
-class LearnedBisimulation:
+class LearnedBisimulation(ClassifiedStates):
     """A proven finite bisimulation of a program.
 
     - ``trees``: one :class:`ObservationTree` per observation that occurs in :math:`S`.
@@ -167,35 +247,11 @@ class LearnedBisimulation:
     rounds: int
     seconds: float
 
-    @property
-    def n_classes(self) -> int:
-        """The number of classes."""
-        return len(self.successor)
-
-    def class_of(self, x) -> int:
-        """:math:`f(x)`, computed in exact integer arithmetic."""
-        x = self.program._state(x)
-        if not self.program.in_domain(x):
-            raise ValueError(f"{x} lies outside the state set of {self.program.name}")
-        obs = self.program.observation(x)
-        phi = feature_values(self.features, x)
-        for tree in self.trees:
-            if tree.observation == obs:
-                return tree.leaf(phi)
-        raise ValueError(f"no state has the observation {set(obs)}")  # pragma: no cover
-
     def rank(self, x) -> int:
         """:math:`h_c(x)` with :math:`c = f(x)`."""
         x = self.program._state(x)
         c = self.class_of(x)
         return _affine(self.rank_weights[c], self.rank_offsets[c], feature_values(self.features, x))
-
-    def region(self, classes):
-        """The states of the given classes (numbers) as a Z3 term over the variables of the
-        program (:meth:`IntegerProgram.terms`), valid inside :math:`S`."""
-        v = _Verifier(self.program, self.features, self.strong, 60.0)
-        cand = _Candidate(self.trees, self.successor, self.rank_weights, self.rank_offsets)
-        return v.z3.Or([v.inside(cand, int(c)) for c in classes])
 
     # ------------------------------------------------------------------ temporal logic
     def check(self, formula) -> LTLVerdict:
@@ -227,19 +283,7 @@ class LearnedBisimulation:
         self.program.compare_readings(self.members, self.features)
         v = _Verifier(self.program, self.features, self.strong, timeout)
         cand = _Candidate(self.trees, self.successor, self.rank_weights, self.rank_offsets)
-        v.check_observations([t.observation for t in self.trees])
-        for c in range(self.n_classes):
-            bad = v.violation(cand, c)
-            if bad is not None:
-                raise ValueError(f"class {c} violates the conditions at {bad}")
-            if self.class_of(self.members[c]) != c:
-                raise ValueError(f"{self.members[c]} is not in class {c}")
-            m = self.initial_members[c]
-            if m is None:
-                if v.member(cand, c, initial=True) is not None:
-                    raise ValueError(f"class {c} has an initial state that is not recorded")
-            elif not self.program.is_initial(m) or self.class_of(m) != c:
-                raise ValueError(f"{m} is not an initial state of class {c}")
+        self._prove_classes(v, cand)
 
     def _check_shape(self) -> None:
         """The premises of Thm. 3 that need no solver: every leaf and every next class is a class
@@ -250,25 +294,10 @@ class LearnedBisimulation:
         rows += [v for t in self.trees for v in (t.offsets, *t.weights)]
         if not all(isinstance(v, (int, np.integer)) for row in rows for v in row):
             raise ValueError("the parameters of a record are integers")
-        n = self.n_classes
-        per_class = (self.rank_weights, self.rank_offsets, self.observations, self.members)
-        if any(len(v) != n for v in (*per_class, self.initial_members)):
-            raise ValueError(f"the record does not have {n} entries for its {n} classes")
-        if len({t.observation for t in self.trees}) != len(self.trees):
-            raise ValueError("two trees have the same observation")
-        owner = {}
-        for t in self.trees:
-            nodes, leaves = 2**t.depth - 1, 2**t.depth
-            if (len(t.weights), len(t.offsets), len(t.leaves)) != (nodes, nodes, leaves):
-                raise ValueError(f"a tree of depth {t.depth} needs {nodes} tests, {leaves} leaves")
-            for c in t.leaves:
-                if owner.setdefault(c, t.observation) != t.observation:
-                    raise ValueError(f"class {c} has states with different observations")
-        if set(owner) != set(range(n)) or not set(self.successor) <= set(range(n)):
-            raise ValueError(f"the trees and next classes must name exactly the classes 0..{n - 1}")
-        for c in range(n):
-            if frozenset(self.observations[c]) != owner[c]:
-                raise ValueError(f"class {c} does not have the observation of its tree")
+        self._check_trees((self.rank_weights, self.rank_offsets))
+        if not set(self.successor) <= set(range(self.n_classes)):
+            n = self.n_classes
+            raise ValueError(f"the next classes must name exactly the classes 0..{n - 1}")
 
     def guarantee(self) -> Guarantee:
         """The guarantee: :class:`StutterBisimulation`, proven by the solver for every state of
@@ -295,20 +324,9 @@ class LearnedBisimulation:
 
         return DeterministicTransitions(np.array(self.successor, np.intp)[:, None])
 
-    def describe(self) -> str:
-        """The classes as text: observation, tests on the way to each leaf, next class."""
-        names = _feature_names(self.program, self.features)
-        lines = []
-        for c in range(self.n_classes):
-            where = []
-            for tree in self.trees:
-                if c in tree.leaves:
-                    where += [p for p in _paths(tree, c, names)]
-            obs = ", ".join(sorted(self.observations[c])) or "none"
-            g = self.successor[c]
-            then = "stays for ever" if g == c else f"goes to class {g}"
-            lines.append(f"class {c} [{obs}]: {' or '.join(where)}; {then}")
-        return "\n".join(lines)
+    def _then(self, c) -> str:
+        g = self.successor[c]
+        return "stays for ever" if g == c else f"goes to class {g}"
 
 
 def _affine(weights, offset, phi):
@@ -410,13 +428,15 @@ class _Verifier:
         z3 = _z3()
         self.z3, self.program, self.strong = z3, program, strong
         t = program.terms()
-        self.x, self.next = t["x"], t["steps"][0]
-        self.phi = feature_values(features, self.x)
-        self.phi_next = feature_values(features, self.next)
-        self.labels = t["labels"]
-        self.labels_next = {
-            k: z3.substitute(v, *zip(self.x, self.next)) for k, v in t["labels"].items()
-        }
+        self.x = t["x"]
+        self.phi, self.labels = feature_values(features, self.x), t["labels"]
+        self.after = [  # features and labels of every successor
+            (
+                feature_values(features, y),
+                {k: z3.substitute(v, *zip(self.x, y)) for k, v in t["labels"].items()},
+            )
+            for y in t["steps"]
+        ]
         self.initial = t["initial"]
         self.solver = z3.Solver()
         self.seconds = timeout if callable(timeout) else lambda: timeout
@@ -462,11 +482,11 @@ class _Verifier:
         if x is not None:
             raise ValueError(f"the state {x} has an observation without a tree")
 
-    def inside(self, cand: _Candidate, c: int, successor: bool = False):
-        """The term :math:`f(s) = c`, or :math:`f(T(s)) = c`."""
+    def inside(self, cand, c: int, successor: int | None = None):
+        """The term :math:`f(s) = c`, or :math:`f(\\sigma_i(s)) = c` with ``successor`` the
+        number :math:`i` of a successor function (from 0)."""
         z3 = self.z3
-        phi = self.phi_next if successor else self.phi
-        labels = self.labels_next if successor else self.labels
+        phi, labels = (self.phi, self.labels) if successor is None else self.after[successor]
         out = []
         for tree in cand.trees:
             if c not in tree.leaves:
@@ -504,11 +524,11 @@ class _Verifier:
     def _violated(self, cand, c):
         z3 = self.z3
         d = cand.successor[c]
-        ok = [self.inside(cand, d, successor=True)]
+        ok = [self.inside(cand, d, successor=0)]
         if d != c and not self.strong:
             now = _affine(cand.rank_weights[c], cand.rank_offsets[c], self.phi)
-            then = _affine(cand.rank_weights[c], cand.rank_offsets[c], self.phi_next)
-            ok.append(z3.And(self.inside(cand, c, successor=True), now >= 0, now > then))
+            then = _affine(cand.rank_weights[c], cand.rank_offsets[c], self.after[0][0])
+            ok.append(z3.And(self.inside(cand, c, successor=0), now >= 0, now > then))
         return z3.And(self.inside(cand, c), z3.Not(z3.Or(ok)))
 
     def violation(self, cand, c, *where):
@@ -587,14 +607,25 @@ class _Learner:
                 for j in range(1, k):  # classes are numbered in the order of the leaves
                     s.add(z3.Implies(row[j], z3.Or([L[e][j - 1] for e in range(a)])))
             self.leaf[obs] = L
-        n = len(self.classes)
+        self._quotient_parameters(
+            len(self.classes),
+            lambda name: (
+                [parameter(f"{name}_{j}", 4 * W) for j in range(n_phi)],
+                parameter(name, 4 * B),
+            ),
+        )
+        self.signature = [z3.Int(f"signature_{c}") for c in range(len(self.classes))]
+        self.tracked = {}
+
+    def _quotient_parameters(self, n, affine) -> None:
+        """The unknowns besides the trees, for ``n`` classes: the next class :math:`g` and the
+        ranking functions. ``affine(name)`` makes the coefficients of an affine function."""
+        z3 = self.z3
         self.g = [[z3.Bool(f"g_{c}_{d}") for d in range(n)] for c in range(n)]
         for row in self.g:
-            s.add(z3.PbEq([(b, 1) for b in row], 1))
-        self.eta = [[parameter(f"e_{c}_{j}", 4 * W) for j in range(n_phi)] for c in range(n)]
-        self.eta0 = [parameter(f"e_{c}", 4 * B) for c in range(n)]
-        self.signature = [z3.Int(f"signature_{c}") for c in range(n)]
-        self.tracked = {}
+            self.solver.add(z3.PbEq([(b, 1) for b in row], 1))
+        ranks = [affine(f"e_{c}") for c in range(n)]
+        self.eta, self.eta0 = [e for e, _ in ranks], [o for _, o in ranks]
 
     def _inside(self, x):
         """Class index -> term "x lies in it", for the classes of the observation of x."""
@@ -623,17 +654,27 @@ class _Learner:
         z3 = self.z3
         y = self.program.step(x)
         now, then = self._inside(x), self._inside(y)
-        px, py = feature_values(self.features, x), feature_values(self.features, y)
         parts = []
         for c, here in now.items():
             ok = [z3.And(there, self.g[c][d]) for d, there in then.items()]
             if c in then and not self.strong:
-                h = z3.Sum([p * e for p, e in zip(px, self.eta[c])] + [self.eta0[c]])
-                drop = z3.Sum([(p - q) * e for p, q, e in zip(px, py, self.eta[c])] + [0])
-                ok.append(z3.And(then[c], h >= 0, drop >= 1))
+                ok.append(z3.And(then[c], self._falls(self.eta[c], self.eta0[c], x, y)))
             parts.append(z3.Implies(here, z3.Or(ok)))
             if signature is not None:
                 parts.append(z3.Implies(here, self.signature[c] == signature))
+        self._track(x, parts)
+
+    def _falls(self, weights, offset, x, y):
+        """The term "the affine function is >= 0 at ``x`` and smaller at ``y``"."""
+        z3 = self.z3
+        px, py = feature_values(self.features, x), feature_values(self.features, y)
+        h = z3.Sum([p * e for p, e in zip(px, weights)] + [offset])
+        drop = z3.Sum([(p - q) * e for p, q, e in zip(px, py, weights)] + [0])
+        return z3.And(h >= 0, drop >= 1)
+
+    def _track(self, x, parts) -> None:
+        """Ask for ``parts`` under a name that says which observation the sample ``x`` has."""
+        z3 = self.z3
         name = z3.Bool(f"sample_{len(self.tracked)}")
         self.tracked[str(name)] = self.program.observation(x)
         self.solver.add(z3.Implies(name, z3.And(parts)))
@@ -669,6 +710,11 @@ class _Learner:
             )
             for obs, (depth, _) in self.sizes.items()
         )
+        return self._candidate(trees, num, pick)
+
+    def _candidate(self, trees, num, pick):
+        """The numbers of a solution; ``num`` reads a parameter, ``pick`` the true entry of a
+        row."""
         return _Candidate(
             trees,
             tuple(pick(row) for row in self.g),
@@ -710,6 +756,10 @@ class _Runs:
         self.known: dict = {}
         self.numbers: dict = {}
 
+    def expected(self) -> dict:
+        """Observation -> number of classes to begin with (nothing known here: one each)."""
+        return {}
+
     def follow(self, x) -> tuple:
         """``(states, signature)``: some states of the run (the next one, one half way, the last
         one, both sides of the first changes of the observation), and the number of the
@@ -744,12 +794,9 @@ class _Runs:
         return self.known[x]
 
 
-def _compress(cand: _Candidate, program, verifier, strong):
-    """Drop the classes without a state and renumber the others."""
-    members = [verifier.member(cand, c) for c in range(len(cand.successor))]
-    keep = [c for c, m in enumerate(members) if m is not None]
-    new = {c: i for i, c in enumerate(keep)}
-    trees = tuple(
+def _renumbered(trees, new, verifier) -> tuple:
+    """The trees with the class numbers ``new`` (old to new, without the empty classes)."""
+    return tuple(
         ObservationTree(
             t.observation,
             t.depth,
@@ -759,8 +806,16 @@ def _compress(cand: _Candidate, program, verifier, strong):
             tuple(new.get(c, next(new[e] for e in t.leaves if e in new)) for c in t.leaves),
             verifier.reached(t),
         )
-        for t in cand.trees
+        for t in trees
     )
+
+
+def _compress(cand: _Candidate, program, verifier, strong):
+    """Drop the classes without a state and renumber the others."""
+    members = [verifier.member(cand, c) for c in range(len(cand.successor))]
+    keep = [c for c, m in enumerate(members) if m is not None]
+    new = {c: i for i, c in enumerate(keep)}
+    trees = _renumbered(cand.trees, new, verifier)
     uses_rank = [not strong and cand.successor[c] != c for c in keep]
     zero = (0,) * len(cand.rank_weights[0])
     return _Candidate(
@@ -806,6 +861,23 @@ def learn_bisimulation(
             "bisimulation learning of Abate et al. 2024 is for deterministic programs "
             f"({program.name} has {len(program.steps)} successors per state)"
         )
+    cand, rest = search_bisimulation(
+        program, _Verifier, _Learner, _Runs, _compress, strong=strong, features=features,
+        samples=samples, n_samples=n_samples, sizes=sizes, budgets=budgets, seed=seed,
+        time_limit=time_limit, query_timeout=query_timeout, log=log,
+    )  # fmt: skip
+    return LearnedBisimulation(
+        program, features, cand.trees, cand.successor, cand.rank_weights, cand.rank_offsets, **rest
+    )
+
+
+def search_bisimulation(
+    program, verifier_class, learner_class, runs_class, compress, *, strong, features, samples,
+    n_samples, sizes, budgets, seed, time_limit, query_timeout, log,
+):  # fmt: skip
+    """The loop of :func:`learn_bisimulation` (same arguments there), for any conditions: what a
+    candidate must meet is in the learner and the verifier. Returns the proven candidate and the
+    other fields of a record."""
     start = time.perf_counter()
     say = log or (lambda line: None)
 
@@ -819,7 +891,7 @@ def learn_bisimulation(
 
     data: dict = {}
     program.check_domain(left())
-    verifier = _Verifier(program, features, strong, left)
+    verifier = verifier_class(program, features, strong, left)
     observed = verifier.observations()
     if not observed:
         raise ValueError(f"{program.name} has no state")
@@ -832,28 +904,34 @@ def learn_bisimulation(
     rng = np.random.default_rng(seed)
     for x in _start_samples(program, int(n_samples), 50, rng):
         data[x] = None
-    runs = _Runs(program)
+    runs = runs_class(program)
     for x in list(data)[:12]:
         data.update(dict.fromkeys(runs.follow(x)[0]))
     program.compare_readings(data, features)
-    stage, rounds = 0, 0
+    for obs, k in runs.expected().items():  # the first template that is large enough
+        level[obs] = next((i for i, (_, most) in enumerate(sizes) if most >= k), len(sizes) - 1)
+    stage, rounds, patience = 0, 0, 5.0
     while True:  # one template and one box of parameters
         sizes_now = {obs: sizes[k] for obs, k in level.items()}
         say(f"sizes {list(sizes_now.values())}, parameters up to {budgets[stage]}")
-        learner = _Learner(program, features, strong, sizes_now, budgets[stage], seed, left())
+        learner = learner_class(program, features, strong, sizes_now, budgets[stage], seed, left())
         for x in data:
             learner.add(x, runs.follow(x)[1])
         while True:
-            learner.solver.set("timeout", max(1, int(1000 * left())))
+            learner.solver.set("timeout", max(1, int(1000 * min(left(), patience))))
             rounds += 1
             try:
                 cand = learner.solve()
             except SolverUndecided:
                 left()
+                if patience < query_timeout:  # a fresh start is often fast
+                    patience, seed = 2 * patience, seed + 1
+                    cand = None
+                    break
                 if stage + 1 == len(budgets):
                     raise
                 cand = {}, True  # try the next box of parameters
-            if not isinstance(cand, _Candidate):
+            if isinstance(cand, tuple):  # no candidate: the conflict
                 break
             new = {}
             radius = 4 * budgets[stage][1]
@@ -876,15 +954,19 @@ def learn_bisimulation(
             if undecided is not None and not new:
                 raise undecided
             if not new:
-                cand, members = _compress(cand, program, verifier, strong)
-                n = len(members)
+                cand, members = compress(cand, program, verifier, strong)
                 obs = tuple(program.observation(m) for m in members)
-                initial = tuple(verifier.member(cand, c, initial=True) for c in range(n))
-                return LearnedBisimulation(
-                    program, features, cand.trees, cand.successor, cand.rank_weights,
-                    cand.rank_offsets, obs, members, initial, strong, tuple(data), rounds,
-                    time.perf_counter() - start,
-                )  # fmt: skip
+                initial = tuple(verifier.member(cand, c, initial=True) for c in range(len(members)))
+                rest = {
+                    "observations": obs,
+                    "members": members,
+                    "initial_members": initial,
+                    "strong": strong,
+                    "samples": tuple(data),
+                    "rounds": rounds,
+                    "seconds": time.perf_counter() - start,
+                }
+                return cand, rest
             if all(x in data for x in new):  # the learner met the conditions there
                 raise ValueError(
                     f"{program.name}: numbers and solver terms differ near {next(iter(new))}"
@@ -896,6 +978,8 @@ def learn_bisimulation(
             for x in new:
                 data[x] = None
                 learner.add(x, runs.follow(x)[1])
+        if cand is None:
+            continue
         conflict, bounded = cand
         if bounded and stage + 1 < len(budgets):
             stage += 1
