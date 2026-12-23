@@ -325,17 +325,18 @@ class TransferCertificate:
         ``joint`` is the matrix that maps :math:`(x, \\hat x)` to the coordinates of the model. Both
         systems need Gaussian noise that is added; whether the model describes them is checked at
         random points (:func:`check_model`), not proved, and is listed as an assumption."""
-        mean, cov = check_model(self.model, target, source, joint, epsilon=self.epsilon)
+        gap, mean, cov = check_model(self.model, target, source, joint, epsilon=self.epsilon)
         U, K = target.input_space, self.interface
         if np.any(K.lo < U.lo) or np.any(K.hi > U.hi):
             raise ValueError("the interface may leave the input set of the target")
         if not 0 <= steps <= 2**53:
             raise ValueError("steps must be a whole number >= 0, at most 2^53")
-        # what check_model cannot tell from rounding raises each exponent of V by at most ``hidden``
-        # per step (R-0115, item 2, last part)
+        # what check_model cannot tell from rounding: the output gap may be larger than the first
+        # coordinates say by ``gap``, once, and each step raises the exponents of V by at most
+        # ``hidden`` (R-0115, item 2, last part)
         a = np.abs(self.V.a)
         hidden = float(np.max(a @ mean + 0.5 * np.einsum("ij,jk,ik->i", a, cov, a)))
-        level = self.level * np.exp(-steps * hidden)
+        level = self.level * np.exp(-np.max(a[:, : gap.size] @ gap) - steps * hidden)
         if not level > 0:
             raise ValueError("the certificate says nothing for so many steps and such starts")
         delta = float(min(run_bound(v0, level, k, c, steps) for k, c in self.rates))
@@ -436,8 +437,8 @@ def check_model(
     (such as 273.15 added and taken away again). Values that are not finite are refused, and noise
     too small beside the states to be measured.
 
-    Returns the errors of one step that would pass as rounding: of the next coordinates (a vector)
-    and of the covariance (a matrix)."""
+    Returns the errors that would pass as rounding: of the output gap (a vector), and in one step
+    of the next coordinates (a vector) and of the covariance (a matrix)."""
     if not (has(target, StochasticDynamics) and has(source, StochasticDynamics)):
         raise ValueError("both systems must be random systems in discrete time")
     for s in (target, source):
@@ -489,6 +490,7 @@ def check_model(
     tol = ROUNDING * (tol + (np.abs(y) + np.abs(yh)).max(axis=0))
     if apart.shape != (k, n_out) or not np.all(np.abs(apart - q[:, :n_out]) <= tol):
         raise ValueError("the first coordinates of the model are not the gap of the outputs")
+    gap = tol
     u = rng.uniform(-model.u_max, model.u_max, (k, model.u_max.size))
     uh = rng.uniform(-model.uh_max, model.uh_max, (k, model.uh_max.size))
     m, n = np.r_[target.law.mean, source.law.mean], target.n_noise
@@ -532,7 +534,7 @@ def check_model(
     slip = slip + ROUNDING * np.abs(J).T @ np.abs(cov) @ np.abs(J)  # terms that cancel
     if not np.all(np.abs(S - model.S) <= slip):
         raise ValueError("the model does not have the covariance of the two noises")
-    return hidden, slip
+    return gap, hidden, 2 * slip  # twice: the noise may enter a little differently elsewhere
 
 
 def _input_planes(interface, lo, hi):

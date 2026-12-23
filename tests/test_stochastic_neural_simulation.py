@@ -584,4 +584,27 @@ def test_far_from_the_origin_a_stable_pair_keeps_its_guarantee():
     cert = TransferCertificate(V, K, model, 0.01, 1.0, ((0.9, c),), 1)
     ab = cert.as_abstraction(s, s, [[1, -1]], 10**6, 1e-10)
     without = run_bound(1e-10, 1.0, 0.9, c, 10**6)
-    assert without < ab.relation.precision.delta < 2 * without < 0.01
+    assert without < ab.relation.precision.delta < 3 * without < 0.01
+
+
+def test_an_output_gap_hidden_by_a_large_offset_is_in_the_probability():
+    # outputs near 1e8: a difference of 4e-6 passes as rounding, but is 40 % of the band
+    def walk(offset):
+        return core.StochasticSystem(
+            lambda x, u, w, s: 0.5 * x + 0 * u + s, core.Box([-1], [1]), core.Box([-1], [1]),
+            noise=core.GaussianNoise(std=[1e-6]),
+            output_space=core.Box([-np.inf], [np.inf]), output_map=lambda x: x + offset,
+        )  # fmt: skip
+
+    model = GapModel([[0.5]], [[0]], [[0]], [[2e-12]], [1], [1], [])
+    a, eps = 3.4e6, 1e-5
+    V = ExponentialSum(np.array([[a], [-a]]), np.array([-a * eps] * 2))
+    K = InterfaceNetwork(random_network([2, 2, 1], np.random.default_rng(0)), [-1], [1])
+    cert = TransferCertificate(V, K, model, eps, 1.0, ((1.0, 1e-10),), 1)
+    v0 = float(V([[6.5e-6]])[0])  # the outputs are 1.05e-5 apart there
+    assert v0 < 1e-4
+    with pytest.raises(ValueError, match="says nothing"):
+        cert.as_abstraction(walk(1e8 + 4e-6), walk(1e8), [[1, -1]], 0, v0)
+    # an offset of 273.15 costs next to nothing
+    delta = cert.as_abstraction(walk(273.15), walk(273.15), [[1, -1]], 0, v0).relation.precision
+    assert v0 <= delta.delta < 1.001 * v0
