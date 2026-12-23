@@ -78,6 +78,7 @@ CHECKS = {
     "tecs2023_majumdar": (["reproductions/tecs2023_majumdar.py"], "quick"),
     "tecs2023_majumdar_full": (["reproductions/tecs2023_majumdar.py", "--full"], "full"),
     "arxiv2024_nadali": (["reproductions/arxiv2024_nadali.py"], "quick"),
+    "aaai2022_delgrange": (["reproductions/aaai2022_delgrange.py"], "quick"),
     "cav2024_abate": (["reproductions/cav2024_abate.py"], "quick"),
     "cav2024_abate_full": (["reproductions/cav2024_abate.py", "--full"], "full"),
     "neurips2022_abate": (["reproductions/neurips2022_abate.py"], "quick"),

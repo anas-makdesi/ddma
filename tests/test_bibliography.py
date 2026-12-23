@@ -45,6 +45,14 @@ def test_file_has_entries():
     assert BIB.read_text(encoding="utf-8").count("\n@") == len(ENTRIES)  # nothing skipped
 
 
+def test_braces_are_closed():
+    """A merge easily drops the closing brace of the entry before the new one."""
+    text = BIB.read_text(encoding="utf-8")
+    text = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("%"))
+    blocks = re.split(r"\n(?=@)", text)
+    assert not [b.split(",")[0] for b in blocks if b.count("{") != b.count("}")]
+
+
 def test_keys_unique():
     keys = [key for _, key, _ in ENTRIES]
     assert len(keys) == len(set(keys))
