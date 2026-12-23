@@ -526,6 +526,62 @@ def test_far_from_the_origin_rounding_may_not_add_up():
     V = ExponentialSum(np.array([[500.0], [-500.0]]), np.array([-5.0, -5.0]))
     K = InterfaceNetwork(random_network([2, 2, 1], np.random.default_rng(0)), [-1], [1])
     cert = TransferCertificate(V, K, model, 0.01, 1.0, ((1.0, 0.0),), 1)
-    with pytest.raises(ValueError, match="far from the origin"):
+    with pytest.raises(ValueError, match="says nothing"):
         cert.as_abstraction(drift, walk, [[1, -1]], 126_583, 0.02)
-    cert.as_abstraction(walk, walk, [[1, -1]], 10, 0.02)
+    few = cert.as_abstraction(walk, walk, [[1, -1]], 10, 0.02).relation.precision.delta
+    assert 0.02 < few < 0.021
+
+
+def test_a_hidden_error_that_feeds_the_gap_is_in_the_probability():
+    # gap+ = gap + 0.1 z + noise, z+ = 0.9999 z at 1e5: a drift of 8e-9 in z passes as rounding, but
+    # carries the gap out of the band in 1e5 steps (seen in simulation: every run)
+    sd, z0 = 1e-5, 1e5
+    X, Xh = core.Box([-10, z0 - 1], [10, z0 + 1]), core.Box([-10], [10])
+    Y, U = core.Box([-np.inf], [np.inf]), core.Box([-1], [1])
+
+    def step(x, u, w, s, extra=0.0):
+        gap, z = x[..., :1], x[..., 1:] - z0
+        return np.concatenate([gap + 0.1 * z + 0 * u + s, z0 + 0.9999 * z + extra], axis=-1)
+
+    noise = core.GaussianNoise(std=[sd])
+    target = core.StochasticSystem(
+        lambda x, u, w, s: step(x, u, w, s, 8e-9), X, U, noise=noise,
+        output_space=Y, output_map=lambda x: x[..., :1],
+    )  # fmt: skip
+    source = core.StochasticSystem(
+        lambda x, u, w, s: x + 0 * u + s, Xh, U, noise=noise,
+        output_space=Y, output_map=lambda x: x,
+    )  # fmt: skip
+    a = np.array([[100.0, 1e5], [-100.0, -1e5]])
+    V = ExponentialSum(a, np.array([-10.0, -10.0]))
+    # z is counted from the origin, as the joint matrix is linear; the drift is far below its limit
+    F = np.array([[1, 0.1], [0, 0.9999]])
+    S = np.diag([2 * sd**2, 0])
+    model = GapModel(F, np.zeros((2, 1)), np.zeros((2, 1)), S, [1], [1], [2e5], R=[1e4 + 1, 11])
+    K = InterfaceNetwork(random_network([3, 2, 1], np.random.default_rng(0)), [-1], [1])
+    cert = TransferCertificate(V, K, model, 0.1, 1.0, ((1.0, 1e-6),), 1)
+    with pytest.raises(ValueError, match="says nothing"):
+        cert.as_abstraction(target, source, [[1, 0, -1], [0, 1, 0]], 100_000, 1e-3)
+    ab = cert.as_abstraction(target, source, [[1, 0, -1], [0, 1, 0]], 1, 1e-3)
+    assert ab.relation.precision.delta < 0.01
+
+
+def test_far_from_the_origin_a_stable_pair_keeps_its_guarantee():
+    # x+ = 0.9 x + noise around 300: rounding does not pile up enough to matter in 1e6 steps
+    c0, sd = 300.0, 1e-4
+    s = core.StochasticSystem(
+        lambda x, u, w, s: c0 + 0.9 * (x - c0) + 0 * u + s, core.Box([c0 - 1], [c0 + 1]),
+        core.Box([-1], [1]), noise=core.GaussianNoise(std=[sd]),
+        output_space=core.Box([-np.inf], [np.inf]), output_map=lambda x: x,
+    )  # fmt: skip
+    model = GapModel([[0.9]], [[0]], [[0]], [[2 * sd**2]], [1], [1], [])
+    a = 3000.0
+    V = ExponentialSum(np.array([[a], [-a]]), np.array([-a * 0.01] * 2))
+    K = InterfaceNetwork(random_network([2, 2, 1], np.random.default_rng(0)), [-1], [1])
+    # cosh is contracted: E V+ <= 0.9 V + c, with c found on a fine grid
+    g = np.linspace(-0.01, 0.01, 20001)[:, None]
+    c = float(np.max(V.after(model)(0.9 * g) - 0.9 * V(g)))
+    cert = TransferCertificate(V, K, model, 0.01, 1.0, ((0.9, c),), 1)
+    ab = cert.as_abstraction(s, s, [[1, -1]], 10**6, 1e-10)
+    without = run_bound(1e-10, 1.0, 0.9, c, 10**6)
+    assert without < ab.relation.precision.delta < 2 * without < 0.01

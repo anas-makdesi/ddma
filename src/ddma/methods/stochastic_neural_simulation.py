@@ -325,16 +325,20 @@ class TransferCertificate:
         ``joint`` is the matrix that maps :math:`(x, \\hat x)` to the coordinates of the model. Both
         systems need Gaussian noise that is added; whether the model describes them is checked at
         random points (:func:`check_model`), not proved, and is listed as an assumption."""
-        hidden = check_model(self.model, target, source, joint, epsilon=self.epsilon)
-        if not np.all(steps * hidden <= 1e-3 * self.model.box(self.epsilon)):
-            raise ValueError(
-                "so many steps far from the origin: an error of the model below rounding could add "
-                "up to a part of the band; shift the coordinates or take fewer steps"
-            )
+        mean, cov = check_model(self.model, target, source, joint, epsilon=self.epsilon)
         U, K = target.input_space, self.interface
         if np.any(K.lo < U.lo) or np.any(K.hi > U.hi):
             raise ValueError("the interface may leave the input set of the target")
-        delta = float(min(run_bound(v0, self.level, k, c, steps) for k, c in self.rates))
+        if not 0 <= steps <= 2**53:
+            raise ValueError("steps must be a whole number >= 0, at most 2^53")
+        # what check_model cannot tell from rounding raises each exponent of V by at most ``hidden``
+        # per step (R-0115, item 2, last part)
+        a = np.abs(self.V.a)
+        hidden = float(np.max(a @ mean + 0.5 * np.einsum("ij,jk,ik->i", a, cov, a)))
+        level = self.level * np.exp(-steps * hidden)
+        if not level > 0:
+            raise ValueError("the certificate says nothing for so many steps and such starts")
+        delta = float(min(run_bound(v0, level, k, c, steps) for k, c in self.rates))
         if not delta < 1:
             raise ValueError("the certificate says nothing for so many steps and such starts")
         relation = Relation(
@@ -432,8 +436,8 @@ def check_model(
     (such as 273.15 added and taken away again). Values that are not finite are refused, and noise
     too small beside the states to be measured.
 
-    Returns the error of the mean per step that would pass as rounding, one number per
-    coordinate."""
+    Returns the errors of one step that would pass as rounding: of the next coordinates (a vector)
+    and of the covariance (a matrix)."""
     if not (has(target, StochasticDynamics) and has(source, StochasticDynamics)):
         raise ValueError("both systems must be random systems in discrete time")
     for s in (target, source):
@@ -516,6 +520,8 @@ def check_model(
         near = tol + ROUNDING * (np.abs(moved) @ size.T).max(axis=0)
         # J carries the rounding of the first point, once per noise value
         near = near + np.abs(d).sum(axis=1)[:, None] * tol
+        if scale == 1.0:
+            hidden = tol + near.max(axis=0)
         if not np.all(np.abs((moved - base) @ joint.T - d @ J) <= near):
             raise ValueError("the noise must be added, with the same size at every state")
     J = J / np.where(std > 0, std, 1.0)[:, None]
@@ -526,7 +532,7 @@ def check_model(
     slip = slip + ROUNDING * np.abs(J).T @ np.abs(cov) @ np.abs(J)  # terms that cancel
     if not np.all(np.abs(S - model.S) <= slip):
         raise ValueError("the model does not have the covariance of the two noises")
-    return tol
+    return hidden, slip
 
 
 def _input_planes(interface, lo, hi):
