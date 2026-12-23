@@ -516,3 +516,14 @@ def test_exact_r_with_states_in_different_units():
                              K=np.zeros((2, 2)), M=np.diag([1, 1e-12]))  # fmt: skip
     np.testing.assert_allclose(B @ r.R, Ba, rtol=1e-12)
     assert r.epsilon == 0.0
+
+
+def test_exact_r_when_the_smaller_system_has_other_coordinates():
+    pytest.importorskip("cvxpy")
+    A, B, G = np.diag([0.5, 0.4]), np.array([[1.0], [1e-4]]), np.diag([1, 1e-4])
+    T, C = np.array([[1.1, 1.8], [-2.6, -0.1]]), np.array([[1.0, 0.0]])
+    Ti = np.linalg.inv(T)
+    r = compensated_relation(_system(A, B, C, G), _system(T @ A @ Ti, T @ B, C @ Ti, T @ G),
+                             P=Ti, Q=np.zeros((1, 2)), K=np.zeros((1, 2)), delta=0.0)  # fmt: skip
+    np.testing.assert_allclose(r.R, [[1.0]], rtol=1e-9)
+    assert r.epsilon < 1e-3

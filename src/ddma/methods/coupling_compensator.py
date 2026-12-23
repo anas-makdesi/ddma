@@ -726,7 +726,7 @@ def compensated_relation(
     - ``P``, ``Q``: default :func:`~ddma.methods.linear_gaussian_reduction.matching_maps`;
     - ``F``: the compensator, instead of ``delta``; ``K``, ``R``: gains of the interface. What is
       not given is optimised together with ``M`` (needs CVXPY);
-      When :math:`B R = P B_a` has a solution, the smallest one is taken as ``R``, which is best
+      When :math:`B R = P B_a` has a solution (up to rounding), the smallest one is taken as ``R``, which is best
       for :math:`\\varepsilon`. It can leave less room in a bounded concrete input set than another
       ``R``;
     - ``M`` (with ``F``, ``K`` and ``R``): the shape of the relation, positive definite. It is
@@ -769,7 +769,8 @@ def compensated_relation(
     R = None if R is None else _given(R, (m, q), "R")
     if R is None:  # R enters through B R - P B_a alone, so an R that makes it zero is best
         PB = P @ abstract.nominal.B
-        size = np.maximum(np.abs(B).max(axis=1), np.abs(PB).max(axis=1))[:, None]
+        terms = np.abs(P) @ np.abs(abstract.nominal.B)
+        size = np.maximum(np.abs(B).max(axis=1), terms.max(axis=1))[:, None]
         size[size == 0] = 1.0  # rows in one scale: the states may have very different units
         exact = np.linalg.lstsq(B / size, PB / size)[0]
         if not np.any(_difference(B, exact, P, abstract.nominal.B)):
