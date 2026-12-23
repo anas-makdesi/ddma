@@ -279,8 +279,9 @@ def piecewise_landing_range(
       probability 0. A sum below 1 is allowed: the missing mass may land anywhere, so it is added
       to the upper bounds;
     - ``complete``: the pieces hold every noise value, up to probability 0. Only then can an
-      upper bound be exactly 0 and a lower bound exactly 1. For Gaussian noise give the tails as pieces of their own: the pieces on
-      ``[-9, 9]`` alone have a sum that rounds to 1, although something is missing;
+      upper bound be exactly 0 and a lower bound exactly 1. For Gaussian noise give the tails as
+      pieces of their own: the pieces on ``[-9, 9]`` alone have a sum that rounds to 1, although
+      something is missing;
     - ``targets``: a list of boxes or a pair of corner arrays (J, n);
     - ``inner``: upper corners of closed boxes inside the targets, for targets that do not contain
       their upper sides (default: the targets are closed).
