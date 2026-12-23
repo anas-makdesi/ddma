@@ -408,6 +408,17 @@ def test_data_driven_abstraction():
     c = ddma.safety(abst, np.ones(100, bool))
     m = robustness_margins(R, c)
     assert m.margin.max() > 0 and m.guarantee.depends_on
+    # the same grid with other input cells
+    U2 = RP.uniform([-0.5], [1.5], [3])
+    joint = RP.product(X, U2)
+    model2 = ddma.PartitionedSimulatingMap.from_data(z, y, joint, [0, 0], [0.02, 0.02])
+    other = ddma.safety(ddma.SymbolicAbstraction(X, U2, model2), np.ones(100, bool))
+    with pytest.raises(ValueError, match="other inputs"):
+        robustness_margins(R, other)
+    # a controller solved on the boxes themselves rests on them only
+    for S in (R, R.on_cells()):
+        g = robustness_margins(R, ddma.safety(S, np.ones(100, bool))).guarantee
+        assert len(g.depends_on) == 1
 
 
 def test_no_margin_without_progress_to_the_target():

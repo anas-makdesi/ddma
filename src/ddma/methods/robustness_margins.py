@@ -706,6 +706,20 @@ def _pairs_in(reach, q, p, Z) -> np.ndarray:
     return out & reach._enabled[q, p]
 
 
+def _same_cells(A, B) -> bool:
+    """False when both are grids with different edges."""
+    a, b = getattr(A, "edges", None), getattr(B, "edges", None)
+    if a is None or b is None:
+        return True
+    return len(a) == len(b) and all(np.array_equal(x, y) for x, y in zip(a, b))
+
+
+def _same_points(U, inputs) -> bool:
+    """False when both are lists of input points and differ."""
+    points = getattr(U, "points", None)
+    return points is None or inputs is None or np.array_equal(points, inputs)
+
+
 def _from_controller(reach, ctrl) -> LayeredController:
     """A :class:`ddma.Controller` with the sets of its fixed point."""
     from ..synthesis.controllers import Controller
@@ -718,18 +732,16 @@ def _from_controller(reach, ctrl) -> LayeredController:
     if ctrl.progress:
         raise ValueError("margins of controllers that rely on progress facts are not known")
     src = ctrl.abstraction
+    if getattr(src, "_first", None) is reach._first:
+        src = None  # solved on reach itself: rests on its boxes only
     allowed, domain = np.asarray(ctrl.allowed, bool), np.asarray(ctrl.domain, bool)
     if allowed.shape != (reach.n_states, reach.n_inputs):
         raise ValueError("the controller and reach have different cells or inputs")
-    grid, points = (getattr(ctrl.abstraction, "X", None), getattr(ctrl.abstraction, "U", None))
-    points = getattr(points, "points", None)
-    same = not hasattr(grid, "edges") or (
-        len(grid.edges) == len(reach.X.edges)
-        and all(np.array_equal(a, b) for a, b in zip(grid.edges, reach.X.edges))
-    )
-    if points is not None and reach.inputs is not None:
-        same = same and np.array_equal(points, reach.inputs)
-    if not same:
+    if src is not None and not (
+        _same_cells(getattr(src, "X", None), reach.X)
+        and _same_cells(getattr(src, "U", None), getattr(reach.abstraction, "U", None))
+        and _same_points(getattr(src, "U", None), reach.inputs)
+    ):
         raise ValueError("the controller was made on another grid or with other inputs")
     if ctrl.value is None:
         layer = np.where(domain, 1.0, np.inf)
