@@ -28,7 +28,7 @@ be known.
    cell for ever, but not a *must* cell. The cells won are the **inner set**: the goal is met with
    probability 1.
 3. **Outer set.** If the opponent helps, the game gives the cells where the goal may be possible with probability 1. From
-   all other cells every controller fails with a positive probability. The area between the two sets is the
+   all other cells every controller fails with a positive probability (leaving the grid counts as failure). The area between the two sets is the
    *approximation error* of the source.
 
 ```python
@@ -57,7 +57,7 @@ probability in every cell, also between 0 and 1 (the second step of the source, 
 with the largest probability, is included). It needs the probabilities of the noise. This method needs none and computes with
 sets only. On the source's example:
 
-- *Exactly 1 or nearly 1.* For cells of size 1/4 both give the same inner set. For cells of size 1/16 and goal 2, 62 cells
+- *Exactly 1 or nearly 1.* For cells of size 1/4 both give the same inner set. For cells of size 1/16 and goal 2, about 60 cells
   outside the inner set have a lower bound within $10^{-6}$ of 1, some within $10^{-9}$. Numbers do not show that these are below
   1; the sets do.
 - *Cost.* 4096 cells, both goals: about 5 s and 90 MB here, about 50 s and 370 MB there (one machine).
@@ -68,11 +68,11 @@ sets only. On the source's example:
 
 | Point | Source | ddma |
 |---|---|---|
-| *Must* cells | cells that overlap the points that all states of a cell can reach (Sec. 4.2) | cells that each state can reach, with a different noise value if necessary; always at least as many ([R-0130](../theory/R-0130.md), item 1) |
-| Opponent and chance | states of their own in the game (Def. 4.2) | left out; the two operators read the sets directly |
+| *Must* cells | for noise added to the state, cells that overlap the points that all states of a cell can reach; its condition for general systems (Sec. 4.2) is wider | cells that each state can reach, with a different noise value if necessary; always at least as many ([R-0130](../theory/R-0130.md), item 1) |
+| Opponent and chance | states of their own in the game (Def. 4.2) | left out, as the source suggests (Sec. 4.4); the two operators read the sets directly |
 | Goal | a priority per state of the product with the automaton | any acceptance condition, automaton and product handled by ddma |
 | Cells cut by a set of the goal | not allowed | allowed; the opponent picks the value |
-| Noise | bounded, added to the state | also unbounded, scaled by the state, and with a worst-case disturbance beside it |
+| Noise | bounded; computed for noise added to the state | also unbounded, scaled by the state, and with a worst-case disturbance beside it |
 | Outer set | stated without proof for controllers without memory | proved for every controller with the given inputs |
 
 ## Reproduction

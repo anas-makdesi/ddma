@@ -207,3 +207,34 @@ def test_refused_systems():
     with pytest.raises(ValueError, match="one boolean per cell"):
         S = shifted(UniformNoise([-1.0], [1.0]))
         almost_sure_control(S, X, U, AGAIN, {"p0": np.ones(5, bool)})
+
+
+def test_unbounded_ranges_are_refused():
+    """x+ = log(x) + noise has no lowest successor on the cell [0, 1)."""
+    D = Box([0.0], [4.0])
+    U = FiniteSet([[0.0]])
+    nominal = DiscreteTimeSystem(lambda x, u, w: np.log(x), D, U)
+
+    def box(a, b, c, d):
+        with np.errstate(divide="ignore"):
+            return np.log(a), np.log(b)
+
+    S = StochasticSystem.from_nominal(
+        nominal, GaussianNoise(0.0, std=[0.5]), nominal_box=box, clip_to=D
+    )
+    with pytest.raises(ValueError, match="finite"):
+        support_boxes(S, grid(4, D), FinitePointPartition(U.points))
+
+
+def test_a_grid_that_is_exactly_invariant_is_not_left():
+    """x+ = x / 2 + noise on [-1, 1] keeps [-2, 2]; the last cells reach the edges exactly."""
+    U = FiniteSet([[0.0]])
+    D = Box([-2.0], [2.0])
+    nominal = DiscreteTimeSystem(lambda x, u, w: 0.5 * x, D, U)
+    S = StochasticSystem.from_nominal(
+        nominal, UniformNoise([-1.0], [1.0]), nominal_box=lambda a, b, c, d: (0.5 * a, 0.5 * b)
+    )
+    r = almost_sure_control(
+        S, grid(8, D), FinitePointPartition(U.points), AGAIN, {"p0": np.arange(8) == 4}
+    )
+    assert r.sure.all()

@@ -12,21 +12,22 @@ The method of `majumdar2024symbolic` for a random system :math:`x^+ = f(x, u, \\
    (:func:`ddma.synthesis.almost_sure.almost_sure`). The cells won in this game form the inner set
    ``sure``: there the controller meets the goal with probability 1 (Thm. 4.7; ``R-0130``).
 3. **Outer set** (Remark 3). With a helpful opponent the game gives ``possible``: from every other
-   cell each controller fails with a positive probability. The volume between the two sets is the
-   *approximation error* of the source.
+   cell each controller fails with a positive probability, where leaving the grid counts as
+   failure. The volume between the two sets is the *approximation error* of the source.
 
 The source goes on with a second step for the states outside ``sure``: maximise the probability of
 reaching ``sure``, with any method for that problem (Thm. 3.2). In ddma
 :func:`ddma.synthesis.random_goals.automaton_bounds` does both steps at once on an interval model;
 it needs the probabilities, and numbers cannot tell probability 1 from slightly less.
 
-**Where ddma departs from the source.** For the *must* cells the source takes those that overlap
-:math:`D \\ominus (-R)`, the points that every state of the cell can reach (:math:`R` a box
+**Where ddma departs from the source.** For noise that is added to the state, the source takes as
+*must* cells those that overlap :math:`D \\ominus (-R)`, the points that every state of the cell can reach (:math:`R` a box
 around the successors without noise, :math:`D` the values of the noise). This set is empty as soon
 as :math:`R` is wider than :math:`D`, also when a large cell is reached from everywhere. ddma
 keeps every cell :math:`q'` that some noise value reaches from each :math:`r \\in R`, with the value
-depending on :math:`r`; that is all eq. (8b) of the source asks for. Its printed results can only
-be obtained in this way (:doc:`/methods/majumdar2024symbolic`)."""
+depending on :math:`r`; the source allows this in its condition for general systems (Sec. 4.2). Its
+printed results come out in this way, and not with the formula
+(:doc:`/methods/majumdar2024symbolic`)."""
 
 from __future__ import annotations
 
@@ -112,7 +113,8 @@ def support_boxes(system, X, U, *, enabled=None) -> BoxSupport:
     :math:`h > m_2 + \\max(s_1 a, s_2 a)`: whatever the state, the input and the disturbance, some
     noise value leads into the cell (``R-0130``, item 1). A pair that may leave the grid is
     closed to the controller. If the system stays on the boundary of its domain (``clip_to``) and
-    the grid ends there, it never leaves on this side."""
+    the grid ends there, it never leaves on this side. Ranges are widened by 1e-12
+    for rounding, except at the outer edges of the grid, where a range may end exactly."""
     if not isinstance(system, StochasticSystem):
         raise TypeError("system must be a StochasticSystem")
     if not isinstance(X, RectangularPartition):
@@ -129,6 +131,8 @@ def support_boxes(system, X, U, *, enabled=None) -> BoxSupport:
     cell = (*X.cell_boxes(q), *U.cell_boxes(p))
     m1, m2 = (np.asarray(v, float) for v in form.nominal_box(*cell))
     s1, s2 = form.scale_bounds(*cell)
+    if not all(np.all(np.isfinite(v)) for v in (m1, m2, s1, s2)):
+        raise ValueError("the bounds on the noise-free successor and on the scale must be finite")
     if not np.all(m1 <= m2) or not np.all(s1 <= s2) or np.any(s1 < 0):
         raise ValueError("the bounds over a cell must satisfy lo <= hi, and 0 <= lo for the scale")
     widest = (m1 + np.minimum(_times(s1, a), _times(s2, a)),
@@ -153,12 +157,13 @@ def support_boxes(system, X, U, *, enabled=None) -> BoxSupport:
         must[0, :, i], must[1, :, i] = _cell_range(
             edges, common[0][:, i] + t, common[1][:, i] - t, *cut
         )
-        last = edges.size - 2
-        leaves |= (may[0, :, i] < 0) | (may[1, :, i] > last)
-        # every state can be thrown beyond this end of the grid
+        # leaves: some state can be thrown beyond this end of the grid; left: every state can. No
+        # margin in the first: a range that ends exactly on the outer edge does not leave
         if not cut[0]:
+            leaves |= widest[0][:, i] < edges[0]
             left |= common[0][:, i] + t < edges[0]
         if not cut[1]:
+            leaves |= widest[1][:, i] > edges[-1]
             left |= common[1][:, i] - t > edges[-1]
     top = np.array(X.shape) - 1
     boxes = [
@@ -182,7 +187,8 @@ class AlmostSureControl:
     - ``sure`` (mask): from every state of the cell the controller meets the goal with probability
       1, whatever the disturbance does;
     - ``possible`` (mask): from every state of the other cells, every controller with these inputs
-      fails with a positive probability, also with a memory of its own;
+      fails with a positive probability, also with a memory of its own. A run that leaves the grid
+      counts as failed;
     - ``game``, ``helped``: the two results behind them (:class:`~ddma.synthesis.AlmostSure`);
     - ``sets``: the sets behind the propositions; ``guarantee``: the claim about ``sure``.
 
@@ -275,8 +281,8 @@ def almost_sure_control(
     inside or outside each set; here a cell may also be cut by one, and the opponent then picks the
     value.
 
-    The guarantee needs noise that is independent from step to step and a controller that sees the
-    exact state. It does not depend on the probabilities of the noise: it holds for every law with
+    The guarantee needs noise that is independent with the same law at every step and a controller
+    that sees the exact state. It does not depend on the probabilities of the noise: it holds for every law with
     the same support."""
     support = support_boxes(system, X, U, enabled=enabled)
     labels = _labels(X, sets)
@@ -286,9 +292,10 @@ def almost_sure_control(
         SatisfiedWithProbability(specification or "automaton goal", 1.0, None),
         sources=(Citation(SOURCE, "Thm. 4.7"),),
         results=("R-0130",),
-        note="from the cells marked sure; the noise is independent over time and can take every "
-        "value of its box; the controller sees the exact state; sets rounded outward by 1e-12, "
-        "the box around the noise-free successor as the system gives it",
+        note="from the cells marked sure; the noise is independent with the same law at every step "
+        "and can take every value of its box; the controller sees the exact state; sets rounded "
+        "outward by 1e-12 except at the edges of the grid, the box around the noise-free successor "
+        "as the system gives it",
     )
     return AlmostSureControl(
         system, X, U, dict(sets), game.states, helped.states, game, helped, guarantee
