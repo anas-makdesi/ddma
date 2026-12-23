@@ -5,8 +5,8 @@ Source: `nadali2025stochastic`, read in the version on the conference's site. Th
 the parameters of three cases with a guarantee (App. B), but not the laws of the noise, the
 networks or code. What runs here:
 
-1. The printed parameters against the paper's own conditions, and against what its Thm. 10 can
-   give at the printed distance between the starts (R-0115, items 1 and 4).
+1. The printed parameters against the paper's own conditions, the formula behind the printed
+   probabilities, and the most its Thm. 10 can give (R-0115, items 1 and 4).
 2. Two runs without noise that leave the printed band, whatever the target does.
 3. The corrected guarantee for a set number of steps, for the 1D-2D vehicle and the pendulum, with
    networks trained here and noise sizes of our own: 0.005 per state for the vehicle, with which a
@@ -110,10 +110,11 @@ def printed() -> None:
     for name, (p, gap, level, claimed) in PRINTED.items():
         s = p.slacks()
         print(f"  {name:9s}" + "  ".join(f"({k}) {v:9.4g}" for k, v in s.items()))
-        best = p.best_probability(gap, level)
+        best = p.best_probability(level)
         verdict = "impossible" if claimed > best else "possible"
-        print(f"            starts {gap:g} apart: Thm. 10 gives at most {best:.4f}, "
-              f"printed {claimed:.4f}: {verdict}")  # fmt: skip
+        print(f"            printed {claimed:.4f}; from (6), starts {gap:g} apart: "
+              f"{p.printed_formula(gap, level):.4f}; with (7) at most {best:.3f}: "
+              f"{verdict}")  # fmt: skip
 
 
 def without_noise() -> None:
@@ -150,11 +151,11 @@ def guarantees() -> None:
         q0 = np.zeros((2, model.F.shape[0]))
         q0[1, : model.n_out] = gap
         q0 = np.r_[q0, -q0[1:]]
-        print(f"  {name}: gap below {eps:g}, proved for every state and source input with "
-              f"c = {c.rates[0][1]:.2e} per step")  # fmt: skip
+        print(f"  {name}: gap below {eps:g}, proved for every state and source input until a "
+              f"system leaves its set, c = {c.rates[0][1]:.2e} per step")  # fmt: skip
         for T in steps:
             f = c.failure(q0, T)
-            print(f"    {T:4d} steps: probability at least {1 - f[0]:.3f} from equal outputs, "
+            print(f"    {T:4d} steps: probability at least {1 - f[0]:.3f} from q = 0, "
                   f"{1 - f.max():.3f} from {gap:g} apart")  # fmt: skip
 
 

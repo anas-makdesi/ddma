@@ -1,22 +1,22 @@
 1. Printed parameters: slack of each condition (it holds where the slack is >= 0)
-  1D-2D    (10)  -0.01145  (11)      9566  (12)   -0.5018  (12 (proof))  -0.00425  (grid minimum)   -0.0465
-            starts 0.01 apart: Thm. 10 gives at most 0.9005, printed 0.9467: impossible
-  3D-5D    (10)     0.024  (11)   1.5e+04  (12)    -3.976  (12 (proof))   0.01996  (grid minimum)    -0.046
-            starts 0.1 apart: Thm. 10 gives at most 0.9047, printed 0.9287: impossible
-  pendulum (10)    0.0084  (11)      5000  (12)    -1.196  (12 (proof))  0.003281  (grid minimum)   -0.0194
-            starts 0.01 apart: Thm. 10 gives at most 0.9005, printed 0.8567: possible
+  1D-2D    (10) -0.005821  (11)      9566  (12)   -0.5018  (12 (proof))  -0.00425  (grid minimum)   -0.0465
+            printed 0.9467; from (6), starts 0.01 apart: 0.9468; with (7) at most 0.535: impossible
+  3D-5D    (10)   0.02513  (11)   1.5e+04  (12)    -3.976  (12 (proof))   0.01996  (grid minimum)    -0.046
+            printed 0.9287; from (6), starts 0.1 apart: 0.9286; with (7) at most 0.954: possible
+  pendulum (10)  0.008966  (11)      5000  (12)    -1.196  (12 (proof))  0.003281  (grid minimum)   -0.0194
+            printed 0.8567; from (6), starts 0.01 apart: 0.8568; with (7) at most 0.806: impossible
 2. Runs without noise from printed starts, outputs equal at the start
   1D-2D: target speed 0.3, source input -0.2, full braking: gap 0.250, band 0.1
   3D-5D: target speed -1, source driving at 0.9: gap 1.132 after 3 steps for the best of the inputs tried, band 1
 3. Corrected guarantee, networks and noise sizes of our own
-  vehicle: gap below 0.3, proved for every state and source input with c = 9.90e-05 per step
-      50 steps: probability at least 0.993 from equal outputs, 0.993 from 0.01 apart
-     200 steps: probability at least 0.978 from equal outputs, 0.978 from 0.01 apart
-    2500 steps: probability at least 0.750 from equal outputs, 0.750 from 0.01 apart
-  pendulum: gap below 0.1, proved for every state and source input with c = 2.10e-05 per step
-      50 steps: probability at least 0.999 from equal outputs, 0.999 from 0.01 apart
-     200 steps: probability at least 0.996 from equal outputs, 0.995 from 0.01 apart
-    2000 steps: probability at least 0.958 from equal outputs, 0.958 from 0.01 apart
+  vehicle: gap below 0.3, proved for every state and source input until a system leaves its set, c = 9.90e-05 per step
+      50 steps: probability at least 0.993 from q = 0, 0.993 from 0.01 apart
+     200 steps: probability at least 0.978 from q = 0, 0.978 from 0.01 apart
+    2500 steps: probability at least 0.750 from q = 0, 0.750 from 0.01 apart
+  pendulum: gap below 0.1, proved for every state and source input until a system leaves its set, c = 2.10e-05 per step
+      50 steps: probability at least 0.999 from q = 0, 0.999 from 0.01 apart
+     200 steps: probability at least 0.996 from q = 0, 0.995 from 0.01 apart
+    2000 steps: probability at least 0.958 from q = 0, 0.958 from 0.01 apart
 4. 10000 runs with a proportional source controller
   vehicle, 2500 steps (paper: gap above 0.1 in 3 of 10000 runs)
     trained interface: largest gap 0.13 on average, above 0.1 in 99.98%, above 0.3 in 0.00%

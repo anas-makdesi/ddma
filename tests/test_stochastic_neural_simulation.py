@@ -1,5 +1,6 @@
 """Nadali, Trivedi and Zamani 2025: the printed conditions, and a bound for some steps."""
 
+import dataclasses
 import importlib.util
 from pathlib import Path
 
@@ -50,11 +51,11 @@ def test_the_reported_numbers_break_the_conditions(name):
     s = CASES[name].slacks()
     assert s["grid minimum"] < 0 and s["12"] < 0 and s["11"] >= 0
     assert not CASES[name].possible()
-    # (10) and the proof's form of (12) also fail in the first case
+    # (10), and (12) as the proof uses it, also fail in the first case
     assert (s["10"] < 0) == (s["12 (proof)"] < 0) == (name == "1D-2D")
 
 
-def test_conditions_7_and_12_exclude_each_other():
+def test_conditions_7_and_10_exclude_each_other():
     rng = np.random.default_rng(0)
     for _ in range(300):
         eta, delta, e, ei, lv, lk = 10 ** rng.uniform(-4, 1, 6)
@@ -63,16 +64,17 @@ def test_conditions_7_and_12_exclude_each_other():
         assert not p.possible()
 
 
-def test_reported_probabilities_against_condition_2():
-    # Thm. 10 can give at most 1 - alpha(gap) / level at the largest start gap that is named
-    for name, gap, level, best, printed in [
-        ("1D-2D", 0.01, 0.1, 0.9005, 0.9467),
-        ("3D-5D", 0.1, 1.0, 0.9047, 0.9287),
+def test_what_theorem_10_can_give():
+    for name, gap, level, printed, best in [
+        ("1D-2D", 0.01, 0.1, 0.9467, 0.535),
+        ("3D-5D", 0.1, 1.0, 0.9287, 0.954),
+        ("pendulum", 0.01, 0.1, 0.8567, 0.806),
     ]:
-        p = CASES[name].best_probability(gap, level)
-        assert p == pytest.approx(best, abs=1e-4)
-        assert p < printed
-    assert CASES["pendulum"].best_probability(0.01, 0.1) > 0.8567
+        # the printed numbers are 1 - (log10(1 + gap) + eta) / level ...
+        assert CASES[name].printed_formula(gap, level) == pytest.approx(printed, abs=1.1e-4)
+        # ... but (7) with V >= 0 keeps V above eta + delta, which allows less in two cases
+        assert CASES[name].best_probability(level) == pytest.approx(best, abs=1e-9)
+        assert (printed > best) == (name != "3D-5D")
 
 
 def test_first_vehicle_case_leaves_the_band_without_noise():
@@ -264,13 +266,45 @@ def test_record_of_the_relation(trained):
 
 def test_model_is_compared_with_the_systems():
     target, source = vehicle_systems()
-    check_model(vehicle(), target, source, JOINT)
+    check_model(vehicle(), target, source, JOINT, epsilon=0.4)
     with pytest.raises(ValueError, match="covariance"):
-        check_model(vehicle(0.02), target, source, JOINT)
+        check_model(vehicle(0.02), target, source, JOINT, epsilon=0.4)
     wrong = vehicle()
     object.__setattr__(wrong, "F", np.eye(2))
     with pytest.raises(ValueError, match="mean"):
-        check_model(wrong, target, source, JOINT)
+        check_model(wrong, target, source, JOINT, epsilon=0.4)
+
+
+def test_systems_that_do_not_fit_are_refused(trained):
+    V, K, cert = trained
+    target, source = vehicle_systems()
+
+    def refused(match, target=target, source=source):
+        with pytest.raises(ValueError, match=match):
+            cert.as_abstraction(target, source, JOINT, 10, 0.05)
+
+    change = dataclasses.replace
+    refused("gap of the outputs", change(target, output_map=lambda x: x[..., 1:]))
+    refused("gap of the outputs", change(target, output_map=lambda x: 10 * x[..., :1]))
+    refused("beyond uh_max", source=change(source, input_space=core.Box([-5], [5])))
+    refused("may leave the input set", change(target, input_space=core.Box([-0.01], [0.01])))
+    f = target.dynamics
+    bent = change(target, dynamics=lambda x, u, w, s: f(x, u, w, s + 50 * s * (s - 1)))
+    refused("noise must be added", bent)
+
+
+def test_overflow_is_not_a_proof():
+    """Exponents above 709: the cells were once dropped, which gave c = 0."""
+    a = np.array([[20.0, 0], [-20, 0], [0, 4000], [0, -4000]])
+    V = ExponentialSum(a, np.array([-3.0, -3, -60, -60]))
+    model = GapModel([[1, 100], [0, 1]], [[0], [0]], [[0], [0]], 1e-8 * np.eye(2), [1], [1], [1])
+    K = InterfaceNetwork(NeuralNetwork([np.zeros((1, 3))], [np.zeros(1)]), [-1.0], [1.0])
+    with np.errstate(all="ignore"):
+        try:
+            cert = certify_transfer(V, K, model, 1.0, max_cells=20000)
+        except (ValueError, RuntimeError):
+            return
+    assert cert.failure([[0, 0.013]], 1)[0] == 1  # the next gap is 1.3
 
 
 @pytest.fixture(scope="module")
@@ -295,6 +329,36 @@ def test_the_pendulum_model_contains_both_pendulums(paper):
     rest = np.stack(after, 1) - np.stack(source, 1) - model.mean(gap, u[:, None], uh[:, None])
     assert np.all(np.abs(rest)[inside] <= model.R + 1e-12)
     assert np.abs(rest)[inside][:, 1].max() > 0.5 * model.R[1]
+
+
+def test_the_pendulum_model_is_accepted_for_the_two_systems(paper):
+    tau, g, noise = 0.01, 9.8, core.GaussianNoise
+
+    def two(x, u, w, s):
+        a, v, b, z = x.T
+        bend = np.sin(a - b)
+        dv = g * np.sin(a) - bend * v**2 + 30 * u[:, 0]
+        dz = g * np.sin(b) + bend * z**2 + 39 * u[:, 1]
+        return x + s + tau * np.stack([v, dv, z, dz], axis=1)
+
+    def one(x, u, w, s):
+        return x + s + tau * np.stack([x[:, 1], g * np.sin(x[:, 0]) + 9.1 * u[:, 0]], axis=1)
+
+    half, Y = np.full(4, 0.5), core.Box([-np.inf] * 2, [np.inf] * 2)
+    target = core.StochasticSystem(
+        two, core.Box(-half, half), core.Box([-1, -1], [1, 1]), noise=noise(std=[0.0005] * 4),
+        output_space=Y, output_map=lambda x: x[..., :2],
+    )  # fmt: skip
+    source = core.StochasticSystem(
+        one, core.Box(-half[:2], half[:2]), core.Box([-1], [1]), noise=noise(std=[0.0005] * 2),
+        output_space=Y, output_map=lambda x: x,
+    )  # fmt: skip
+    model = paper.pendulum(0.1)
+    model = dataclasses.replace(model, G=np.c_[model.G, [0, 0]], u_max=[1, 1])
+    joint = np.c_[np.eye(2), np.zeros((2, 2)), -np.eye(2)]
+    check_model(model, target, source, joint, epsilon=0.1)
+    with pytest.raises(ValueError, match="mean"):  # R is for gaps up to 0.1 only
+        check_model(model, target, source, joint, epsilon=1.0)
 
 
 def test_the_guarantees_of_the_stored_networks(paper):

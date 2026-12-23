@@ -107,8 +107,8 @@ def grid_slack(
     L_{\\hat x} \\tfrac e2 + L_{\\hat u} \\tfrac{\\hat e}2\\} + \\kappa \\tfrac e2\\bigr)`.
 
     ``target = (L_x, L_u)``, ``source`` likewise, in the infinity norm; ``e`` and ``e_input`` are
-    the side lengths of the cells in the states and in the source input. The source's proof
-    leaves out that :math:`K` also depends on the source input.
+    the side lengths of the cells in the states and in the source input. The source has
+    :math:`e/2` instead of the larger half, which is too small when ``e_input > e``.
     """
     lx, lu = target
     sx, su = source
@@ -119,7 +119,8 @@ def grid_slack(
 def samples_needed(level: float, delta: float, beta: float, points: int) -> int:
     """Pairs of noise values so that, with confidence :math:`1 - \\beta`, the sample mean of
     :math:`\\min(V^+, \\ell)` is at most :math:`\\delta` below its expectation at all ``points``
-    grid points together:
+    grid points together, when :math:`V`, the interface and the grid are fixed before the samples
+    are drawn (training on the same samples breaks this):
     :math:`N \\ge \\ell^2 \\ln(\\text{points} / \\beta) / (2 \\delta^2)` (Hoeffding's
     inequality and a union bound, R-0115, item 3).
 
@@ -132,10 +133,17 @@ def samples_needed(level: float, delta: float, beta: float, points: int) -> int:
     return int(np.ceil(level**2 * np.log(points / beta) / (2 * delta**2)))
 
 
+def _log10_1p(r):
+    return np.log10(1.0 + r)
+
+
 @dataclass(frozen=True)
 class PrintedConditions:
     """The validity conditions (10)-(12) of [nadali2025stochastic] for given numbers, and the test
     that shows they cannot hold together with (7) (R-0115, item 1).
+
+    ``alpha`` is the source's :math:`\\log(1 + r)` to the base 10: the base is not printed, but only
+    this one gives the printed probabilities (:meth:`printed_formula`).
 
     ``target`` and ``source`` are the Lipschitz constants ``(state, input, output)`` of the two
     systems; ``lv``, ``lk`` those of the networks; ``variance`` is the source's :math:`M`.
@@ -152,7 +160,7 @@ class PrintedConditions:
     samples: tuple
     variance: float
     beta: float
-    alpha: Callable = np.log1p
+    alpha: Callable = _log10_1p
 
     def slacks(self) -> dict:
         """Right minus left side of each condition, so it holds where the number is >= 0. ``"12"``
@@ -174,14 +182,22 @@ class PrintedConditions:
         }
 
     def possible(self) -> bool:
-        """Whether (7) and (12), as the proof uses it, can hold together: never if ``delta > 0``."""
+        """Whether (7) and (10) can hold together: never if ``delta > 0``."""
         s = self.slacks()
-        return s["12 (proof)"] >= 0 and s["grid minimum"] >= 0
+        return s["10"] >= 0 and s["grid minimum"] >= 0
 
-    def best_probability(self, gap: float, level: float) -> float:
-        """The largest probability Thm. 10 can give from starts whose outputs are ``gap`` apart:
-        :math:`1 - \\alpha(\\text{gap}) / \\ell`, because of (2)."""
-        return max(0.0, 1.0 - float(self.alpha(gap)) / level)
+    def printed_formula(self, gap: float, level: float) -> float:
+        """:math:`1 - (\\alpha(\\text{gap}) + \\eta) / \\ell`, which gives the printed
+        probabilities. By (6) :math:`\\alpha(\\text{gap}) + \\eta` is a lower bound of
+        :math:`V` at the start, so this is the best Thm. 10 could give, not what it gives for every such start."""
+        return max(0.0, 1.0 - (float(self.alpha(gap)) + self.eta) / level)
+
+    def best_probability(self, level: float) -> float:
+        """The largest probability Thm. 10 can give for any start: (7) and :math:`V \\ge 0` need
+        :math:`V \\ge \\eta + \\delta` at every grid point, so
+        :math:`V \\ge \\eta + \\delta - L_V e / 2` everywhere (R-0115, item 4)."""
+        least = self.eta + self.delta - 0.5 * self.lv * self.e
+        return min(1.0, 1.0 - least / level)
 
 
 @dataclass(frozen=True, eq=False)
@@ -193,8 +209,9 @@ class GapModel:
 
     ``n_out`` is the number of gap coordinates. ``limits`` bounds the other ones (the run is
     followed while they stay inside), ``u_max`` and ``uh_max`` the inputs of target and source;
-    all boxes are symmetric. ``R`` covers what is not linear and may depend on the present state
-    and inputs; it does not depend on the noise of the step.
+    all boxes are symmetric. ``R`` covers what is not linear, for states with a gap of at most the
+    ``epsilon`` that is proved; :math:`r` may depend on the present state and inputs, not on the
+    noise of the step.
     """
 
     F: np.ndarray
@@ -286,7 +303,10 @@ class TransferCertificate:
         ``joint`` is the matrix that maps :math:`(x, \\hat x)` to the coordinates of the model. Both
         systems need Gaussian noise that is added; whether the model describes them is checked at
         random points (:func:`check_model`), not proved, and is listed as an assumption."""
-        check_model(self.model, target, source, joint)
+        check_model(self.model, target, source, joint, epsilon=self.epsilon)
+        U, K = target.input_space, self.interface
+        if np.any(K.lo < U.lo) or np.any(K.hi > U.hi):
+            raise ValueError("the interface may leave the input set of the target")
         delta = float(min(run_bound(v0, self.level, k, c, steps) for k, c in self.rates))
         if not delta < 1:
             raise ValueError("the certificate says nothing for so many steps and such starts")
@@ -364,20 +384,40 @@ class _PairInterface:
         return {**self.interface.to_dict(), "joint": self.joint.tolist()}
 
 
-def check_model(model: GapModel, target, source, joint, *, points: int = 2000, seed: int = 0):
-    """Compare ``model`` with two :class:`~ddma.core.StochasticSystem` at random states and inputs;
-    ValueError when the mean is off by more than ``R``, the noise is not Gaussian and added, or its
-    covariance is not ``S``. The two noises are taken as independent."""
+def check_model(
+    model: GapModel, target, source, joint, *, epsilon: float, points: int = 2000, seed: int = 0
+):
+    """Compare ``model`` with two :class:`~ddma.core.StochasticSystem` at random states, inputs and
+    noise values, for states with a gap of at most ``epsilon``. ValueError when the first
+    coordinates are not the gap of the outputs, the mean is off by more than ``R``, the noise is
+    not Gaussian and added, its covariance is not ``S``, or the source has inputs beyond
+    ``uh_max``. The two noises are taken as independent."""
     if not (has(target, StochasticDynamics) and has(source, StochasticDynamics)):
         raise ValueError("both systems must be random systems in discrete time")
     for s in (target, source):
         if not isinstance(s.law, GaussianNoise) or s.law.cut_off is not None:
             raise ValueError("the proof needs Gaussian noise without a cut-off")
+    Uh = source.input_space
+    if np.any(Uh.lo < -model.uh_max) or np.any(Uh.hi > model.uh_max):
+        raise ValueError("the source has inputs beyond uh_max")
     joint = np.asarray(joint, float)
     rng = np.random.default_rng(seed)
-    k, nx = int(points), target.n_x
-    x = rng.uniform(target.state_space.lo, target.state_space.hi, (k, nx))
-    xh = rng.uniform(source.state_space.lo, source.state_space.hi, (k, source.n_x))
+    k, pairs, found = int(points), [], 0
+    X, Xh = target.state_space, source.state_space
+    for _ in range(1000):
+        x = np.c_[rng.uniform(X.lo, X.hi, (k, X.dim)), rng.uniform(Xh.lo, Xh.hi, (k, Xh.dim))]
+        pairs.append(x[np.all(np.abs(x @ joint.T)[:, : model.n_out] <= epsilon, axis=1)])
+        found += len(pairs[-1])
+        if found >= k:
+            break
+    pairs = np.concatenate(pairs)[:k]
+    k = len(pairs)
+    if k == 0:
+        raise ValueError("no pair of states with a gap of at most epsilon was found")
+    x, xh, q = pairs[:, : X.dim], pairs[:, X.dim :], pairs @ joint.T
+    apart = np.asarray(target.output_map(x)) - np.asarray(source.output_map(xh))
+    if apart.shape != (k, model.n_out) or not np.allclose(apart, q[:, : model.n_out], atol=1e-9):
+        raise ValueError("the first coordinates of the model are not the gap of the outputs")
     u = rng.uniform(-model.u_max, model.u_max, (k, model.u_max.size))
     uh = rng.uniform(-model.uh_max, model.uh_max, (k, model.uh_max.size))
 
@@ -389,11 +429,13 @@ def check_model(model: GapModel, target, source, joint, *, points: int = 2000, s
     m, mh = target.law.mean, source.law.mean
     base = after(m, mh)
     size = 1e-9 * (1 + np.abs(base).max())
-    if np.any(np.abs(base - model.mean(np.c_[x, xh] @ joint.T, u, uh)) > model.R + size):
+    if np.any(np.abs(base - model.mean(q, u, uh)) > model.R + size):
         raise ValueError("the model does not give the mean of the two systems")
     columns = [after(m + e, mh) - base for e in np.eye(target.n_noise)]
     columns += [after(m, mh + e) - base for e in np.eye(source.n_noise)]
-    if any(np.ptp(c, axis=0).max() > size for c in columns):
+    d, dh = (rng.normal(size=(k, s.n_noise)) for s in (target, source))
+    at_once = after(m + d, mh + dh) - base - np.c_[d, dh] @ np.array([c[0] for c in columns])
+    if any(np.ptp(c, axis=0).max() > size for c in columns) or np.abs(at_once).max() > 10 * size:
         raise ValueError("the noise must be added, with the same size at every state")
     J = np.array([c[0] for c in columns]).T
     n = target.n_noise
@@ -517,11 +559,13 @@ def certify_transfer(
                 for i in range(0, len(lo), batch)
             ]
             bound, least, value = (np.concatenate(p) for p in zip(*parts))
-            inside = least < level
+            outside = (least >= level) & np.isfinite(value)  # overflow counts as inside
+            inside = ~outside
+            bound = np.where(np.isnan(bound), np.inf, bound)
             c = 0.5 * (lo + hi)
             n = half.size
             now = W(model.mean(c[:, :n], interface(c), c[:, n:])) - kappa * value
-            hit = value < level
+            hit = (value < level) & np.isfinite(now)
             if hit.any():
                 seen = max(seen, now[hit].max())
             done = inside & (bound <= seen + tolerance)
@@ -531,6 +575,8 @@ def certify_transfer(
             if done.any():
                 proved = max(proved, bound[done].max())
             lo, hi = _split(lo[left], hi[left], scale)
+        if not np.isfinite(proved):
+            raise ValueError("the numbers overflow: V is too steep to be proved on these cells")
         rates.append((float(kappa), float(max(proved, 0.0))))
         used += count
     return TransferCertificate(V, interface, model, float(epsilon), level, tuple(rates), used)

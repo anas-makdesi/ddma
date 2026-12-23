@@ -58,7 +58,7 @@ What it depends on:
 
 - The systems and the law of the noise are known, and the noise is independent from step to step.
 - It counts until a system leaves its state set, or a coordinate that is not a gap leaves the limits given in
-  `GapModel`. What happens after that is not covered.
+  `GapModel`. For a statement about the whole run, the probability of leaving has to be added. What happens after that is not covered.
 - Training gives no guarantee. {func}`~ddma.methods.stochastic_neural_simulation.certify_transfer` proves the
   numbers over all states and inputs, up to rounding in double precision.
 
@@ -80,28 +80,30 @@ linear model up to a bounded rest (`R`); it was tried with up to three coordinat
 
 The source prints the parameters of three cases, but not the laws of the noise. Networks and code were not found.
 
-**The printed parameters.** At the printed distance between the starts, condition (2) of the source limits what
-Thm. 10 can give. In all three cases conditions (7) and (12) exclude each other.
+**The printed parameters.** In all three cases conditions (7) and (10) exclude each other. The printed probabilities are
+$1 - (\log_{10}(1 + g) + \eta) / \ell$ with the printed largest gap $g$ between the starts and the level $\ell$. That is the best Thm. 10
+could give if only condition (6) limited $V$. Condition (7) limits it more, because $V$ cannot become negative:
 
-| case | printed probability | at most possible by Thm. 10 |
-|---|---|---|
-| 1D-2D vehicle | 0.9467 | 0.9005 |
-| 3D-5D vehicle | 0.9287 | 0.9047 |
-| single to double pendulum | 0.8567 | 0.9005 |
+| case | printed probability | the formula above | at most possible with (7) |
+|---|---|---|---|
+| 1D-2D vehicle | 0.9467 | 0.9468 | 0.535 |
+| 3D-5D vehicle | 0.9287 | 0.9286 | 0.954 |
+| single to double pendulum | 0.8567 | 0.8568 | 0.806 |
 
-In the first two cases there are also starts and inputs, inside the printed sets, for which the gap leaves the
-printed band without any noise: the vehicle cannot brake fast enough.
+For both vehicles there are also starts and inputs, inside the printed sets, for which the gap leaves the
+printed band without any noise: the target cannot follow fast enough.
 
 **The corrected guarantee**, with networks trained here and noise sizes of our own (0.005 per state for
 the vehicle, 0.0005 for the pendulum, read off Figs. 3 and 5). With 0.005 a plain linear feedback leaves the band 0.1 in 0.2 % of 10,000
 runs; the source reports 0.03 %.
 
-| case | gap stays below | steps | proven probability |
+| case | gap stays below | steps | proven probability, until a system leaves its set |
 |---|---|---|---|
 | vehicle | 0.3 (source 0.1) | 50, 200, 2,500 | 0.993, 0.978, 0.750 |
 | pendulum | 0.1 (as the source) | 50, 200, 2,000 | 0.999, 0.996, 0.958 |
 
-The last number of steps is the length of the source's runs. In 10,000 simulated runs of that length with a
+The numbers are for equal outputs at the start and, for the vehicle, speed 0. Other starts can be much worse: from speed 0.3 nothing
+is proved. The last number of steps is the length of the source's runs. In 10,000 simulated runs of that length with a
 proportional controller neither gap left its band. The trained interface uses the band it is given: for the vehicle the
 largest gap of a run is 0.13 on average, against 0.06 for the linear feedback, for which nothing is proved.
 
@@ -115,17 +117,19 @@ not a proof) gives for the best interface against the worst source inputs:
 | 0.15 | 1.00 | 0.99 | 0.91 |
 | 0.2 | 1.00 | 1.00 | 1.00 |
 
-So with this noise the source's band 0.1 cannot be guaranteed for long runs, whatever the method.
+According to this estimate the source's band 0.1 cannot be guaranteed for long runs with this noise, whatever the method.
+(With finer grids the 0.09 becomes 0.12 to 0.14; the other entries stay.)
 
 ## Known issues of the source
 
-- **(7) with (12).** At the grid point with the smallest $V$ the average cannot fall by $\eta + \delta$, because the
-  next state lies in some cell too. So Thm. 10 speaks of no pair of networks. This was checked by a proof
+- **(7) with (10).** At the grid point with the smallest $V$ the average cannot fall by $\eta + \delta$, because the
+  next state lies in some cell too, and (10) allows a change of at most $\eta$ inside a cell. So Thm. 10 speaks of no pair of networks. This was checked by a proof
   (R-0115, item 1), not with the authors' networks.
-- **(12)** is printed with "$+1$" where the proof has "$+e/2$", and misses the term for $K$'s dependence on $\hat u$.
-- **Thm. 10** states a gap of $\alpha(\varepsilon)$; the proof gives $\varepsilon$.
+- **(12)** is printed with "$+1$" where the proof has "$+e/2$", and takes the cells of $\hat u$ to be no larger than those of the states; for
+  the pendulum they are 100 times larger.
+- **Thm. 10** states a gap of $\alpha(\varepsilon)$; the proof gives $\varepsilon$. With the base 10, "at most 0.1" is then a gap of at most 0.26, and "at most 1" a gap of at most 9.
 - **(11)** treats the $N \hat N$ combinations of $N$ and $\hat N$ noise values as independent, and its confidence is for one
-  grid point, not for all together.
+  grid point, not for all together. Algorithm 1 also trains on the samples it checks (7) with.
 
 ## Not reproduced
 
