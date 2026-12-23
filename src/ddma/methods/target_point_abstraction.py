@@ -600,10 +600,7 @@ def _rounding(X, targets, A, B, B_inv, c, samples) -> np.ndarray:
     inverse = 2 * np.abs(B @ B_inv - np.eye(len(B))) @ d
     # inputs below the smallest normal number lose digits
     smallest = np.nextafter(0.0, 1.0) * (len(B) + 1) * np.abs(B).sum(axis=1)
-    out = 8 * (sum(B.shape) + 3) * np.finfo(float).eps * size + inverse + smallest
-    if not np.all(np.isfinite(out)):
-        raise ValueError("the numbers of the system are too large: the successor overflows")
-    return out
+    return 8 * (sum(B.shape) + 3) * np.finfo(float).eps * size + inverse + smallest
 
 
 def _input_terms(X, targets, A, B_inv, c) -> np.ndarray:
@@ -625,9 +622,11 @@ def _uniform_offsets(X, targets, samples, band):
     boundary up to ``band``, as ``(first offset, last offset, count)``. None when it is
     otherwise."""
     width = np.array([(e[-1] - e[0]) / (e.size - 1) for e in X.edges])
-    # every edge, not only every width: small differences could add up over many cells
+    # Small differences of the widths could add up over many cells, so the edges are checked too;
+    # the widths show edges that are rounded too coarsely for the size of the cells
     even = all(
-        np.allclose(e, e[0] + w * np.arange(e.size), rtol=0, atol=1e-10 * w)
+        np.allclose(np.diff(e), w, rtol=1e-10, atol=0)
+        and np.allclose(e, e[0] + w * np.arange(e.size), rtol=0, atol=1e-10 * w)
         for e, w in zip(X.edges, width)
     )
     if not even or not np.all(X.contains(targets)):
@@ -834,6 +833,8 @@ def _target_rows(
         )
     width = np.array([np.diff(e).min() for e in X.edges])
     band = np.maximum(_BAND * width, _rounding(X, targets, A, B, B_inv, c, samples)) + slack
+    if not np.all(np.isfinite(band)):
+        raise ValueError("the numbers of the system are too large: its rounding errors overflow")
     if known:
         if alpha is not None or beta is not None or pilot or unseen != "bounded":
             raise ValueError("alpha, beta, pilot and unseen are for noise known from samples")

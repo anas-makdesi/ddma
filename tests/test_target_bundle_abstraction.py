@@ -321,6 +321,18 @@ def test_rounding_of_the_inputs_cannot_hide_a_miss():
     assert highest > 0.99
 
 
+def test_rounding_errors_that_overflow_are_refused():
+    U = core.Box([0, -5], [1e-307, 5])
+    X = core.rectangular.RectangularPartition([np.array([0, 1, 2, 1e16]), np.arange(4.0)])
+    system = core.StochasticSystem.from_nominal(
+        core.LinearSystem(np.diag([0, 0.5]), np.eye(2), core.Box(X.lo, X.hi), U, c=[0.5, 0]),
+        SampledNoise(np.zeros((1000, 2))),
+    )
+    targets = [[0.5, 0.5], [0.5, 1.5], [1e16, 1.5]]
+    with pytest.raises(ValueError, match="too large"):
+        target_bundle_abstraction(system, X, targets=targets, bundles=[[0, 1]], alpha=0.05)
+
+
 def test_blocks_of_cells():
     pairs, single = cell_blocks(GRID, (1, 2), (1, 1))
     assert pairs.shape == (6 * 4, 2) and np.all(pairs[:, 1] == pairs[:, 0] + 1)

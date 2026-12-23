@@ -446,11 +446,20 @@ def _successor_boxes(X, D, nominal, targets, half, q, a, error: str, slack=0.0) 
             y_lo = np.maximum(y_lo - slack, n_lo + v.min(axis=0) + D.c)
             y_hi = np.maximum(np.minimum(y_hi + slack, n_hi + v.max(axis=0) + D.c), y_lo)
             P, ends = np.linalg.pinv(B), []
+            # How far the computed inverse may miss u. In a coordinate of much smaller numbers than
+            # the others this can be more than the rounding errors that the caller covers.
+            x_abs = np.maximum(np.abs(x_lo), np.abs(x_hi)).max(axis=0, initial=0.0)
+            y_abs = np.maximum(np.abs(y_lo), np.abs(y_hi)).max(axis=0, initial=0.0)
+            miss = 2 * np.abs(P @ B - np.eye(B.shape[1])) @ np.abs(D.input_vertices).max(axis=0)
+            terms = np.abs(P) @ (y_abs + np.abs(A) @ x_abs + np.abs(D.c))
+            miss += 8 * (sum(B.shape) + 3) * np.finfo(float).eps * terms
             for Ai, Bi in zip(D.A, D.B):
                 G = (Bi - B) @ P
+                extra = np.abs(Bi - B) @ miss
+                extra = np.where(extra > 0.1 * slack, extra, 0.0)
                 y = _range(np.eye(X.ndim) + G, y_lo, y_hi)
                 x = _range(Ai - A - G @ A, x_lo, x_hi)
-                ends.append(np.add(y, x) - G @ D.c)
+                ends.append(np.add(y, x) - G @ D.c + np.array([-extra, extra])[:, None])
             lo = np.maximum(lo, np.min([e[0] for e in ends], axis=0))
             hi = np.minimum(hi, np.max([e[1] for e in ends], axis=0))
         hi = np.maximum(lo, hi)  # equal up to rounding
