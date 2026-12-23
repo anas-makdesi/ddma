@@ -1,0 +1,5 @@
+Double integrator, guaranteed probability from (0, -8) in %
+  model      transitions   paper |  joint    each    zero
+  factored        1,000   91.76 |  70.76    0.00  100.00
+  factored        5,000   98.47 |  94.18   68.70  100.00
+  intervals       1,000   90.14 |      -    0.00  100.00

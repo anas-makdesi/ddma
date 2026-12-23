@@ -43,6 +43,12 @@ probability at least 0.935, whatever the disturbance does, and no controller get
   over the samples, if you chose the grid and the inputs without looking at them. This is not a
   probability of the system, and ddma never multiplies the two.
 
+## Independent noise in each coordinate
+
+If the noise acts independently on the coordinates and the grid is a full one, replace `core.interval_abstraction` by
+{func}`~ddma.methods.product_form.product_abstraction` ({doc}`/methods/mathiesen2025scalable`). It takes the same arguments, stores much
+less in three or more dimensions, and its bounds are never worse.
+
 ## Splitting single cells
 
 A finer grid everywhere is expensive. You can also split only the cells whose answer is still open:
@@ -104,6 +110,21 @@ partial derivatives, use {func}`~ddma.methods.sampled_target_abstraction.sampled
 
 The models of these three functions work with `horizon=None` as they are when `pilot` is used (always the default of the last
 two).
+
+If the dynamics are unknown and only noisy transitions $(x, u, x^+)$ were recorded, use
+{class}`~ddma.methods.sampled_product.TransitionCounts` ({doc}`/methods/nazeri2026factored`). It needs bounds on how fast the dynamics change,
+independent noise coordinates, and many transitions from states that were chosen beforehand (not one long run).
+
+## Noise that enters a nonlinear system in any way
+
+If you can bound $f$ over boxes of states and noise values, cut the noise into pieces:
+
+- with a known law, {func}`~ddma.methods.polytopic_abstraction.set_valued_abstraction` gives the tightest bounds;
+- with samples only, use {func}`~ddma.methods.polytopic_abstraction.polytopic_abstraction`, which bounds
+  the probability of blocks of cells as well.
+
+Give the target and the obstacles as `apart=`: this often helps more than smaller cells
+({doc}`Gracia et al. 2025 and 2026 </methods/gracia2025temporal>`).
 
 ## A noise law that may be off
 

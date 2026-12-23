@@ -135,10 +135,12 @@ def _solve(rows, var, n_var, V, loss, gain, circling=None):
 
 
 # ------------------------------------------------------------------ one-sided problems
-def lowest_reach(model, pairs, goal) -> np.ndarray:
+def lowest_reach(model, pairs, goal, deltas=None, certain: bool = True) -> np.ndarray:
     """A proven lower bound, per state, on the lowest probability of reaching ``goal`` when the
     input among ``pairs`` (enabled pair numbers) and the distribution are both picked against
-    it. States without a pair in ``pairs`` count as stuck."""
+    it. States without a pair in ``pairs`` count as stuck. ``deltas``: the amounts per step to try
+    (default: :data:`DELTAS`). ``certain=False``: also where the goal is reached for certain, the
+    bound gains such an amount in every step, so it stays a little below 1."""
     n = model.n_states
     goal = _mask(goal, n, "goal")
     zero = goal.astype(float)
@@ -156,7 +158,7 @@ def lowest_reach(model, pairs, goal) -> np.ndarray:
             break
         Z = new
     # states that no move can take to Z reach the goal with probability 1
-    sure = goal | ((_layers(model, pairs, Z) < 0) & ~Z)
+    sure = goal | ((_layers(model, pairs, Z) < 0) & ~Z) if certain else goal
     zero[sure] = 1.0
     pairs = pairs[~Z[pairs // model.n_inputs] & ~sure[pairs // model.n_inputs]]
     if not pairs.size:
@@ -164,7 +166,7 @@ def lowest_reach(model, pairs, goal) -> np.ndarray:
     state = pairs // model.n_inputs
     free, number = np.unique(state, return_inverse=True)
     start = model.extreme((~Z).astype(float), False, pairs)
-    for delta in _deltas(start):
+    for delta in _deltas(start) if deltas is None else deltas:
         x = zero.copy()
         used = _select(start, _best(number, _mean(start, x), False)[1])
         # L = max(0, lowest mean - delta): without the 0 one slow state would pull all others down
@@ -235,10 +237,10 @@ def _circles(model, pairs, free):
         label = new
 
 
-def highest_reach(model, pairs, goal) -> np.ndarray:
+def highest_reach(model, pairs, goal, deltas=None) -> np.ndarray:
     """A proven upper bound, per state, on the highest probability of reaching ``goal`` when the
     input among ``pairs`` (enabled pair numbers) and the distribution are both picked for it.
-    States without a pair in ``pairs`` count as stuck."""
+    States without a pair in ``pairs`` count as stuck. ``deltas``: as in :func:`lowest_reach`."""
     n = model.n_states
     goal = _mask(goal, n, "goal")
     pairs = pairs[~goal[pairs // model.n_inputs]]
@@ -280,7 +282,7 @@ def highest_reach(model, pairs, goal) -> np.ndarray:
     )
     score = np.where(nearer > 0, -closest[state].astype(float), -np.inf)
     start = _select(first, _best(group, score, True)[1])
-    for delta in _deltas(first):
+    for delta in _deltas(first) if deltas is None else deltas:
         x, used = U.copy(), start
         # U = min(1, highest mean + delta), so that a slow state does not lift all others
         on = np.ones(names.size, bool)
@@ -372,12 +374,10 @@ def _reaching_controller(model, pairs, goal):
     return choice, best
 
 
-def _avoiding_controller(model, pairs, goal):
-    """One pair per state, for the smallest probability of reaching ``goal`` that the
-    adversary can force; its proven upper bound; and the proven lower bound that the adversary
-    found forces on every controller."""
-    n, m = model.n_states, model.n_inputs
-    state = pairs // m
+def _forcing_adversary(model, pairs, goal):
+    """The adversary's answers (one distribution per pair) that force a large probability of
+    reaching ``goal`` on every controller, and that probability (proven)."""
+    state = pairs // model.n_inputs
     V, value = goal.astype(float), np.zeros(pairs.size)
     rows = model.extreme(V, True, pairs)
     done = False
@@ -404,6 +404,16 @@ def _avoiding_controller(model, pairs, goal):
         if not np.any(bound > best + 1e-12):
             break
         rows, best = new_rows, bound
+    return rows, best
+
+
+def _avoiding_controller(model, pairs, goal):
+    """One pair per state, for the smallest probability of reaching ``goal`` that the
+    adversary can force; its proven upper bound; and the proven lower bound that the adversary
+    found forces on every controller."""
+    n, m = model.n_states, model.n_inputs
+    state = pairs // m
+    best = _forcing_adversary(model, pairs, goal)[1]
     s, k = _best(state, _mean(model.extreme(best, True, pairs), best, state), False)
     choice = np.full(n, -1)
     choice[s] = pairs[k]

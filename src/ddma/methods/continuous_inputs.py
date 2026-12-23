@@ -38,8 +38,8 @@ favour; the vertices are not enough for that, not even for affine bounds (item 4
   the members of :class:`InputBounds` works too;
 - :func:`expected_reward` (the goal of the source, eq. (1)), :func:`safety_probability` and
   :func:`reach_avoid_probability` (its Remark 2);
-- :class:`ContinuousInputTransitions`: such a model for the N-step solvers of the core, which
-  the three functions run;
+- :class:`ContinuousInputTransitions`: such a model for the solvers of the core, which the
+  three functions run, also without a time limit (R-0142);
 - :func:`vertex_model` and :func:`frozen_model`: ordinary finite models for every solver of
   :mod:`ddma.core`;
 - :class:`MixedInputs`: inputs that are drawn at random with weights from a polytope, the example
@@ -53,6 +53,7 @@ precision without outward rounding.
 
 from __future__ import annotations
 
+import copy
 import itertools
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
@@ -88,6 +89,9 @@ __all__ = [
 SHAPES = ("linear", "concave_convex", "convex_concave")
 #: how far bounds may miss an inequality and still count as rounding
 _ROUNDING = 1e-9
+#: about how many numbers one bound of a finite model holds when many means are asked at once
+#: (at least |Q|^2)
+_MODEL_ENTRIES = 1_000_000
 
 
 # ------------------------------------------------------------------ the input set
@@ -102,7 +106,8 @@ class _Inputs:
         if not (np.all(np.isfinite(hull.lo)) and np.all(np.isfinite(hull.hi))):
             raise ValueError("the input set must be bounded")
         self.hull = hull
-        self.center = _center(A)
+        # the mean of the vertices can round off a coordinate that is fixed
+        self.center = np.clip(_center(A), hull.lo, hull.hi)
         self.corners = _vertices(hull) if self.vertices is None else self.vertices
         self.fixed = hull.hi <= hull.lo  # coordinates that cannot be chosen
 
@@ -343,6 +348,8 @@ def _shifted(c, by: float) -> list:
 def _checked(model, q, a):
     """``model.bounds(q, a)``, refused where they are no bounds on a distribution."""
     lo, hi = model.bounds(q, a)
+    if not np.shape(lo) == np.shape(hi) == (len(q), model.n_states):
+        raise ValueError("bounds must return two arrays with one row per state asked")
     if type(model) is QuadraticBounds:
         return lo, hi  # checked by the constructor for every input, up to rounding
     if not (np.all(np.isfinite(lo)) and np.all(np.isfinite(hi))):
@@ -393,12 +400,24 @@ def _planes(A: _Inputs, value, slope):
     return ok, np.where(ok[:, None], slope, 0.0), np.where(ok, value, np.inf)
 
 
-def _maximise(f, A: _Inputs, start):
-    """A point of the input set where the concave function ``f`` is (nearly) largest."""
+def _maximise(f, A: _Inputs, start, sharp: bool = False):
+    """A point of the input set where the concave function ``f`` is (nearly) largest. ``sharp``:
+    also when ``f`` changes so little over the set that the optimiser would stop at once."""
     from scipy.optimize import minimize
 
     # in coordinates that run from 0 to 1, so that the units of the inputs do not matter
     lo, width = A.hull.lo, np.where(A.hull.hi > A.hull.lo, A.hull.hi - A.hull.lo, 1.0)
+
+    if sharp:
+        with np.errstate(invalid="ignore"):
+            f0, d0 = f(start)
+        change = float(np.abs(np.where(A.fixed, 0.0, d0 * width)).max())
+        if np.isfinite(change) and change > 0:
+            plain = f
+
+            def f(a):
+                value, slope = plain(a)
+                return (value - f0) / change, slope / change
 
     def scaled(c):
         size = float(np.max(np.abs(c["jac"](A.hull.hi) * width))) or 1.0
@@ -423,7 +442,7 @@ def _maximise(f, A: _Inputs, start):
     return A.inside(lo + width * np.asarray(r.x, float))
 
 
-def _best_concave(model, A: _Inputs, q: int, V, start, tol: float):
+def _best_concave(model, A: _Inputs, q: int, V, start, tol: float, sharp: bool = False):
     """``(input, value, limit, solved)``: an input with a large lowest mean of ``V``, that mean,
     a proven upper bound on the largest one, and the number of maximisations that were needed.
     ``tol`` is a share of the spread of ``V``.
@@ -449,6 +468,9 @@ def _best_concave(model, A: _Inputs, q: int, V, start, tol: float):
             best, best_a = float(g.max()), a
 
     look(start)
+    if sharp and A.vertices is not None:
+        for a in A.vertices:
+            look(a)
     while True:
         j = int(np.argmax(np.where(closed, -np.inf, cap)))
         if closed[j] or cap[j] <= best + tol:
@@ -457,12 +479,13 @@ def _best_concave(model, A: _Inputs, q: int, V, start, tol: float):
         w = v - v[j]
         w_lower, w_upper = np.zeros(n), np.zeros(n)
         w_lower[order[:j]], w_upper[order[j + 1 :]] = w[:j], w[j + 1 :]
-        look(_maximise(_weighted(model, q, w_lower, w_upper), A, best_a))
+        look(_maximise(_weighted(model, q, w_lower, w_upper), A, best_a, sharp))
         closed[j], solved = True, solved + 1
 
 
-def _favourable(model, A: _Inputs, q: int, W, start, tol: float, rounds: int = 50) -> float:
-    """An upper bound on :math:`\\max_{a} \\max_{\\gamma \\in \\Gamma(q, a)} \\sum \\gamma W`.
+def _favourable(model, A: _Inputs, q: int, W, start, tol: float, rounds: int = 50):
+    """An upper bound on :math:`\\max_{a} \\max_{\\gamma \\in \\Gamma(q, a)} \\sum \\gamma W`,
+    and an input that comes near it (without a guarantee).
 
     The inner maximum is :math:`\\min_j h_j(a)` with :math:`h_j` the functions :math:`g_j` for
     :math:`-W`, negated. If they are concave (affine included), tangent planes bound the maximum
@@ -473,7 +496,7 @@ def _favourable(model, A: _Inputs, q: int, W, start, tol: float, rounds: int = 5
 
     base, spread = float(W.min()), float(np.ptp(W))
     if spread == 0:
-        return base
+        return base, start
     W = (W - base) / spread  # so that the units of the values do not matter
     order = np.argsort(W, kind="stable")
 
@@ -491,7 +514,9 @@ def _favourable(model, A: _Inputs, q: int, W, start, tol: float, rounds: int = 5
         return -g, -d
 
     if model.shape == "concave_convex":
-        return base + spread * float(np.max([h(a)[0] for a in A.corners], axis=0).min())
+        at = np.array([h(a)[0] for a in A.corners])
+        near = A.inside(A.corners[at.min(axis=1).argmax()])
+        return base + spread * float(at.max(axis=0).min()), near
     exact = A.vertices is not None
     if not exact and model.shape != "linear":
         raise ValueError("convex_concave bounds need a polytope as input set")
@@ -528,7 +553,7 @@ def _favourable(model, A: _Inputs, q: int, W, start, tol: float, rounds: int = 5
         a = A.center + np.maximum(r.x[:k], 0.0) @ points / np.maximum(r.x[:k], 0.0).sum()
         if model.shape == "linear" or top <= h(a)[0].min() + tol:
             break
-    return base + spread * top
+    return base + spread * top, A.inside(a)
 
 
 # ------------------------------------------------------------------ value iteration
@@ -541,8 +566,9 @@ class ContinuousInputResult:
       numerical optimiser may have missed;
     - ``upper`` (|Q|,): no controller gets more than this, even if the distributions are picked in
       its favour; None if it was not asked for;
-    - ``policy`` (N, |Q|, m): the input at step ``t`` in state ``q``; NaN where none is needed;
-    - ``horizon``: the number of steps :math:`N`;
+    - ``policy`` (N, |Q|, m): the input at step ``t`` in state ``q``; NaN where none is needed.
+      Without a time limit (|Q|, m), the same at every step;
+    - ``horizon``: the number of steps :math:`N`, None without a time limit;
     - ``solved``: how many maximisations were run (0 when the vertices are enough).
     """
 
@@ -550,7 +576,7 @@ class ContinuousInputResult:
     limit: np.ndarray
     upper: np.ndarray | None
     policy: np.ndarray
-    horizon: int
+    horizon: int | None
     solved: int = 0
 
 
@@ -599,8 +625,12 @@ def frozen_model(model, policy) -> tuple[IntervalTransitions, np.ndarray]:
     """``(finite, choice)``: the interval model that has only the inputs of ``policy``
     (N, |Q|, m), with input number ``t`` for step ``t``, and the policy in these numbers
     (N, |Q|), -1 where none is needed. Every solver of :mod:`ddma.core` can check a result with it,
-    for example ``finite.safety_probability(safe, N, policy=choice)``."""
+    for example ``finite.safety_probability(safe, N, policy=choice)``. A policy (|Q|, m) that uses
+    the same inputs at every step gives the numbers (|Q|,)."""
     policy = np.asarray(policy, float)
+    if policy.ndim == 2:
+        finite, choice = frozen_model(model, policy[None])
+        return finite, choice[0]
     if policy.ndim != 3 or policy.shape[1] != model.n_states:
         raise ValueError("policy must have the shape (N, |Q|, m)")
     N, n, m = policy.shape
@@ -619,7 +649,8 @@ def frozen_model(model, policy) -> tuple[IntervalTransitions, np.ndarray]:
 
 class ContinuousInputTransitions(StochasticModel):
     """The finite random model whose input is a vector from the set ``bounds.inputs``, as the core
-    asks it (:class:`~ddma.core.StochasticModel`). All N-step solvers of the core work on it:
+    asks it (:class:`~ddma.core.StochasticModel`). The solvers of the core work on it, with a time
+    limit and without one:
     :meth:`~ddma.core.StochasticModel.safety_probability` and
     :meth:`~ddma.core.StochasticModel.reach_avoid_probability`, also for a given controller of
     input vectors.
@@ -631,7 +662,8 @@ class ContinuousInputTransitions(StochasticModel):
     def __init__(self, bounds, tol: float = 1e-7):
         if bounds.shape not in SHAPES:
             raise ValueError(f"shape must be one of {SHAPES}")
-        self.model, self.tol, self.solved = bounds, tol, 0
+        self.model, self.tol = bounds, tol
+        self._solved, self._sharp = [0], False  # the count is shared with sharper()
         self._A = _Inputs(bounds.inputs)
         self._corners = self._A.vertices is not None and bounds.shape != "concave_convex"
         if bounds.shape == "convex_concave" and not self._corners:
@@ -643,6 +675,11 @@ class ContinuousInputTransitions(StochasticModel):
     def n_states(self) -> int:
         """:math:`|Q|`."""
         return self.model.n_states
+
+    @property
+    def solved(self) -> int:
+        """How many maximisations were run so far."""
+        return self._solved[0]
 
     @property
     def input_set(self):
@@ -669,7 +706,7 @@ class ContinuousInputTransitions(StochasticModel):
         `delimpaltadakis2023interval`), else the best point found by one maximisation per next
         state that can matter. ``mean`` is computed again on an ordinary interval model, and
         ``limit`` comes from tangent planes (R-0136, item 2), not from the optimiser."""
-        V, states, A = self._values(V), np.asarray(states, np.int64), self._A
+        V, states, A = self._values(V), self._asked(states), self._A
         self._look(states)
         if not states.size:
             return BestInput(np.zeros((0, A.dim)), np.zeros(0), np.zeros(0))
@@ -679,25 +716,25 @@ class ContinuousInputTransitions(StochasticModel):
             table = self._finite.mean(V, pairs=pairs, backend=backend).reshape(-1, k)
             best = table.max(axis=1)
             return BestInput(A.vertices[table.argmax(axis=1)], best, best)
-        near = np.tile(A.center, (states.size, 1)) if near is None else np.asarray(near, float)
+        near = self._start(near, states.size)
         inputs, limit = np.zeros((states.size, A.dim)), np.zeros(states.size)
         for i, q in enumerate(states):
             inputs[i], _, limit[i], solved = _best_concave(
-                self.model, A, int(q), V, near[i], self.tol
+                self.model, A, int(q), V, near[i], self.tol, self._sharp
             )
-            self.solved += solved
-        mean = self.input_mean(V, states, inputs, backend=backend)
+            self._solved[0] += solved
+        mean = self._means(V, states, inputs, False, backend)
         return BestInput(inputs, mean, np.maximum(limit, mean))
 
     def highest_mean(self, V, states, near=None, backend: str = "auto") -> np.ndarray:
         """Bounds from linear programs over tangent planes, or from the vertices (R-0136,
         item 4)."""
-        V, states = self._values(V), np.asarray(states, np.int64)
+        V, states = self._values(V), self._asked(states)
         self._look(states)
-        near = np.tile(self._A.center, (states.size, 1)) if near is None else np.asarray(near)
+        near = self._start(near, states.size)
         return np.array(
             [
-                _favourable(self.model, self._A, int(q), V, a, self.tol)
+                _favourable(self.model, self._A, int(q), V, a, self.tol)[0]
                 for q, a in zip(states, near, strict=True)
             ]
         )
@@ -705,21 +742,143 @@ class ContinuousInputTransitions(StochasticModel):
     def input_mean(
         self, V, states, inputs, highest: bool = False, backend: str = "auto"
     ) -> np.ndarray:
-        """The mean on the ordinary interval model that has the given inputs only."""
-        V, states = self._values(V), np.asarray(states, np.int64)
+        """The mean on the ordinary interval model that has the given inputs only. ``inputs``: one
+        input vector of the input set per entry of ``states``, shape (len(states), m)."""
+        V, states, inputs = self._values(V), self._asked(states), np.asarray(inputs, float)
+        if not states.size and not inputs.size:
+            return np.zeros(0)
+        if inputs.shape != (states.size, self._A.dim):
+            raise ValueError(
+                f"inputs must have the shape {(states.size, self._A.dim)}, one input vector per "
+                "state asked"
+            )
+        if states.size and not (
+            np.all(np.isfinite(inputs)) and np.all(self.input_set.contains(inputs))
+        ):
+            raise ValueError("an input is not in the input set")
+        return self._means(V, states, inputs, highest, backend)
+
+    def _asked(self, states) -> np.ndarray:
+        """The numbers of the states asked for, checked."""
+        out = np.asarray(states)
+        if out.size == 0:
+            return np.zeros(0, np.int64)
+        if out.ndim != 1 or not np.issubdtype(out.dtype, np.integer):
+            raise ValueError("states must be a list of state numbers")
+        if out.min() < 0 or out.max() >= self.n_states:
+            raise ValueError(f"a state number is not between 0 and {self.n_states - 1}")
+        return out.astype(np.int64)
+
+    def _means(self, V, states, inputs, highest: bool, backend: str) -> np.ndarray:
+        """:meth:`input_mean` without the checks of its arguments."""
         _refuse_missing(self.model, states)
         if not states.size:
             return np.zeros(0)
-        out, left, n = np.empty(states.size), np.arange(states.size), self.n_states
         lo, hi = _checked(self.model, states, inputs)
-        while left.size:  # one model holds one input per state
-            _, first = np.unique(states[left], return_index=True)
-            at = left[first]
-            lower, upper = np.zeros((2, n, 1, n))
-            lower[states[at], 0], upper[states[at], 0] = lo[at], hi[at]
-            out[at] = _rows(lower, upper).mean(V, highest, states[at], backend)
-            left = np.delete(left, first)
+        # the mean of a row does not depend on its state, so question i takes row i of a finite
+        # model; many questions are split over several models of limited size
+        n, out = self.n_states, np.empty(states.size)
+        size = n * max(1, _MODEL_ENTRIES // n**2)
+        for start in range(0, states.size, size):
+            part = slice(start, start + size)
+            m = states[part].size
+            k = -(-m // n)
+            lower, upper = np.zeros((2, n * k, n))
+            lower[:m], upper[:m] = lo[part], hi[part]
+            finite = _rows(lower.reshape(n, k, n), upper.reshape(n, k, n))
+            out[part] = finite.mean(V, highest, np.arange(m), backend)
         return out
+
+    def numbered(self, states, inputs) -> IntervalTransitions:
+        """The interval model with these inputs only, numbered per state in the order given."""
+        states, n = self._asked(states), self.n_states
+        _refuse_missing(self.model, states)
+        count, number = np.zeros(n, np.int64), np.zeros(states.size, np.int64)
+        for i, q in enumerate(states):
+            number[i], count[q] = count[q], count[q] + 1
+        k = max(int(count.max()), 1)
+        order = np.argsort(states * k + number)
+        size, rows = np.zeros(n * k, np.int64), []
+        inputs, step = np.asarray(inputs, float), max(1, 2**22 // n)
+        for i in range(0, states.size, step):  # not all rows at once as a dense table
+            at = order[i : i + step]
+            lo, hi = _checked(self.model, states[at], inputs[at])
+            lo = np.clip(lo, 0.0, 1.0)  # as in _rows
+            hi = np.maximum(np.minimum(hi, 1.0), lo)
+            row, idx = np.nonzero(hi > 0)
+            size[states[at] * k + number[at]] = np.bincount(row, minlength=at.size)
+            rows.append((idx, lo[row, idx], hi[row, idx]))
+        idx, lo, hi = (
+            (np.concatenate(c) for c in zip(*rows, strict=True)) if rows else np.zeros((3, 0))
+        )
+        ptr = np.concatenate([[0], np.cumsum(size)])
+        return IntervalTransitions(k, ptr, idx.astype(np.int64), lo, hi)
+
+    def sharper(self) -> ContinuousInputTransitions:
+        """The same model with ``tol = 0``: every maximisation that can matter is run, also of
+        functions that hardly change over the input set."""
+        if self._sharp:
+            return self
+        other = copy.copy(self)
+        other.tol, other._sharp, other._seen = 0.0, True, self._seen.copy()
+        return other
+
+    def tidy_inputs(self, inputs) -> np.ndarray:
+        """Moves coordinates onto the box around the input set, and points onto a vertex, when
+        they are within 1e-9 of its width."""
+        A = self._A
+        inputs, near = np.array(inputs, float), 1e-9 * (A.hull.hi - A.hull.lo)
+        moved = np.where(inputs - A.hull.lo <= near, A.hull.lo, inputs)
+        moved = np.where(A.hull.hi - moved <= near, A.hull.hi, moved)
+        rows = A.constraints()
+
+        def fits(a, old):
+            """In the set without the tolerance of its own test; not further from its plane."""
+            return bool(A.set.contains(a[None])[0]) and all(
+                np.all(c["fun"](a) >= 0)
+                if c["type"] == "ineq"
+                else np.all(np.abs(c["fun"](a)) <= np.abs(c["fun"](old)))
+                for c in rows
+            )
+
+        for i, old in enumerate(inputs):
+            if np.any(moved[i] != old) and not fits(moved[i], old):
+                moved[i] = old
+            for v in A.vertices if A.vertices is not None else ():
+                # a computed vertex can itself be off by rounding
+                if np.all(np.abs(old - v) <= near) and (fits(v, old) or not fits(moved[i], old)):
+                    moved[i] = v
+        return moved
+
+    def high_input(self, V, states) -> np.ndarray:
+        """The point at which the search of :meth:`highest_mean` ended."""
+        V, states, A = self._values(V), self._asked(states), self._A
+        self._look(states)
+        near = [_favourable(self.model, A, int(q), V, A.center, self.tol)[1] for q in states]
+        return np.array(near).reshape(-1, A.dim)
+
+    def enough_inputs(self, states):
+        """The vertices, where they are enough (Cors. 3.4, 3.6 of
+        `delimpaltadakis2023interval`)."""
+        if not self._corners:
+            return None
+        states = self._asked(states)
+        self._look(states)
+        k = len(self._A.vertices)
+        return np.repeat(states, k), np.tile(self._A.vertices, (len(states), 1))
+
+    def _start(self, near, size: int) -> np.ndarray:
+        """Where the searches start: ``near``, or the centre of the input set in place of a point
+        that is not in it."""
+        center = np.tile(self._A.center, (size, 1))
+        if near is None or not size:
+            return center
+        near = np.asarray(near, float)
+        if near.shape != center.shape:
+            raise ValueError(f"near must have the shape {center.shape}, one input vector per state")
+        near = np.where(np.isfinite(near).all(axis=1, keepdims=True), near, center)
+        inside = np.reshape(self.input_set.contains(near), (size, 1))
+        return np.where(inside, near, center)
 
 
 def expected_reward(
@@ -757,34 +916,29 @@ def _states(A, n: int, name: str) -> np.ndarray:
 
 
 def safety_probability(
-    model, safe, horizon: int, *, tol: float = 1e-7, upper: bool = True
+    model, safe, horizon: int | None, *, tol: float = 1e-7, upper: bool = True
 ) -> ContinuousInputResult:
     """The probability that :math:`q_0, \\dots, q_N` all lie in ``safe`` (a mask), as
     :meth:`ddma.core.StochasticTransitions.safety_probability` but with inputs from the whole set
-    :math:`\\mathcal A` (Remark 2 of `delimpaltadakis2023interval`; R-0136, item 1)."""
+    :math:`\\mathcal A` (Remark 2 of `delimpaltadakis2023interval`; R-0136, item 1).
+    ``horizon=None``: safe for ever (R-0142)."""
     safe, finite = _states(safe, model.n_states, "safe"), ContinuousInputTransitions(model, tol)
-    r = finite.safety_probability(safe, _limited(horizon), upper=upper)
+    r = finite.safety_probability(safe, horizon, upper=upper)
     return ContinuousInputResult(r.lower, r.limit, r.upper, r.policy, r.horizon, finite.solved)
 
 
 def reach_avoid_probability(
-    model, target, avoid=None, horizon: int = 1, *, tol: float = 1e-7, upper: bool = True
+    model, target, avoid=None, horizon: int | None = 1, *, tol: float = 1e-7, upper: bool = True
 ) -> ContinuousInputResult:
     """The probability that ``target`` is reached within ``horizon`` steps and ``avoid`` is not
     entered before, as :meth:`ddma.core.StochasticTransitions.reach_avoid_probability` but with
     inputs from the whole set :math:`\\mathcal A` (Remark 2 of `delimpaltadakis2023interval`;
-    R-0136, item 1)."""
+    R-0136, item 1). ``horizon=None``: reached at any time (R-0142)."""
     target = _states(target, model.n_states, "target")
     avoid = None if avoid is None else _states(avoid, model.n_states, "avoid")
     finite = ContinuousInputTransitions(model, tol)
-    r = finite.reach_avoid_probability(target, avoid, _limited(horizon), upper=upper)
+    r = finite.reach_avoid_probability(target, avoid, horizon, upper=upper)
     return ContinuousInputResult(r.lower, r.limit, r.upper, r.policy, r.horizon, finite.solved)
-
-
-def _limited(horizon) -> int:
-    if horizon is None:
-        raise ValueError("horizon must be a non-negative integer (a goal with a time limit)")
-    return horizon
 
 
 # ------------------------------------------------------------------ inputs drawn at random
