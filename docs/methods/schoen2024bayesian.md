@@ -129,7 +129,7 @@ Van der Pol oscillator, corrected and printed, from $(0, 0)$: 0.24 and 0.01 ($N 
 ($10^5$), 0.62 and 0.57 ($10^6$). The largest $\delta_1$ is 0.52 for $N = 10^4$, about 0.5 in Fig. 14. Fig. 15
 is a surface in perspective, from which no numbers can be read reliably.
 
-**Not reproduced** ({doc}`/REPRODUCTION`): the building with 7 states (Fig. 13), the comparison with Gaussian
+**Not reproduced** (`docs/REPRODUCTION.md`): the building with 7 states (Fig. 13), the comparison with Gaussian
 processes, and the run times.
 
 ## Complexity
