@@ -1909,6 +1909,24 @@ Controllers moved between random systems with networks (wave 8; see
 .. autoclass:: ddma.methods.stochastic_neural_simulation.PrintedConditions
    :members: slacks, possible, best_probability
 
+Finite models of random systems from data (wave 9; see
+:doc:`../methods/lavaei2023constructing`):
+
+.. automodule:: ddma.methods.sampled_random_bisimulation
+   :no-members:
+.. autofunction:: ddma.methods.sampled_random_bisimulation.fit_random_model
+.. autoclass:: ddma.methods.sampled_random_bisimulation.SampledRandomModel
+   :members: cell, value, gap, worst_start, control, rounded_system, as_abstraction
+.. autoclass:: ddma.methods.sampled_random_bisimulation.GapController
+   :members: probability, next_cell, run, guarantee
+.. autofunction:: ddma.methods.sampled_random_bisimulation.repeatable_step
+.. autofunction:: ddma.methods.sampled_random_bisimulation.centred_jacobian
+.. autofunction:: ddma.methods.sampled_random_bisimulation.gap_probability
+.. autofunction:: ddma.methods.sampled_random_bisimulation.gaussian_markov_model
+.. autofunction:: ddma.methods.sampled_random_bisimulation.source_noise_samples
+.. autofunction:: ddma.methods.sampled_random_bisimulation.source_transition_samples
+.. autofunction:: ddma.methods.sampled_random_bisimulation.source_gap_bound
+
 Small random models learned from a controller, and checks of their error (wave 8; see
 :doc:`../methods/delgrange2022distillation`):
 

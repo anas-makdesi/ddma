@@ -54,6 +54,7 @@ CHECKS = {
     "lcss2023_ajeleye": (["reproductions/lcss2023_ajeleye.py"], "quick"),
     "l4dc2023_banse": (["reproductions/l4dc2023_banse.py", "--no-plot"], "full"),
     "lcss2023_lavaei": (["reproductions/lcss2023_lavaei.py"], "quick"),
+    "lcss2023_lavaei_random": (["reproductions/lcss2023_lavaei_random.py"], "quick"),
     "nahs2024_majumdar_quick": (["reproductions/nahs2024_majumdar.py", "--quick"], "quick"),
     "nahs2024_majumdar": (["reproductions/nahs2024_majumdar.py"], "full"),
     "nahs2024_kazemi": (["reproductions/nahs2024_kazemi.py"], "quick"),

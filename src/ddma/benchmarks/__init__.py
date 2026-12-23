@@ -82,6 +82,7 @@ _REGISTRY: dict[str, Callable[[], Benchmark]] = {
     "pendulum_janssens": pendulum_janssens.benchmark,
     "dc_motor_lavaei": lavaei_frazzoli.benchmark_dc_motor,
     "jet_engine_lavaei": lavaei_frazzoli.benchmark_jet_engine,
+    "jet_engine_random_lavaei": lavaei_frazzoli.benchmark_jet_engine_random,
     "pendulum_zamani": random_motion_zamani.benchmark_pendulum,
     "lotka_volterra_2d": embedding_examples.benchmark_lotka_volterra,
     "lotka_volterra_2d_euler": embedding_examples.benchmark_lotka_volterra_euler,
