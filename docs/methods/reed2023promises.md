@@ -134,7 +134,7 @@ before refinement.
 | **five states, plain process, maximised, corrected, confidence 0.99** | 21,171 | 16.8 | 14.1 | 69.1 | 41,171 | 16.8 | 14.1 | 69.1 |
 
 - The first abstractions of the car agree with the printed ones: 18 to 24 % yes for the deep kernels, against 19 to 20 %, and 13 % against 18 % for the plain process with short training. Its refinement needs more than 15 GB of memory and was not run. For the five states ddma guarantees 11.3 % where the source has 17.1 %.
-- The order of refinement matters when more than 10,000 cells are open. With the order in the text of the source (highest score first) the deep kernels gain little or nothing. With that of the authors' program (lowest first) the car with the own feature
+- The order of refinement matters when more than 10,000 cells are open. With the order in the text of the source (highest score first) the car with all features and the five states gain nothing. With that of the authors' program (lowest first) the car with the own feature
   reaches 41.9 % yes, close to the printed 42.7 %. The gains of the car with all features (38.1 %) and of the five states (44.4 %) were not reached. The networks of the source are not published, so the reason could not be traced. In the planar example the order
   makes no difference, and the false upper bound of Theorem 1 does not either (tested, same percentages).
 - The corrected rule guarantees 24 % of the volume for the car before and 30 % after refinement, where the false rule says 31 % and 42 % for the same model.
