@@ -3,6 +3,7 @@
 
 import dataclasses
 import itertools
+import time
 
 import numpy as np
 import pytest
@@ -264,6 +265,36 @@ def test_signatures_separate_only_what_must_be_separate():
         number = {x: futures.follow((x,))[1] for x in rng.permutation(n).tolist()}
         for x, y in itertools.combinations(range(n), 2):
             assert (block[x] == block[y]) == (number[x] == number[y])
+
+
+def test_pairs_with_primed_names():
+    """The second state of a pair has its own variables, whatever the program calls its own."""
+    step = lambda s: (ite(s[0] == 5, 0, s[0]), ite(s[0] == 5, 0, s[1]))  # noqa: E731
+    for names in (("x", "y"), ("x", "x'")):
+        p = IntegerProgram(names, step, {"up": lambda s: s[0] >= 1}, domain=lambda s: s[0] == s[1])
+        B = learn_branching_bisimulation(
+            dataclasses.replace(p, steps=lambda s: (s[0], s[1])), time_limit=60
+        )
+        with pytest.raises(ValueError, match="violates"):
+            dataclasses.replace(B, program=p).check_pairs()
+
+
+def test_time_limit_holds_for_long_runs_and_many_variables():
+    blink = IntegerProgram(
+        ("x", "b"),
+        lambda s: (ite(s[0] > 0, s[0] - 1, s[0]), ite(s[0] > 0, 1 - s[1], s[1])),
+        {"on": lambda s: s[1] == 1},
+    )
+    start = time.perf_counter()
+    with pytest.raises(LearningFailed):
+        learn_branching_bisimulation(blink, samples=[(5000, 0)], time_limit=3)
+    many = IntegerProgram(
+        tuple(f"x{i}" for i in range(17)),
+        lambda s: (ite(s[0] > 0, s[0] - 1, s[0]), *s[1:]),
+        {"done": lambda s: s[0] <= 0},
+    )
+    assert learn_branching_bisimulation(many, time_limit=60).check("F done").holds
+    assert time.perf_counter() - start < 60
 
 
 def test_no_signature_without_an_end():

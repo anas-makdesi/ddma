@@ -2,7 +2,8 @@
 
 **Source:** `abate2025branching` (Abate, Giacobbe, Micheletti and Schnitzer, "Branching Bisimulation
 Learning", CAV 2025), read in full as arXiv:2504.12246v2 on 2026-12-23; the version of the publisher
-could not be opened. The authors' files (doi:10.5281/zenodo.15313537, CC BY 4.0) were read and not run.
+(LNCS 15934) was compared on the same day: same Thm. 3, Cor. 1 and Sec. 6, but no appendix, so the tables exist
+only on arXiv. The authors' files (doi:10.5281/zenodo.15313537, CC BY 4.0) were read and not run.
 Theory register: [R-0122](../theory/R-0122.md). It extends
 {doc}`abate2024bisimulation </methods/abate2024bisimulation>` from one to several next states.
 **Code:** {mod}`ddma.methods.branching_bisimulation`, {mod}`ddma.synthesis.ctl_star`;
@@ -66,7 +67,8 @@ seconds; ten were not found within about two minutes. The search need not end.
 goes on for ever" holds exactly in the middle class.
 
 **Tables 3, 4 and 5.** The tables print times and no answers. ddma proves the answer of every printed
-formula but one for the authors' C programs and all integer starting values allowed there
+formula for the authors' C programs and all integer starting values allowed there, with two exceptions: one formula of P25 to P27 (below), and
+three misprinted formulas of Table 5 about variables that P5 to P7 do not have
 (`reproductions/expected/cav2025_abate.txt` lists them). Some of them:
 
 | program | formula | answer |
@@ -78,8 +80,9 @@ formula but one for the authors' C programs and all integer starting values allo
 | P23 | always possible to reach $w = 1$ again | no |
 | two robots (three versions) | robot 1 past the crossing implies: never a clash | yes |
 
-The Table 4 entry for term-loop-nd-y and the Table 3 entry for P4 are "out of time" in the paper, although the
-other table gives a time for each; ddma solves both (8 and 27 classes). The finite versions of Table 5 are not built: the answers are for
+The entries "oot" (out of time) for term-loop-nd-y (Table 4) and P4 (Table 3) come from two kinds of ranking
+templates: one function for all classes in Table 4, one per class in Table 3. The authors' result file says for both
+that no parameters exist, not that time ran out. ddma solves both programs (8 and 27 classes). The finite versions of Table 5 are not built: the answers are for
 unbounded variables.
 
 **Tables 1 and 2** (one next state). The answers are those of the method of 2024 for all 12 programs and all six
@@ -95,20 +98,36 @@ formulas of these programs the trees were given one more quantity by hand, the n
 In the paper:
 
 - Table 1 prints 2500 states for $r = 100$; the rule $r \cdot 2.5\,r$ of the other rows gives 25,000.
+- Table 3 prints for P6 a formula about $r$ and $a$, and Table 5 prints for P5, P6 and P7 formulas about $a$ and $r$. These programs
+  have the variables $i, p, s, u$ only. For P6 ddma takes the formula of the authors' file `P6.ltl`: $p < i$ implies F G $u = 1$.
 
 In the authors' files (read, not run):
 
-- **P25 to P28 are other programs in the Python file.** There the new values of $c$ and $r$ are
+- **Ten of the programs differ between the C files and the Python file**, and the times printed for the method
+  belong to the Python file, while Ultimate got the C files.
+  - P3: $r$ stays 0 in C and switches between 0 and 1 in Python (also in `P3.smv`). "Whenever $a = 1$, some run reaches $r = 1$" is
+    false in C and true in Python.
+  - P18: $x \le 2$ goes up in both choices in C, and can stay in Python. "Some run reaches a state from which some run keeps
+    $x < 1$" is false from every start in C, and true from $x < 1$ in Python.
+  - P6 and P7: the middle choice keeps $u$ in C and sets $u = 1$ in Python. P4: $r$ uses the new $n$ in C, the old $n$ in Python.
+  - quadratic-nd ends at $x < 0$ in C and at $x \le 0$ in Python; cubic-nd and nlr-cond-nd have other bounds and another
+    polynomial.
+  - P25 (also used for P26 and P27) and P28: see the next point.
+- **In P25 to P28 the Python file loses a step.** There the new values of $c$ and $r$ are
   overwritten with the old ones, so $c$ and $r$ never change; in the C files they do. Example for P26:
   $c = 6$, $r = 0$, $cs = 6$. "$c > 5$ and $r \le 5$ at all times on every run" is false for the C file (six steps make
-  $r = 6$) and true for the Python file. The times printed for the method belong to the Python file.
+  $r = 6$) and true for the Python file.
 - **Trees that do not separate the formulas' propositions.** The paper asks for the propositions at the top
   of the tree. For P17 the top test is $x \le 5$, while the formulas speak of $x \ge 1$ and $x \le 1$. Two classes, $x \le 5$ and
   $x > 5$, meet all conditions, and 0 and 2 share a class, but "$x \le 1$ implies always $x \le 1$" is false at 0 (it can go
   up) and true at 2. So this quotient cannot answer the formula. The tests for P1 to P4 ($n \ge 0$, $r < a$), P5 to P7
-  ($p < i$) and the two robots ($x_1 \ge 1$) are missing too.
+  ($p < i$) and the two robots ($x_1 \ge 1$) are missing too. For P19 and P20 the
+  top test is $x \le 1$, and the formulas also ask $x \ge 1$ and $x < 1$.
 - **No lower bound on ranking functions**, as in the files of 2024: the paper asks for one (Sec. 6),
   the code does not. On all integers this accepts false statements (R-0122, item 4).
+- **One index is wrong in the ranking template with a function per class** (`h_brn_expl` in `shared/template.py`): the
+  list holds two weight vectors per class, and the code takes entries $c$ and $c + 1$ instead of $2c$ and $2c + 1$. So neighbouring
+  classes share weights. This makes the template weaker, not wrong, and may be why P4 has no solution there (a guess).
 - An answer "unknown" of Z3 to the verifier counts as "no counterexample".
 - **`two-robots-actions.c`**: the step is $1 + n \bmod 3$ for a random integer $n$. In C the remainder of a negative number is
   negative, so a robot can also stand still or go back: from $(2, 0)$ with $n = -2$ twice to $(0, 0)$, a clash. "$x_1 \ge 1$ implies

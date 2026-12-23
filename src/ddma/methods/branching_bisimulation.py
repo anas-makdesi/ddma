@@ -148,7 +148,7 @@ class BranchingBisimulation(ClassifiedStates):
         v = _BranchingVerifier(self.program, self.features, self.strong, timeout)
         v.check_observations([t.observation for t in self.trees])
         z3, k = v.z3, len(self.program.steps)
-        other = [z3.Int(f"{name}'") for name in self.program.variables]
+        other = [z3.FreshInt(name) for name in self.program.variables]
 
         def swap(term):  # the same term about the second state t
             return z3.substitute(term, *zip(v.x, other))
@@ -346,6 +346,8 @@ class _Futures:
     `groote2016stuttering`; R-0122, item 6). ``library`` keeps the
     observation and the next numbers of each number."""
 
+    left = staticmethod(lambda: None)  # called now and then; raises when the time is up
+
     def __init__(self, program, limit: int = 20_000, radius: int = 2**32):
         self.program, self.most, self.limit, self.radius = program, limit, limit, radius
         self.states: dict = {}
@@ -359,11 +361,16 @@ class _Futures:
         size."""
         n = self.program.dim
         r = max(1, min(8, int(5000 ** (1 / n) - 1) // 2))
+        near = sorted(range(-r, r + 1), key=abs)
         box = [
-            x for x in itertools.product(range(-r, r + 1), repeat=n) if self.program.in_domain(x)
-        ][:most]
+            x
+            for x in itertools.islice(itertools.product(near, repeat=n), most)
+            if self.program.in_domain(x)
+        ]
         order, found, edges = list(box), set(box), {}
         for y in order:
+            if len(edges) % 1000 == 0:
+                self.left()
             if len(edges) >= most or max(abs(v) for v in y) > self.radius:
                 edges[y] = (y,)
                 continue
@@ -372,7 +379,9 @@ class _Futures:
             order += new
             found.update(new)
         obs = {y: self.program.observation(y) for y in order}
-        block = _coarsest(order, edges, obs)
+        block = _coarsest(order, edges, obs, self.left)
+        if block is None:
+            return {}
         classes: dict = {}
         for x in box:
             classes.setdefault(obs[x], set()).add(block[x])
@@ -384,6 +393,8 @@ class _Futures:
             order, found, edges = [x], {x}, {}
             limit = 50 if x in self.numbers else self.limit
             for y in order:
+                if len(edges) % 1000 == 0:
+                    self.left()
                 if len(edges) >= limit or max(abs(v) for v in y) > self.radius:
                     break
                 edges[y] = tuple(dict.fromkeys(self.program.successors(y)))
@@ -395,21 +406,22 @@ class _Futures:
             seen = list(edges) or [x]
             self.states[x] = [*edges.get(x, ()), seen[len(seen) // 2], *marks[:4], seen[-1]]
             if x not in self.numbers:  # look further after a success, less far otherwise
-                closed = len(edges) == len(order)
-                if closed:
-                    self._number(edges, obs)
+                closed = len(edges) == len(order) and self._number(edges, obs)
                 self.limit = min(2 * limit, self.most) if closed else max(limit // 2, 400)
         return self.states[x], self.numbers.get(x)
 
-    def _number(self, edges, obs) -> None:
-        """Numbers for the states of a closed part; states that have one stand for themselves."""
+    def _number(self, edges, obs) -> bool:
+        """Numbers for the states of a closed part; states that have one stand for themselves.
+        False when the part needs too many blocks."""
         old = len(self.library)
         fresh = {y: tuple(self.numbers.get(z, z) for z in zs) for y, zs in edges.items()
                  if y not in self.numbers}  # fmt: skip
         nodes = [*range(old), *fresh]
         following = {i: self.library[i][1] for i in range(old)} | fresh
         label = {i: self.library[i][0] for i in range(old)} | {y: obs[y] for y in fresh}
-        block = _coarsest(nodes, following, label)
+        block = _coarsest(nodes, following, label, self.left)
+        if block is None:
+            return False
         number = {block[i]: i for i in range(old)}
         for b in dict.fromkeys(block[y] for y in fresh):
             number.setdefault(b, len(number))
@@ -424,14 +436,20 @@ class _Futures:
                 away.add(number[b])
             self.library.append((obs[ys[0]], frozenset(away)))
         self.numbers.update((y, number[block[y]]) for y in fresh)
+        return True
 
 
-def _coarsest(nodes, following, label) -> dict:
+ROUNDS = 60  #: refinement rounds; a part that needs more has more classes than any template
+
+
+def _coarsest(nodes, following, label, clock=lambda: None) -> dict | None:
     """Block number of every node in the coarsest stutter-insensitive bisimulation of a finite
-    graph: ``following`` gives the successors, ``label`` the observation."""
+    graph: ``following`` gives the successors, ``label`` the observation. None after
+    ``ROUNDS`` rounds; ``clock`` is called in each."""
     names: dict = {}
     block = {v: names.setdefault(label[v], len(names)) for v in nodes}
-    while True:
+    for _ in range(ROUNDS):
+        clock()
         inner = {v: [w for w in following[v] if block[w] == block[v]] for v in nodes}
         back: dict = {v: [] for v in nodes}
         for v in nodes:
@@ -462,6 +480,7 @@ def _coarsest(nodes, following, label) -> dict:
         if len(names) == len(set(block.values())):
             return block
         block = new
+    return None
 
 
 def _compress(cand, program, verifier, strong):

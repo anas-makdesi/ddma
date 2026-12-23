@@ -49,6 +49,7 @@ products of variables), nothing is claimed."""
 from __future__ import annotations
 
 import itertools
+import operator
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -103,7 +104,7 @@ class ObservationTree:
         """The class of a state with feature values ``phi`` and this observation."""
         k = 0
         for _ in range(self.depth):
-            yes = sum(w * p for w, p in zip(self.weights[k], phi)) + self.offsets[k] >= 0
+            yes = _affine(self.weights[k], self.offsets[k], phi) >= 0
             k = 2 * k + (1 if yes else 2)
         return self.leaves[k - (2**self.depth - 1)]
 
@@ -332,7 +333,8 @@ class LearnedBisimulation(ClassifiedStates):
 
 
 def _affine(weights, offset, phi):
-    return sum((int(w) * p for w, p in zip(weights, phi) if w), 0) + offset
+    exact = operator.index  # Python integers do not overflow; a fraction raises
+    return sum((exact(w) * p for w, p in zip(weights, phi) if w), 0) + exact(offset)
 
 
 def _feature_names(program, features) -> tuple:
@@ -475,6 +477,11 @@ class _Verifier:
         out, seen = [], []
         while (x := self.ask(*seen)) is not None:
             obs = self.program.observation(x)
+            if any(obs == o for o, _ in out):
+                raise ValueError(
+                    f"{self.program.name}: a proposition differs at {x} between numbers and solver "
+                    "terms; use ite, both, either and negate in place of if, and, or, not"
+                )
             out.append((obs, x))
             seen.append(self.z3.Not(self.observed(obs)))
         return out
@@ -758,6 +765,8 @@ class _Runs:
         self.known: dict = {}
         self.numbers: dict = {}
 
+    left = staticmethod(lambda: None)  # called now and then; raises when the time is up
+
     def expected(self) -> dict:
         """Observation -> number of classes to begin with (nothing known here: one each)."""
         return {}
@@ -907,12 +916,13 @@ def search_bisimulation(
     for x in _start_samples(program, int(n_samples), 50, rng):
         data[x] = None
     runs = runs_class(program)
+    runs.left = left
     for x in list(data)[:12]:
         data.update(dict.fromkeys(runs.follow(x)[0]))
     program.compare_readings(data, features)
     for obs, k in runs.expected().items():  # the first template that is large enough
         level[obs] = next((i for i, (_, most) in enumerate(sizes) if most >= k), len(sizes) - 1)
-    stage, rounds, patience = 0, 0, 5.0
+    stage, rounds, patience, tried = 0, 0, 5.0, 0.0
     while True:  # one template and one box of parameters
         sizes_now = {obs: sizes[k] for obs, k in level.items()}
         say(f"sizes {list(sizes_now.values())}, parameters up to {budgets[stage]}")
@@ -920,13 +930,15 @@ def search_bisimulation(
         for x in data:
             learner.add(x, runs.follow(x)[1])
         while True:
-            learner.solver.set("timeout", max(1, int(1000 * min(left(), patience))))
+            wait = min(left(), patience, max(query_timeout - tried, 0.001))
+            learner.solver.set("timeout", max(1, int(1000 * wait)))
             rounds += 1
             try:
                 cand = learner.solve()
             except SolverUndecided:
                 left()
-                if patience < query_timeout:  # a fresh start is often fast
+                tried += wait
+                if tried < query_timeout:  # a fresh start is often fast
                     patience, seed = 2 * patience, seed + 1
                     cand = None
                     break
@@ -983,6 +995,7 @@ def search_bisimulation(
         if cand is None:
             continue
         conflict, bounded = cand
+        patience, tried = 5.0, 0.0
         if bounded and stage + 1 < len(budgets):
             stage += 1
             continue

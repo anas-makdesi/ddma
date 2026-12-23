@@ -2,9 +2,11 @@
 arXiv:2504.12246).
 
 - Figs. 4 and 5: the example program, its three classes, and the CTL* formula of Sec. 3.
-- Tables 3, 4 and 5: the programs with several next states and all their formulas. The tables
+- Tables 3, 4 and 5: the programs with several next states and their formulas. The tables
   print running times only, not the answers; the answers here are proven for all integer starting
   values. Every bisimulation is also proven with the paper's own conditions (5) to (7).
+  For P6 Table 3 prints a formula about a and r, which P6 does not have; the authors' P6.ltl has
+  the one about p < i used here. Table 5 prints three more such formulas for P5 to P7: left out.
 - Table 2: the twelve programs with one next state; Table 1 (--full): the clocks. The answers must
   be those of the method of 2024 (reproductions/cav2024_abate.py).
 - What the authors' files show about the tables (see docs/methods/abate2025branching.md).
@@ -139,7 +141,8 @@ def programs():
         None, {"terminated": lambda s: s[0] <= 0},
         ["x > 0 -> F terminated", "x < y -> F terminated", "x < y -> G F terminated",
          "G F terminated"],
-        ["EG AF x == 0", "G F x == 0", "E G (F x == 0 & F G x != 0)"],
+        ["EG AF x == 0", "G F x == 0", "E G (F x == 0 & F G x != 0)",
+         "AF (AG x <= 1 & AG x >= -1)"],
     )  # fmt: skip
     end = {"terminated": lambda s: either(s[0] < 0, s[0] > 1000)}
     inside = lambda s: both(s[0] >= 0, s[0] <= 1000)  # noqa: E731
@@ -372,6 +375,20 @@ def authors_files():
     for text, steps in (("C file", hand_out()), ("Python file", changed)):
         b, (g,) = learn("P26", crs, steps, start, {}, formulas, moves_left)
         print(f"    {text}: {answer(b, g)}")
+
+    # P3 and P18: other successor functions
+    other = {
+        "P3": lambda s: (ite(s[0] == 1, 0, 1), ite(s[1] == 1, 0, 1), s[2]),
+        "P18": lambda s: (ite(s[0] > 2, 2, s[0]),),
+    }
+    for (name, variables, steps, initial, named, *_), formula in zip(
+        [p for p in programs() if p[0] in other], ["AG (a != 1 | EF r == 1)", "EF EG x < 1"]
+    ):
+        print(f"  {name}: {formula}")
+        kept = tuple(s for s in steps if s is stay or name == "P18")[:1]
+        for text, use in (("C file", steps), ("Python file", (*kept, other[name]))):
+            b, (g,) = learn(name, variables, use, initial, named, [formula])
+            print(f"    {text}: {answer(b, g)}")
 
     # P17: the tree of the Python file asks only for x <= 5
     x = ("x",)
