@@ -719,6 +719,27 @@ R-0101); see :doc:`../methods/badings2023robust`.
 .. autoclass:: ddma.methods.target_point_abstraction.SharedRowTransitions
    :members: n_rows, input_rows, table, rows_of, row_bounds, mean, support, to_intervals, n_transitions
 
+Systems whose mode jumps at random (``ddma.methods.jump_abstraction``)
+----------------------------------------------------------------------
+
+One finite model from an abstraction of each mode (Rickard et al. 2023; R-0135); see
+:doc:`../methods/rickard2023formal`.
+
+.. automodule:: ddma.methods.jump_abstraction
+   :no-members:
+
+.. autoclass:: ddma.methods.jump_abstraction.JumpSystem
+   :members: n_modes, n_x, n_u, state, sample_step
+.. autofunction:: ddma.methods.jump_abstraction.jump_abstraction
+.. autofunction:: ddma.methods.jump_abstraction.jump_target_abstraction
+.. autofunction:: ddma.methods.jump_abstraction.mode_blind_abstraction
+.. autoclass:: ddma.methods.jump_abstraction.JumpTransitions
+   :members: mean, to_intervals, n_transitions, support
+.. autoclass:: ddma.methods.jump_abstraction.ModeAndCell
+   :members: abstract_state, lift
+.. autoclass:: ddma.methods.jump_abstraction.JumpInputs
+   :members: concrete_inputs
+
 Data-driven reachability with matrix zonotopes (``ddma.methods.matrix_zonotope_reachability``)
 -----------------------------------------------------------------------------------------------
 

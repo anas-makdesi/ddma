@@ -81,6 +81,11 @@ If the system is linear and the input can move the state in every direction, use
 probabilities depend on the input only and all cells share the same samples. Its result goes into
 `probability_bounds` as above.
 
+If the system also has a mode that jumps at random (a heater that is in one room or the other, calm or
+strong wind), build an abstraction for each mode and put them together with
+{func}`~ddma.methods.jump_abstraction.jump_abstraction`
+({doc}`Rickard et al. 2023 </methods/rickard2023formal>`).
+
 ## Goals without a time limit
 
 `horizon=None` asks for ever: stay safe for ever, or reach the target at some time. Temporal logic
