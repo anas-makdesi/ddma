@@ -438,13 +438,110 @@ def test_programs_carry_the_network_exactly(slope):
     m = _Program()
     x = [m.var(a, b) for a, b in zip(lo, hi)]
     ((terms, const),) = m.network(net, x, lo, hi)
-    status, point, value = m.solve(terms, 30.0)
-    assert status == "optimal"
     grid = np.stack(np.meshgrid(*[np.linspace(-1, 1, 401)] * 2), -1).reshape(-1, 2)
     best = net(grid).min()
-    assert value + const <= best + 1e-6
-    assert value + const == pytest.approx(net(point[None, :2])[0, 0], abs=1e-5)
-    assert value + const == pytest.approx(best, abs=0.02)
+    m.row(terms, -np.inf, best + 1e-6 - const)
+    proven, point = m.solve(30.0)
+    assert not proven and net(point[None, :2])[0, 0] <= best + 1e-5
+    m.U[-1] = best - 0.02 - const
+    assert m.solve(30.0) == (True, None)
+
+
+def test_no_solution_is_never_claimed_of_a_program_with_one():
+    # against all values of the binaries; HiGHS alone errs on about one such program in a thousand
+    rng = np.random.default_rng(0)
+    answers = []
+    for _ in range(150):
+        net = random_network((2, 4, 1), rng, slope=float(rng.choice([0.0, 0.1])))
+        net.weights[-1][:] *= 10.0 ** rng.uniform(-3, 3)
+        z = rng.uniform(-1, 1, (4000, 2))
+        z[:9] = np.stack(np.meshgrid([-1, 0, 1], [-1, 0, 1]), -1).reshape(-1, 2)
+        low = net(z).min()
+        size = np.abs(net(z)).max()
+        for gap in (0.0, 1e-7, 0.5):  # the program asks for values up to low - gap
+            m = _Program()
+            x = [m.var(-1, 1), m.var(-1, 1)]
+            ((terms, const),) = m.network(net, x, -np.ones(2), np.ones(2))
+            m.row(terms, -np.inf, low - gap * size - const)
+            proven, _ = m.solve(30.0)
+            answers.append((gap, proven))
+            assert gap or not proven
+    assert any(proven for gap, proven in answers)
+
+
+def test_a_relation_that_the_integer_solver_certified_wrongly():
+    out = Box([-9], [9])
+    p = SystemPair(
+        DiscreteTimeSystem(
+            lambda x, u, w: x + u + 0.062, Box([-1], [1]), Box([-1], [1]), output_space=out
+        ),
+        DiscreteTimeSystem(
+            lambda x, u, w: 0.85 * x + 0.18 * u,
+            Box([-0.5], [0.5]),
+            Box([-1], [1]),
+            output_space=out,
+        ),
+    )
+    k = np.array([0.44 - 1, 0.85 - 0.44, 0.18])
+    K = NeuralNetwork(
+        [[k, -k, [-0.16, 0.81, 0.25]], [[1 / 1.1, -1 / 1.1, -0.032]]],
+        [[0, 0, 0.74], [0.0]],
+        slope=0.1,
+    )
+    V = NeuralNetwork(
+        [[[1.0, -1.0], [-1.0, 1.0], [1.67, -1.29]], [[-3000.0, -3000.0, -15.0]]],
+        [[0, 0, -0.83], [0.5 + 3000 * 0.079]],
+        slope=0.1,
+    )
+    r = NeuralRelation(p, V, InterfaceNetwork(K, p.U.lo, p.U.hi), 0.1)
+    z = np.array([[-0.27006089, -0.35801394]])
+    y = r.step(z, np.array([[-0.96258523]]))
+    assert r.related(z)[0] and abs(y[0, 1]) <= 0.5 and not r.related(y)[0]
+    assert not certify_relation(r, max_boxes=100).holds
+
+
+def _line(h=1.0, size=1.0, output=None, n=1):
+    box = Box(-size * np.ones(n), size * np.ones(n))
+    return DiscreteTimeSystem(
+        lambda x, u, w: 0.5 * x,
+        box,
+        Box([-1], [1]),
+        output_map=output or (lambda x: h * x[:, :1]),
+        output_space=Box([-1e30], [1e30]),
+    )
+
+
+def _all_related(p, epsilon):
+    n = p.n + p.nh
+    V = NeuralNetwork([np.zeros((1, n)), [[0.0]]], [[0.0], [1.0]])
+    K = NeuralNetwork([np.zeros((1, n + p.mh)), [[0.0]]], [[0.0], [0.0]])
+    return NeuralRelation(p, V, InterfaceNetwork(K, p.U.lo, p.U.hi), epsilon)
+
+
+def test_tolerances_do_not_depend_on_the_units():
+    # starts beyond epsilon by a small part of it, in small units
+    for size in (1.0, 1e-8, 1e-12):
+        r = _all_related(SystemPair(_line(size=size), _line(size=size / 2)), 0.2 * size)
+        assert certify_starts(r, [[1.0]], [0.2 * size], r.pair.Xh, r.pair.X)
+        assert not certify_starts(r, [[1.0]], [0.2 * size * (1 + 5e-5)], r.pair.Xh, r.pair.X)
+    with pytest.raises(ValueError, match="linear"):
+        SystemPair(_line(output=lambda x: 1e-13 * (x + x * x)), _line(1e-13))
+    for h in (1e-17, 1e16):  # the rank of H in any units
+        p = SystemPair(_line(h, n=2), _line(h))
+        assert certify_relation(_all_related(p, 0.2 * h)).holds
+
+
+def test_outputs_far_from_zero_beside_epsilon_are_refused():
+    def far(width):
+        return DiscreteTimeSystem(
+            lambda x, u, w: 4e8 + 0.99 * (x - 4e8),
+            Box([4e8 - width], [4e8 + width]),
+            Box([-1], [1]),
+            output_space=Box([-1e30], [1e30]),
+        )
+
+    with pytest.raises(ValueError, match="too large for floating point beside epsilon"):
+        certify_relation(_all_related(SystemPair(far(1), far(0.5)), 1e-6))
 
 
 def test_related_starts():
