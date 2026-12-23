@@ -44,6 +44,7 @@ examples = ["matplotlib>=3.5", "scipy>=1.9"]
 lp = ["scipy>=1.9"]
 sdp = ["scipy>=1.9", "cvxpy>=1.4"]
 control = ["control>=0.10"]
+smt = ["z3-solver>=4.12"]
 rl = ["gymnasium>=0.29"]
 rl-demo = ["gymnasium>=0.29", "stable-baselines3>=2.0", "matplotlib>=3.5"]
 docs = [
@@ -53,7 +54,7 @@ docs = [
 ]
 dev = [
   "pytest>=7", "ruff==0.17.*", "matplotlib>=3.5", "scipy>=1.9", "gymnasium>=0.29", "control>=0.10",
-  "cvxpy>=1.4", "pytest-xdist>=3",
+  "cvxpy>=1.4", "pytest-xdist>=3", "z3-solver>=4.12",
 ]
 
 [tool.setuptools.packages.find]

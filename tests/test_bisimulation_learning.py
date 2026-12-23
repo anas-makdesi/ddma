@@ -1,0 +1,296 @@
+"""Tests of ddma.methods.integer_program and ddma.methods.bisimulation_learning (Abate, Giacobbe
+and Schnitzer 2024)."""
+
+import dataclasses
+import itertools
+
+import pytest
+
+from ddma.methods.bisimulation_learning import (
+    LearningFailed,
+    ObservationTree,
+    _along_quotient,
+    learn_bisimulation,
+)
+from ddma.methods.integer_program import (
+    IntegerProgram,
+    SolverUndecided,
+    both,
+    either,
+    ite,
+    negate,
+)
+
+pytest.importorskip("z3")
+
+
+def euclid(**kwargs):
+    """Fig. 1a of the paper; a terminated program keeps its state."""
+    return IntegerProgram(
+        ("x", "y"),
+        lambda s: (ite(s[0] > s[1], s[0] - s[1], s[0]), ite(s[1] > s[0], s[1] - s[0], s[1])),
+        {"done": lambda s: s[0] == s[1]},
+        name="euclid",
+        **kwargs,
+    )
+
+
+def countdown(goal, stop):
+    """x falls by one until ``stop`` holds; ``goal`` is observed."""
+    return IntegerProgram(
+        ("x",), lambda s: (ite(stop(s), s[0], s[0] - 1),), {"goal": goal}, name="countdown"
+    )
+
+
+@pytest.fixture(scope="module")
+def learned():
+    return learn_bisimulation(euclid())
+
+
+# ----------------------------------------------------------------------------- programs
+
+
+def test_helpers_on_numbers():
+    assert ite(True, 1, 2) == 1 and ite(False, 1, 2) == 2
+    assert both() and both(True, True) and not both(True, False)
+    assert not either() and either(False, True)
+    assert negate(False)
+
+
+def test_program_runs_on_numbers():
+    p = euclid(initial=lambda s: s[0] > 0)
+    assert p.run((6, 4), 3) == [(6, 4), (2, 4), (2, 2), (2, 2)]
+    assert p.observation((2, 2)) == {"done"} and p.observation((2, 3)) == frozenset()
+    assert p.is_initial((1, 5)) and not p.is_initial((0, 5))
+    with pytest.raises(ValueError, match="2 integers"):
+        p.step((1.5, 2))
+    big = 10**40
+    assert p.step((big + 1, big)) == (1, big)  # no overflow
+
+
+def test_python_if_is_caught():
+    def step(s):
+        if s[0] == s[1]:  # on solver terms Python compares the terms, not the values
+            return (s[0] + 1, s[1])
+        return (s[0], s[1])
+
+    with pytest.raises(ValueError, match="use ite"):
+        IntegerProgram(("x", "y"), step, {})
+
+
+def test_domain_must_be_kept():
+    p = IntegerProgram(("x",), lambda s: (s[0] - 1,), {}, domain=lambda s: s[0] >= -5)
+    with pytest.raises(ValueError, match=r"\(-5,\)"):
+        p.check_domain()
+    with pytest.raises(ValueError, match="successor outside"):
+        learn_bisimulation(p)
+
+
+# ----------------------------------------------------------------------------- the paper's example
+
+
+def test_euclid_is_figure_1(learned):
+    """Three classes: terminated, both variables positive, some variable below 1."""
+    B = learned
+    B.verify()
+    assert B.n_classes == 3 and not B.strong
+    t, a, n = (B.class_of(x) for x in ((4, 4), (6, 4), (0, 3)))
+    assert len({t, a, n}) == 3
+    assert (B.successor[t], B.successor[a], B.successor[n]) == (t, t, n)
+    for x in itertools.product(range(-12, 13), repeat=2):
+        want = t if x[0] == x[1] else a if min(x) >= 1 else n
+        assert B.class_of(x) == want
+    assert B.class_of((10**30, 1)) == a and B.class_of((10**30, -1)) == n
+
+
+def test_classes_predict_the_runs(learned):
+    """Conditions (2) and (3) of Thm. 3 on a box of states, without the solver."""
+    B = learned
+    for x in itertools.product(range(-15, 16), repeat=2):
+        y = B.program.step(x)
+        c, e, g = B.class_of(x), B.class_of(y), B.successor[B.class_of(x)]
+        if g == c:
+            assert e == c
+        else:
+            assert e == g or (e == c and B.rank(x) >= 0 and B.rank(x) > B.rank(y))
+
+
+def test_temporal_logic(learned):
+    B = learned
+    v = B.check("F done")
+    assert not v.holds
+    x = v.counterexample
+    assert not any(B.program.observation(s) for s in B.program.run(x, 200))
+    for x in itertools.product(range(-6, 7), repeat=2):
+        ends = "done" in B.program.observation(B.program.run(x, 40)[-1])
+        assert v.classes[B.class_of(x)] == ends
+    assert B.check("G (done -> G done)").holds
+    assert B.check("(G !done) | F G done").holds
+    with pytest.raises(ValueError, match="next operator"):
+        B.check("F X done")
+    with pytest.raises(ValueError, match="unknown propositions"):
+        B.check("F ready")
+
+
+def test_initial_states_decide_the_answer():
+    B = learn_bisimulation(euclid(initial=lambda s: both(s[0] >= 1, s[1] >= 1)))
+    v = B.check("F done")
+    assert v.holds and not all(v.classes) and v.counterexample is None
+
+
+def test_record(learned):
+    g = learned.guarantee()
+    assert g.claim.kind == "stutter_bisimulation" and g.results == ("R-0117",)
+    assert g.to_dict()["claim"]["strong"] is False and not g.conditional()
+    ft = learned.finite_transitions()
+    assert [int(ft.successors(q, 0)[0]) for q in range(3)] == list(learned.successor)
+    assert learned.describe().count("\n") == 2
+
+
+def test_verify_finds_a_wrong_candidate(learned):
+    B = learned
+    a = B.class_of((6, 4))
+    g = list(B.successor)
+    g[a] = a  # "never terminates"
+    with pytest.raises(ValueError, match="violates"):
+        dataclasses.replace(B, successor=tuple(g)).verify()
+    flat = tuple((0, 0) for _ in B.rank_weights)
+    with pytest.raises(ValueError, match="violates"):
+        dataclasses.replace(B, rank_weights=flat).verify()
+    with pytest.raises(ValueError, match="without a tree"):
+        dataclasses.replace(B, trees=B.trees[:1]).verify()
+    none = (None,) * B.n_classes
+    with pytest.raises(ValueError, match="not recorded"):
+        dataclasses.replace(B, initial_members=none).verify()
+
+
+# ----------------------------------------------------------------------------- the ranking function
+
+
+def test_rank_must_be_bounded_below():
+    """x falls for ever below the goal x >= 1. The affine function h(x) = x decreases at every
+    step, so without h >= 0 the class x <= 0 could be said to reach the goal."""
+    B = learn_bisimulation(countdown(lambda s: s[0] >= 1, lambda s: s[0] >= 1))
+    low = B.class_of((-3,))
+    assert B.successor[low] == low and not B.check("F goal").holds
+    wrong = dataclasses.replace(
+        B,
+        successor=tuple(B.class_of((1,)) for _ in B.successor),
+        rank_weights=((1,),) * 2,
+        rank_offsets=(0, 0),
+    )
+    with pytest.raises(ValueError, match="violates"):
+        wrong.verify()
+
+
+def test_goal_after_a_long_wait():
+    """One class however many steps it takes to leave it."""
+    p = countdown(lambda s: s[0] <= 0, lambda s: s[0] <= 0)
+    B = learn_bisimulation(p)
+    assert B.n_classes == 2 and B.check("F G goal").holds
+    c = B.class_of((10**6,))
+    assert B.successor[c] == B.class_of((0,))
+
+
+def test_no_finite_bisimulation():
+    """Paper, Sec. 5.2, Fig. 9: count down to zero, even and odd observed. Every state needs a
+    class of its own, so the search fails, and says so."""
+    p = IntegerProgram(
+        ("n", "odd"),
+        lambda s: (ite(s[0] > 0, s[0] - 1, 0), ite(s[0] > 0, 1 - s[1], s[1])),
+        {"zero": lambda s: s[0] == 0, "odd": lambda s: s[1] == 1},
+        domain=lambda s: both(s[0] >= 0, either(s[1] == 0, both(s[1] == 1, s[0] >= 1)),
+                              either(s[0] >= 1, s[1] == 0)),
+        name="even_odd",
+    )  # fmt: skip
+    with pytest.raises((LearningFailed, ValueError)):
+        learn_bisimulation(p, time_limit=5, sizes=((0, 1), (1, 2), (2, 3)))
+
+
+# ----------------------------------------------------------------------------- variants
+
+
+def test_strong_bisimulation_counts_steps():
+    """x in 0..3 falls to 0. The stutter version forgets the steps, the strong one keeps them."""
+    dom = {"domain": lambda s: both(s[0] >= 0, s[0] <= 3)}
+    p = IntegerProgram(
+        ("x",), lambda s: (ite(s[0] > 0, s[0] - 1, 0),), {"zero": lambda s: s[0] == 0}, **dom
+    )
+    weak, strong = learn_bisimulation(p), learn_bisimulation(p, strong=True)
+    strong.verify()
+    assert weak.n_classes == 2 and strong.n_classes == 4
+    for x in range(4):
+        assert strong.successor[strong.class_of((x,))] == strong.class_of(p.step((x,)))
+    v = strong.check("X X zero")
+    assert [v.classes[strong.class_of((x,))] for x in range(4)] == [True, True, True, False]
+
+
+def test_features_for_a_nonlinear_program():
+    """x falls while x y > 0: the test and the observation use a product, given as a feature."""
+    p = IntegerProgram(
+        ("x", "y"),
+        lambda s: (ite(s[0] * s[1] > 0, s[0] - 1, s[0]), s[1]),
+        {"stop": lambda s: s[0] * s[1] <= 0},
+        domain=lambda s: both(s[0] >= -9, s[0] <= 9, s[1] >= 0, s[1] <= 9),
+    )
+    B = learn_bisimulation(p, features=lambda s: (s[0], s[1], s[0] * s[1]))
+    B.verify()
+    assert B.check("F stop").holds and B.n_classes == 2
+
+
+def test_nondeterministic_programs_are_refused():
+    p = IntegerProgram(("x",), (lambda s: (s[0] + 1,), lambda s: (s[0] - 1,)), {})
+    assert p.successors((3,)) == ((4,), (2,)) and not p.deterministic
+    with pytest.raises(ValueError, match="deterministic"):
+        learn_bisimulation(p)
+    with pytest.raises(ValueError, match="2 successors"):
+        p.step((3,))
+
+
+def test_time_limit():
+    with pytest.raises((LearningFailed, SolverUndecided)):
+        learn_bisimulation(euclid(), time_limit=1e-6)
+
+
+def test_tree_reads_its_leaves():
+    t = ObservationTree(frozenset(), 2, ((1,), (1,), (1,)), (0, -5, 5), (0, 1, 2, 3))
+    assert [t.leaf((x,)) for x in (7, 2, -2, -9)] == [0, 1, 2, 3]
+
+
+@pytest.mark.parametrize("text", ["F a", "G a", "a U b", "a W b", "a R b", "a M b", "X a",
+                                  "a -> F b", "(F a) xor (G b)", "a <-> X b", "G F a"])  # fmt: skip
+def test_formulas_on_a_lasso(text):
+    """The fixed points agree with the definition of each operator read along the run."""
+    from ddma.core import parse_ltl
+
+    g = (1, 2, 3, 1, 4)  # 0 -> 1 -> 2 -> 3 -> 1 and a loop at 4
+    names = [frozenset(s) for s in ("", "a", "b", "ab")]
+
+    def holds(f, c, obs):
+        run = [c]  # the truth at a position depends on its class only; 10 steps see them all
+        while len(run) < 10:
+            run.append(g[run[-1]])
+        a = [[holds(h, d, obs) for d in run] for h in f.args]
+
+        def until(p, q):
+            return any(q[j] and all(p[:j]) for j in range(10))
+
+        neg = [[not v for v in row] for row in a]
+        return {
+            "ap": lambda: f.name in obs[c],
+            "X": lambda: a[0][1],
+            "F": lambda: any(a[0]),
+            "G": lambda: all(a[0]),
+            "U": lambda: until(a[0], a[1]),
+            "W": lambda: until(a[0], a[1]) or all(a[0]),
+            "R": lambda: not until(neg[0], neg[1]),
+            "M": lambda: until(a[1], [x and y for x, y in zip(*a)]),
+            "implies": lambda: neg[0][0] or a[1][0],
+            "xor": lambda: a[0][0] != a[1][0],
+            "equiv": lambda: a[0][0] == a[1][0],
+        }[f.op]()
+
+    f = parse_ltl(text)
+    for obs in itertools.islice(itertools.product(names, repeat=5), 0, None, 7):
+        got = _along_quotient(f, g, obs)
+        assert got == [holds(f, c, obs) for c in range(5)], (text, obs)
