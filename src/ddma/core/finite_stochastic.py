@@ -52,9 +52,10 @@ what the best input of a state is (:meth:`StochasticModel.best_input`).
 input is a vector from a continuous set answers by an optimisation, which may miss a little: it
 also says how much no input exceeds, and the solvers carry that through all steps (R-0137).
 :class:`StochasticModel` holds this contract and the N-step solvers. The first model with input
-vectors is :class:`ddma.methods.continuous_inputs.ContinuousInputTransitions`. Solvers without a
-time limit, products with automata, costs and relations to a real system need
-:class:`StochasticTransitions` so far.
+vectors is :class:`ddma.methods.continuous_inputs.ContinuousInputTransitions`. Without a
+time limit it also says what it is with a few numbered inputs (:meth:`StochasticModel.numbered`;
+:mod:`ddma.core.unlimited_inputs`, R-0142). Products with automata, costs and relations to a real
+system need :class:`StochasticTransitions` so far.
 
 **What the numbers are about.** They are probabilities of the finite model. That they bound
 those of a concrete system is the claim of a relation between the two, which this module does
@@ -73,6 +74,7 @@ import numpy as np
 from .finite import ExplicitTransitions, FiniteTransitions, _gather_csr, _mask, _use_cpp
 from .sets import IndexSet
 from .unlimited import solve_unlimited
+from .unlimited_inputs import solve_unlimited_inputs
 
 try:  # optional compiled kernel
     from .. import _core
@@ -163,7 +165,7 @@ class ProbabilityResult:
       needed (the goal is already decided) or none is enabled. For a model whose inputs are
       vectors (N, |Q|, m), with NaN there.
     - ``horizon``: the number of steps :math:`N`, or None without a time limit. Then ``policy``
-      has the shape (|Q|,), the same input at every step.
+      has the shape (|Q|,), or (|Q|, m) for vectors: the same input at every step.
     - ``limit`` (|Q|,): no controller (with a given policy: not this policy) guarantees more than
       this, so ``limit - lower`` is how much the solver may have missed. It is there without a
       time limit, and with one when the best inputs are found by a search that may miss a little
@@ -322,6 +324,40 @@ class StochasticModel:
         the input of the same position in ``inputs``. A state may be asked several times."""
         raise NotImplementedError  # pragma: no cover - abstract
 
+    # what goals without a time limit ask in addition
+    def numbered(self, states, inputs) -> StochasticTransitions:
+        """The model that has only the given inputs, one per entry of ``states``; a state may come
+        several times. The first input given for a state gets the number 0, the next one 1, and
+        so on; other inputs, and states that are not named, have none enabled. Needed for goals
+        without a time limit (R-0142)."""
+        raise NotImplementedError(
+            f"{type(self).__name__} does not say what it is with a few numbered inputs "
+            "(`numbered`), which goals without a time limit need: give a horizon"
+        )
+
+    def high_input(self, V, states) -> np.ndarray:
+        """For each state an input with a large highest mean of ``V``. Only a hint where to
+        search: no claim depends on it, but a poor hint can make ``upper`` loose without a time
+        limit."""
+        return self.best_input(V, states).inputs
+
+    def sharper(self) -> StochasticModel:
+        """The same model with its search made as accurate as it can be, asked in single states
+        where a small error of the answer decides (default: the model itself)."""
+        return self
+
+    def tidy_inputs(self, inputs) -> np.ndarray:
+        """The inputs that a search returned, moved where rounding seems to have kept it from a
+        special point, such as a corner of the input set (default: as they are). Without a time
+        limit an input that is 1e-16 off can leak for ever. No claim depends on it."""
+        return inputs
+
+    def enough_inputs(self, states):
+        """``(states, inputs)``, entries as in :meth:`numbered`, when finitely many inputs per
+        state are enough: for every ``V`` one of them has the largest lowest mean. None (the
+        default) when no such list is known."""
+        return None
+
     def _values(self, V) -> np.ndarray:
         V = np.asarray(V, float)
         if V.shape != (self.n_states,) or not np.all(np.isfinite(V)):
@@ -353,13 +389,14 @@ class StochasticModel:
 
         ``policy``: evaluate this controller instead of choosing one; ``(N, |Q|)`` inputs, or
         ``(|Q|,)`` for the same inputs at every step (input vectors: ``(N, |Q|, m)`` or
-        ``(|Q|, m)``). ``upper=False``: leave out ``upper``, with a time limit only.
+        ``(|Q|, m)``). ``upper=False``: leave out ``upper`` (numbered inputs without a time limit
+        compute it anyway).
 
         ``horizon=None``: safe for ever, with proven bounds (:mod:`ddma.core.unlimited`,
-        R-0095; :class:`StochasticTransitions` only)."""
+        R-0095; for inputs that are not numbered :mod:`ddma.core.unlimited_inputs`, R-0142)."""
         S = _mask(safe, self.n_states, "safe")
         if horizon is None:
-            return self._unlimited(~S, S, policy, safety=True)
+            return self._unlimited(~S, S, policy, True, upper)
         zero = np.zeros(self.n_states)
         return self._probability(S.astype(float), zero, S, horizon, policy, backend, upper)
 
@@ -388,19 +425,16 @@ class StochasticModel:
         an enabled input fails. ``policy`` and ``upper``: as in :meth:`safety_probability`.
 
         ``horizon=None``: reached at any time, with proven bounds
-        (:mod:`ddma.core.unlimited`, R-0095; :class:`StochasticTransitions` only)."""
+        (:mod:`ddma.core.unlimited`, R-0095, and :mod:`ddma.core.unlimited_inputs`, R-0142)."""
         T = _mask(target, self.n_states, "target")
         A = np.zeros_like(T) if avoid is None else _mask(avoid, self.n_states, "avoid")
         if horizon is None:
-            return self._unlimited(T & ~A, ~T & ~A, policy, safety=False)
+            return self._unlimited(T & ~A, ~T & ~A, policy, False, upper)
         goal = (T & ~A).astype(float)
         return self._probability(goal, goal, ~T & ~A, horizon, policy, backend, upper)
 
-    def _unlimited(self, goal, free, policy, safety: bool) -> ProbabilityResult:
-        raise NotImplementedError(
-            f"{type(self).__name__} is not a StochasticTransitions, which problems without a time "
-            "limit need: give a horizon"
-        )
+    def _unlimited(self, goal, free, policy, safety: bool, upper: bool) -> ProbabilityResult:
+        return solve_unlimited_inputs(self, goal, free, policy, safety, upper)
 
     def _probability(self, last, settled, free, horizon, policy, backend, upper):
         lower, limit, high, inputs = self._recursion(
@@ -654,7 +688,7 @@ class StochasticTransitions(StochasticModel):
         pairs = np.asarray(states, np.int64) * self.n_inputs + np.asarray(inputs, np.int64)
         return self.mean(V, highest, pairs, backend)
 
-    def _unlimited(self, goal, free, policy, safety: bool) -> ProbabilityResult:
+    def _unlimited(self, goal, free, policy, safety: bool, upper: bool) -> ProbabilityResult:
         return solve_unlimited(self, goal, free, policy, safety)
 
     def _policy(self, policy, N: int, rows) -> np.ndarray:

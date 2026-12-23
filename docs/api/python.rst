@@ -810,6 +810,31 @@ nominal one (Gracia et al. 2023, 2025; R-0128); see :doc:`../methods/gracia2025e
 .. autoclass:: ddma.methods.wasserstein_abstraction.TransportTransitions
    :members: mean, extreme, confined, support, embedded, to_intervals
 
+Bayesian linear regression (``ddma.numerics.bayesian_regression``)
+------------------------------------------------------------------
+
+.. automodule:: ddma.numerics.bayesian_regression
+   :no-members:
+
+.. autoclass:: ddma.numerics.bayesian_regression.BayesianLinearModel
+   :members:
+
+One model for all parameters of a credible set (``ddma.methods.credible_set_abstraction``)
+------------------------------------------------------------------------------------------
+
+Finite models of a system learned by Bayesian linear regression (Schön et al. 2024; R-0145); see
+:doc:`../methods/schoen2024bayesian`.
+
+.. automodule:: ddma.methods.credible_set_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.credible_set_abstraction.credible_set_abstraction
+.. autofunction:: ddma.methods.credible_set_abstraction.credible_set_system
+.. autofunction:: ddma.methods.credible_set_abstraction.credible_assumption
+.. autofunction:: ddma.methods.credible_set_abstraction.overlap_error
+.. autoclass:: ddma.methods.credible_set_abstraction.OverlapTransitions
+   :members: mean, extreme, confined, support, embedded, to_intervals
+
 Systems whose mode jumps at random (``ddma.methods.jump_abstraction``)
 ----------------------------------------------------------------------
 
@@ -830,6 +855,51 @@ One finite model from an abstraction of each mode (Rickard et al. 2023; R-0135);
    :members: abstract_state, lift
 .. autoclass:: ddma.methods.jump_abstraction.JumpInputs
    :members: concrete_inputs
+
+One probability interval per coordinate (``ddma.methods.product_form``)
+-----------------------------------------------------------------------
+
+Finite models of systems whose noise coordinates are independent (Mathiesen et al. 2025; R-0144); see
+:doc:`../methods/mathiesen2025scalable`.
+
+.. automodule:: ddma.methods.product_form
+   :no-members:
+
+.. autofunction:: ddma.methods.product_form.product_abstraction
+.. autofunction:: ddma.methods.product_form.mixture_abstraction
+.. autoclass:: ddma.methods.product_form.MarginalRows
+   :members: n_rows, exact_free, from_dense, dense, boxes
+.. autoclass:: ddma.methods.product_form.ProductTransitions
+   :members: n_dims, n_numbers, mean, extreme, confined, support, embedded, to_intervals
+.. autoclass:: ddma.methods.product_form.MixtureTransitions
+   :members: mean, extreme, confined, support, embedded, to_intervals
+.. autoclass:: ddma.methods.product_form.MixtureSystem
+   :members: n_x, n_u, sample_step, landing_probability
+
+The same from recorded transitions (``ddma.methods.sampled_product``)
+---------------------------------------------------------------------
+
+Nazeri et al. 2026; R-0144; see :doc:`../methods/nazeri2026factored`.
+
+.. automodule:: ddma.methods.sampled_product
+   :no-members:
+
+.. autoclass:: ddma.methods.sampled_product.TransitionCounts
+   :members: add, n_bounds, model, abstraction
+
+Dynamic Bayesian networks (``ddma.methods.bayesian_network``)
+-------------------------------------------------------------
+
+Esmaeil Zadeh Soudjani et al. 2015; R-0144; see :doc:`../methods/soudjani2015dynamic`.
+
+.. automodule:: ddma.methods.bayesian_network
+   :no-members:
+
+.. autofunction:: ddma.methods.bayesian_network.network_safety
+.. autofunction:: ddma.methods.bayesian_network.slices_needed
+.. autofunction:: ddma.methods.bayesian_network.out_weights
+.. autoclass:: ddma.methods.bayesian_network.NetworkSafety
+   :members: lower, upper
 
 Random systems that must stay safe at all times (``ddma.methods.switched_diffusion``)
 --------------------------------------------------------------------------------------
@@ -874,6 +944,44 @@ Finite models whose bounds on the transition probabilities are functions of an i
 .. autoclass:: ddma.methods.continuous_inputs.MixedInputs
    :members: from_polytope, mean, support, extreme, confined
 .. autofunction:: ddma.methods.continuous_inputs.mixture_bounds
+
+Finite models around a learned controller (``ddma.methods.guided_abstraction``)
+------------------------------------------------------------------------------------------------
+
+Set-valued models of a random system on the cells and inputs near a trained controller, and the controller with the
+largest guaranteed probability (Nazeri et al. 2026; R-0139); see :doc:`../methods/nazeri2026learning`.
+
+.. automodule:: ddma.methods.guided_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.guided_abstraction.guided_tube
+.. autofunction:: ddma.methods.guided_abstraction.full_tube
+.. autofunction:: ddma.methods.guided_abstraction.guided_abstraction
+.. autofunction:: ddma.methods.guided_abstraction.guided_reach_avoid
+.. autofunction:: ddma.methods.guided_abstraction.tube_masks
+.. autofunction:: ddma.methods.guided_abstraction.visited_cells
+.. autofunction:: ddma.methods.guided_abstraction.inflate_cells
+.. autofunction:: ddma.methods.guided_abstraction.nearest_inputs
+.. autoclass:: ddma.methods.guided_abstraction.Tube
+   :members: n_cells, n_pairs, state_of, cell_boxes
+.. autoclass:: ddma.methods.guided_abstraction.GuidedBounds
+   :members: at
+.. autoclass:: ddma.methods.guided_abstraction.BoxNoiseTransitions
+   :members: remainder, mean, explicit
+.. autoclass:: ddma.methods.guided_abstraction.TubeState
+.. autoclass:: ddma.methods.guided_abstraction.TubeInputs
+
+Training a controller by trial and error (``ddma.methods.policy_training``)
+------------------------------------------------------------------------------------------------
+
+Proximal policy optimisation in NumPy (Schulman et al. 2017), without any guarantee, as a guide for the module above.
+
+.. automodule:: ddma.methods.policy_training
+   :no-members:
+
+.. autofunction:: ddma.methods.policy_training.train_policy
+.. autoclass:: ddma.methods.policy_training.PolicyOptions
+.. autoclass:: ddma.methods.policy_training.TrainedPolicy
 
 Clusters of cells and pieces of the noise (``ddma.methods.polytopic_abstraction``)
 ----------------------------------------------------------------------------------
@@ -1849,6 +1957,9 @@ Finite stochastic models (wave 6; see :doc:`../guides/stochastic`):
    :no-members:
 .. autofunction:: ddma.core.unlimited.lowest_reach
 .. autofunction:: ddma.core.unlimited.highest_reach
+
+.. automodule:: ddma.core.unlimited_inputs
+   :no-members:
 
 What a finite random model proves about a random system (wave 6; see
 :doc:`../guides/random-guarantees`):

@@ -1,0 +1,15 @@
+Table 1, chain of n states (printed values in brackets)
+  n=1  slices: 1.2e+03 (1.2e+03) 1.2e+03 (1.2e+03)  numbers: 1.5e+06 (1.5e+06) 1.5e+06 (1.5e+06)  operations: 2.9e+07 (2.9e+07) 2.9e+07 (2.9e+07)
+  n=2  slices: 1.1e+04 (1.1e+04) 3.6e+03 (3.6e+03)  numbers: 1.5e+16 (1.5e+16) 4.8e+10 (4.8e+10)  operations: 3.1e+17 (3.1e+17) 1.9e+12 (1.9e+12)
+  n=3  slices: 6.0e+04 (6.0e+04) 6.0e+03 (6.0e+03)  numbers: 4.7e+28 (4.8e+28) 4.4e+11 (4.4e+11)  operations: 1.0e+30 (1.0e+30) 8.0e+16 (8.0e+16)
+  n=4  slices: 2.9e+05 (2.9e+05) 8.5e+03 (8.5e+03)  numbers: 4.8e+43 (4.8e+43) 1.8e+12 (1.8e+12)  operations: 1.1e+45 (1.1e+45) 3.5e+21 (3.5e+21)
+  n=5  slices: 1.3e+06 (1.3e+06) 1.1e+04 (1.1e+04)  numbers: 1.5e+61 (1.5e+61) 5.2e+12 (5.2e+12)  operations: 3.7e+62 (3.7e+62) 1.7e+26 (1.7e+26)
+  n=6  slices: 5.8e+06 (5.8e+06) 1.3e+04 (1.3e+04)  numbers: 1.5e+81 (1.5e+81) 1.2e+13 (1.2e+13)  operations: 3.7e+82 (3.7e+82) 8.9e+30 (8.9e+30)
+  n=7  slices: 2.5e+07 (2.5e+07) 1.6e+04 (1.6e+04)  numbers: 4.3e+103 (4.3e+103) 2.3e+13 (2.3e+13)  operations: 1.1e+105 (1.1e+105) 5.2e+35 (5.2e+35)
+  n=8  slices: 1.1e+08 (1.1e+08) 1.8e+04 (1.8e+04)  numbers: 3.5e+128 (3.5e+128) 4.2e+13 (4.2e+13)  operations: 9.5e+129 (9.5e+129) 3.4e+40 (3.4e+40)
+
+Staying in [-1, 1]^2 for 5 steps, noise 0.4: errors over the centres of the cells
+  slices   Thm. 9   centres   largest seen | interval model per coordinate: largest gap
+      15    3.226     1.613        0.00288 | 0.2207
+      61    0.793     0.397        0.00007 | 0.0553
+     183    0.264     0.132      reference | 0.0185

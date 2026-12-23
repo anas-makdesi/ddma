@@ -1,0 +1,21 @@
+Table 1: guaranteed probability of the first state
+  system                 model  cells x inputs    ddma  as code  simulated  paper
+  MountainCar            dense    50400 x  3    0.969  0.977    1.000      0.977
+  MountainCar            PPO      36052 x  3    0.898  0.964    1.000      0.963 [0.962, 0.964], 3.6e+04 cells
+  Pendulum               dense    90000 x 11    0.991  0.991    1.000      0.991
+  Pendulum               PPO      66510 x  5    0.983  0.983    1.000      0.979 [0.968, 0.986], 6.4e+04 cells
+Table 2: smallest guaranteed probability over the set of first states
+  (the paper stops once it passes 0.99)       ddma  as code  simulated  paper
+  CollisionAvoidance     PPO       1268 x  9    0.999  0.999    1.000      0.999
+  TripleIntegrator       PPO      34836 x  5    0.995  0.995    1.000      0.996
+  PlanarRobot            PPO       7530 x  9    0.997  0.997    1.000      0.994
+  Drone4D                PPO     153421 x  9    0.999  0.999    1.000      0.999
+The input with the best final value instead of the one that raised it last (first states)
+  CollisionAvoidance   best final value  largest loss of any cell 0.000000
+  CollisionAvoidance   kept              largest loss of any cell 0.000000
+  PlanarRobot          best final value  largest loss of any cell 0.000000
+  PlanarRobot          kept              largest loss of any cell 0.000000
+Table 4: the full grid with about as many pairs as the tube (as code)
+  system                 all inputs: grid, value (paper)   as many inputs as the tube
+  MountainCar            152x237        0.964 (0.964)       152x237        0.964 (0.964)
+  Pendulum               174x174        0.988 (0.987)       258x258        0.990 (0.990)

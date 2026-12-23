@@ -10,8 +10,10 @@
 #include "ddma_games.hpp"
 #include "ddma_growth.hpp"
 #include "ddma_monitor.hpp"
+#include "ddma_product.hpp"
 #include "ddma_scaling.hpp"
 #include "ddma_small_lp.hpp"
+#include "ddma_box_noise.hpp"
 #include "ddma_stochastic.hpp"
 #include "ddma_transport.hpp"
 #include "ddma_synthesis.hpp"
@@ -743,6 +745,21 @@ static arr mean_interval(arri64 ptr, arri64 idx, arr lower, arr upper, arr V, ar
   return out;
 }
 
+static arr mean_overlap(arri64 ptr, arri64 idx, arr lower, arr upper, arr free, arr cut, arr V,
+                        arri64 rank, arri64 pairs) {
+  if (rank.size() != V.size() || V.size() == 0)
+    throw std::invalid_argument("rank and V must have one size");
+  if (free.size() != ptr.size() - 1 || cut.size() != ptr.size() - 1)
+    throw std::invalid_argument("free and cut need one number per pair");
+  const auto work = pair_work(ptr, pairs);
+  arr out(pairs.size());
+  double* o = out.mutable_data();
+  py::gil_scoped_release release;
+  ddma::mean_overlap(ptr.data(), idx.data(), lower.data(), upper.data(), free.data(), cut.data(),
+                     V.data(), rank.data(), V.size(), pairs.data(), pairs.size(), work, o);
+  return out;
+}
+
 static arr mean_clusters(arri64 ptr, arr prob, arri64 mptr, arri64 members, arr V, bool highest,
                          arri64 pairs) {
   // clusters, not members: a cheap estimate that only decides about threads
@@ -752,6 +769,38 @@ static arr mean_clusters(arri64 ptr, arr prob, arri64 mptr, arri64 members, arr 
   py::gil_scoped_release release;
   ddma::mean_clusters(ptr.data(), prob.data(), mptr.data(), members.data(), V.data(), highest,
                       pairs.data(), pairs.size(), work, o);
+  return out;
+}
+
+// A box per row moved by independent noise on a uniform grid; V in C order over the grid.
+static arr mean_box_noise(arr lo, arr hi, arri64 rows, arr V, double outside, bool highest,
+                          arr origin, arr width, arri64 shape,
+                          py::array_t<std::uint8_t, py::array::c_style | py::array::forcecast> wraps,
+                          arri64 nptr, arr w_lo, arr w_hi, arr prob, double snap) {
+  const auto d = shape.size();
+  if (d < 1 || lo.ndim() != 2 || lo.shape(1) != d || hi.ndim() != 2 || hi.shape(1) != d ||
+      hi.shape(0) != lo.shape(0) || origin.size() != d || width.size() != d || wraps.size() != d ||
+      nptr.size() != d + 1)
+    throw std::invalid_argument("one entry per axis needed");
+  std::int64_t cells = 1;
+  for (py::ssize_t i = 0; i < d; ++i) {
+    cells *= shape.data()[i];
+    if (nptr.data()[i + 1] <= nptr.data()[i]) throw std::invalid_argument("axis without noise cell");
+  }
+  const auto m = nptr.data()[d];
+  if (nptr.data()[0] != 0 || w_lo.size() != m || w_hi.size() != m || prob.size() != m)
+    throw std::invalid_argument("noise arrays must have one size");
+  if (V.size() != cells) throw std::invalid_argument("V needs one value per cell");
+  for (py::ssize_t i = 0; i < rows.size(); ++i)
+    if (rows.data()[i] < 0 || rows.data()[i] >= lo.shape(0))
+      throw std::invalid_argument("row out of range");
+  const ddma::BoxNoiseGrid g{int(d), origin.data(), width.data(), shape.data(), wraps.data(),
+                             nptr.data(), w_lo.data(), w_hi.data(), prob.data(), snap};
+  arr out(rows.size());
+  double* o = out.mutable_data();
+  py::gil_scoped_release release;
+  ddma::mean_box_noise(g, lo.data(), hi.data(), rows.data(), rows.size(), V.data(), outside,
+                       highest, o);
   return out;
 }
 
@@ -779,6 +828,35 @@ static py::tuple smallest_scales(arri64 x, arri64 target, arr gain, arr dist, ar
                           b, a);
   }
   return py::make_tuple(best, arg);
+}
+
+// One coordinate of the mean over product-form distributions (ddma_product.hpp).
+static arr product_step(arr W, arri64 next_offset, arri64 next_box, arri64 row, arri64 parent,
+                        arri64 offset, arri64 box, arri64 ptr, arri64 idx, arr lower, arr upper,
+                        arr rest, arr free, arr total, std::int64_t size, bool highest) {
+  static_assert(sizeof(ddma::SliceBox) == 3 * sizeof(std::int64_t), "a box is three integers");
+  if (box.ndim() != 3 || next_box.ndim() != 3 || box.shape(2) != 3 || next_box.shape(2) != 3 ||
+      next_box.shape(1) != box.shape(1) + 1)
+    throw std::invalid_argument("the boxes must have the shapes (G, n, 3) and (N, n + 1, 3)");
+  const std::int64_t G = row.size(), N = next_box.shape(0), R = rest.size();
+  if (parent.size() != G || box.shape(0) != G || offset.size() != G + 1 ||
+      next_offset.size() != N + 1 || next_offset.data()[N] != W.size() || ptr.size() != R + 1 ||
+      free.size() != R || total.size() != R || idx.size() != lower.size() || idx.size() != upper.size() || size < 1)
+    throw std::invalid_argument("the arrays do not fit each other");
+  for (std::int64_t g = 0; g < G; ++g)
+    if (row.data()[g] < 0 || row.data()[g] >= R || parent.data()[g] < 0 || parent.data()[g] >= N)
+      throw std::invalid_argument("a group refers to a row or group that is not there");
+  arr out(offset.data()[G]);
+  const ddma::ProductStep p{W.data(), next_offset.data(),
+                            reinterpret_cast<const ddma::SliceBox*>(next_box.data()), N, row.data(),
+                            parent.data(), offset.data(),
+                            reinterpret_cast<const ddma::SliceBox*>(box.data()), G, box.shape(1),
+                            ptr.data(), idx.data(), lower.data(), upper.data(), rest.data(),
+                            free.data(), total.data(), size, highest};
+  double* o = out.mutable_data();
+  py::gil_scoped_release release;
+  ddma::product_step(p, o);
+  return out;
 }
 
 // Lowest mean under a transport budget: (mean, prob, state); the last two are empty unless
@@ -899,6 +977,10 @@ static arr cost_to_label(arri64 ptr, arri64 idx, arr lower, arr upper, arr free,
 }
 
 PYBIND11_MODULE(_core, mod) {
+  mod.def("mean_box_noise", &mean_box_noise,
+          "Extreme mean of V per row (a box moved by independent noise on a uniform grid)");
+  mod.def("product_step", &product_step,
+          "Lowest or highest mean over one coordinate of product-form distributions");
   mod.def("mean_clustered", &mean_clustered, "Lowest mean of V per pair (bounds per state and cluster)");
   mod.def("landing_weights", &landing_weights, "Weights of noise pieces per cell and per cluster of cells");
   mod.def("smallest_scales", &smallest_scales,
@@ -907,6 +989,8 @@ PYBIND11_MODULE(_core, mod) {
   mod.def("mean_transport", &mean_transport, "Lowest mean of V per pair (transport budget)");
   mod.def("mean_exact", &mean_exact, "Mean of V per pair (one distribution)");
   mod.def("mean_interval", &mean_interval, "Extreme mean of V per pair (probability bounds)");
+  mod.def("mean_overlap", &mean_overlap,
+          "Lowest mean of V per pair (probability bounds, a share may go anywhere)");
   mod.def("mean_clusters", &mean_clusters, "Extreme mean of V per pair (fixed cluster masses)");
   mod.def("monitor_list", &monitor_list, "Monitor level 2: one point against a list");
   mod.def("monitor_full", &monitor_full, "Monitor level 3: points [first, last) against all earlier ones");
