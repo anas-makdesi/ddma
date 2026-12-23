@@ -1,0 +1,39 @@
+Fig. 2, linear system, cut-off Gaussian noise
+ rule pieces
+  3814 cells; 65322 points: 97.2% equal, opposite answers at 0
+  answered only here 0.0%, only in the picture 2.7%
+ rule shift
+  2596 cells; 65322 points: 99.5% equal, opposite answers at 0
+  answered only here 0.2%, only in the picture 0.3%
+ lower bounds, exact range minus pieces (printed: mean 8.0e-04, largest 0.02), and the
+ probability per step that the model leaves open, from the middle of the square
+  16 x 16: mean 0.061, largest 0.298; left open: pieces 0.750, exact range 0.355
+  16 x 16 with Algorithm 1: mean -0.002, largest 0.098
+  32 x 32: mean 0.090, largest 0.392; left open: pieces 0.750, exact range 0.191
+  64 x 64: mean 0.106, largest 0.446; left open: pieces 0.750, exact range 0.099
+Fig. 3, noise multiplies, 0.1 as variance
+  2308 cells; 16365 points: 89.6% equal, opposite answers at 1
+  answered only here 9.6%, only in the picture 0.7%
+  upper left (x1 < 0.375, x2 > 0.5): yes on 94.1%, in the picture on 65.4%
+Fig. 3, noise multiplies, 0.1 as standard deviation
+  2215 cells; 16365 points: 89.1% equal, opposite answers at 5
+  answered only here 10.0%, only in the picture 0.8%
+  upper left (x1 < 0.375, x2 > 0.5): yes on 95.1%, in the picture on 65.4%
+  the same on 64 x 64 equal cells, yes on
+  only 8 steps: 40.3%
+  only 10 steps: 56.9%
+  only 11 steps: 66.7%
+  only 12 steps: 76.7%
+  only 14 steps: 89.1%
+  no limit on the steps: 89.6%
+Fig. 4(d), linear system, noise N(0, 0.1^2)
+  556 cells; 4096 points: 96.7% equal, opposite answers at 1
+  answered only here 0.9%, only in the picture 2.4%
+Algorithm 1 on the 8 x 8 cells of Fig. 4(a), known system
+  lower bound better by more than 0.001 in 24 cells, by 0.073 on average
+  (printed for the learned model: 8 cells, 0.10)
+  before: 12 yes, 36 no, 16 undecided
+  after: 16 yes, 36 no, 12 undecided
+Fig. 5, Duffing oscillator, 10 steps
+  8419 cells; 65366 points: 94.9% equal, opposite answers at 0
+  answered only here 2.1%, only in the picture 3.1%
