@@ -7,8 +7,8 @@ formal guarantees via variational abstraction of Markov decision processes", AAA
 (the learning); reproduction `reproductions/aaai2022_delgrange.py`; tests `tests/test_latent_model.py`,
 `tests/test_latent_training.py`, `tests/test_aaai2022_delgrange.py`.
 
-Wave 8 of the abstraction-methods plan, roadmap M2.34. The successor of 2023 (`delgrange2023wasserstein`, another way of
-training) is not built.
+Wave 8 of the abstraction-methods plan, roadmap M2.34. Its successor trains with another loss:
+[Delgrange, Nowé and Pérez 2023](delgrange2023wasserstein.md).
 
 ## Status
 

@@ -91,6 +91,20 @@ If the matrices are uncertain, or there are fewer inputs than states, use
 ({doc}`/methods/badings2023probabilities`). It steers to target sets, and its guarantees hold for all
 matrices in the hull of the given ones.
 
+If the system also has a mode that jumps at random (a heater that is in one room or the other, calm or
+strong wind), build an abstraction for each mode and put them together with
+{func}`~ddma.methods.jump_abstraction.jump_abstraction`
+({doc}`Rickard et al. 2023 </methods/rickard2023formal>`).
+
+## Unknown noise and a nonlinear system
+
+If the dynamics are nonlinear, and known from a simulator or from noise-free data together with bounds on their
+partial derivatives, use {func}`~ddma.methods.sampled_target_abstraction.sampled_target_abstraction`
+({doc}`/methods/nazeri2025formal`). It finds inputs that steer a whole cell into a scaled target cell from samples.
+
+The models of these three functions work with `horizon=None` as they are when `pilot` is used (always the default of the last
+two).
+
 ## A noise law that may be off
 
 If a noise law is given but may not be exact, or if you have a few measured noise values and a distance
@@ -174,6 +188,11 @@ r.lower, r.own_upper  # what the controller found gets, per cell
 ```
 
 See {doc}`/methods/adams2022formal`, where the dynamics are neural networks.
+
+When the system is learned from noisy data, the error of the learned model is not noise: it is the same at every
+visit of a state, so it must not be drawn again in every step.
+{func}`~ddma.methods.deep_kernel.fixed_error_system` treats it as a disturbance, and
+{doc}`/methods/reed2023promises` shows an example where the other way promises 0.88 and the truth is 0.14.
 
 ## Noise that multiplies the state, or has several peaks
 

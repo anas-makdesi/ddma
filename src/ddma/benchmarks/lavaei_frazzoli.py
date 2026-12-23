@@ -1,5 +1,6 @@
 """C5 ``dc_motor_lavaei`` and C6 ``jet_engine_lavaei``: the two case studies of Lavaei and
-Frazzoli (2023).
+Frazzoli (2023); ``jet_engine_random_lavaei``: the jet engine with random noise of Lavaei,
+Soudjani, Frazzoli and Zamani (2023).
 
 Source: [lavaei2023datadriven], Sec. 6 (read in the arXiv version 2206.09397). Both are
 discrete-time systems without disturbance, to be kept in :math:`X = [-0.5, 0.5]^2` for ever.
@@ -24,13 +25,18 @@ Jet engine compressor (6.1), :math:`\\tau = 0.01`:
 
 X is not invariant: at its left side :math:`x_1^+ < -0.5` when :math:`x_2 > -0.3125`.
 
+With noise ([lavaei2023constructing], eq. (7.1)): :math:`0.01\\,\\varsigma` is added to both states,
+:math:`\\varsigma` standard normal, and the state should stay in X for 5 steps.
+
 The source's inputs are finite grids (spacing 0.05); the entries take the box they span as U,
 so that methods with input cells apply too, and keep the spacing in ``setup``.
 """
 
 import numpy as np
 
+from ..core.noise import GaussianNoise
 from ..core.statespace import DiscreteTimeSystem, LinearSystem
+from ..core.stochastic import StochasticSystem
 from ._record import Benchmark, Box, Source, Specification
 
 TAU = 0.01
@@ -101,3 +107,38 @@ def benchmark_jet_engine() -> Benchmark:
         notes=(NOTE, INPUTS),
         **_common(U, 0.05, {"N": 1100794, "eps": 0.35}),
     )  # fmt: skip
+
+
+def benchmark_jet_engine_random() -> Benchmark:
+    """The jet engine with random noise of [lavaei2023constructing], Sec. 7, eq. (7.1)."""
+    from .random_linear import PROBABILISTIC
+
+    U = Box([-0.5], [0.5])
+    X = Box([-0.5, -0.5], [0.5, 0.5])
+    nominal = benchmark_jet_engine().system
+    return Benchmark(
+        id="jet_engine_random_lavaei",
+        catalogue_id="C6",
+        title="Jet engine compressor with random noise (Lavaei et al. 2023)",
+        system=StochasticSystem.from_nominal(nominal, GaussianNoise(0.0, std=[0.01, 0.01])),
+        sets={"X": X, "U": U, "X_data": X, "U_data": U},
+        spec=Specification(
+            PROBABILISTIC,
+            {"safe": X},
+            formula="P>=0.90 [G<=5 safe]",
+            description="stay in [-0.5, 0.5]^2 for 5 steps from (-0.3, 0.3), with the largest "
+            "guaranteed probability",
+        ),
+        tags={"nonlinear", "polynomial", "stochastic", "synthesis", "python_only"},
+        source=Source("lavaei2023constructing", "Sec. 7, eq. (7.1)", "arXiv 2206.14402"),
+        setup={"input_spacing": 0.05, "eta": 0.05, "beta": 0.01, "start": (-0.3, 0.3), "steps": 5},
+        reported={"N": 553559, "M": 783, "eps": 0.7, "probability": 0.9, "confidence": 0.98},
+        notes=(
+            "The printed function gives a bound above 1 on the probability of a gap, and the gap "
+            "0.7 is larger than the distance of any state to the border of X "
+            "(reproductions/lcss2023_lavaei_random.py), so the reported numbers are not results "
+            "to match.",
+            INPUTS,
+        ),
+        status="partial",
+    )

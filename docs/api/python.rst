@@ -740,7 +740,7 @@ R-0101); see :doc:`../methods/badings2023robust`.
 .. autoclass:: ddma.methods.target_point_abstraction.TargetPointInputs
    :members: target, concrete_inputs, to_dict
 .. autoclass:: ddma.methods.target_point_abstraction.SharedRowTransitions
-   :members: n_rows, input_rows, table, rows_of, row_bounds, mean, support, to_intervals, n_transitions
+   :members: n_rows, input_rows, table, rows_of, row_bounds, mean, extreme, confined, support, to_intervals, n_transitions
 
 Inputs that aim at several target points (``ddma.methods.target_bundle_abstraction``)
 -------------------------------------------------------------------------------------
@@ -776,6 +776,23 @@ al. 2023, AAAI; R-0126); see :doc:`../methods/badings2023probabilities`.
 .. autoclass:: ddma.methods.target_set_abstraction.TargetSetInputs
    :members: target, concrete_inputs, steer, to_dict
 
+Target cells reached by sampled inputs (``ddma.methods.sampled_target_abstraction``)
+------------------------------------------------------------------------------------
+
+Finite models of a nonlinear system from samples of its dynamics and of its noise (Nazeri et al. 2025;
+R-0132); see :doc:`../methods/nazeri2025formal`.
+
+.. automodule:: ddma.methods.sampled_target_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.sampled_target_abstraction.sampled_target_abstraction
+.. autofunction:: ddma.methods.sampled_target_abstraction.reachable_targets
+.. autofunction:: ddma.methods.sampled_target_abstraction.smallest_scales
+.. autoclass:: ddma.methods.sampled_target_abstraction.ReachableTargets
+   :members: cell_of, boxes, piece_of
+.. autoclass:: ddma.methods.sampled_target_abstraction.SampledTargetInputs
+   :members: number, target, concrete_inputs, to_dict
+
 Noise laws near a nominal law (``ddma.methods.wasserstein_abstraction``)
 ------------------------------------------------------------------------
 
@@ -792,6 +809,50 @@ nominal one (Gracia et al. 2023, 2025; R-0128); see :doc:`../methods/gracia2025e
    :members: box_probability, box_range, to_dict
 .. autoclass:: ddma.methods.wasserstein_abstraction.TransportTransitions
    :members: mean, extreme, confined, support, embedded, to_intervals
+
+Systems whose mode jumps at random (``ddma.methods.jump_abstraction``)
+----------------------------------------------------------------------
+
+One finite model from an abstraction of each mode (Rickard et al. 2023; R-0135); see
+:doc:`../methods/rickard2023formal`.
+
+.. automodule:: ddma.methods.jump_abstraction
+   :no-members:
+
+.. autoclass:: ddma.methods.jump_abstraction.JumpSystem
+   :members: n_modes, n_x, n_u, state, sample_step
+.. autofunction:: ddma.methods.jump_abstraction.jump_abstraction
+.. autofunction:: ddma.methods.jump_abstraction.jump_target_abstraction
+.. autofunction:: ddma.methods.jump_abstraction.mode_blind_abstraction
+.. autoclass:: ddma.methods.jump_abstraction.JumpTransitions
+   :members: mean, to_intervals, n_transitions, support
+.. autoclass:: ddma.methods.jump_abstraction.ModeAndCell
+   :members: abstract_state, lift
+.. autoclass:: ddma.methods.jump_abstraction.JumpInputs
+   :members: concrete_inputs
+
+Random models with inputs from a continuous set (``ddma.methods.continuous_inputs``)
+------------------------------------------------------------------------------------
+
+Finite models whose bounds on the transition probabilities are functions of an input vector
+(Delimpaltadakis et al. 2023; R-0136); see :doc:`../methods/delimpaltadakis2023interval`.
+
+.. automodule:: ddma.methods.continuous_inputs
+   :no-members:
+
+.. autofunction:: ddma.methods.continuous_inputs.expected_reward
+.. autofunction:: ddma.methods.continuous_inputs.safety_probability
+.. autofunction:: ddma.methods.continuous_inputs.reach_avoid_probability
+.. autoclass:: ddma.methods.continuous_inputs.ContinuousInputResult
+.. autoclass:: ddma.methods.continuous_inputs.InputBounds
+   :members: bounds, slopes
+.. autoclass:: ddma.methods.continuous_inputs.QuadraticBounds
+   :members: n_states, bounds, slopes, weighted
+.. autofunction:: ddma.methods.continuous_inputs.vertex_model
+.. autofunction:: ddma.methods.continuous_inputs.frozen_model
+.. autoclass:: ddma.methods.continuous_inputs.MixedInputs
+   :members: from_polytope, mean, support, extreme, confined
+.. autofunction:: ddma.methods.continuous_inputs.mixture_bounds
 
 Data-driven reachability with matrix zonotopes (``ddma.methods.matrix_zonotope_reachability``)
 -----------------------------------------------------------------------------------------------
@@ -1121,6 +1182,33 @@ Abstractions from Gaussian processes (``ddma.methods.gp_abstraction``)
 .. autofunction:: ddma.methods.gp_abstraction.definition5_margin
 
 .. automodule:: ddma.methods.gp_abstraction_recipe
+   :no-members:
+
+Regression with a confidence (``ddma.numerics.gp_confidence``)
+--------------------------------------------------------------
+
+.. automodule:: ddma.numerics.gp_confidence
+   :no-members:
+
+.. autoclass:: ddma.numerics.gp_confidence.ConfidentGaussianProcess
+   :members:
+.. autofunction:: ddma.numerics.gp_confidence.rkhs_approximation
+
+Verification of learned systems (``ddma.methods.gp_verification``)
+------------------------------------------------------------------
+
+.. automodule:: ddma.methods.gp_verification
+   :no-members:
+
+.. autoclass:: ddma.methods.gp_verification.LearnedMap
+   :members:
+.. autofunction:: ddma.methods.gp_verification.learned_transitions
+.. autoclass:: ddma.methods.gp_verification.LearnedTransitions
+   :members: outside, model, mask, check
+.. autofunction:: ddma.methods.gp_verification.confidence_levels
+.. autofunction:: ddma.methods.gp_verification.printed_model
+
+.. automodule:: ddma.methods.gp_verification_recipe
    :no-members:
 
 Networks with certified bounds (``ddma.methods.neural_network``)
@@ -1874,6 +1962,26 @@ Networks with random noise as dynamics, for goals on finite runs (wave 8; see
 .. autofunction:: ddma.methods.stochastic_network.refine_for_trace
 .. autoclass:: ddma.methods.stochastic_network.TraceRefinement
    :members: volume
+
+Systems learned with Gaussian processes on the features of a network, and goals on finite runs for
+sparse models with many cells (wave 9; see :doc:`../methods/reed2023promises`):
+
+.. automodule:: ddma.methods.deep_kernel
+   :no-members:
+.. autoclass:: ddma.methods.deep_kernel.DeepKernelModel
+   :members:
+.. autofunction:: ddma.methods.deep_kernel.fit_deep_kernel
+.. autofunction:: ddma.methods.deep_kernel.fit_hyperparameters
+.. autofunction:: ddma.methods.deep_kernel.fixed_error_system
+.. autofunction:: ddma.methods.deep_kernel.redrawn_error_system
+.. autofunction:: ddma.methods.deep_kernel.model_assumption
+.. autofunction:: ddma.methods.deep_kernel.split_axis
+.. automodule:: ddma.methods.sparse_traces
+   :no-members:
+.. autofunction:: ddma.methods.sparse_traces.sparse_trace_bounds
+.. autoclass:: ddma.methods.sparse_traces.SparseTraceBounds
+   :members:
+
 .. automodule:: ddma.synthesis.finite_traces
    :no-members:
 .. autofunction:: ddma.synthesis.finite_traces.prefix_automaton
@@ -1899,6 +2007,24 @@ Controllers moved between random systems with networks (wave 8; see
 .. autofunction:: ddma.methods.stochastic_neural_simulation.samples_needed
 .. autoclass:: ddma.methods.stochastic_neural_simulation.PrintedConditions
    :members: slacks, possible, best_probability
+
+Finite models of random systems from data (wave 9; see
+:doc:`../methods/lavaei2023constructing`):
+
+.. automodule:: ddma.methods.sampled_random_bisimulation
+   :no-members:
+.. autofunction:: ddma.methods.sampled_random_bisimulation.fit_random_model
+.. autoclass:: ddma.methods.sampled_random_bisimulation.SampledRandomModel
+   :members: cell, value, gap, worst_start, control, rounded_system, as_abstraction
+.. autoclass:: ddma.methods.sampled_random_bisimulation.GapController
+   :members: probability, next_cell, run, guarantee
+.. autofunction:: ddma.methods.sampled_random_bisimulation.repeatable_step
+.. autofunction:: ddma.methods.sampled_random_bisimulation.centred_jacobian
+.. autofunction:: ddma.methods.sampled_random_bisimulation.gap_probability
+.. autofunction:: ddma.methods.sampled_random_bisimulation.gaussian_markov_model
+.. autofunction:: ddma.methods.sampled_random_bisimulation.source_noise_samples
+.. autofunction:: ddma.methods.sampled_random_bisimulation.source_transition_samples
+.. autofunction:: ddma.methods.sampled_random_bisimulation.source_gap_bound
 
 Small random models learned from a controller, and checks of their error (wave 8; see
 :doc:`../methods/delgrange2022distillation`):
@@ -1930,6 +2056,15 @@ Small random models learned from a controller, and checks of their error (wave 8
 .. autoclass:: ddma.methods.latent_training.Cycles
    :members: inner
 .. autoclass:: ddma.methods.latent_training.Environment
+.. automodule:: ddma.methods.latent_transport
+   :no-members:
+.. autofunction:: ddma.methods.latent_transport.train_latent_transport
+.. autoclass:: ddma.methods.latent_transport.TransportOptions
+.. autoclass:: ddma.methods.latent_transport.TransportRecord
+.. autoclass:: ddma.methods.latent_transport.LearnedTransitions
+   :members: restart, n_actions, probability, table
+.. autoclass:: ddma.methods.latent_transport.BitModel
+   :members: params, log_odds, draw, probability, words
 
 .. automodule:: ddma.methods.noise_partitioning
    :no-members:

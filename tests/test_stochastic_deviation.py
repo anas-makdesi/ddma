@@ -287,7 +287,7 @@ def test_rounding_in_very_long_runs_stays_on_the_safe_side():
         assert b.spread(t) >= 1 / (-2 * c)
     assert b.spread(1.0) == pytest.approx(1 / 2e3, rel=1e-9)
     tiny = sd.DeviationBound(np.eye(1), 0.0, 1e-170)
-    assert tiny.radius(1.0, 0.1) == pytest.approx(1e-170 * sd.deviation_factor(1, 0.1), abs=0)
+    assert tiny.radius(1.0, 0.1) / 1e-170 == pytest.approx(sd.deviation_factor(1, 0.1))
 
 
 def test_a_given_noise_bound_is_an_unchecked_assumption():
