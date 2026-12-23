@@ -21,7 +21,7 @@ finite random model of the closed loop.
 The guarantees are the same, the training is another one. The loss adds up three distances: between a step of the system and what a decoder makes of
 its latent version, between the next latent state of the system and that of the model, and between the latent steps of the given controller
 and those of the learned one. The last two are transport costs, each measured by a second network (a critic). The transition probabilities of the model
-are learned too, with bits that depend on each other, so that no counting of transitions is needed afterwards, says the source.
+are learned too, with bits that depend on each other. The source says that no counting of transitions is needed afterwards.
 
 ```python
 import numpy as np
@@ -81,30 +81,31 @@ only needs runs that were not used to build the model. New are the statements ab
 |---|---|
 | settings per system (Table 3 of the appendix) | own settings, `OWN` and `OWN_FOR` in the reproduction script, see below; the printed ones are kept there as `OPTIONS` |
 | states and inputs in their own units | scaled to spread 1 (`scale`) |
-| constant step size; a falling one is recommended (B.8) | falls linearly to $10^{-5}$ within 400,000 steps |
-| distance of a latent step: sum over its three parts | Euclidean distance of the whole step |
+| constant step size; a falling one is called good practice, not necessary (B.8) | falls linearly, to $3.5 \cdot 10^{-5}$ after 400,000 steps |
 | pendulum trained on its own runs | on runs of 50 steps from any angle and speed, as for 2022 |
 | TensorFlow | NumPy, one core, 10 to 25 minutes for 400,000 steps |
-| learned model used after a restart: not described | the restart is a state of its own, left at once |
+| the restart is a state, left with probability 1/4 per step (B.2); how the learned probabilities are used from there in the verification is not described | in the finished model it is left at once, with the learned probabilities given that it is left |
 
 ## Reproduced results
 
-The original controllers are those of the 2022 reproduction (trained in ddma; the source's are not published).
+The original controllers are those of the 2022 reproduction (trained in ddma; the source's were not looked for in the authors' repository).
 RESULTS
 
 ## Known issues
 
-- **The losses of Table 1 are probably not those of the learned model.** The text says that the learned probabilities need "no additional reconstruction step", but for Acrobot and
-  Pendulum the printed $L_P$ (0.649 and 0.540) agree with the curves for *frequencies* in Fig. 4b, not with the curves for the learned
+- **The losses of Table 1 are probably not those of the learned model.** The text says that these methods "do not require this additional reconstruction step to obtain losses that can be leveraged to assess the
+  quality of the model" (Sec. 4), but for Acrobot and Pendulum the printed $L_P$ (0.649 and 0.540) lie near the curves for *frequencies* in Fig. 4b (about 0.65 and 0.50), not with the curves for the learned
   probabilities (about 0.96 and 0.80, read off the figure). This is an inference from the figure. In ddma, too, the printed differences of the returns can only be approached with frequencies.
 - **The steady state $\bar\xi$ is not one.** The text calls it the stationary distribution of the latent model, but its bits, except the labels, are
   fixed as fair and independent (Sec. 3.2). It is stationary only by chance, and the cost can then never be 0 (R-0131).
 - **"Posterior collapse is not observed, naturally avoided in WAEs"** (Sec. 4). In ddma it is the steady-state term with its fair bits that prevents
-  a collapse: with weight 10 for 100, CartPole used 2 to 4 latent states (return 9.4 of 200) in all eight reports of the one run made.
+  a collapse. In one run with the weight 10 for this term in place of 100, all states that CartPole visits under the given controller had the same latent state
+  (three reports checked; more than 60 latent states with weight 100), and the learned controller fell after 9 steps.
 - **Penalised critics overestimate.** For two latent steps that differ in one bit the best critic of the printed setting reports 2.9 times (CartPole) and 6 times
   (MountainCar) the distance (R-0131, item 4).
-- **The bounds say nothing at $\gamma = 0.99$:** with the printed losses of Table 1 they are 38 to 64 for a probability. "Bisimulation guarantees mean that reachability probabilities
-  [...] are close" (B.7) holds only if the losses are near 0.01.
+- **The bounds say nothing at $\gamma = 0.99$:** with the printed losses of Table 1 they are 38 to 64 for a probability on the four systems treated here (13 for LunarLander). A bound below 1
+  needs a loss below 0.0101, a bound of 0.1 one of about 0.001. Appendix B.7 says that the guarantees mean that "reachability probabilities in the latent MDP compared to
+  those in the original one are close"; at these losses they do not.
 - **Confidence.** As in 2022, the steps of one run are counted as independent draws (R-0121).
-- **Slips:** MountainCar's label is printed as "position > 1.5" (its positions end at 0.6; the goal is at 0.5) and its number of inputs as 2 (Gym has 3); the entropy of 6 fair
-  bits is $6 \ln 2 = 4.159$, not 4.188; Fig. 6 shows a value difference that rises for MountainCar, where the text says that it decreases.
+- **Slips:** MountainCar's label is printed as "position > 1.5" (its positions end at 0.6; the goal is at 0.5) and its number of inputs as 2 (Gym has 3); appendix C gives the entropy of 6 fair
+  bits (for the method of 2022) as 4.188, it is $6 \ln 2 = 4.159$; Fig. 6 shows a value difference that rises for MountainCar, where the text says that it decreases.

@@ -34,8 +34,8 @@ an observation of zeros; the random bits of the steady state have the temperatur
 transitions; its bits that are not labels are fair and independent draws, as printed, so it is
 **not** computed from the transitions and :math:`\\bar\\pi`, although the source calls it the
 stationary distribution of the latent model. Further differences: the critics measure the
-Euclidean distance of whole latent steps, where the source's text adds up the distances of the
-parts; the model's step uses the critics after their step; the restart is the first bit of a word,
+Euclidean distance of whole latent steps, as Alg. 1 and appendix A.6 of the source do (its
+Sec. 3.1 adds up the distances of the parts); the model's step uses the critics after their step; the restart is the first bit of a word,
 not the last; learned rewards are cut to [-1/2, 1/2] in the result.
 """
 
@@ -76,7 +76,7 @@ class TransportOptions:
     - ``temperatures`` of the relaxed random draws: next latent state, map to latent states,
       :math:`\\bar\\pi`, latent action of an input (the last for continuous inputs only);
     - ``stay``: probability that a restart lasts one more step, so it lasts 4 steps on average
-      (the 3 of the source's appendix B.8 are the steps after the first);
+      (the 3 of the source's appendix B.8 are read as the steps after the first);
     - ``mix``, ``tau_mix``: as in :class:`~ddma.methods.latent_training.TrainingOptions`;
     - ``scale``: measure states and inputs in units of their spread (the source does not).
     """
@@ -204,6 +204,8 @@ class BitModel:
             rows.append(row)
             words.append(seen[:, -self.n :])
             probs.append(p)
+        if not rows:
+            return np.zeros(0, int), np.zeros((0, self.n), np.float32), np.zeros(0)
         return np.concatenate(rows), np.concatenate(words), np.concatenate(probs)
 
 
@@ -265,7 +267,7 @@ class LearnedTransitions:
             c = np.tile(np.r_[self.restart_bits, np.eye(self.n_actions)[a]], (len(words), 1))
             total = total + w * self.model.probability(c, words)
             leave += w * self.model.probability(c[:1], np.zeros((1, self.model.n)), 1)[0]
-        return total / leave
+        return np.minimum(total / leave, 1.0)  # rounding can bring it above 1
 
     def table(self, states=None, prune: float = 0.0) -> MarkovTransitions:
         """All probabilities as a finite model, for
@@ -537,7 +539,7 @@ class _Runs:
 
     def __init__(self, env, k, stay, rng):
         self.env, self.k, self.stay, self.rng = env, k, stay, rng
-        self.x, self.age = env.reset(k, rng), np.zeros(k, int)
+        self.x, self.age = np.array(env.reset(k, rng), float), np.zeros(k, int)
         self.rest, self.ended = np.zeros(k, bool), np.zeros(k, bool)
 
     def see(self):

@@ -69,14 +69,13 @@ def evaluate(key, controller, transitions, rng, build=200_000, check=200_000):
     return e
 
 
-def model_of(controller, transitions, states=None):
-    """The latent model with the learned transitions, the restart as last state. Rows of
-    ``states`` only (all: 4096 x 3 x 4097 numbers for the larger systems), and probabilities below
-    1e-7 left out."""
+def model_of(controller, transitions):
+    """The latent model with the learned transitions, the restart as last state; probabilities
+    below 1e-7 are left out. It has all latent states: it also visits some that no run saw."""
     A = transitions.n_actions
     policy = np.vstack([controller.policy, np.eye(A)[0]])
     rewards = np.vstack([controller.rewards, np.zeros(A)])
-    return lm.LatentModel(transitions.table(states, prune=1e-7), policy, rewards)
+    return lm.LatentModel(transitions.table(prune=1e-7), policy, rewards)
 
 
 def pack(prefix, controller, transitions):
@@ -87,6 +86,9 @@ def pack(prefix, controller, transitions):
     for name, layers in (("W", T.model.W), ("b", T.model.b)):
         for k, layer in enumerate(layers):
             out[f"{prefix}.P.{name}{k}"] = np.concatenate([v.value.ravel() for v in layer])
+    net = dict(hidden=[sum(v.value.shape[0] for v in W) for W in T.model.W[:-1]],
+               activation=T.model.shape.activation, slope=T.model.shape.slope)  # fmt: skip
+    out[f"{prefix}.P.net"] = json.dumps(net)
     out[f"{prefix}.P.bits"], out[f"{prefix}.P.pi"] = T.restart_bits, T.restart_policy
     return out
 
@@ -103,15 +105,16 @@ def load(key, data=None):
         d[f"{key}.u"].astype(float) if f"{key}.u" in d else None,
     )  # fmt: skip
     history = json.loads(str(d[f"{key}.history"]))
-    o = lt.TransportOptions(**{**OWN, **OWN_BITS[key]})
-    A = pi.shape[1]
-    M = lt.BitModel(o.bits, o.bits + A, o.hidden, o.activation, o.slope, np.random.default_rng(0))
+    n, A, o = d[f"{key}.P.bits"].size, pi.shape[1], json.loads(str(d[f"{key}.P.net"]))
+    M = lt.BitModel(n, n + A, o["hidden"], o["activation"], o["slope"], np.random.default_rng(0))
     for name, layers in (("W", M.W), ("b", M.b)):
         for k, layer in enumerate(layers):
             flat, at = d[f"{key}.P.{name}{k}"].astype(np.float32), 0
             for v in layer:
                 v.value = flat[at : at + v.value.size].reshape(v.value.shape)
                 at += v.value.size
+            if at != flat.size:
+                raise ValueError(f"the stored weights of {key} do not fit the network")
     return c, lt.LearnedTransitions(M, d[f"{key}.P.bits"], d[f"{key}.P.pi"]), history
 
 
@@ -153,8 +156,11 @@ def collect(folder):
     """Pack the training runs of ``folder`` into the data file. Runs called ``own`` (settings
     ``OWN``) give the stored models, the step chosen as in the predecessor but by the loss of the
     learned transitions; of the others only the history is kept."""
+    files = sorted(Path(folder).glob("*.npz"))
+    if not {f"{key}-own-0" for key in SYSTEMS} <= {f.stem for f in files}:
+        raise SystemExit(f"{folder} needs the runs KEY-own-0.npz of all systems")
     out = {}
-    for f in sorted(Path(folder).glob("*.npz")):
+    for f in files:
         key, name, seed = f.stem.split("-")
         d = np.load(f)
         history = json.loads(str(d["history"]))
@@ -183,7 +189,10 @@ def failure(key, z, n_codes):
     """``(stop, bad)`` for the source's failure of a run, by latent state. A run fails when it
     meets a state of ``stop`` with ``bad`` (CartPole: position or angle over the limit), or ends
     in a state of ``bad`` without having met ``stop`` (MountainCar, Acrobot: not at the goal;
-    Pendulum: not near upright at the end)."""
+    Pendulum: not near upright at the end). The labels are those of the predecessor: for CartPole
+    they say "within the limit", those of the source's Table 4 the opposite. For the Pendulum the
+    source's formula also counts the ends of later runs, with their small discount; ddma looks at
+    one run."""
     z = np.asarray(z)
     bit = lambda i: ((z >> i) & 1).astype(bool) & (z < n_codes)  # noqa: E731
     inside = z < n_codes
@@ -267,7 +276,7 @@ def main():
             key, f"{GAMMA * L.upper / (1 - GAMMA):.1f}", f"{GAMMA * p[1] / (1 - GAMMA):.1f}",
             f"{1 / (1 + L.upper):.2f}",
         ])  # fmt: skip
-        learned = model_of(c, T, np.unique(runs.z))
+        learned = model_of(c, T)
         V, F = values_in_runs(key, runs)
         Vl, Fl = values_on_model(key, learned)
         Vf, Ff = values_on_model(key, e["model"])

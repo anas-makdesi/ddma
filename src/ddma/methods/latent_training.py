@@ -251,7 +251,8 @@ class _Net:
         b = [v.value.astype(float) for v in self.b]
         W[0] = W[0] / scale
         b[0] = b[0] - W[0] @ np.broadcast_to(shift, W[0].shape[1])
-        return NeuralNetwork(W, b, slope=self.slope, activation=self.activation)
+        slope = self.slope if self.activation == "relu" else 0.0
+        return NeuralNetwork(W, b, slope=slope, activation=self.activation)
 
 
 class _Adam:

@@ -340,3 +340,38 @@ def test_zero_costs_do_not_bound_the_loss_of_the_learned_controller():
     for _ in range(5000):
         x = x @ chain
     assert x @ error.mean(axis=1) == pytest.approx(50 / 51)
+
+
+def test_table_without_ordinary_states():
+    T = learned(3)
+    P = lm.LatentModel(T.table([T.restart]), np.full((9, 2), 0.5))
+    assert P.probability([4], [0], [4])[0] == 1
+    assert P.probability([8], [0], [6])[0] == pytest.approx(T.probability([8], [0], [6])[0])
+
+
+def test_probability_from_the_restart_is_at_most_one():
+    """One word almost sure: rounding in single precision must not give more than 1."""
+    for seed in range(30):
+        T = learned(seed)
+        for b in T.model.b[-1]:
+            b.value = b.value - 25.0
+        assert T.probability([8], [0], [0])[0] <= 1
+
+
+class Whole(Line):
+    """Starts given as whole numbers."""
+
+    def reset(self, k, rng):
+        return np.zeros((k, 1), int)
+
+
+def test_starts_given_as_whole_numbers():
+    runs = tr._Runs(Whole(), 5, 0.75, np.random.default_rng(0))
+    runs.step(np.ones(5, int))
+    assert np.all(np.abs(runs.x) > 0.05)
+
+
+def test_tanh_ignores_the_slope():
+    opt = small(activation="tanh", slope=0.2, steps=2000)
+    rec = tr.train_latent_transport(Line(), lambda y, rng: (y[:, 0] < 0).astype(int), opt)
+    assert rec.controller.encoder.activation == "tanh"

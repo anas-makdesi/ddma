@@ -39,7 +39,9 @@ def test_stored_models(script, key):
     assert lm.reach_gap(loss, script.GAMMA).trivial
     # a row of the table is a distribution, equal to the probabilities it is made of
     z = int(runs.z[runs.inner][0])
-    model = script.model_of(c, T, [z])
+    model = lm.LatentModel(
+        T.table([z], prune=1e-7), np.vstack([c.policy, np.eye(c.policy.shape[1])[0]])
+    )
     to = np.arange(c.n_codes + 1)
     row = model.probability(np.full(to.size, z), np.zeros(to.size, int), to)
     assert row.sum() == pytest.approx(1)
