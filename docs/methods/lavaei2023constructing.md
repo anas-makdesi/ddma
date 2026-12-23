@@ -10,7 +10,7 @@ Catalogue entry #86 of the abstraction-methods plan, wave 9, roadmap M4.17. The 
 [Lavaei and Frazzoli 2023](lavaei2023datadriven.md).
 
 ```{warning}
-The guarantee printed in the source's case study ("90 %") does not follow from its theorem; the theorem gives nothing there. ddma keeps the idea
+The guarantee printed in the source's case study ("90 %") does not follow from its theorem with the printed function. ddma keeps the idea
 and proves another guarantee, for noise that is **added**. The steps are elementary and wait for review.
 ```
 
@@ -107,8 +107,11 @@ controllers of AMYTISS (ddma's solver is used).
 
 Found by ddma's own calculation; R-0129, item 6 has the details.
 
-- **The 90 % guarantee is impossible.** The constant 16 in $S$ limits $\alpha$ to about 8.4, and Thm. 3.4 then bounds the
-  probability by 3.9. No function of the source's form gets below 3.88. The printed 10 % would need $\alpha = 331$, and $\alpha$ is not printed.
+- **The printed function does not give 90 %.** The constant 16 in $S$ limits $\alpha$ to about 8.4, and Thm. 3.4 then bounds the
+  probability by 3.9. With the printed $\psi$ and bounds on the coefficients, no function of the
+  source's form gets below 3.88. The printed 10 % would need $\alpha = 331$, and $\alpha$ is not printed.
+  The statement itself (a gap below 0.7 with probability 90 %) is true: without the constant 16 and with a smaller $\psi$ the source's theorem can prove it (own estimate), and
+  ddma proves a much smaller gap (above).
 - **The gap 0.7 is larger than the set allows.** No state of $[-0.5, 0.5]^2$ is farther than 0.5 from the border, so nothing is left of
   the safe set after shrinking it by 0.7, and (3.3) says nothing. (Read literally, the source measures the distance only to states of the state set outside
   the safe set. Here both sets are the same, so nothing is shrunk, and (3.3) says nothing about leaving the square.)

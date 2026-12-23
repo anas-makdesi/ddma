@@ -12,12 +12,12 @@ What is printed and compared with the source:
    -0.042, better than the printed -0.041, so the program accepts functions that carry no
    information about the system;
 3. the printed function in Theorem 3.4: the bound on the probability of a gap is above 1 for
-   every admissible alpha, and for every function of the source's form;
+   every admissible alpha, and for every function with the printed psi and coefficient bounds;
 4. the two finite models, from estimated and from exact means and standard deviations, and Fig. 2
    (10 noise realisations, 5 steps);
 5. the guarantee that ddma proves for the same system from data (R-0129), and simulated runs.
 
-Not reproduced: the guarantee "gap at most 0.7 with probability 90 %" (impossible, see 3), the
+Not reproduced: the printed function as a proof of "gap at most 0.7 with probability 90 %" (see 3), the
 Lipschitz constant 9.39 (Lemma 9.2 gives another number, see 1), the program at the source's size
 (553,559 samples with 783 noise values each; see 2 for why the size does not matter), AMYTISS
 (ddma's own solver is used).
@@ -146,7 +146,9 @@ def printed_guarantee():
     print(f"  a bound of 0.1 needs alpha = {(Q3 + PSI * T) / (0.1 * 0.49):.0f}")
     far = 2 * 0.975**2
     low = min(source_gap_bound(q, PSI, 0.01 + q / far, 0.7, T) for q in np.geomspace(1e-6, 1e6, 99))
-    print(f"  smallest bound over all q3 >= 0, |q1|, |q2| <= 0.01, 20 x 20 cells: {low:.2f}")
+    print(
+        f"  smallest bound over all q3 >= 0, |q1|, |q2| <= 0.01, same psi, 20 x 20 cells: {low:.2f}"
+    )
     print("  no state keeps the distance 0.7 from all states outside X (at most 0.5): with this")
     print("  gap the smaller safe set in (3.3) is empty, whatever the probability is")
 

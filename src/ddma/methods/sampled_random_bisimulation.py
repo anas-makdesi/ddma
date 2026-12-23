@@ -265,7 +265,7 @@ def _rounding(Y, w, lo, a, shape, beta: float) -> _Rounding:
             v = (y - lo[i]) / a[i] * size[i]
             k = np.floor(v)
             v -= k
-            border |= (v < near[i]) | (v > 1 - near[i])
+            border |= ((v < near[i]) | (v > 1 - near[i])) & (k >= -1) & (k <= size[i])
             k[(k == size[i]) & (y <= lo[i] + a[i])] = size[i] - 1
             inside &= (k >= 0) & (k < size[i])
             code = code + (k - first[b : b + B, i, None]) * stride[i]
@@ -488,6 +488,8 @@ class SampledRandomModel:
         """The finite model as a system on the states of ``system``, on the same noise: every step
         starts at the centre of the cell and its result is rounded to the centre of a cell. Outside
         X nothing is rounded."""
+
+        _check_system(system)
 
         def rounded(x):
             q = self.cell(x)
@@ -763,7 +765,7 @@ def fit_random_model(
         level = epsilon**2 * float(np.linalg.eigvalsh(P)[0]) * (1 - ROUNDING)
         s0 = float(np.max(np.sum((corners @ P) * corners, -1)))
         with np.errstate(over="ignore", invalid="ignore"):
-            raw = [(k**steps * s0 + ck * np.sum(k ** np.arange(steps))) / level
+            raw = [(k**steps * s0 + ck * (steps if k == 1 else (k**steps - 1) / (k - 1))) / level
                    for k, ck in zip(np.array(kappas), c)]  # fmt: skip
         best = min(gap_probability(s0, level, k, ck, steps) for k, ck in zip(kappas, c))
         return (best, float(np.nanmin([*raw, np.inf]))), level

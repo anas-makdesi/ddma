@@ -18,7 +18,7 @@
   20 x 20 cells: (3.1) needs alpha <= 8.43; the bound is then 3.93
   29 x 29 cells: (3.1) needs alpha <= 8.29; the bound is then 4.00
   a bound of 0.1 needs alpha = 331
-  smallest bound over all q3 >= 0, |q1|, |q2| <= 0.01, 20 x 20 cells: 3.88
+  smallest bound over all q3 >= 0, |q1|, |q2| <= 0.01, same psi, 20 x 20 cells: 3.88
   no state keeps the distance 0.7 from all states outside X (at most 0.5): with this
   gap the smaller safe set in (3.3) is empty, whatever the probability is
 
