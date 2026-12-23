@@ -60,6 +60,7 @@ CHECKS = {
     "tac2014_zamani": (["reproductions/tac2014_zamani.py"], "full"),
     "tac2015_lahijanian": (["reproductions/tac2015_lahijanian.py"], "full"),
     "lcss2022_adams": (["reproductions/lcss2022_adams.py"], "full"),
+    "neus2025_nadali": (["reproductions/neus2025_nadali.py"], "full"),
     "book2009_tabuada_behaviours": (["reproductions/book2009_tabuada_behaviours.py"], "quick"),
     "book2017_bertsekas_inventory": (
         ["reproductions/book2017_bertsekas_inventory.py"],
@@ -74,8 +75,14 @@ CHECKS = {
     "tac2023_alanwar": (["reproductions/tac2023_alanwar.py"], "quick"),
     "tac2023_alanwar_full": (["reproductions/tac2023_alanwar.py", "--full"], "full"),
     "arxiv2025_mathiesen": (["reproductions/arxiv2025_mathiesen.py"], "quick"),
+    "automatica2022_hashimoto": (["reproductions/automatica2022_hashimoto.py"], "quick"),
+    "automatica2022_hashimoto_full": (
+        ["reproductions/automatica2022_hashimoto.py", "--full"],
+        "full",
+    ),
     "tecs2023_majumdar": (["reproductions/tecs2023_majumdar.py"], "quick"),
     "tecs2023_majumdar_full": (["reproductions/tecs2023_majumdar.py", "--full"], "full"),
+    "arxiv2024_nadali": (["reproductions/arxiv2024_nadali.py"], "quick"),
     "aaai2022_delgrange": (["reproductions/aaai2022_delgrange.py"], "quick"),
     "iclr2023_delgrange": (["reproductions/iclr2023_delgrange.py"], "quick"),
     "cav2024_abate": (["reproductions/cav2024_abate.py"], "quick"),

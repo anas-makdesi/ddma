@@ -50,13 +50,16 @@ banse2023datadriven
 mathiesen2025certified
 majumdar2023neural
 abate2022neural
+nadali2024transfer
 edwards2023tradeoff
 abate2024bisimulation
 yang2024transition
 adams2022formal
+nadali2025stochastic
 delgrange2022distillation
 delgrange2023wasserstein
 reed2025verification
+hashimoto2022learning
 haesaert2017verification
 julius2009approximations
 yordanov2012temporal
