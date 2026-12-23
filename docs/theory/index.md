@@ -108,4 +108,132 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0121](R-0121.md) | a small random model learned from a controller: the average difference of values is bounded by the average one-step error in the long run (constant for rewards corrected); confidence from independent draws, not from the steps of one run (counterexamples), and from independent restarts [elementary]; all properties of a path at once, from the initial states [elementary] | Delgrange, Nowé and Pérez 2022 (AAAI), Lemma 3.4, Thm. 3.5, Lemma B.3 (corrected); Gelada et al. 2019, Lemma 8; Hoeffding 1963, Thm. 2 | {mod}`ddma.methods.latent_model` |
 | [R-0122](R-0122.md) | the same for systems with several next states and CTL* without the next operator; conditions on one state at a time that are equivalent to the source's conditions on pairs, with a proof that they lose nothing; lower bound for functions with negative values; states that need different classes; CTL* on a finite graph [items 2 to 7 elementary] | Abate, Giacobbe, Micheletti and Schnitzer 2025 (CAV), Defs. 3, 4, Thms. 1, 3; Namjoshi 1997, Thm. 1; Groote and Wijs 2016 | {mod}`ddma.methods.branching_bisimulation`, {mod}`ddma.synthesis.ctl_star` |
 | [R-0123](R-0123.md) | Gaussian process regression with bounds that hold for sure (known norm bound and noise bound) and the grid abstraction built on it: any regulariser, range over a cell, norm of a polynomial on an interval, relation per cell, limits of what noisy data can teach [elementary]; the source's example has no invariant set as printed, and its safe exploration needs one more condition | Hashimoto et al. 2022 (Automatica), Lemmas 1 to 3, 5, Def. 5, Prop. 1, Thm. 1; Srinivas et al. 2012, Lemma 7.2; Reed et al. 2025 (AAAI), Thm. 2; Karvonen 2021, Thm. 2.4 | {class}`ddma.numerics.rkhs_regression.NoisyGaussianProcess`, {mod}`ddma.methods.gp_abstraction` |
+| [R-0126](R-0126.md) | abstraction of a linear system with uncertain matrices, target sets and noise known from samples: relation, valid boxes around the successors, interval of Clopper and Pearson, merged samples, confidence of the whole model; any upper bound for a cell without samples is at least $1 - \beta^{1/N}$; the count of intervals in Thm. 2 repaired; the matrices at the corners of a parameter box need not enclose the others [correction, elementary] | Badings, Romao, Abate and Jansen 2023 (AAAI, `badings2023probabilities`), Defs. 3-6, Lemmas 1, 2, 4, Thms. 1, 2, App. A, B; rest elementary, written out | {func}`ddma.methods.target_set_abstraction.target_set_abstraction`, {func}`ddma.methods.target_set_abstraction.transition_interval`, {func}`ddma.methods.target_set_abstraction.merge_samples` |
+| [R-0127](R-0127.md) | two linear systems with Gaussian noise and a compensator between the noises: best joint law for a wanted difference, $\varepsilon$ and $\delta$ from a matrix inequality for a grid, a smaller system or both at once [both at once: elementary], state for the outside of the grid, bounds that pay $\delta$ only until the goal is decided | van Huijgevoort and Haesaert 2022, Lemma 6, Thms. 8, 9, Sec. 5; Jacob et al. 2020, Sec. 4.1; Haesaert and Soudjani 2018, Thm. 4 | {func}`ddma.methods.coupling_compensator.compensated_relation`, {func}`ddma.methods.coupling_compensator.robust_bounds` |
+
+## New results (statements kept private until published)
+
+| ID | result | status | used by |
+|---|---|---|---|
+| R-0010 | a model of the successor-box contract gives $T_{\text{symb}} \preceq_{AS} T_{\text{sys}}$ | new, unproven | {meth}`ddma.SymbolicAbstraction.as_abstraction` (models with `successor_bounds`, contract models) |
+| R-0011 | abstraction with a finite set of input points | new, unproven | {class}`ddma.FinitePointPartition` |
+| R-0012 | with input points, the cell relation is a feedback refinement relation | new, unproven | not claimed in code |
+| R-0013 | static refinement with a functional witness other than ddma's cells | new, unproven | {func}`ddma.core.refine` (functional witnesses other than ddma's cell membership with cell inputs) |
+| R-0014 | reach-avoid controllers transfer through a witness other than ddma's cells | new, unproven | not claimed in code ({func}`ddma.reach_avoid` works on ddma's cells, see [R-0006](R-0006.md)) |
+| R-0017 | guarantee with an `assumption` box (clipped successors) | new, unproven | {class}`ddma.SymbolicAbstraction` |
+| R-0018 | gridless envelopes with disturbances | new, unproven | {class}`ddma.BoxEnvelope` (`disturbed`) |
+| R-0020 | the ACC benchmark has no certificate with a moving car under hard braking | new, unproven | `ddma.benchmarks.acc_force_ifac` |
+| R-0021 | $(0, 0)$-stochastic simulation of Dirac kernels is simulation | open question | not claimed in code |
+| R-0022 | a system monotone with respect to an orthant, by a diagonal change of coordinates (safe envelope) | new, unproven | {func}`ddma.monotone_envelope` (`state_signs`, `input_signs` other than $+1$) |
+| R-0025 | lower closure of a set that is controlled invariant for a projected monotone system (leaving a grid through an open side of a lower-closed specification counts as safe) | new, unproven | comparison harness grid methods on lower-closed entries (`ddma.comparison`, `LowerClosure`); {class}`ddma.SymbolicAbstraction` (`projection`) |
+| R-0027 | data-driven growth bound with a corrected bias gives a feedback refinement relation, for any feasible matrix (correction of Ajeleye et al. 2023, Thm. 2, without its Lemma 1) | new, reviewed (independent review, 2026-12-07) | {func}`ddma.methods.growth_bound.build_growth_bound_abstraction` (`bias="corrected"`), MATLAB `ddma.build_growth_bound_abstraction` |
+| R-0028 | the corrected scenario growth-bound abstraction (after Kazemi et al. 2024) is a feedback refinement with confidence $1 - \beta$, given the Lipschitz constant | new, reviewed (7 Dec 2026) | {func}`ddma.methods.scenario_growth.build_scenario_abstraction` (`kind="corrected"`) |
+| R-0030 | a peak (all-time) output error bound between two systems that receive the same inputs, from paired initial states, makes the jointly reachable pairs an approximate bisimulation and an approximate alternating simulation (the relation behind Tran et al. 2017, Prop. 1, which states no relation) | new, reviewed (2026-12-07) | {meth}`ddma.methods.reduction.BalancedTruncation.as_abstraction` |
+| R-0034 | an embedding system with a disturbance set, or a continuous-time embedding sampled with inputs held constant, is alternatingly simulated by the concrete system with output inclusion (extends IFAC 2026 Prop. 1, stated in discrete time without disturbance; continuous time needs $f$ locally Lipschitz) | new, reviewed (2026-12-08) | {meth}`ddma.methods.embedding.EmbeddingSystem.as_abstraction` (disturbances or `time="continuous"`) |
+| R-0035 | the corrected closed-loop inclusion function of $f(x, K(x - \mathring x) + \mathring u, w)$ (mixed Jacobian matrices over the hull of the box and the nominal point, input interval opened to $K([x] - \mathring x) + \mathring u$); correction of Harapanahalli et al. 2024, eq. (6) | new, reviewed (2026-12-08); hypotheses must hold on the enlarged box; a time-varying nominal trajectory in continuous time is not covered | {class}`ddma.methods.embedding.LinearFeedbackInclusion` (`variant="corrected"`) |
+| R-0036 | control through a reduced model: the reduced model runs inside the controller (plant read once, never measured again), the output specification is shrunk by the exact per-step error range including unmeasured disturbances, finite-horizon safety on a grid of the reduced model (elementary: the no-measurement, discrete-time case of Girard and Pappas 2009) | new, reviewed (2026-12-08) | {func}`ddma.methods.reduced_control.control_through_reduction`, {func}`ddma.methods.reduced_control.error_range` |
+| R-0037 | continuous-time mixed-monotone reachability with Jacobian bounds that hold only on the hull of the embedding's box during the period ($f$ continuous and locally Lipschitz in $x$): the box stays ordered and contains every trajectory under any measurable disturbance in $W$ (correction of Meyer et al. 2021, Prop. 4.1, and TIRA, Prop. 6, which ask for the bounds only on an invariant $X$) | new, reviewed (2026-12-08); numerical integration error not covered | {class}`ddma.methods.interval_reachability.MixedMonotoneReachability` (`continuous=True` with local bounds or `X`); comparison method `ddma.interval_reachability.ct_mixed_monotone.local.reach` |
+| R-0038 | control through a reduced model with a measuring interface: the reduced model runs inside the controller, the plant state is measured every step and fed back through $u = \hat u + K(x - P\hat x - p_0)$ (discrete-time form of the interface of Girard and Pappas 2009, without their matching condition), exact per-step ranges of the output error and of the feedback part of the input with unmeasured disturbances, input constraints kept; generalises R-0036 ($K = 0$); measured reference without reduction | new, reviewed (2026-12-08); elementary | {func}`ddma.methods.reduced_control.control_through_reduction_measured`, {func}`ddma.methods.reduced_control.interface_ranges`, {class}`ddma.methods.reduced_control.MeasuredPlan` |
+| R-0049 | stuttering inputs of a piecewise-affine control abstraction with a margin (correction of Belta, Yordanov and Aydin Gol 2017, Prop. 9.6, which is false as printed) and the closed-loop guarantee of the stuttering game with input perturbations and additive disturbances | new, reviewed (2026-12-10) | {func}`ddma.methods.pwa_control.control_abstraction` (stuttering marks and subsets), {func}`ddma.methods.pwa_control.synthesize`, {class}`ddma.methods.pwa_control.PWAController` |
+| R-0050 | abstraction relations and guarantees under a change of coordinates: exact relations carry over along a bijection (cells are preimages of boxes), in one direction only along a lifting or a projection; precision belongs to a metric | new, reviewed (2026-12-10) | `ddma.core.Frame` (transfer table, `Frame.results`), `FramePartition`, `Frame.pullback`, `precision_factor`, `jacobian_bounds`; no method uses a frame yet |
+| R-0051 | abstraction with respect to a general order cone (simplicial and polyhedral cones) | new, reviewed (2026-12-10) | `ddma.core.OrderCone` (lattice only for simplicial cones, frame of a cone), `maps_cone`; no method uses a cone order yet |
+| R-0052 | successor boxes from Jacobian cones of the data inside one cell only (thesis Ch. 3, eqs. (3.10)-(3.11) restricted to the cell, disturbance counted twice) | new, reviewed (2026-12-11) | comparison methods `ddma.symbolic.bounded_derivatives.estimated.cells.reach` and `ddma.symbolic.bounded_derivatives.estimated.local_w.cells.reach` (`CellConeModel`) |
+| R-0053 | sampled projection onto an aggregated network (discrete-time step used with the Zamani-Arcak 2018 aggregation) | new, reviewed (2026-12-11) | comparison method `ddma.compositional.aggregation.reach` |
+| R-0054 | controllers refine along a chain of two different relation kinds: a feedback refinement relation with an alternating simulation (either order; the middle specification must be about outputs), a simulation function followed by a finite abstraction of the sampled abstract system (at sampling instants only), and a bisimulation of a deterministic plant followed by either | new, reviewed (2026-12-11) | {func}`ddma.core.compose` (chain rules in `ddma/core/relation_kinds.json`, {class}`ddma.core.ChainTransfer`) |
+| R-0056 | which monotone results of the register hold in a linear frame (simplicial order cone), hypothesis by hypothesis | new, reviewed (2026-12-12) | none yet (precondition for monotone methods in a frame) |
+| R-0057 | controllers that may stop refine along a chain: one step through an alternating simulation with maximal runs kept (published for systems without outputs: Calbert et al. 2026), chains of feedback refinement and alternating simulation steps of any length, any output relation (precision or per-step error range), a middle system cut to a set or carrying a step counter (finite horizon), a simulation function followed by a sampled finite step | new, reviewed (2026-12-12) | {func}`ddma.core.compose` (conditions of the chain rules in `ddma/core/relation_kinds.json`) |
+| R-0058 | temporal-logic goals (automaton, generalized Büchi, reach-avoid) through an alternating simulation, by a controller that tracks a related abstract state; labels conservative for the related sets | new, reviewed (independent review, 2026-12-13) | {func}`ddma.core.tracking_controller` ({class}`ddma.core.TrackingController`), {func}`ddma.core.label_balls`; lattice models of Pola-Girard-Tabuada 2008, Pola-Tabuada 2009, Girard-Pola-Tabuada 2010 |
+| R-0060 | approximate and input-labelled behaviour inclusion decided through finite behaviours (finite abstract system, concrete system cut to its live states); an approximate simulation implies approximate behaviour inclusion of output behaviours; history abstraction of a system whose initial set is not all states (windows at any time, start-up strings from initial states), where a longer memory still gives no more behaviours; a finite abstract system with dead states | new, unproven | {func}`ddma.core.behaviour_inclusion` (with a distance or `match_inputs`), {func}`ddma.core.as_behaviour_inclusion` (approximate), {func}`ddma.core.history_abstraction` ($X_0 \ne X$) |
+| R-0061 | reach-avoid and generalized Büchi on a finite abstraction under progress facts (no concrete run stays for ever in the cells of a set while using only inputs of a set), facts for sets of inputs, transfer through the static quantizer; facts the abstraction contradicts are refused; with facts that pass that check the solvers find every winning state | new, reviewed (2026-12-14); complete for the game under the facts (reviewed 2026-12-14) | {meth}`ddma.core.FiniteTransitions.reach_avoid_progress`, `progress=` of {func}`ddma.reach_avoid` and {func}`ddma.generalized_buchi`, {mod}`ddma.core.progress` |
+| R-0062 | temporal-logic goals (any deterministic automaton) on a finite abstraction under progress facts: the product game for "automaton condition or some fact broken", the facts as Fin conditions on new colours of the controller edges (after Sun et al. 2014, Sec. III-C), transfer through cells that partition the domain | new, reviewed (2026-12-14) | `progress=` of {func}`ddma.synthesis.omega.synthesize_omega` and {func}`ddma.synthesis.omega.product_game` |
+| R-0065 | guarantees between sampling instants by a per-coordinate speed margin (after Liu 2021, Prop. 3) | new, reviewed (2026-12-14) | {func}`ddma.core.intersample.speed_margin`; comparison option `between_samples="speed_margin"` (runs under `<id>.all_times`) |
+| R-0068 | the upper bound of R-0067 when abstract inputs are input cells and the controller applies any point of the chosen cell (running cost bounded over the input cell), through ddma's cells and through the data-driven chain (an alternating simulation, not a feedback refinement); also needed for grids, whose cells cover a domain only and disable pairs that leave it | new, reviewed (2026-12-15) | {class}`ddma.CostController` (input cells), {func}`ddma.cell_costs` (`input_cost`) |
+| R-0074 | guarantees between the chosen instants when steps have different lengths: each step keeps the speed margin of its own duration at both of its ends (start cell and every successor cell), so the state stays clear of the unsafe sets during the step (extends R-0065) | new, reviewed (2026-12-15) | {func}`ddma.methods.durations.clear_between_instants`, {func}`ddma.core.keep_clear` |
+| R-0077 | a lower-sparse abstraction (Saoud et al. 2026, eq. (7)) that loses from a cell rules out every concrete controller (any input in U, any memory) from every state above the cell's lower corner, also with ddma's winning extra state below the grid | new, reviewed (two independent reviews, 2026-12-15) | {meth}`ddma.methods.sparse_monotone.SparsePair.answers` (no pieces) |
+| R-0080 | the "for ever => for ever" reading of a contract (as printed in TAC 2024, spec (39)) follows from the step-by-step one and equals it when every run can be continued inside the assumption, but does not compose when parts can block (counterexample); loops of parts whose output depends on the current input fail (counterexample) | new, reviewed (2026-12-16) | none (explains the reading used by {mod}`ddma.core.contracts`) |
+| R-0083 | control through a reduced model with a measuring interface (R-0038) when the plant state is read with an error in a box, also at the start: the reading error as one more unmeasured input of the joint run, exact per-step ranges, certificate for true initial states | new, reviewed (2026-12-18); elementary | {func}`ddma.methods.reduced_control.interface_ranges` (`V`), {func}`ddma.methods.reduced_control.control_through_reduction_measured` (`reading_error`), {class}`ddma.methods.reduced_control.MeasuredReducedModelController` |
+
+## Retired IDs
+
+These IDs were given to statements that turned out to be known or elementary facts. They are
+never reused; code must not cite them.
+
+| ID | was | now |
+|---|---|---|
+| R-0015 | extra pairs keep the confidence of estimated derivative bounds | elementary step on [R-0008](R-0008.md): adding pairs can only raise the disturbance bound |
+| R-0016 | exact successor box of a linear system over a box | elementary interval arithmetic, argument on the [Concepts](../getting-started/concepts.md) page |
+
+```{toctree}
+:hidden:
+
+template
+R-0001
+R-0002
+R-0003
+R-0004
+R-0005
+R-0006
+R-0007
+R-0008
+R-0009
+R-0019
+R-0023
+R-0024
+R-0039
+R-0040
+R-0041
+R-0042
+R-0043
+R-0044
+R-0045
+R-0046
+R-0047
+R-0048
+R-0055
+R-0059
+R-0067
+R-0071
+R-0073
+R-0075
+R-0076
+R-0079
+R-0084
+R-0085
+R-0086
+R-0087
+R-0088
+R-0089
+R-0090
+R-0091
+R-0092
+R-0093
+R-0094
+R-0095
+R-0096
+R-0097
+R-0098
+R-0099
+R-0100
+R-0101
+R-0102
+R-0103
+R-0105
+R-0106
+R-0107
+R-0108
+R-0109
+R-0110
+R-0111
+R-0112
+R-0113
+R-0114
+R-0115
+R-0117
+R-0118
+R-0120
+R-0121
+R-0122
+R-0123
 R-0126
+R-0127
+```
