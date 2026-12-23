@@ -416,6 +416,14 @@ def test_empirical_noise_is_not_read_as_samples_of_an_unknown_law():
         group_steps(system, 2)
 
 
+def test_empirical_noise_without_a_shift():
+    law = EmpiricalNoise([[0.0], [1.0], [2.0], [3.0]])
+    lo, hi = np.array([[0.5]]), np.array([[3.0]])
+    np.testing.assert_array_equal(law.box_probability(lo, hi), [[0.75]])
+    np.testing.assert_array_equal(law.box_probability(lo, hi, [[1.0]]), [[0.75]])
+    np.testing.assert_array_equal(law.box_probability(lo, hi, [[2.0]]), [[0.5]])
+
+
 def test_refusals():
     for bad in (dict(radius=-1), dict(radius=np.nan), dict(radius=1, order=0.5),
                 dict(radius=1, confidence=0), dict(radius=1, support=Box([0], [1]))):  # fmt: skip

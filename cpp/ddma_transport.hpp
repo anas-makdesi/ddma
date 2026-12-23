@@ -107,7 +107,7 @@ inline Targets targets_of(const BoxCosts& c, const double* V, const std::int64_t
 }
 
 constexpr int kRounds = 10000;       // of one search, which ends by itself (R-0128, item 3)
-constexpr double kDropped = 1e-9;    // mass that finds no room, read as rounding
+constexpr double kDropped = 1e-9;    // last free mass, left out of the cost as rounding
 
 // One nominal distribution with the best target for every state it uses.
 struct Plan {
@@ -245,8 +245,8 @@ inline void mean_transport(const std::int64_t* ptr, const std::int64_t* idx, con
 
 // Cheapest way to bring all the mass of a pair to the states t with label[t] == want[i]: the
 // lowest mean, over the nominal set, of the cost to the nearest of them (infinite: there are
-// none, or none that the pair may reach). A free mass that is left when at most kDropped of it is
-// missing counts as rounding, so the cost is never too large for that reason.
+// none, or none that the pair may reach). The last kDropped of free mass is left out as
+// rounding, which only makes the cost smaller.
 inline void cost_to_label(const std::int64_t* ptr, const std::int64_t* idx, const double* lower,
                           const double* upper, const double* free, const BoxCosts& c,
                           const std::int64_t* label,

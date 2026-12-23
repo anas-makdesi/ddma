@@ -490,7 +490,8 @@ class StochasticSystem(_PointSystem):
             self.law._need_independent()
         raise TypeError(
             f"the law {type(self.law).__name__} gives no probabilities; use landing_range with "
-            "a confidence parameter beta (noise known from samples) or estimate_landing"
+            "a confidence parameter beta (noise known from samples) or estimate_landing, or build "
+            "the system with a single law when this one stands for a set of laws"
         )
 
     def landing_range(self, x_lo, x_hi, u_lo, u_hi, targets, beta=None) -> LandingRange:

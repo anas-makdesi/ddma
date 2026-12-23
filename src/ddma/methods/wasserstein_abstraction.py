@@ -123,8 +123,10 @@ class EmpiricalNoise:
         """What :func:`ddma.core.has` reports: box probabilities and their ranges."""
         return (BoxProbability, BoxProbabilityRange)
 
-    def box_probability(self, lo, hi, shift, scale=None) -> np.ndarray:
-        """The fraction of the rows :math:`m + s \\odot \\varsigma` in each closed box, (K, J)."""
+    def box_probability(self, lo, hi, shift=None, scale=None) -> np.ndarray:
+        """The fraction of the rows :math:`m + s \\odot \\varsigma` in each closed box, (K, J);
+        ``shift`` :math:`m` is one row (K, n) per result row, or None for 0."""
+        shift = np.zeros((1, self.dim)) if shift is None else shift
         return self._rows.counts(lo, hi, shift, shift, scale, scale)[0] / len(self.samples)
 
     def box_range(self, lo, hi, shift_lo, shift_hi, scale_lo=None, scale_hi=None, beta=None):
@@ -517,8 +519,8 @@ class TransportTransitions(StochasticTransitions):
 
     def confined(self, label, pairs=None):
         """A pair can when the cheapest way to bring all mass to the label costs at most the budget
-        (up to a relative 1e-9, and up to a mass of 1e-9 that finds no room; in doubt yes). With
-        a positive budget a little mass can then reach every state of the label, so all of them
+        (up to a relative 1e-9, and without the last 1e-9 of free mass; in doubt yes). With a
+        positive budget a little mass can then reach every state of the label, so all of them
         are listed; when the cheapest way uses up the whole budget, that may be too many: the
         safe side for :mod:`ddma.core.unlimited`."""
         pairs, label = self._pairs(pairs), np.asarray(label)

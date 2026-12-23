@@ -66,7 +66,8 @@ confidence, give it to `WassersteinBall`; it is passed on to the guarantee.
    $\varepsilon$ is. An obstacle next to a cell where the system lands is hit with certainty in the
    worst case. This is in the definition of the source (eq. (5.4)) and is sound, but it means that a
    smaller $\varepsilon$ alone does not bring back the bounds of the nominal law. For goals with a time
-   limit, smaller cells together with a smaller $\varepsilon$ do.
+   limit, smaller cells together with a smaller $\varepsilon$ do, unless the nominal law can land exactly on
+   the border of a target, an obstacle or the grid: from there any $\varepsilon > 0$ reaches the other side.
 2. **Printed data that do not fit** (Sec. 7 of arXiv:2212.14260v3):
    - The text gives the unicycle a step of length 1 on a square of side 1. The runs in the figures
      have steps of length 0.1, and 0.15 in Experiment 13.
@@ -89,7 +90,7 @@ confidence, give it to `WassersteinBall`; it is passed on to the guarantee.
    search thoroughly. Lower bounds are not affected.
 4. **Two proofs are short.** The proofs for goals without a time limit exchange a limit (discount
    factor to 1) with a best response of the adversary without saying why (Thm. 6.2, Prop. 6.3). The
-   step can be closed: the discounted worst case of a strategy is the largest of its $k$-step values,
+   step can be closed: the discounted worst case of a strategy is the limit of its $k$-step values,
    which rise with $k$ and with the discount factor, so the two limits may be swapped; and an adversary
    that always picks a minimiser for the limit $V^\infty$ holds the probability down to $V^\infty$. ddma
    does not need this step, its bounds rest on R-0095.
