@@ -677,3 +677,31 @@ def test_large_states_that_a_steep_network_cancels_are_refused():
     with pytest.raises(ValueError, match="too steep"):
         certify_relation(r)
     assert not certify_starts(r, [[1.0], [1e9]], [0.0, 0.0], p.Xh, p.X)
+
+
+def test_an_interface_with_huge_weights_that_cancel_is_not_certified():
+    # K is 0 up to rounding, which with weights of 1e8 is not small beside epsilon: the exact
+    # next pair of some related pair is not related
+    h, hh, g, eps = 0.7580342927739394, 0.5579328062353852, 1e8, 6e-9
+    q = 0.6740938533225003
+    kw = {"output_space": Box([-9], [9])}
+    target = DiscreteTimeSystem(
+        lambda x, u, w: 0.999 * x + u, Box([-3], [3]), Box([-1], [1]),
+        output_map=lambda x: h * x, **kw,
+    )  # fmt: skip
+    source = DiscreteTimeSystem(
+        lambda x, u, w: 0.999 * x, Box([-1], [1]), Box([-1], [1]), output_map=lambda x: hh * x, **kw
+    )
+    p = SystemPair(target, source)
+    slope = 0.2 / eps
+    V = NeuralNetwork([[[h, -hh], [-h, hh]], [[-slope, -slope]]], [[0, 0], [0.7]])
+    first = np.array([g * h, -g * hh, 0])
+    K = NeuralNetwork(
+        [[first, -first, q * first, -q * first], [[1, -1, -1 / q, 1 / q]]], [[0] * 4, [0]]
+    )
+    r = NeuralRelation(p, V, InterfaceNetwork(K, p.U.lo, p.U.hi), eps)
+    try:
+        c = certify_relation(r, max_boxes=60)
+    except ValueError:  # refused for its size
+        return
+    assert not c.holds

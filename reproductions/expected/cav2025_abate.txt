@@ -1,0 +1,206 @@
+Figs. 4 and 5: the example
+  classes a: x <= 0, b: x > 0 and 2x <= y, c: x > 0 and 2x > y; steps aa ba bc cc
+  E F G x <= 0 & E G x > 0: true exactly in class b
+
+Tables 3 to 5: yes = from every start, no = from none, some = depends on the start
+  term-loop-nd
+    yes   x < -1 -> G !terminated
+    some  x > 1 -> F terminated
+    some  F G x >= -1
+    some  G F x >= -1
+    some  G (x > 1 | x < -1)
+    yes   F (G x <= 1 | G x >= -1)
+    no    G F x > 1
+    some  EG (x > 1 | x < -1)
+    some  AF (AG x <= 1 & AG x >= -1)
+    yes   A F (G F x <= 1 | G F x >= -1)
+  term-loop-nd-2
+    some  x < 0 -> !F terminated
+    some  x > 0 -> F terminated
+    no    F G x > 0
+    no    G F x > 0
+    some  G F x == 0
+    yes   F (G x <= 1 | G x >= -1)
+    some  EG AF x == 0
+    some  AF (AG x <= 1 & AG x >= -1)
+    some  A F (E G F x <= 1 & A G F x >= -1)
+  term-loop-nd-y
+    some  x > 0 -> F terminated
+    yes   x < y -> F terminated
+    yes   x < y -> G F terminated
+    some  G F terminated
+    some  EG AF x == 0
+    some  G F x == 0
+    no    E G (F x == 0 & F G x != 0)
+    some  AF (AG x <= 1 & AG x >= -1)
+  quadratic-nd
+    yes   x > 1 -> F terminated
+    some  F terminated
+    yes   x > 1 -> F G terminated
+  cubic-nd
+    yes   x > 1 -> F terminated
+    yes   F terminated
+    yes   x > 1 -> F G terminated
+  nlr-cond-nd
+    no    G !terminated
+    some  F terminated
+    yes   x > 1 -> F G terminated
+  P1
+    yes   G n >= 0
+    some  F a == 1
+    no    G F n > 0
+    some  r < a -> F G r < a
+    no    AG (a != 1 | AF r == 1)
+    no    G (a != 1 | F r == 1)
+    yes   E G F (a != 1 | F r == 1)
+  P2
+    yes   G n >= 0
+    some  F a == 1
+    no    G F n > 0
+    some  r < a -> F G r < a
+    yes   EF (a == 1 & EG r != 5)
+    some  F (a == 1 & G r != 5)
+    yes   E G F (a == 1 & E G r != 5)
+  P3
+    no    G (a == 1 -> F r == 1)
+    some  F a == 1
+    yes   G F n > 0
+    some  r < a -> F G r < a
+    no    AG (a != 1 | EF r == 1)
+    no    G (a != 1 | F r == 1)
+    yes   E F G (a != 1 | A G r == 1)
+  P4
+    no    G (a == 1 -> F r == 1)
+    no    F n == 1
+    no    G F n > 0
+    some  r < a -> F G r < a
+    no    EF (a == 1 & AG r != 1)
+    no    F (a == 1 & G r != 1)
+    yes   E G F (a == 1 & E G r != 1)
+  P5
+    some  G (s == 1 -> F u == 1)
+    some  F (s == 1 & u == 1)
+    some  G F u == 1
+    some  p < i -> F G u == 1
+    some  AG (s != 1 | AF u == 1)
+    some  G (s != 1 | F u == 1)
+    yes   E F G (s != 1 | A F u == 1)
+  P6
+    some  G (s == 1 -> F u == 1)
+    some  F (s == 1 & u == 1)
+    some  G F u == 1
+    some  p < i -> F G u == 1
+    yes   EF (s == 1 | EG u != 1)
+    some  F (s == 1 | G u != 1)
+    some  E G F (s == 1 & E F u != 1)
+  P7
+    some  G (s == 1 -> F u == 1)
+    some  F (s == 1 & u == 1)
+    some  G F u == 1
+    some  p < i -> F G u == 1
+    some  AG (s != 1 | EF u == 1)
+    some  G (s != 1 | F u == 1)
+    some  E G (s != 1 | F u == 1 | E F u == 1)
+  P17
+    some  x <= 1 -> G x <= 1
+    yes   F x >= 1
+    yes   G F x >= 1
+    yes   F G x >= 1
+    yes   AG AF x >= 1
+    yes   G F x >= 1
+    yes   E G (F x >= 1 | A G E F x >= 1)
+  P18
+    no    EF EG x < 1
+    no    F G x < 1
+    yes   E F F x >= 1 | A F E G x < 1
+  P19
+    some  x <= 1 -> G x <= 1
+    yes   F x >= 1
+    yes   G F x >= 1
+    yes   F G x >= 1
+    yes   AG EF x >= 1
+    yes   G F x >= 1
+    yes   E G (F x >= 1 | E F A G x >= 1)
+  P20
+    yes   x <= 1 -> G x <= 1
+    no    F x < 1
+    no    G F x < 1
+    no    F G x < 1
+    no    EF AG x < 1
+    no    F G x < 1
+    yes   E F G x >= 1 | A G F x >= 1
+  P21
+    no    G F w != 1
+    no    G F w == 5
+    yes   AG AF w == 1
+    yes   G F w == 1
+    yes   E F G w >= 1 | A G F w >= 1
+  P22
+    yes   EF EG w != 1
+    no    F G w != 1
+    yes   E F G w >= 1 | A G F w >= 1
+  P23
+    no    AG EF w == 1
+    no    G F w == 1
+    no    E F G w >= 1 | A G F w >= 1
+  P24
+    no    EF AG w != 1
+    no    F G w != 1
+    yes   E F G w >= 1 | A G F w >= 1
+  P25 to P27
+    some  G c > 5
+    some  F c < 5
+    some  G F r >= 5
+    some  F G c > 5
+    some  c > 5 -> AF r > 5
+    some  c > 5 -> F r > 5
+    some  c > 5 & EG r <= 5
+    some  c > 5 & G r <= 5
+    some  c <= 5 | EF r > 5
+    some  c <= 5 | F r > 5
+  P28
+    some  c > 5 & AG r <= 5
+    some  c > 5 & G r <= 5
+    some  E G (F c == 5 | (G c > 5 & F G r > 5))
+  two-robots
+    yes   x_1 >= 1 -> G !clash
+    yes   y_2 >= 1 -> G !clash
+    yes   F (G clash | G !clash)
+  two-robots-actions
+    yes   x_1 >= 1 -> G !clash
+    yes   y_2 >= 1 -> G !clash
+    yes   F (G clash | G !clash)
+  two-robots-quadratic
+    yes   x_1 >= 1 -> G !clash
+    yes   y_2 >= 1 -> G !clash
+    yes   F (G clash | G !clash)
+
+Table 2: programs with one next state
+  term-loop-1  ends exactly when x >= 0: True
+  term-loop-2  ends exactly when x <= 0 or y < 0: True
+  audio-compr  ends exactly when x > 0: True
+  euclid       ends exactly when x = y or (x > 0 and y > 0): True
+  greater      ends exactly when x < 0 or x <= y: True
+  smaller      ends exactly when x < 0 or y <= -x: True
+  conic        ends exactly when x < 0 or x <= y or y <= -x: True
+  disjunction  ends exactly when always: True
+  parallel     ends exactly when always: True
+  quadratic    ends exactly when x <= -2 or x >= 2: True
+  cubic        ends exactly when x >= 2: True
+  nlr-cond     ends exactly when x >= 2: True
+  solved: 12 of 12 (the paper: 12 of 12)
+
+What the authors' files show
+  P26 from c = 6, r = 0, cs = 6, does c > 5 and always r <= 5 hold?
+    C file: no
+    Python file: yes
+  P3: AG (a != 1 | EF r == 1)
+    C file: no
+    Python file: yes
+  P18: EF EG x < 1
+    C file: no
+    Python file: some
+  P17: a bisimulation for x <= 5 has 2 classes; 0 and 2 share one: True,
+    but x <= 1 -> G x <= 1 holds at 0 and at 2: False True
+  two-robots-actions.c, the random number -2 twice: (2, 0) -> (1, 0) -> (0, 0)
+    so x_1 >= 1 -> G !clash is false for the C file
