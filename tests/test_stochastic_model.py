@@ -212,6 +212,38 @@ def test_several_inputs_for_one_state():
     assert model.input_mean(V, states, inputs, highest=True) == pytest.approx([1, 0, 1, 1])
 
 
+def test_many_inputs_for_one_state_in_several_models(monkeypatch):
+    rng = np.random.default_rng(3)
+    model, V = ci.ContinuousInputTransitions(bounds()), rng.random(bounds().n_states)
+    states = rng.integers(0, model.n_states, 60)
+    inputs = rng.random((60, model.input_set.dim))
+    for highest in (False, True):
+        one = [
+            model.input_mean(V, states[i : i + 1], inputs[i : i + 1], highest)[0] for i in range(60)
+        ]
+        for entries in (1, 3 * model.n_states**2, 10**6):  # 1, 3 or all inputs per model
+            monkeypatch.setattr(ci, "_MODEL_ENTRIES", entries)
+            assert np.array_equal(model.input_mean(V, states, inputs, highest), one)
+
+
+def test_wrong_questions_are_refused():
+    model = ci.ContinuousInputTransitions(bounds())
+    V, a = np.ones(model.n_states), np.zeros((1, model.input_set.dim))
+    for inputs in (np.repeat(a, 2, axis=0), a[0], np.hstack([a, a]), 0.0):
+        with pytest.raises(ValueError, match="shape"):
+            model.input_mean(V, [0], inputs)
+    for bad in (50.0, np.nan):
+        with pytest.raises(ValueError, match="input set"):
+            model.input_mean(V, [0, 0], np.vstack([a, a + bad]))
+    for states in ([-1], [model.n_states], [0.5], [[0]]):
+        for ask in (model.best_input, model.highest_mean):
+            with pytest.raises(ValueError, match="state"):
+                ask(V, states)
+        with pytest.raises(ValueError, match="state"):
+            model.input_mean(V, states, a)
+    assert model.input_mean(V, [], np.zeros((0, model.input_set.dim))).shape == (0,)
+
+
 def test_an_inexact_search_over_numbered_inputs():
     """Numbered inputs do not need the table of StochasticTransitions."""
     full = random_model(np.random.default_rng(3), blocked=0)

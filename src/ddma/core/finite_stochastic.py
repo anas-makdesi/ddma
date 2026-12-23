@@ -356,7 +356,7 @@ class StochasticModel:
         ``(|Q|, m)``). ``upper=False``: leave out ``upper``, with a time limit only.
 
         ``horizon=None``: safe for ever, with proven bounds (:mod:`ddma.core.unlimited`,
-        R-0095; numbered inputs only)."""
+        R-0095; :class:`StochasticTransitions` only)."""
         S = _mask(safe, self.n_states, "safe")
         if horizon is None:
             return self._unlimited(~S, S, policy, safety=True)
@@ -388,7 +388,7 @@ class StochasticModel:
         an enabled input fails. ``policy`` and ``upper``: as in :meth:`safety_probability`.
 
         ``horizon=None``: reached at any time, with proven bounds
-        (:mod:`ddma.core.unlimited`, R-0095; numbered inputs only)."""
+        (:mod:`ddma.core.unlimited`, R-0095; :class:`StochasticTransitions` only)."""
         T = _mask(target, self.n_states, "target")
         A = np.zeros_like(T) if avoid is None else _mask(avoid, self.n_states, "avoid")
         if horizon is None:
