@@ -37,6 +37,7 @@ import itertools
 
 import numpy as np
 
+from ._lp_bounds import upper_bounds
 from .sets import Box, Euclidean, Sampleable, SupportFunction
 from .zonotope import MeetsBoxes
 
@@ -180,6 +181,8 @@ class Polytope:
         for a in (self.H, self.k, self.H_eq, self.k_eq):
             a.setflags(write=False)
         self._vertices = None
+        self._points = None  # the points given to from_vertices
+        self._hull = None
         self._empty = None
         self._bounded = None
 
@@ -199,6 +202,7 @@ class Polytope:
         P = cls(H, k, H_eq, k_eq)
         P._vertices = verts.copy()
         P._vertices.setflags(write=False)
+        P._points = V.copy()
         P._empty, P._bounded = False, True
         return P
 
@@ -327,13 +331,37 @@ class Polytope:
         return out
 
     def box_hull(self) -> Box:
-        """The smallest box containing the set (2n linear programs, or the vertices when
-        known); infinite where the set is unbounded. Raises ``ValueError`` for the empty
-        set."""
-        if self.is_empty():
-            raise ValueError("the empty set has no box hull")
-        eye = np.eye(self.dim)
-        return Box(-self.support(-eye) + 0.0, self.support(eye) + 0.0)
+        """The smallest box containing the set, up to the solver's accuracy; infinite where
+        the set is unbounded. Raises ``ValueError`` for the empty set. Cached.
+
+        Every side is a bound that holds for every point of the set as stored, with
+        coefficients of any size: 2n linear programs propose it and it is evaluated in exact
+        arithmetic (:mod:`ddma.core._lp_bounds`), so an inaccurate solver can only make the
+        box larger, or infinite. For a set built with :meth:`from_vertices` it is the
+        smallest box around the points given."""
+        if self._hull is None:
+            if self.is_empty():
+                raise ValueError("the empty set has no box hull")
+            if self._points is not None:
+                self._hull = Box(self._points.min(axis=0) + 0.0, self._points.max(axis=0) + 0.0)
+            else:
+                eye = np.eye(self.dim)
+                up = self._upper_bounds(np.vstack([eye, -eye]))
+                lo, hi = -up[self.dim :] + 0.0, up[: self.dim] + 0.0
+                # a set that is empty by less than the solver's tolerance can have lo > hi
+                self._hull = Box(np.minimum(lo, hi), np.maximum(lo, hi))
+        return self._hull
+
+    def _upper_bounds(self, D) -> np.ndarray:
+        """Per row ``d`` of ``D`` a number that :math:`d^\\top x` never exceeds on the
+        (non-empty) set: :meth:`support` with the proof of :meth:`box_hull`."""
+        D = np.atleast_2d(np.asarray(D, float))
+        if self._points is None:
+            return upper_bounds(D, *self._lp_rows())
+        V = self._points
+        # rounding of a scalar product: at most n eps / (1 - n eps) times |d|'|x|
+        room = 2 * (self.dim + 1) * np.finfo(float).eps * (np.abs(D) @ np.abs(V).T)
+        return (D @ V.T + room).max(axis=1)
 
     def is_bounded(self) -> bool:
         """Whether the set is bounded (the empty set is). Cached."""
@@ -466,6 +494,7 @@ class Polytope:
                 keep[i] = True
         P = Polytope(H[keep], k[keep], E, f)
         P._empty, P._bounded, P._vertices = False, self._bounded, self._vertices
+        P._points = self._points
         return P
 
     def facets(self) -> list[tuple[np.ndarray, float, np.ndarray]]:

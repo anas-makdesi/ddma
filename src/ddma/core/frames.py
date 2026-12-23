@@ -755,7 +755,12 @@ class FramePartition:
             return self.partition.cells_meeting(S.affine_image(f.matrix, f.offset))
         if f.is_affine:
             M, b = f.matrix, f.offset
-            if hasattr(S, "support"):
+            if isinstance(S, Polytope):
+                if S.is_empty():
+                    return np.array([], dtype=np.intp)
+                hi, lo = S._upper_bounds(M) + b, -S._upper_bounds(-M) + b
+                lo, hi = np.minimum(lo, hi), np.maximum(lo, hi)
+            elif hasattr(S, "support"):
                 hi = S.support(M) + b
                 lo = -S.support(-M) + b
             elif hasattr(S, "box_hull"):

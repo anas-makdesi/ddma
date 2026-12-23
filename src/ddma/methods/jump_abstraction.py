@@ -118,8 +118,7 @@ def _boxes_inside(S, lo, hi) -> np.ndarray:
 
 
 def _sure_hull(U) -> tuple[np.ndarray, np.ndarray]:
-    """Corners of a box that surely contains ``U``. A polytope is refused: its hull comes from
-    linear programs, which can take very small coefficients for zero."""
+    """Corners of a box that surely contains ``U``. Not offered for a polytope."""
     if type(U) is ProductSet and U.flat:
         parts = [_sure_hull(f) for f in U.factors]
         return tuple(np.concatenate(side) for side in zip(*parts))

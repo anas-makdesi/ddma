@@ -1,0 +1,181 @@
+"""The box around a polytope is proven large enough (finding F-510): points of a set, checked
+in exact arithmetic, never lie outside its box, whatever the size of the coefficients."""
+
+from __future__ import annotations
+
+from fractions import Fraction
+
+import numpy as np
+import pytest
+
+from ddma import RectangularPartition
+from ddma.core import (
+    Box,
+    Frame,
+    LinearSystem,
+    Polytope,
+    Uncertainty,
+    UnionSet,
+)
+from ddma.core import _lp_bounds as lp_bounds
+from ddma.core.frames import FramePartition
+
+pytest.importorskip("scipy")
+
+
+def tiny_coefficient():
+    """u1 + 1e-10 u2 <= 1, -1 <= u1, -1e10 <= u2 <= 0: u1 reaches 2 at u2 = -1e10."""
+    return Polytope([[1, 1e-10], [-1, 0], [0, -1], [0, 1]], [1, 1, 1e10, 0])
+
+
+def above(values):
+    """The largest of exact ``values`` as a float, rounded up."""
+    v = max(values)
+    f = float(v)
+    return f if Fraction(f) >= v else float(np.nextafter(f, np.inf))
+
+
+def exact_dot(a, b):
+    return sum((Fraction(float(p)) * Fraction(float(q)) for p, q in zip(a, b)), Fraction(0))
+
+
+def test_tiny_coefficient():
+    P = tiny_coefficient()
+    assert P.contains([1.9, -9.5e9], tol=0)
+    B = P.box_hull()
+    assert np.array_equal(B.lo, [-1, -1e10])
+    assert 2 <= B.hi[0] <= 2 + 1e-9 and B.hi[1] == 0
+    assert P.box_hull() is B and P.is_bounded()
+
+
+def test_every_side_is_exact_for_boxes_and_simple_rows():
+    B = Box([-0.1, 0.3, -7.7], [0.7, 0.3, 1e-3])
+    assert Polytope.from_box(B).box_hull() == B
+    T = Polytope([[1, 1], [-1, 0], [0, -1]], [1, 0, 0]).box_hull()
+    assert T == Box([0, 0], [1, 1])
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_points_of_badly_scaled_sets_stay_inside(seed):
+    rng = np.random.default_rng(seed)
+    checked = 0
+    for _ in range(40):
+        n = int(rng.integers(1, 5))
+        size = 10.0 ** rng.uniform(-10, 10, n)
+        points = rng.normal(size=(6, n)) * size
+        m = int(rng.integers(n + 1, 4 * n + 4))
+        H = rng.normal(size=(m, n)) / size * 10.0 ** rng.uniform(-3, 3, (m, 1))
+        k = np.array([above([exact_dot(h, p) for p in points]) for h in H])
+        try:
+            B = Polytope(H, k).box_hull()
+        except (ValueError, RuntimeError):
+            continue  # the emptiness test, another linear program, gave up on this set
+        checked += 1
+        assert np.all((points >= B.lo) & (points <= B.hi))
+    assert checked > 30
+
+
+@pytest.mark.parametrize("n", [1, 2, 3, 5])
+def test_ordinary_sets_keep_their_box(n):
+    """Up to rounding the box is the one from the support function."""
+    rng = np.random.default_rng(n)
+    for _ in range(10):
+        P = Polytope(rng.normal(size=(6 * n, n)), rng.uniform(0.5, 2, 6 * n))
+        B, eye = P.box_hull(), np.eye(n)
+        hi, lo = P.support(eye), -P.support(-eye)
+        for ours, theirs in ((B.hi, hi), (B.lo, lo)):
+            inf = np.isinf(theirs)
+            assert np.array_equal(ours[inf], theirs[inf])
+            assert np.allclose(ours[~inf], theirs[~inf], rtol=1e-9, atol=1e-9)
+
+
+def test_equalities_and_flat_sets():
+    P = Polytope([[1, 0], [-1, 0]], [1, 0], [[1, 3]], [0.3])
+    B = P.box_hull()
+    for x in (0.0, 0.5, 1.0):
+        assert B.lo[1] <= (0.3 - x) / 3 + 1e-16 and (0.3 - x) / 3 - 1e-16 <= B.hi[1]
+    assert np.allclose(B.lo, [0, -0.7 / 3]) and np.allclose(B.hi, [1, 0.1])
+
+
+def test_unbounded_directions_do_not_spoil_the_others():
+    """The bound of x1 needs multipliers whose remainder on the free x2 is exactly 0; with
+    floats it is about 1e-17, which gives no bound."""
+    P = Polytope([[1, 0.1], [1, -0.3], [-1, 0.1], [-1, -0.3]], np.ones(4))
+    full = Polytope(np.hstack([P.H, np.zeros((4, 1))]), P.k).box_hull()
+    assert np.all(np.isinf([full.lo[2], full.hi[2]]))
+    assert np.allclose(full.hi[:2], [1, 10]) and np.allclose(full.lo[:2], [-1, -10 / 3])
+    slab = Polytope([[1, 0.1], [1, -0.3]], [1, 1]).box_hull()
+    assert slab.hi[0] == pytest.approx(1) and slab.hi[0] >= 1
+    assert slab.lo[0] == -np.inf and slab.lo[1] == -np.inf and slab.hi[1] == np.inf
+    assert Polytope.full(2).box_hull() == Box([-np.inf] * 2, [np.inf] * 2)
+
+
+def test_tiny_sets_keep_their_shape():
+    """All numbers below the solver's tolerance."""
+    B = Polytope([[1, 2.0], [-1, 0], [0, -1]], [1e-9, 0, 0]).box_hull()
+    assert np.allclose(B.hi, [1e-9, 5e-10], rtol=1e-6, atol=0) and np.all(np.abs(B.lo) < 1e-15)
+
+
+def test_a_wrong_solver_cannot_make_the_box_too_small(monkeypatch):
+    real = lp_bounds._solve
+    rng = np.random.default_rng(0)
+
+    def wrong(rows, d, scaled):
+        state, y, value = real(rows, d, scaled)
+        return (
+            (state, y * rng.uniform(0.8, 1.2, y.size), value)
+            if y is not None
+            else (state, y, value)
+        )
+
+    H, k = rng.normal(size=(12, 2)), np.ones(12)
+    want = Polytope(H, k).box_hull()
+    monkeypatch.setattr(lp_bounds, "_solve", wrong)
+    got = Polytope(H, k).box_hull()
+    assert np.all(got.lo <= want.lo) and np.all(got.hi >= want.hi)
+    monkeypatch.setattr(lp_bounds, "_solve", lambda *a: ("failed: test", None, None))
+    with pytest.raises(RuntimeError, match="failed: test"):
+        Polytope(H, k).box_hull()
+
+
+def test_box_around_given_points():
+    """The box holds every point given, also when the hull is taken for flat."""
+    V = np.array([[0, 0], [1e10, 0], [0, 1.0]])
+    P = Polytope.from_vertices(V)
+    assert P.box_hull() == Box([0, 0], [1e10, 1])
+    assert np.all(P._upper_bounds([[0, 1.0], [1e-10, 1]]) >= [1, 1])
+
+
+# ------------------------------------------------------------------ where the box is used
+
+
+def test_cells_met_by_a_set_with_a_tiny_coefficient():
+    P = tiny_coefficient()
+    G = RectangularPartition([np.linspace(-1, 3, 9), [-1e10, 0]])
+    cell = int(np.flatnonzero(G.cell_boxes(np.arange(8))[0][:, 0] == 1.5)[0])
+    assert cell in G.cells_meeting(P)  # holds (1.9, -9.5e9)
+    assert cell in G.cells_meeting(UnionSet((P,)))
+
+
+def test_cells_of_a_lifted_frame():
+    """The box around a set in the coordinates of a frame that is no bijection."""
+    P = tiny_coefficient()
+    f = Frame.linear([[1.0, 0], [0, 1], [1, 0]])
+    edges = np.linspace(-1, 3, 9)
+    G = FramePartition(f, RectangularPartition([edges, [-1e10, 0], edges]))
+    lo, hi = G.partition.cell_boxes(G.cells_meeting(P))
+    z = np.array([1.9, -9.5e9, 1.9])
+    assert np.any(np.all((lo <= z) & (z <= hi), axis=1))
+
+
+def test_successor_box_with_a_polytope_of_disturbances():
+    S = LinearSystem(
+        A=[[0.0]],
+        B=[[0.0]],
+        E=[[1.0, 0.0]],
+        state_space=Box([-3], [3]),
+        input_space=Box([0], [1]),
+        disturbance=Uncertainty(tiny_coefficient()),
+    )
+    _, hi = S.successor_box([[0.0]], [[0.0]], [[0.0]], [[0.0]])
+    assert hi[0, 0] >= 1.9
