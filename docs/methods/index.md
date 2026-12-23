@@ -31,6 +31,7 @@ girard2007constrained
 girard2009hierarchical
 pola2008approximately
 pola2009symbolic
+pola2010symbolic
 girard2010approximately
 girard2012controller
 zamani2012symbolic

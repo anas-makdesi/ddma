@@ -901,6 +901,30 @@ Esmaeil Zadeh Soudjani et al. 2015; R-0144; see :doc:`../methods/soudjani2015dyn
 .. autoclass:: ddma.methods.bayesian_network.NetworkSafety
    :members: lower, upper
 
+Systems with time delays (``ddma.methods.time_delay``)
+------------------------------------------------------
+
+Finite models whose states are pieces of trajectory (Pola et al. 2010; R-0151); see
+:doc:`../methods/pola2010symbolic`.
+
+.. automodule:: ddma.methods.time_delay
+   :no-members:
+
+.. autoclass:: ddma.methods.time_delay.DelaySystem
+   :members: horizon, delay_error, flow
+.. autofunction:: ddma.methods.time_delay.halanay_certificate
+.. autoclass:: ddma.methods.time_delay.HalanayCertificate
+   :members: beta, gain, gamma
+.. autofunction:: ddma.methods.time_delay.halanay_rate
+.. autofunction:: ddma.methods.time_delay.build_delay_symbolic_model
+.. autoclass:: ddma.methods.time_delay.DelaySymbolicModel
+   :members: n_states, n_inputs, points, least_eps, finite_transitions, history, history_box, step, sampled_system, relation, guarantee, as_abstraction
+.. autoclass:: ddma.methods.time_delay.Splines
+   :members: h, mesh_size, times, round, values
+.. autofunction:: ddma.methods.time_delay.spline_error
+.. autofunction:: ddma.methods.time_delay.cover_inputs
+.. autofunction:: ddma.methods.time_delay.source_input_lattice
+
 Random systems that must stay safe at all times (``ddma.methods.switched_diffusion``)
 --------------------------------------------------------------------------------------
 
