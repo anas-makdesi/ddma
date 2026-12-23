@@ -86,7 +86,30 @@ The training itself proves nothing. If the model is built from runs, the check n
 | memory with exact priorities | priorities up to 50 updates old |
 | restart: not described | a state of its own, reached after each run |
 
-@@RESULTS@@
+## Reproduced results
+
+The original controllers are ddma's own (DQN and SAC, trained with stable-baselines3; the source's are not published). One training run of a
+million steps per system, seed 0. `L_P` and `L_R` are measured on 200,000 fresh steps, the returns on the same runs; the returns of the source are read off its figure.
+
+| System | words, used | $\hat L_P$ (95 % bound) | $\hat L_R$ | return: original, learned | source: original, learned at the end |
+|---|---|---|---|---|---|
+| CartPole | 512, 141 | 0.591 (0.632) | 0.003 | 200, 183 | 200, about 195 |
+| MountainCar | 1024, 129 | 0.294 (0.343) | 0.004 | -124, -124 | -100, about -108 |
+| Acrobot | 8192, 395 | 0.600 (0.733) | 0.013 | -102, -98 | -66, about -83 |
+| Pendulum | 8192, 541 | 0.432 (0.471) | 0.010 | -149, -166 | -150, about -180 |
+
+- **Claims that hold:** the learned controller does about as well as the original; the reward loss is small; the transition loss lies in the
+  source's range of 1/5 to 3/5 (CartPole and Acrobot at its upper end).
+- **Which entropy.** The text of the source adds the entropy of the latent states over *all* states. Its figure of the entropy starts at the maximum of
+  a random word per state and falls to about 0.5, which fits the entropy for *single* states. With that one ddma's CartPole behaves
+  as in the source's figure: return 21 to 23 at first, then a jump to 161 to 196. With the entropy of the text it starts at 96 and ends at 137.
+- **Plain memory.** The source reports that the map collapses to one, two or few latent states without its weighted memory. This did not
+  happen here: CartPole used 118 latent states (112 with the weighted memory), MountainCar 163 (145), Acrobot 378 (383), Pendulum @@PU@@ (742).
+- **What the model is good for.** The probability of a question answered on the model can be far off after many steps. MountainCar reaches its goal within
+  130 steps in 99.8 % of the runs, the model says 62 %. For the pendulum (within 60 degrees of upright in 40 steps) both say 91 %.
+- **What the bounds say.** At $\gamma = 0.99$ the long-run bounds are 34 to 63 for a probability, so they say nothing. They are below 1 only
+  for discounts up to 0.58 to 0.74. From the initial states, with confidence 0.95 and for all properties at once, MountainCar has the bounds 0.12, 0.20 and 0.28
+  for one, two and three steps; the other systems are above one half from the first step.
 
 ## Known issues
 
@@ -100,4 +123,8 @@ The training itself proves nothing. If the model is built from runs, the check n
   The authors use another argument in a later paper (arXiv 2510.12312).
 - **The remark that $L_P$, unlike the sampled loss, is not sensitive to the entropy of $\bar P$** (Sec. 5). For deterministic systems the sampled loss *is* $L_P$ (R-0121, item 3).
 
-@@NOTREP@@
+## Not reproduced
+
+LunarLander (needs the simulator Box2D), the exact curves of the figures (the original controllers and the random draws are not published), the
+collapse with a plain memory, and the Pendulum with the settings of Table 1 of the appendix: its learned controller did not swing up
+(return about -1200 after 300,000 steps), ddma uses the settings above. Listed in `docs/REPRODUCTION.md`.

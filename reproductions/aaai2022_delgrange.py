@@ -469,14 +469,17 @@ def main():
     table(trust, ["system", "N=1", "N=2", "N=3"])
     print("\nOne question asked on the model and answered by the fresh runs")
     table(answers, ["system", "question", "model", "runs"])
-    print("\nLatent states used by the last 100,000 steps of training batches")
+    print(
+        "\nEnd of training: latent states used in the batches, and return of the learned controller"
+    )
     rows = []
     for key in SYSTEMS:
-        rows.append([key] + [
-            f"{json.loads(str(data[n]))[-1]['latent_states']}" if n in data else "-"
-            for n in (f"{key}.history", f"{key}-uniform.history")
-        ])  # fmt: skip
-    table(rows, ["system", "source's memory", "uniform memory"])
+        row = [key]
+        for name in (key, f"{key}-uniform", f"{key}-marginal"):
+            last = json.loads(str(data[f"{name}.history"]))[-1] if f"{name}.history" in data else {}
+            row += [f"{last['latent_states']}, {last['return']:.0f}" if last else "-"]
+        rows.append(row)
+    table(rows, ["system", "as trained above", "plain memory", "entropy over all states"])
     print("\nThe two counterexamples of R-0121")
     P, r, g = np.array([[0.99, 0.01], [0.01, 0.99]]), np.array([0.5, -0.5]), 0.9
     V = np.linalg.solve(np.eye(2) - g * P, r)
