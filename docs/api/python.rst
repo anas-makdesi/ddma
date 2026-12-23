@@ -820,6 +820,41 @@ splitting (Mathiesen et al. 2025; R-0098); see :doc:`../methods/mathiesen2025cer
 .. automodule:: ddma.methods.neural_abstraction_recipe
    :no-members:
 
+Integer programs (``ddma.methods.integer_program``)
+---------------------------------------------------
+
+Programs on integers that a solver can reason about, and that also run on numbers.
+
+.. automodule:: ddma.methods.integer_program
+   :no-members:
+
+.. autoclass:: ddma.methods.integer_program.IntegerProgram
+   :members: dim, deterministic, successors, step, run, observation, in_domain, is_initial, terms, check_domain, compare_readings
+.. autofunction:: ddma.methods.integer_program.ite
+.. autofunction:: ddma.methods.integer_program.both
+.. autofunction:: ddma.methods.integer_program.either
+.. autofunction:: ddma.methods.integer_program.negate
+.. autoexception:: ddma.methods.integer_program.SolverUndecided
+
+Finite bisimulations learned from states (``ddma.methods.bisimulation_learning``)
+---------------------------------------------------------------------------------
+
+Finite bisimulations of integer programs, found from sampled states and proven by the solver Z3
+(Abate et al. 2024; R-0117); see :doc:`../methods/abate2024bisimulation`.
+
+.. automodule:: ddma.methods.bisimulation_learning
+   :no-members:
+
+.. autofunction:: ddma.methods.bisimulation_learning.learn_bisimulation
+.. autoclass:: ddma.methods.bisimulation_learning.LearnedBisimulation
+   :members: n_classes, class_of, rank, region, check, verify, guarantee, finite_transitions, describe
+.. autoclass:: ddma.methods.bisimulation_learning.ObservationTree
+   :members: leaf
+.. autoclass:: ddma.methods.bisimulation_learning.LTLVerdict
+.. autoclass:: ddma.methods.bisimulation_learning.StutterBisimulation
+   :members: to_dict
+.. autoexception:: ddma.methods.bisimulation_learning.LearningFailed
+
 Linear pieces of a network (``ddma.methods.neural_regions``)
 ------------------------------------------------------------
 
@@ -889,6 +924,30 @@ Training small networks (``ddma.methods.network_training``)
 .. autoclass:: ddma.methods.network_training.Adam
    :members:
 .. autofunction:: ddma.methods.network_training.train_networks
+
+Transition systems of networks (``ddma.methods.network_transitions``)
+---------------------------------------------------------------------
+
+Cells where the data are, proven edges between them and proofs that a set of cells is left (Yang et
+al. 2024; R-0118); see :doc:`../methods/yang2024transition`.
+
+.. automodule:: ddma.methods.network_transitions
+   :no-members:
+
+.. autofunction:: ddma.methods.network_transitions.entropy_partition
+.. autoclass:: ddma.methods.network_transitions.EntropyPartition
+   :members:
+.. autofunction:: ddma.methods.network_transitions.cell_transitions
+.. autoclass:: ddma.methods.network_transitions.CellTransitions
+   :members:
+.. autofunction:: ddma.methods.network_transitions.leaving_proof
+.. autofunction:: ddma.methods.network_transitions.leaving_sets
+.. autoclass:: ddma.methods.network_transitions.LeavingProof
+   :members:
+.. autoclass:: ddma.methods.network_transitions.SafeCells
+   :members:
+.. automodule:: ddma.methods.network_transitions_recipe
+   :no-members:
 
 Sets over a time horizon from affine bounds (``ddma.methods.inclusion_tube``)
 -----------------------------------------------------------------------------
@@ -1549,6 +1608,18 @@ Random differential equations as grids without noise (wave 6; see
    :members: epsilon, index_of, cells_in, relation, guarantee, as_abstraction, plan, plan_visits
 .. autoclass:: ddma.methods.moment_symbolic.MomentPlan
    :members: signal, average_gap, flow_gap, probability_at, probability_all, average_guarantee, run_guarantee
+
+Formulas of computation tree logic (CTL) on graphs and on abstractions (wave 8; see
+:doc:`../methods/yang2024transition`):
+
+.. automodule:: ddma.synthesis.ctl
+   :no-members:
+.. autofunction:: ddma.synthesis.ctl.parse_ctl
+.. autoclass:: ddma.synthesis.ctl.CTLFormula
+   :members: propositions
+.. autofunction:: ddma.synthesis.ctl.check_ctl
+.. autoclass:: ddma.synthesis.ctl.CTLCheck
+   :members: undecided, with_guarantee
 
 Probabilistic temporal formulas (PCTL) on random systems, and splitting cells for them (wave 6; see
 :doc:`../methods/lahijanian2015formal`):

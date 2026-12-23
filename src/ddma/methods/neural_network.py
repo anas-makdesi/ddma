@@ -80,7 +80,8 @@ def _s_lines(f, rate, lo, up):
     chord when no such d <= up exists. The line below is the mirror image."""
     f_lo, f_up = f(lo), f(up)
     width = up - lo
-    flat = width < 1e-7  # a chord would be mostly rounding; f is increasing
+    # a chord would be mostly rounding, or has no slope (overflow); f is increasing
+    flat = (width < 1e-7) | ~np.isfinite(width)
     chord = np.where(flat, 0.0, (f_up - f_lo) / np.where(flat, 1.0, width))
     mid = 0.5 * (lo + up)
 

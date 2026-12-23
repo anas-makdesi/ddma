@@ -648,3 +648,32 @@ def test_transfer_keeps_the_error_and_reports_when_the_source_leaves():
         transfer(r, [0.1], [0.0], lambda k, x: [6.6], 5)
     away = transfer(r, [0.6], [0.6], lambda k, x: [0.5], 40)
     assert not away["source_inside"][-1] and away["source_inside"][0]
+
+
+def test_dynamics_without_a_value_in_the_state_set_are_refused():
+    def root(lo):
+        return DiscreteTimeSystem(
+            lambda x, u, w: 0.5 * x + 0.01 * np.sqrt(x),
+            Box([lo], [1]),
+            Box([-1], [1]),
+            output_space=Box([-9], [9]),
+        )
+
+    with np.errstate(invalid="ignore"), pytest.raises(ValueError, match="no finite value"):
+        certify_relation(_all_related(SystemPair(root(-0.1), _line(size=0.5)), 0.2))
+
+
+def test_large_states_that_a_steep_network_cancels_are_refused():
+    target = DiscreteTimeSystem(
+        lambda x, u, w: 0.5 * x, Box([-1, -1e9], [1, 1e9]), Box([-1], [1]),
+        output_map=lambda x: x[:, :1], output_space=Box([-9], [9]),
+    )  # fmt: skip
+    p = SystemPair(target, _line())
+    V = NeuralNetwork(
+        [[[0, 1.0, -1e9], [0, -1.0, 1e9]], [[-3000.0, -3000.0]]], [[0, 0], [0.5 + 2e-5]]
+    )
+    K = NeuralNetwork([np.zeros((1, 4)), [[0.0]]], [[0.0], [0.0]])
+    r = NeuralRelation(p, V, InterfaceNetwork(K, p.U.lo, p.U.hi), 0.5)
+    with pytest.raises(ValueError, match="too steep"):
+        certify_relation(r)
+    assert not certify_starts(r, [[1.0], [1e9]], [0.0, 0.0], p.Xh, p.X)

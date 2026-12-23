@@ -524,6 +524,15 @@ def _folded(network, A, c) -> NeuralNetwork:
     return NeuralNetwork(W, b, slope=network.slope, activation=network.activation)
 
 
+def _rounding(network, M, far) -> np.ndarray:
+    """What rounding may do to the outputs of a network whose input is a product of the matrix M
+    with numbers up to ``far``: large numbers that cancel are off by their last digits."""
+    size = np.abs(M) @ far
+    for W, b in zip(network.weights, network.biases):
+        size = np.abs(W) @ size + np.abs(b)
+    return 1e-15 * size
+
+
 class _Program:
     """A mixed-integer linear program that is written row by row."""
 
@@ -748,7 +757,8 @@ class RelationCertificate:
         return (
             Assumption(
                 "known_dynamics",
-                "the two systems follow the given equations exactly, without disturbance",
+                "the two systems follow the given equations exactly, without disturbance; the "
+                "equations have a value at every state and input of the sets (tried on samples)",
             ),
             _program_assumption(self.margin, self.n_programs),
         )
@@ -781,6 +791,10 @@ class _Prover:
         self.n_binary = self.n_programs = 0
         self.state_lo = np.r_[p.X.lo, p.Xh.lo]
         self.state_hi = np.r_[p.X.hi, p.Xh.hi]
+        far = np.maximum(np.abs(self.state_lo), np.abs(self.state_hi))
+        Z, far_u = np.abs(p.P) @ np.abs(p.Q), np.maximum(np.abs(p.Uh.lo), np.abs(p.Uh.hi))
+        self.V_rounding = _rounding(relation.V, Z, far)
+        self.K_rounding = _rounding(relation.K.network, np.eye(len(T)), np.r_[Z @ far, far_u])
 
     def images(self, lo, hi, u_lo, u_hi) -> TaylorModel:
         """The next pair in the coordinates s, on the box of (s, u_hat) and inputs u."""
@@ -866,7 +880,7 @@ class _Prover:
         raw_lo, raw_hi = (v[0] for v in self.K.box_bounds(lo[None], hi[None]))
         for i, (terms, const) in enumerate(m.network(self.K, z, lo, hi)):
             v = m.var(raw_lo[i], raw_hi[i])
-            m.row([*terms, (v, -1.0)], -const, -const)
+            m.row([*terms, (v, -1.0)], -const - self.K_rounding[i], -const + self.K_rounding[i])
             a, b = p.U.lo[i], p.U.hi[i]
             if raw_lo[i] < a or raw_hi[i] > b:
                 clip = NeuralNetwork([[[1.0], [1.0]], [[1.0, -1.0]]], [[-a, -b], [a]])
@@ -927,6 +941,11 @@ def certify_relation(
         raise ValueError("the state boxes are too far from 0 for floating point: shift them")
     if not np.all(p.output_rounding() <= margin * relation.epsilon):
         raise ValueError("the outputs are too large for floating point beside epsilon: shift them")
+    if not np.all(prover.V_rounding <= 0.1 * margin):
+        raise ValueError(
+            "V is too steep for floating point with states of this size: scale it or shift them"
+        )
+    _check_defined(p)
     a, b = p.region(relation.epsilon)
     a, b = np.r_[a, p.Uh.lo], np.r_[b, p.Uh.hi]
     todo = [(a, b, goal) for goal in prover.goals()[::-1]]
@@ -983,6 +1002,24 @@ def certify_relation(
     )
 
 
+def _check_defined(p, points=4096):
+    """Refuse dynamics without a value at a state of the sets (a root of a negative number):
+    corners and random points are tried."""
+    lo, hi = np.r_[p.X.lo, p.Xh.lo, p.U.lo, p.Uh.lo], np.r_[p.X.hi, p.Xh.hi, p.U.hi, p.Uh.hi]
+    rng = np.random.default_rng(0)
+    w = rng.random((points, len(lo)))
+    w[: points // 2] = np.round(w[: points // 2])  # corners
+    if len(lo) <= 11:  # all of them
+        w[: 2 ** len(lo)] = np.stack(np.unravel_index(np.arange(2 ** len(lo)), (2,) * len(lo)), 1)
+    v = np.clip(lo + (hi - lo) * w, lo, hi)
+    n = p.n + p.nh
+    with np.errstate(all="ignore"):
+        y = p.step(v[:, :n], v[:, n : n + p.m], v[:, n + p.m :])
+    if not np.all(np.isfinite(y)):
+        i = int(np.flatnonzero(~np.all(np.isfinite(y), axis=1))[0])
+        raise ValueError(f"the dynamics have no finite value at (x, x_hat, u, u_hat) = {v[i]}")
+
+
 def _some_pair(relation, points=20000):
     """One related pair, or None: a relation without pairs satisfies the step condition too."""
     p = relation.pair
@@ -1025,11 +1062,10 @@ def certify_starts(
     graph = np.vstack([A, np.eye(p.nh)])
     V = _folded(relation.V, p.P, np.zeros(len(p.P)))
     offset = p.Q @ np.r_[a, np.zeros(p.nh)]
-    rounding = 1e-15 * (np.abs(V.weights[0]) @ (np.abs(p.Q) @ np.r_[np.abs(a), np.zeros(p.nh)]))
-    for W in V.weights[1:]:
-        rounding = np.abs(W) @ rounding
-    if not rounding[0] <= 0.1 * margin:  # large numbers cancel here
-        return False
+    far = np.maximum(np.abs(lo), np.abs(hi))
+    far = np.r_[np.abs(A) @ far + np.abs(a), far]
+    if not np.all(_rounding(relation.V, np.abs(p.P) @ np.abs(p.Q), far) <= 0.1 * margin):
+        return False  # large numbers cancel here
     V = _folded(V, p.Q @ graph, offset)
     m = _Program()
     z = [m.var(u, v) for u, v in zip(lo, hi)]
