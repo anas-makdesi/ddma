@@ -742,6 +742,24 @@ R-0101); see :doc:`../methods/badings2023robust`.
 .. autoclass:: ddma.methods.target_point_abstraction.SharedRowTransitions
    :members: n_rows, input_rows, table, rows_of, row_bounds, mean, support, to_intervals, n_transitions
 
+Uncertain matrices and noise samples (``ddma.methods.target_set_abstraction``)
+------------------------------------------------------------------------------
+
+Finite models of a linear system with uncertain matrices whose noise is known only from samples (Badings et
+al. 2023, AAAI; R-0126); see :doc:`../methods/badings2023probabilities`.
+
+.. automodule:: ddma.methods.target_set_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.target_set_abstraction.uncertain_linear_system
+.. autofunction:: ddma.methods.target_set_abstraction.target_set_abstraction
+.. autofunction:: ddma.methods.target_set_abstraction.transition_interval
+.. autofunction:: ddma.methods.target_set_abstraction.merge_samples
+.. autoclass:: ddma.methods.target_set_abstraction.UncertainLinearDynamics
+   :members: w_range, successor_box
+.. autoclass:: ddma.methods.target_set_abstraction.TargetSetInputs
+   :members: target, concrete_inputs, steer, to_dict
+
 Data-driven reachability with matrix zonotopes (``ddma.methods.matrix_zonotope_reachability``)
 -----------------------------------------------------------------------------------------------
 
@@ -877,6 +895,20 @@ Finite bisimulations of integer programs, found from sampled states and proven b
 .. autoclass:: ddma.methods.bisimulation_learning.StutterBisimulation
    :members: to_dict
 .. autoexception:: ddma.methods.bisimulation_learning.LearningFailed
+
+Bisimulations of programs with choices (``ddma.methods.branching_bisimulation``)
+--------------------------------------------------------------------------------
+
+The same for programs with several possible next states, with CTL* formulas (Abate et al. 2025;
+R-0122); see :doc:`../methods/abate2025branching`.
+
+.. automodule:: ddma.methods.branching_bisimulation
+   :no-members:
+
+.. autofunction:: ddma.methods.branching_bisimulation.learn_branching_bisimulation
+.. autoclass:: ddma.methods.branching_bisimulation.BranchingBisimulation
+   :members: n_classes, class_of, rank, region, check, verify, check_pairs, guarantee, finite_transitions, describe
+.. autoclass:: ddma.methods.branching_bisimulation.CTLStarVerdict
 
 Linear pieces of a network (``ddma.methods.neural_regions``)
 ------------------------------------------------------------
@@ -1547,6 +1579,14 @@ Games and omega-regular synthesis (roadmap MS; see :doc:`../guides/games`):
 .. autoclass:: ddma.synthesis.games.ZielonkaNode
 .. autofunction:: ddma.synthesis.games.solve_emerson_lei
 .. autoclass:: ddma.synthesis.games.GameSolution
+
+.. automodule:: ddma.synthesis.ctl_star
+   :no-members:
+
+.. autofunction:: ddma.synthesis.ctl_star.parse_ctl_star
+.. autofunction:: ddma.synthesis.ctl_star.check_ctl_star
+.. autoclass:: ddma.synthesis.ctl_star.CTLStarFormula
+   :members: atoms, is_state_formula, uses_next
 
 .. automodule:: ddma.synthesis.omega
    :no-members:

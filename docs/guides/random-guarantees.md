@@ -81,6 +81,11 @@ If the system is linear and the input can move the state in every direction, use
 probabilities depend on the input only and all cells share the same samples. Its result goes into
 `probability_bounds` as above.
 
+If the matrices are uncertain, or there are fewer inputs than states, use
+{func}`~ddma.methods.target_set_abstraction.target_set_abstraction`
+({doc}`/methods/badings2023probabilities`). It steers to target sets, and its guarantees hold for all
+matrices in the hull of the given ones.
+
 ## Goals without a time limit
 
 `horizon=None` asks for ever: stay safe for ever, or reach the target at some time. Temporal logic
