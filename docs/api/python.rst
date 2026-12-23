@@ -836,7 +836,7 @@ Finite models of a system learned by Bayesian linear regression (Schön et al. 2
    :members: mean, extreme, confined, support, embedded, to_intervals
 
 Control over a network with delays and lost packets (``ddma.methods.networked_control``)
----------------------------------------------------------------------------------------
+----------------------------------------------------------------------------------------
 
 Finite models of a plant whose states and inputs travel over a network, and controllers that run
 behind it (Zamani, Mazo, Khaled and Abate 2018; R-0149); see :doc:`../methods/zamani2018symbolic`.

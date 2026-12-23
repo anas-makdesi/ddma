@@ -329,7 +329,7 @@ class DelayedInputTransitions(FiniteTransitions):
 
     @property
     def enabled_mask(self) -> np.ndarray:
-        """(|Q| M^d, M): whether the input that is applied now is enabled at ``q``."""
+        """A row per state, a column per input: is the input applied now enabled at ``q``?"""
         en = np.asarray(self.plant.enabled_mask, bool)
         if self.delay == 0:
             return en
