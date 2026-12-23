@@ -21,12 +21,12 @@ reaching ``sure``, with any method for that problem (Thm. 3.2). In ddma
 it needs the probabilities, and numbers cannot tell probability 1 from slightly less.
 
 **Where ddma departs from the source.** For noise that is added to the state, the source takes as
-*must* cells those that overlap :math:`D \\ominus (-R)`, the points that every state of the cell can reach (:math:`R` a box
-around the successors without noise, :math:`D` the values of the noise). This set is empty as soon
+*must* cells those that overlap :math:`D \\ominus (-R)`, the points that every state of the cell can
+reach (:math:`R` a box around the successors without noise, :math:`D` the values of the noise). This set is empty as soon
 as :math:`R` is wider than :math:`D`, also when a large cell is reached from everywhere. ddma
 keeps every cell :math:`q'` that some noise value reaches from each :math:`r \\in R`, with the value
-depending on :math:`r`; the source allows this in its condition for general systems (Sec. 4.2). Its
-printed results come out in this way, and not with the formula
+depending on :math:`r`; the source allows this in its condition for general systems (Sec. 4.2).
+Its printed results come out in this way, and not with the formula
 (:doc:`/methods/majumdar2024symbolic`)."""
 
 from __future__ import annotations
@@ -114,7 +114,9 @@ def support_boxes(system, X, U, *, enabled=None) -> BoxSupport:
     noise value leads into the cell (``R-0130``, item 1). A pair that may leave the grid is
     closed to the controller. If the system stays on the boundary of its domain (``clip_to``) and
     the grid ends there, it never leaves on this side. Ranges are widened by 1e-12
-    for rounding, except at the outer edges of the grid, where a range may end exactly."""
+    for rounding, except at the outer edges of the grid, where a range may end exactly: that the
+    grid is not left holds up to rounding of the computed range. The bounds of all pairs must be
+    finite, also of those switched off."""
     if not isinstance(system, StochasticSystem):
         raise TypeError("system must be a StochasticSystem")
     if not isinstance(X, RectangularPartition):
@@ -282,8 +284,8 @@ def almost_sure_control(
     value.
 
     The guarantee needs noise that is independent with the same law at every step and a controller
-    that sees the exact state. It does not depend on the probabilities of the noise: it holds for every law with
-    the same support."""
+    that sees the exact state. It does not depend on the probabilities of the noise: it
+    holds for every law with the same support."""
     support = support_boxes(system, X, U, enabled=enabled)
     labels = _labels(X, sets)
     game = almost_sure(support, automaton, labels)
