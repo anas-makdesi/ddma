@@ -41,5 +41,6 @@
 (timing) <t> s
   60 x 60   0.10   30848           0.060                     0.928        0.988
 (timing) <t> s
+  the source's setting (gap 0.7, 29 x 29 cells, 21 inputs, 37709 runs): gap reached with probability at most 0.0077
   gap of 0.1 over longer runs, 60 x 60 cells: 0.060 (5 steps), 0.118 (10 steps), 0.288 (20 steps)
   300 simulated runs: 300 stay in X, largest gap 0.044

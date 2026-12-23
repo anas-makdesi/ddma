@@ -70,6 +70,7 @@ $(\varepsilon, \delta)$ for the whole run).
 
 **What it depends on.** The noise is added and independent from step to step, and the simulator draws it from the law of the real system; the simulator can repeat a noise value; $A$ and $L_e$ are given (bounds on the
 derivatives are enough). Without $A$ the constant $L_e$ is that of the whole system, and nothing useful comes out unless the system contracts strongly.
+When the noise does not act on some state, next states can lie exactly on a border between cells; ddma then refuses and asks for another number of cells.
 At run time the simulator has to be available next to the system.
 
 **What it costs.** The number of runs is (samples + cells) × inputs + noise samples. The number of cells grows exponentially with the dimension. Every step
@@ -97,6 +98,9 @@ ddma's guarantee for the same system, confidence 0.99, with inputs $-0.5$, $0$, 
 | 40 × 40 | 0.15 | 24,848 | ≤ 0.065 | ≥ 0.808 |
 | 60 × 60 | 0.1 | 30,848 | ≤ 0.060 | ≥ 0.928 |
 
+With the source's own setting (gap 0.7, all 21 inputs, 29 × 29 cells) the gap is reached within 5 steps with probability at most 0.008, so the printed "at most 10 %" is
+true, although the printed function does not show it.
+
 In 300 simulated runs all stay in the set and the largest gap is 0.044. For 20 steps the bound on the gap grows to 0.29. The source would need
 $553{,}559 \cdot 783$ runs per input.
 
@@ -110,8 +114,8 @@ Found by ddma's own calculation; R-0129, item 6 has the details.
 - **The printed function does not give 90 %.** The constant 16 in $S$ limits $\alpha$ to about 8.4, and Thm. 3.4 then bounds the
   probability by 3.9. With the printed $\psi$ and bounds on the coefficients, no function of the
   source's form gets below 3.88. The printed 10 % would need $\alpha = 331$, and $\alpha$ is not printed.
-  The statement itself (a gap below 0.7 with probability 90 %) is true: without the constant 16 and with a smaller $\psi$ the source's theorem can prove it (own estimate), and
-  ddma proves a much smaller gap (above).
+  The statement itself is true: without the constant 16 and with a smaller $\psi$, Thm. 3.4 gives 0.085 for a known model (own estimate), and ddma proves
+  at most 0.008 from data for the source's gap, steps, inputs and 29 × 29 cells, at confidence 0.99.
 - **The gap 0.7 is larger than the set allows.** No state of $[-0.5, 0.5]^2$ is farther than 0.5 from the border, so nothing is left of
   the safe set after shrinking it by 0.7, and (3.3) says nothing. (Read literally, the source measures the distance only to states of the state set outside
   the safe set. Here both sets are the same, so nothing is shrunk, and (3.3) says nothing about leaving the square.)

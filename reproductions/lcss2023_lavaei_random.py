@@ -22,7 +22,7 @@ Not reproduced: the printed function as a proof of "gap at most 0.7 with probabi
 source's size (553,559 samples with 783 noise values each; see 2 for why the size does not
 matter), AMYTISS (ddma's own solver is used).
 
-Run: python reproductions/lcss2023_lavaei_random.py          (about 30 s)
+Run: python reproductions/lcss2023_lavaei_random.py          (about 50 s)
      add --plot to draw Fig. 2 into reproductions/results/lcss2023_lavaei_random.png
 """
 
@@ -216,6 +216,10 @@ def ddma_guarantee():
               f"  {c.probability(START)[0]:24.3f}  {c.result.lower[q]:11.3f}")  # fmt: skip
         print(f"(timing) {time.time() - t:.1f} s")
         models[n] = m, c
+    sim = repeatable_step(B.system, np.random.default_rng(0), 20_001)
+    m = fit_random_model(sim, X, INPUTS, 29, 0.7, T, A=A, L_e=L_e)
+    print(f"  the source's setting (gap 0.7, 29 x 29 cells, 21 inputs, {m.runs} runs): gap reached "
+          f"with probability at most {float(m.gap(m.worst_start(), T)):.4f}")  # fmt: skip
     m, c = models[60]
     print(
         "  gap of 0.1 over longer runs, 60 x 60 cells: "

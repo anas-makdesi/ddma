@@ -376,6 +376,13 @@ def test_systems_outside_the_method_are_refused():
     ):
         with pytest.raises(error):
             srb.repeatable_step(system, np.random.default_rng(0), 10)
+    clipped = StochasticSystem.from_nominal(
+        DiscreteTimeSystem(lambda x, u, w=None: 0.5 * x, Box([-1.0], [1.0]), Box([], [])),
+        g,
+        clip_to=Box([-1.0], [1.0]),
+    )
+    with pytest.raises(ValueError, match="clipped"):
+        srb.repeatable_step(clipped, np.random.default_rng(0), 10)
     m = fit_scalar(scalar_system(g))
     scaled = scalar_system(g, output_map=lambda x: 10 * x, output_space=Box([-10.0], [10.0]))
     with pytest.raises(ValueError, match="output"):
@@ -396,6 +403,21 @@ def test_noise_values_on_the_borders_are_refused():
         srb.fit_random_model(
             step, X, np.zeros((1, 0)), 20, 0.3, 3, A=[[1.0]], L_e=0.0, noise_samples=200
         )
+
+
+@pytest.mark.parametrize("cells", [8, 16, 20])
+def test_borders_outside_the_set_do_no_harm(cells):
+    """Atoms that land one cell width below X, on axis 0, and on a border of axis 1."""
+
+    def step(x, u, z):
+        up = np.random.default_rng(5).random(201)[np.broadcast_to(z, len(x))] < 0.5
+        y = np.full((len(x), 2), 0.03)
+        y[~up] = [-1 - 2 / cells, 0.0]
+        return y
+
+    X = Box([-1.0, -1.0], [1.0, 1.0])
+    m = srb.fit_random_model(step, X, np.zeros((1, 0)), cells, 0.9, 1, L_e=0.0, noise_samples=200)
+    assert m.transitions.table()[3].max() > 0.4
 
 
 def test_no_inputs_and_many_steps():

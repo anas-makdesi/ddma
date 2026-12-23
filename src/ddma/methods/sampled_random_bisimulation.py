@@ -24,10 +24,10 @@ Notation (ddma notation table; source symbols in brackets)
 What the source gives and what ddma builds (theory register R-0129)
 -------------------------------------------------------------------
 
-The source fits :math:`S` with a constant term by a scenario program. Its case study says nothing:
-the constant alone makes the bound on the probability larger than 1, and the gap 0.7 is larger than
-the distance of any state to the border of the state set. The formulas are in
-:func:`source_noise_samples`, :func:`source_transition_samples` and :func:`source_gap_bound`
+The source fits :math:`S` with a constant term by a scenario program. The function printed in
+its case study proves nothing: the constant alone makes the bound on the probability larger than 1.
+The gap 0.7 is also larger than the distance of any state to the border of the safe set. The
+formulas are in :func:`source_noise_samples`, :func:`source_transition_samples` and :func:`source_gap_bound`
 (sample sizes and Lipschitz constants are those of
 :mod:`ddma.methods.sampled_bisimulation`), for the reproduction.
 
@@ -251,26 +251,29 @@ def _rounding(Y, w, lo, a, shape, beta: float) -> _Rounding:
     n_w = len(window)
     ptr, idx, hits, out = [np.zeros(1, np.int64)], [], [], np.empty(K * J, np.int64)
     # a next state this close to a border (in cells) may be rounded to either side of it
-    near = (
-        64 * np.finfo(float).eps * (1 + (np.abs(lo) + a + np.abs(w).max() + np.abs(Y).max()) / side)
-    )
+    size_of = np.abs(lo) + a + np.abs(w).max(0) + np.abs(Y).max((0, 1))
+    near = 64 * np.finfo(float).eps * (1 + size_of / side)
     block = max(1, 200_000 // M)  # small enough for the processor's cache
     for b in range(0, K * J, block):
         Yb = flat[b : b + block]
         B = len(Yb)
         inside, code, s = np.ones((B, M), bool), n_w * np.arange(B)[:, None], []
-        border = np.zeros((B, M), bool)
+        border, surely_out = np.zeros((B, M), bool), np.zeros((B, M), bool)
         for i in range(n):  # one axis at a time
             y = Yb[:, i, None] + w[None, :, i]
             v = (y - lo[i]) / a[i] * size[i]
             k = np.floor(v)
             v -= k
-            border |= ((v < near[i]) | (v > 1 - near[i])) & (k >= -1) & (k <= size[i])
+            low, high = v < near[i], v > 1 - near[i]
+            border |= (low & (k >= 0) & (k <= size[i])) | (high & (k >= -1) & (k < size[i]))
+            surely_out |= ((k < 0) & ~((k == -1) & high)) | (
+                (k >= size[i]) & ~((k == size[i]) & low)
+            )
             k[(k == size[i]) & (y <= lo[i] + a[i])] = size[i] - 1
             inside &= (k >= 0) & (k < size[i])
             code = code + (k - first[b : b + B, i, None]) * stride[i]
             s.append(y - (lo[i] + (k + 0.5) * side[i]))
-        if np.any(np.count_nonzero(border, axis=1) > 1):
+        if np.any(np.count_nonzero(border & ~surely_out, axis=1) > 1):
             raise ValueError(
                 "several next states of a cell centre lie on a border between cells, where "
                 "rounding decides the cell: use another number of cells"
@@ -449,7 +452,8 @@ class SampledRandomModel:
     def gap(self, v0, steps: int):
         """A bound on the probability that the gap reaches ``epsilon`` within ``steps`` steps,
         from :math:`S(x_0 - \\hat x_0) = v_0`, the best over ``rates`` (R-0129, items 1 and 2).
-        It counts until the model leaves X or the system does."""
+        It counts until the model leaves X or the system does, the step at which the system leaves
+        included."""
         return np.min([gap_probability(v0, self.level, k, c, steps) for k, c in self.rates], axis=0)
 
     def worst_start(self) -> float:
@@ -490,6 +494,8 @@ class SampledRandomModel:
         X nothing is rounded."""
 
         _check_system(system)
+        if system.output_map is not None and system.output_map is not identity_output:
+            raise ValueError("the gap is one between states: the system must output its state")
 
         def rounded(x):
             q = self.cell(x)
@@ -510,9 +516,7 @@ class SampledRandomModel:
         ``steps`` steps and starts with :math:`S \\le` ``v0`` (default: every state with its own
         cell). The abstract system is :meth:`rounded_system`; the interval model ``transitions``
         encloses its probabilities. The outputs of ``system`` have to be its states."""
-        _check_system(system)
-        if system.output_map is not None and system.output_map is not identity_output:
-            raise ValueError("the gap is one between states: the system must output its state")
+        abstract = self.rounded_system(system)
         v0 = self.worst_start() if v0 is None else float(v0)
         delta = float(self.gap(v0, steps))
         if not delta < 1:
@@ -559,7 +563,7 @@ class SampledRandomModel:
             parameters={"cells": list(self.shape), "epsilon": self.epsilon, "steps": int(steps),
                         "noise_samples": self.noise_samples, "beta": self.beta},
         )  # fmt: skip
-        return Abstraction(system, self.rounded_system(system), relation, (holds, gap), method)
+        return Abstraction(system, abstract, relation, (holds, gap), method)
 
     def _inside(self, S) -> np.ndarray:
         """Cells for which every state with S < level lies in the box ``S``."""
@@ -605,7 +609,7 @@ class GapController:
     It reads the state :math:`\\hat x` of the *model*, which has to follow the system on the same
     noise: :math:`\\hat x^+ = \\Pi(x^+ - g)`, where :math:`g = f(x, u, z) - f(\\hat x, u, z)`
     comes from two runs of the simulator with any one noise value. Reading the cell of :math:`x`
-    instead, as the source does in its case study, is not covered by the guarantee."""
+    instead, as we read the source's case study, is not covered by the guarantee."""
 
     model: SampledRandomModel
     safe: Box
