@@ -100,8 +100,8 @@ and input.
 
 ## Gaps
 
-- Delays and dropped packets: Thm. 4.2 with $r > 0$, and Zamani, Mazo, Khaled and Abate
-  2018. This is the next step of CR-6.
+- Delays and dropped packets together with measurement errors: Thm. 4.2 with $r > 0$. Exact states
+  sent over a network: [Zamani et al. 2018](zamani2018symbolic.md).
 - Linear or nonlinear output maps, and error sets that are not boxes: the
   {class}`~ddma.core.Measurement` protocol leaves room for them.
 - Readings with memory: done in CR-6 step 2, {doc}`majumdar2020abstraction </methods/majumdar2020abstraction>`.

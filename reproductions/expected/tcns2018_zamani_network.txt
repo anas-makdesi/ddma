@@ -1,0 +1,33 @@
+1. Table 1
+  Robot: 29280 transitions of the plant's model (paper: 29280)
+  delays   ddma, 16 input codes   paper     ddma, the 9 inputs
+  (2, 2)            6.4850e+07   6.4e+07     2.0519e+07   same
+  (2, 3)            1.0376e+09   1.0e+09     1.8467e+08   same
+  (2, 4)            1.6602e+10   1.6e+10     1.6620e+09   same
+  (2, 5)            2.6563e+11   2.6e+11     1.4958e+10   same
+  (3, 2)            5.6397e+08   5.6e+08     1.7844e+08   same
+  (3, 3)            9.0236e+09   9.0e+09     1.6060e+09   same
+  (3, 4)            1.4438e+11   3.4e+11     1.4454e+10   differs
+  (3, 5)            2.3100e+12   2.3e+12     1.3009e+11   same
+  (4, 2)            4.9216e+09   4.9e+09     1.5572e+09   same
+  (4, 3)            7.8746e+10   7.8e+10     1.4015e+10   same
+  SM (13 states, 26 transitions; its graph is not printed, here a ring):
+    ddma  [208, 416, 832, 1664, 416, 832, 1664, 3328, 832, 1664]
+    paper [214, 422, 838, 1670, 430, 846, 1678, 3342, 862, 1694]
+    paper - ddma [6, 6, 6, 6, 14, 14, 14, 14, 30, 30] = 2^(N_sc + 1) - 2; the paper does not explain it, ddma does not count start tuples with the dummy symbol
+2. Robot, both delays up to 2, targets visited again and again (Sec. 8.2)
+  delays 1 to 2: 331776 states of the game, start cells 3440 of 3440 free ones; from (10, 10), 600 periods: 12 changes of target, obstacle hits 0, oldest packet used 2 periods
+  delays 1 to 2 and 1, one loss in a row: 331776 states of the game, start cells 3440 of 3440 free ones; from (10, 10), 600 periods: 12 changes of target, obstacle hits 0, oldest packet used 3 periods
+3. Fig. 6, log10 of the two size bounds (7.1) and (7.2) at the corners
+  upper, |D| = 1e0, |U| = 1e0: S1 2.1, S2 12.7
+  upper, |D| = 1e0, |U| = 1e7: S1 9.1, S2 61.7
+  upper, |D| = 1e20, |U| = 1e0: S1 241.0, S2 130.9
+  upper, |D| = 1e20, |U| = 1e7: S1 248.0, S2 179.9
+  lower, delays 1 to 1, |U| = 1e0: S1 14.0, S2 7.0
+  lower, delays 1 to 1, |U| = 1e7: S1 21.0, S2 21.0
+  lower, delays 1 to 16, |U| = 1e0: S1 225.5, S2 152.9
+  lower, delays 1 to 16, |U| = 1e7: S1 232.5, S2 271.9
+4. Corrections
+  x+ = 2x + u, stay in [-1, 1], state packets take 1 period, tuple 'source': possible from [-1, 0, 1]
+  x+ = 2x + u, stay in [-1, 1], state packets take 1 period, tuple 'received': possible from [0]
+  At instant 0 no packet has arrived, so -1 and 1 get the same input: one run leaves.
