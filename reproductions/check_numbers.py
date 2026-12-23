@@ -79,6 +79,8 @@ CHECKS = {
     "arxiv2024_nadali": (["reproductions/arxiv2024_nadali.py"], "quick"),
     "neurips2022_abate": (["reproductions/neurips2022_abate.py"], "quick"),
     "neurips2022_abate_full": (["reproductions/neurips2022_abate.py", "--full"], "full"),
+    "qest2023_edwards": (["reproductions/qest2023_edwards.py"], "quick"),
+    "qest2023_edwards_full": (["reproductions/qest2023_edwards.py", "--full"], "full"),
     "tac2023_alanwar_measurement_noise": (
         ["reproductions/tac2023_alanwar_measurement_noise.py"],
         "quick",
