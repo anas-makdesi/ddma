@@ -671,11 +671,12 @@ class FrameCell:
 
 def _add_up(a, b) -> np.ndarray:
     """``a + b``, one float up where the sum was rounded down (exact sums stay)."""
-    with np.errstate(invalid="ignore"):
+    with np.errstate(invalid="ignore", over="ignore"):
         s = a + b
         t = s - a
         lost = (a - (s - t)) + (b - t)  # the rounding error of s, exactly (Knuth's two-sum)
-    return np.where(lost > 0, np.nextafter(s, np.inf), s)
+    # no number where the sum or the correction left the range of floats: up as well
+    return np.where(~(lost <= 0), np.nextafter(s, np.inf), s)
 
 
 class FramePartition:

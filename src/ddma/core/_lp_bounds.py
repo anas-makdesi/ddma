@@ -33,7 +33,7 @@ from fractions import Fraction
 
 import numpy as np
 
-__all__ = ["largest_on_points", "upper_bounds"]
+__all__ = ["fixed_by_equations", "largest_on_points", "upper_bounds"]
 
 #: a bound further than this above the solver's own value (relative, at least 1) is tried again
 _GAP = 1e-7
@@ -190,6 +190,15 @@ def _without_remainder(rows: _Rows, d, y):
     for q, c in enumerate(pivots):
         y[use[c]] += T[q][-1]
     return y if all(v >= 0 for v in y[: rows.m]) else None
+
+
+def fixed_by_equations(H_eq) -> np.ndarray:
+    """Per coordinate ``j``: whether the equations :math:`H_{eq} x = k_{eq}` leave one value of
+    :math:`x_j`, that is, whether :math:`e_j` is a combination of the rows (exact)."""
+    H_eq = np.atleast_2d(np.asarray(H_eq, float))
+    m, n = H_eq.shape
+    rows = _Rows(np.zeros((0, n)), np.zeros(0), H_eq, np.zeros(m))
+    return np.array([_without_remainder(rows, e, np.zeros(m)) is not None for e in np.eye(n)])
 
 
 def _coordinate_bounds(proposals, n):

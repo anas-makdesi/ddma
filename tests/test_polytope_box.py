@@ -16,11 +16,12 @@ from ddma.core import (
     Frame,
     LinearSystem,
     Polytope,
+    ProductSet,
     Uncertainty,
     UnionSet,
 )
 from ddma.core import _lp_bounds as lp_bounds
-from ddma.core.frames import FramePartition
+from ddma.core.frames import FramePartition, _add_up
 from ddma.core.sets import fixed_coordinates
 from ddma.core.supermartingale import _corners
 
@@ -226,6 +227,10 @@ def test_a_thin_box_keeps_its_coordinate():
     """Only the rounding of a proven box is ignored, never a width that the user gave."""
     thin = Box([1e15, 1], [1e15 + 2, np.nextafter(1, 2)])
     assert not fixed_coordinates(thin, thin).any()
+    product = ProductSet([thin, Box([0], [1])])
+    assert not fixed_coordinates(product, product.box_hull()).any()
+    rows = Polytope([[1], [-1]], [1e16 + 4, -1e16])
+    assert not fixed_coordinates(rows, rows.box_hull()).any()
     assert _corners(thin, 2, "u").shape == (4, 2)
 
 
@@ -233,6 +238,10 @@ def test_singular_images_and_sums_keep_the_points():
     P = Polytope.from_vertices([[0, 0], [1e10, 0], [0, 1.0]])
     assert P.projection([1]).box_hull() == Box([0], [1])
     assert P.minkowski_sum(Box([0, 0], [0, 0])).box_hull() == Box([0, 0], [1e10, 1])
+    # a corner dropped in a slanted direction
+    T = Polytope.from_vertices([[0, 0], [1e10, 1e10], [5e9, 5e9 + 0.6]])
+    for S in (T, T.minkowski_sum(Box([0, 0], [0, 0]))):
+        assert S.affine_image([[1, -1]]).box_hull().lo[0] <= -0.5
     Q = Polytope.from_vertices([[1e20], [2e20]])
     assert copy.copy(Q).box_hull() == Q.box_hull() == Box([1e20], [2e20])
 
@@ -256,3 +265,12 @@ def test_numbers_near_the_end_of_the_range():
     P = Polytope.from_vertices([[1e-200], [2e-200]])
     assert P._upper_bounds([[1e-200]])[0] > 0
     assert Polytope.from_vertices([[1e200], [2e200]])._upper_bounds([[-1e200]])[0] < -1e300
+
+
+def test_sums_are_rounded_up_to_the_end_of_the_range():
+    top = np.finfo(float).max
+    a, b = np.array([1.5 * 2.0**971, -top, 1.0, np.inf]), np.array([-top, -top, 1e-20, 1.0])
+    s = _add_up(a, b)
+    assert all(Fraction(z) >= Fraction(x) + Fraction(y) for x, y, z in zip(a[:3], b[:3], s[:3]))
+    assert s[1] == -top and s[3] == np.inf
+    assert _add_up(np.array([1.0]), np.array([2.0]))[0] == 3.0

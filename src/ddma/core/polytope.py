@@ -832,15 +832,21 @@ class Polytope:
         return self
 
     def _spanning(self) -> np.ndarray:
-        """Points whose hull is the (bounded) set: the vertices, or all points given when
-        Qhull took the set for flat and dropped some that its box needs."""
+        """Points whose hull is the (bounded) set: the vertices, with the points given that
+        Qhull dropped although they lie outside the rows by more than rounding (a set it took
+        for flat), or that the box of the set needs."""
         V, given = self.vertices(), self._points
-        if given is None or (
-            np.array_equal(V.min(axis=0), given.min(axis=0))
-            and np.array_equal(V.max(axis=0), given.max(axis=0))
-        ):
+        if given is None:
             return V
-        return given
+        H, k = np.vstack([self.H, self.H_eq, -self.H_eq]), np.r_[self.k, self.k_eq, -self.k_eq]
+        with np.errstate(over="ignore", invalid="ignore"):
+            room = 64 * np.finfo(float).eps * (np.abs(given) @ np.abs(H).T + np.abs(k))
+            add = ~np.all(given @ H.T - k <= room, axis=1)
+        for end in (np.min, np.max):
+            side = end(given, axis=0)
+            missed = side != end(V, axis=0)
+            add |= np.any((given == side) & missed, axis=1)
+        return np.vstack([V, np.unique(given[add], axis=0)]) if add.any() else V
 
     def __reduce__(self):
         return (

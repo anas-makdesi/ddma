@@ -102,16 +102,25 @@ class SupportFunction(Protocol):
 
 
 def fixed_coordinates(S, hull) -> np.ndarray:
-    """Per coordinate: whether the set ``S`` with box hull ``hull`` has one value there. For a
-    :class:`Box` that is ``lo == hi``. The proven box of another set is rounded outward, so
-    a value that is no floating-point number, as :math:`x = 1/3`, leaves a width of a unit in
-    the last place; up to two count as one value."""
+    """Per coordinate: whether the set ``S`` with box hull ``hull`` has one value there, that is
+    ``lo == hi``. The proven box of a polytope is rounded outward, so a value that is no
+    floating-point number, as :math:`x = 1/3`, leaves a tiny width; it counts as one value
+    when the equality rows of the polytope fix it (in exact arithmetic)."""
     lo, hi = np.asarray(hull.lo, float), np.asarray(hull.hi, float)
-    if isinstance(S, Box):
-        return hi <= lo
-    with np.errstate(invalid="ignore", over="ignore"):
-        size = np.maximum(np.abs(lo), np.abs(hi))
-        return (hi <= lo) | (np.isfinite(size) & (hi - lo <= 2 * np.spacing(size)))
+    factors = getattr(S, "factors", None)
+    if factors is not None and getattr(S, "slices", None) is not None:
+        parts = zip(factors, S.slices, strict=True)
+        return np.concatenate([fixed_coordinates(f, Box(lo[i], hi[i])) for f, i in parts])
+    out = hi <= lo
+    H_eq = getattr(S, "H_eq", None)
+    if H_eq is not None and len(H_eq):
+        with np.errstate(invalid="ignore", over="ignore"):
+            thin = ~out & (hi - lo <= 2 * np.spacing(np.maximum(np.abs(lo), np.abs(hi))))
+        if thin.any():
+            from ._lp_bounds import fixed_by_equations
+
+            out = out | (thin & fixed_by_equations(H_eq))
+    return out
 
 
 class Box:
