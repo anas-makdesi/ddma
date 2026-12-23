@@ -175,7 +175,7 @@ closed loops.
 | 6.2, 2-D PWA, $x(0) = (7.7, 2.5)$ | word 3 1 1 1 2 Out, $x(5) = (0.5489, 1.2808)$ | same | ✅ (mode labels read off Fig. 6.2a: the only assignment that gives the word) |
 | 9.2, two tanks, $G(\varphi_1 \to F \varphi_2)$, with stuttering | strategy from regions 1-48 | regions 1-44 | ❌ differs (Known issues, item 1) |
 | 9.2, without stuttering | regions 29-48 | regions 10-14, 16-44 | ❌ differs (item 2) |
-| 9.3/9.4, toggle switch, abstraction | 949 non-empty, 684 with $r > \varepsilon$, 222 kept (42 deterministic, 109 stuttering) | 887, 612, 257 (40 deterministic, 113 stuttering; 227 stuttering subsets added) | ≈ (thresholds inferred, item 3) |
+| 9.3/9.4, toggle switch, abstraction | 949 non-empty, 684 with $r > \varepsilon$, 222 kept (42 deterministic, 109 stuttering) | 887, 601, 249 (35 deterministic, 110 stuttering; 224 stuttering subsets added); about 400 radii equal $\varepsilon$ up to $10^{-14}$, so these counts depend on the last digit | ≈ (thresholds inferred, item 3) |
 | 9.3, $FG\varphi_1 \wedge G\neg\varphi_2$, with stuttering | no strategy from regions 13-20 | no strategy from regions 17-20 | ≈ (ddma wins more) |
 | 9.3, without stuttering | no strategy except from region 10 | same | ✅ |
 | 9.4, $G(F\varphi_1 \wedge F\varphi_2 \wedge \neg(\varphi_3 \vee \varphi_4))$, with stuttering | no strategy from regions 1-4, 33-36 | same | ✅ |
