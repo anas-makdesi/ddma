@@ -189,7 +189,8 @@ class PrintedConditions:
     def printed_formula(self, gap: float, level: float) -> float:
         """:math:`1 - (\\alpha(\\text{gap}) + \\eta) / \\ell`, which gives the printed
         probabilities. By (6) :math:`\\alpha(\\text{gap}) + \\eta` is a lower bound of
-        :math:`V` at the start, so this is the best Thm. 10 could give, not what it gives for every such start."""
+        :math:`V` at the start, so this is the best Thm. 10 could give, not what it gives for
+        every such start."""
         return max(0.0, 1.0 - (float(self.alpha(gap)) + self.eta) / level)
 
     def best_probability(self, level: float) -> float:
@@ -320,18 +321,25 @@ class TransferCertificate:
         )
         source_of_bound = Citation("lavaei2019compositional", "Def. 3.3, Thm. 3.6")
         scope = TimeScope("steps", target.time.period)
+        end = float(steps) * (target.time.period or 1.0)  # a time, in steps without a period
         gap = Guarantee(
-            LargestOutput(self.epsilon, delta, float(steps), "infinity norm of the output gap"),
+            LargestOutput(self.epsilon, delta, end, "infinity norm of the output gap"),
             assumptions=(
                 Assumption(
                     "inside_the_sets",
-                    "counted until a system leaves its state set or the limits of the model",
+                    "counted until a system leaves its state set",
+                    certified=False,
                 ),
-                Assumption("model", "the joint model describes both systems (checked at samples)"),
+                Assumption(
+                    "model",
+                    "the joint model describes both systems (checked at samples)",
+                    certified=False,
+                ),
             ),
             sources=(source_of_bound,),
             results=("R-0115",),
             time_scope=scope,
+            status="new_unproven",  # elementary steps of ddma, not reviewed by a person yet
         )
         holds = Guarantee(
             RelationHolds(relation),
@@ -390,13 +398,19 @@ def check_model(
     """Compare ``model`` with two :class:`~ddma.core.StochasticSystem` at random states, inputs and
     noise values, for states with a gap of at most ``epsilon``. ValueError when the first
     coordinates are not the gap of the outputs, the mean is off by more than ``R``, the noise is
-    not Gaussian and added, its covariance is not ``S``, or the source has inputs beyond
-    ``uh_max``. The two noises are taken as independent."""
+    not Gaussian and added, its covariance is not ``S``, the source has inputs beyond
+    ``uh_max``, the state sets go beyond ``limits``, the sampling periods differ, or a system
+    also has a worst-case disturbance or measurement noise. The two noises are taken as
+    independent."""
     if not (has(target, StochasticDynamics) and has(source, StochasticDynamics)):
         raise ValueError("both systems must be random systems in discrete time")
     for s in (target, source):
         if not isinstance(s.law, GaussianNoise) or s.law.cut_off is not None:
             raise ValueError("the proof needs Gaussian noise without a cut-off")
+        if s.n_w or s.measurement_noise is not None:
+            raise ValueError("a worst-case disturbance or measurement noise is not covered")
+    if target.time != source.time:
+        raise ValueError("the two systems must have the same sampling period")
     Uh = source.input_space
     if np.any(Uh.lo < -model.uh_max) or np.any(Uh.hi > model.uh_max):
         raise ValueError("the source has inputs beyond uh_max")
@@ -404,16 +418,21 @@ def check_model(
     rng = np.random.default_rng(seed)
     k, pairs, found = int(points), [], 0
     X, Xh = target.state_space, source.state_space
+    rest = joint[model.n_out :]
+    if rest.any():  # largest value of the coordinates that are not gaps
+        lo, hi = np.r_[X.lo, Xh.lo], np.r_[X.hi, Xh.hi]
+        middle, half = 0.5 * (lo + hi), 0.5 * (hi - lo)
+        if np.any(np.abs(rest @ middle) + np.abs(rest) @ half > model.limits * (1 + 1e-9)):
+            raise ValueError("the state sets go beyond the limits of the model")
     for _ in range(1000):
         x = np.c_[rng.uniform(X.lo, X.hi, (k, X.dim)), rng.uniform(Xh.lo, Xh.hi, (k, Xh.dim))]
         pairs.append(x[np.all(np.abs(x @ joint.T)[:, : model.n_out] <= epsilon, axis=1)])
         found += len(pairs[-1])
         if found >= k:
             break
+    if found < k:
+        raise ValueError("too few pairs of states with a gap of at most epsilon were found")
     pairs = np.concatenate(pairs)[:k]
-    k = len(pairs)
-    if k == 0:
-        raise ValueError("no pair of states with a gap of at most epsilon was found")
     x, xh, q = pairs[:, : X.dim], pairs[:, X.dim :], pairs @ joint.T
     apart = np.asarray(target.output_map(x)) - np.asarray(source.output_map(xh))
     if apart.shape != (k, model.n_out) or not np.allclose(apart, q[:, : model.n_out], atol=1e-9):
@@ -653,7 +672,7 @@ def fit_transfer(
         if v0 > start:
             gb += 0.6 * np.log(v0 / start) / v0 * np.exp(b)
         g = [ga[:k] - ga[k:], gb[:k] + gb[k:]]
-        for i, size in enumerate((slope[0], 10.0)):
+        for i, size in enumerate((slope, 10.0)):
             first[i] = 0.9 * first[i] + 0.1 * g[i]
             second[i] = 0.999 * second[i] + 0.001 * g[i] ** 2
             step = first[i] / (1 - 0.9**t) / (np.sqrt(second[i] / (1 - 0.999**t)) + 1e-9)

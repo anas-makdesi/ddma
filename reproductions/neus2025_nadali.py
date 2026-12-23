@@ -148,9 +148,9 @@ def guarantees() -> None:
     for name, (model, eps, gap, steps, _) in CASES.items():
         V, K = load(name)
         c = certify_transfer(V, K, model, eps, tolerance=1e-5)
-        q0 = np.zeros((2, model.F.shape[0]))
-        q0[1, : model.n_out] = gap
-        q0 = np.r_[q0, -q0[1:]]
+        signs = np.array(list(itertools.product((-1, 1), repeat=model.n_out)))
+        q0 = np.zeros((1 + len(signs), model.F.shape[0]))
+        q0[1:, : model.n_out] = gap * signs  # V is convex: the corners are the worst starts
         print(f"  {name}: gap below {eps:g}, proved for every state and source input until a "
               f"system leaves its set, c = {c.rates[0][1]:.2e} per step")  # fmt: skip
         for T in steps:

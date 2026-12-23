@@ -291,6 +291,24 @@ def test_systems_that_do_not_fit_are_refused(trained):
     f = target.dynamics
     bent = change(target, dynamics=lambda x, u, w, s: f(x, u, w, s + 50 * s * (s - 1)))
     refused("noise must be added", bent)
+    A, B = np.array([[1, 0.1], [0, 1]]), np.array([[0.005], [0.1]])
+    pushed = core.StochasticSystem(
+        lambda x, u, w, s: x @ A.T + u @ B.T + w + s, target.state_space, target.input_space,
+        disturbance=core.Box([-0.1, 0], [0.1, 0]), noise=target.law,
+        output_space=target.output_space, output_map=target.output_map,
+    )  # fmt: skip
+    refused("disturbance", pushed)
+    refused("same sampling period", change(target, time=core.DiscreteTime(0.1)))
+    refused("beyond the limits", change(target, state_space=core.Box([0, -1], [4, 1])))
+
+
+def test_the_record_names_a_time_and_is_not_unconditional(trained):
+    cert, tau = trained[2], core.DiscreteTime(0.1)
+    systems = [dataclasses.replace(s, time=tau) for s in vehicle_systems()]
+    ab = cert.as_abstraction(*systems, JOINT, 10, 0.05)
+    gap = ab.guarantees[1]
+    assert gap.claim.horizon == pytest.approx(1.0) and gap.status == "new_unproven"
+    assert ab.guarantees[0].conditional() and gap.conditional()
 
 
 def test_overflow_is_not_a_proof():
