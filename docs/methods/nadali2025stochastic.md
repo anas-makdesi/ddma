@@ -36,9 +36,7 @@ from ddma.methods.stochastic_neural_simulation import GapModel, certify_transfer
 
 # a car with speed as a second state follows a point that moves; coordinates (position gap, speed)
 noise = np.diag([2 * 0.01**2, 0.01**2])  # covariance per step, both systems together
-model = GapModel(
-    [[1, 0.1], [0, 1]], [[0.005], [0.1]], [[-0.1], [0]], noise, [0.5], [0.2], [0.3]
-)
+model = GapModel([[1, 0.1], [0, 1]], [[0.005], [0.1]], [[-0.1], [0]], noise, [0.5], [0.2], [0.3])
 V, interface = fit_transfer(model, 0.4, rng=np.random.default_rng(1), rounds=5000, batch=512)
 certificate = certify_transfer(V, interface, model, 0.4, tolerance=1e-3)
 certificate.failure([[0.0, 0.0]], 20)  # the gap reaches 0.4 within 20 steps at most this often
