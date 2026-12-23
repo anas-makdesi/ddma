@@ -256,7 +256,8 @@ class SystemPair:
             ]
         )
         self.P = np.linalg.inv(self.Q)
-        self.P[np.abs(self.P) < 1e-14] = 0.0
+        # entries that are only rounding, in any units
+        self.P[np.abs(self.P) < 1e-14 * (np.abs(self.P) @ np.abs(self.Q) @ np.abs(self.P))] = 0.0
         self.p = p
 
     def step(self, z, u, uh):
@@ -582,7 +583,8 @@ class _Program:
             c[j] += v
         # The solver drops coefficients of about 1e-9 and has absolute tolerances. So every
         # variable runs over [-1, 1] (binaries over {0, 1}) and the largest coefficient of every
-        # row is 1. What is still tiny, and the rounding of the shift, widen the limits.
+        # row is 1. What is still tiny, the rounding of the shift, and 1e-6 widen the limits:
+        # with thinner rows HiGHS was seen to call feasible programs infeasible.
         lo, hi, binary = np.array(self.lo), np.array(self.hi), np.array(self.binary, bool)
         mid = np.where(binary, 0.0, 0.5 * (lo + hi))
         half = np.where(binary, 1.0, 0.5 * (hi - lo))
@@ -597,10 +599,13 @@ class _Program:
         A = (A @ diags(half)).tocsr()
         top = abs(A).max(axis=1).toarray().reshape(-1)
         top = np.where(top > 0, top, 1.0)
+        if top.min() < 1e-290:
+            return "open", None, -np.inf
         A = (diags(1 / top) @ A).tocsr()
         small = np.abs(A.data) <= 1e-8
         loose = csr_matrix((np.abs(A.data) * small, A.indices, A.indptr), A.shape).sum(axis=1)
-        loose = np.asarray(loose).reshape(-1) + 1e-14 * size / top
+        loose = np.asarray(loose).reshape(-1) + 1e-6
+        loose = loose + (1e-14 + 1e-15 * len(c)) * size / top
         A.data[small] = 0.0
         A.eliminate_zeros()
         L, U = (L - shift) / top - loose, (U - shift) / top + loose
@@ -840,6 +845,10 @@ def certify_relation(
     if not margin > 0:
         raise ValueError("margin must be positive")
     p, prover = relation.pair, _Prover(relation, float(margin), float(seconds))
+    width = prover.state_hi - prover.state_lo
+    far = np.maximum(np.abs(prover.state_lo), np.abs(prover.state_hi))
+    if np.any((width > 0) & (1e-14 * far > margin * width)):
+        raise ValueError("the state boxes are too far from 0 for floating point: shift them")
     a, b = p.region(relation.epsilon)
     a, b = np.r_[a, p.Uh.lo], np.r_[b, p.Uh.hi]
     todo = [(a, b, goal) for goal in prover.goals()[::-1]]
@@ -931,7 +940,13 @@ def certify_starts(
     # V on the graph of the starts, in the coordinates s so that differences cancel exactly
     graph = np.vstack([A, np.eye(p.nh)])
     V = _folded(relation.V, p.P, np.zeros(len(p.P)))
-    V = _folded(V, p.Q @ graph, p.Q @ np.r_[a, np.zeros(p.nh)])
+    offset = p.Q @ np.r_[a, np.zeros(p.nh)]
+    rounding = 1e-15 * (np.abs(V.weights[0]) @ (np.abs(p.Q) @ np.r_[np.abs(a), np.zeros(p.nh)]))
+    for W in V.weights[1:]:
+        rounding = np.abs(W) @ rounding
+    if not rounding[0] <= 0.1 * margin:  # large numbers cancel here
+        return False
+    V = _folded(V, p.Q @ graph, offset)
     m = _Program()
     z = [m.var(u, v) for u, v in zip(lo, hi)]
     ((terms, const),) = m.network(V, z, lo, hi)

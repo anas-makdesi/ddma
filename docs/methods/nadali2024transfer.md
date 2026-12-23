@@ -54,7 +54,7 @@ the error at every step, so every pair with $|x - \hat x| \le 0.2$ stays that cl
 The proof from samples needs about $e^{-(n + \hat n)} \hat e^{-\hat m}$ evaluations and small Lipschitz
 constants; it is practical for two or three states in total. The integer programs have one binary
 variable per neuron of undecided sign (up to 40 here) and one program per condition and box; the pendulum
-(six states, one input) takes 19 boxes and a few seconds. Exponential in the number of neurons in the worst
+(six states, one input) takes about 20 boxes and a few seconds. Exponential in the number of neurons in the worst
 case.
 
 ## Reproduction (`reproductions/arxiv2024_nadali.py`)

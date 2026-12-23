@@ -366,6 +366,44 @@ def test_a_good_relation_is_proven_in_any_unit_of_the_input(unit):
     ).holds
 
 
+@pytest.mark.parametrize("h", [1e-12, 1e10, 2e14, 1e15])
+def test_outputs_in_any_unit(h):
+    """The pair (0.18 / h, 0) leaves R; a cut-off in absolute numbers once hid the target state."""
+    out = Box([-9], [9])
+    p = SystemPair(
+        DiscreteTimeSystem(
+            lambda x, u, w: 1.5 * x, Box([-1 / h], [1 / h]), Box([-1], [1]),
+            output_space=out, output_map=lambda x: h * x,
+        ),
+        DiscreteTimeSystem(
+            lambda x, u, w: 0.5 * x, Box([-0.5], [0.5]), Box([-1], [1]), output_space=out
+        ),
+    )  # fmt: skip
+    V = NeuralNetwork([[[h, -1.0], [-h, 1.0]], [[-2.0, -2.0]]], [[0.0, 0.0], [0.9]])
+    K = NeuralNetwork([np.zeros((1, 3)), [[0.0]]], [[0.0], [0.0]])
+    r = NeuralRelation(p, V, InterfaceNetwork(K, p.U.lo, p.U.hi), 0.2)
+    assert not certify_relation(r, max_boxes=100).holds
+
+
+def test_numbers_too_large_for_floating_point_are_no_proof():
+    out = Box([-1e16], [1e16])
+    a = 1e14
+    p = SystemPair(
+        DiscreteTimeSystem(
+            lambda x, u, w: x + u, Box([a - 1], [a + 1]), Box([-1], [1]), output_space=out,
+            output_map=lambda x: x,
+        ),
+        DiscreteTimeSystem(
+            lambda x, u, w: 0.9 * x + 0.2 * u, Box([-0.7], [0.7]), Box([-0.5], [0.5]),
+            output_space=out,
+        ),
+    )  # fmt: skip
+    r = NeuralRelation(p, scalar_relation().V, scalar_relation().K, 2 * a)
+    with pytest.raises(ValueError, match="too far from 0"):
+        certify_relation(r)
+    assert not certify_starts(r, [[1.0]], [a], p.Xh, p.X)
+
+
 def test_dynamics_undefined_outside_the_state_set():
     """x - 0.01 / x + u on [0.1, 1]: the first box reaches x = 0, which is no state."""
     out = Box([-9], [9])

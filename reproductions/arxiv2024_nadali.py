@@ -265,7 +265,7 @@ def double_pendulum_results(plot):
         certificate = certify_relation(relation)
         p = relation.pair
         print(f"  epsilon = {epsilon}: {'proven' if certificate.holds else 'NOT proven'}, "
-              f"{certificate.n_boxes} boxes; related share of the pairs within epsilon "
+              f"related share of the pairs within epsilon "
               f"{relation.share(np.random.default_rng(1)):.3f}")  # fmt: skip
         if not certificate.holds:
             continue

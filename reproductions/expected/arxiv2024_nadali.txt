@@ -25,7 +25,7 @@ Steps until the source leaves its state set, largest over a grid of starts
   149 steps
 
 Double pendulum: V with 12 neurons, K with 16, trained by ddma
-  epsilon = 0.05: proven, 19 boxes; related share of the pairs within epsilon 0.281
+  epsilon = 0.05: proven, related share of the pairs within epsilon 0.281
     before training: proven, share 0.095
     every source state has a related target state (x_hat, 0, 0): True
     100 runs of 500 steps: largest output error 0.0455, at the end 0.0030
@@ -33,7 +33,7 @@ Double pendulum: V with 12 neurons, K with 16, trained by ddma
     guarantee: relation_holds (confidence 1; published; nadali2024transfer, Defs. 5 and 8, Prop. 6; tjeng2019evaluating, Sec. 4.1, eq. (6); R-0114)
     holds: at every step
     assumptions: known_dynamics (given), integer_programs (given)
-  epsilon = 0.01: proven, 31 boxes; related share of the pairs within epsilon 0.095
+  epsilon = 0.01: proven, related share of the pairs within epsilon 0.095
     before training: proven, share 0.095
     every source state has a related target state (x_hat, 0, 0): True
     100 runs of 500 steps: largest output error 0.0077, at the end 0.0016
