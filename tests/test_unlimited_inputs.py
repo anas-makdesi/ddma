@@ -136,6 +136,74 @@ def test_waiting_is_an_input():
     assert (r.lower[0], r.limit[0], r.upper[0]) == (1, 1, 1) and r.policy[0, 0] == 0
 
 
+@pytest.mark.parametrize("a", [5e-10, 1 - 5e-10])
+def test_a_given_controller_is_not_changed(a):
+    """Not even when it is so close to an edge that a search would be moved onto it."""
+    row = {(0, 0): (1, -1), (0, 1): (0, 0.5), (0, 2): (0, 0.5)} | ENDS
+    model = ci.ContinuousInputTransitions(quadratic(3, row, row))
+    policy = np.full((3, 1), a)
+    finite, choice = ci.frozen_model(model.model, policy)
+    for goal in (
+        lambda m, p: m.reach_avoid_probability(GOAL, None, None, p),
+        lambda m, p: m.safety_probability(SAFE, None, p),
+    ):
+        r, f = goal(model, policy), goal(finite, choice)
+        for name in ("lower", "limit", "upper"):
+            assert np.array_equal(getattr(r, name), getattr(f, name))
+        assert r.lower[0] == pytest.approx(0.5, abs=0.01)
+
+
+class Rare(StochasticModel):
+    """In state 0: wait, leave at once for even odds, or leave with probability ``p`` for better
+    odds, by ``gain`` per step. The answers are exact."""
+
+    n_states, input_set = 3, Box([0], [2])
+
+    def __init__(self, p, gain):
+        self.p = np.zeros((3, 3, 3))
+        self.p[0] = [[1, 0, 0], [0, 0.5, 0.5], [1 - p, p / 2 + gain, p / 2 - gain]]
+        self.p[1, :, 1] = self.p[2, :, 2] = 1
+
+    def best_input(self, V, states, near=None, backend="auto"):
+        own = np.asarray(V)[states][:, None]
+        table = own + np.array([self.p[q] @ (V - V[q]) for q in states])
+        best = table.max(axis=1)
+        return BestInput(table.argmax(axis=1).astype(float)[:, None], best, best)
+
+    def highest_mean(self, V, states, near=None, backend="auto"):
+        return self.best_input(V, states).limit
+
+    def input_mean(self, V, states, inputs, highest=False, backend="auto"):
+        rows = self.p[states, inputs[:, 0].astype(int)]
+        return V[states] + np.array([p @ (V - V[q]) for p, q in zip(rows, states, strict=True)])
+
+    def numbered(self, states, inputs):
+        full, count = np.zeros((3, max(np.bincount(states).max(), 1), 3)), np.zeros(3, int)
+        for q, a in zip(states, inputs[:, 0].astype(int), strict=True):
+            full[q, count[q]], count[q] = self.p[q, a], count[q] + 1
+        return MarkovTransitions.from_dense(full)
+
+
+@pytest.mark.parametrize("p", [1e-14, 1e-13, 1e-12, 1e-11])
+def test_a_gain_as_small_as_rounding_is_not_ignored(p):
+    best = 0.5 + 1.5e-15 / p
+    r = Rare(p, 1.5e-15).reach_avoid_probability(GOAL, None, None)
+    assert r.limit[0] >= best - 1e-3 * (best - 0.5) and r.upper[0] >= best - 1e-3 * (best - 0.5)
+
+
+def test_answers_that_are_no_numbers_prove_nothing():
+    class Broken(Rare):
+        def best_input(self, V, states, near=None, backend="auto"):
+            b = super().best_input(V, states)
+            return BestInput(b.inputs, b.mean, np.full(len(states), np.nan))
+
+        def highest_mean(self, V, states, near=None, backend="auto"):
+            return np.full(len(states), np.nan)
+
+    r = Broken(0.1, 0.01).reach_avoid_probability(GOAL, None, None)
+    assert r.limit[0] == r.upper[0] == 1
+
+
 def test_safe_for_ever_at_a_single_input():
     """The leak (a - 0.3)^2 vanishes at one point of a continuous set."""
     b = quadratic(2, {(0, 0): (0.91, 0.6, -2), (1, 1): (1,)},

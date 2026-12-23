@@ -436,7 +436,7 @@ def _maximise(f, A: _Inputs, start, sharp: bool = False):
     return A.inside(lo + width * np.asarray(r.x, float))
 
 
-def _best_concave(model, A: _Inputs, q: int, V, start, tol: float):
+def _best_concave(model, A: _Inputs, q: int, V, start, tol: float, sharp: bool = False):
     """``(input, value, limit, solved)``: an input with a large lowest mean of ``V``, that mean,
     a proven upper bound on the largest one, and the number of maximisations that were needed.
     ``tol`` is a share of the spread of ``V``.
@@ -462,7 +462,6 @@ def _best_concave(model, A: _Inputs, q: int, V, start, tol: float):
             best, best_a = float(g.max()), a
 
     look(start)
-    sharp = tol == 0
     if sharp and A.vertices is not None:
         for a in A.vertices:
             look(a)
@@ -657,7 +656,8 @@ class ContinuousInputTransitions(StochasticModel):
     def __init__(self, bounds, tol: float = 1e-7):
         if bounds.shape not in SHAPES:
             raise ValueError(f"shape must be one of {SHAPES}")
-        self.model, self.tol, self.solved = bounds, tol, 0
+        self.model, self.tol = bounds, tol
+        self._solved, self._sharp = [0], False  # the count is shared with sharper()
         self._A = _Inputs(bounds.inputs)
         self._corners = self._A.vertices is not None and bounds.shape != "concave_convex"
         if bounds.shape == "convex_concave" and not self._corners:
@@ -669,6 +669,11 @@ class ContinuousInputTransitions(StochasticModel):
     def n_states(self) -> int:
         """:math:`|Q|`."""
         return self.model.n_states
+
+    @property
+    def solved(self) -> int:
+        """How many maximisations were run so far."""
+        return self._solved[0]
 
     @property
     def input_set(self):
@@ -709,9 +714,9 @@ class ContinuousInputTransitions(StochasticModel):
         inputs, limit = np.zeros((states.size, A.dim)), np.zeros(states.size)
         for i, q in enumerate(states):
             inputs[i], _, limit[i], solved = _best_concave(
-                self.model, A, int(q), V, near[i], self.tol
+                self.model, A, int(q), V, near[i], self.tol, self._sharp
             )
-            self.solved += solved
+            self._solved[0] += solved
         mean = self.input_mean(V, states, inputs, backend=backend)
         return BestInput(inputs, mean, np.maximum(limit, mean))
 
@@ -775,10 +780,10 @@ class ContinuousInputTransitions(StochasticModel):
     def sharper(self) -> ContinuousInputTransitions:
         """The same model with ``tol = 0``: every maximisation that can matter is run, also of
         functions that hardly change over the input set."""
-        if self.tol == 0:
+        if self._sharp:
             return self
         other = copy.copy(self)
-        other.tol = 0.0
+        other.tol, other._sharp, other._seen = 0.0, True, self._seen.copy()
         return other
 
     def tidy_inputs(self, inputs) -> np.ndarray:
@@ -788,10 +793,14 @@ class ContinuousInputTransitions(StochasticModel):
         inputs, near = np.array(inputs, float), 1e-9 * (A.hull.hi - A.hull.lo)
         moved = np.where(inputs - A.hull.lo <= near, A.hull.lo, inputs)
         moved = np.where(A.hull.hi - moved <= near, A.hull.hi, moved)
+        # a move must not use the tolerance of the set's own test
+        rows = [c["fun"] for c in A.constraints() if c["type"] == "ineq"]
+        inside = np.array([all(np.all(f(a) >= 0) for f in rows) for a in moved], bool)
+        inside[inside] = A.set.contains(moved[inside]) if inside.any() else False
+        moved = np.where(inside[:, None], moved, inputs)
         for v in A.vertices if A.vertices is not None else ():
             moved[np.all(np.abs(inputs - v) <= near, axis=1)] = v
-        inside = A.set.contains(moved) if len(moved) else np.zeros(0, bool)
-        return np.where(np.asarray(inside, bool)[:, None], moved, inputs)
+        return moved
 
     def high_input(self, V, states) -> np.ndarray:
         """The point at which the search of :meth:`highest_mean` ended."""

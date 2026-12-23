@@ -58,8 +58,9 @@ ROOM, RAISES = 1e-12, 3
 LOOSE = 1e-5
 #: most steps, and room per step, of the iteration for loose answers
 MAX_CLIMB, CLIMB_ROOM = 500, 1e-8
-#: gain per step that counts as 0 when it is measured against the state's own value: smaller
-#: changes of the probabilities are lost in rounding (as ``FREE_MASS_TOLERANCE`` for the bounds)
+#: gain per step that counts as 0 when it is measured against the state's own value and no new
+#: input explains it: rounding (as ``FREE_MASS_TOLERANCE``). Where the run moves on with
+#: probability p per step, the value can be wrong by about this divided by p
 TINY = 2e-15
 #: inputs that value iteration finds are listed when they are this far (relative) from the others
 APART = 1e-4
@@ -75,17 +76,19 @@ class _Listed:
         self.states, self.inputs = np.zeros(0, np.int64), None
         self._finite = None
 
-    def add(self, states, inputs, apart: float = 0.0) -> bool:
-        """Adds one input per state; False when all of them were there, up to the relative
-        distance ``apart`` for vectors."""
-        states, inputs = np.asarray(states, np.int64), self.model.tidy_inputs(np.asarray(inputs))
+    def add(self, states, inputs, apart: float = 0.0, tidy: bool = True) -> bool:
+        """Adds one input per state; False when all of them were there, for vectors up to
+        ``apart`` times the spread of the list. ``tidy=False``: exactly these inputs."""
+        states, inputs = np.asarray(states, np.int64), np.asarray(inputs)
+        if tidy:
+            inputs = self.model.tidy_inputs(inputs)
         if self.inputs is None:
             fresh = np.ones(states.size, bool)
             self.inputs = inputs[:0]
         else:
             width = 0.0
             if apart and self.inputs.dtype.kind == "f" and self.inputs.size:
-                width = apart * np.abs(self.inputs).max(axis=0)
+                width = apart * np.ptp(self.inputs, axis=0)
             fresh = np.ones(states.size, bool)
             for i, (q, a) in enumerate(zip(states, inputs, strict=True)):
                 near = np.abs(self.inputs[self.states == q] - a) <= width
@@ -138,19 +141,20 @@ def _broken(ask, model, x, states, room):
     in which it is not proven that no input gains more than ``-room`` per step; ``bound`` is what
     was proven."""
     if not states.size:
-        return states, None, np.zeros(0), np.zeros(0)
+        return states, states, np.zeros(0), np.zeros(0)
     n = model.n_states
     inputs, mean, bound = ask(model, x, states)
     gain, bound = mean - x[states], bound - x[states]
     # differences of rounded numbers decide nothing: where the room is not clearly there, ask
     # again with the state's own value moved to 0, starting from the input found
-    unsure = np.flatnonzero(bound > -room - 16 * n * np.finfo(float).eps)
+    # (written so that an answer that is no number fails)
+    unsure = np.flatnonzero(~(bound <= -room - 16 * n * np.finfo(float).eps))
     sharp = model.sharper()
     for i in unsure:
         near = model.tidy_inputs(inputs[i : i + 1])
         one, own, top = ask(sharp, x - x[states[i]], states[i : i + 1], near)
         inputs[i], gain[i], bound[i] = one[0], own[0], top[0]
-    bad = unsure[bound[unsure] > (-room if room else TINY)]
+    bad = unsure[~(bound[unsure] <= -room)]
     return states[bad], inputs[bad], gain[bad], bound[bad]
 
 
@@ -161,7 +165,10 @@ def _climb(ask, model, x, free, reach_most: bool, need: float):
     room = max(CLIMB_ROOM, 2 * need)
     for _ in range(MAX_CLIMB):
         asked = np.flatnonzero(free & ((x < 1) if reach_most else (x > 0)))
-        states, _, _, bound = _broken(ask, model, sign * x, asked, need)
+        states, _, gain, bound = _broken(ask, model, sign * x, asked, need)
+        if need == 0:
+            large = ~((bound <= TINY) & (gain <= 0))
+            states, bound = states[large], bound[large]
         if not states.size:
             return x
         x[states] = np.clip(x[states] + sign * (bound + room), 0.0, 1.0)
@@ -207,9 +214,17 @@ def _bound(model, listed, goal, free, ask, reach_most: bool, against: bool, gues
             asked = np.flatnonzero(free & ~lost & (x > 0))
             need, sign = room / 8, -1.0
         states, inputs, gain, bound = _broken(ask, model, sign * x, asked, need)
+        rounds += 1
+        # a gain of the size of rounding: take the input if it is new, else it counts as 0
+        small = (need == 0) & (bound <= TINY)
+        some = small & (gain > 0)
+        if rounds > MAX_ROUNDS:
+            small &= ~some
+        elif some.any() and listed.add(states[some], inputs[some]):
+            continue
+        states, inputs, gain, bound = (v[~small] for v in (states, inputs, gain, bound))
         if not states.size:
             return x
-        rounds += 1
         # inputs on the list leave room / 2 where the run moves on
         better = gain > -room / 4
         if rounds <= MAX_ROUNDS and better.any() and listed.add(states[better], inputs[better]):
@@ -279,13 +294,13 @@ def solve_unlimited_inputs(model, goal, free, policy, safety: bool, upper: bool 
 
     listed = _Listed(model)
     if policy is not None:
-        listed.add(states, found[states])
+        listed.add(states, found[states], tidy=False)
         r = solve_unlimited(listed.finite, goal, free, None, safety)
         return ProbabilityResult(r.lower, r.upper if upper else None, found, None, r.limit)
 
     enough = model.enough_inputs(states)
     if enough is not None:
-        listed.add(*enough)
+        listed.add(*enough, tidy=False)
         r = solve_unlimited(listed.finite, goal, free, None, safety)
         lower, limit = r.lower, r.limit
         found[states] = listed.chosen(states * listed.finite.n_inputs + r.policy[states])
