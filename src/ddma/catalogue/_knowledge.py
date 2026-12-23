@@ -232,7 +232,7 @@ def _acc2d_l4dc(b):
             (_polynomial_residual(1, 1, [-T0 * q / M for q in (p["f0"], f1, f2)], b.sets["X"]),),
         ),
         whole_map=WholeMap(  # rkhs_approximation, norms times 1.5 (tests/test_gp_verification.py)
-            (50.0, 5.0, 19.64), (20.0, 19.98169241), (153.0, 16.4), (1.4e-3, 1.6e-4)
+            (50.0, 5.0, 19.64), (20.0, 19.98169241), (153.0, 16.4), (1.4e-3, 1.7e-4)
         ),
         origin="derived from eq. (4) of L4DC 2021 on X x U (no disturbance); all partial "
         "derivatives are >= 0 there, so the map is increasing in (d, v, u)",

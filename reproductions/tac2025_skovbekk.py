@@ -10,7 +10,7 @@ of its argument do not hold (theory page R-0124):
 - part 1: the norm bound of Prop. 2 is false, and none exists for the paper's own examples;
 - part 2: Thms. 1 and 2 multiply the probability of a small learning error over the steps of a run,
   as if the error were drawn anew each time. A cell can get 0.96 although the answer is wrong for
-  20 % of the data sets.
+  20 % of the data sets. (The two small examples use the exact law of the error.)
 
 Parts 3 to 7 redo the figures with the corrected method (one confidence, 0.95, for all errors at
 once; ddma.methods.gp_verification). The paper's counts were read off the pixels of its figures.
@@ -246,7 +246,7 @@ def part4():
 def part5(full):
     """Fig. 4: how undecided the answers are for finer grids."""
     print("5. Fig. 4, stay in the box for ever, 200 data, box [-2, 2]^2 assumed (not printed)")
-    print("   states: mean of upper minus lower probability, known / learned / paper's best")
+    print("   number of states: mean of upper minus lower probability (paper: its best choice)")
     prior = linear_prior(A_STAY, SQUARE2, 12)
     gs = learn(lambda x: x @ A_STAY.T, SQUARE2, 200, prior, DELTA, np.random.default_rng(0),
                (2.0, 2.0))  # fmt: skip
@@ -256,7 +256,7 @@ def part5(full):
         for oracle in (Linear(A_STAY), LearnedMap([gs], parts=2)):
             found = learned_transitions(oracle, grid(SQUARE2, m)).check("P<=0.05 [ F !inside ]", {})
             gap.append(np.mean((found.upper - found.lower)[:-1]))
-        print(f"   {m * m + 1:6d}: {gap[0]:.3f} / {gap[1]:.3f} / {paper[m]:.3f}")
+        print(f"   {m * m + 1:6d}: known {gap[0]:.3f}, learned {gap[1]:.3f}, paper {paper[m]:.3f}")
 
 
 def leaves(model, steps):

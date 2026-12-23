@@ -167,6 +167,36 @@ def test_approximation_is_checked_between_the_points():
         rkhs_approximation(RadialKernel("matern32"), None, None, 0, [0], [1])
 
 
+def test_approximation_with_a_tiny_ridge_stays_true():
+    """Rounding must not make the norm too small (3.24 is needed for this misfit; found by the
+    maths review), and a function with a gap is refused."""
+    k = RadialKernel()
+
+    def pair(f, c, r):
+        return rkhs_approximation(k, f, np.ones_like, 0.0, [-1], [1], centres=c, ridge=r)
+
+    for ridge in (1e-15, 0.0):
+        B, zeta = pair(lambda x: x[:, 0], 30, ridge)
+        assert B >= 3.24 or zeta > 1e-5
+    with pytest.raises(ValueError, match="not finite"):
+        pair(lambda x: np.where(np.abs(x[:, 0]) < 0.001, np.nan, x[:, 0]), 4, 1e-8)
+
+
+def test_other_methods_keep_the_confidence():
+    """A process that is right with a probability only, in the abstraction of R-0123."""
+    from ddma.core import Box
+    from ddma.methods.gp_abstraction import AffineImage, GPOracle, Residual, safe_exploration
+
+    k = RadialKernel("matern32", 1.0)
+    known = AffineImage(np.eye(1) * 0.5, np.eye(1), np.zeros(1))
+    g = ConfidentGaussianProcess(k, np.empty((0, 1)), np.empty(0), 0.2, 0.01, 0.1)
+    oracle = GPOracle(known, [Residual(0, (0,), g)], [0.1])
+    assert np.isclose(oracle.assumption().confidence, 0.9)
+    X = Box([-1.0], [1.0])
+    with pytest.raises(ValueError, match="random errors"):
+        safe_exploration(None, None, oracle, X, [[0.0]], [4], X, [0.0], steps=1)
+
+
 def test_printed_factor():
     """Prop. 1 with its regulariser 1 + 2/T and Prop. 3 (without the factor 1/2 of the usual
     definition of the information gain)."""

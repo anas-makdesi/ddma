@@ -192,17 +192,36 @@ class LearnedTransitions:
 
     def mask(self, sets) -> np.ndarray:
         """The mask over all states of a union of boxes (a set with ``lo`` and ``hi``, or a list of
-        them) that is made of whole cells, or of a mask over the cells. False outside."""
+        them) that is made of whole cells, or of a mask over the cells. False outside, also for a
+        box that reaches out of the grid (:meth:`check` takes such a box as possible there)."""
         return _mask(self.partition, sets)
+
+    def _label(self, sets):
+        """``(surely, possibly)`` over all states. They differ outside, if a box reaches out."""
+        surely = self.mask(sets)
+        if isinstance(sets, np.ndarray):
+            return surely, surely
+        boxes = sets if isinstance(sets, (list, tuple)) else [sets]
+        tol = 1e-9 * (self.partition.hi - self.partition.lo)
+        possibly = surely.copy()
+        possibly[-1] = any(
+            np.any(np.asarray(S.lo, float) < self.partition.lo - tol)
+            or np.any(np.asarray(S.hi, float) > self.partition.hi + tol)
+            for S in boxes
+        )
+        return surely, possibly
 
     def check(self, formula, propositions: Mapping) -> FormulaCheck:
         """Which cells satisfy a PCTL formula (:mod:`ddma.synthesis.pctl`) for **every** way of
         choosing actions: in ``yes`` every state of the cell does, in ``no`` none does.
 
-        ``propositions``: per name a set as in :meth:`mask`. The name ``inside`` is the box of the
+        ``propositions``: per name a set as in :meth:`mask`. Each state of the grid's box belongs
+        to one cell (``partition.index_of``: a common face to the upper one), and a proposition
+        holds at a state if its cell is in the set. A box may reach out of the grid; a mask over
+        the cells stands for a set without states outside. The name ``inside`` is the box of the
         grid. The paper asks for runs that stay in it; write this into the formula, as in
         ``P>=0.95 [ (!O & inside) U D ]``, since a run that has left may come back."""
-        labels = {name: self.mask(s) for name, s in dict(propositions).items()}
+        labels = {name: self._label(s) for name, s in dict(propositions).items()}
         labels.setdefault(INSIDE, np.arange(self.outside + 1) < self.outside)
         found = check_formula(self.model, formula, labels)
         g = Guarantee(
@@ -272,8 +291,9 @@ def confidence_levels(make, partition, formula, propositions, deltas) -> tuple:
     """How sure each answer can be: the check of ``formula`` for several values of :math:`\\delta`.
 
     ``make(delta)`` returns the :class:`LearnedMap` from the *same* data with total failure
-    probability ``delta``. Returns ``(yes, no)``, per state the smallest ``delta`` of ``deltas``
-    with this answer (1 where there is none).
+    probability ``delta``: all levels share kernel, regulariser, B, R and misfit, and a larger
+    ``delta`` must not give any process a smaller one. Returns ``(yes, no)``, per
+    state the smallest ``delta`` of ``deltas`` with this answer (1 where there is none).
 
     For one ``delta`` fixed before the data are seen, all its answers hold together with probability
     :math:`1 - \\delta`. The probability that some wrong answer gets a number at most

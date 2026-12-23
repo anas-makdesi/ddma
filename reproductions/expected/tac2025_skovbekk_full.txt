@@ -31,12 +31,12 @@
    500 data, k = 1     26 /    1 /    9   paper    27 /    1 /    8
    500 data, k = 5     26 /    1 /    9   paper    26 /    1 /    9
 5. Fig. 4, stay in the box for ever, 200 data, box [-2, 2]^2 assumed (not printed)
-   states: mean of upper minus lower probability, known / learned / paper's best
-       17: 1.000 / 1.000 / 1.000
-       65: 0.484 / 1.000 / 0.450
-      401: 0.077 / 1.000 / 0.250
-     1601: 0.037 / 0.998 / 0.195
-    10001: 0.014 / 0.990 / 0.165
+   number of states: mean of upper minus lower probability (paper: its best choice)
+       17: known 1.000, learned 1.000, paper 1.000
+       65: known 0.484, learned 1.000, paper 0.450
+      401: known 0.077, learned 1.000, paper 0.250
+     1601: known 0.037, learned 0.998, paper 0.195
+    10001: known 0.014, learned 0.990, paper 0.165
 6. Fig. 5, two modes, stay for k steps whatever is chosen, 1024 cells
    'no': some choice of modes leads out
    known               k =   1 yes  880, no  86
@@ -47,8 +47,8 @@
    4000 data per mode  k = inf yes  747, no  58
 7. Fig. 7, nonlinear, P>=0.95 [!O U<=k G], 2000 data, 128 x 128 cells, in per cent
    (the paper has 128 x 128 cells)
-   B and misfit: 45.3 and 1.6e-03, 6.9 and 8.6e-04
+   B and misfit: 46.2 and 1.7e-03, 6.9 and 8.6e-04
    k =   1 yes 35.8, no 54.8   paper yes 35.2, no 55.9   wrong answers 0
    k =   2 yes 38.6, no 39.2   paper yes 37.8, no 40.4   wrong answers 0
-   k =   3 yes 39.9, no 26.1   paper yes 38.9, no 26.6   wrong answers 0
+   k =   3 yes 39.9, no 26.0   paper yes 38.9, no 26.6   wrong answers 0
    k = inf yes 41.6, no  6.2   paper yes 40.1, no  7.1   wrong answers 0

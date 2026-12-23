@@ -149,6 +149,30 @@ def test_sets_made_of_cells(model):
         model.mask(np.ones(3, bool))
 
 
+def test_sets_that_reach_out_of_the_grid():
+    """x+ = 2x on [-1, 1]: a run can leave the grid into a set (found by the reviews)."""
+    P = RectangularPartition.uniform([-1], [1], [8])
+    lo, hi = P.cell_boxes(np.arange(8))
+    M = learned_transitions(Boxes(2 * lo[:, None], 2 * hi[:, None]), P)
+    for S in (Box([0.5], [3]), Box([1], [3])):
+        near = M.check("P>=0.95 [ X !O ]", {"O": S})
+        assert not near.yes[-2:].any() and near.yes[2:4].all()
+        assert not M.check("P>=0.95 [ F<=1 O ]", {"O": S}).no[6:].any()
+        assert not M.check("P<=0.05 [ F O ]", {"O": S}).yes[4:].any()
+    inner = M.check("P>=0.95 [ X !O ]", {"O": Box([0.5], [1])})
+    assert inner.yes[7]  # [0.75, 1] jumps over this O
+    assert M.check("P>=0.95 [ X !O ]", {"O": np.arange(8) >= 6}).yes[7]
+
+
+def test_answers_on_faces_follow_the_cells():
+    """f = 0.5, a common face: the state belongs to the upper cell, and so does the answer."""
+    P = RectangularPartition.uniform([0], [1], [4])
+    M = learned_transitions(Boxes(np.full((4, 1, 1), 0.5), np.full((4, 1, 1), 0.5)), P)
+    assert P.index_of(np.array([[0.5]]))[0] == 2
+    assert M.check("P>=0.9 [ X G ]", {"G": Box([0], [0.5])}).no[:-1].all()
+    assert M.check("P>=0.9 [ X G ]", {"G": Box([0.5], [1])}).yes[:-1].all()
+
+
 def test_confidence_levels():
     P = RectangularPartition.uniform([-1, -1], [1, 1], [16, 16])
     formula, sets = "P>=0.9 [ F<=1 G ]", {"G": Box([-0.25, -0.25], [0.25, 0.25])}

@@ -25,7 +25,7 @@ those of a normal law with standard deviation $R$.
 
 1. **Learn** each coordinate of $f(\cdot, a)$ by Gaussian process regression.
 2. **Bound the error.** With probability $1 - \delta$ over the data, $|f - \mu| \le \beta \sigma$ at all points at once.
-3. **Finite model.** The successors of a cell are the cells that meet the learned range over the cell, widened by the error.
+3. **Finite model.** The successors of a cell are the cells that contain a point of the learned range over the cell, widened by the error.
 4. **Check** a formula of probabilistic computation tree logic (PCTL), such as "reach $D$ and until then avoid $O$", and sort the
    cells into yes, no and undecided.
 
@@ -38,7 +38,8 @@ and 43.
 - **One confidence in place of a probability per step.** The source turns "the learning error is small with probability $p$" into "this
   transition has probability $p$" and multiplies over the steps. But $f$ is one fixed function: if it is far from the learned one at a point, it is
   so each time a run comes there. The product is no lower bound. In R-0124, item 5, a cell gets 0.96 although the answer is wrong for
-  20 % of the data sets. ddma uses one event of probability $1 - \delta$ on which all errors at all points are bounded. On it every
+  20 % of the data sets, and in a second example the bound tends to 1 for an event that never happens. (These small examples use the exact law of the
+  error; they refute the theorems, not the figures of the source.) ddma uses one event of probability $1 - \delta$ on which all errors at all points are bounded. On it every
   answer holds for sure and for any number of steps. The threshold $p$ in a formula then plays no role for this noise-free system.
 - **The norm bound $B$ is an assumption.** Prop. 2, which computes one, is false.
 - **A misfit $\zeta$.** Linear maps and polynomials have no finite norm for the squared exponential kernel, so no $B$ is true for the source's examples.
@@ -80,7 +81,8 @@ part $x_1$ is then too much.
 ## Reproduction (`reproductions/tac2025_skovbekk.py`)
 
 The source prints pictures, not counts. The counts below were read off its pixels. Its values of $B$ are not printed; ddma computes true ones
-from the known $f$. Confidence 0.95. In Figs. 2 and 7 simulated runs from 20,000 random states contradict no answer.
+from the known $f$, without a safety factor. The regulariser was set by hand per experiment: $\sigma$ is the standard deviation of the errors in Figs. 2 and 3,
+twice that in Figs. 4 and 5, 0.2 times and once for the two coordinates of Fig. 7. Confidence 0.95. In Figs. 2 and 7 simulated runs from 20,000 random states contradict no answer.
 
 | experiment | source, yes / no / undecided | ddma |
 |---|---|---|
@@ -95,7 +97,7 @@ from the known $f$. Confidence 0.95. In Figs. 2 and 7 simulated runs from 20,000
 | no time limit | 720 / 27 / 277 | 0 / 24 / 1000; with 4000 data per mode in place of 400: 747 / 58 / 219 |
 | Fig. 7, nonlinear, 1 step (per cent) | 35.2 / 55.9 / 8.9 | 35.8 / 54.8 / 9.4 |
 | 2 steps | 37.8 / 40.4 / 21.8 | 38.6 / 39.2 / 22.2 |
-| 3 steps | 38.9 / 26.6 / 34.5 | 39.9 / 26.1 / 34.0 |
+| 3 steps | 38.9 / 26.6 / 34.5 | 39.9 / 26.0 / 34.1 |
 | no time limit | 40.1 / 7.1 / 52.8 | 41.6 / 6.2 / 52.2 |
 
 So the corrected method decides about as much as the source reports, and more in Fig. 2, with a guarantee. The exception is the two-mode
@@ -107,7 +109,7 @@ data, 309,092 states, 35 hours; its controller, speed and time step are not prin
 
 ## Known issues in the source
 
-Prop. 2 is false; Thms. 1 and 2 take one error for many independent ones (major); Assumption 1 fails in every example; the margin of Prop. 4 is 0 as printed for
+Prop. 2 is false; Thms. 1 and 2 take one error for many independent ones (major); Assumption 1 fails in every example whose map is printed; the margin of Prop. 4 is 0 as printed for
 cells side by side. Details and counterexamples: R-0124.
 
 ## Related work

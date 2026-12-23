@@ -102,7 +102,7 @@ class ConfidentGaussianProcess(NoisyGaussianProcess):
 
     def printed_beta(self, delta: float) -> float:
         """The factor of [skovbekk2025formal], Props. 1 and 3: :math:`B + R\\sqrt{2(\\Gamma + 1 +
-        \\ln(1/\\delta))}` with :math:`\\Gamma = T\\ln(1 + s/\\sigma^2)`. It is a bound only for
+        \\ln(1/\\delta))}` with :math:`\\Gamma = T\\ln(1 + s/\\sigma^2)`. It is stated only for
         :math:`\\sigma^2 = 1 + 2/T`, which is checked."""
         T = len(self)
         if not np.isclose(self.regulariser**2, 1 + 2 / T, rtol=1e-9):
@@ -168,9 +168,11 @@ class ConfidentGaussianProcess(NoisyGaussianProcess):
         .. math::
 
             |f(x) - \\mu(c)| \\le \\beta\\sigma_T(c) + \\sum_i h_i (|\\partial_i\\mu(c)| +
-            \\beta\\tau_i(c)) + \\tfrac{\\sqrt{3s}}{2} B \\sum_i (h_i/\\ell_i)^2 + \\text{misfit},
+            \\beta\\tau_i(c)) + \\tfrac{\\sqrt{3s}}{2} B \\sum_i (h_i/\\ell_i)^2 + \\zeta \\Big(1 +
+            \\|w(c)\\|_1 + \\sum_i h_i \\|w_i(c)\\|_1\\Big),
 
-        with :math:`\\tau_i` the posterior standard deviation of :math:`\\partial_i f`. Other
+        with :math:`\\tau_i` the posterior standard deviation of :math:`\\partial_i f` and
+        :math:`w, w_i` the weights of the data in :math:`\\mu, \\partial_i\\mu`. Other
         kernels: the interval at c widened by B times the RKHS distance of h."""
         lo, hi = self._points(lo), self._points(hi)
         if lo.shape != hi.shape or np.any(lo > hi):
@@ -250,7 +252,7 @@ def rkhs_approximation(
     ridge: float = 1e-8,
     points: int | None = None,
 ):
-    """``(B, zeta)``: a function g of the RKHS with norm B (exact, as a sum of kernels) and
+    """``(B, zeta)``: a function g of the RKHS with norm at most B (a sum of kernels) and
     :math:`|f - g| \\le \\zeta` on the box ``[lo, hi]``, for a **known** function f and the squared
     exponential kernel. It says which ``norm_bound`` and ``misfit`` are true for f; for an unknown
     function they are assumptions.
@@ -258,7 +260,8 @@ def rkhs_approximation(
     - ``f(x)`` (k, n) -> (k,); ``slope(x)`` (k, n) -> (k, n), its gradient;
     - ``curvature``: a bound on :math:`|v^\\top \\nabla^2 f(x) v|` over the box and all v with
       :math:`\\sum_i (v_i/\\ell_i)^2 \\le 1` (0 for an affine function);
-    - ``centres`` per axis and ``ridge``: larger ridge gives smaller B and larger zeta;
+    - ``centres`` per axis and ``ridge``: larger ridge gives smaller B and larger zeta (below
+      about 1e-13 the allowance for rounding makes B large);
     - ``points`` per axis at which the gap is computed (default: 40,000 in all).
 
     zeta is checked on a grid with the second-order remainder of item 3 of R-0124, so it holds
@@ -276,7 +279,10 @@ def rkhs_approximation(
     z = mesh(int(centres))
     K = kernel(z, z)
     c = np.linalg.solve(K + ridge * kernel.variance * np.eye(len(z)), np.asarray(f(z), float))
-    B = float(np.sqrt(max(c @ K @ c, 0.0)))
+    # rounding: every kernel value and every sum of len(z) terms is off by a few units
+    rounding = 8 * (len(z) + 4) * np.finfo(float).eps * kernel.variance
+    size = float(np.abs(c).sum())
+    B = float(np.sqrt(max(c @ K @ c, 0.0) + rounding * size**2))
     m = max(3, int(round(40_000 ** (1 / n))) if points is None else int(points))
     x = mesh(m)
     h = (hi - lo) / (m - 1) / 2
@@ -288,6 +294,9 @@ def rkhs_approximation(
         gap = np.abs(np.asarray(f(p), float) - k @ c)
         grad = np.stack([(k * (z[None, :, j] - p[:, j, None])) @ c for j in range(n)], 1) / ls**2
         gap += np.sum(h * np.abs(np.asarray(slope(p), float) - grad), axis=1)
-        zeta = max(zeta, float(gap.max()))
+        zeta = float(np.maximum(zeta, gap.max()))  # keeps nan
+    if not np.isfinite(zeta) or not np.isfinite(B):
+        raise ValueError("f, its slope or the coefficients are not finite")
+    zeta += rounding * size * (1 + float(np.sum(h * (hi - lo) / ls**2)))
     zeta += r2 / 2 * (float(curvature) + np.sqrt(3 * kernel.variance) * B)
     return B, zeta

@@ -40,7 +40,7 @@ def _applies(view):
     if k.whole_map is None:
         return "needs a norm bound and a misfit for the whole map (Assumption 1)"
     if k.w_lo is None or np.any(k.w_lo) or np.any(k.w_hi):
-        return "needs a deterministic map (Def. 1)"
+        return "needs a deterministic map (eq. (1))"
     if not hasattr(view.sets.get("U"), "lo"):
         return "needs a box input set"
     if float(ctx_cells(view)) ** view.n_x > 5e6:
