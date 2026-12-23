@@ -167,9 +167,9 @@ def sure_noise(a, b, z_lo, z_hi, enters: str = "add") -> tuple:
     :math:`z v \\in [a, b]` (``"multiply"``) for **every** :math:`z \\in [z_{lo}, z_{hi}]`; an
     interval, empty when ``lo > hi``. Arrays are matched entry by entry.
 
-    These are :math:`(\\epsilon_3, \\epsilon_4)` of `skovbekk2023formal`, Cor. 2 and, for positive
-    numbers, Cor. 3 (which print 0, 0 where the interval here is empty); any sign: ``R-0125``,
-    item 2."""
+    These are :math:`(\\epsilon_3, \\epsilon_4)` of `skovbekk2023formal`, Cor. 2 (which prints
+    0, 0 where the interval here is empty) and, for positive numbers, Cor. 3; any sign:
+    ``R-0125``, item 2."""
     a, b, z_lo, z_hi = _numbers(a, b, z_lo, z_hi, enters)
     l1, h1 = _solve(a, b, z_lo, enters)
     l2, h2 = _solve(a, b, z_hi, enters)
@@ -267,7 +267,9 @@ def _range_by_shift(law, a, b, z_lo, z_hi, enters):
 
 
 # ------------------------------------------------------------------ any partition of the noise
-def piecewise_landing_range(post_lo, post_hi, prob, targets, *, inner=None) -> tuple:
+def piecewise_landing_range(
+    post_lo, post_hi, prob, targets, *, inner=None, complete=False
+) -> tuple:
     """``(lo, hi)``, arrays (K, J): bounds on the probability of landing in J targets from K cells
     for **any** finite cover of the noise by pieces (`skovbekk2023formal`, Thm. 1).
 
@@ -276,6 +278,9 @@ def piecewise_landing_range(post_lo, post_hi, prob, targets, *, inner=None) -> t
     - ``prob`` (M,): the probabilities of the pieces. They must overlap only in sets of
       probability 0. A sum below 1 is allowed: the missing mass may land anywhere, so it is added
       to the upper bounds;
+    - ``complete``: the pieces hold every noise value, up to probability 0. Only then can a bound
+      be exactly 0 or 1. For Gaussian noise give the tails as pieces of their own: the pieces on
+      ``[-9, 9]`` alone have a sum that rounds to 1, although something is missing;
     - ``targets``: a list of boxes or a pair of corner arrays (J, n);
     - ``inner``: upper corners of closed boxes inside the targets, for targets that do not contain
       their upper sides (default: the targets are closed).
@@ -291,24 +296,25 @@ def piecewise_landing_range(post_lo, post_hi, prob, targets, *, inner=None) -> t
         raise ValueError("the boxes of the successors must satisfy lo <= hi")
     if not np.all(prob >= 0) or prob.sum() > 1 + 1e-12:
         raise ValueError("prob must be nonnegative and sum to at most 1")
-    prob = prob / max(prob.sum(), 1.0)
+    if complete and prob.sum() < 1 - 1e-12:
+        raise ValueError("complete=True, but the probabilities do not sum to 1")
     t_lo, t_hi, _ = _target_boxes(targets, post_lo.shape[2])
     if not np.all(t_lo <= t_hi):
         raise ValueError("the target boxes must satisfy lo <= hi")
     t_in = t_hi if inner is None else np.atleast_2d(np.asarray(inner, float))
     if t_in.shape != t_hi.shape or not np.all(t_in <= t_hi):
         raise ValueError("inner must hold one corner per target, not above its upper corner")
-    rest = max(1.0 - prob.sum(), 0.0)
     lo, hi = np.empty((2, post_lo.shape[0], t_lo.shape[0]))
     slack = 4 * prob.size * _EPS
+    rest, excess = max(1.0 - prob.sum(), 0.0) + slack, max(prob.sum() - 1.0, 0.0) + slack
     for j in range(t_lo.shape[0]):
         inside = np.all((post_lo >= t_lo[j]) & (post_hi <= t_in[j]), axis=2)
         meets = np.all((post_lo <= t_hi[j]) & (post_hi >= t_lo[j]), axis=2)
-        # exactly 1 (0) when every piece counts (none does) and no mass is missing
-        lo[:, j] = np.maximum(inside @ prob - slack, 0.0)
-        hi[:, j] = np.minimum(meets @ prob + rest + slack, 1.0)
-        lo[:, j] = np.where(inside.all(axis=1) & (rest == 0.0), 1.0, lo[:, j])
-        hi[:, j] = np.where(~meets.any(axis=1) & (rest == 0.0), 0.0, hi[:, j])
+        lo[:, j] = np.maximum(inside @ prob - excess, 0.0)
+        hi[:, j] = np.minimum(meets @ prob + rest, 1.0)
+        if complete:
+            lo[inside.all(axis=1), j] = 1.0
+            hi[~meets.any(axis=1), j] = 0.0
     return lo, hi
 
 

@@ -114,6 +114,71 @@ def test_table_lookup_is_caught():
         )
 
 
+@pytest.mark.parametrize(
+    "step",
+    [
+        lambda s: ({True: s[0]}.get(s[0] == 5000, ite(s[0] > 0, s[0] - 1, s[0])),),
+        lambda s: (ite((s[0] == 5000) in {True}, s[0], ite(s[0] > 0, s[0] - 1, s[0])),),
+    ],
+)
+def test_table_lookup_by_a_condition_is_caught(step):
+    """The state 5000 stays where it is, so "the goal is reached" is false; the lookup used to
+    miss it and the proof was about another program."""
+    goal = {"goal": lambda s: s[0] <= 0}
+    with pytest.raises(TypeError, match="table"):
+        IntegerProgram(("x",), step, goal)
+    p = countdown(goal["goal"], goal["goal"])
+    with pytest.raises(TypeError, match="table"):
+        learn_bisimulation(p, features=lambda s: step(s))
+
+
+@pytest.mark.parametrize("wrap", [lambda c: (c,), lambda c: [c, c], lambda c: None])
+def test_a_predicate_returns_one_condition(wrap):
+    """A comma too many made the predicate true everywhere."""
+    good = {"goal": lambda s: s[0] <= 0}
+    bad = lambda s: wrap(s[0] <= 0)  # noqa: E731
+    with pytest.raises(TypeError, match="label 'goal' must return one condition"):
+        IntegerProgram(("x",), lambda s: s, {"goal": bad})
+    with pytest.raises(TypeError, match="domain must return one condition"):
+        IntegerProgram(("x",), lambda s: s, good, domain=bad)
+    with pytest.raises(TypeError, match="initial predicate must return one condition"):
+        IntegerProgram(("x",), lambda s: s, good, initial=bad)
+    for constant in (True, np.bool_(True), 1):
+        IntegerProgram(("x",), lambda s: s, {"goal": lambda s, c=constant: c})
+
+
+def test_tilde_on_a_condition_is_caught():
+    """In Python ~True is -2, which counts as true: the state 500 stays for ever, and the proof
+    said that the goal is reached."""
+    goal = {"goal": lambda s: s[0] <= 0}
+    down = lambda s: ite(s[0] > 0, s[0] - 1, s[0])  # noqa: E731
+    step = lambda s: (ite(~(s[0] > 100), ite(s[0] > 100, s[0], down(s)), down(s)),)  # noqa: E731
+    with pytest.raises(TypeError, match="negate"):
+        IntegerProgram(("x",), step, goal)
+    with pytest.raises(TypeError, match="negate"):
+        IntegerProgram(("x",), lambda s: s, goal, domain=lambda s: ~(s[0] > 100))
+    z3 = pytest.importorskip("z3")
+    assert z3.is_not(~(z3.Int("a") > 1))  # Z3 itself is as before
+
+
+def test_labels_that_differ_far_away_end_the_search():
+    """The two readings of the label differ only above 100, where no small state shows it."""
+    big = lambda s: s[0] > 100 if not isinstance(s[0], int) else False  # noqa: E731
+    p = IntegerProgram(("x",), lambda s: s, {"big": big})
+    with pytest.raises(ValueError, match="a proposition differs at"):
+        learn_bisimulation(p, time_limit=20)
+
+
+def test_class_of_a_state_does_not_overflow():
+    tree = ObservationTree(frozenset(), 1, ((np.int8(50),),), (np.int8(0),), (0, 1))
+    assert tree.leaf((3,)) == 0  # 150 does not fit in eight bits
+    tree = ObservationTree(frozenset(), 1, ((np.int64(2**40),),), (np.int64(0),), (0, 1))
+    assert tree.leaf((2**23,)) == 0
+    tree = ObservationTree(frozenset(), 1, ((0.5,),), (-1,), (0, 1))
+    with pytest.raises(TypeError):
+        tree.leaf((4,))
+
+
 def test_guard_leaves_other_threads_alone():
     z3 = pytest.importorskip("z3")
     out = []

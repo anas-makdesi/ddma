@@ -212,13 +212,15 @@ def test_any_cover_of_the_noise():
         if before is not None:
             assert np.all(a >= before[0] - 1e-12) and np.all(b <= before[1] + 1e-12)
         before = a, b
-    np.testing.assert_array_equal(before[0][:, 1], 1.0)
+    np.testing.assert_allclose(before[0][:, 1], 1.0, atol=1e-12)
 
 
 def test_missing_mass_may_land_anywhere():
     post = np.zeros((1, 1, 1)), np.ones((1, 1, 1))
     lo, hi = piecewise_landing_range(*post, [0.9], ([[0.0], [2.0]], [[1.0], [3.0]]))
     np.testing.assert_allclose((lo[0], hi[0]), ((0.9, 0.0), (1.0, 0.1)), atol=1e-12)
+    with pytest.raises(ValueError, match="complete"):
+        piecewise_landing_range(*post, [0.9], ([[0.0]], [[1.0]]), complete=True)
     for bad in ([1.2], [-0.1], [0.5, 0.5]):
         with pytest.raises(ValueError):
             piecewise_landing_range(*post, bad, ([[0.0]], [[1.0]]))
@@ -396,3 +398,22 @@ def test_clusters_refuse_a_model_for_other_disturbances():
     assert cluster_bounds(small, model, 5, safe=inside).lower.max() > 0.9
     with pytest.raises(ValueError, match="not a model"):
         cluster_bounds(big, model, 5, safe=inside)
+
+
+def test_exact_answers_only_for_a_complete_cover():
+    """The sum of the probabilities may round to a value on either side of 1."""
+    p = np.array([0.19845182472407605, 0.4335740054075339, 0.054978645563731,
+                  0.30875072736001813, 0.004244796944640983])  # fmt: skip
+    post = np.zeros((1, 5, 1)), np.ones((1, 5, 1))
+    targets = ([[0.0], [2.0]], [[1.0], [3.0]])
+    for scale in (1 - 3e-16, 1.0, 1 + 3e-16):
+        lo, hi = piecewise_landing_range(*post, p * scale, targets, complete=True)
+        assert (lo[0, 0], hi[0, 0], lo[0, 1], hi[0, 1]) == (1.0, 1.0, 0.0, 0.0)
+        lo, hi = piecewise_landing_range(*post, p * scale, targets)
+        assert 1 - 1e-14 < lo[0, 0] < 1 and 0 < hi[0, 1] < 1e-14
+
+
+def test_weights_are_normalised():
+    law = Mixture1D([0.5 + 4e-13] * 2, [core.Uniform1D(0, 1)] * 2)
+    p, err = law.mass(0.0, 0.5)
+    assert abs(p - 0.5) <= err + 1e-16
