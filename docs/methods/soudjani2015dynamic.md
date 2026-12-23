@@ -1,7 +1,7 @@
 # Soudjani et al. 2015: dynamic Bayesian networks
 
-**Source:** `soudjani2015dynamic` (CONCUR 2015; read as arXiv:1507.00509v1); journal version `soudjani2017dynamic` (Acta Informatica 2017, not opened: no
-open text found). **Code:** {mod}`ddma.methods.bayesian_network`; tests `tests/test_bayesian_network.py`; reproduction
+**Source:** `soudjani2015dynamic` (CONCUR 2015; read as arXiv:1507.00509v1); journal version `soudjani2017dynamic` (Acta Informatica 2017, not opened: the
+site of its open copy is blocked for us). **Code:** {mod}`ddma.methods.bayesian_network`; tests `tests/test_bayesian_network.py`; reproduction
 `reproductions/concur2015_soudjani.py`. **Theory:** [R-0144](../theory/R-0144.md), item 8.
 
 ## Status
