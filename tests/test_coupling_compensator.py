@@ -441,8 +441,9 @@ def test_equal_noise_in_other_coordinates(seed):
     A, G = rng.uniform(-0.5, 0.5, (2, 2)), rng.normal(size=(2, 2))
     c = _system(A, np.eye(2), [[1.0, 0.0]], G)
     small, T = decoupled(_system(A, np.eye(2), [[1.0, 0.0]], G, 1.0))
-    r = compensated_relation(c, small, P=np.linalg.inv(T), Q=np.zeros((2, 2)), delta=0.01)
-    assert r.delta_noise == 0.0 and r.epsilon < 1e-3
+    for maps in ({}, dict(P=np.linalg.inv(T), Q=np.zeros((2, 2)))):
+        r = compensated_relation(c, small, delta=0.01, **maps)
+        assert r.delta_noise == 0.0 and r.epsilon < 1e-3
 
 
 def test_feedback_limit_that_fills_the_room():
@@ -454,3 +455,41 @@ def test_feedback_limit_that_fills_the_room():
     assert r.feedback[0] <= 0.03
     model = r.as_abstraction([-0.5, 0.0, 0.5]).abstract.stochastic_transitions()
     assert model.enabled_mask[:60].all()
+
+
+def test_terms_in_very_different_units():
+    """A small input or noise next to a large one is not taken for rounding."""
+    M = dict(F=np.zeros((1, 1)), K=np.zeros((2, 1)), R=np.eye(2), M=np.eye(1))
+    one = core.LinearSystem([[0.5]], [[1e3, 1e-9]], _whole(1), _whole(2), C=[[1.0]])
+    box = core.Box([-1.0, -1e9], [1.0, 1e9])
+    two = core.LinearSystem([[0.5]], [[1e3, 0.0]], _whole(1), box, C=[[1.0]])
+    r = compensated_relation(LinearGaussianSystem(one, [[1.0]]), LinearGaussianSystem(two, [[1.0]]),
+                             P=np.eye(1), Q=np.zeros((2, 1)), **M)  # fmt: skip
+    assert r.epsilon == pytest.approx(2.0, rel=1e-3)
+    A, C = 0.5 * np.eye(2), [[0.0, 1.0]]
+    c = _system(A, np.eye(2), C, np.diag([1e5, 1e-7]))
+    a = _system(A, np.eye(2), C, np.diag([1e5, -1e-7]), 1.0)
+    with pytest.raises(ValueError, match="delta_noise"):
+        compensated_relation(c, a, P=np.eye(2), Q=np.zeros((2, 2)), delta=0.0)
+
+
+def test_gain_r_with_inputs_in_different_units():
+    """R = diag(10/3, 1e-5 / 0.3) makes the abstract input disappear from the error."""
+    pytest.importorskip("cvxpy")
+    A = np.diag([0.9, 0.8])
+    c = _system(A, np.diag([0.3, 0.3e5]), np.eye(2), np.eye(2), 100.0)
+    a = _system(A, np.eye(2), np.eye(2), np.eye(2), 1.0)
+    X = ddma.RectangularPartition.uniform([-5, -5], [5, 5], [100, 100])
+    r = compensated_relation(c, a, cells=X, delta=0.0, K=np.zeros((2, 2)))
+    np.testing.assert_allclose(r.R, np.diag([10 / 3, 1e-4 / 3]), rtol=1e-12, atol=1e-18)
+    assert r.epsilon < 0.578
+
+
+def test_nearly_no_noise_counts_as_none():
+    s = _system([[0.0]], [[1.0]], [[1.0]], [[1e-12]], 2.0)
+    r = compensated_relation(s, cells=ddma.RectangularPartition.uniform([0.0], [2.0], [4]),
+                             F=np.zeros((1, 1)), K=np.zeros((1, 1)), R=np.eye(1),
+                             M=np.eye(1))  # fmt: skip
+    b = robust_bounds(r.as_abstraction([1.25]), 1, target=core.Box([1.0], [1.5]),
+                      avoid=core.Box([-1.0], [1.0 + 1e-10]))  # fmt: skip
+    assert b.at([1.75])[0] == 0.0

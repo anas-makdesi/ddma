@@ -32,7 +32,9 @@ strong pull costs probability and a weak one leaves a large error. With
   relation and the joint law that a controller needs;
 - :func:`robust_bounds`: bounds on the probability of a goal that pay :math:`\\delta` only until
   the goal is decided (`haesaert2018robust`, Thm. 4, and an upper bound). Without a grid, use
-  :func:`ddma.core.probability_bounds` with a finite model of the smaller system.
+  :func:`ddma.core.probability_bounds` with a finite model of the smaller system. With a grid that
+  function does not apply: it counts leaving the grid as a certain failure (sets are refused,
+  masks are not).
 
 Whatever produced the matrices, :math:`\\varepsilon` and :math:`\\delta` are computed again from
 them. Rounding is not certified.
@@ -515,10 +517,11 @@ def _corners(cells) -> np.ndarray:
     return (signs.reshape(-1, half.size) * half)[: 2 ** (half.size - 1)]
 
 
-def _difference(X, Y) -> np.ndarray:
-    """:math:`X - Y`, with entries that are rounding of the terms set to zero."""
-    out = X - Y
-    size = max(np.abs(X).max(initial=0.0), np.abs(Y).max(initial=0.0))
+def _difference(X1, Y1, X2, Y2) -> np.ndarray:
+    """:math:`X_1 Y_1 - X_2 Y_2`, with entries that are rounding of their own terms set to
+    zero."""
+    out = X1 @ Y1 - X2 @ Y2
+    size = np.abs(X1) @ np.abs(Y1) + np.abs(X2) @ np.abs(Y2)
     return np.where(np.abs(out) <= SAME_TOL * size, 0.0, out)
 
 
@@ -619,7 +622,7 @@ def _optimise(concrete, abstract, corners, P, K, R, F, r, c_w, c_u, limit) -> tu
     A, B, C, G = concrete.matrices
     _, H, _, Ga = abstract.matrices
     n, m, d, p, q = A.shape[0], B.shape[1], G.shape[1], C.shape[0], H.shape[1]
-    D = _difference(G, P @ Ga)
+    D = _difference(G, np.eye(d), P, Ga)
     X = cp.Variable((n, n), symmetric=True)
     rules = []
     if F is not None:
@@ -643,7 +646,7 @@ def _optimise(concrete, abstract, corners, P, K, R, F, r, c_w, c_u, limit) -> tu
     step = A @ X + B @ KX + G @ Y
     columns = [(step, lam * X)]
     use_w = bool(np.any(D)) and c_w > 0
-    use_u = R is None or np.any(_difference(B @ R, P @ H))
+    use_u = R is None or np.any(_difference(B, R, P, H))
     if use_w:
         columns.append((D, a * np.eye(d)))
     if use_u:
@@ -695,12 +698,9 @@ def _optimise(concrete, abstract, corners, P, K, R, F, r, c_w, c_u, limit) -> tu
     if best is None:
         raise ValueError(
             "no invariant ellipsoid found: allow a larger delta, or K when the error can only be "
-            "corrected through the input"
+            "corrected through the input (or the error shrinks too slowly for the solver)"
         )
-    M, K_, R_, F_ = found[1.0 - 10.0**-best]
-    if R is None and np.any(R_):  # any R is valid; digits beyond the solver's accuracy go
-        R_ = np.round(R_, 6 - int(np.ceil(np.log10(np.abs(R_).max()))))
-    return M, K_, R_, F_
+    return found[1.0 - 10.0**-best]
 
 
 def compensated_relation(
@@ -763,6 +763,10 @@ def compensated_relation(
     F = None if F is None else _given(F, (d, n), "F")
     K = None if K is None else _given(K, (m, n), "K")
     R = None if R is None else _given(R, (m, q), "R")
+    if R is None:  # R enters through B R - P B_a alone, so an R that makes it zero is best
+        exact = np.linalg.lstsq(B, P @ abstract.nominal.B)[0]
+        if not np.any(_difference(B, exact, P, abstract.nominal.B)):
+            R = exact
     if feedback_limit is not None:
         feedback_limit = np.broadcast_to(np.asarray(feedback_limit, float), (m,))
         if not (np.all(feedback_limit > 0) and np.all(np.isfinite(feedback_limit))):
@@ -776,13 +780,11 @@ def compensated_relation(
     else:
         c_u = _radius(abstract) ** 2
     if M is None:
-        dof = _rank(_difference(G, P @ abstract.noise_matrix))
+        dof = _rank(_difference(G, np.eye(d), P, abstract.noise_matrix))
         c_w = _quantile(delta_noise, dof) if dof else 0.0
         if not np.isfinite(c_w):
             raise ValueError("the noise matrices differ (G and P G_a): give delta_noise > 0")
-        if not np.isfinite(c_u) and (
-            R is None or np.any(_difference(B @ R, P @ abstract.nominal.B))
-        ):
+        if not np.isfinite(c_u) and (R is None or np.any(_difference(B, R, P, abstract.nominal.B))):
             raise ValueError("the input set of the abstract system must be bounded")
         c_bound = c_u if np.isfinite(c_u) else 0.0
         args = (corners, P, K, R, F, radius, c_w, c_bound, feedback_limit)
@@ -801,8 +803,8 @@ def compensated_relation(
     L = _factor(M)
     Li = np.linalg.inv(L)
     S = L @ (A + B @ K + G @ F) @ Li
-    D = L @ _difference(G, P @ abstract.noise_matrix)
-    V = L @ _difference(B @ R, P @ abstract.nominal.B)
+    D = L @ _difference(G, np.eye(d), P, abstract.noise_matrix)
+    V = L @ _difference(B, R, P, abstract.nominal.B)
     if np.linalg.norm(S) <= 1e-13 * np.linalg.norm(L @ A) * np.linalg.norm(Li):
         S = np.zeros_like(S)
     dof = _rank(D)
@@ -854,14 +856,16 @@ class RobustBounds(ProbabilityBounds):
         return (0.0, 1.0) if q < 0 else (float(self.open_lower[q]), float(self.open_upper[q]))
 
 
-def _output_has_density(witness) -> bool:
-    """Whether the noise reaches every direction of the concrete output, so that the output is
-    on the boundary of a box or a union of boxes with probability 0."""
+def _output_has_density(witness, eps) -> bool:
+    """Whether the noise reaches every direction of the concrete output, with a spread that is
+    large beside the tolerance ``TIE_TOL * eps``. The output is then on (or that close to) the
+    boundary of a box or a union of boxes with probability 0 (below 1e-6 per face)."""
     system = getattr(witness, "concrete", None)
     if not isinstance(system, LinearGaussianSystem):
         return False
     CG = system.nominal.C @ system.noise_matrix
-    return _rank(CG) == CG.shape[0]
+    spread = np.linalg.svd(CG @ CG.T, compute_uv=False)[-1] ** 0.5
+    return _rank(CG) == CG.shape[0] and spread >= 1e6 * TIE_TOL * np.max(eps)
 
 
 def robust_bounds(
@@ -928,7 +932,7 @@ def robust_bounds(
         return inside, meeting
 
     large = eps * (1 + TIE_TOL)
-    ties = eps * (1 - TIE_TOL) if _output_has_density(r.witness) else large
+    ties = eps * (1 - TIE_TOL) if _output_has_density(r.witness, eps) else large
     (S_in, _), (_, S_out) = tests(safe, True, ties), tests(safe, True, large)
     (T_in, _), (_, T_out) = tests(target, False, ties), tests(target, False, large)
     (_, A_out), (A_in, _) = tests(avoid, False, ties), tests(avoid, False, large)
