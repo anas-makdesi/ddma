@@ -638,7 +638,7 @@ class Polytope:
                         v /= r
             return Polytope(H, k, H_eq, k_eq)._with_points(self, lambda V: V @ A.T + b)
         self._need_bounded("affine_image() with a singular or non-square map")
-        return Polytope.from_vertices(self.vertices() @ A.T + b)
+        return Polytope.from_vertices(self._spanning() @ A.T + b)
 
     def translate(self, v) -> Polytope:
         """:math:`X + v` (exact)."""
@@ -665,7 +665,7 @@ class Polytope:
             return Polytope.empty(self.dim)
         self._need_bounded("minkowski_sum()")
         Q._need_bounded("minkowski_sum()")
-        V, W = self.vertices(), Q.vertices()
+        V, W = self._spanning(), Q._spanning()
         S = (V[:, None, :] + W[None, :, :]).reshape(-1, self.dim)
         return Polytope.from_vertices(S)
 
@@ -825,14 +825,30 @@ class Polytope:
         """This set, with the points of ``source`` (see :meth:`from_vertices`) mapped by ``f``:
         the box of an image is then still the one around the points."""
         if source._points is not None:
-            self._points = f(source._points) + 0.0
+            with np.errstate(over="ignore", invalid="ignore"):
+                V = f(source._points) + 0.0
+            if np.all(np.isfinite(V)):
+                self._points, self._empty, self._bounded = V, False, True
         return self
+
+    def _spanning(self) -> np.ndarray:
+        """Points whose hull is the (bounded) set: the vertices, or all points given when
+        Qhull took the set for flat and dropped some that its box needs."""
+        V, given = self.vertices(), self._points
+        if given is None or (
+            np.array_equal(V.min(axis=0), given.min(axis=0))
+            and np.array_equal(V.max(axis=0), given.max(axis=0))
+        ):
+            return V
+        return given
 
     def __reduce__(self):
         return (
             type(self),
             (np.array(self.H), np.array(self.k), np.array(self.H_eq), np.array(self.k_eq)),
-            None if self._points is None else {"_points": self._points},
+            None
+            if self._points is None
+            else {"_points": self._points, "_empty": False, "_bounded": True},
         )
 
     def to_dict(self) -> dict:

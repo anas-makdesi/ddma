@@ -218,11 +218,36 @@ def test_a_coordinate_with_one_value_stays_fixed():
     B = P.box_hull()
     value = Fraction(0.1) / 3
     assert Fraction(float(B.lo[1])) <= value <= Fraction(float(B.hi[1]))
-    assert list(np.flatnonzero(~fixed_coordinates(B.lo, B.hi))) == [0]
+    assert list(np.flatnonzero(~fixed_coordinates(P, B))) == [0]
     assert _corners(P, n, "u").shape == (2, n)
-    assert list(fixed_coordinates([0, 0, -np.inf, 1], [0, 1e-300, 0, 1 + 1e-12])) == [
-        True, False, False, False,
-    ]  # fmt: skip
+
+
+def test_a_thin_box_keeps_its_coordinate():
+    """Only the rounding of a proven box is ignored, never a width that the user gave."""
+    thin = Box([1e15, 1], [1e15 + 2, np.nextafter(1, 2)])
+    assert not fixed_coordinates(thin, thin).any()
+    assert _corners(thin, 2, "u").shape == (4, 2)
+
+
+def test_singular_images_and_sums_keep_the_points():
+    P = Polytope.from_vertices([[0, 0], [1e10, 0], [0, 1.0]])
+    assert P.projection([1]).box_hull() == Box([0], [1])
+    assert P.minkowski_sum(Box([0, 0], [0, 0])).box_hull() == Box([0, 0], [1e10, 1])
+    Q = Polytope.from_vertices([[1e20], [2e20]])
+    assert copy.copy(Q).box_hull() == Q.box_hull() == Box([1e20], [2e20])
+
+
+def test_frames_do_not_add_cells():
+    G = RectangularPartition([np.arange(-3.0, 4)] * 2)
+    unit = Polytope.from_box(Box([0, 0], [1, 1]))
+    same = FramePartition(Frame.identity(2), G)
+    assert np.array_equal(same.cells_meeting(unit), G.cells_meeting(unit))
+    # an unbounded strip along a direction that the frame has only up to rounding
+    c = np.cos(np.pi / 4)
+    G = RectangularPartition([np.linspace(-5, 5, 11)] * 2)
+    turned = FramePartition(Frame.linear([[c, np.sin(np.pi / 4)], [-np.sin(np.pi / 4), c]]), G)
+    cells = turned.cells_meeting(Polytope([[1, 1], [-1, -1]], [1, 1]))
+    assert len(cells) == 20
 
 
 def test_numbers_near_the_end_of_the_range():

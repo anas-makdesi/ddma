@@ -110,7 +110,7 @@ class _Inputs:
         # the mean of the vertices can round off a coordinate that is fixed
         self.center = np.clip(_center(A), hull.lo, hull.hi)
         self.corners = _vertices(hull) if self.vertices is None else self.vertices
-        self.fixed = fixed_coordinates(hull.lo, hull.hi)  # coordinates that cannot be chosen
+        self.fixed = fixed_coordinates(A, hull)  # coordinates that cannot be chosen
 
     def rise(self, D, a) -> np.ndarray:
         """:math:`\\max_{b \\in \\mathcal A} d^\\top (b - a)` for each row ``d``: the

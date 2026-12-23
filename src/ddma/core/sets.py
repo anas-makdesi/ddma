@@ -101,14 +101,17 @@ class SupportFunction(Protocol):
         ...
 
 
-def fixed_coordinates(lo, hi) -> np.ndarray:
-    """Per coordinate: whether the bounds are one value up to rounding (16 units in the last
-    place). A proven box, rounded outward, has such a width where a set has one value that is
-    no floating-point number, as :math:`x = 1/3`."""
-    lo, hi = np.asarray(lo, float), np.asarray(hi, float)
-    with np.errstate(invalid="ignore"):
+def fixed_coordinates(S, hull) -> np.ndarray:
+    """Per coordinate: whether the set ``S`` with box hull ``hull`` has one value there. For a
+    :class:`Box` that is ``lo == hi``. The proven box of another set is rounded outward, so
+    a value that is no floating-point number, as :math:`x = 1/3`, leaves a width of a unit in
+    the last place; up to two count as one value."""
+    lo, hi = np.asarray(hull.lo, float), np.asarray(hull.hi, float)
+    if isinstance(S, Box):
+        return hi <= lo
+    with np.errstate(invalid="ignore", over="ignore"):
         size = np.maximum(np.abs(lo), np.abs(hi))
-        return (hi <= lo) | (np.isfinite(size) & (hi - lo <= 16 * np.finfo(float).eps * size))
+        return (hi <= lo) | (np.isfinite(size) & (hi - lo <= 2 * np.spacing(size)))
 
 
 class Box:

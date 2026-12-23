@@ -16,12 +16,12 @@ numbers are exact fractions, and only the result is rounded, upwards.
 The term :math:`r^\\top x` needs bounds of the coordinates. The source assumes them, and
 `keil2006computational`, Thm. 2, asks for :math:`r_j = 0` where there is none on either
 side. Here they are themselves among the bounds asked for, and are found together. Let the
-coordinates :math:`G` have proposals for both :math:`\\pm e_j` whose remainders vanish outside :math:`G`. With
-:math:`R_{ji}` the larger :math:`|r_i|` of the two and :math:`v_j \\ge 0` at least the two
-constants, every :math:`x \\in X` has :math:`|x| \\le v + R |x|` on :math:`G`. If a vector
-:math:`z > 0` has :math:`R z < z` and :math:`v + R z \\le z`, then :math:`|x| \\le z`
-[elementary: let :math:`t = \\max_j |x_j| / z_j`, attained at :math:`j`, and suppose
-:math:`t > 1`. Then :math:`t z_j \\le v_j + t (R z)_j \\le z_j + (t - 1)(R z)_j`, so
+coordinates :math:`G` have proposals for both :math:`\\pm e_j` whose remainders vanish
+outside :math:`G`. With :math:`R_{ji}` the larger :math:`|r_i|` of the two and :math:`v_j \\ge
+0` at least the two constants, every :math:`x \\in X` has :math:`|x| \\le v + R |x|` on
+:math:`G`. If a vector :math:`z > 0` has :math:`R z < z` and :math:`v + R z \\le z`, then
+:math:`|x| \\le z` [elementary: let :math:`t = \\max_j |x_j| / z_j`, attained at :math:`j`, and
+suppose :math:`t > 1`. Then :math:`t z_j \\le v_j + t (R z)_j \\le z_j + (t - 1)(R z)_j`, so
 :math:`(t - 1) z_j \\le (t - 1)(R z)_j`, against :math:`R z < z`]. No bound on :math:`X` has to
 be known before. ddma has not found this step in a source.
 """
@@ -232,9 +232,17 @@ def _coordinate_bounds(proposals, n):
 def largest_on_points(D, V) -> np.ndarray:
     """For each row ``d`` of ``D`` the largest :math:`d^\\top x` over the rows of ``V``, in
     exact arithmetic and rounded upwards."""
-    points = [[Fraction(float(a)) for a in x] for x in V]
+    V = np.asarray(V, float)
     out = []
     for d in np.atleast_2d(np.asarray(D, float)):
+        # only the points that can be the largest, up to the rounding of a scalar product
+        with np.errstate(over="ignore", invalid="ignore"):
+            value, room = V @ d, 4 * (d.size + 1) * np.finfo(float).eps * (np.abs(V) @ np.abs(d))
+            near = value + room >= np.max(value - room)
+        # with overflow or underflow the floats say nothing
+        if not (np.all(np.isfinite(value) & np.isfinite(room)) and room.min() > 1e-280):
+            near = np.full(len(V), True)
+        points = [[Fraction(float(a)) for a in x] for x in np.unique(V[near], axis=0)]
         use = [(int(j), Fraction(float(d[j]))) for j in np.flatnonzero(d)]
         out.append(_up(max(sum((q * x[j] for j, q in use), Fraction(0)) for x in points)))
     return np.array(out)

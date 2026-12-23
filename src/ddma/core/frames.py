@@ -669,6 +669,15 @@ class FrameCell:
         return f"FrameCell({self.frame.name!r}, {self.box!r})"
 
 
+def _add_up(a, b) -> np.ndarray:
+    """``a + b``, one float up where the sum was rounded down (exact sums stay)."""
+    with np.errstate(invalid="ignore"):
+        s = a + b
+        t = s - a
+        lost = (a - (s - t)) + (b - t)  # the rounding error of s, exactly (Knuth's two-sum)
+    return np.where(lost > 0, np.nextafter(s, np.inf), s)
+
+
 class FramePartition:
     """A partition of the new coordinates read as a partition of the state space: cell
     :math:`q` is :math:`\\Phi^{-1}(X'_q)` (R-0050, Cor. 1, new, reviewed). With a grid of
@@ -757,8 +766,15 @@ class FramePartition:
                 if S.is_empty():
                     return np.array([], dtype=np.intp)
                 # bounds proven for the rows of S as given, in the directions of the frame
-                hi = np.nextafter(S._upper_bounds(M) + b, np.inf)
-                lo = np.nextafter(-S._upper_bounds(-M) + b, -np.inf)
+                hi, lo = _add_up(S._upper_bounds(M), b), -_add_up(S._upper_bounds(-M), -b)
+                if not np.all(np.isfinite(hi - lo)) and hasattr(self.partition, "lo"):
+                    # unbounded: only the part near the grid matters
+                    a, c = np.asarray(self.partition.lo), np.asarray(self.partition.hi)
+                    pad = 1e-6 * (1.0 + np.abs(a) + np.abs(c) + np.abs(b))
+                    near = Polytope.from_box(Box(a - pad, c + pad)).affine_preimage(M, b)
+                    part = S.intersection(near)
+                    hi = np.minimum(hi, _add_up(part._upper_bounds(M), b))
+                    lo = np.maximum(lo, -_add_up(part._upper_bounds(-M), -b))
                 lo, hi = np.minimum(lo, hi), np.maximum(lo, hi)
             elif hasattr(S, "support"):
                 hi = S.support(M) + b
