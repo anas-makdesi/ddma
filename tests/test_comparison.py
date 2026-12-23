@@ -159,6 +159,26 @@ KNOWN_EMPTY = {
     ("ddma.neural_regions.safety", "acc2d_l4dc"),
     ("ddma.neural_regions.safety", "lorenz_tac"),
     ("ddma.neural_regions.safety", "jet_engine_lavaei"),
+    # Edwards et al. 2023, sigmoid: 16 neurons, errors 0.54, 1.0 and 0.023 on the same three
+    ("ddma.neural_sigmoid.safety", "acc2d_l4dc"),
+    ("ddma.neural_sigmoid.safety", "lorenz_tac"),
+    ("ddma.neural_sigmoid.safety", "jet_engine_lavaei"),
+    # Edwards et al. 2023, constant pieces: errors several times those of affine pieces, so
+    # that only dc_motor_lavaei has a safe set
+    ("ddma.neural_constant.safety", "acc2d_l4dc"),
+    ("ddma.neural_constant.safety", "dc_motor_pola"),
+    ("ddma.neural_constant.safety", "jet_engine_lavaei"),
+    ("ddma.neural_constant.safety", "lorenz_tac"),
+    ("ddma.neural_constant.safety", "lotka_volterra_2d"),
+    ("ddma.neural_constant.safety", "lotka_volterra_2d_euler"),
+    ("ddma.neural_constant.safety", "thermal_two_zone"),
+    # Yang et al. 2024: the network of ddma.neural_abstraction on cells that are small where runs
+    # are dense: the same three, and dc_motor_pola, whose safe set is decided near the edge of X,
+    # where few runs go and the cells are large (0.982 with as many equal cells)
+    ("ddma.network_transitions.safety", "acc2d_l4dc"),
+    ("ddma.network_transitions.safety", "lorenz_tac"),
+    ("ddma.network_transitions.safety", "jet_engine_lavaei"),
+    ("ddma.network_transitions.safety", "dc_motor_pola"),
 }
 
 #: ok runs per built-in method in the quick preset (M1 review, H9): a change that drops
@@ -330,8 +350,14 @@ OK_RUNS = {
     "ddma.network_compression.safety": 9,
     "ddma.network_compression.reach": 4,
     # Abate et al. 2022, the linear pieces of a smaller network: the same entries
+    "ddma.neural_constant.map": 2,
+    "ddma.neural_constant.safety": 8,
     "ddma.neural_regions.map": 2,
     "ddma.neural_regions.safety": 8,
+    "ddma.neural_sigmoid.map": 2,
+    "ddma.neural_sigmoid.safety": 8,
+    # Yang et al. 2024, cells from sampled runs for the same network: the same entries
+    "ddma.network_transitions.safety": 8,
     # Hashimoto et al. 2022: the entries with a declared affine part (acc2d_l4dc,
     # jet_engine_lavaei)
     "ddma.gp_abstraction.safety": 2,

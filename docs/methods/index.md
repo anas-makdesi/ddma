@@ -50,6 +50,9 @@ banse2023datadriven
 mathiesen2025certified
 majumdar2023neural
 abate2022neural
+edwards2023tradeoff
+abate2024bisimulation
+yang2024transition
 adams2022formal
 hashimoto2022learning
 haesaert2017verification
