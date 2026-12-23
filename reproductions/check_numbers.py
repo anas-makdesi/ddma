@@ -88,6 +88,8 @@ CHECKS = {
         ["reproductions/automatica2022_hashimoto.py", "--full"],
         "full",
     ),
+    "tac2025_skovbekk": (["reproductions/tac2025_skovbekk.py"], "quick"),
+    "tac2025_skovbekk_full": (["reproductions/tac2025_skovbekk.py", "--full"], "full"),
     "tecs2023_majumdar": (["reproductions/tecs2023_majumdar.py"], "quick"),
     "tecs2023_majumdar_full": (["reproductions/tecs2023_majumdar.py", "--full"], "full"),
     "arxiv2024_nadali": (["reproductions/arxiv2024_nadali.py"], "quick"),
