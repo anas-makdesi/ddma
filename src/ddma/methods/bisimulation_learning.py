@@ -49,6 +49,7 @@ products of variables), nothing is claimed."""
 from __future__ import annotations
 
 import itertools
+import operator
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -312,7 +313,8 @@ class LearnedBisimulation:
 
 
 def _affine(weights, offset, phi):
-    return sum((int(w) * p for w, p in zip(weights, phi) if w), 0) + int(offset)
+    exact = operator.index  # Python integers do not overflow; a fraction raises
+    return sum((exact(w) * p for w, p in zip(weights, phi) if w), 0) + exact(offset)
 
 
 def _feature_names(program, features) -> tuple:
@@ -453,6 +455,11 @@ class _Verifier:
         out, seen = [], []
         while (x := self.ask(*seen)) is not None:
             obs = self.program.observation(x)
+            if any(obs == o for o, _ in out):
+                raise ValueError(
+                    f"{self.program.name}: a proposition differs at {x} between numbers and solver "
+                    "terms; use ite, both, either and negate in place of if, and, or, not"
+                )
             out.append((obs, x))
             seen.append(self.z3.Not(self.observed(obs)))
         return out

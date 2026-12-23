@@ -61,7 +61,9 @@ def no_python_branches():
     """While a function is called with solver terms: ``if``, ``and``, ``or``, ``not`` and chained
     comparisons on a term, and looking up a term or a comparison in a table (a dictionary, a set,
     a cache of earlier results), raise ``TypeError`` in this thread.
-    (By itself Z3 lets ``if x == 5`` pass and takes the second branch.)"""
+    (By itself Z3 lets ``if x == 5`` pass and takes the second branch.) ``~`` on a
+    condition raises too: in Python ``~True`` is -2, which counts as true. Not caught: ``is``
+    and ``match`` with ``case True`` on a condition, and lookups by the text of a term."""
     z3, me = _z3(), threading.get_ident()
 
     def refuse(self):
@@ -80,16 +82,22 @@ def no_python_branches():
             "write ite in place of the table and leave out the cache"
         )
 
+    def refuse_invert(self):
+        if threading.get_ident() != me:
+            return z3.Not(self)
+        raise TypeError(f"'~' was used on '{self}'; write negate, since ~True is -2 in Python")
+
     with _GUARD:
         old = [
             (c, k, c.__dict__.get(k))
             for c, k in [
                 (z3.BoolRef, "__bool__"),
                 (z3.BoolRef, "__hash__"),
+                (z3.BoolRef, "__invert__"),
                 (z3.ArithRef, "__hash__"),
             ]
         ]
-        z3.BoolRef.__bool__ = refuse
+        z3.BoolRef.__bool__, z3.BoolRef.__invert__ = refuse, refuse_invert
         z3.BoolRef.__hash__ = z3.ArithRef.__hash__ = refuse_table
         try:
             yield
@@ -173,9 +181,11 @@ class IntegerProgram:
     - ``name``: a name for reports.
 
     Write the functions with :func:`ite`, :func:`both`, :func:`either`, :func:`negate`, never
-    with ``if``, ``and``, ``or``, ``not``, a table lookup or a cached function: on solver terms
-    these raise an error. Construction also compares the two readings of every function on small
-    states and raises when they differ (:meth:`compare_readings`; a test, not a proof)."""
+    with ``if``, ``and``, ``or``, ``not``, ``~``, a table lookup or a cached function: on solver
+    terms these raise an error. Never compare a condition with ``is`` or ``match`` it, and do not
+    divide with ``/``: these pass without an error and can mean something else to the solver.
+    Construction also compares the two readings of every function on small states and raises when
+    they differ (:meth:`compare_readings`; a test, not a proof)."""
 
     variables: tuple
     steps: Callable | tuple
