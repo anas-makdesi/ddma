@@ -33,7 +33,11 @@ import numpy as np
 from ddma import core
 from ddma.core.rectangular import RectangularPartition
 from ddma.methods.verified_input_sets import (
-    InputBoxes, PredictiveSelector, nearest_target_center, quadratic_cost, reach_avoid_sets,
+    InputBoxes,
+    PredictiveSelector,
+    nearest_target_center,
+    quadratic_cost,
+    reach_avoid_sets,
 )
 
 X, U = core.Box([-6.0], [6.0]), core.Box([-1.5], [1.5])
@@ -48,7 +52,11 @@ sets = reach_avoid_sets(system, grid, boxes, target=core.Box([-1.0], [1.0]))
 sets.at([4.2]), sets.input_set([4.2])  # the proven probability and the allowed inputs
 
 pick = PredictiveSelector(
-    sets, lambda x, u: x + u, quadratic_cost([[1.0]], [[1.0]]), nearest_target_center(sets), horizon=3
+    sets,
+    lambda x, u: x + u,
+    quadratic_cost([[1.0]], [[1.0]]),
+    nearest_target_center(sets),
+    horizon=3,
 )
 pick.choose([4.2])  # an input of the box
 run = pick.run([4.2], np.random.default_rng(0).normal(size=(50, 1)) * 0.1)
