@@ -78,6 +78,8 @@ CHECKS = {
     "tecs2023_majumdar_full": (["reproductions/tecs2023_majumdar.py", "--full"], "full"),
     "cav2024_abate": (["reproductions/cav2024_abate.py"], "quick"),
     "cav2024_abate_full": (["reproductions/cav2024_abate.py", "--full"], "full"),
+    "cav2025_abate": (["reproductions/cav2025_abate.py"], "quick"),
+    "cav2025_abate_full": (["reproductions/cav2025_abate.py", "--full"], "full"),
     "neurips2022_abate": (["reproductions/neurips2022_abate.py"], "quick"),
     "neurips2022_abate_full": (["reproductions/neurips2022_abate.py", "--full"], "full"),
     "qest2023_edwards": (["reproductions/qest2023_edwards.py"], "quick"),

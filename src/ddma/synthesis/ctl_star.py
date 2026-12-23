@@ -2,16 +2,16 @@
 
 A *state formula* speaks about the tree of all runs from a state, a *path formula* about one run:
 ``E p`` "some run satisfies the path formula ``p``", ``A p`` "every run does". Inside ``p`` stand
-the operators of linear temporal logic and further state formulas (`baier2008principles`, Sec. 6.8;
-without the next operator `abate2025branching`, Sec. 2). Linear temporal logic and CTL are parts
+the operators of linear temporal logic and further state formulas (`abate2025branching`,
+Sec. 2, without the next operator). Linear temporal logic and CTL are parts
 of it: ``G F a`` as a formula about states means ``A G F a``; ``AG EF a`` is a CTL formula.
 
 **How** :func:`check_ctl_star` **works.** The state formulas inside a path formula are evaluated
-first and become sets of states (`emerson1987modalities`). For ``E p`` every state of the graph is
-paired with a guess which ``U`` and ``X`` parts of ``p`` hold there; edges keep the guesses
-consistent; a run that satisfies ``p`` is a run of these pairs on which no promised ``b`` of
-``a U b`` is put off for ever (`clarke1997another`). Such a run exists exactly from the pairs that
-reach a strongly connected part where every promise is kept. The time grows with
+first and become sets of states (bottom-up, as in `felli2022ctl`). For ``E p`` every state of
+the graph is paired with a guess which ``U`` and ``X`` parts of ``p`` hold there; edges keep the
+guesses consistent; a run that satisfies ``p`` is a run of these pairs on which no promised ``b``
+of ``a U b`` is put off for ever (proof: R-0122, item 7). Such a run exists exactly from the
+pairs that reach a strongly connected part where every promise is kept. The time grows with
 :math:`4^m`, :math:`m` the number of different temporal parts of one path formula.
 
 The answers are about the graph, with every edge a step that can really be taken. For an

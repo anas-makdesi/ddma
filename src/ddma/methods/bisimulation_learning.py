@@ -113,7 +113,9 @@ class StutterBisimulation:
     """Claim: "same class" is a stutter-insensitive bisimulation of the program
     (`abate2024bisimulation`, Def. 6), so program and quotient satisfy the same formulas of
     linear temporal logic without the next operator (Thm. 1); with ``strong`` it is a
-    bisimulation, and the next operator is kept too."""
+    bisimulation, and the next operator is kept too. For programs with several successors
+    (`abate2025branching`, Def. 4, Thm. 1) the formulas are those of CTL* without the next
+    operator."""
 
     strong: bool = False
     kind: str = field(default="stutter_bisimulation", init=False)

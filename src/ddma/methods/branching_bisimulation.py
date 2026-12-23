@@ -11,10 +11,10 @@ Source: `abate2025branching` ("Branching Bisimulation Learning", CAV 2025, read 
 
 **Abstraction.** A classifier :math:`f : S \\to C` whose classes form a *stutter-insensitive
 bisimulation* (Def. 4): from related states start runs that pass through the same classes in the
-same order, however many steps they spend in each. The quotient (Def. 3) has an edge
-:math:`c \\to d`, :math:`d \\ne c`, when some state of :math:`c` has a successor in :math:`d`, and an
-edge :math:`c \\to c` when every state of :math:`c` has a successor in :math:`c`. It satisfies the
-same formulas of CTL* without the next operator (Thm. 1).
+same order, however many steps they spend in each. The quotient (Def. 3) has an edge from
+:math:`c` to :math:`d \\ne c` when some state of :math:`c` has a successor in :math:`d`, and an
+edge from :math:`c` to itself when every state of :math:`c` has a successor in :math:`c`. It
+satisfies the same formulas of CTL* without the next operator (Thm. 1).
 
 **Conditions.** The source asks for one function :math:`r(s, t)` of two states and checks pairs
 of states (Thm. 3, (5) to (7)). ddma asks for one state at a time (R-0122, item 2: the two are
@@ -26,7 +26,7 @@ equivalent): with the edges as part of the candidate, for every state :math:`s` 
 - if :math:`c \\to c` is an edge, some successor lies in :math:`c`; if not, every successor in
   :math:`c` has a smaller value of :math:`h_{cc}`.
 
-All :math:`h` are affine and must be :math:`\\ge 0` where the decrease is used (R-0122, item 3).
+All :math:`h` are affine and must be :math:`\\ge 0` where the decrease is used (R-0122, item 4).
 :meth:`BranchingBisimulation.check_pairs` proves the source's conditions for the result as well.
 
 **Templates and loop** as in :mod:`ddma.methods.bisimulation_learning`: a decision tree with affine
@@ -204,14 +204,14 @@ class BranchingBisimulation(ClassifiedStates):
                 Assumption(
                     "integer_program",
                     "the system is the given program on mathematical integers (no overflow), and "
-                    "every one of its successors can occur at every step",
+                    "each of its successors can occur at every step",
                 ),
                 Assumption("solver", "the answers 'unsatisfiable' of the solver Z3 are correct"),
             ),
             sources=(Citation(PAPER, "Thm. 3 (conditions), Thm. 1 (temporal logic)"),),
             results=("R-0122",),
             note="the conditions are proven in the form with one state at a time (R-0122, item 2), "
-            "with ranking functions bounded below (item 3)",
+            "with ranking functions bounded below (item 4)",
         )
 
     def finite_transitions(self):
@@ -343,7 +343,7 @@ class _Futures:
     A state gets a number when the search from it ends within ``limit`` states. On these the
     coarsest bisimulation is computed by splitting blocks until all states of a block can leave to
     the same blocks and either all or none can stay for ever (the idea of
-    `blom2009distributed`; R-0122, item 5). ``library`` keeps the
+    `groote2016stuttering`; R-0122, item 6). ``library`` keeps the
     observation and the next numbers of each number."""
 
     def __init__(self, program, limit: int = 20_000, radius: int = 2**32):

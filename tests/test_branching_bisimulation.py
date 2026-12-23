@@ -136,7 +136,7 @@ def test_verify_finds_wrong_records(example):
 
 def test_ranks_must_be_bounded_below():
     """x <= 0 goes down for ever or stays. h(x) = x falls on the way down, so without h >= 0 the
-    class would be said to reach x >= 1 (R-0122, item 3)."""
+    class would be said to reach x >= 1 (R-0122, item 4)."""
     p = IntegerProgram(
         ("x",),
         (lambda s: (ite(s[0] <= 0, s[0] - 1, s[0]),), lambda s: (s[0],)),

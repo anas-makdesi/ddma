@@ -855,6 +855,20 @@ Finite bisimulations of integer programs, found from sampled states and proven b
    :members: to_dict
 .. autoexception:: ddma.methods.bisimulation_learning.LearningFailed
 
+Bisimulations of programs with choices (``ddma.methods.branching_bisimulation``)
+--------------------------------------------------------------------------------
+
+The same for programs with several possible next states, with CTL* formulas (Abate et al. 2025;
+R-0122); see :doc:`../methods/abate2025branching`.
+
+.. automodule:: ddma.methods.branching_bisimulation
+   :no-members:
+
+.. autofunction:: ddma.methods.branching_bisimulation.learn_branching_bisimulation
+.. autoclass:: ddma.methods.branching_bisimulation.BranchingBisimulation
+   :members: n_classes, class_of, rank, region, check, verify, check_pairs, guarantee, finite_transitions, describe
+.. autoclass:: ddma.methods.branching_bisimulation.CTLStarVerdict
+
 Linear pieces of a network (``ddma.methods.neural_regions``)
 ------------------------------------------------------------
 
@@ -1370,6 +1384,14 @@ Games and omega-regular synthesis (roadmap MS; see :doc:`../guides/games`):
 .. autoclass:: ddma.synthesis.games.ZielonkaNode
 .. autofunction:: ddma.synthesis.games.solve_emerson_lei
 .. autoclass:: ddma.synthesis.games.GameSolution
+
+.. automodule:: ddma.synthesis.ctl_star
+   :no-members:
+
+.. autofunction:: ddma.synthesis.ctl_star.parse_ctl_star
+.. autofunction:: ddma.synthesis.ctl_star.check_ctl_star
+.. autoclass:: ddma.synthesis.ctl_star.CTLStarFormula
+   :members: atoms, is_state_formula, uses_next
 
 .. automodule:: ddma.synthesis.omega
    :no-members:

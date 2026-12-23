@@ -101,6 +101,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0112](R-0112.md) | the linear pieces of a ReLU network, or the constant pieces of a network with a step layer, with an error bound per piece form a piecewise affine system with disturbance that contains every run staying in $X$; affine bounds across several pieces, boxes that no run leaves and one step of the reachable set for any affine bounds [elementary]; safety up to a time $T$ | Abate, Edwards and Giacobbe 2022 (NeurIPS), Thm. 1, Cor. 1, Sec. 4, App. C; Edwards, Giacobbe and Abate 2023 (QEST), Secs. 2.5, 3.3; Althoff, Stursberg and Buss 2008 (CDC); Kapela and Zgliczyński 2009, Sec. 6 | {mod}`ddma.methods.neural_regions`, {mod}`ddma.methods.inclusion_tube` |
 | [R-0113](R-0113.md) | networks with random noise as interval models: smallest landing probability over the convex hull of the image, one product per corner of the cell; two iterations for goals on finite runs that are valid wherever they stop; why the printed rule for the side to halve can stall [items 2 to 4 elementary] | Adams, Lahijanian and Laurenti 2022, Prop. 1, Lemma 1, Thms. 1, 2; De Giacomo and Vardi 2013, Secs. 2, 6 | {mod}`ddma.methods.stochastic_network`, {mod}`ddma.synthesis.finite_traces` |
 | [R-0117](R-0117.md) | a finite classifier of the states of a deterministic system, with one successor per class and one ranking function per class, is a bisimulation up to repeated observations, and keeps temporal logic without the next operator; ranking functions with negative values, the exact set of first states for a formula, why each stage of the learning loop ends [items 4 to 6 elementary] | Abate, Giacobbe and Schnitzer 2024 (CAV), Thms. 1 to 3, Remark 3 | {mod}`ddma.methods.bisimulation_learning` |
+| [R-0122](R-0122.md) | the same for systems with several next states and CTL* without the next operator; conditions on one state at a time that are equivalent to the source's conditions on pairs, with a proof that they lose nothing; lower bound for functions with negative values; states that need different classes; CTL* on a finite graph [items 2 to 7 elementary] | Abate, Giacobbe, Micheletti and Schnitzer 2025 (CAV), Defs. 3, 4, Thms. 1, 3; Namjoshi 1997, Thm. 1; Groote and Wijs 2016 | {mod}`ddma.methods.branching_bisimulation`, {mod}`ddma.synthesis.ctl_star` |
 
 ## New results (statements kept private until published)
 
@@ -218,4 +219,5 @@ R-0111
 R-0112
 R-0113
 R-0117
+R-0122
 ```
