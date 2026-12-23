@@ -831,6 +831,51 @@ One finite model from an abstraction of each mode (Rickard et al. 2023; R-0135);
 .. autoclass:: ddma.methods.jump_abstraction.JumpInputs
    :members: concrete_inputs
 
+One probability interval per coordinate (``ddma.methods.product_form``)
+-----------------------------------------------------------------------
+
+Finite models of systems whose noise coordinates are independent (Mathiesen et al. 2025; R-0144); see
+:doc:`../methods/mathiesen2025scalable`.
+
+.. automodule:: ddma.methods.product_form
+   :no-members:
+
+.. autofunction:: ddma.methods.product_form.product_abstraction
+.. autofunction:: ddma.methods.product_form.mixture_abstraction
+.. autoclass:: ddma.methods.product_form.MarginalRows
+   :members: n_rows, exact_free, from_dense, dense, boxes
+.. autoclass:: ddma.methods.product_form.ProductTransitions
+   :members: n_dims, n_numbers, mean, extreme, confined, support, embedded, to_intervals
+.. autoclass:: ddma.methods.product_form.MixtureTransitions
+   :members: mean, extreme, confined, support, embedded, to_intervals
+.. autoclass:: ddma.methods.product_form.MixtureSystem
+   :members: n_x, n_u, sample_step, landing_probability
+
+The same from recorded transitions (``ddma.methods.sampled_product``)
+---------------------------------------------------------------------
+
+Nazeri et al. 2026; R-0144; see :doc:`../methods/nazeri2026factored`.
+
+.. automodule:: ddma.methods.sampled_product
+   :no-members:
+
+.. autoclass:: ddma.methods.sampled_product.TransitionCounts
+   :members: add, n_bounds, model, abstraction
+
+Dynamic Bayesian networks (``ddma.methods.bayesian_network``)
+-------------------------------------------------------------
+
+Esmaeil Zadeh Soudjani et al. 2015; R-0144; see :doc:`../methods/soudjani2015dynamic`.
+
+.. automodule:: ddma.methods.bayesian_network
+   :no-members:
+
+.. autofunction:: ddma.methods.bayesian_network.network_safety
+.. autofunction:: ddma.methods.bayesian_network.slices_needed
+.. autofunction:: ddma.methods.bayesian_network.out_weights
+.. autoclass:: ddma.methods.bayesian_network.NetworkSafety
+   :members: lower, upper
+
 Random models with inputs from a continuous set (``ddma.methods.continuous_inputs``)
 ------------------------------------------------------------------------------------
 
@@ -855,6 +900,24 @@ Finite models whose bounds on the transition probabilities are functions of an i
 .. autoclass:: ddma.methods.continuous_inputs.MixedInputs
    :members: from_polytope, mean, support, extreme, confined
 .. autofunction:: ddma.methods.continuous_inputs.mixture_bounds
+
+Clusters of cells and pieces of the noise (``ddma.methods.polytopic_abstraction``)
+----------------------------------------------------------------------------------
+
+Finite models of nonlinear random systems with probability bounds for clusters of cells, from a known
+noise law or from samples, and set-valued models (Gracia et al. 2025, 2026; R-0138); see
+:doc:`../methods/gracia2025temporal`.
+
+.. automodule:: ddma.methods.polytopic_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.polytopic_abstraction.polytopic_abstraction
+.. autofunction:: ddma.methods.polytopic_abstraction.set_valued_abstraction
+.. autoclass:: ddma.methods.polytopic_abstraction.NoisePieces
+   :members: from_law, from_samples
+.. autoclass:: ddma.methods.polytopic_abstraction.ClusteredTransitions
+   :members: table, mean, extreme, confined, support, embedded, listed, to_intervals,
+             safety_probability, reach_avoid_probability
 
 Data-driven reachability with matrix zonotopes (``ddma.methods.matrix_zonotope_reachability``)
 -----------------------------------------------------------------------------------------------
