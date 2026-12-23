@@ -13,6 +13,7 @@ from ddma.core.noise import _upper_tail
 from ddma.methods.switched_diffusion import (
     DiffusionCells,
     SampledSwitchedDiffusion,
+    _flow,
     _Period,
     _sides,
     all_time_safety,
@@ -169,6 +170,36 @@ def test_curvature_between_the_nodes():
         assert np.all(top <= np.maximum(ends[:, part], ends[:, part + 1]) + more + 1e-9)
         assert np.all(fine.var[:, piece].max(axis=1) <= coarse.tops[0][part] + 1e-9)
         assert np.all(fine.var_free[:, piece].max(axis=1) <= coarse.tops_free[0][part] + 1e-9)
+
+
+@pytest.mark.parametrize("gap", [0.0, 4.440892098500626e-16, 1e-9, 0.1])
+@pytest.mark.parametrize("f", [3.0, -3.0])
+def test_the_matrix_exponential(f, gap):
+    """Triangular matrices with nearly equal diagonal entries: SciPy 1.18.1 returns 128.0 in place
+    of 8 e^3 = 160.7 for [[3, 8], [0, 3 + 4.4e-16]]."""
+    a, b = f, f + gap
+    E, C, d = _flow(np.array([[a, 8.0], [0.0, b]]), np.diag([1.0, 1e-4]), np.array([1.0, 0.0]), 1.0)
+    off = 8 * np.exp(a) * (np.expm1(b - a) / (b - a) if b > a else 1.0)
+    np.testing.assert_allclose(E, [[np.exp(a), off], [0.0, np.exp(b)]], rtol=1e-12)
+    np.testing.assert_allclose(d, [np.expm1(a) / a, 0.0], rtol=1e-12)
+    np.testing.assert_allclose(C[1, 1], 1e-4 * np.expm1(2 * b) / (2 * b), rtol=1e-12)
+    # C[0, 0] = int e^{2as} + 1e-4 (8 s)^2 e^{2as} ds for equal entries
+    if b - a < 1e-8:
+        s, w = np.polynomial.legendre.leggauss(60)
+        s, w = (s + 1) / 2, w / 2
+        exact = np.sum(w * np.exp(2 * a * s) * (1 + 1e-4 * (8 * s) ** 2))
+        np.testing.assert_allclose(C[0, 0], exact, rtol=1e-7)
+
+
+def test_a_mode_with_nearly_equal_rates():
+    """The case in which the wrong exponential gave an upper bound of 5e-5 for a probability of
+    0.99995."""
+    F = [[2.928166391649788, 12.590337982046538], [0.0, 2.9281663916497886]]
+    safe = core.Box([-268.76, -2 * np.exp(2.928)], [268.76, 2 * np.exp(2.928)])
+    p = _Period(mode(F, np.diag([1.0, 0.01])), safe, 1.0, 16)
+    z = p.T @ [[0.0], [1.0]]
+    least, most = p.stay_whole(z.T, z.T)
+    assert least[0] <= 0.99995 <= most[0]
 
 
 # ------------------------------------------------------------------ the whole horizon
@@ -441,5 +472,7 @@ def test_what_is_refused():
     A = diffusion_abstraction(system, grid)
     with pytest.raises(ValueError, match="duration"):
         all_time_safety(A, -1.0)
+    with pytest.raises(ValueError, match="at most"):
+        all_time_safety(A, 1e300)
     with pytest.raises(ValueError, match="mode number"):
         system.sample_step(np.random.default_rng(0), system.state([0, 0]), [3])

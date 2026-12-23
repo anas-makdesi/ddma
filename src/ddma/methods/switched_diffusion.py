@@ -78,6 +78,8 @@ RESULT = "R-0143"
 _EPS = np.finfo(float).eps
 _REACH = 8.0  # landing further than this many standard deviations from the mean is lumped
 _MAX_CONDITION = 1e6
+_MAX_STEPS = 1_000_000
+_TOO_FAST = "a mode grows too fast within one period: take a shorter period"
 
 
 def _numbers_set(n: int) -> FiniteSet:
@@ -213,6 +215,28 @@ def _norm(a):
     return np.sqrt(np.sum(np.square(a), axis=-1))
 
 
+def _flow(F, Q, c, t: float) -> tuple:
+    """``(E, C, d)`` for the time ``t``: :math:`e^{Ft}`, the covariance
+    :math:`\\int_0^t e^{Fs} Q e^{F^\\top s} ds` and the drift :math:`\\int_0^t e^{Fs} c\\, ds`. Power
+    series for a short time ``s``, then doublings: :math:`E(2s) = E(s)^2`,
+    :math:`C(2s) = C(s) + E(s) C(s) E(s)^\\top`, :math:`d(2s) = d(s) + E(s) d(s)`.
+
+    Not ``scipy.linalg.expm``: SciPy 1.18.1 is wrong by up to 30 % for triangular matrices with two
+    nearly equal diagonal entries (test ``test_the_matrix_exponential``)."""
+    k = max(0, int(np.ceil(np.log2(max(4.0 * t * np.linalg.norm(F, 1), 1e-300)))))
+    s = t / 2.0**k
+    E, C, d = np.eye(len(F)), np.zeros_like(Q), np.zeros_like(c)
+    P, L, v = np.eye(len(F)), s * Q, s * c
+    for j in range(1, 25):
+        C, d = C + L, d + v
+        P = P @ F * (s / j)
+        E = E + P
+        L, v = (F @ L + L @ F.T) * (s / (j + 1)), F @ v * (s / (j + 1))
+    for _ in range(k):
+        C, d, E = C + E @ C @ E.T, d + E @ d, E @ E
+    return E, 0.5 * (C + C.T), d
+
+
 class _Period:
     """One mode over one period in the coordinates :math:`z = T x` with
     :math:`T = \\Lambda^{-1/2} V^\\top`, in which the covariance of :math:`z(\\Delta t)` is the
@@ -221,12 +245,14 @@ class _Period:
     two of them is covered by bounds on derivatives (``R-0143``, item 3)."""
 
     def __init__(self, mode: LinearJumpDiffusion, safe_set, period: float, nodes: int):
-        from scipy.linalg import expm
-
         n = mode.n_x
         self.tau, self.n, self.K = period, n, int(nodes)
         t = np.linspace(0.0, period, self.K + 1)
-        mean, cov = mode.moments(np.zeros(n), t)
+        with np.errstate(over="ignore", invalid="ignore"):
+            flow = [_flow(mode.A, mode.G @ mode.G.T, mode.c, s) for s in t]
+        E, cov, mean = (np.array(v) for v in zip(*flow))
+        if not all(np.all(np.isfinite(v)) for v in (E, cov, mean)):
+            raise ValueError(_TOO_FAST)
         lam, V = np.linalg.eigh(cov[-1])
         if not lam[0] * _MAX_CONDITION > lam[-1]:
             raise ValueError(
@@ -249,7 +275,7 @@ class _Period:
         self.l = X.k[keep] / size[keep]
         h = self.h
 
-        self.E = np.array([self.T @ expm(mode.A * s) @ back for s in t])
+        self.E = np.array([self.T @ e @ back for e in E])
         self.C = np.einsum("ij,kjl,ml->kim", self.T, cov, self.T)
         self.d = mean @ self.T.T
         # row a[h, k] and r[h, k]: the mean of h z(t_k) given both ends is a z(0) + r z(tau) + b
@@ -267,8 +293,8 @@ class _Period:
         step = period / self.K
         self.curve = curve = step**2 / 8.0
         grow = np.exp(period * max(0.0, np.linalg.eigvalsh(0.5 * (F + F.T))[-1]))  # >= |e^{Ft}|
-        if not (grow < 1e50 and np.all(np.isfinite(self.E)) and np.all(np.isfinite(self.C))):
-            raise ValueError("a mode grows too fast within one period: take a shorter period")
+        if not grow < 1e50:
+            raise ValueError(_TOO_FAST)
         hF, hQ = h @ F, h @ Q
         hFF, hFQ = hF @ F, hF @ Q
         # second derivative of the mean (item 3b)
@@ -293,7 +319,10 @@ class _Period:
         self.var = np.maximum(var_free - np.sum(r**2, axis=2), 0.0)
         self.var[:, [0, -1]] = 0.0
         # the difference can cancel, for example when F is unstable: its rounding error
-        self.off = 256 * n * _EPS * (np.sum(h**2, axis=1)[:, None] + np.sum(r**2, axis=2))
+        wrong = np.linalg.norm(self.C[-1] - np.eye(n), 2)  # that of the coordinates
+        self.off = (256 * n * _EPS + 8 * wrong) * (
+            np.sum(h**2, axis=1)[:, None] + np.sum(r**2, axis=2)
+        )
         full = _norm(h)
         bend = 2 * _norm(hFF) * full + 2 * _norm(hF) ** 2 + 2 * np.abs(np.sum(hFQ * h, axis=1))
         self.tops_free = self._tops(self.var_free + self.off, curve * bend)
@@ -589,7 +618,8 @@ def diffusion_abstraction(
         results=(RESULT, "R-0096"),
         note="the lower bound on staying in the safe set between two instants is ddma's (R-0143, "
         "items 1 to 3), not the source's; the sums and exponentials carry a rounding margin, "
-        "but the matrix exponentials and the change to independent noise are not verified",
+        "but the rounding errors of the matrix exponentials and of the change to independent "
+        "noise are not bounded",
     )
     method = Method(
         "ddma.methods.switched_diffusion",
@@ -764,9 +794,11 @@ def all_time_safety(abstraction: Abstraction, duration: float) -> AllTimeBounds:
     if not (np.isfinite(duration) and duration >= 0):
         raise ValueError("duration must be finite and >= 0")
     ratio = duration / abstraction.concrete.period
+    if not ratio <= _MAX_STEPS:
+        raise ValueError(f"{ratio:.3g} periods: at most {_MAX_STEPS} are supported")
     near = round(ratio)
-    whole = abs(ratio - near) <= 8 * _EPS * ratio  # a multiple up to the rounding of the division
-    steps = (near, near) if whole else (int(np.ceil(ratio)), int(np.floor(ratio)))
+    whole = duration == 0 or near > 0 and abs(ratio - near) <= 8 * _EPS * ratio
+    steps = (near, near) if whole else (max(int(np.ceil(ratio)), 1), int(np.floor(ratio)))
     safe = np.ones(witness.n_states, bool)
     safe[witness.unsafe] = False
     title = "safety at all times"
