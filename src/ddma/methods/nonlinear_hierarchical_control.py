@@ -550,6 +550,8 @@ class NonlinearDesign:
     def _growth(self):
         g = self.abstraction.growth
         a = None if g is None else g(self.certificate.M, self.rate)
+        if a is not None and not (np.isfinite(a) and a >= 0):
+            raise ValueError("growth must return None or a finite number that is not negative")
         return None if a is None else float(a)
 
     def _largest_gain(self, points: int):
@@ -564,7 +566,9 @@ class NonlinearDesign:
         axes = [np.linspace(a, b, k) for a, b in zip(V.lo, V.hi)]
         half = 0.5 * float(np.linalg.norm((np.asarray(V.hi) - np.asarray(V.lo)) / (k - 1)))
         Z = np.stack([a.ravel() for a in np.meshgrid(*axes, indexing="ij")], axis=1)
-        value = max(self.gain(z) * float(self.delta(z)) for z in Z)
+        value = float(np.max([self.gain(z) * float(self.delta(z)) for z in Z]))
+        if not np.isfinite(value):
+            raise ValueError("delta is not finite on the abstract states")
         a = self._growth()
         if a is None or self.delta is not _one:
             return value, False
@@ -939,8 +943,10 @@ def design_interface(
         raise ValueError("too many abstract dimensions: lower slopes_at")
     grid = np.stack([a.ravel() for a in np.meshgrid(*axes, indexing="ij")], axis=1)
     points = [np.asarray(abstraction.p(z), float).ravel() for z in grid]
-    _check_maps(abstraction, grid, points, U)
+    decided = _check_maps(abstraction, grid, points, U)
     assumed = []
+    if not (decided or abstraction.exact):
+        assumed.append(("slope", "the given slope is the derivative of p (rounding hides it)"))
     if bilinear:
         if np.any(K) and np.any(system.N):
             raise ValueError("a gain K needs a state matrix that does not depend on the input")
@@ -981,7 +987,7 @@ def design_interface(
     cert = vertex_certificate(vertices, C, rate, M=M, slopes=slopes)
     L = cert.factor()
     if not bilinear:
-        _check_decay(concrete, abstraction, grid, points, K, cert, region)
+        _check_decay(concrete, abstraction, grid, points, K, cert, region, X)
     if unit:
 
         def scale(z):
@@ -1010,10 +1016,10 @@ def design_interface(
     )
 
 
-def _check_maps(a: SmoothAbstraction, grid, points, U) -> None:
+def _check_maps(a: SmoothAbstraction, grid, points, U) -> bool:
     """Refuse maps that are not finite, whose inputs leave ``U`` or the box ``feeds``, or whose
-    slope is not the derivative of ``p`` (central differences with three steps along each axis; none
-    may agree), at the abstract states ``grid``."""
+    slope is not the derivative of ``p``, at the abstract states ``grid``. The slope is compared row
+    by row with central differences for several steps; False when rounding leaves a row open."""
     F = np.array([np.atleast_1d(a.feed(z)) for z in grid], float)
     S = np.array([np.asarray(a.slope(z), float).reshape(-1, a.r) for z in grid])
     if not all(np.all(np.isfinite(v)) for v in (F, S, np.array(points))):
@@ -1029,59 +1035,96 @@ def _check_maps(a: SmoothAbstraction, grid, points, U) -> None:
             raise ValueError(f"the abstraction feeds inputs outside {name}")
     V, eps = a.states, np.finfo(float).eps
     width = np.asarray(V.hi) - np.asarray(V.lo)
-    sizes = np.linalg.norm(S, axis=1).max(axis=0)
+    sizes = np.abs(S).max(axis=0)
+    decided = True
 
-    def agrees(z, i, h):
-        z = np.array(z)
+    def compare(z, i, h):
+        """Per row: the step can decide, and the difference quotient contradicts the slope."""
+        z = np.array(z, float)
         z[i] = np.clip(z[i], V.lo[i] + h, V.hi[i] - h)
         up, down = z.copy(), z.copy()
         up[i] += h
         down[i] -= h
         P, Q = np.ravel(a.p(up)), np.ravel(a.p(down))
-        col = np.asarray(a.slope(z), float).reshape(-1, a.r)[:, i]
         fd = (P - Q) / (2 * h)
-        size = max(sizes[i], np.linalg.norm(col), np.linalg.norm(fd))
-        noise = (1e-13 * np.linalg.norm(P) + 8 * eps * abs(z[i]) * size) / h
-        gap = np.linalg.norm(fd - col)
-        # a step so small that rounding decides says nothing
-        return None if noise > 0.1 * size else bool(gap <= 1e-3 * size + noise)
+        col = np.asarray(a.slope(z), float).reshape(-1, a.r)[:, i]
+        size = np.maximum(sizes[:, i], np.maximum(np.abs(col), np.abs(fd)))
+        noise = (1e-13 * np.abs(P) + 8 * eps * abs(z[i]) * size) / h
+        return noise <= 1e-3 * size, np.abs(fd - col) > 1e-3 * size + noise
 
     for i in np.flatnonzero(width):
         for z in grid:
-            told = [agrees(z, i, h * width[i]) for h in (1e-3, 1e-5, 1e-7)]
-            if False in told and True not in told:
+            told = [compare(z, i, h * width[i]) for h in (1e-3, 1e-5, 1e-7, 1e-9)]
+            good = np.any([sharp & ~off for sharp, off in told], axis=0)
+            if np.any(~good & np.any([off for _, off in told], axis=0)):
                 raise ValueError(f"slope is not the derivative of p at x_hat = {z}")
+            decided = decided and bool(np.all(good))
+    return decided
 
 
-def _check_decay(system, a: SmoothAbstraction, grid, points, K, cert, region) -> None:
+def _check_decay(system, a: SmoothAbstraction, grid, points, K, cert, region, states) -> None:
     """Refuse vertex matrices that clearly miss the system. R-0172, item 2 asks for
     :math:`e^\\top M (f(x, l + K e) - f(p, l)) \\le -\\lambda \\|e\\|_M^2` with
-    :math:`x = p + e`; this is tried for some :math:`e`, small and large, with ``x`` in the
-    region. Differentiability is not needed. Passing is not a proof."""
-    L, P = cert.factor(), np.array(points)
+    :math:`x = p + e`; this is tried for some :math:`e`, small and large, with ``x`` in the region
+    and the state set and the input in the input set: along the axes, at random, and along the
+    worst directions of a difference quotient. Differentiability is not needed. Passing is not a
+    proof."""
+    L, P, U = cert.factor(), np.array(points), system.input_space
+    Li = np.linalg.inv(L)
     n = P.shape[1]
     size = np.maximum(np.ptp(P, axis=0), 1e-3 * np.abs(P).max(axis=0))
     size[size == 0] = 1.0
     rng = np.random.default_rng(0)
-    D = np.vstack([np.eye(n), -np.eye(n), rng.normal(size=(2 * n, n))]) * size
+    axes = np.diag(size)
+    fixed = np.vstack([axes, -axes, rng.normal(size=(2 * n, n)) * size])
+
+    def room(box, q, d):
+        """The largest t <= 1 with q + t d in the box."""
+        if not isinstance(box, Box) or not np.any(d):
+            return 1.0
+        with np.errstate(divide="ignore", invalid="ignore"):
+            t = np.where(d > 0, box.hi - q, box.lo - q) / d
+        return max(0.0, min(1.0, float(np.min(t[d != 0]))))
+
     for z, x in zip(grid, P):
-        feed = np.atleast_1d(a.feed(z))
-        f0 = L @ np.asarray(system.rhs(x, feed), float)
-        for d in D:
-            top = 1.0
-            if region is not None:
-                with np.errstate(divide="ignore", invalid="ignore"):
-                    room = np.where(d > 0, region.hi - x, region.lo - x) / d
-                top = min(1.0, float(np.min(room[d != 0])))
-            for t in (top, 1e-3 * top):
-                e = (x + t * d) - x
-                w2 = float(np.sum((L @ e) ** 2))
-                if not (t > 0 and w2 > 0):
+        feed = np.atleast_1d(np.asarray(a.feed(z), float))
+        f0 = np.asarray(system.rhs(x, feed), float)
+
+        def change(d, t, x=x, feed=feed, f0=f0):
+            """``(e, f(x + e, l + K e) - f(x, l), f(x + e, ...))`` for e = t d cut to the sets."""
+            t = t * min(room(region, x, d), room(U, feed, K @ d))
+            e = (x + t * d) - x
+            u = feed + K @ e
+            if not np.any(e):
+                return None
+            if isinstance(U, Box):
+                u = np.clip(u, U.lo, U.hi)
+            elif np.any(K) and not np.all(U.contains(u[None, :])):
+                return None
+            if not isinstance(states, Box) and not np.all(states.contains((x + e)[None, :])):
+                return None
+            f1 = np.asarray(system.rhs(x + e, u), float)
+            if not np.all(np.isfinite(f1)):
+                raise ValueError(f"the dynamics are not finite at x = {x + e}")
+            return e, f1 - f0, f1
+
+        J = np.zeros((n, n))
+        for i, d in enumerate(axes):
+            got = change(d, 1e-5) or change(-d, 1e-5)
+            if got:
+                J[:, i] = got[1] / got[0][i]
+        F = L @ J @ Li
+        worst = (Li @ np.linalg.eigh(0.5 * (F + F.T))[1]).T
+        worst = worst / np.max(np.abs(worst) / size, axis=1, keepdims=True)
+        for d in np.vstack([fixed, worst, -worst]):
+            for t in (1.0, 1e-3):
+                got = change(d, t)
+                if got is None:
                     continue
-                f1 = L @ np.asarray(system.rhs(x + t * d, feed + K @ e), float)
-                rise = float((L @ e) @ (f1 - f0))
-                noise = np.linalg.norm(f1) + np.linalg.norm(f0) + cert.rate * np.linalg.norm(L @ x)
-                if rise > -cert.rate * w2 * (1 - 1e-6) + 1e-9 * np.sqrt(w2) * noise:
+                e, df, f1 = got
+                w = float(np.linalg.norm(L @ e))
+                noise = sum(np.linalg.norm(L @ v) for v in (f0, f1, cert.rate * x))
+                if (L @ e) @ (L @ df) > -cert.rate * w**2 * (1 - 1e-6) + 1e-9 * w * noise:
                     raise CertificateError(
                         f"at x_hat = {z} the error e = {e} does not shrink at the rate "
                         f"{cert.rate:g}: the vertex matrices do not describe the system (with K)"

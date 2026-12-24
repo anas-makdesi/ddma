@@ -398,6 +398,7 @@ def test_maps_without_a_finite_slope_are_refused():
         (np.tanh, lambda z: 1 / np.cosh(np.clip(z, -300, 300)) ** 2, -1e4, 1e4),  # wide box
         (lambda z: z - 1e6, lambda z: 1 + 0 * z, 1e6, 1e6 + 1e-4),  # narrow box far from zero
         (lambda z: 1e6 + 10 * z, lambda z: 10 + 0 * z, -1, 1),  # large offset
+        (np.tanh, lambda z: 1 / np.cosh(np.clip(z, -300, 300)) ** 2, -1e6, 1e6),
     ],
 )
 def test_correct_slopes_pass_in_any_units(p, slope, lo, hi):
@@ -407,7 +408,7 @@ def test_correct_slopes_pass_in_any_units(p, slope, lo, hi):
     kw = dict(GIVEN, delta=None)
     design_interface(scalar(U=1e9), a, **kw)
     with pytest.raises(ValueError, match="slope"):
-        design_interface(scalar(U=1e9), replace(a, slope=lambda z: 0.1 * a.slope(z)), **kw)
+        design_interface(scalar(U=1e9), replace(a, slope=lambda z: 0.9 * a.slope(z)), **kw)
 
 
 def test_decay_check_accepts_mixed_units_and_kinks():
@@ -449,6 +450,56 @@ def test_decay_check_accepts_mixed_units_and_kinks():
     )
     V = [np.array([[-1.0, -k, 0], [k, -1, 0], [0, 0, -1]]) for k in (-3, 3)]
     design_interface(f, a, rate=1.0, M=np.eye(3), C=[[0, 0, 1]], vertices=V)
+
+
+@pytest.mark.parametrize("fast", [3, 30, 1e2, 1e4])
+def test_narrow_unstable_direction_is_found(fast):
+    R = np.array([[1, -1], [1, 1]]) / np.sqrt(2)
+    A = R @ np.diag([1.0, -fast]) @ R.T
+    f = ContinuousTimeSystem(
+        lambda x, u, w: x @ A.T + u, Box([-np.inf] * 2, [np.inf] * 2), Box([-1e6] * 2, [1e6] * 2)
+    )
+    a = linear_abstraction(np.eye(2), -A, np.zeros((2, 2)), Box([-1, -1], [1, 1]))
+    with pytest.raises(CertificateError, match="do not describe"):
+        design_interface(f, a, rate=1.0, M=np.eye(2), C=np.eye(2), vertices=[-np.eye(2)])
+
+
+def test_decay_check_respects_the_input_set():
+    f = ContinuousTimeSystem(
+        lambda x, u, w: x + np.clip(u, -2, 2), Box([-np.inf], [np.inf]), Box([-2], [2])
+    )
+    kw = dict(rate=2.0, M=[[1.0]], C=[[1.0]], vertices=[[[-2.0]]], K=[[-3.0]])
+    D = design_interface(f, scalar_map(feed=-1), **kw)
+    assert D.output_bound(0.1) == pytest.approx(0.05)
+
+
+def test_wrong_slopes_are_found_in_any_units():
+    a = SmoothAbstraction(
+        p=lambda z: np.array([1e3 * z[0], z[0]]),
+        slope=lambda z: np.array([[1e3], [0.0]]),
+        feed=lambda z: z,
+        drift=lambda z: 0 * z,
+        states=Box([-1], [1]),
+    )
+    f = ContinuousTimeSystem(
+        lambda x, u, w: np.stack([1e3 * u[:, 0] - x[:, 0], u[:, 0] - x[:, 1]], axis=1),
+        Box([-np.inf] * 2, [np.inf] * 2), Box([-1], [1]), output_map=lambda x: x[..., 1:],
+    )  # fmt: skip
+    kw = dict(rate=1.0, M=np.diag([1e-8, 1]), C=[[0, 1]], vertices=[-np.eye(2)], delta=None)
+    with pytest.raises(ValueError, match="slope"):
+        design_interface(f, a, **kw)
+    right = replace(a, slope=lambda z: np.array([[1e3], [1.0]]))
+    D = design_interface(f, right, **kw)
+    assert "slope" not in {x.name for x in D.as_abstraction(0.1).guarantees[0].assumptions}
+    with pytest.raises(ValueError, match="growth"):
+        design_interface(f, replace(right, growth=lambda M, rate: np.nan), **kw).output_bound(1.0)
+    # rounding hides the slope: this is said, not passed over
+    far = replace(
+        scalar_map(slope=0.1), p=lambda z: z - 1e6, feed=lambda z: z - 1e6,
+        states=Box([1e6], [1e6 + 1e-6]),
+    )  # fmt: skip
+    D = design_interface(scalar(), far, **GIVEN)
+    assert "slope" in {x.name for x in D.as_abstraction(0.1).guarantees[0].assumptions}
 
 
 def test_sets_other_than_boxes():
