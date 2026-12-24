@@ -10,6 +10,7 @@ from ddma.core import Box, compose
 from ddma.methods.lifted_systems import (
     AffineLiftedSystem,
     PolynomialSystem,
+    Refinement,
     check_lifted_system,
     compare_lifted_systems,
     find_counterexample,
@@ -227,7 +228,7 @@ def test_records_chain(models):
 
 def test_refused_input(models):
     m = models[1]
-    with pytest.raises(ValueError, match="same set X"):
+    with pytest.raises(ValueError, match="same sets X"):
         find_refinement(m, replace(m, X=Box([-1, -3], [2, 3])))
     with pytest.raises(ValueError, match="shape"):
         replace(m, A=np.eye(3))
@@ -275,3 +276,64 @@ def test_controller_transfers(duffing, models):
 def test_fraction_entries_survive(models):
     r = find_refinement(models[3], models[2].inflate(10))
     assert all(isinstance(v, Fraction) for v in r.R.ravel())
+
+
+def _toy(extra, A, U=1.0):
+    n = len(A)
+    zero = np.zeros(n)
+    return AffineLiftedSystem(
+        Box([-1], [1]), Box([-U], [U]), extra, A, np.zeros((n, 1)), Box(zero, zero)
+    )
+
+
+def test_checks_refuse_wrong_certificates():
+    # 0.1 * 10 is 1 as floats, but not as the numbers stored: Y <= Z is false by a hair
+    Y = _toy(lambda x: [0.1 * x[0]], [[0, 10], [0, 0.5]])
+    Z = _toy(lambda x: [x[0]], [[0, 1], [0, 0.5]])
+    r = Refinement(Y, Z, np.array([[0.0, 0.1]]), Box([0], [0]), np.array([1]), 0.0,
+                   (np.zeros(1), np.zeros((1, 5))))  # fmt: skip
+    assert not r.check()
+    with pytest.raises(ValueError, match="check"):
+        refinement_abstraction(r)
+
+
+def test_checks_look_at_every_field():
+    Y = _toy(lambda x: [x[0] ** 2], [[0.5, 0.1], [0, 0.5]])
+    Z = Y.inflate(1)
+    r = find_refinement(Y, Z)
+    assert r.check()
+    wide = replace(Z, U=Box([-5], [5]))
+    assert not replace(r, Z=wide).check()
+    assert not replace(r, Z=replace(Z, X=Box([-2], [2]))).check()
+    assert not replace(r, theorem=5).check()
+    assert not replace(r, kept=np.array([0])).check()
+    assert not replace(r, W_rho=None).check()
+    assert not replace(r, selection=None).check()
+    c = find_counterexample(Y, replace(Y, A=np.array([[0.1, 0.0], [0, 0.5]])))
+    assert c.check()
+    assert not replace(c, Z=replace(c.Z, U=Box([-5], [5]))).check()
+    assert not replace(c, errors=c.errors[:, :1]).check()
+
+
+def test_fit_does_not_depend_on_units():
+    f = PolynomialSystem(
+        lambda x, u: [0.5 * x[0] + 1e6 * x[0] ** 2 + 0 * u[0]], Box([-1e-7], [1e-7]), Box([-1], [1])
+    )
+    for method in ("cutting", "sos"):
+        r = fit_lifted_system(f, method=method, exact_rows=False)
+        assert r.objective == pytest.approx(1e-8, abs=3e-9)
+        assert r.model.A[0, 0] == pytest.approx(0.5, abs=1e-2)
+
+
+def test_constant_drift_costs_what_the_docs_say():
+    f = PolynomialSystem(lambda x, u: [x[0] + 10 + 0 * u[0]], Box([-1], [1]), Box([-1], [1]))
+    r = fit_lifted_system(f)
+    assert (r.objective, r.solver_objective) == (20, 10)
+
+
+def test_one_state_takes_rows_only():
+    f = PolynomialSystem(lambda x, u: [x[0] * x[0] + u[0]], Box([-1], [1]), Box([-1], [1]))
+    with pytest.raises(ValueError, match="one row per point"):
+        f.step(np.array([0.1, 0.2, 0.3]), [0.0])
+    assert f.step([0.5], [[0.0], [1.0]]).tolist() == [[0.25], [1.25]]
+    assert f.step([0.5], [0.0]).tolist() == [0.25]

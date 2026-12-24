@@ -27,14 +27,15 @@ Two such models may use different functions and have different dimensions. Which
 ## Assumptions
 
 - $f$ and $\bar\psi$ are polynomials, known exactly (for building a model). Comparing two given models needs no $f$.
-- $X$, $U$ and $W$ are boxes. The source allows polytopes, and semialgebraic $X \times U$.
+- $X$, $U$ and $W$ are boxes, also flat ones. The source allows polytopes, and semialgebraic $X \times U$; its Assumption 2 asks for sets of full dimension, which its proofs do
+  not use where ddma relies on them.
 - Runs count while the output stays in $X$; a controller has to keep it there.
 
 ## Abstraction and relation
 
 $Z$ simulates $Y$, $Y \preceq Z$, when a set-valued map $\rho$ takes every state $z$ to states of $Y$ with the same output, contains the start
-$\psi_Y(x) \in \rho(\psi_Z(x))$, and keeps up with every move, $f_Y(\rho(z), u) \subseteq \rho(f_Z(z, u))$. In ddma this is an
-`alternating_simulation` with $Z$ on the left, equal outputs and the same input on both sides
+$\psi_Y(x) \in \rho(\psi_Z(x))$, and keeps up with every move, $f_Y(\rho(z), u) \subseteq \rho(f_Z(z, u))$. In ddma it is recorded as the
+`alternating_simulation` that follows from it (R-0156, item 3), with $Z$ on the left, equal outputs and the same input on both sides
 ({func}`~ddma.methods.lifted_systems.lifted_abstraction`, {func}`~ddma.methods.lifted_systems.refinement_abstraction`).
 
 - $\preceq$ is a preorder; $Y \preceq Z$ implies that every behaviour of $Y$ is one of $Z$, and that a controller which reads
@@ -55,7 +56,8 @@ $\psi_Y(x) \in \rho(\psi_Z(x))$, and keeps up with every move, $f_Y(\rho(z), u) 
 
 ## Guarantee
 
-A "yes" is the published theorem with a checked certificate. The steps that ddma adds (items 3 to 9 of R-0156) are elementary
+A "yes" is the published theorem with a checked certificate. `W` is the exact range of the error, which can cost more in the source's measure $\sum |h_i|$ when 0 lies outside of it, but is a smaller set.
+The steps that ddma adds (items 3 to 9 of R-0156) are elementary
 and have no published proof.
 
 ## Use
@@ -88,6 +90,8 @@ polynomial in the dimensions and simulates `runs` runs of `steps` steps.
   That covers the basic case "the nonlinear system and its lifted model", where the map of Thm. 6 is not affine. ddma tries both.
 - **The best model is not unique** (R-0156, item 7): for the coordinate $x^2$ of the example every coefficient of $x^2$ between 0.85 and 1.15 has the smallest cost,
   so the source's models cannot be recovered from its text.
+- Minor: Sec. 5 says that the three models satisfy Assumption 2 (error sets of full dimension). The first row of Duffing's equation is linear, so the smallest
+  error set of that row is $\{0\}$, which is flat.
 
 ## Reproduction
 
@@ -101,8 +105,8 @@ polynomial in the dimensions and simulates `runs` runs of `steps` steps.
 | $\Sigma_1$, $\Sigma_2 \preceq$ enlarged $\Sigma_3$ | not reported as verified | yes, by Thm. 6 |
 | $\Sigma_1 \preceq$ enlarged $\Sigma_1$, $\Sigma_2$ | not reported as verified | yes, by Thm. 7 |
 
-ddma's models are its own (equal cost, see "Known issues"), so its answers are about them. With the raw numbers of the semidefinite solver, without rounding, errors of about $10^{-10}$ turn most answers into
-no or undecided. That may be why the authors' test was inconclusive (a guess).
+ddma's models are its own (equal cost, see "Known issues"), so its answers are about them. With the raw numbers of the semidefinite solver, without rounding, errors of about $10^{-10}$ change
+the answers: without enlargement all six become no, with it four of six become undecided, among them the three that the authors verified. So the answers depend on treating such noise.
 
 For Duffing's system the added $x^2$ brings nothing: it influences no output in the fitted model, and models 1 and 2 have the same behaviours. The added $x^3$ makes the output rows
 exact, but its own error is large, so models 1 and 3 have behaviours that the other lacks.
@@ -112,7 +116,7 @@ Not in the paper: $u = -6 x - 10.5 x'$, found on model 1, keeps $|x| \le 2$ for 
 ## Open
 
 - Polytopes for $X$, $U$, $W$; functions that are not polynomials.
-- Refinement maps beyond the two families; the source suggests piecewise affine ones (Remark 8).
+- Refinement maps beyond the two families; piecewise affine lifted systems (Remark 8 of the source).
 - Models from data: the source and ddma need $f$.
 - Controller synthesis on lifted models inside ddma.
 - MATLAB parity.

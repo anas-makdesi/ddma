@@ -102,6 +102,18 @@ def _dot(A, B) -> np.ndarray:
     return A.dot(B)
 
 
+def _rows(v, dim, what) -> tuple:
+    """(rows, whether ``v`` was one point). A flat list must be exactly one point."""
+    v = np.asarray(v, float)
+    if v.ndim <= 1:
+        if v.size != dim:
+            raise ValueError(f"{what} needs {dim} coordinates, or one row per point")
+        return v.reshape(1, dim), True
+    if v.ndim != 2 or v.shape[1] != dim:
+        raise ValueError(f"{what} needs rows of {dim} coordinates")
+    return v, False
+
+
 # ----------------------------------------------------------------------------- systems
 
 
@@ -131,15 +143,15 @@ class PolynomialSystem:
         object.__setattr__(self, "polynomials", f)
 
     def step(self, x, u) -> np.ndarray:
-        """:math:`f(x, u)` for rows of ``x`` and ``u`` (or one point)."""
-        single = np.ndim(x) <= 1
-        x = np.asarray(x, float).reshape(-1, self.X.dim)
-        u = np.asarray(u, float).reshape(-1, self.U.dim)
-        z = np.concatenate(np.broadcast_arrays(x, u) if x.shape == u.shape else
-                           [np.broadcast_to(a, (max(len(x), len(u)), a.shape[1]))
-                            for a in (x, u)], axis=1)  # fmt: skip
+        """:math:`f(x, u)` for rows of ``x`` and ``u``; one point of either goes with all rows
+        of the other."""
+        (x, one_x), (u, one_u) = _rows(x, self.X.dim, "x"), _rows(u, self.U.dim, "u")
+        if len(x) != len(u) and 1 not in (len(x), len(u)):
+            raise ValueError("x and u need the same number of rows")
+        N = len(u) if len(x) == 1 else len(x)
+        z = np.hstack([np.broadcast_to(a, (N, a.shape[1])) for a in (x, u)])
         out = np.stack([p(z) for p in self.polynomials], axis=1)
-        return out[0] if single else out
+        return out[0] if one_x and one_u else out
 
     def as_system(self) -> DiscreteTimeSystem:
         """The ddma system with state set :math:`X` and output :math:`x` (one object, so that
@@ -175,8 +187,7 @@ class LiftedStates:
 
     def lift(self, x) -> np.ndarray:
         """:math:`\\psi(x)` for rows of ``x`` (or one point)."""
-        single = np.ndim(x) <= 1
-        x = np.asarray(x, float).reshape(-1, self.X.dim)
+        x, single = _rows(x, self.X.dim, "x")
         out = np.column_stack([x, *(p(x) for p in self.extra)])
         return out[0] if single else out
 
@@ -289,7 +300,8 @@ class FitReport:
     """What :func:`fit_lifted_system` returns: ``model`` contains ``system`` (proven).
 
     ``objective`` is the paper's cost :math:`\\sum_i |h_i|` (absolute values of all bounds of
-    ``model.W``); ``solver_objective`` the value the solver claimed; ``exact_rows`` the rows that
+    ``model.W``); ``solver_objective`` the value the solver claimed (smaller when 0 lies outside
+    of a side of ``W``, see :func:`fit_lifted_system`); ``exact_rows`` the rows that
     hold without any error term but a constant."""
 
     system: PolynomialSystem
@@ -314,17 +326,23 @@ def _residuals(system, model) -> list:
     return out
 
 
+def _have_same_sets(a, b) -> bool:
+    return all(
+        np.array_equal(p.lo, q.lo) and np.array_equal(p.hi, q.hi)
+        for p, q in ((a.X, b.X), (a.U, b.U))
+    )
+
+
 def _same_sets(a, b):
-    for s in ("X", "U"):
-        p, q = getattr(a, s), getattr(b, s)
-        if not (np.array_equal(p.lo, q.lo) and np.array_equal(p.hi, q.hi)):
-            raise ValueError(f"the two systems need the same set {s}")
+    if not _have_same_sets(a, b):
+        raise ValueError("the two systems need the same sets X and U")
 
 
 def check_lifted_system(system: PolynomialSystem, model: AffineLiftedSystem) -> bool:
     """Whether :math:`\\psi(f(x, u)) \\in A \\psi(x) + B u \\oplus W` is proven for all
     :math:`x \\in X`, :math:`u \\in U` (Thm. 6, eq. (4a)): then ``model`` simulates ``system``.
-    False means not proven: the bounds used are within about 1e-9 of the exact ones."""
+    False means not proven: the bounds used are within about 1e-9 of the exact ones, or wider
+    when the subdivision reaches its limit (:func:`ddma.numerics.polynomials.polynomial_range`)."""
     _same_sets(system, model)
     lo = np.r_[system.X.lo, system.U.lo]
     hi = np.r_[system.X.hi, system.U.hi]
@@ -390,8 +408,9 @@ def _linprog(c, A_ub, b_ub, bounds, what):
 
 
 def _fit_cutting(target, basis, lo, hi, tie_break, tol, max_rounds):
-    """One row: minimise |b| + |a| + tie_break * sum |c| with target - c basis in [a, b] on the
-    box, by a linear program on points; the points where the result is worst are added."""
+    """One row: minimise |b| + |a| + tie_break * sum |c| max |q| with target - c basis in [a, b]
+    on the box, in units of the largest |target|, by a linear program on points; the points
+    where the result is worst are added."""
     d = len(lo)
     per_axis = next(k for k in (9, 5, 3, 2, 1) if k**d <= 3000 or k == 1)
     if per_axis > 1:
@@ -403,27 +422,28 @@ def _fit_cutting(target, basis, lo, hi, tie_break, tol, max_rounds):
     pts = lo + pts * (hi - lo)
     k = len(basis)
     scale = np.array([max(1e-12, np.abs(q(pts)).max()) for q in basis])
-    cost = np.r_[np.zeros(k), 1.0, 1.0, tie_break * np.ones(k)]  # c, |b|, |a|, |c|
+    unit = np.abs(target(pts)).max() or 1.0
+    cost = np.r_[np.zeros(k), 1.0, 1.0, tie_break * np.ones(k)]  # c, |b|, |a|, |c|, all scaled
     bounds = [(None, None)] * k + [(0, None)] * (2 + k)
     c = np.zeros(k)
     for _ in range(max_rounds):
-        P, t = np.stack([q(pts) for q in basis], axis=1) / scale, target(pts)
+        P, t = np.stack([q(pts) for q in basis], axis=1) / scale, target(pts) / unit
         one, zero, Z = np.ones((len(t), 1)), np.zeros((len(t), 1)), np.zeros((len(t), k))
-        eye, z2 = np.diag(1 / scale), np.zeros((k, 2))
+        eye, z2 = np.eye(k), np.zeros((k, 2))
         G = np.block([[-P, -one, zero, Z], [P, zero, -one, Z],
                       [eye, z2, -np.eye(k)], [-eye, z2, -np.eye(k)]])  # fmt: skip
         res = _linprog(cost, G, np.r_[-t, t, np.zeros(2 * k)], bounds, "the fit")
         if res.x is None:  # pragma: no cover - the program always has a solution
             raise RuntimeError(f"the linear program failed: {res.message}")
-        c = res.x[:k] / scale
+        c, value = res.x[:k] * unit / scale, res.x[k : k + 2] * unit
         r = target
         for a, q in zip(c, basis, strict=True):
             r = r - q * float(a)
-        a, b, xa, xb = polynomial_range(r, lo, hi, tol=tol / 4, points=True)
-        if max(b, 0) - res.x[k] <= tol and max(-a, 0) - res.x[k + 1] <= tol:
+        a, b, xa, xb = polynomial_range(r, lo, hi, tol=tol * unit / 4, points=True)
+        if max(b, 0) - value[0] <= tol * unit and max(-a, 0) - value[1] <= tol * unit:
             break
         pts = np.vstack([pts, xa, xb])
-    return c, float(res.x[k] + res.x[k + 1])
+    return c, float(value.sum())
 
 
 def _fit_sos(target, basis, lo, hi, solver):
@@ -438,6 +458,8 @@ def _fit_sos(target, basis, lo, hi, solver):
     t = polynomial_variables(d)
     to_box = [t[i] * ((hi[i] - lo[i]) / 2) + (lo[i] + hi[i]) / 2 for i in range(d)]
     target, basis = target.compose(to_box), [q.compose(to_box) for q in basis]
+    unit = max([abs(float(a)) for a in target.terms.values()], default=0.0) or 1.0
+    target = target / unit
     half = max(1, (max(q.degree for q in (target, *basis)) + 1) // 2)
 
     def monomials(k):
@@ -479,7 +501,7 @@ def _fit_sos(target, basis, lo, hi, solver):
     prob.solve(solver=solver)
     if c.value is None:
         raise RuntimeError(f"the semidefinite program failed: {prob.status}")
-    return np.array(c.value), float(prob.value)
+    return np.array(c.value) * unit, float(prob.value) * unit
 
 
 def fit_lifted_system(
@@ -504,7 +526,8 @@ def fit_lifted_system(
       largest; SciPy) or ``"sos"`` (the paper's sums of squares; cvxpy). For a box the problem
       splits into one per row;
     - ``tie_break``: the best :math:`A` is often not unique (R-0156, item 7). ``"cutting"`` adds
-      this multiple of the sum of the absolute entries to the cost, so it takes small entries;
+      this multiple of the sum of the absolute entries to the cost (each times the largest
+      absolute value of its basis function), so it takes small entries;
       ``"sos"`` takes what the solver returns;
     - ``exact_rows``: a row that a combination of the basis meets without error (up to a
       constant) is taken from exact arithmetic;
@@ -512,10 +535,14 @@ def fit_lifted_system(
       (``"auto"``: 36 for ``"cutting"``, 24 for ``"sos"``, whose solver is less accurate; None:
       not rounded). Rounding makes equal rows of two models equal numbers and removes solver
       noise where the best entry is 0; both decide comparisons, because (8d) is an equality;
-    - ``tol``: accepted distance to the optimum in ``"cutting"``.
+    - ``tol``: accepted distance to the optimum in ``"cutting"``, relative to the largest absolute
+      value of the row's target.
 
     Whatever the solver returns, ``W`` is computed afterwards as the proven range of
     :math:`\\psi(f(x, u)) - A \\psi(x) - B u` on :math:`X \\times U`.
+    When 0 lies outside of a side of this range (a constant drift), ``W`` is smaller than the set
+    that minimises the paper's cost, but :math:`\\sum_i |h_i|` is larger. Ranges are computed to
+    about 1e-9, so states should not be measured in units that make them that small.
     """
     if method not in ("cutting", "sos"):
         raise ValueError("method must be 'cutting' or 'sos'")
@@ -535,7 +562,7 @@ def fit_lifted_system(
         if c is not None:
             exact.append(i)
             rows.append([float(a) for a in c])
-            claimed += 2 * abs(float(t.terms.get((0,) * t.n, 0)))
+            claimed += abs(float(t.terms.get((0,) * t.n, 0)))
             continue
         if method == "cutting":
             c, value = _fit_cutting(t, basis, lo, hi, tie_break, tol, max_rounds)
@@ -618,6 +645,13 @@ class Refinement:
     selection: Any = field(repr=False)
     theorem: int = 7
 
+    def __post_init__(self):
+        # exact numbers, so that check() never compares rounded products
+        if self.R is not None:
+            object.__setattr__(self, "R", _exact(self.R))
+        if self.selection is not None:
+            object.__setattr__(self, "selection", tuple(_exact(a) for a in self.selection))
+
     def contains(self, y, z, tol: float = 0.0) -> bool:
         """Whether :math:`y \\in \\rho(z)` for two points, up to ``tol``, in floating point."""
         y, z = np.asarray(y, float).reshape(-1), np.asarray(z, float).reshape(-1)
@@ -635,10 +669,25 @@ class Refinement:
         return bool(np.all(d >= self.W_rho.lo - tol) and np.all(d <= self.W_rho.hi + tol))
 
     def check(self) -> bool:
-        """The conditions of the theorem again, in exact arithmetic."""
+        """The conditions of the theorem again, in exact arithmetic. False also when ``Y`` and
+        ``Z`` have different sets :math:`X` or :math:`U`, or when a field does not fit."""
+        if not _have_same_sets(self.Y, self.Z) or self.theorem not in (6, 7):
+            return False
         Y, Z = _reduce(self.Y), _reduce(self.Z)
+        k, kz = len(Y.extra), len(Z.extra)
+        if not np.array_equal(self.kept, Y.index[Y.n_x :]):
+            return False
         if self.theorem == 6:
             return _inverse_lifting_margin(Y, Z, self.Y) is not None
+        gens = self.Y.n_x + self.Y.U.dim + k + Y.n_x + k
+        if (
+            self.R is None
+            or self.R.shape != (k, self.Z.n)
+            or (0 if self.W_rho is None else self.W_rho.dim) != k
+            or self.selection is None
+            or [a.shape for a in self.selection] != [(kz,), (kz, gens)]
+        ):
+            return False
         rest = np.setdiff1d(np.arange(self.Z.n), Z.index)
         if len(rest) and np.any(self.R[:, rest] != 0):
             return False
@@ -923,12 +972,15 @@ def _affine_refinement(Y, Z, y, z, max_programs):
         return (base + _dot(theta, kernel)[0]).reshape(k, n + kz)
 
     def finish(theta):
-        """The proof for this R, or None: ranges proven, program solved again, exact check."""
+        """The proof for this R or None, and the slack: ranges proven, program solved again,
+        exact check."""
+        nonlocal count
+        count += 1
         R = matrix(theta)
         psi = [_psi_range(y, z, Y.X, R[i], i) for i in range(k)]
         s, W, sel = prog.solve(R, np.array(psi, float).reshape(k, 2))
         if W is None or s > 1e-7:
-            return None
+            return None, s
         for bits in (None, 30, 20):  # a solution without room may be exact after rounding
 
             def r(a, bits=bits):
@@ -941,22 +993,27 @@ def _affine_refinement(Y, Z, y, z, max_programs):
                 full = np.full((k, Z.n), _ZERO, dtype=object)
                 full[:, z.index] = R
                 return Refinement(Y, Z, full, Box(W2[:, 0], W2[:, 1]) if k else None,
-                                  y.index[n:], -s, sel2)  # fmt: skip
-        return None
+                                  y.index[n:], -s, sel2), s  # fmt: skip
+        return None, s
 
-    best = {"s": np.inf, "theta": None}
+    best = {"s": np.inf, "theta": None, "proof": None}
 
-    class _Found(Exception):
+    class _Stop(Exception):
         pass
 
     def slack(theta):
         nonlocal count
         count += 1
         s = prog.solve(matrix(theta).astype(float))[0]
+        if s < -1e-6:  # the program sees (8b) at sampled points only
+            best["proof"], s = finish(theta)
+            if best["proof"] is not None:
+                raise _Stop
+            s = max(s, 1e-6)
         if s < best["s"]:
             best.update(s=s, theta=np.array(theta, float))
-        if s < -1e-6 or count >= max_programs:
-            raise _Found
+        if count >= max_programs:
+            raise _Stop
         return min(s, 1e6)
 
     K, b0 = kernel.astype(float), base.astype(float)
@@ -980,11 +1037,11 @@ def _affine_refinement(Y, Z, y, z, max_programs):
                          options={"maxfev": max(1, (max_programs - count) // 2),
                                   "initial_simplex": np.vstack([t, t + 0.25 * np.eye(len(t))])},
                          )  # fmt: skip
-    except _Found:
+    except _Stop:
         pass
-    if best["theta"] is None or best["s"] > 1e-7:
-        return None
-    return finish(best["theta"])
+    if best["proof"] is not None or best["theta"] is None or best["s"] > 1e-7:
+        return best["proof"]
+    return finish(best["theta"])[0]
 
 
 @dataclass(frozen=True, eq=False)
@@ -1006,7 +1063,14 @@ class Counterexample:
 
     def check(self) -> bool:
         """In exact arithmetic: the run is one of ``Y`` inside :math:`X`, and at some step the
-        next output differs from every one that ``Z`` can have after the same outputs."""
+        next output differs from every one that ``Z`` can have after the same outputs. False
+        also when ``Y`` and ``Z`` have different sets :math:`X` or :math:`U`, or when a field does
+        not fit."""
+        T = len(self.inputs)
+        shapes = ((self.x0, (self.Y.n_x,)), (self.inputs, (T, self.Y.U.dim)),
+                  (self.errors, (T, self.Y.n)))  # fmt: skip
+        if not _have_same_sets(self.Y, self.Z) or any(np.shape(a) != b for a, b in shapes):
+            return False
         return _separates(self.Y, self.Z, self.x0, self.inputs, self.errors) > 0
 
 
