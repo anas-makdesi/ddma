@@ -7,6 +7,7 @@
 #include "ddma_clusters.hpp"
 #include "ddma_cones.hpp"
 #include "ddma_core.hpp"
+#include "ddma_diagrams.hpp"
 #include "ddma_games.hpp"
 #include "ddma_growth.hpp"
 #include "ddma_monitor.hpp"
@@ -976,7 +977,49 @@ static arr cost_to_label(arri64 ptr, arri64 idx, arr lower, arr upper, arr free,
   return out;
 }
 
+// Decision diagrams (ddma.numerics.decision_diagrams).
+static void bind_diagrams(py::module_ &mod) {
+  using D = ddma::Diagrams;
+  using vars = std::vector<std::int32_t>;
+  using bits = py::array_t<std::uint8_t, py::array::c_style | py::array::forcecast>;
+  py::class_<D>(mod, "Diagrams", "Reduced ordered binary decision diagrams")
+      .def(py::init<std::size_t>())
+      .def("size", &D::size)
+      .def("ref", &D::ref)
+      .def("unref", &D::unref)
+      .def("collect", &D::collect)
+      .def("variable", &D::variable)
+      .def("ite", &D::ite)
+      .def("and_exists", &D::and_exists)
+      .def("rename", &D::rename)
+      .def("count", &D::count)
+      .def("support", &D::support)
+      .def("dump",
+           [](const D &d) {
+             const auto rows = d.dump();
+             py::array_t<std::int32_t> out({static_cast<py::ssize_t>(rows.size()), py::ssize_t(5)});
+             auto o = out.mutable_unchecked<2>();
+             for (std::size_t i = 0; i < rows.size(); ++i)
+               for (int k = 0; k < 5; ++k) o(i, k) = rows[i][k];
+             return out;
+           })
+      .def("node", &D::node)
+      .def("from_table",
+           [](D &d, const vars &v, const bits &t) {
+             if (v.size() > 30 || t.size() != std::ptrdiff_t(1) << v.size())
+               throw std::invalid_argument("the table must hold 2^k values, k <= 30");
+             return d.from_table(v, t.data());
+           })
+      .def("evaluate", [](const D &d, D::id f, const bits &x) {
+        if (x.ndim() != 2) throw std::invalid_argument("x must be (rows, variables)");
+        bits out(x.shape(0));
+        d.evaluate(f, x.data(), x.shape(0), x.shape(1), out.mutable_data());
+        return out;
+      });
+}
+
 PYBIND11_MODULE(_core, mod) {
+  bind_diagrams(mod);
   mod.def("mean_box_noise", &mean_box_noise,
           "Extreme mean of V per row (a box moved by independent noise on a uniform grid)");
   mod.def("product_step", &product_step,

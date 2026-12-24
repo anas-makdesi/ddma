@@ -437,6 +437,24 @@ et al. 2017; R-0030); see :doc:`../methods/tran2017order`.
 .. autoclass:: ddma.methods.reduction.PeakErrorBound
 .. autofunction:: ddma.methods.reduction.hankel_singular_values
 
+Reduction of positive systems (``ddma.methods.positive_reduction``)
+-------------------------------------------------------------------
+
+Reduced models that keep states, inputs and outputs non-negative, also for descriptor systems
+(Reis and Virnik 2009; R-0168); see :doc:`../methods/reis2009positivity`.
+
+.. automodule:: ddma.methods.positive_reduction
+   :no-members:
+
+.. autofunction:: ddma.methods.positive_reduction.positive_balanced_truncation
+.. autoclass:: ddma.methods.positive_reduction.PositiveReduction
+   :members:
+.. autofunction:: ddma.methods.positive_reduction.positive_form
+.. autoclass:: ddma.methods.positive_reduction.PositiveForm
+   :members: degree, transfer
+.. autofunction:: ddma.methods.positive_reduction.diagonal_gramian
+.. autofunction:: ddma.methods.positive_reduction.is_positive_system
+
 Approximate bisimulation by bisimulation functions (``ddma.methods.approximate_bisimulation``)
 ----------------------------------------------------------------------------------------------
 
@@ -574,6 +592,31 @@ noises (van Huijgevoort and Haesaert 2022); see
    :members: concrete_inputs
 .. autofunction:: ddma.methods.coupling_compensator.compensator_delta
 .. autofunction:: ddma.methods.coupling_compensator.compensator_radius
+
+Networks of random systems, part by part (``ddma.methods.lifted_network``)
+--------------------------------------------------------------------------
+
+Smaller and finite models of the parts of a network, the errors they pass on to each other, and
+the relation of the whole network (Lavaei, Soudjani and Zamani 2021); see
+:doc:`../methods/lavaei2021compositional`.
+
+.. automodule:: ddma.methods.lifted_network
+   :no-members:
+
+.. autoclass:: ddma.methods.lifted_network.SlopeSystem
+   :members: n_x, n_u, n_w, mean, bend
+.. autofunction:: ddma.methods.lifted_network.network_system
+.. autofunction:: ddma.methods.lifted_network.reduce_part
+.. autoclass:: ddma.methods.lifted_network.PartReduction
+   :members: answer, distance
+.. autofunction:: ddma.methods.lifted_network.relate_network
+.. autoclass:: ddma.methods.lifted_network.NetworkRelation
+   :members: delta, epsilon, as_abstraction
+.. autoclass:: ddma.methods.lifted_network.NetworkWitness
+   :members: outside, split, points, input_points, contains, first_abstract_state, next_abstract_state, sample_related
+.. autoclass:: ddma.methods.lifted_network.NetworkInterface
+   :members: concrete_inputs
+.. autofunction:: ddma.methods.lifted_network.failure_probability
 
 Simpler random systems in continuous time (``ddma.methods.stochastic_bisimulation``)
 ------------------------------------------------------------------------------------
@@ -854,6 +897,42 @@ Finite models of a system learned by Bayesian linear regression (Schön et al. 2
 .. autoclass:: ddma.methods.credible_set_abstraction.OverlapTransitions
    :members: mean, extreme, confined, support, embedded, to_intervals
 
+Abstractions built from modules (``ddma.methods.modular_abstraction``)
+----------------------------------------------------------------------
+
+Pieces of a system abstracted one by one and connected in series and in parallel (Kim, Arcak and
+Zamani 2018; Kim and Arcak 2018; R-0160); see :doc:`../methods/kim2018abstractions`.
+
+.. automodule:: ddma.methods.modular_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.modular_abstraction.modular_abstraction
+.. autoclass:: ddma.methods.modular_abstraction.Wire
+   :members: grid, n, cells, hit, index
+.. autoclass:: ddma.methods.modular_abstraction.Module
+   :members: monotone, lipschitz
+.. autoclass:: ddma.methods.modular_abstraction.ModularAbstraction
+   :members:
+.. autoclass:: ddma.methods.modular_abstraction.ModularController
+   :members:
+.. autoclass:: ddma.methods.modular_abstraction.FiniteModule
+   :members: nonblocking, hide, renamed, count
+.. autofunction:: ddma.methods.modular_abstraction.compose
+.. autofunction:: ddma.methods.modular_abstraction.compose_all
+.. autofunction:: ddma.methods.modular_abstraction.abstract_module
+.. autofunction:: ddma.methods.modular_abstraction.is_approximation
+
+Decision diagrams (``ddma.numerics.decision_diagrams``)
+-------------------------------------------------------
+
+.. automodule:: ddma.numerics.decision_diagrams
+   :no-members:
+
+.. autoclass:: ddma.numerics.decision_diagrams.DecisionDiagrams
+   :members:
+.. autoclass:: ddma.numerics.decision_diagrams.Diagram
+   :members:
+
 Control without memory of the abstract state (``ddma.methods.memoryless_concretization``)
 -----------------------------------------------------------------------------------------
 
@@ -1037,6 +1116,70 @@ al. 2025; R-0154); see :doc:`../methods/samari2025abstraction`.
 .. autofunction:: ddma.methods.data_interface.source_conditions
 .. autofunction:: ddma.methods.data_interface.source_precision
 
+Models without a grid, states are the last inputs (``ddma.methods.input_sequences``)
+------------------------------------------------------------------------------------
+
+Sequences of one length (Zamani, Tkachev and Abate 2017; R-0150); see
+:doc:`../methods/girard2020safety`.
+
+.. automodule:: ddma.methods.input_sequences
+   :no-members:
+
+.. autofunction:: ddma.methods.input_sequences.build_sequence_model
+.. autofunction:: ddma.methods.input_sequences.source_state
+.. autoclass:: ddma.methods.input_sequences.SequenceModel
+   :members: n_modes, n_states, inputs, successor, finite_transitions, sequence, without_runs, gap_bound, is_published, relation, guarantee, as_abstraction
+.. autofunction:: ddma.methods.input_sequences.sequence_safety_controller
+.. autofunction:: ddma.methods.input_sequences.sequence_reach_controller
+.. autoclass:: ddma.methods.input_sequences.SequenceSafetyController
+   :members: plan, guarantee
+.. autoclass:: ddma.methods.input_sequences.SequenceReachController
+   :members: plan, guarantee
+
+Models without a grid, as short as possible (``ddma.methods.adaptive_sequences``)
+---------------------------------------------------------------------------------
+
+Sequences of different lengths, built during the search (Girard and Gössler 2020; R-0150); see
+:doc:`../methods/girard2020safety`.
+
+.. automodule:: ddma.methods.adaptive_sequences
+   :no-members:
+
+.. autofunction:: ddma.methods.adaptive_sequences.adaptive_sequences
+.. autoclass:: ddma.methods.adaptive_sequences.AdaptiveSequences
+   :members: n_modes, n_states, radius, halfwidths, point, sequence, successor, related, is_published
+.. autoclass:: ddma.methods.adaptive_sequences.SwitchingRule
+   :members: allowed_pairs, without_modes
+.. autofunction:: ddma.methods.adaptive_sequences.adaptive_safety_controller
+.. autoclass:: ddma.methods.adaptive_sequences.AdaptiveSafetyController
+   :members: n_states, lengths, witness, start_state, contains, plan, safe_input, controlled_part, guarantee
+.. autoclass:: ddma.methods.adaptive_sequences.ControlledPart
+   :members: n_states, inputs, finite_transitions, relation, guarantee, as_abstraction
+.. autoclass:: ddma.methods.adaptive_sequences.SequenceBalls
+   :members: contains, related, halfwidths
+
+Networks of agents with unknown couplings (``ddma.methods.sampled_network``)
+----------------------------------------------------------------------------
+
+A symbolic model per agent from runs of the agent alone, and local safety controllers for the
+network (Samari, Nejati and Lavaei 2026; R-0161); see :doc:`../methods/samari2026smallgain`.
+
+.. automodule:: ddma.methods.sampled_network
+   :no-members:
+
+.. autofunction:: ddma.methods.sampled_network.build_agent_model
+.. autoclass:: ddma.methods.sampled_network.AgentModel
+   :members: rho, eps, halfwidths, informative, n_simulations, relation, guarantee, as_abstraction
+.. autoclass:: ddma.methods.sampled_network.NetworkModel
+   :members: n_agents, eps_agent, eps, domain, relation, guarantee, as_abstraction, safety
+.. autoclass:: ddma.methods.sampled_network.NetworkSafetyController
+   :members: safe_inputs, safe_input, contains, n_winning, guarantee
+.. autofunction:: ddma.methods.sampled_network.coupling_floor
+.. autofunction:: ddma.methods.sampled_network.constant_certificate
+.. autofunction:: ddma.methods.sampled_network.least_source_precision
+.. autofunction:: ddma.methods.sampled_network.source_precision
+.. autofunction:: ddma.methods.sampled_network.source_program
+
 Large linear systems with a small nonlinear part (``ddma.methods.lure_reduction``)
 ----------------------------------------------------------------------------------
 
@@ -1091,6 +1234,135 @@ Finite models whose states are pieces of trajectory (Pola et al. 2010; R-0151); 
 .. autofunction:: ddma.methods.time_delay.cover_inputs
 .. autofunction:: ddma.methods.time_delay.source_input_lattice
 
+Networks by small gains (``ddma.methods.small_gain``)
+------------------------------------------------------
+
+One finite abstraction and one controller per part of a network (Swikir and Zamani 2019; R-0157);
+see :doc:`../methods/swikir2019compositional`.
+
+.. automodule:: ddma.methods.small_gain
+   :no-members:
+
+.. autofunction:: ddma.methods.small_gain.network_safety
+.. autoclass:: ddma.methods.small_gain.NetworkSafetyController
+   :members: contains, control, safe_input, safe_inputs, empty, n_grid_points, network_points, guarantee, as_abstraction
+.. autoclass:: ddma.methods.small_gain.Part
+.. autoclass:: ddma.methods.small_gain.PointFeedback
+   :members: concrete_inputs
+.. autofunction:: ddma.methods.small_gain.network_error
+.. autofunction:: ddma.methods.small_gain.sum_form_error
+.. autofunction:: ddma.methods.small_gain.split_into_parts
+.. autoclass:: ddma.methods.small_gain.PowerGain
+   :members: after, inverse
+.. autoclass:: ddma.methods.small_gain.AlternatingFunction
+.. autofunction:: ddma.methods.small_gain.max_form
+.. autofunction:: ddma.methods.small_gain.linear_function
+.. autofunction:: ddma.methods.small_gain.stabilizing_feedback
+.. autofunction:: ddma.methods.small_gain.small_gain
+.. autoclass:: ddma.methods.small_gain.SmallGain
+.. autofunction:: ddma.methods.small_gain.worst_cycle
+.. autofunction:: ddma.methods.small_gain.compose
+.. autoclass:: ddma.methods.small_gain.NetworkFunction
+   :members: level, part_errors, precision
+
+Networks of different abstractions (``ddma.methods.approximate_composition``)
+-----------------------------------------------------------------------------
+
+Finite parts composed with a tolerance, and safety from the bottom up (Saoud, Jagtap, Zamani and
+Girard 2021; R-0157); see :doc:`../methods/saoud2021compositional`.
+
+.. automodule:: ddma.methods.approximate_composition
+   :no-members:
+
+.. autoclass:: ddma.methods.approximate_composition.Composition
+   :members: shape, tables, filters, transitions, safety, as_abstraction, assumptions
+.. autoclass:: ddma.methods.approximate_composition.NetworkGame
+   :members: shape, n_played, full, contains, safe_input, safe_inputs, control, guarantee
+.. autoclass:: ddma.methods.approximate_composition.TableComponent
+   :members: n_states, n_inputs, near, rows, restrict, largest_controller
+.. autoclass:: ddma.methods.approximate_composition.CellComponent
+   :members: n_states, n_inputs, edges, outputs, error, relates, rows
+.. autoclass:: ddma.methods.approximate_composition.ProductWitness
+   :members: related, contains
+.. autofunction:: ddma.methods.approximate_composition.cell_component
+.. autofunction:: ddma.methods.approximate_composition.sequence_component
+.. autofunction:: ddma.methods.approximate_composition.from_bounds
+.. autofunction:: ddma.methods.approximate_composition.local_counterexample
+.. autofunction:: ddma.methods.approximate_composition.network_counterexample
+
+Search for contracts of linear networks (``ddma.methods.contract_search``)
+--------------------------------------------------------------------------
+
+Sets that the parts of a linear network promise each other, with one controller per part (Ghasemi,
+Sadraddini and Belta 2020; R-0167); see :doc:`../methods/ghasemi2020compositional`.
+
+.. automodule:: ddma.methods.contract_search
+   :no-members:
+
+.. autoclass:: ddma.methods.contract_search.LinearPart
+.. autoclass:: ddma.methods.contract_search.LinearNetwork
+   :members: get, couplings, from_system, merged
+.. autofunction:: ddma.methods.contract_search.find_contracts
+.. autoclass:: ddma.methods.contract_search.ContractSearchResult
+   :members: iterations, factors, local_input, safe_input, safe_inputs, contains
+.. autoclass:: ddma.methods.contract_search.PartContract
+   :members: to_dict
+.. autofunction:: ddma.methods.contract_search.verify_contracts
+.. autofunction:: ddma.methods.contract_search.evaluate_potential
+
+Contracts in continuous time (``ddma.methods.continuous_contracts``)
+--------------------------------------------------------------------
+
+Invariance contracts between the parts of a network and the theorems that compose them (Saoud,
+Girard and Fribourg 2021; R-0159); see :doc:`../methods/saoud2021assume`.
+
+.. automodule:: ddma.methods.continuous_contracts
+   :no-members:
+
+.. autoclass:: ddma.methods.continuous_contracts.InvarianceContract
+.. autofunction:: ddma.methods.continuous_contracts.check_network_contracts
+.. autoclass:: ddma.methods.continuous_contracts.NetworkContractReport
+   :members: proven
+.. autofunction:: ddma.methods.continuous_contracts.check_invariant_box
+.. autoclass:: ddma.methods.continuous_contracts.FaceCheck
+.. autofunction:: ddma.methods.continuous_contracts.composition_rule
+.. autoclass:: ddma.methods.continuous_contracts.CompositionRule
+.. autoclass:: ddma.methods.continuous_contracts.ContinuousContractsKept
+   :members: to_dict
+.. autofunction:: ddma.methods.continuous_contracts.falsify_network_contracts
+
+Comparison by energy (``ddma.methods.energy_similarity``)
+---------------------------------------------------------
+
+Whether one stable linear system can replace another, with an error measured against the energy of
+the inputs (Pirastehzad et al. 2024; R-0164); see :doc:`../methods/pirastehzad2024comparison`.
+
+.. automodule:: ddma.methods.energy_similarity
+   :no-members:
+
+.. autofunction:: ddma.methods.energy_similarity.energy_similarity
+.. autofunction:: ddma.methods.energy_similarity.check_energy_similarity
+.. autoclass:: ddma.methods.energy_similarity.EnergySimilarity
+   :members: simulate, as_abstraction
+
+Control through a small system by energy (``ddma.methods.energy_abstraction``)
+------------------------------------------------------------------------------
+
+A small system on which a controller for a large linear one is designed, with an error measured
+against the energy of the signals (Pirastehzad et al. 2026; R-0164); see
+:doc:`../methods/pirastehzad2026hierarchical`.
+
+.. automodule:: ddma.methods.energy_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.energy_abstraction.energy_abstraction
+.. autofunction:: ddma.methods.energy_abstraction.energy_interface
+.. autofunction:: ddma.methods.energy_abstraction.check_energy_abstraction
+.. autoclass:: ddma.methods.energy_abstraction.EnergyAbstraction
+   :members: simulate, as_abstraction
+.. autoclass:: ddma.methods.energy_abstraction.EnergyInterface
+   :members: signals, concrete_inputs
+
 Lifted affine models (``ddma.methods.lifted_systems``)
 ------------------------------------------------------
 
@@ -1124,6 +1396,64 @@ them (Aspeel and Ozay 2024; R-0156); see :doc:`../methods/aspeel2024simulation`.
 .. autoclass:: ddma.methods.lifted_systems.RefinementWitness
    :members: contains, to_dict
 
+Control through a smaller nonlinear model (``ddma.methods.nonlinear_hierarchical_control``)
+--------------------------------------------------------------------------------------------
+
+A controller for a system with few states runs one with many, with a proven output error (Niu,
+Girard and Scarciotti 2026; R-0172); see :doc:`../methods/niu2026approximate`.
+
+.. automodule:: ddma.methods.nonlinear_hierarchical_control
+   :no-members:
+
+.. autoclass:: ddma.methods.nonlinear_hierarchical_control.BilinearSystem
+   :members: n, m, state_matrix, rhs, input_matrix, steady_state, steady_state_slope, vertices, as_system
+.. autoclass:: ddma.methods.nonlinear_hierarchical_control.SmoothAbstraction
+   :members: r, residual
+.. autofunction:: ddma.methods.nonlinear_hierarchical_control.equilibrium_abstraction
+.. autofunction:: ddma.methods.nonlinear_hierarchical_control.linear_abstraction
+.. autofunction:: ddma.methods.nonlinear_hierarchical_control.jacobian_vertices
+.. autofunction:: ddma.methods.nonlinear_hierarchical_control.vertex_certificate
+.. autofunction:: ddma.methods.nonlinear_hierarchical_control.design_interface
+.. autoclass:: ddma.methods.nonlinear_hierarchical_control.NonlinearDesign
+   :members: rate, function, gain, output_bound, input_bound, travel_time, plan_error, abstract_system, simulate, as_abstraction, follow_output
+.. autoclass:: ddma.methods.nonlinear_hierarchical_control.PlanError
+   :members: largest
+.. autoclass:: ddma.methods.nonlinear_hierarchical_control.NonlinearInterface
+   :members: concrete_inputs, to_dict
+.. autoclass:: ddma.methods.nonlinear_hierarchical_control.NonlinearSimulationFunction
+   :members: value, to_dict
+.. autofunction:: ddma.methods.nonlinear_hierarchical_control.moment
+
+Reaction-diffusion equations (``ddma.methods.reaction_diffusion``)
+------------------------------------------------------------------
+
+Plans for equations such as heat along a rod, on a space grid (Le Coënt and Fribourg 2020; R-0165); see
+:doc:`../methods/lecoent2020guaranteed`.
+
+.. automodule:: ddma.methods.reaction_diffusion
+   :no-members:
+
+.. autofunction:: ddma.methods.reaction_diffusion.reaction_diffusion
+.. autoclass:: ddma.methods.reaction_diffusion.DiffusionSystem
+   :members: size, n_modes, domain, one_sided_lipschitz, lipschitz, speed, vector_field, system, max_step, euler, euler_error
+.. autoclass:: ddma.methods.reaction_diffusion.Reaction
+.. autofunction:: ddma.methods.reaction_diffusion.bistable_reaction
+.. autoclass:: ddma.methods.reaction_diffusion.HorizonPlanner
+   :members: spacing, rounding, euler_error, precision, points, nearest, successors, plan, symbolic_model
+.. autoclass:: ddma.methods.reaction_diffusion.HorizonPlan
+   :members: upper
+.. autofunction:: ddma.methods.reaction_diffusion.certify_plan
+.. autoclass:: ddma.methods.reaction_diffusion.PlanCertificate
+   :members: upper, guarantee
+.. autoclass:: ddma.methods.reaction_diffusion.SpaceReduction
+   :members: residual, residual_bound, error_bound, vacuous, as_abstraction
+.. autoclass:: ddma.methods.reaction_diffusion.ProjectionBall
+   :members: contains, abstract_state, to_dict
+.. autofunction:: ddma.methods.reaction_diffusion.pair_average
+.. autofunction:: ddma.methods.reaction_diffusion.interpolation
+.. autofunction:: ddma.methods.reaction_diffusion.source_euler_error
+.. autofunction:: ddma.methods.reaction_diffusion.source_substep_limit
+
 Polynomials with exact coefficients (``ddma.numerics.polynomials``)
 -------------------------------------------------------------------
 
@@ -1139,6 +1469,40 @@ Ranges over boxes that hold for sure.
 .. autofunction:: ddma.numerics.polynomials.polynomial_range
 .. autofunction:: ddma.numerics.polynomials.round_down
 .. autofunction:: ddma.numerics.polynomials.round_up
+
+Many identical systems under counting constraints (``ddma.methods.counting_control``)
+-------------------------------------------------------------------------------------
+
+Plans for thousands of systems with a joint count, and proofs that none exists (Nilsson and Ozay
+2020; R-0163); see :doc:`../methods/nilsson2020control`.
+
+.. automodule:: ddma.methods.counting_control
+   :no-members:
+
+.. autofunction:: ddma.methods.counting_control.build_population_model
+.. autofunction:: ddma.methods.counting_control.deviation_bound
+.. autoclass:: ddma.methods.counting_control.PopulationModel
+   :members: n_states, n_inputs, finite_transitions, index_of, counts, counting_set, relation, guarantee, as_abstraction
+.. autoclass:: ddma.methods.counting_control.CountingConstraint
+   :members: at_least
+.. autoclass:: ddma.methods.counting_control.CountingProblem
+   :members: n_classes, sizes, total, lost
+.. autoclass:: ddma.methods.counting_control.Cycle
+   :members: on, canonical
+.. autofunction:: ddma.methods.counting_control.sample_cycles
+.. autofunction:: ddma.methods.counting_control.simple_cycles
+.. autofunction:: ddma.methods.counting_control.count_on_cycle
+.. autofunction:: ddma.methods.counting_control.solve_counting
+.. autoclass:: ddma.methods.counting_control.CountingResult
+.. autoclass:: ddma.methods.counting_control.CountingPlan
+   :members: horizon, pair_counts, counts, largest_suffix_counts, violations, inputs_at, schedules, input_at, guarantee
+.. autofunction:: ddma.methods.counting_control.round_totals
+.. autofunction:: ddma.methods.counting_control.round_assignment
+.. autofunction:: ddma.methods.counting_control.rounding_excess
+.. autofunction:: ddma.methods.counting_control.prove_no_plan
+.. autoclass:: ddma.methods.counting_control.NoPlanProof
+   :members: average, bound_for, check, reason
+.. autofunction:: ddma.methods.counting_control.least_bound
 
 Random systems that must stay safe at all times (``ddma.methods.switched_diffusion``)
 --------------------------------------------------------------------------------------
@@ -1893,6 +2257,32 @@ checked independently.
    :members: norm, factor
 .. autoexception:: ddma.numerics.certificates.CertificateError
 
+Smaller models of monotone systems (``ddma.methods.dc_gain_reduction``)
+-----------------------------------------------------------------------
+
+States deleted or joined by the size of their steady states (Kawano et al. 2020; R-0169); see
+:doc:`../methods/kawano2020datadriven`.
+
+.. automodule:: ddma.methods.dc_gain_reduction
+   :no-members:
+
+.. autoclass:: ddma.methods.dc_gain_reduction.SteadyStates
+   :members: gains, average
+.. autofunction:: ddma.methods.dc_gain_reduction.nonlinear_dc_gain
+.. autofunction:: ddma.methods.dc_gain_reduction.steady_upper_bounds
+.. autofunction:: ddma.methods.dc_gain_reduction.select_states
+.. autofunction:: ddma.methods.dc_gain_reduction.output_weighted_gain
+.. autofunction:: ddma.methods.dc_gain_reduction.truncate
+.. autofunction:: ddma.methods.dc_gain_reduction.truncation_error
+.. autoclass:: ddma.methods.dc_gain_reduction.TruncatedModel
+   :members: pair, lift, as_abstraction
+.. autofunction:: ddma.methods.dc_gain_reduction.cluster_states
+.. autofunction:: ddma.methods.dc_gain_reduction.cluster_model
+.. autoclass:: ddma.methods.dc_gain_reduction.ClusteredModel
+   :members: pair, lift, bounded_by
+.. autoclass:: ddma.methods.dc_gain_reduction.SteadyStateInterpolation
+   :members: matrix
+
 Reduced models from data (``ddma.methods.data_reduced_models``)
 ---------------------------------------------------------------
 
@@ -1946,6 +2336,7 @@ finite-horizon synthesis on a grid (R-0036); see :doc:`../methods/reduced-contro
 .. autofunction:: ddma.methods.reduced_control.control_through_reduction
 .. autofunction:: ddma.methods.reduced_control.full_state_horizon
 .. autofunction:: ddma.methods.reduced_control.balanced_reduction
+.. autofunction:: ddma.methods.reduced_control.projected_reduction
 .. autofunction:: ddma.methods.reduced_control.error_range
 .. autofunction:: ddma.methods.reduced_control.state_range
 .. autofunction:: ddma.methods.reduced_control.steady_state
@@ -3205,3 +3596,26 @@ Checks between sampling instants (option ``between_samples``; see :doc:`../guide
 .. autofunction:: ddma.comparison.register_metric
 
 .. autofunction:: ddma.comparison.default_budget
+
+Overlapping subsystems (``ddma.methods.overlapping``)
+-----------------------------------------------------
+
+Safety control of a large system by small abstractions that may model the same states (Meyer et al.
+2018; R-0158); see :doc:`../methods/meyer2018compositional`.
+
+.. automodule:: ddma.methods.overlapping
+   :no-members:
+
+.. autoclass:: ddma.methods.overlapping.Subsystem
+.. autoclass:: ddma.methods.overlapping.Decomposition
+   :members: centralized, overlaps, without_overlap, coarsening
+.. autofunction:: ddma.methods.overlapping.decompose_by_influence
+.. autoclass:: ddma.methods.overlapping.MixedMonotoneImage
+   :members: box_image, assumption
+.. autofunction:: ddma.methods.overlapping.overlapping_abstraction
+.. autoclass:: ddma.methods.overlapping.OverlappingAbstraction
+   :members: n_pairs, n_transitions, safety, compose, guarantee
+.. autoclass:: ddma.methods.overlapping.SubsystemAbstraction
+   :members: leaves, transitions, n_states, safety
+.. autoclass:: ddma.methods.overlapping.OverlappingController
+   :members: contains, safe_input, safe_inputs, allowed_values, n_winning, winning_fraction, domain, guarantee

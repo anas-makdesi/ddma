@@ -1,0 +1,26 @@
+1. gains of the 50 genes
+   mean of all gains 0.8566 (paper 0.8567)
+   largest distance to Fig. 3: 0.004
+   warm start, 50 and then 5 time units: error 0.0021 (paper 0.0022)
+2. truncation, at the amplitudes 0.50 0.75 1.00 1.25 1.49
+   genes whose mean gain reaches 0.8567: 16; the paper says 26
+   16 genes: error 8.177 5.457 4.096 3.278 2.751, lower bound 1.434 0.971 0.738 0.624 0.545
+   26 genes: error 1.790 1.200 0.904 0.725 0.610, lower bound 0.957 0.649 0.493 0.398 0.336
+      at 0.51 and 1.50: error 1.755 0.606, lower bound 0.939 0.334
+      paper, Fig. 5:    error 1.764 0.607, lower bound 0.943 0.334
+      largest distance to Fig. 4: 0.003
+      smallest mean gain that is kept: 0.567
+   38 genes: error 0.755 0.509 0.384 0.309 0.260, lower bound 0.587 0.392 0.294 0.236 0.198
+3. clusters
+   cut at the distance 0.0575, 0.06, 0.0625: [15, 12, 11] clusters
+   (paper: 13 in the text, 10 below the dashed line of Fig. 8 at 0.06)
+   10 clusters: error 0.0015 0.0007 0.0005 0.0003 0.0002, largest 0.0015
+   13 clusters: error 0.0016 0.0006 0.0004 0.0003 0.0001, largest 0.0016
+   (paper, Fig. 7, 13 clusters and a trained network: 0.235 at 0.5, 0.056 at 1.5)
+   13 clusters, interpolation from 5 amplitudes only: 0.0016
+4. proven bounds on the runs of the model with 13 clusters
+   points that bound the runs: 0 of 100 from finite runs, 100 from above
+   largest gap between the two: 0.0029 times the amplitude
+5. x' = -x + 1.8 x^2 / (1 + x^2) + u
+   steady state 0.307 for u = 0.152, 1.255 for u = 0.154
+   inputs that hold the states in between: from 0.094 to 0.154

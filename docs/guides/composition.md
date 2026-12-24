@@ -202,8 +202,9 @@ simulates the network with external signals in $E$ and returns the first violati
 of the conclusion. Floating-point rounding is not directed, as in ddma's other box
 computations.
 
-Not covered: continuous time (the circular argument needs extra conditions, Saoud, Girard
-and Fribourg 2021, `saoud2021assume`; refused), contracts on whole signals (time windows,
+Not covered: continuous time (refused here; the circular argument needs extra conditions, which
+{mod}`ddma.methods.continuous_contracts` checks, see
+{doc}`../methods/saoud2021assume`), contracts on whole signals (time windows,
 temporal logic), probabilistic contracts (wave 6), and synthesis of controllers that enforce
 a contract on a network (the method of `saoud2021contract`, not built).
 
@@ -211,14 +212,17 @@ a contract on a network (the method of `saoud2021contract`, not built).
 
 | need | where it goes | source to start from |
 |---|---|---|
+| one system taken apart into pieces (sums, nonlinear functions) that are abstracted one by one and connected | built: {mod}`ddma.methods.modular_abstraction` ([method page](../methods/kim2018abstractions.md)); its modules are maps between numbers, not `ddma.core` systems with outputs, so a `Network` is not read directly | `kim2018abstractions`, Defs. 1 to 7 |
 | hybrid automata: mode in the state, guards, resets, invariants | a record whose state set is $\mathcal{M} \times X$ (a tuple-layout `ProductSet`); per-edge guard sets and reset maps; per-mode flows as systems. A finite abstraction numbers (mode, cell) pairs, which the finite contract already accepts | `tabuada2009verification`, Def. 7.3; Henzinger 1996 (`henzinger1996theory`) |
 | discrete-time step semantics of a hybrid automaton (jump then flow, or flow then jump) | a semantics choice on that record, to be agreed with Anas before code | |
 | dwell-time switching (mode and time since the last switch in the state) | the hybrid record above with a counter; today inside `ddma.methods.switched_symbolic` | `girard2010approximately`, Thm. 4.2 |
 | timed automata | the hybrid record with clocks as continuous coordinates of slope 1 and box guards | Alur and Dill 1994 (`alur1994theory`) |
-| assume-guarantee contracts on whole signals, in continuous time, probabilistic; contract-based controller synthesis | discrete-time invariance contracts are built (section above); the rest is room left in `ddma.core.contracts` | `saoud2021assume`; `saoud2021contract`; Benveniste et al. 2018 (`benveniste2018contracts`) |
+| assume-guarantee contracts on whole signals, probabilistic; contract-based controller synthesis | invariance contracts are built, in discrete time (section above) and in continuous time ({doc}`../methods/saoud2021assume`); the rest is room left | `saoud2021assume`; `saoud2021contract`; Benveniste et al. 2018 (`benveniste2018contracts`) |
+| search for contracts that fit together | built for linear networks in discrete time, outside the core, in {mod}`ddma.methods.contract_search` (zonotopes; the core records of this page take boxes) | Ghasemi, Sadraddini and Belta 2020 (`ghasemi2020compositional`), [R-0167](../theory/R-0167.md) |
 | controllers that see only noisy outputs (requirement 1) | a coupling that adds an external disturbance to an output (the couplings read $y$ and $w_e$), or a static measurement component; the serial composition $Q \circ S$ of a quantiser or measurement map with a system | `reissig2017feedback`, Def. III.2 and the measurement map after it |
 | coordinate frames per component (cones study) | each component keeps its own frame in its builder's `Scope`; the product of frames is the frame of the network | ddma-private R-0050 (new, reviewed) |
 | families of abstractions, symmetries (requirements 9, 11) | unaffected: a family is a tuple of records, a symmetry is a change of coordinates of one component | |
+| one abstraction for a network, from small ones that model overlapping sets of states | built for safety outside the core, in {mod}`ddma.methods.overlapping` | Meyer, Girard and Witrant 2018 (`meyer2018compositional`), [R-0158](../theory/R-0158.md) |
 | relations between products (product of feedback refinement relations, product precision under a chosen product metric) | a combination rule per relation kind, with source or proof | to be found; the product metric is part of the space (requirement 13) |
 | mixed time domains in one network | refused today; needs the sampling link (core change "data and sampling") | |
 

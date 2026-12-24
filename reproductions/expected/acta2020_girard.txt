@@ -1,0 +1,24 @@
+1. road: decay rate of the printed M 140.00 per hour
+   first step of Fig. 6 relative to section 1, tau = <t>: [ 1.      0.0941 -0.0182 -1.0847 -0.2653]
+   read off the figure:                                    [ 1.      0.0942 -0.0181 -1.0848 -0.2685]
+   (the axis of section 5 is drawn 1 % larger than the others)
+2. x <= 23, any, X^#: 13277 sequences of lengths (6, 10), 13277 of them starts (printed 14876, (8, 10))
+2. x <= 23, any, X^natural: 13277 sequences of lengths (6, 10), 13277 of them starts (printed 331, (8, 8))
+3. x <= 23, any: printed schedule (0,) reaches 17.86, throughput 0.00 (printed 0.0); best in ddma's X^natural -0.000, in X^# 0.333
+2. x <= 24, any, X^#: 18693 sequences of lengths (6, 10), 18693 of them starts (printed 22265, (8, 10))
+2. x <= 24, any, X^natural: 18693 sequences of lengths (6, 10), 18693 of them starts (printed 799, (8, 8))
+3. x <= 24, any: printed schedule (2, 0, 0, 0) reaches 19.03, throughput 0.25 (printed 0.25); best in ddma's X^natural 0.200, in X^# 0.333
+2. x <= 30, mode 0 forbidden, X^#: 27778 sequences of lengths (5, 10), 27778 of them starts (printed 78549, (6, 10))
+2. x <= 30, mode 0 forbidden, X^natural: 27778 sequences of lengths (5, 10), 27778 of them starts (printed 745, (6, 10))
+3. x <= 30, mode 0 forbidden: printed schedule (1, 2, 2) reaches 28.55, throughput 1.00 (printed 1.0); best in ddma's X^natural 1.000, in X^# 1.200
+2. x <= 32, mode 0 forbidden, X^#: 33476 sequences of lengths (5, 10), 33476 of them starts (printed 120506, (5, 10))
+2. x <= 32, mode 0 forbidden, X^natural: 33476 sequences of lengths (5, 10), 33476 of them starts (printed 191, (5, 10))
+3. x <= 32, mode 0 forbidden: printed schedule (1, 2, 3, 2, 1, 2, 3, 2, 1, 2) reaches 30.28, throughput 1.20 (printed 1.2); best in ddma's X^natural 1.000, in X^# 1.444
+2. x <= 32, red at most once, X^#: 49587 sequences of lengths (5, 10), 35953 of them starts (printed 177853, (5, 10))
+2. x <= 32, red at most once, X^natural: 37139 sequences of lengths (5, 10), 35953 of them starts (printed 270, (5, 9))
+3. x <= 32, red at most once: printed schedule (1, 2) reaches 30.09, throughput 1.00 (printed 1.0); best in ddma's X^natural 1.000, in X^# 1.375
+4. ring road: x_s = [9.78, 10.40, ..., 9.78] (printed [9.78, 10.40, ..., 9.78]); decay rate 46.62 per hour; the whole model has 3.0e+14 sequences
+   printed schedule [[1, 1, 0, 1], [0, 0, 1, 0]] with periods of <t>: largest segment 12.76 (limit 14)
+   printed schedule [[1, 0, 0, 1], [0, 1, 1, 0]] with periods of <t>: largest segment 12.59 (limit 14)
+   ddma: controller with 61 sequences of lengths (8, 12), 3039 looked at (printed 10413, lengths (5, 12))
+   its plan over 200 periods: largest segment 13.42
