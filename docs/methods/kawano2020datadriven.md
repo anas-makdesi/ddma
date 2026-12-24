@@ -22,6 +22,7 @@ whose states still mean something and which is still monotone. Balanced truncati
 
 - $x \ge 0$, $u \ge 0$, $f(0, 0) = 0$, $h(0) = 0$, and the system is monotone: larger initial states and inputs give larger states and outputs. ddma checks this for
   linear systems (signs of $A$, $B$, $C$) and assumes it for others.
+- Runs exist for all times (recorded as an assumption that is not checked, for nonlinear systems in continuous time).
 - With the constant input $a \mathbf 1$ the run from 0 converges to a steady state $w(a)$.
 - $f$ is known. "Data-driven" in the title concerns the choice of the states and of $\Pi$ (below), which need runs only; both small models evaluate $f$.
 
@@ -31,20 +32,20 @@ $w_i(a) / a$, the **nonlinear dc gain**, says how strongly the inputs reach stat
 
 - **Truncation.** Delete the states with a small gain and put 0 in their place, $\dot x_r = f_1(x_r, 0, u)$.
 - **Clustering.** Join states with similar gains. The state of the small model is the sum of each cluster, $x_c = \Gamma x$, and $\dot x_c = \Gamma f(\Pi(x_c), u)$, where the map $\Pi$ goes
-  back from sums to states with $\Pi(\Gamma w(a)) = w(a)$. So both models have the same steady states.
+  back from sums to states with $\Pi(\Gamma w(a)) = w(a)$. Then $\Gamma w(a)$ is a steady state of the small model.
 
 ## Guarantee
 
 - **Truncation:** for the same input $y_r(t) \le y(t)$ at all times (Thm. 4.1), from every initial state (R-0169, item 3). For linear systems from 0, the largest error over all inputs $0 \le u \le \bar u$ and all times is known exactly (item 4). For
   nonlinear ones there is no upper bound on the error. {meth}`~ddma.methods.dc_gain_reduction.TruncatedModel.as_abstraction` gives the relation with the assumption "monotone" marked as checked or not.
-- **Clustering:** the small model is monotone, and its runs stay below $\Gamma w(a)$ if $\Pi$ is exact there (Thm. 4.5). There is no bound on the error.
+- **Clustering:** the small model is monotone, and its runs stay below $\Gamma w(a)$ if $\Pi$ is exact there (Thm. 4.5). There is no bound on the error, and the run from 0 can stop at a steady state below $\Gamma w(a)$ (see "Known issues").
 
 ## What ddma does differently
 
 - **$\Pi$ without a neural network.** The source trains one and calls finding $\Pi$ the main difficulty. A trained network meets neither $\Pi(0) = 0$ nor the sign conditions of Thm. 4.5 by itself. {class}`~ddma.methods.dc_gain_reduction.SteadyStateInterpolation`
-  joins the points $(\Gamma w(a_k), w(a_k))$ by straight lines, which meets all conditions the proof needs at the measured amplitudes (item 5).
+  joins the points $(\Gamma w(a_k), w(a_k))$ by straight lines. With exact points it meets the conditions that the proof uses at these amplitudes (item 5).
 - **Bounds from above.** End points of finite runs lie below $w(a)$, and then the proof that the small model stays bounded fails (item 6).
-  {func}`~ddma.methods.dc_gain_reduction.steady_upper_bounds` finds points $z$ with $f(z, a \mathbf 1) \le 0$, which no run with inputs up to $a$ exceeds.
+  {func}`~ddma.methods.dc_gain_reduction.steady_upper_bounds` finds points $z$ with $f(z, a \mathbf 1) \le 0$, which no run with inputs up to $a$ exceeds. The search can fail although such a point exists, and with several steady states it can end far above $w(a)$, so compare the two.
 - **Choice of states.** The gain $w$ sees only how the input reaches a state, not whether the state matters for the output. For linear systems
   {func}`~ddma.methods.dc_gain_reduction.output_weighted_gain` uses both (`sarkar2024cooperative`), and `truncation_error` gives the exact error of any choice.
 
@@ -81,8 +82,10 @@ One run of the system per amplitude, together in one batch. Clustering: $O(K n^2
 
 - **Thm. 3.5, "only if", is false.** The source says that every output level can be reached only if $h_i(w(a))$ takes every value. But $w$ can jump: for $\dot x = -x + 1.8\, x^2 / (1 + x^2) + u$ it jumps from 0.35 to 1.25,
   and still a varying input leads to every level in between and holds it there. The remark after the theorem on the largest reachable set fails in the same way. The "if" part, the only one that the reduction uses, is right (R-0169, item 2).
-- **The rule for truncation does not give 26 genes.** The source says that it deletes the genes whose mean gain is below the mean of all, 0.8567, and keeps 26. In its Fig. 3 only 16 genes reach 0.8567. The 26 genes of its Fig. 4 are those with the
-  largest gains, down to 0.57.
+- **The clustered model can settle far below the system**, also with an exact $\Pi$: in a system of two states with a steep switch the sum of the states is 5.5 and the clustered model stops at 0.81 (R-0169, item 6 (c)). The source
+  claims only that it does not exceed the system. The small errors of the gene network below are no general rule. Compare the gains after the reduction.
+- **The rule for truncation does not give 26 genes.** The source says that it deletes the genes whose mean gain is below the mean of all, 0.8567, and keeps 26. In its Fig. 3 only 16 genes reach 0.8567. Its Fig. 4 fits the 26 genes with the largest gains, down to 0.57: 24 curves are above zero, and in
+  the recovered network the other two genes lose all their regulators.
 - **"For a 38-dimensional model the lower bound does not change"** does not hold when the 38 genes with the largest gains are kept: it falls from 0.96 to 0.59 at $a = 0.5$, and the error (0.75) stays above it.
 - **13 or 10 clusters.** The text says that the dashed line of Fig. 8 gives 13 clusters. The figure shows 10 branches at that height. The printed distance is a sum over 100 amplitudes; the axis of the figure fits the mean.
 - Example 4.7 refers to Thm. 4.1, but Thm. 4.5 is meant, and its $\Pi$ has a zero derivative at 0, against (39).
@@ -91,7 +94,11 @@ One run of the system per amplitude, together in one batch. Clustering: $O(K n^2
 
 `reproductions/tac2020_kawano.py` (quick tier, 5 s): the network of 50 genes of Sec. V. The source prints neither its edges nor its constants. ddma recovered them from the figures, which are vector graphics: for each
 gene, the two or more regulators and the two constants for which its equation agrees with the curves of Figs. 2 to 4. This is ddma's reconstruction, not the authors' data. It has 107 edges (the source counts 100), and for some genes with little influence other regulators fit almost as well.
-Figs. 2 to 4 were used for the fit, so only the last three rows are independent checks.
+The rows on Figs. 3 to 5 and the mean gain rest on the same fitted curves (the error of Fig. 5 is the largest difference of the curves of Figs. 3 and 4), so these rows check the reading
+of the figures. Only the warm start tests more.
+
+The agreement needs one reading that differs from the text: Figs. 3 and 4 show the amplitudes 0.50, ..., 1.49, stretched over the axis from 0.5 to 1.5. With these the gene equations agree with the curves; read literally, Fig. 3 differs by up to 0.022 and the mean gain for the
+printed amplitudes 0.51, ..., 1.50 is 0.847.
 
 | | authors | ddma |
 |---|---|---|
