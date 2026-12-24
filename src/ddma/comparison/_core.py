@@ -1362,6 +1362,20 @@ PRESETS: dict[str, dict[str, Budget]] = {
             )
             for bid in ("dc_motor_lavaei", "jet_engine_lavaei")
         },
+        **{
+            bid: Budget(
+                n_data=2_000,
+                cells=20,
+                n_test=5_000,
+                options={
+                    "input_cells": 11,
+                    "envelope_points": 100,
+                    "lattice_points": 200,
+                    **_FEW_PROGRAMS,
+                },
+            )
+            for bid in ("polynomial_samari", "polynomial_samari_reach")
+        },
         # coarse grids: the model-based reference finds no winning state here (seconds);
         # the full preset's grids solve the sources' problem
         **{
@@ -1437,6 +1451,15 @@ PRESETS: dict[str, dict[str, Budget]] = {
             n_test=200_000,
             options={"input_cells": 21, "bisimulation_cells": 20, "samples_per_axis": 80},
         ),
+        **{
+            bid: Budget(
+                n_data=20_000,
+                cells=60,
+                n_test=50_000,
+                options={"input_cells": 21, "lattice_points": 400},
+            )
+            for bid in ("polynomial_samari", "polynomial_samari_reach")
+        },
         "lotka_volterra_2d": Budget(
             n_data=50_000,
             cells=60,
