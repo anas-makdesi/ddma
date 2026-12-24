@@ -6,7 +6,7 @@ arXiv:1905.09503), recomputed with ``ddma.methods.modular_abstraction``.
 1. **Example 3** of the preprint: when a module feeds one that refuses some values.
 2. **Sec. VII** of the preprint: six states coupled through their average, 2^30 cells, 4^6
    inputs. The number of transitions. The paper prints 8.80e14; its text gives the
-   states the range [0, 32] in 32 bins and the logistic function two different ranges. Three
+   states the range [0, 32] in 32 bins and the logistic function two different ranges. Four
    readings are shown; the first one, chosen because it comes closest, moves the cells by half
    a cell.
 3. Not in the papers: hiding the average once for the whole system, not once per state, is
