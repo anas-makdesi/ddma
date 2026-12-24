@@ -879,6 +879,42 @@ Finite models of a system learned by Bayesian linear regression (Schön et al. 2
 .. autoclass:: ddma.methods.credible_set_abstraction.OverlapTransitions
    :members: mean, extreme, confined, support, embedded, to_intervals
 
+Abstractions built from modules (``ddma.methods.modular_abstraction``)
+----------------------------------------------------------------------
+
+Pieces of a system abstracted one by one and connected in series and in parallel (Kim, Arcak and
+Zamani 2018; Kim and Arcak 2018; R-0160); see :doc:`../methods/kim2018abstractions`.
+
+.. automodule:: ddma.methods.modular_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.modular_abstraction.modular_abstraction
+.. autoclass:: ddma.methods.modular_abstraction.Wire
+   :members: grid, n, cells, hit, index
+.. autoclass:: ddma.methods.modular_abstraction.Module
+   :members: monotone, lipschitz
+.. autoclass:: ddma.methods.modular_abstraction.ModularAbstraction
+   :members:
+.. autoclass:: ddma.methods.modular_abstraction.ModularController
+   :members:
+.. autoclass:: ddma.methods.modular_abstraction.FiniteModule
+   :members: nonblocking, hide, renamed, count
+.. autofunction:: ddma.methods.modular_abstraction.compose
+.. autofunction:: ddma.methods.modular_abstraction.compose_all
+.. autofunction:: ddma.methods.modular_abstraction.abstract_module
+.. autofunction:: ddma.methods.modular_abstraction.is_approximation
+
+Decision diagrams (``ddma.numerics.decision_diagrams``)
+-------------------------------------------------------
+
+.. automodule:: ddma.numerics.decision_diagrams
+   :no-members:
+
+.. autoclass:: ddma.numerics.decision_diagrams.DecisionDiagrams
+   :members:
+.. autoclass:: ddma.numerics.decision_diagrams.Diagram
+   :members:
+
 Control without memory of the abstract state (``ddma.methods.memoryless_concretization``)
 -----------------------------------------------------------------------------------------
 

@@ -50,6 +50,7 @@ BUILTIN_RECIPES: tuple[str, ...] = (
     "ddma.methods.linear_symbolic_recipe",
     "ddma.methods.merged_symmetry_recipe",
     "ddma.methods.mixed_monotone_recipe",
+    "ddma.methods.modular_abstraction_recipe",
     "ddma.methods.msm_recipe",
     "ddma.methods.multilayer_recipe",
     "ddma.methods.neural_abstraction_recipe",
