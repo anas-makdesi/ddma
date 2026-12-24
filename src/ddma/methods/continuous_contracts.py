@@ -30,8 +30,8 @@ Lipschitz in the state. For a
 so the cost grows with the size of the parts and not with the product of their state sets.
 
 ddma always works with explicit sets :math:`K_i`. The source's Theorem 3 asks only for weak
-satisfaction; read literally, with runs that must stay in a state set :math:`X_i \\neq
-\\mathbb{R}^{n_i}`, that is not enough (counterexample in R-0159, item 6).
+satisfaction; read literally, with runs that must stay in a state set :math:`X_i` that contains
+boundary points, that is not enough (counterexample in R-0159, item 6).
 """
 
 from __future__ import annotations
@@ -168,6 +168,9 @@ class InvarianceContract:
     - ``bounds``: for a nonlinear part, a function ``(x_lo, x_hi, u_lo, u_hi, w_lo, w_hi) -> (lo,
       hi)`` that bounds :math:`f_i` over boxes, for example a
       :class:`~ddma.methods.embedding.InclusionFunction`. Without it the faces are only sampled.
+      The bounds are used as they are. Bounds computed in ordinary floating point may miss the
+      true range by rounding errors, which matters when the slack is about as small as these; that
+      the bounds contain the range is an assumption of the guarantee.
     """
 
     invariant: Box
@@ -201,8 +204,9 @@ class FaceCheck:
       face. Bounds that are too coarse give ``holds`` without ``proven``.
     - ``how``: ``"exact"`` (linear part, exact arithmetic), ``"bounds"`` (the given bounds of the
       vector field, evaluated in floating point) or ``"samples"``.
-    - ``slack``: the smallest inward speed over all faces, for ``"bounds"`` a lower bound of it
-      (negative: outwards; ``inf``: the box has no finite face).
+    - ``slack``: the smallest inward speed over all faces, for ``"bounds"`` a lower bound of it if
+      the given bounds are right including rounding (negative: outwards; ``inf``: the box has
+      no finite face).
     - ``worst``: ``(coordinate, side, x, u, w)`` where the slack was found (``u``, ``w``, ``x``
       are None for ``"bounds"``), None without faces.
     """
@@ -610,12 +614,12 @@ def check_network_contracts(
             if not _within(Y, G):
                 failures.append(f"component {names[i]!r}: its output can leave the guarantee")
             Y = G
+        if c.signal_set is not None and c.signal_set.dim != n:
+            raise ValueError(f"the signal set of {names[i]!r} must have dimension {n}")
         if rule.theorem == 2 and c.margin > 0:
             G, eps = Y, Fraction(float(c.margin))
             Y = [v - eps for v in Y[0]], [v + eps for v in Y[1]]
             if c.signal_set is not None:
-                if c.signal_set.dim != n:
-                    raise ValueError(f"the signal set of {names[i]!r} must have dimension {n}")
                 S = _exact_box(c.signal_set)
                 if not _within(G, S):
                     raise ValueError(
@@ -643,6 +647,13 @@ def check_network_contracts(
     ends = [np.cumsum([0] + list(s[k])) for k in ("n_u", "n_w")]
 
     faces, used = [], []
+    if initial == "network":
+        init = net.system.state_space if net.system.initial is None else net.system.initial
+        total = sum(c.invariant.dim for c in cs)
+        if getattr(init, "dim", total) != total:
+            raise ValueError(
+                f"the network's initial set has dimension {init.dim}, its state has {total}"
+            )
     parts = _network_initial_parts(net) if initial == "network" else [c.invariant for c in cs]
     for i, (comp, c) in enumerate(zip(comps, cs)):
         A = []
@@ -725,7 +736,8 @@ def _guarantee(net, cs, levels, rule, Ue, We, initial, clipped) -> Guarantee:
         out.append(
             Assumption(
                 "vector_field_bounds",
-                f"the given functions bound the vector fields of {', '.join(bounded)} over boxes",
+                f"the given functions bound the vector fields of {', '.join(bounded)} over boxes, "
+                "rounding errors included",
             )
         )
     if clipped:
@@ -747,7 +759,8 @@ def _guarantee(net, cs, levels, rule, Ue, We, initial, clipped) -> Guarantee:
         assumptions=tuple(out),
         sources=(Citation(SOURCE, where),),
         results=("R-0159",),
-        note="linear parts and couplings in exact arithmetic; given bounds in floating point",
+        note="linear parts and couplings in exact arithmetic; given bounds "
+        "are used as they are, without an allowance for rounding errors",
     )
 
 

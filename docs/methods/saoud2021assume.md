@@ -49,7 +49,7 @@ A part keeps its box $K_i$ when its vector field is Lipschitz in the state and d
 rounding.
 
 ddma differs from the source in one premise. The source's Theorem 3 asks for contracts that hold; ddma asks for the boxes
-that prove them. With state sets that have a boundary, the printed version is not enough (R-0159, item 6, with a
+that prove them. With state sets that contain boundary points, the printed version is not enough (R-0159, item 6, with a
 counterexample; the journal version could not be compared).
 
 ## Use
@@ -100,6 +100,8 @@ loads in $[-1, 13]$ A and for no larger interval. The voltage for equal loads of
 - Outputs that are not linear give no guarantee (their range is only sampled); let the couplings read the states instead.
 - A margin is never cut at the edge of the state set, since runs may leave it. If a signal cannot leave a set for another reason, the user states that
   (`signal_set`), and it becomes an assumption of the guarantee.
+- Bounds of a nonlinear vector field are used as given. `natural_inclusion` computes them in ordinary floating point, so a speed of exactly 0 on a face is
+  proven only up to rounding errors (about $10^{-16}$ relative); leave a small slack if that matters.
 - The boxes $K_i$ are given by the user; ddma does not search for them.
 - No contracts on whole signals (time windows, temporal logic), no controllers that enforce a contract.
 - Components with a sampled or delayed output (Examples 7 and 8) can be declared strong in

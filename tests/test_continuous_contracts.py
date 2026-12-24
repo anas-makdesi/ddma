@@ -378,6 +378,38 @@ def test_initial_set_of_the_wrong_size():
     net = ring([scalar(-1.0, 0.5)] * 2, [[0, 1], [1, 0]], initial=Box([0.0], [0.1]))
     with pytest.raises(ValueError, match="initial set"):
         check_network_contracts(net, [InvarianceContract(Box([-1.0], [1.0]))] * 2)
+    big = ring([scalar(-1.0, 0.5)] * 2, [[0, 1], [1, 0]], initial=Box([0.0] * 3, [0.1] * 3))
+    with pytest.raises(ValueError, match="initial set"):
+        check_network_contracts(big, [InvarianceContract(Box([-1.0], [1.0]))] * 2)
+
+
+def test_signal_set_of_the_wrong_size_is_refused_with_every_theorem():
+    net = ring([scalar(-1.0, 0.5)] * 2, [[0, 1], [1, 0]])
+    c = InvarianceContract(Box([-1.0], [1.0]), signal_set=Box([-2, -2], [2, 2]))
+    with pytest.raises(ValueError, match="signal set"):
+        check_network_contracts(net, [c] * 2, initial="invariant")
+
+
+def test_reported_boxes_are_rounded_outwards():
+    from fractions import Fraction
+
+    from ddma.methods.continuous_contracts import _float_box, _within
+
+    third = Fraction(1, 3)
+    for v in (third, -third, Fraction(1, 10), -Fraction(1, 10)):
+        lo, hi = _float_box(([v], [v]))
+        assert Fraction(float(lo[0])) < v < Fraction(float(hi[0]))
+    with pytest.raises(ValueError):
+        _within(([0], [1]), ([0, 0], [1, 1]))
+
+
+def test_a_part_that_reads_itself_can_fail_alone():
+    """x' = x - w with w = x: the network stands still, the part alone leaves [0, 1] (R-0159, 7)."""
+    K = Box([0.0], [1.0])
+    net = ring([scalar(1.0, -1.0)], [[1.0]])
+    r = check_network_contracts(net, [InvarianceContract(K)], initial="invariant")
+    assert not r and r.faces[0].slack == -1.0
+    assert falsify_network_contracts(net, [InvarianceContract(K)], horizon=1, step=0.1) is None
 
 
 def test_output_map_is_recognised_by_its_class():
