@@ -40,7 +40,7 @@ from #40 on with its item.
 |---|---|---|
 | M0 Foundations | done; follow-ups mostly done | — |
 | M1 Core records and contracts | done (MATLAB help-text names left) | — |
-| M2 External methods, deterministic | 39 of 40 items done (M2.1, M2.3 to M2.31, M2.33 to M2.39, M2.41, M2.42); open: sampling interface in the core (M2.2) | waves 1 to 4, 7 to 10 |
+| M2 External methods, deterministic | 41 of 42 items done (M2.1, M2.3 to M2.31, M2.33 to M2.39, M2.41, M2.42, M2.44, M2.46); open: sampling interface in the core (M2.2) | waves 1 to 4, 7 to 11 |
 | MS Specifications and synthesis | MS.1 done; games for any automaton acceptance in Python ([#109](https://github.com/anas-makdesi/ddma/pull/109)); next: the patrol problem of Reissig et al. (MS.6) | — |
 | M3 Sets beyond boxes | in progress: zonotopes ([#88](https://github.com/anas-makdesi/ddma/pull/88)) the partition core ([#97](https://github.com/anas-makdesi/ddma/pull/97)) and polytopes ([#120](https://github.com/anas-makdesi/ddma/pull/120)); next: wave 5 | wave 4 (partition core), wave 5 |
 | M4 Stochastic systems | in progress: M4.2, M4.4 to M4.11, M4.13 to M4.32 done | waves 6 and 9 |
@@ -173,6 +173,8 @@ join the wave whose machinery they need.
 | 10 More grid methods | 119 (methods catalogue) | Calbert, Mattenet, Girard, Jungers 2024 | M2.37 | done [#294](https://github.com/anas-makdesi/ddma/pull/294) |
 | 10 More grid methods | 136 (methods catalogue) | Coppola, Schnitzer, Giacobbe, Abate, Mazo 2025 | M2.42 | done [#296](https://github.com/anas-makdesi/ddma/pull/296) |
 | 10 More grid methods | 203 (methods catalogue) | Ait Si, Girard, Saoud 2026 | M2.38 | done [#293](https://github.com/anas-makdesi/ddma/pull/293) |
+| 11 Data-driven without a grid | 104 (methods catalogue) | Samari, Zaker, Lavaei 2025 | M2.44 | done [#299](https://github.com/anas-makdesi/ddma/pull/299) |
+| 11 Data-driven without a grid | 122 (methods catalogue) | Aspeel, Özay 2024 | M2.46 | done [#297](https://github.com/anas-makdesi/ddma/pull/297) |
 | not yet placed | 28 | Saoud et al. 2026, complete abstractions | M5.3 | planned |
 
 ## M0: Foundations
@@ -348,6 +350,7 @@ in wave order. MATLAB parity of each method is tracked on the [parity](guides/pa
 | M2.41 | **Pola, Pepe, Di Benedetto, Tabuada (SCL 2010)**: finite models of systems with time delays. Wave 10, methods catalogue #60. | A finite model whose states are pieces of trajectory, with a computed precision, on which ddma's controllers work. | done: Python [#292](https://github.com/anas-makdesi/ddma/pull/292) (`ddma.methods.time_delay`, R-0151), no core change; explicit stability bounds from Jacobian bounds, unknown and varying delays; Theorem 5.2 of the source is false as stated, its algorithm is right; example of the authors' 2015 follow-up reproduced in part; MATLAB planned |
 | M2.42 | **Coppola, Schnitzer, Giacobbe, Abate, Mazo (arXiv 2025)**: finite models of known systems without inputs, with an error bound per state. Wave 10, methods catalogue #136. | The user says how large the error may be at each place; every model is proven by Z3 on exact numbers. | done: Python [#296](https://github.com/anas-makdesi/ddma/pull/296) (`ddma.methods.multiresolution_bisimulation`, R-0152), no core change; Theorem 2 of the source is too general as printed, corrected; Examples 1 to 3 exactly, 30, 200, 300 and 400 states as printed, 162 against 171; not reproduced: the column of Tazaki and Imura in Table I, Figs. 5 to 8, times; not in the comparison (no inputs); MATLAB planned |
 | M2.44 | **Samari, Zaker, Lavaei (L4DC 2025)**: control of an unknown polynomial system from one short recording. Wave 11, methods catalogue #104. | A feedback, a simulation function and a finite model from a few transitions without noise, on which ddma's controllers work with inputs that stay in the allowed set. | done: Python [#299](https://github.com/anas-makdesi/ddma/pull/299) (`ddma.methods.data_interface`, R-0154), no core change; Theorem 2 of the source is false as stated (input set) and corrected; the second trajectory and the experiments at every lattice point are not needed; the source's recordings and runs not reproduced; MATLAB planned |
+| M2.46 | **Aspeel, Özay (IFAC-PapersOnLine 2024)**: affine models with extra states (Koopman-like) and which one covers which. Wave 11, methods catalogue #122. | Models of different dimensions can be compared, with a proof for every yes and no; controllers carry over. | done: Python [#297](https://github.com/anas-makdesi/ddma/pull/297) (`ddma.methods.lifted_systems`, `ddma.numerics.polynomials`, R-0156), no core change; the "only if" of the source's Theorem 7 needs a bounded error set; MATLAB planned |
 
 Before each method's pull request, a short reading thread checks the suspected errors noted in
 the method notes against the published version.
@@ -614,3 +617,4 @@ linked in the M0 and M1 tables.
 | [#293](https://github.com/anas-makdesi/ddma/pull/293) | M2.38 |
 | [#295](https://github.com/anas-makdesi/ddma/pull/295) | M2.39 |
 | [#299](https://github.com/anas-makdesi/ddma/pull/299) | M2.44 |
+| [#297](https://github.com/anas-makdesi/ddma/pull/297) | M2.46 |
