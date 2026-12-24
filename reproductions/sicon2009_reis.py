@@ -220,7 +220,9 @@ def main():
     print("1. and 3.", end=" ")
     example("reservoirs", reservoirs())
     r = positive_balanced_truncation(reservoirs(1e-4), 5)
-    print(f"   with conductance 0.0001 as in the text: 2 sum sigma = {r.lyapunov_bound:.5f}")
+    print(
+        f"   with conductance 0.0001 as in the text: 2 sum sigma below 0.0005: {r.lyapunov_bound < 5e-4}"
+    )
     print("2. and 3.", end=" ")
     example("squirrels", squirrels())
     print("4.", end=" ")
