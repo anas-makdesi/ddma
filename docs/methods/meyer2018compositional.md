@@ -25,7 +25,7 @@ models rooms $i - 1$, $i$, $i + 1$.
 
 ## Assumptions
 
-- The safe set is the box $X$ on which the abstraction is built, and $U$ is a box (Assumption 1 of the source).
+- The safe set is the box $X$ on which the abstraction is built, and $U$ is a box (a special case of Assumption 1 of the source, which allows products of other sets).
 - A box $\overline F$ around the next states is known for boxes of states and inputs. ddma's
   {class}`~ddma.methods.overlapping.MixedMonotoneImage` gets it from two evaluations per output and bounds on the derivatives
   (`meyer2021interval`, Prop. 4.2); other box images can be used.
@@ -47,7 +47,7 @@ refinement relation, "the state lies in the cell" (Thm. 3).
 
 - The controller $C_c(x) = \{u : u_{J_\sigma} \in C^*_\sigma(q_\sigma(x))\ \forall \sigma\}$, made of the largest safety controllers $C^*_\sigma$ of the
   subsystems, keeps $S_c$ and the system in $X$ (Thm. 5). $S_c$ is never built.
-- It is the largest safety controller of $S_c$ when nothing overlaps (Prop. 6). In general it can be smaller, even empty (Remark 5).
+- It is the largest safety controller of $S_c$ when nothing overlaps (Prop. 6). In general it can be smaller (Sec. IV-A), and even empty when every subsystem has a controller (Remark 5).
 - A decomposition that models and controls more gives a more precise $S_c$ (Thm. 7), and a larger controller when it has no overlap itself (Cor. 8).
   For example, the controller with overlaps is never larger than the one of the whole grid.
 
@@ -61,6 +61,8 @@ and each subsystem also models the states that act on its own. Every decompositi
 ## Guarantee
 
 `published`: from every state in the domain, with any allowed inputs, the system stays in $X$ for ever, given the derivative bounds and the disturbance box.
+
+This is up to rounding: a step that ends exactly on the edge of $X$ can be computed as slightly outside (by about $4 \cdot 10^{-15}$ on the rooms), and the controller then gives no input. A simulation that starts on cell edges can meet this.
 
 ## Use
 
@@ -89,13 +91,13 @@ controller.safe_input(np.full(20, 19.5))
 ## Complexity
 
 One box image per pair of cell and input point of a subsystem: $\sum_\sigma \prod_{i \in I_\sigma} |P_i| \prod_{j \in J_\sigma} |V_j|$ pairs, and at most one round of the
-fixed point per cell (the source counts $|P_i|^2$ and $|P_i|^3$, Sec. V-C, because it lists successors). The cost grows with the number of states that one
-subsystem models, not with $n_x$.
+fixed point per cell (the source counts $|P_i|^2$ and $|P_i|^3$, Sec. V-C, because it lists successors). The cost is exponential only in the number of states and inputs of one
+subsystem, and polynomial in $n_x$.
 
 ## Known issues
 
 - One number of Table I differs, see below.
-- Remark 5 is visible in the paper's own example: with 5 cells per room the joined controller is empty, although the largest safety controller of $S_c$ has 525 cells.
+- The joined controller can be much smaller than the largest one (Sec. IV-A). In the paper's own example with 5 cells per room it is empty, because the subsystem of room 4 alone has no controller, although the largest safety controller of $S_c$ has 525 cells.
 
 ## Reproduction
 

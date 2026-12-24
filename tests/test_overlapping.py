@@ -347,6 +347,11 @@ def test_controller_and_refusals():
             overlapping_abstraction(**args)
     with pytest.raises(ValueError, match="pairs"):
         A.compose(max_pairs=10)
+    # refused before the 5^40 input points are listed
+    many = Decomposition(1, 40, (((0,), (0,), range(40)),))
+    cells, box = RectangularPartition.uniform([0], [1], [2]), Box(-np.ones(40), np.ones(40))
+    with pytest.raises(ValueError, match="pairs"):
+        overlapping_abstraction(None, cells, box, [np.linspace(-1, 1, 5)] * 40, many)
     with pytest.raises(ValueError, match="n_winning"):
         c.domain(max_cells=10)
 

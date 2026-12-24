@@ -42,6 +42,7 @@ proofs do not use :math:`J_\\sigma \\ne \\emptyset`), and the exact number of ce
 from __future__ import annotations
 
 import itertools
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
@@ -171,12 +172,12 @@ def decompose_by_influence(J_lo, J_hi, X, U, max_modelled: int | None = None) ->
     subsystem per component, which also models the states that act on it).
 
     The influence of a coordinate on a next state is the largest slope times the width of its
-    range in ``X`` or ``U``. Each state goes to the input that influences it most, or, when no
-    input does, to the subsystem of the state that influences it most. An input that got no state
-    joins the subsystem it influences most. Each subsystem then also models every state that acts
-    on its controlled ones; ``max_modelled`` keeps only the strongest of them, up to this number
-    of modelled states in all. Any decomposition is sound; this one is only a guess at a good
-    one."""
+    range in ``X`` or ``U``. Each state goes to the input that influences it most. The states that
+    no input influences follow one by one, always the one with the strongest link to a state that
+    has a subsystem, into that subsystem. An input that got no state joins the subsystem it
+    influences most. Each subsystem then also models every state that acts on its controlled ones;
+    ``max_modelled`` keeps only the strongest of them, up to this number of modelled states in
+    all. Any decomposition is sound; this one is only a guess at a good one."""
     J = np.maximum(np.abs(np.asarray(J_lo, float)), np.abs(np.asarray(J_hi, float)))
     n = J.shape[0]
     m = J.shape[1] - n
@@ -367,12 +368,12 @@ def overlapping_abstraction(
     for s in d.subsystems:
         ix, jx = list(s.modelled), list(s.inputs)
         shape = tuple(edges[i].size - 1 for i in ix)
-        points = _grid([axes[j] for j in jx])
-        k, p = int(np.prod(shape, dtype=float)), len(points)
-        if float(k) * p > max_pairs:
+        k, p = math.prod(shape), math.prod(axes[j].size for j in jx)
+        if k * p > max_pairs:
             raise ValueError(
-                f"subsystem {s} has {float(k) * p:.2g} pairs, more than {max_pairs:.2g}"
+                f"subsystem {s} has more than {max_pairs:.2g} pairs of cell and input point"
             )
+        points = _grid([axes[j] for j in jx])
         lo, hi = np.tile(X_lo, (k, 1)), np.tile(X_hi, (k, 1))
         lo[:, ix] = _grid([edges[i][:-1] for i in ix])
         hi[:, ix] = _grid([edges[i][1:] for i in ix])
@@ -637,6 +638,7 @@ class OverlappingController:
             sources=(CONTROLLER_SOURCE, SAFETY_SOURCE, REFINE_SOURCE),
             depends_on=(self.abstraction.guarantee,),
             note="static controller: every subsystem reads the states it models and picks any "
-            "of its "
-            "allowed input points; the safe set is the box that the cells cover",
+            "of its allowed input points; the safe set is the box that the cells cover; up to "
+            "rounding "
+            "(a step that ends exactly on its edge can be computed as slightly outside)",
         )
