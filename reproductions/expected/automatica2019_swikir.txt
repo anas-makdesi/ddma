@@ -1,0 +1,28 @@
+1. rooms, error of the network (gains as printed: gamma_int(s) = alpha s)
+   n =    3: eta 0.001: 0.002138  eta 0.01: 0.021378  eta 0.1: 0.213778
+   n =   30: eta 0.001: 0.002138  eta 0.01: 0.021378  eta 0.1: 0.213778
+   n = 1000: eta 0.001: 0.002138  eta 0.01: 0.021378  eta 0.1: 0.213778
+   formula 2.02 eta / (1 - a) = 2.1376 eta
+   with two neighbours |a w_1 + a w_2| <= 2 alpha |w|: the gain is 1.924 > 1
+   the small-gain condition (2.7) fails: a cycle of gains is not below the identity
+   for every rounding: 22.2222 eta (sum form); best max form found 22.6564 eta
+   heaters off, 1000 rooms: the error grows to 22.2222 eta
+   the same with chosen abstract successors: below 1 eta: True
+2. 1000 rooms, one controller per room
+   grid step 0.01: error 0.1111, 178 of 178 grid points per room win, [19.111, 20.881]
+   controlled set: every temperature in [19, 20.9922]
+   200 steps from random temperatures in it: always in [19.118, 20.864]
+   grid step 0.02: error 0.2222, 78 of 78 grid points per room win, [19.222, 20.762]
+   controlled set: every temperature in [19, 20.9844]
+   200 steps from random temperatures in it: always in [19.118, 20.857]
+3. fully connected network, a = 0.9
+   c = 0.96: printed rate 0.94, error  33.667 eta; true slope at x = pi: 1.06
+   c = 1.0: printed rate 0.90, error  20.200 eta; true slope at x = pi: 1.10
+   c = 1.4: printed rate 0.50, error   4.040 eta; true slope at x = pi: 1.50
+   c = 1.8: printed rate 0.10, error   2.244 eta; true slope at x = pi: 1.90
+   for every allowed c (0.95 < c < 1.9) the slope at pi is above 1: no contraction
+   H(x) = -c x - sin x with c = 0.9: rate 0.0, error 1.1111 eta
+   worst cycle of its gains in max form: 0.100
+4. x+ = 1.1 x without input, printed inequality: smallest eigenvalue 0.429
+4. x+ = 1.1 x without input, corrected inequality: smallest eigenvalue -0.519
+   (3.6) asks 3.63 <= 0.9: false

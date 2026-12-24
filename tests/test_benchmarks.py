@@ -105,11 +105,13 @@ def test_registry():
         "random_linear_lahijanian",
         "random_switched_jackson",
         "random_switched_lahijanian",
+        "rooms3_swikir",
         "scalar_map_tac",
         "scalar_map_thesis",
         "six_state_samari",
         "thermal_two_zone",
         "thermal_two_zone_read",
+        "traffic_ring_saoud",
         "two_zone_heating_haesaert",
         "unicycle_mpc_online",
         "unicycle_mpc_safe",
@@ -139,6 +141,7 @@ def test_registry():
         "six_state_samari",
         "thermal_two_zone",
         "thermal_two_zone_read",
+        "traffic_ring_saoud",
     ]
     with pytest.raises(KeyError, match="unknown benchmark"):
         benchmarks.get("nope")

@@ -19,6 +19,7 @@ __all__ = ["BUILTIN_RECIPES", "register", "unregister", "methods", "get_method"]
 #: method's code (``ddma.methods.<module>_recipe``; outside tools under ``ddma.tools``).
 BUILTIN_RECIPES: tuple[str, ...] = (
     "ddma.methods.approximate_bisimulation_recipe",
+    "ddma.methods.approximate_composition_recipe",
     "ddma.methods.bound_estimators_recipe",
     "ddma.methods.bounded_derivatives_recipe",
     "ddma.methods.cell_shape_recipe",
@@ -67,6 +68,7 @@ BUILTIN_RECIPES: tuple[str, ...] = (
     "ddma.methods.scenario_growth_recipe",
     "ddma.methods.pac_abstraction_recipe",
     "ddma.methods.random_exploration_recipe",
+    "ddma.methods.small_gain_recipe",
     "ddma.methods.sparse_monotone_recipe",
     "ddma.methods.switched_symbolic_recipe",
     "ddma.methods.symbolic_recipe",

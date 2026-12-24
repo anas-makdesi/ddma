@@ -41,6 +41,8 @@ girard2010approximately
 girard2012controller
 zamani2012symbolic
 zamani2018compositional
+swikir2019compositional
+saoud2021compositional
 ghasemi2020compositional
 saoud2021assume
 zamani2018symbolic

@@ -534,6 +534,11 @@ the output $x$ by functions of it: $y(0) = \psi(x(0))$ with the **lifting** $\ps
 $n_x$ coordinates of $y$; the source writes $C y$). Later states need not lie on the graph of $\psi$. The relation $Y \preceq Z$ between lifted systems (Def. 9) implies an alternating
 simulation from $Z$ to $Y$ with equal outputs and the same input. The converse fails: $\preceq$ also constrains moves that leave the output set (R-0156, item 3).
 
+**Internal inputs and approximate composition** (Swikir and Zamani 2019, Def. 1.1, 2.1, `swikir2019compositional`; Saoud et al. 2021, Def. 3.1,
+`saoud2021compositional`). A part $i$ of a network has, besides its input $u_i$, an **internal input** $w_i$: the outputs of its neighbours. ddma keeps the letter $w$, because for the part alone they act
+like a disturbance (the sources write $\omega_i$ and $u_i^{int}$). In an $M$-approximate composition part $i$ moves with every $w_i$ within the tolerance $M_i$ of the neighbours' outputs. In ddma an input is enabled only when it
+is enabled for all of them (R-0157, item 7).
+
 **Contracts with weights** (Ghasemi, Sadraddini and Belta 2020, Sec. 5, `ghasemi2020compositional`). Part $i$ of a linear network guarantees $x_i \in \mathcal X_i(\alpha) = \langle c, C\,\mathrm{Diag}(\alpha) \rangle$ and
 $u_i \in \mathcal U_i(\alpha)$, zonotopes with fixed directions and **weights** $\alpha \ge 0$, inside its constraints $X_i$, $U_i$. It assumes that all it receives lies in $W_i(\alpha)$, the set that the
 guarantees of the others and $D_i$ produce. $\Omega_i = \langle \bar x_i, T_i \rangle$ is the set its controller keeps and $\Theta_i = \langle \bar u_i, M_i \rangle$ the inputs it uses. The

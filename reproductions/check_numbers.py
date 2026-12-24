@@ -239,6 +239,8 @@ CHECKS = {
     "l4dc2025_samari": (["reproductions/l4dc2025_samari.py"], "quick"),
     "tac2012_besselink": (["reproductions/tac2012_besselink.py"], "quick"),
     "rnc2015_pola": (["reproductions/rnc2015_pola.py"], "quick"),
+    "automatica2019_swikir": (["reproductions/automatica2019_swikir.py"], "quick"),
+    "tcns2021_saoud": (["reproductions/tcns2021_saoud.py"], "quick"),
     "tac2020_kawano": (["reproductions/tac2020_kawano.py"], "quick"),
     "ifac2024_aspeel": (["reproductions/ifac2024_aspeel.py"], "quick"),
     "hscc2020_ghasemi": (["reproductions/hscc2020_ghasemi.py"], "quick"),

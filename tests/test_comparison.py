@@ -198,6 +198,19 @@ KNOWN_EMPTY = {
     # map that is learned as a whole is too much
     ("ddma.gp_verification.safety", "jet_engine_lavaei"),
     ("ddma.latent_abstraction.safety", "lorenz_tac"),
+    # 8 cells per axis and three input points per room: too few for these methods
+    ("ddma.embedding_envelope", "rooms3_swikir"),
+    ("ddma.incremental_stability.safety", "rooms3_swikir"),
+    ("ddma.latent_abstraction.safety", "rooms3_swikir"),
+    ("ddma.neural_constant.safety", "rooms3_swikir"),
+    ("ddma.sampled_bisimulation.grid.safety", "rooms3_swikir"),
+    ("ddma.sampled_bisimulation.iid.safety", "rooms3_swikir"),
+    ("ddma.symbolic.monotone", "rooms3_swikir"),
+    # the parts depend on each other too strongly for one box per part (Swikir and Zamani
+    # 2019), and the grids of the other two are very coarse in four dimensions
+    ("ddma.incremental_stability.safety", "traffic_ring_saoud"),
+    ("ddma.latent_abstraction.safety", "traffic_ring_saoud"),
+    ("ddma.small_gain.safety", "traffic_ring_saoud"),
 }
 
 #: ok runs per built-in method in the quick preset (M1 review, H9): a change that drops
@@ -211,19 +224,19 @@ OK_RUNS = {
     "ddma.growth_map": 2,
     "ddma.minimal_simulating_map": 1,
     "ddma.partitioned_simulating_map": 1,
-    "ddma.symbolic.monotone": 6,
+    "ddma.symbolic.monotone": 7,
     # model track; the three entries with a sign-stable state Jacobian (Prop. 1)
-    "ddma.mixed_monotone.sign_stable": 7,
+    "ddma.mixed_monotone.sign_stable": 9,
     # model track (thesis Ch. 3 with the map known): the two maps; the five bounded safety
     # entries with Jacobian bounds (not vehicle_ct_saoud: unbounded safe set); the three
     # vehicle reach entries (vacuous on the quick grids, as flow_bound)
     "ddma.jacobian_image.points": 2,
     "ddma.jacobian_image.lp": 2,
-    "ddma.jacobian_image.safety": 10,
+    "ddma.jacobian_image.safety": 12,
     # Samari et al. 2025: exact data from polynomial entries without disturbance
     "ddma.data_interface.safety": 5,
     "ddma.data_interface.reach": 1,
-    "ddma.incremental_stability.safety": 3,
+    "ddma.incremental_stability.safety": 5,
     "ddma.linear_symbolic.safety": 3,
     "ddma.pwa_control.safety": 3,
     # model track: switched entries with affine modes (dcdc_boost, sampled)
@@ -245,18 +258,18 @@ OK_RUNS = {
     "ddma.forward_complete.reach": 5,
     # model track, reach entries without disturbance: marine_vessel (vacuous), pendulum_janssens
     "ddma.networked.reach": 2,
-    "ddma.symbolic.bounded_derivatives": 10,
-    "ddma.symbolic.bounded_derivatives.estimated": 10,
-    "ddma.embedding_envelope": 12,
+    "ddma.symbolic.bounded_derivatives": 11,
+    "ddma.symbolic.bounded_derivatives.estimated": 11,
+    "ddma.embedding_envelope": 13,
     # model track (immrax embedding systems): the five bounded safety entries
-    "ddma.embedding.natural": 9,
-    "ddma.embedding.jacobian": 10,
+    "ddma.embedding.natural": 10,
+    "ddma.embedding.jacobian": 12,
     # model track (TIRA / Meyer-Devonport-Arcak 2021): DT mixed monotonicity from the
     # entry's Jacobian bounds on the five bounded safety entries; CT mixed monotonicity on
     # the small course only, global and local Jacobian bounds (the maze grids exceed the
     # quick pair limit; vacuous, as flow_bound; tests/test_interval_reachability.py runs
     # the local one on a finer grid)
-    "ddma.interval_reachability.dt_mixed_monotone": 10,
+    "ddma.interval_reachability.dt_mixed_monotone": 12,
     "ddma.interval_reachability.ct_mixed_monotone.reach": 1,
     "ddma.interval_reachability.ct_mixed_monotone.local.reach": 1,
     # merged symmetric cells (Sibai et al. 2024): bicycle entries, same pair limit
@@ -364,14 +377,14 @@ OK_RUNS = {
     # Alanwar et al. 2023, linear entries with a noise box: the two building entries (output
     # verification), dc_motor_pola (empty, see KNOWN_EMPTY) and thermal_two_zone (safety)
     "ddma.matrix_zonotope.lti": 2,
-    "ddma.matrix_zonotope.lti.safety": 3,
-    "ddma.matrix_zonotope.lti.constrained.safety": 3,
-    # Luetzow et al. 2026: the same three safety entries, no noise bound used
-    "ddma.conformance.lti.safety": 3,
+    "ddma.matrix_zonotope.lti.safety": 4,
+    "ddma.matrix_zonotope.lti.constrained.safety": 4,
+    # Luetzow et al. 2026: the same four safety entries, no noise bound used
+    "ddma.conformance.lti.safety": 4,
     # Lavaei and Frazzoli 2023: bounded safety entries without disturbance and with Jacobian
     # bounds, up to three states (non-empty on its DC motor only, see KNOWN_EMPTY)
-    "ddma.sampled_bisimulation.grid.safety": 7,
-    "ddma.sampled_bisimulation.iid.safety": 7,
+    "ddma.sampled_bisimulation.grid.safety": 8,
+    "ddma.sampled_bisimulation.iid.safety": 8,
     # Alanwar et al. 2023, Alg. 5: the polynomial entries with a declared degree (the two
     # Lotka-Volterra entries, acc2d_l4dc, lorenz_tac)
     "ddma.matrix_zonotope.polynomial.safety": 5,
@@ -379,30 +392,38 @@ OK_RUNS = {
     # Mathiesen et al. 2025, a certified network in place of the known map: the two maps;
     # the entries of ddma.jacobian_image.safety with an input box (not dcdc_boost)
     "ddma.neural_abstraction.map": 2,
-    "ddma.neural_abstraction.safety": 9,
+    "ddma.neural_abstraction.safety": 10,
     # Majumdar et al. 2023, a network that stores the abstraction of ddma.jacobian_image:
     # the entries of ddma.jacobian_image.safety and .reach
-    "ddma.network_compression.safety": 10,
+    "ddma.network_compression.safety": 12,
     "ddma.network_compression.reach": 5,
     # Abate et al. 2022, the linear pieces of a smaller network: the same entries
     "ddma.neural_constant.map": 2,
-    "ddma.neural_constant.safety": 9,
+    "ddma.neural_constant.safety": 10,
     "ddma.neural_regions.map": 2,
-    "ddma.neural_regions.safety": 9,
+    "ddma.neural_regions.safety": 10,
     "ddma.neural_sigmoid.map": 2,
-    "ddma.neural_sigmoid.safety": 9,
+    "ddma.neural_sigmoid.safety": 10,
     # Yang et al. 2024, cells from sampled runs for the same network: the same entries
-    "ddma.network_transitions.safety": 9,
+    "ddma.network_transitions.safety": 10,
     # Hashimoto et al. 2022: the entries with a declared affine part (acc2d_l4dc,
     # jet_engine_lavaei)
     "ddma.gp_abstraction.safety": 2,
     # Skovbekk et al. 2025: the entries with a declared bound on the whole map (the same two)
     "ddma.gp_verification.safety": 2,
     # Reed et al. 2025, cells of a learned latent space: the entries of ddma.jacobian_image.safety
-    "ddma.latent_abstraction.safety": 10,
+    "ddma.latent_abstraction.safety": 12,
     # Calbert et al. 2024, local feedbacks as inputs: the entries of ddma.jacobian_image
-    "ddma.memoryless_concretization.safety": 10,
+    "ddma.memoryless_concretization.safety": 12,
     "ddma.memoryless_concretization.reach": 5,
+    # networks (+1 or +2 above for the entries rooms3_swikir and traffic_ring_saoud)
+    # Swikir and Zamani 2019: entries with Jacobian bounds, at least two groups of states that
+    # share no input, and gains below 1: dc_motor_lavaei, the two chains, thermal_two_zone, and
+    # the two networks
+    "ddma.small_gain.safety": 6,
+    # Saoud et al. 2021: entries with Jacobian bounds whose inputs move one state each, if the
+    # grid of the whole state is small
+    "ddma.approximate_composition.safety": 10,
     # online_control task (ADHS 2024 unicycle, one lap in the quick preset)
     "ddma.compatible_mpc": 1,
     "ddma.compatible_mpc.frozen": 1,

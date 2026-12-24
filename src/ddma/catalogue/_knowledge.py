@@ -858,6 +858,26 @@ def _polynomial_samari(b):
     )
 
 
+def _circular_rooms(b):
+    """The ring of heated rooms (:mod:`ddma.benchmarks.circular_rooms`) with its default
+    parameters: exact derivative bounds on X x U. Every own coefficient is at least
+    1 - 2 a - b - m u_max = 0.001 and T_h exceeds every temperature in X, so the map is
+    increasing in every state and input it depends on."""
+    from ..benchmarks.circular_rooms import jacobian_bounds
+
+    lo, hi = jacobian_bounds(b.sets["X"])
+    if np.any(lo < 0):
+        raise ValueError("the ring of rooms is monotone only below T_h with 2 a + b + m u_max < 1")
+    return Knowledge(
+        signs=np.sign(hi).astype(int),
+        J_lo=lo,
+        J_hi=hi,
+        w_lo=np.zeros(len(lo)),
+        w_hi=np.zeros(len(lo)),
+        origin="derived from Sec. 4.1 of arXiv:1805.06271v2 on X x U (no disturbance)",
+    )
+
+
 _KNOWN = {
     "scalar_map_tac": _scalar_map_tac,
     "scalar_map_thesis": _scalar_map_thesis,
@@ -881,6 +901,7 @@ _KNOWN = {
     "polynomial_samari": _polynomial_samari,
     "polynomial_samari_reach": _polynomial_samari,
     "consensus_network_zamani": _network,
+    "rooms3_swikir": _circular_rooms,
     "double_integrators_ghasemi": _network,
     "thermal_two_zone": _thermal_two_zone,
     "unicycle_mpc_online": _unicycle_mpc_online,
