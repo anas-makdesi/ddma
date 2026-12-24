@@ -39,12 +39,12 @@ import numpy as np
 from ddma.methods.lure_reduction import lure_system, reduce_lure, slope_restricted
 
 n = 20
-A = -2 * np.eye(n) + np.eye(n, k=1) + np.eye(n, k=-1)       # heat along a rod
+A = -2 * np.eye(n) + np.eye(n, k=1) + np.eye(n, k=-1)  # heat along a rod
 first, last = np.eye(n)[0], np.eye(n)[-1]
 loss = slope_restricted(lambda w: -0.3 * np.tanh(w), [-0.3], [0.0])  # nonlinear loss at the far end
 rod = lure_system(A, first, last, last, last, loss)
 red = reduce_lure(rod, 6)
-print(red.peak_error_bound(1.0).epsilon)                    # bound of |y - y_r| for |u| <= 1
+print(red.peak_error_bound(1.0).epsilon)  # bound of |y - y_r| for |u| <= 1
 ```
 
 ## Differences from the source

@@ -38,6 +38,7 @@ from typing import Any
 
 import numpy as np
 import scipy.linalg as la
+from scipy.optimize import minimize_scalar
 
 from ..core.abstractions import Abstraction, Method
 from ..core.exponential import linear_flow
@@ -299,10 +300,13 @@ def _step_factor(A, c, h):
     b = h / 2**m
     nodes, weights = np.polynomial.legendre.leggauss(8)
     R = np.array(
-        [np.sqrt(b * w / 2) * (c @ la.expm(A * b * (1 + s) / 2)) for s, w in zip(nodes, weights)]
+        [
+            np.sqrt(b * w / 2) * (c @ linear_flow(A, b * (1 + s) / 2)[0])
+            for s, w in zip(nodes, weights)
+        ]
     )
     for i in range(m):
-        R = np.vstack([R, R @ la.expm(A * b * 2.0**i)])
+        R = np.vstack([R, R @ linear_flow(A, b * 2.0**i)[0]])
         if len(R) > n:
             R = np.linalg.qr(R, mode="r")
     return R
@@ -325,8 +329,8 @@ def peak_gains(
     and both sides are computed without sampling g. The rest after the last step is bounded by a
     Lyapunov function (R-0171, item 4; elementary). The steps are refined until the two bounds
     agree within ``rtol``; after ``max_refine`` refinements the bounds reached are returned.
-    The bounds are widened by 1e-13 of the terms before cancellation, an allowance for rounding, not
-    a proof.
+    The bounds are widened by 1e-13 plus 1e-15 per step of the terms before cancellation, an
+    allowance for rounding, not a proof.
     """
     A, B, C = (np.atleast_2d(np.asarray(M, float)) for M in (A, B, C))
     ev = _check_stable(A, continuous)
@@ -337,13 +341,15 @@ def peak_gains(
         P = la.solve_discrete_lyapunov((A / rho).T, eye)
         L, dual = _metric(P, C)
         S, X = np.zeros((len(C), B.shape[1])), B.copy()
-        for _ in range(10_000_000):
+        pad = np.zeros_like(S)
+        for k in range(10_000_000):
             S += np.abs(C @ X)
+            pad += (1e-13 + 1e-15 * k) * (np.abs(C) @ np.abs(X))
             X = A @ X
             tail = np.outer(dual, np.linalg.norm(L.T @ X, axis=0)) / (1 - rho)
-            if np.all(tail <= 1e-3 * rtol * S) or not np.any(tail):
+            if np.all(tail <= 1e-3 * rtol * S + 1e-12 * S.max()):
                 break
-        return PeakGains(S + tail, S)
+        return PeakGains(S + tail + pad, np.maximum(S - pad, 0.0))
     a = 0.9 * float(-np.max(ev.real))
     P = la.solve_continuous_lyapunov((A + a * eye).T, -eye)
     L, dual = _metric(P, C)
@@ -351,7 +357,7 @@ def peak_gains(
     best_up, best_lo = None, None
     for _ in range(max_refine + 1):
         up, lo = np.zeros((len(C), B.shape[1])), np.zeros((len(C), B.shape[1]))
-        X, h, pad = B.copy(), h0, np.zeros((len(C), B.shape[1]))
+        X, h, pad, done = B.copy(), h0, np.zeros((len(C), B.shape[1])), 0
         for _block in range(200):
             E, _, J = linear_flow(A, h, c=eye)
             R = [_step_factor(A, c, h) for c in C]
@@ -362,16 +368,18 @@ def peak_gains(
             for i, Ri in enumerate(R):
                 size = np.linalg.norm(np.einsum("rn,knj->krj", Ri, Xs, optimize=True), axis=1)
                 up[i] += np.sqrt(h) * size.sum(axis=0)
-            pad += 1e-13 * h * (np.abs(C) @ np.abs(Xs).sum(axis=0))
+            weights = 1e-13 + 1e-15 * (done + np.arange(steps))
+            pad += h * (np.abs(C) @ np.einsum("k,knj->nj", weights, np.abs(Xs)))
+            done += steps
             lo += np.abs(np.einsum("in,knj->kij", C @ J, Xs, optimize=True)).sum(axis=0)
             tail = np.outer(dual, np.linalg.norm(L.T @ X, axis=0)) / a
-            if np.all(tail <= 0.1 * rtol * up) or not np.any(tail):
+            if np.all(tail <= 0.1 * rtol * up + 1e-12 * up.max()):
                 break
             h *= 2
         up, lo = up + tail + pad, np.maximum(lo - pad, 0.0)
         best_up = up if best_up is None else np.minimum(best_up, up)
         best_lo = lo if best_lo is None else np.maximum(best_lo, lo)
-        if np.all(best_up - best_lo <= rtol * best_up + 2 * pad):
+        if np.all(best_up - best_lo <= rtol * best_up + 2 * pad + 1e-11 * best_up.max()):
             break
         steps, h0 = 2 * steps, h0 / 2
     if np.any(best_up < best_lo):
@@ -396,7 +404,7 @@ def energy_gain(A, B, C, *, continuous: bool = True, rtol: float = 1e-6) -> floa
         return 0.0
 
     def size(w):
-        G = C @ la.solve(1j * w * np.eye(n) - A, B.astype(complex)) + D
+        G = C @ np.linalg.solve(1j * w * np.eye(n) - A, B.astype(complex)) + D
         return float(np.linalg.norm(G, 2))
 
     ev = la.eigvals(A)
@@ -417,7 +425,13 @@ def energy_gain(A, B, C, *, continuous: bool = True, rtol: float = 1e-6) -> floa
         w = np.unique(np.abs(lam[np.abs(lam.real) <= net].imag))
         if not len(w):
             return g
-        new = max(size(x) for x in np.concatenate([w, (w[1:] + w[:-1]) / 2]))
+        w = np.concatenate([w, (w[1:] + w[:-1]) / 2])
+        values = [size(x) for x in w]
+        new, at = max(values), w[int(np.argmax(values))]
+        if new <= g and at > 0:  # inaccurate candidates: climb the nearest peak
+            climb = minimize_scalar(lambda x: -size(x), bounds=(at / 1.5, at * 1.5),
+                                    method="bounded", options={"xatol": 1e-10 * at})  # fmt: skip
+            new = max(new, -climb.fun)
         if new <= g:
             return g * (1 + 10 * rtol)
         low = new

@@ -61,7 +61,7 @@ def test_peak_gain_known_values():
     # 1 / (s + a): 1 / a; two real poles without sign change: the value at s = 0
     A = np.diag([-2.0, -5.0])
     p = peak_gains(A, np.eye(2), np.array([[1.0, 0.0], [1.0, 1.0]]))
-    np.testing.assert_allclose(p.upper, [[0.5, 0.0], [0.5, 0.2]], rtol=2e-3)
+    np.testing.assert_allclose(p.upper, [[0.5, 0.0], [0.5, 0.2]], rtol=2e-3, atol=1e-9)
     assert np.all(p.lower <= np.array([[0.5, 0], [0.5, 0.2]]) * (1 + 1e-12))
     assert np.all(p.upper >= np.array([[0.5, 0], [0.5, 0.2]]) * (1 - 1e-12))
 
@@ -97,6 +97,38 @@ def test_peak_gain_of_a_tiny_error(order):
         h * (np.abs(values).sum(axis=0) - np.abs(values[0]) / 2))  # fmt: skip
     assert np.all(p.lower <= total * (1 + 1e-3)) and np.all(total * (1 - 1e-3) <= p.upper)
     assert np.all(p.upper <= total * 1.01 + 1e-11)
+
+
+def test_peak_gain_of_a_tiny_error_with_light_damping():
+    # c (s - A)^{-1} b, scaled by 1 + 1e-10, minus itself in other coordinates
+    z = 1e-3
+    A, T = np.array([[0, 1], [-1, -2 * z]]), np.array([[1, 0.3], [0.2, 1]])
+    b, c = np.array([[0.0], [1.0]]), np.array([[1.0, 0.0]])
+    p = peak_gains(la.block_diag(A, la.solve(T, A @ T)), np.vstack([b, la.solve(T, b)]),
+                   np.hstack([(1 + 1e-10) * c, -c @ T]))  # fmt: skip
+    w = np.sqrt(1 - z * z)
+    exact = 1e-10 / np.tanh(z * np.pi / (2 * w))
+    assert p.lower[0, 0] <= exact * (1 + 1e-6) and exact * (1 - 1e-6) <= p.upper[0, 0] < 1e-6
+
+
+def test_peak_gain_with_nearly_equal_poles():
+    n = 5
+    A = np.diag(-1 - 1e-16 * np.arange(n) * 3) + 1e3 * np.eye(n, k=1)
+    p = peak_gains(A, np.eye(n)[:, -1:], np.eye(n)[:1])
+    assert p.lower[0, 0] <= 1e12 * (1 + 1e-9) and 1e12 * (1 - 1e-9) <= p.upper[0, 0] < 1.002e12
+
+
+def test_peak_gain_discrete_slow_and_decoupled():
+    p = peak_gains(np.diag([0.999, 0.5]), np.eye(2), np.eye(2), continuous=False)
+    np.testing.assert_allclose(np.diag(p.upper), [1000, 2], rtol=2e-3)
+    assert p.upper[0, 1] < 1e-6 and p.lower[0, 1] == 0
+
+
+def test_energy_gain_of_a_very_stiff_chain():
+    # a pole at -1e9 in front of a mode at 0.01 with damping 0.6
+    A = [[0, 1, 0], [-1e-4, -0.012, 1], [0, 0, -1e9]]
+    exact = 1e4 / (1.2 * 0.8)
+    assert exact * (1 - 1e-6) <= energy_gain(A, [[0], [0], [1e9]], [[1, 0, 0]]) <= exact * 1.001
 
 
 def test_energy_gain_of_a_stiff_system():

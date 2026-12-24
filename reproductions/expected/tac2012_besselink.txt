@@ -20,7 +20,7 @@
    kappa = 4, a posteriori: printed 2.694e-04, formula 4.314e-04, formula without mu 2.693e-04
    kappa = 5, a posteriori: printed 6.449e-04, formula 2.075e-03, formula without mu 6.445e-04
 4. Damped beam (inferred data), order 4
-   gains   4.204e-04  8.633e-04  8.362e-02  1.735e-01
+   gains   4.204e-04  8.634e-04  8.362e-02  1.735e-01
    printed 4.195e-04  8.590e-04  8.319e-02  1.718e-01
    errors  1.744e-04  1.653e-05  5.498e-03  1.036e-02
    printed 1.748e-04  3.800e-05  5.447e-03  1.027e-02
