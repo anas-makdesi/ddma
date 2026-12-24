@@ -77,6 +77,11 @@ SIZES = ((0, 1), (1, 2), (2, 2), (2, 3), (2, 4), (3, 4), (3, 6), (3, 8))
 #: (largest weight, largest constant term) of the parameters, tried one after the other
 BUDGETS = ((1, 16), (2, 256), (8, 65536), (8, 2**32))
 
+#: The learner starts afresh with another seed after this many steps of Z3 (its "resource count",
+#: about 5 to 25 seconds), then after twice as many, and so on, at most ``MOST_STARTS`` times.
+PATIENCE = 25_000_000
+MOST_STARTS = 7
+
 
 class LearningFailed(RuntimeError):
     """No bisimulation was found within the limits (one may still exist)."""
@@ -864,6 +869,8 @@ def learn_bisimulation(
       each size.
     - ``seed``: for the random samples and Z3; ``time_limit``: seconds for the whole search;
       ``query_timeout``: seconds for one question to Z3; ``log``: called with progress lines.
+      As long as neither limit is reached, the search does not depend on the machine's speed
+      (Z3 keeps a state, so a second search in the same process can take another path).
 
     Returns a proven :class:`LearnedBisimulation`. Raises :class:`LearningFailed` when the sizes
     or the time run out, and :class:`~ddma.methods.integer_program.SolverUndecided` when Z3
@@ -927,7 +934,7 @@ def search_bisimulation(
     program.compare_readings(data, features)
     for obs, k in runs.expected().items():  # the first template that is large enough
         level[obs] = next((i for i, (_, most) in enumerate(sizes) if most >= k), len(sizes) - 1)
-    stage, rounds, patience, tried = 0, 0, 5.0, 0.0
+    stage, rounds, starts, tried = 0, 0, 0, 0.0
     while True:  # one template and one box of parameters
         sizes_now = {obs: sizes[k] for obs, k in level.items()}
         say(f"sizes {list(sizes_now.values())}, parameters up to {budgets[stage]}")
@@ -936,16 +943,20 @@ def search_bisimulation(
             left()
             learner.add(x, runs.follow(x)[1])
         while True:
-            wait = min(left(), patience, max(query_timeout - tried, 0.001))
+            wait = min(left(), max(query_timeout - tried, 0.001))
             learner.solver.set("timeout", max(1, math.ceil(1000 * wait)))
+            # when to start afresh is counted in Z3's own steps, not in seconds, so that the
+            # search takes the same path on a slow machine; 0 means no limit
+            learner.solver.set("rlimit", PATIENCE * 2**starts if starts < MOST_STARTS else 0)
             rounds += 1
+            asked = time.perf_counter()
             try:
                 cand = learner.solve()
             except SolverUndecided:
                 left()
-                tried += wait
-                if tried < query_timeout:  # a fresh start is often fast
-                    patience, seed = 2 * patience, seed + 1
+                tried += time.perf_counter() - asked
+                if tried < query_timeout and starts < MOST_STARTS:  # a fresh start is often fast
+                    starts, seed = starts + 1, seed + 1
                     cand = None
                     break
                 if stage + 1 == len(budgets):
@@ -1002,7 +1013,7 @@ def search_bisimulation(
         if cand is None:
             continue
         conflict, bounded = cand
-        patience, tried = 5.0, 0.0
+        starts, tried = 0, 0.0
         if bounded and stage + 1 < len(budgets):
             stage += 1
             continue
