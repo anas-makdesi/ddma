@@ -522,6 +522,11 @@ the output $x$ by functions of it: $y(0) = \psi(x(0))$ with the **lifting** $\ps
 $n_x$ coordinates of $y$; the source writes $C y$). Later states need not lie on the graph of $\psi$. The relation $Y \preceq Z$ between lifted systems (Def. 9) implies an alternating
 simulation from $Z$ to $Y$ with equal outputs and the same input. The converse fails: $\preceq$ also constrains moves that leave the output set (R-0156, item 3).
 
+**Internal inputs and approximate composition** (Swikir and Zamani 2019, Def. 1.1, 2.1, `swikir2019compositional`; Saoud et al. 2021, Def. 3.1,
+`saoud2021compositional`). A part $i$ of a network has, besides its input $u_i$, an **internal input** $w_i$: the outputs of its neighbours. ddma keeps the letter $w$, because for the part alone they act
+like a disturbance (the sources write $\omega_i$ and $u_i^{int}$). In an $M$-approximate composition part $i$ moves with every $w_i$ within the tolerance $M_i$ of the neighbours' outputs. In ddma an input is enabled only when it
+is enabled for all of them (R-0157, item 7).
+
 **Steps of different length** (Janssens, Banse, Calbert and Jungers 2025, eq. (6),
 `janssens2025agile`). When the controller also chooses how long to hold each input, from a
 finite set $\mathcal{T} \subset (0, \infty)$, the system is the transition system with inputs

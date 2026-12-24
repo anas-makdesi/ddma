@@ -870,8 +870,8 @@ def _circular_rooms(b):
         signs=np.sign(hi).astype(int),
         J_lo=lo,
         J_hi=hi,
-        w_lo=np.zeros(b.n_x),
-        w_hi=np.zeros(b.n_x),
+        w_lo=np.zeros(len(lo)),
+        w_hi=np.zeros(len(lo)),
         origin="derived from Sec. 4.1 of arXiv:1805.06271v2 on X x U (no disturbance)",
     )
 

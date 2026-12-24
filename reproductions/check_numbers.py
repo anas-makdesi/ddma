@@ -232,6 +232,8 @@ CHECKS = {
     "sicon2009_pola": (["reproductions/sicon2009_pola.py"], "quick"),
     "l4dc2025_samari": (["reproductions/l4dc2025_samari.py"], "quick"),
     "rnc2015_pola": (["reproductions/rnc2015_pola.py"], "quick"),
+    "automatica2019_swikir": (["reproductions/automatica2019_swikir.py"], "quick"),
+    "tcns2021_saoud": (["reproductions/tcns2021_saoud.py"], "quick"),
     "ifac2024_aspeel": (["reproductions/ifac2024_aspeel.py"], "quick"),
     "tac2010_girard": (["reproductions/tac2010_girard.py"], "quick"),
     "automatica2012_girard": (["reproductions/automatica2012_girard.py"], "quick"),

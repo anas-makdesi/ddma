@@ -137,6 +137,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0152](R-0152.md) | finite deterministic models with an error bound per state: the two readings when runs leave the domain, a least solution for the size of the sets on every graph, existence for a stable equilibrium on a compact set, with the condition on the allowed error that the printed theorem lacks; such systems are always incrementally stable [elementary] | published, with corrections; additions elementary | `coppola2025existence`, `tran2019convergence` |
 | [R-0154](R-0154.md) | symbolic control of an unknown polynomial system through an interface from one short recording: relation with the input set, the finite model from the same recording, the class of systems, the best precision [elementary]; counterexamples to Theorem 2 and Remark 8 of the source | Samari, Zaker and Lavaei 2025 (`samari2025abstraction`), Lemma 1, Thms. 1, 2; De Persis, Rotulo and Tesi 2023 (`depersis2023learning`), Thm. 2 | {mod}`ddma.methods.data_interface` |
 | [R-0156](R-0156.md) | affine models with extra states (Koopman-like): when one simulates another, as an alternating simulation; a linear program that suffices, coordinates that influence no output, a proof of "no" by one run, when no affine map exists [elementary]; Theorem 7 of the source needs a bounded error set for its "only if" | published, with a correction; additions elementary | `aspeel2024simulation` |
+| [R-0157](R-0157.md) | networks of finite abstractions: smallest scaling for the small-gain condition, sharper error from sums, one controller per part; approximate composition with the order of choices corrected (counterexample to Theorem 4.1 of Saoud et al. 2021), bottom-up safety for every tolerance (counterexample to Theorem 5.6), precision of input sequences as states [elementary]; corrected numbers of both examples of Swikir and Zamani 2019 | published, with corrections; additions elementary | `swikir2019compositional`, `saoud2021compositional`, `mallik2019compositional` |
 
 ## New results (statements kept private until published)
 
@@ -291,4 +292,5 @@ R-0151
 R-0152
 R-0154
 R-0156
+R-0157
 ```
