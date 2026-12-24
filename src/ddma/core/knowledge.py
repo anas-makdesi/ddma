@@ -55,6 +55,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from .guarantees import Citation
+from .sets import boxes_inside
 
 __all__ = [
     "KnowledgeAbstraction",
@@ -281,8 +282,7 @@ class KnowledgeAbstraction:
             a, b = self.oracle.box_image(lo, hi, np.broadcast_to(u, (n_c, len(u))))
             ilo[:, p], ihi[:, p] = np.asarray(a, float), np.asarray(b, float)
         Xlo, Xhi = np.asarray(self.state_box.lo, float), np.asarray(self.state_box.hi, float)
-        slack_lo, slack_hi = 2e-12 * (1 + np.abs(Xlo)), 2e-12 * (1 + np.abs(Xhi))
-        self._leave = np.any((ilo < Xlo - slack_lo) | (ihi > Xhi + slack_hi), axis=-1)
+        self._leave = ~boxes_inside(ilo, ihi, Xlo, Xhi, getattr(self.oracle, "margin", 0.0))
         rlo, rhi = self.measurement.reading_box(ilo, ihi)
         ra = np.empty(rlo.shape, np.int64)
         rb = np.empty(rlo.shape, np.int64)
@@ -744,7 +744,8 @@ class KnowledgeController:
             p = int(first_input)
             u = a.inputs[p][None]
             ylo, yhi = (np.asarray(v, float) for v in a.oracle.box_image(xt[None], xt[None], u))
-            if np.any(ylo < a.state_box.lo) or np.any(yhi > a.state_box.hi):
+            margin = getattr(a.oracle, "margin", 0.0)
+            if not np.all(boxes_inside(ylo, yhi, a.state_box.lo, a.state_box.hi, margin)):
                 continue
             nxt = self._cells_meeting(*m.reading_box(ylo, yhi))
             good = True
