@@ -281,7 +281,7 @@ class CellComponent:
 
 
 def cell_component(f, J_lo, J_hi, i, lo, hi, cells, inputs, u_index, *, w_lo=0.0, w_hi=0.0,
-                   origin="given by the caller", certified=True):  # fmt: skip
+                   origin="given by the caller", certified=True, base=None):  # fmt: skip
     """State ``i`` of a network :math:`x^+ \\in f(x, u) + [w^-, w^+]` as a :class:`CellComponent`.
 
     ``J_lo``, ``J_hi`` (n_x, n_x + n_u) bound the derivatives of ``f``; the neighbours are the
@@ -289,7 +289,9 @@ def cell_component(f, J_lo, J_hi, i, lo, hi, cells, inputs, u_index, *, w_lo=0.0
     column numbers ``u_index`` (r,). The image is ``f`` at the corners given by the signs of the
     derivatives, exact for a linear ``f``; an axis whose derivative changes sign adds the size of
     the derivative times the width. ``origin``, ``certified``: where the bounds come from and
-    whether they are known to hold (written into the guarantee)."""
+    whether they are known to hold (written into the guarantee). ``base``: a point ``(x, u)`` of the
+    state box and the input set, whose values stand for the states and inputs that this state does
+    not depend on (default: zeros, which must then lie in these sets)."""
     J_lo, J_hi = np.asarray(J_lo, float), np.asarray(J_hi, float)
     if not (np.all(np.isfinite(J_lo)) and np.all(np.isfinite(J_hi)) and np.all(J_lo <= J_hi)):
         raise ValueError("needs finite derivative bounds with J_lo <= J_hi")
@@ -302,15 +304,18 @@ def cell_component(f, J_lo, J_hi, i, lo, hi, cells, inputs, u_index, *, w_lo=0.0
     size = np.where(up | down, 0.0, np.maximum(-J_lo[i, cols], J_hi[i, cols]))
     inputs = np.asarray(inputs, float).reshape(len(inputs), -1)
     u_index = list(u_index)
+    base_x, base_u = (np.zeros(n), np.zeros(n_u)) if base is None else base
+    base_x = np.asarray(base_x, float).reshape(n)
+    base_u = np.asarray(base_u, float).reshape(n_u)
 
     def image(x_lo, x_hi, u, v_lo, v_hi):
         a, b = np.column_stack([x_lo, v_lo]), np.column_stack([x_hi, v_hi])
         slack = ((b - a) / 2) @ size
-        U = np.zeros((len(a), n_u))
+        U = np.tile(base_u, (len(a), 1))
         U[:, u_index] = inputs[u]
         out = []
         for low, high, sign, w in ((b, a, -1, w_lo), (a, b, 1, w_hi)):
-            X = np.zeros((len(a), n))
+            X = np.tile(base_x, (len(a), 1))
             X[:, cols] = np.where(up, high, np.where(down, low, (a + b) / 2))
             out.append(np.asarray(f(X, U), float)[:, i] + sign * slack + w)
         return out
@@ -318,9 +323,11 @@ def cell_component(f, J_lo, J_hi, i, lo, hi, cells, inputs, u_index, *, w_lo=0.0
     rests_on = [
         Assumption(
             "derivative_bounds",
-            "the derivatives of the step map lie in the given bounds for all states of the part, "
-            "all inputs and all values of the neighbours within the tolerance (inside the interval "
-            "of a neighbour made of cells), and the parts read their neighbours exactly",
+            "the derivatives of the step map in the states lie in the given bounds for all states "
+            "of the part, all input points and all values of the neighbours within the tolerance "
+            "(inside the interval of a neighbour made of cells); the next state does not change "
+            "with states and inputs whose bounds are zero, over the state box and the input set; "
+            "the parts read their neighbours exactly",
             parameters={"origin": origin},
             certified=bool(certified),
         )
@@ -526,7 +533,8 @@ class Composition:
     ``internal_error``: enough when the concrete network is composed exactly (R-0157, item 7; the
     source takes the largest error of all components). With a smaller tolerance the result says
     nothing about the real network, and the guarantee lists that as an open assumption.
-    ``rule``: see the module."""
+    A larger one is cut off at the interval of a neighbour made of cells, where the reading part
+    is made of cells too. ``rule``: see the module."""
 
     components: tuple
     tolerance: tuple | None = None
@@ -685,7 +693,7 @@ class Composition:
 
     def assumptions(self) -> tuple:
         """What a controller made from the composition rests on."""
-        chooses = [isinstance(c, TableComponent) and bool(c.neighbours) for c in self.components]
+        chooses = [isinstance(c, TableComponent) and len(c.internal) > 1 for c in self.components]
         if self.rule != "all" and any(chooses):
             out = [
                 Assumption(
@@ -739,7 +747,8 @@ def local_counterexample(S, S_hat, R, *, eps=0.0, mu=None, rule="all"):
     """Why ``R`` (bool, concrete by abstract states) is no approximate alternating simulation from
     the component ``S_hat`` to ``S``: a tuple ``(reason, x, x_hat, ...)``, or ``None`` when it is
     one. External inputs may be answered by any concrete one. ``mu``: default
-    ``S_hat.internal_error``.
+    ``S_hat.internal_error``. ``eps`` (default 0) is the allowed difference of the outputs, for
+    example ``S_hat.error``.
 
     ``rule="some"``: Def. 2.3 of `saoud2021compositional`: every enabled :math:`(\\hat u, \\hat
     w)` is answered by some :math:`(u, w)` with :math:`|w - \\hat w| \\le \\mu`.
@@ -806,6 +815,10 @@ def from_bounds(f, J_lo, J_hi, X, cells, U, *, w_lo=0.0, w_hi=0.0,
         raise ValueError("an input moves more than one state")
     cells = np.broadcast_to(cells, (n,))
     w_lo, w_hi = _disturbance(w_lo, w_hi, n)
+    base_u = np.zeros(np.shape(J_lo)[1] - n)
+    for (_, c), values in zip(split, U, strict=True):  # one input of the network
+        base_u[list(c)] = np.asarray(values, float).reshape(len(values), -1)[0]
+    base = ((np.asarray(X.lo, float) + np.asarray(X.hi, float)) / 2, base_u)
     comps = tuple(
         cell_component(
             f,
@@ -821,6 +834,7 @@ def from_bounds(f, J_lo, J_hi, X, cells, U, *, w_lo=0.0, w_hi=0.0,
             w_hi=w_hi[i],
             origin=origin,
             certified=certified,
+            base=base,
         )
         for i, (_, c) in enumerate(split)
     )

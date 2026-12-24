@@ -85,7 +85,7 @@ def _assumption_dict(a):
     if a.source is not None or a.frame is not None or a.order is not None:
         raise ValueError(f"the assumption {a.name!r} has a source, frame or order: not stored")
     d = {k: getattr(a, k) for k in _FIELDS}
-    return d | {"parameters": dict(a.parameters), "results": list(a.results)}
+    return d | {"parameters": a.to_dict()["parameters"], "results": list(a.results)}
 
 
 def _encode(g, level):

@@ -1,5 +1,6 @@
 """Networks of different abstractions composed with a tolerance (Saoud et al. 2021)."""
 
+import json
 import runpy
 from pathlib import Path
 
@@ -302,7 +303,8 @@ def test_codec_keeps_the_assumptions():
         lambda x, u: x @ J[:, :2].T + u, J, J, Box([-1, -1], [1, 1]), 4, [U, U], w_lo=-0.1, w_hi=0.1
     )
     g = net.safety([np.ones(4, bool)] * 2)
-    back = recipe._decode(*recipe._encode(g, "full"))
+    arrays, meta = recipe._encode(g, "full")
+    back = recipe._decode(arrays, json.loads(json.dumps(meta)))
     assert back.guarantee.to_dict() == g.guarantee.to_dict()
 
 
@@ -331,13 +333,48 @@ def test_assumptions_are_merged_by_content_and_stored_in_full():
     U = np.linspace(-1, 1, 3)
     net = ac.from_bounds(lambda x, u: x @ J[:, :2].T + u, J, J, Box([-1, -1], [1, 1]), 4, [U, U])
     assert names(net.safety([np.ones(4, bool)] * 2).guarantee).count("derivative_bounds") == 1
-    guess = Assumption("guess", origin="estimated", confidence=0.9, violation=0.1)
+    guess = Assumption(
+        "guess",
+        origin="estimated",
+        confidence=0.9,
+        violation=0.1,
+        parameters={"a": np.array([1.0, 2.0]), "n": np.int64(3)},
+    )
     c = ac.CellComponent(
         -1.0, 1.0, 2, lambda a, b, u, v, w: (a / 2, b / 2), [0.0, 1.0], (), (guess,)
     )
     g = ac.Composition((c,), u_index=((0,),)).safety([np.ones(2, bool)])
     assert g.safe_inputs([[0.5]])[0].shape == (1, 1)
-    back = recipe._decode(*recipe._encode(g, "full"))
+    arrays, meta = recipe._encode(g, "full")
+    back = recipe._decode(arrays, json.loads(json.dumps(meta)))
     assert back.guarantee.to_dict() == g.guarantee.to_dict()
     odd = ac.TableComponent([0.0], np.ones((1, 2, 1, 1), bool))
     assert odd.inputs.shape == (2, 1)
+
+
+def test_unused_states_and_inputs_take_values_in_their_sets():
+    """A derivative that is zero on the box says nothing about the map at 0 outside of it."""
+
+    def f(x, u):
+        return np.stack([0.5 * x[:, 0] + np.clip(x[:, 1], 0, 1), 0 * x[:, 1] + 2.5], axis=1)
+
+    J = np.array([[0.5, 0.0, 0, 0], [0, 0, 0, 0]])
+    one = np.zeros((1, 1))
+    net = ac.from_bounds(f, J, J, Box([-1, 2], [1, 3]), 4, [one, one])
+    assert not net.safety([np.ones(4, bool)] * 2).contains([[0.9, 2.5]])[0]
+
+    def h(x, u):
+        return np.stack([0.5 * x[:, 0] + np.clip(u[:, 1], 0, 1), u[:, 1] - 2.5], axis=1)
+
+    J = np.array([[0.5, 0.0, 0, 0], [0, 0, 0, 1.0]])
+    net = ac.from_bounds(h, J, J, Box([-1, -1], [1, 1]), 4, [one, np.array([[2.0], [3.0]])])
+    assert not net.safety([np.ones(4, bool)] * 2).contains([[0.9, 0.0]])[0]
+
+
+def test_choice_among_internal_inputs_without_neighbours_is_not_certified():
+    T = np.zeros((2, 1, 2, 2), bool)
+    T[0, 0, 0, 1] = T[1, 0, :, 1] = True
+    c = ac.TableComponent([0.0, 1.0], T, (), np.zeros((2, 0)))
+    for rule, open_ in (("all", False), ("some", True)):
+        a = ac.Composition((c,), rule=rule).assumptions()
+        assert ("order_of_choices" in [h.name for h in a if not h.certified]) == open_
