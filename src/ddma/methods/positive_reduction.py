@@ -36,6 +36,7 @@ as an uncertified assumption.
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -550,7 +551,9 @@ def _solve_inequality(left, v, BB, continuous, weights):
     top = float(np.max(weights)) or 1.0
     problem = cp.Problem(cp.Minimize((weights / top) @ p), [(S + S.T) / 2 << 0])
     try:
-        problem.solve(solver=cp.CLARABEL)
+        with warnings.catch_warnings():  # an inaccurate candidate is repaired by the caller
+            warnings.simplefilter("ignore")
+            problem.solve(solver=cp.CLARABEL)
     except cp.error.SolverError:
         return None
     if p.value is None or not np.all(np.isfinite(p.value)):
