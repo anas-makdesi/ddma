@@ -3,6 +3,8 @@ and Schnitzer 2024)."""
 
 import dataclasses
 import itertools
+import subprocess
+import sys
 import threading
 import time
 
@@ -487,6 +489,45 @@ def test_nondeterministic_programs_are_refused():
 def test_time_limit():
     with pytest.raises((LearningFailed, SolverUndecided)):
         learn_bisimulation(euclid(), time_limit=1e-6)
+
+
+PATH = """
+import sys, time
+from ddma.methods import bisimulation_learning as m
+from ddma.methods.integer_program import IntegerProgram, ite
+
+m.PATIENCE = 2_000  # so that the learner starts afresh
+solve = m._Learner.solve
+
+def slow(self):  # a machine on which every question takes longer
+    time.sleep(float(sys.argv[1]))
+    print("question", len(self.tracked))
+    return solve(self)
+
+m._Learner.solve = slow
+p = IntegerProgram(
+    ("x", "y"),
+    lambda s: (ite(s[0] > s[1], s[0] - s[1], s[0]), ite(s[1] > s[0], s[1] - s[0], s[1])),
+    {"done": lambda s: s[0] == s[1]},
+)
+b = m.learn_bisimulation(p, log=print)
+b.verify()
+print(b.samples, b.rounds, b.trees, b.successor)
+"""
+
+
+def test_the_search_does_not_depend_on_the_speed_of_the_machine():
+    """Fresh starts of the learner are counted in steps of the solver, not in seconds. (One
+    process per search, because Z3 keeps a state between two searches.)"""
+    paths = [
+        subprocess.run(
+            [sys.executable, "-c", PATH, delay], capture_output=True, text=True, check=True
+        ).stdout
+        for delay in ("0", "0.02")
+    ]
+    assert paths[0] == paths[1]
+    lines = [line for line in paths[0].splitlines() if line.startswith("sizes")]
+    assert any(p == q for p, q in zip(lines, lines[1:]))  # the same template, started afresh
 
 
 def test_time_limit_covers_the_verifier():
