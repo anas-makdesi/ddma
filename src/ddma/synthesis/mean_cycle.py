@@ -99,12 +99,12 @@ def smallest_mean_cycles(
     """Several cycles of smallest average weight, the one of :func:`smallest_mean_cycle` first: at
     most ``limit`` simple cycles, found in at most ``budget`` steps of a depth-first search.
 
-    With :math:`\\mu` the smallest average and :math:`p(q)` the smallest weight :math:`\\sum (w -
-    \\mu)` of a walk that ends in :math:`q`, a cycle has the average :math:`\\mu` exactly when all
-    its edges :math:`q \\to q'` have :math:`p(q) + w - \\mu = p(q')` (the numbers :math:`p(q) + w -
-    \\mu - p(q')` are nonnegative and add up to its weight minus :math:`\\mu` times its length
-    [elementary]). Averages closer than rounding count as equal, and ``value`` is that of the first
-    cycle."""
+    Let :math:`\\mu` be the smallest average and :math:`p(q)` the smallest sum of
+    :math:`w - \\mu` along a walk that ends in :math:`q`. For an edge from :math:`q` to :math:`r`
+    the number :math:`p(q) + w - \\mu - p(r)` is nonnegative. Along a cycle these numbers add up
+    to its weight minus :math:`\\mu` times its length, so the average is :math:`\\mu` exactly
+    when all of them are zero [elementary]. Averages closer than rounding count as equal, and
+    ``value`` is that of the first cycle."""
     best = smallest_mean_cycle(source, target, weight, n_states)
     if best is None or limit <= 1:
         return [] if best is None else [best]
