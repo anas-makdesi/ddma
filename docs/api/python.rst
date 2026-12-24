@@ -854,6 +854,33 @@ Finite models of a system learned by Bayesian linear regression (Schön et al. 2
 .. autoclass:: ddma.methods.credible_set_abstraction.OverlapTransitions
    :members: mean, extreme, confined, support, embedded, to_intervals
 
+Control without memory of the abstract state (``ddma.methods.memoryless_concretization``)
+-----------------------------------------------------------------------------------------
+
+Memoryless concretization relations and grids whose inputs are local feedbacks (Calbert et al. 2024;
+R-0147); see :doc:`../methods/calbert2024memoryless`.
+
+.. automodule:: ddma.methods.memoryless_concretization
+   :no-members:
+
+.. autofunction:: ddma.methods.memoryless_concretization.feedback_abstraction
+.. autoclass:: ddma.methods.memoryless_concretization.FeedbackAbstraction
+   :members: guarantee, as_abstraction, safety, reach_avoid
+.. autoclass:: ddma.methods.memoryless_concretization.MemorylessController
+   :members: contains, safe_input, safe_inputs, steps_bound, guarantee
+.. autoclass:: ddma.methods.memoryless_concretization.BoxCover
+   :members: related, related_ranges, index_boxes, cell_boxes
+.. autoclass:: ddma.methods.memoryless_concretization.CellFeedbacks
+   :members: evaluate
+.. autofunction:: ddma.methods.memoryless_concretization.cancelling_gains
+.. autofunction:: ddma.methods.memoryless_concretization.extended_relation
+.. autofunction:: ddma.methods.memoryless_concretization.relation_counterexample
+.. autofunction:: ddma.methods.memoryless_concretization.memoryless_inputs
+.. autofunction:: ddma.methods.memoryless_concretization.quantization_counterexample
+.. autofunction:: ddma.methods.memoryless_concretization.memoryless_extension
+.. autofunction:: ddma.methods.memoryless_concretization.finite_abstraction
+.. autofunction:: ddma.methods.memoryless_concretization.from_feedback_refinement
+
 Control over a network with delays and lost packets (``ddma.methods.networked_control``)
 ----------------------------------------------------------------------------------------
 
@@ -1246,6 +1273,31 @@ R-0122); see :doc:`../methods/abate2025branching`.
 .. autoclass:: ddma.methods.branching_bisimulation.BranchingBisimulation
    :members: n_classes, class_of, rank, region, check, verify, check_pairs, guarantee, finite_transitions, describe
 .. autoclass:: ddma.methods.branching_bisimulation.CTLStarVerdict
+
+Finite models with an error bound per state (``ddma.methods.multiresolution_bisimulation``)
+-------------------------------------------------------------------------------------------
+
+Multi-resolution bisimulations of systems without inputs (Coppola et al. 2025; R-0152); see
+:doc:`../methods/coppola2025existence`.
+
+.. automodule:: ddma.methods.multiresolution_bisimulation
+   :no-members:
+
+.. autofunction:: ddma.methods.multiresolution_bisimulation.multiresolution_bisimulation
+.. autoclass:: ddma.methods.multiresolution_bisimulation.MultiresolutionBisimulation
+   :members: n_states, points, two_sided, run, verify, avoids, finite_transitions, relation, guarantee, as_abstraction, describe
+.. autoclass:: ddma.methods.multiresolution_bisimulation.Mesh
+   :members: voronoi, n_cells, halfspaces, vertices, index_of, first, split
+.. autoclass:: ddma.methods.multiresolution_bisimulation.ScaledCells
+   :members: related, contains
+.. autoclass:: ddma.methods.multiresolution_bisimulation.LocalDistance
+   :members: matches
+.. autoclass:: ddma.methods.multiresolution_bisimulation.LeastScales
+   :members: ok
+.. autofunction:: ddma.methods.multiresolution_bisimulation.cluster_points
+.. autofunction:: ddma.methods.multiresolution_bisimulation.least_scales
+.. autofunction:: ddma.methods.multiresolution_bisimulation.piecewise
+.. autoexception:: ddma.methods.multiresolution_bisimulation.MeshTooCoarse
 
 Linear pieces of a network (``ddma.methods.neural_regions``)
 ------------------------------------------------------------

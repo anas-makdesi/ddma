@@ -259,6 +259,7 @@ simulation with the abstraction on the left (thesis, Def. 10, 11).
 | $T_c \preceq_S T_a$, $T_c \cong_S T_a$ | simulation, bisimulation | Tabuada 2009, Def. 4.7, 4.8, 4.12; thesis, Def. 10 |
 | $T_a \preceq_{AS} T_c$, $T_a \cong_{AS} T_c$ | alternating simulation, alternating bisimulation | Alur et al. 1998; Tabuada 2009, Def. 4.19, 4.20, 4.24; thesis, Def. 11 |
 | $T_c \preccurlyeq_R T_a$ | feedback refinement relation (the source names the relation $Q$; ddma keeps $Q$ for the set of cells) | Reissig et al. 2017, Def. V.2 |
+| $T_c \preceq_{MCR} T_a$ | memoryless concretization relation: every abstract state related to the next concrete state is a successor; the input may depend on the concrete state (relation kind `memoryless_concretization`) | Calbert et al. 2024, Def. 8; [R-0147](../theory/R-0147.md) |
 | $T' \preceq_{AS} T$ with output inclusion | alternating simulation whose output condition is $H(x) \in H'(x')$ (an embedding's output is a box) | IFAC 2026 embeddings, Def. 1 |
 | $T_a \preceq^{\varepsilon}_{AS} T_c$ | $\varepsilon$-approximate alternating simulation | Tabuada 2009, Def. 9.6; two-sided: Def. 9.8; with disturbance labels: Pola and Tabuada 2009, Def. 3.5 |
 | $T_a \preccurlyeq^{\varepsilon}_{u} T_c$ | $\varepsilon$-approximate strong upper alternating simulation (monotone systems) | Saoud et al. 2026, Def. 3 |
@@ -304,6 +305,8 @@ models ({doc}`../guides/stochastic`) are in ddma, and so are the relations betwe
 | $\sum_{i \in c} \gamma_i \in [L_c, H_c]$, $\sum_{i \notin C} \gamma_i \le \varepsilon$ | bounds on the probability of a cluster $c$ of cells; mass $\varepsilon$ that may escape from the cells $C$ that the noise reaches | Gracia et al. 2025, Def. 4.5 ($q$, $\epsilon_c$ there); {class}`~ddma.methods.polytopic_abstraction.ClusteredTransitions` |
 | $\theta$, $f(x, u)$ | unknown parameter matrix $(m, n)$ and known features in $x^+ = \theta^\top f(x, u) + \varsigma$ | Schön et al. 2024, eq. (2) ({class}`~ddma.numerics.bayesian_regression.BayesianLinearModel`) |
 | $\Theta$, $1 - \alpha$ | credible set of $\theta$ and its posterior probability | Schön et al. 2024, Sec. III, with the corrected size (R-0145) |
+| $\xi_q$, $\delta(q)$, $\varepsilon_q$ | point, next state and error bound of state $q$ of a finite model without inputs [$\hat x_i$, $g(i)$, $\hat\epsilon_i$] | Coppola et al. 2025, Sec. V ({class}`~ddma.methods.multiresolution_bisimulation.MultiresolutionBisimulation`) |
+| $\theta_q$ | factors $\ge 1$ by which the sides of the cell of $q$ move outward | Coppola et al. 2025, (17) and Remark 3 |
 | $M = (X, \pi, \kappa, U, H, Y)$ | Markov decision process | Haesaert et al. 2017, Def. 1–2 ($T$ for the kernel, $h$ for the output map) |
 | $\kappa(\cdot \mid x, u)$ | stochastic kernel | Haesaert et al. 2017 ($T$) |
 | $\pi$ | initial distribution | Haesaert et al. 2017 |

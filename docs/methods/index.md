@@ -53,6 +53,7 @@ nazeri2025formal
 gracia2025efficient
 schoen2024bayesian
 rickard2023formal
+calbert2024memoryless
 mathiesen2025scalable
 nazeri2026factored
 soudjani2015dynamic
@@ -70,6 +71,7 @@ nadali2024transfer
 edwards2023tradeoff
 abate2024bisimulation
 abate2025branching
+coppola2025existence
 yang2024transition
 adams2022formal
 hashimoto2022learning

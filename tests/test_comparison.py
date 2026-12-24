@@ -120,6 +120,7 @@ KNOWN_EMPTY = {
     ("ddma.interval_reachability.dt_mixed_monotone", "dcdc_boost"),
     ("ddma.jacobian_image.safety", "dcdc_boost"),
     ("ddma.network_compression.safety", "dcdc_boost"),
+    ("ddma.memoryless_concretization.safety", "dcdc_boost"),  # two modes: no feedback possible
     ("ddma.mixed_monotone.sign_stable", "dcdc_boost"),
     ("ddma.multilayer.lazy_safety", "dcdc_boost"),  # 33 % at 200 cells per axis
     # the DC motor of Pola and Tabuada 2009 (batch H3): the sampled lattice's Perron scale
@@ -386,6 +387,9 @@ OK_RUNS = {
     "ddma.gp_verification.safety": 2,
     # Reed et al. 2025, cells of a learned latent space: the entries of ddma.jacobian_image.safety
     "ddma.latent_abstraction.safety": 10,
+    # Calbert et al. 2024, local feedbacks as inputs: the entries of ddma.jacobian_image
+    "ddma.memoryless_concretization.safety": 10,
+    "ddma.memoryless_concretization.reach": 5,
     # online_control task (ADHS 2024 unicycle, one lap in the quick preset)
     "ddma.compatible_mpc": 1,
     "ddma.compatible_mpc.frozen": 1,
