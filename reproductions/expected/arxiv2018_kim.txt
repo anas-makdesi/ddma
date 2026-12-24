@@ -1,0 +1,19 @@
+1. Example 3: |y - x| <= 2, then z = sqrt(y), on the whole numbers from -8 to 8
+  accepted x: from 2 (paper: x >= 2); without the last term of Def. 6 from -2
+  the step of the proof of Thm. 2, eq. (19): M1 gives (k, y) = (0, 0) or (0, 1), k in
+  {0, 1}, and M2 refuses y = 0, so the pair must refuse its only input
+  accepted inputs: 0 with eq. (18), 1 with eq. (19) as printed
+2. Sec. VII: six states, 32 cells and 4 inputs each (paper: 8.80e14 transitions)
+  cells around 0..31, logistic range [0, 31], half-open cells: 8.7539e+14 transitions, 4.398e+12 pairs
+  cells [i, i + 1], logistic range [0, 32], half-open cells: 1.0059e+15 transitions, 4.398e+12 pairs
+  cells [i, i + 1], logistic range [0, 32], touching cells count: 1.4260e+15 transitions, 4.398e+12 pairs
+3. Hiding the average once for all states (not in the papers)
+  4 states: 9.3969e+09 transitions, hidden once 8.2531e+09 (12 % fewer)
+  6 states: 8.7539e+14 transitions, hidden once 6.6310e+14 (24 % fewer)
+  4 states, stay in the lower half: hidden per state, 59796 of 65536 cells win
+  4 states, stay in the lower half: hidden once, 61292 of 65536 cells win
+4. CAV 2019: Dubins vehicle, 128^3 cells, reach [-h, h]^2 (paper: 131k target cells, 631k winning)
+  h = 0.4 (as printed): 73728 target cells, 544688 winning cells, 9 steps
+  h = 0.5: 131072 target cells, 670424 winning cells, 10 steps
+5. The example of 2., stay in the lower half of every state: 2^30 cells, 4096 inputs
+  12862302 of 16777216 cells win, 9 rounds
