@@ -252,6 +252,7 @@ CHECKS = {
     "automatica2021_saoud": (["reproductions/automatica2021_saoud.py"], "quick"),
     "arxiv2026_niu": (["reproductions/arxiv2026_niu.py"], "quick"),
     "cyphy2019_lecoent": (["reproductions/cyphy2019_lecoent.py"], "quick"),
+    "tac2024_pirastehzad": (["reproductions/tac2024_pirastehzad.py"], "quick"),
     "tac2010_girard": (["reproductions/tac2010_girard.py"], "quick"),
     "automatica2012_girard": (["reproductions/automatica2012_girard.py"], "quick"),
     "tac2012_zamani": (["reproductions/tac2012_zamani.py"], "quick"),
