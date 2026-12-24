@@ -15,7 +15,7 @@ the system itself need not forget its initial state.
 ## Status
 
 - MATLAB: planned (full parity, later stage).
-- Comparison: compared as `ddma.data_interface.safety` and `ddma.data_interface.reach`, on polynomial entries without disturbance.
+- Comparison: registered (`ddma.data_interface.safety`, `ddma.data_interface.reach`), on polynomial entries without disturbance.
 
 ## Problem
 
@@ -29,6 +29,8 @@ without noise, find a finite model and a way to use its controllers on the real 
 - The monomials have full row rank on the recording (Remark 5). ddma's model needs it for monomials and inputs together, which takes at least
   as many transitions as monomials plus inputs.
 - The recording must be of a size comparable to the domain of the model. Otherwise small errors of the identified coefficients grow, and ddma refuses.
+- At least three transitions more than monomials plus inputs. With fewer, ddma cannot see that the data are inexact or that a monomial is missing, and
+  the guarantee says so.
 - **Matching:** the input can cancel every nonlinear term, and the linear rest can be stabilised. This is exactly the class for which the source's conditions
   have a solution, given full row rank and a state set with interior points (R-0154, item 3). Example: a term $x_2^2$ in the first equation of the example below, where the input does not act, is refused.
 
@@ -90,6 +92,8 @@ controller.safe_input([[0.3, -0.2]])
 ```
 
 Reach-avoid and automaton goals: {func}`ddma.core.label_balls` and {func}`ddma.core.tracking_controller` on the model.
+
+Goals that limit the input (labels on the model's inputs) are refused, because the real input differs from the model's.
 
 `design_interface` needs CVXPY. A large weight in `input_weights` gives a gentler feedback, which leaves more of $U$ to the model but
 contracts less. `objective` picks the design by any score, for example the number of winning states.

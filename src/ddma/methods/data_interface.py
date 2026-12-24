@@ -174,7 +174,7 @@ class Recording:
 
 def record(
     data, inputs=None, successors=None, basis: MonomialBasis | None = None, *, center=None,
-    scale=None, tol: float = EQ_TOL,
+    scale=None, tol: float = EQ_TOL, data_error: float = 0.0,
 ) -> Recording:  # fmt: skip
     """The :class:`Recording` of noise-free transitions: a :class:`~ddma.core.TransitionData` or
     three arrays with one transition per row. The transitions may come from one trajectory, from
@@ -184,6 +184,11 @@ def record(
     constant monomial is allowed (the source has none; it cancels in the interface).
     ``center``, ``scale``: the monomials are taken in :math:`(x - c) / s`, for better conditioning.
     A shift needs a list closed under it, such as ``MonomialBasis.up_to_degree``.
+
+    ``data_error``: a bound you know on the error of each entry of ``successors``. It enters the
+    check of a model's domain (:meth:`InterfaceDesign.step_error`). Without it the check estimates
+    the error from the misfit, which sees nothing if there are no spare transitions and little if there
+    are one or two: record at least three more than monomials and inputs.
 
     ``ValueError`` if the monomials do not have full row rank on the data (source, Remark 5), or if
     the transitions do not fit any :math:`A, B` within ``tol``, relative to their size (noise, or
@@ -212,11 +217,12 @@ def record(
     Di = right_inverse(D, "the monomials of the recorded states", "the number of monomials")
     # everything the free part of the data can do to (x+, u), reduced to its rank
     scale_u = np.maximum(np.abs(U).max(axis=0), 1e-300)
-    N = np.eye(len(X)) - Di @ D
-    Uf = (U / scale_u).T @ N
+    Us = (U / scale_u).T
+    Uf = Us - (Us @ Di) @ D
     left, sv, right = np.linalg.svd(Uf, full_matrices=False)
     r = int(np.sum(sv > 1e-9 * np.sqrt(len(X))))
-    Z = N @ (right[:r].T / sv[:r])  # Uf Z = left[:, :r]
+    Z = right[:r].T / sv[:r]
+    Z = Z - Di @ (D @ Z)  # Uf Z = left[:, :r]
     directions = left[:, :r].T / scale_u
     H = np.vstack([D, directions @ U.T])
     Hi = right_inverse(H, "monomials and inputs", "their number") if r else Di
@@ -229,16 +235,22 @@ def record(
             f"no A, B explain the recording (relative misfit {residual:.2g}): it has noise or a "
             "disturbance, or the system has a term outside the monomial list"
         )
-    # error of C if every transition is off by its misfit and by a few roundings of its terms
+    spare = len(X) - len(H)
+    if spare:  # the fit hides part of the data's error; three standard deviations of what is left
+        rms = np.sqrt(np.sum((C @ H - Xn.T) ** 2, axis=1) / spare)
+        miss = np.maximum(miss, 3 * rms)
+    # error of C if every transition is off by that much and by a few roundings of its terms
     unit = 8 * np.finfo(float).eps
-    off = miss + unit * (np.abs(Xn).max(axis=0) + np.max(np.abs(C) @ np.abs(H), axis=1))
+    off = (
+        miss + data_error + unit * (np.abs(Xn).max(axis=0) + np.max(np.abs(C) @ np.abs(H), axis=1))
+    )
     error = off[:, None] * np.sum(np.abs(Hi), axis=0) + np.abs(C) @ (
         np.abs(H @ Hi - np.eye(len(H))) + unit
     )
     coeff = np.hstack([C[:, : len(basis)], C[:, len(basis) :] @ directions]) if r == m else None
     return Recording(
         basis, c, s, X, U, Xn, Xn.T @ Di, U.T @ Di, Xn.T @ Z, U.T @ Z, C, directions, error,
-        coeff, residual, len(X) - len(basis) - r,
+        coeff, residual, spare,
     )  # fmt: skip
 
 
@@ -370,8 +382,13 @@ def _finish(rec: Recording, K, P, distance, tol, info) -> InterfaceDesign:
     a, k = rec.closed[:, lin] / rec.scale, rec.gain[:, lin] / rec.scale
     E, L = rec.closed_free, rec.gain_free
     W, *_ = np.linalg.lstsq(L, K - k, rcond=None)
-    if L.shape[1] == 0 or np.max(np.abs(L @ W + k - K)) > tol * max(1.0, np.abs(K).max()):
+    inside = L @ W + k
+    # per input, in units that its own gain and record give
+    unit = np.abs(rec.inputs).max(axis=0) / np.maximum(np.abs(rec.states).max(), 1e-300)
+    ref = np.max([np.abs(K).max(axis=1), np.abs(k).max(axis=1), unit], axis=0)
+    if L.shape[1] == 0 or np.any(np.abs(inside - K) > tol * ref[:, None]):
         raise ValueError("the recording does not contain this gain (its inputs vary too little)")
+    K = inside
     F = a + E @ W
     size = np.maximum(np.abs(rec.successors).max(axis=0), 1e-300)
     K_nl, left = np.zeros((rec.n_u, 0)), 0.0
@@ -572,6 +589,8 @@ class FeedbackInterface:
     points: np.ndarray
     inputs: np.ndarray
     name: str = field(default="feedback_difference", init=False)
+    #: the real input differs from the model's: goals that limit the input are refused
+    inputs_follow_abstract_input = False
 
     def concrete_inputs(self, x_c, x_a, u_a) -> FiniteSet:
         """The one concrete input, as a :class:`~ddma.core.FiniteSet`."""
@@ -653,7 +672,8 @@ class InterfaceModel(SymbolicModel):
                 Assumption(
                     "exact_data",
                     f"the {len(rec.states)} recorded transitions have no measurement error "
-                    f"(relative misfit {rec.residual:.2g}, {rec.spare} transitions to spare)",
+                    f"(relative misfit {rec.residual:.2g}, {rec.spare} transitions to spare"
+                    + (")" if rec.spare >= 3 else ", too few to test this)"),
                     certified=False,
                 ),
                 Assumption(
@@ -708,7 +728,8 @@ def build_interface_model(
 
     The share :data:`ERROR_SHARE` of ``eta`` is reserved for the numerical error of the identified
     system on ``domain`` (:meth:`InterfaceDesign.step_error`). ``ValueError`` if the error may be
-    larger: the recording is too small, or too poor, for a domain of this size."""
+    larger: the recording is too small, or too poor, for a domain of this size. The model's ``eta``
+    includes that share."""
     if design.recording is not rec:
         raise ValueError("the design was made from another recording")
     inputs = np.atleast_2d(np.asarray(inputs, float))

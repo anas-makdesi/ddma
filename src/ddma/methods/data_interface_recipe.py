@@ -136,8 +136,8 @@ def _notes(rec, design, model):
 _COMPLEXITY = Complexity(
     (
         ComplexityStep(
-            "design", "24 semidefinite programs with blocks of size 2 n_x", None,
-            "derived: 8 contraction factors times 3 input weights",
+            "design", "O(K) semidefinite programs with blocks of size 2 n_x", None,
+            "derived: K = 24, 8 contraction factors times 3 input weights",
         ),
         ComplexityStep(
             "abstraction", "O(|L| |P| (n_x + n_u) M) for |L| lattice points, |P| input points",

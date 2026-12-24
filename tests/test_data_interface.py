@@ -376,6 +376,48 @@ def test_designed_interface(printed):
     assert gain(small) < gain(large)
 
 
+def test_few_spare_transitions_and_a_stated_data_error():
+    # item 7 (second review): x+ = 1.2 x + 0.5 x^2 + u with errors 1e-8 at |x| <= 1e-3
+    rng = np.random.default_rng(0)
+    basis = MonomialBasis.up_to_degree(1, 0, 2)
+    basis = MonomialBasis(basis.exponents[basis.exponents.sum(axis=1) > 0], 1)
+    for T, known in ((3, 0.0), (3, 1e-8), (9, 0.0)):
+        x, u = rng.uniform(-1e-3, 1e-3, (T, 1)), rng.uniform(-1e-3, 1e-3, (T, 1))
+        y = 1.2 * x + 0.5 * x**2 + u + rng.uniform(-1e-8, 1e-8, (T, 1))
+        rec = record(x, u, y, basis, tol=1e-3, data_error=known)
+        d = given_interface(rec, [[-0.9]], [[1.0]], tol=1e-3)
+        args = rec, d, np.linspace(-3, 3, 13)[:, None], Box([-1], [1]), Box([-3], [3])
+        if T == 3 and not known:  # nothing shows the error: the guarantee says so
+            facts = {
+                a.name: a for a in build_interface_model(*args, eta=0.01).guarantee.assumptions
+            }
+            assert "too few to test" in facts["exact_data"].statement
+        else:
+            with pytest.raises(ValueError, match="too small for this domain"):
+                build_interface_model(*args, eta=0.01)
+
+
+def test_a_gain_outside_the_recording_is_refused_in_small_units():
+    # the second input is never used and has a huge effect: its small gain is not harmless
+    rng = np.random.default_rng(0)
+    x = rng.uniform(-1, 1, (9, 1))
+    u = np.hstack([rng.uniform(-1, 1, (9, 1)), np.zeros((9, 1))])
+    rec = record(x, u, 1.2 * x + u[:, :1] + 1e8 * u[:, 1:], MonomialBasis.up_to_degree(1, 0, 1))
+    with pytest.raises(ValueError, match="does not contain this gain"):
+        given_interface(rec, [[-1.0], [9e-8]], [[1.0]])
+    assert given_interface(rec, [[-1.0], [0.0]], [[1.0]]).F == pytest.approx(0.2)
+
+
+def test_goals_on_the_input_are_refused(model):
+    assert model.relation().interface.inputs_follow_abstract_input is False
+
+
+def test_a_long_recording():
+    x = np.random.default_rng(0).uniform(-1, 1, (50_000, 2))
+    u = np.random.default_rng(1).uniform(-1, 1, (50_000, 1))
+    assert record(x, u, step(x, u), BASIS).residual < 1e-12
+
+
 def test_guarantee_and_checks(model, printed):
     g = model.guarantee
     assert g.status == "new_unproven" and "R-0154" in g.results
