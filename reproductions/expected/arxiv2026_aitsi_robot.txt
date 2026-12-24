@@ -1,0 +1,19 @@
+Mobile robot, Fig. 5: 200 runs from (1, 2) with heading 0
+  persistence C2: domain 0.7164 of the cells, 28 layers
+    added 0.000 x margin: 0 runs fail, inside for good after at most 17 steps
+    added 0.999 x margin: 0 runs fail, inside for good after at most 20 steps
+  persistence C1: domain 0.7164 of the cells, 28 layers
+    added 0.000 x margin: 0 runs fail, inside for good after at most 11 steps
+    added 0.999 x margin: 0 runs fail, inside for good after at most 14 steps
+  recurrence C3: domain 0.7164 of the cells, 38 layers
+    added 0.000 x margin: 0 runs fail, 44 visits or more
+    added 0.999 x margin: 0 runs fail, 38 visits or more
+Fig. 6: recurrence C3
+                                   layers  smallest  largest  mean (best input)
+  printed                              32       0.0      0.7  0.0794
+  measured from the cells, ddma        38    0.0000    0.700  0.1151 (0 outside the domain: 0.0824)
+  eq. (4), from the reach box, ddma    38    0.0005    0.787  0.1509 (0 outside the domain: 0.1081)
+  200 runs of 100 steps from (1.2, 2.2), added 0.000 x margin: 0 leave the domain
+  200 runs of 100 steps from (1.2, 2.2), added 0.999 x margin: 0 leave the domain
+  200 runs of 100 steps from (1.2, 2.2), added 1.500 x margin: 200 leave the domain
+  200 runs of 100 steps from (1.2, 2.2), added 3.000 x margin: 200 leave the domain

@@ -27,6 +27,7 @@ intervalmdp
 grid-free-verification
 tran2017order
 reduced-control
+aitsi2026specification
 girard2007constrained
 girard2009hierarchical
 pola2008approximately
@@ -36,6 +37,7 @@ girard2010approximately
 girard2012controller
 zamani2012symbolic
 zamani2018compositional
+zamani2018symbolic
 hsu2018multilayered
 ivanova2022lazy
 saoud2026complete

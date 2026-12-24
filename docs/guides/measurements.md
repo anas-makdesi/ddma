@@ -103,7 +103,8 @@ pays the error only once.
 
 ## Not built yet
 
-- Delays and dropped packets.
+- Delays and dropped packets together with measurement errors. Without errors: control over a
+  network, [Zamani et al. 2018](../methods/zamani2018symbolic.md).
 - Output maps other than reading coordinates.
 - Error sets that are not boxes.
 - Other knowledge families: unions of boxes, the window of the last readings, KAM's

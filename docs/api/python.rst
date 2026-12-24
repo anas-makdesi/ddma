@@ -123,6 +123,25 @@ known: box images from Jacobian bounds of any sign, grid abstractions; see
 .. autofunction:: ddma.methods.jacobian_image.build_jacobian_bound_abstraction
 .. autofunction:: ddma.methods.jacobian_image.safety_controller
 
+Extra disturbance a grid controller tolerates (``ddma.methods.robustness_margins``)
+-----------------------------------------------------------------------------------
+
+Margins per cell and input below which a finished controller still meets its goal (Ait Si et al.
+2026; R-0148); see :doc:`../methods/aitsi2026specification`.
+
+.. automodule:: ddma.methods.robustness_margins
+   :no-members:
+
+.. autofunction:: ddma.methods.robustness_margins.robustness_margins
+.. autoclass:: ddma.methods.robustness_margins.RobustnessMargins
+   :members: per_state, best_input, uniform, at, guarantee
+.. autofunction:: ddma.methods.robustness_margins.layered_controller
+.. autoclass:: ddma.methods.robustness_margins.LayeredController
+   :members: allowed_inputs
+.. autoclass:: ddma.methods.robustness_margins.ReachBoxes
+   :members: from_box_image, from_abstraction, on_cells, cell_of, distance
+.. autofunction:: ddma.methods.robustness_margins.abstraction_margins
+
 Outside reachability tools (``ddma.tools.reach``)
 -------------------------------------------------
 
@@ -834,6 +853,30 @@ Finite models of a system learned by Bayesian linear regression (Schön et al. 2
 .. autofunction:: ddma.methods.credible_set_abstraction.overlap_error
 .. autoclass:: ddma.methods.credible_set_abstraction.OverlapTransitions
    :members: mean, extreme, confined, support, embedded, to_intervals
+
+Control over a network with delays and lost packets (``ddma.methods.networked_control``)
+----------------------------------------------------------------------------------------
+
+Finite models of a plant whose states and inputs travel over a network, and controllers that run
+behind it (Zamani, Mazo, Khaled and Abate 2018; R-0149); see :doc:`../methods/zamani2018symbolic`.
+
+.. automodule:: ddma.methods.networked_control
+   :no-members:
+
+.. autoclass:: ddma.methods.networked_control.NetworkDelays
+   :members: sensor_steps, actuator_steps
+.. autofunction:: ddma.methods.networked_control.network_reach_avoid
+.. autofunction:: ddma.methods.networked_control.network_safety
+.. autofunction:: ddma.methods.networked_control.network_recurrence
+.. autoclass:: ddma.methods.networked_control.NetworkController
+   :members: start_cells, guarantee, contains, steps_bound, predict, decide
+.. autofunction:: ddma.methods.networked_control.simulate_network
+.. autofunction:: ddma.methods.networked_control.network_model
+.. autoclass:: ddma.methods.networked_control.NetworkModel
+.. autoclass:: ddma.methods.networked_control.DelayedInputTransitions
+   :members: number, lift, successors, all_in, n_transitions
+.. autofunction:: ddma.methods.networked_control.network_transition_count
+.. autofunction:: ddma.methods.networked_control.newest_arrived
 
 Systems whose mode jumps at random (``ddma.methods.jump_abstraction``)
 ----------------------------------------------------------------------
