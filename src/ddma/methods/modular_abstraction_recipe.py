@@ -107,15 +107,23 @@ def _abstraction(view, ctx, edges, inputs):
         source=_IMAGE,
     )
 
+    # a grid may stick out of X (budget option grid="centred_unclipped"), a step may not
+    X, P_lo, P_hi = view.sets["X"], *(np.array([e[s] for e in edges]) for s in (0, -1))
+    X_lo, X_hi = np.asarray(X.lo, float), np.asarray(X.hi, float)
+    inside_lo = np.where(P_lo < X_lo - 1e-12 * (1 + np.abs(X_lo)), X_lo, P_lo)
+    inside_hi = np.where(P_hi > X_hi + 1e-12 * (1 + np.abs(X_hi)), X_hi, P_hi)
+
     def module(i):
         use = np.flatnonzero(depends[i])
 
         def box_image(lo, hi):
             z_lo, z_hi = np.tile(middle, (2, len(lo), 1))
             z_lo[:, use], z_hi[:, use] = lo, hi
-            # not widened: hit() compares it with X and widens it for the cells
+            # not widened: Wire.hit compares it with the grid and widens it for the cells
             y_lo, y_hi = image.computed_box(z_lo[:, :n], z_hi[:, :n], z_lo[:, n:])
-            return y_lo[:, [i]], y_hi[:, [i]]
+            y_lo, y_hi = y_lo[:, [i]], y_hi[:, [i]]
+            stays = (y_lo >= inside_lo[i]) & (y_hi <= inside_hi[i])
+            return np.where(stays, y_lo, np.nan), y_hi  # NaN: refused
 
         return Module([names[j] for j in use], states[i] + "'", box_image, text)
 
