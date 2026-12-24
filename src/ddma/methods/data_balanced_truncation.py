@@ -53,7 +53,7 @@ from ..core.statespace import LinearSystem
 from ..core.systems import UnknownSystem
 from ..core.timedomain import DiscreteTime
 from ..numerics.certificates import CertificateError, sdp_available
-from .data_reduced_models import ConsistentSystems, _golden, _root, _solve, consistent_systems
+from .data_reduced_models import ConsistentSystems, _golden, _root, _solve
 from .reduction import (
     BalancedTruncation,
     BoxImage,
@@ -78,6 +78,8 @@ SOURCE = "burohman2023data"
 PAD = 1e-9
 #: room left in the semidefinite programs, so that the eigenvalue checks succeed
 ROOM = 1e-6
+#: relative size of the rounding errors that exact data and exact members may show
+ROUND = 1e-12
 
 
 def _sym(X) -> np.ndarray:
@@ -86,6 +88,59 @@ def _sym(X) -> np.ndarray:
 
 def _top(X) -> float:
     return float(np.linalg.eigvalsh(_sym(X))[-1]) if np.size(X) else 0.0
+
+
+def _factor(X) -> np.ndarray:
+    """``L`` with ``L L^T = X`` for a positive semidefinite ``X`` (negative rounding clipped).
+    The rows are scaled first, so entries of very different units keep their digits."""
+    k = np.sqrt(np.maximum(np.diag(X), 0.0))
+    k = np.where(k > 0, k, 1.0)
+    w, V = np.linalg.eigh(_sym(X) / np.outer(k, k))
+    return k[:, None] * V * np.sqrt(np.maximum(w, 0.0))
+
+
+def _whiten(X):
+    """``(L, T)`` with ``L L^T = X`` and ``T = L^{-T}``, so ``T^T X T = I``, scaled as in
+    :func:`_factor`; None when ``X`` is not positive definite."""
+    k = np.sqrt(np.maximum(np.diag(X), 0.0))
+    if not (np.all(np.isfinite(X)) and np.all(k > 0)):
+        return None
+    w, V = np.linalg.eigh(_sym(X) / np.outer(k, k))
+    return (k[:, None] * V * np.sqrt(w), V / k[:, None] / np.sqrt(w)) if w[0] > 0 else None
+
+
+def _within(gap, G, terms, tol: float = 1e-9) -> bool:
+    """:math:`g g^\\top \\preceq (1 + 2 t) G` for ``g = gap``, ``t = tol``, up to rounding: the
+    rows of ``gap`` come from sums of the sizes ``terms`` and may be off by :math:`d` with
+    :math:`|d_i| \\le` 2e-15 ``terms_i``. If :math:`a a^\\top \\preceq G`, then
+    :math:`(a + d)(a + d)^\\top \\preceq (1 + 2t) G + (1 + 1/(2t))\\, d d^\\top`, and
+    :math:`d d^\\top \\preceq k\\, \\mathrm{diag}(|d_i|^2)` for :math:`k` rows."""
+    t = 2.0 * tol
+    off = np.sqrt(len(G) * (1.0 + 1.0 / t)) * 2e-15 * terms
+    s = np.hypot(np.sqrt(np.maximum(np.diag(G), 0.0)), off)
+    live = s > 0
+    if np.any(gap[~live]):
+        return False
+    if not live.any():
+        return True
+    s, off = s[live], off[live]
+    with np.errstate(over="ignore", invalid="ignore"):
+        a = gap[live] / s[:, None]
+        square = a @ a.T
+    if not np.all(np.isfinite(square)):
+        return False
+    room = (1.0 + t) * (G[np.ix_(live, live)] / s[:, None] / s) + np.diag((off / s) ** 2)
+    return _top(square - room) <= 1e-14
+
+
+def _is_psd(X) -> bool:
+    """Finite, symmetric and positive semidefinite up to rounding, each row in its own size."""
+    k = np.sqrt(np.maximum(np.diag(X), 0.0))
+    live = np.outer(k, k) > 0
+    if not np.all(np.isfinite(X)) or np.any(np.diag(X) < 0) or np.any(X[~live]):
+        return False
+    E = np.where(live, X, 0.0) / np.where(live, np.outer(k, k), 1.0)
+    return np.allclose(E, E.T) and np.linalg.eigvalsh(E)[0] > -1e-12
 
 
 def _whole(k: int) -> Box:
@@ -107,13 +162,17 @@ class ConsistentLinearSystems:
 
     - ``matrices``: :math:`\\hat S` (``center``), :math:`G` (``slack``), :math:`F` (``gram_inv``);
     - ``n``, ``m``, ``p``: numbers of states, inputs and outputs;
-    - ``sizes``: typical sizes of the recorded states, used only to scale the programs."""
+    - ``sizes``: typical sizes of the recorded states, used only to scale the programs;
+    - ``F_root``: a square matrix :math:`E` with :math:`E^\\top E = F`. It comes from the recording
+      directly (QR), so it keeps its digits when the units of states and inputs are far apart or
+      when they are nearly dependent. For exact data it still describes the recording."""
 
     matrices: ConsistentSystems
     n: int
     m: int
     p: int
     sizes: np.ndarray
+    F_root: np.ndarray
 
     @property
     def center(self) -> np.ndarray:
@@ -131,33 +190,43 @@ class ConsistentLinearSystems:
         F = self.matrices.gram_inv
         return np.zeros_like(F) if self.matrices.exact else F
 
+    @property
+    def E(self) -> np.ndarray:
+        """``F_root``, 0 for exact data: :math:`|E v|` is the load :math:`|F^{1/2} v|`."""
+        return np.zeros_like(self.F_root) if self.matrices.exact else self.F_root
+
     def split(self, S) -> tuple:
         """:math:`(A, B, C, D)` of a matrix :math:`S`."""
         n = self.n
         return S[:n, :n], S[:n, n:], S[n:, :n], S[n:, n:]
 
-    def contains(self, S, tol: float = 1e-6) -> bool:
-        """True when :math:`S` explains the data, up to the relative tolerance ``tol``: of the
-        noise budget of each row of :math:`S`, and of the row itself."""
-        d = np.asarray(S, float) - self.center
-        G, F = self.G * (not self.matrices.exact), self.matrices.gram_inv
-        gap = d @ np.linalg.solve(F, d.T) - G
-        row = np.einsum("ij,ji->i", self.center, np.linalg.solve(F, self.center.T))
-        room = tol * np.diag(G) + tol**2 * row
-        s = np.sqrt(np.diag(G) + room)
-        live = s > 0  # the other rows are 0 without noise: nothing may differ there
-        if np.any(d[~live]):
+    def contains(self, S, tol: float = 1e-9) -> bool:
+        """True when :math:`S` explains the data. Allowed on top of the noise bound are the
+        relative error ``tol`` of the noise bound, and rounding (exact data: 1e-12 of the size of
+        the terms that a row of :math:`S` adds up)."""
+        import scipy.linalg as la
+
+        S = np.asarray(S, float)
+        if S.shape != self.center.shape:
+            raise ValueError(f"S must have shape {self.center.shape}")
+        if not np.all(np.isfinite(S)):
             return False
-        gap = (gap - np.diag(room)) / np.where(live, s, 1.0)[:, None] / np.where(live, s, 1.0)
-        return not live.any() or _top(gap[np.ix_(live, live)]) <= 0
+        # (S - center) F^-1 (S - center)^T = gap gap^T
+        gap = la.solve_triangular(self.F_root, (S - self.center).T, trans="T").T
+        recorded = np.linalg.norm(la.solve_triangular(self.F_root, np.eye(S.shape[1])), axis=1)
+        terms = np.maximum(np.abs(S), np.abs(self.center)) @ recorded
+        if self.matrices.exact:
+            return bool(np.all(np.linalg.norm(gap, axis=1) <= ROUND * terms))
+        return _within(gap, self.G, terms, tol)
 
     def member(self, Delta) -> np.ndarray:
-        """The member :math:`\\hat S + G^{1/2} \\Delta F^{1/2}` (needs
-        :math:`\\|\\Delta\\| \\le 1`)."""
+        """The member :math:`\\hat S + L \\Delta E` with :math:`L L^\\top = G`,
+        :math:`E^\\top E = F` (needs :math:`\\|\\Delta\\| \\le 1`). It differs from
+        :math:`\\hat S + G^{1/2} \\Delta F^{1/2}` by a rotation of :math:`\\Delta`."""
         Delta = np.asarray(Delta, float)
         if np.linalg.norm(Delta, 2) > 1 + 1e-12:
             raise ValueError("Delta must have norm at most 1")
-        return self.center + _root(self.G) @ Delta @ _root(self.F)
+        return self.center + _factor(self.G) @ Delta @ self.E
 
     def sample(self, rng, k: int = 1) -> np.ndarray:
         """``k`` members on the boundary (random orthogonal directions), shape (k, n + p, n + m)."""
@@ -183,7 +252,12 @@ class ConsistentLinearSystems:
             _sym(R.T @ self.matrices.gram_inv @ R),
             self.matrices.exact,
         )
-        return ConsistentLinearSystems(c, r, self.m, self.p, np.ones(r))
+        return ConsistentLinearSystems(c, r, self.m, self.p, np.ones(r), _upper(self.F_root @ R))
+
+
+def _upper(M) -> np.ndarray:
+    """The upper triangular ``R`` with ``R^T R = M^T M``."""
+    return np.linalg.qr(M, mode="r")
 
 
 def _with_identity(W, k: int) -> np.ndarray:
@@ -207,8 +281,9 @@ def consistent_linear_systems(
         :math:`\\sum_k e_k e_k^\\top \\preceq \\Phi_{11}`, :math:`e_k = (w_k, z_k)`, or a number
         :math:`\\varphi` for :math:`\\varphi I`. If each sample obeys :math:`|e_k| \\le
         \\varepsilon`, take :math:`T \\varepsilon^2` for :math:`T` samples. 0: exact data, up to
-        rounding. A small error left in such data is not noticed and not covered by the bounds, and
-        it is amplified when the states and inputs are nearly dependent: then give a small bound.
+        rounding (1e-12). An error of that size is not noticed and not covered by the bounds, and it
+        is amplified when the states and inputs are nearly dependent. Data rounded to fewer digits
+        need a small bound.
     noise_model : ``(Phi11, Phi12, Phi22)``, the source's general form (7), instead of
         ``noise_energy``; :math:`\\Phi_{22}` must be negative definite.
 
@@ -223,6 +298,7 @@ def consistent_linear_systems(
     if not all(np.all(np.isfinite(a)) for a in (X, U, X1, Y)):
         raise ValueError("the data must be finite")
     m, p = U.shape[1], Y.shape[1]
+    lost = 0.0  # sizes of the terms that cancel when a general noise model is rewritten
     H, Z = np.hstack([X, U]).T, np.hstack([X1, Y]).T
     if (noise_energy is None) == (noise_model is None):
         raise ValueError("give either noise_energy or noise_model")
@@ -233,7 +309,6 @@ def consistent_linear_systems(
             raise ValueError(
                 f"noise_energy must be a number or a symmetric ({n + p}, {n + p}) matrix"
             )
-        low = np.linalg.eigvalsh(_sym(Phi))[0]
     else:
         P11, P12, P22 = (np.asarray(a, float) for a in noise_model)
         if P11.shape != (n + p, n + p) or P12.shape != (n + p, T) or P22.shape != (T, T):
@@ -243,13 +318,58 @@ def consistent_linear_systems(
         # (E - E0)(-Phi22)(E - E0)^T <= Phi11 - Phi12 Phi22^-1 Phi12^T with E0 = -Phi12 Phi22^-1
         E0 = -np.linalg.solve(_sym(P22), P12.T).T
         Phi = _sym(P11 + E0 @ P12.T)
-        low = np.linalg.eigvalsh(Phi)[0]
         R = _root(-P22)
+        lost = np.linalg.norm((np.abs(Z) + np.abs(E0)) @ np.abs(R), axis=1)
         H, Z = H @ R, (Z - E0) @ R
-    if not np.all(np.isfinite(Phi)) or low < -1e-12 * max(_top(Phi), 0.0):
+    if not _is_psd(Phi):
         raise ValueError("the noise bound must be positive semidefinite and finite")
     sizes = np.sqrt(np.mean(X**2, axis=0))
-    return ConsistentLinearSystems(consistent_systems(H, Z, Phi), n, m, p, sizes)
+    c, E = _ellipsoid(H, Z, Phi, lost)
+    return ConsistentLinearSystems(c, n, m, p, sizes, E)
+
+
+def _ellipsoid(H, Z, Phi, lost=0.0) -> tuple:
+    """:func:`~ddma.methods.data_reduced_models.consistent_systems` for :math:`Z = S H + E`, and
+    ``F_root``. Written with a QR factor of ``H`` and refinement, and with every row judged in its
+    own size, so that nearly dependent recordings and very different units keep their digits.
+    ``lost``: sizes of terms that cancelled in the rows of ``Z`` before."""
+    rows = np.maximum(np.linalg.norm(H, axis=1), 1e-300)
+    s = np.linalg.svd(H / rows[:, None], compute_uv=False)
+    if H.shape[1] < H.shape[0] or s[-1] <= 1e-10 * s[0]:
+        raise ValueError(
+            "the recorded inputs and states are not linearly independent: collect richer data "
+            "(condition (i) of Theorem 2 of burohman2023data)"
+        )
+    E = _inverse_root(H)  # H H^T = (E^T E)^-1, the rows of E H are orthonormal
+    center = np.zeros((len(Z), len(H)))
+    for _ in range(4):  # least squares, then refined: each pass removes rounding of the last one
+        center = center + ((Z - center @ H) @ (E @ H).T) @ E
+    res = Z - center @ H
+    terms = np.abs(center) @ np.linalg.norm(H, axis=1) + lost
+    F = _sym(E.T @ E)
+    if not np.any(Phi):
+        if np.any(np.linalg.norm(res, axis=1) > ROUND * terms):
+            raise ValueError("the data do not fit the model exactly: give a noise bound")
+        return ConsistentSystems(center, np.zeros_like(Phi), F, True), E
+    if not _within(res, Phi, terms):
+        raise ValueError("no system explains the data with this noise bound: it is too small")
+    # rounding: enlarge the set, never shrink it
+    slack = _sym(Phi - res @ res.T) + np.diag((ROUND * terms) ** 2)
+    size = np.sqrt(np.maximum(np.diag(slack), (ROUND * terms) ** 2))
+    size = np.where(size > 0, size, 1.0)
+    low = np.linalg.eigvalsh(slack / size[:, None] / size)[0]
+    if low < 0:
+        slack = slack - low * np.diag(size**2)
+    return ConsistentSystems(center, slack, F, False), E
+
+
+def _inverse_root(H) -> np.ndarray:
+    """The upper triangular ``E`` with ``E^T E = (H H^T)^{-1}``."""
+    import scipy.linalg as la
+
+    # H H^T = R^T R with R lower triangular: QR of the rows in reverse order
+    R = np.linalg.qr(H[::-1].T, mode="r")[::-1, ::-1]
+    return la.solve_triangular(R, np.eye(len(R)), lower=True).T
 
 
 # --------------------------------------------------------------------------- common Gramians
@@ -261,12 +381,12 @@ def _gramian_margin(P, S, G, F, q: int) -> float:
     :math:`S = \\hat S + G^{1/2} \\Delta F^{1/2}`; positive: ``P`` is a Gramian of every system
     (R-0170, item 3)."""
     n = P.shape[0]
-    w, V = np.linalg.eigh(_sym(P))
-    if w[0] <= 0:
+    white = _whiten(P)
+    if white is None:
         return -np.inf
-    T = V / np.sqrt(w)  # T^T P T = I
-    N = np.zeros((n + q, n + q))  # a square root of diag(P, I)
-    N[:n, :n], N[n:, n:] = V * np.sqrt(w), np.eye(q)
+    N = np.zeros((n + q, n + q))  # N N^T = diag(P, I)
+    N[:n, :n], T = white  # T^T P T = I
+    N[n:, n:] = np.eye(q)
     M, D, E = T.T @ S @ N, T.T @ G @ T, _sym(N.T @ F @ N)
     e, Q = np.linalg.eigh(E)
     e, MQ = np.maximum(e, 0.0), M @ Q
@@ -336,8 +456,11 @@ def _loop_size(A, G, F) -> float:
         return np.inf
     z = np.exp(1j * np.linspace(0, np.pi, 2001))[:, None, None]
     n = A.shape[0]
-    X = np.linalg.solve(z * np.eye(n) - A, np.broadcast_to(_root(G) + 0j, (len(z), n, n)))
-    return float(np.linalg.norm(_root(F).T @ X, 2, axis=(1, 2)).max())
+    try:
+        X = np.linalg.solve(z * np.eye(n) - A, np.broadcast_to(_factor(G) + 0j, (len(z), n, n)))
+    except np.linalg.LinAlgError:  # an eigenvalue on the unit circle up to rounding
+        return np.nan
+    return float(np.linalg.norm(_factor(F).T @ X, 2, axis=(1, 2)).max())
 
 
 def _common(S, G, F, q, sizes, what: str) -> np.ndarray:
@@ -348,7 +471,8 @@ def _common(S, G, F, q, sizes, what: str) -> np.ndarray:
             if _gramian_margin((1 + grow) * P, S, G, F, q) > 0:
                 return (1 + grow) * P
     n = S.shape[0]
-    size = _loop_size(S[:, :n], G, F[:n, :n])
+    d = np.outer(sizes, sizes)
+    size = _loop_size(S[:, :n] * sizes / sizes[:, None], G / d, F[:n, :n] * d)
     if np.isinf(size):
         raise CertificateError(
             f"no common {what} Gramian exists: the system that fits the data best is not stable. "
@@ -424,12 +548,12 @@ class _GainProgram:
         keep = np.r_[0:n, n + r : n + r + p]
         self.rows = [_sym(row[:, keep] @ data.G @ row[:, keep].T)]
         keep = np.r_[0:n, n + r : n + r + m]
-        self.cols = [col[:, keep] @ _root(data.F)]
+        self.cols = [col[:, keep] @ data.E.T]  # C C^T = F
         if reduced_set is not None:
             J = row[:, n:].copy()
             J[n + r :, r:] *= -1.0  # the reduced output enters with a minus sign
             self.rows.append(_sym(J @ reduced_set.G @ J.T))
-            self.cols.append(col[:, n:] @ _root(reduced_set.F))
+            self.cols.append(col[:, n:] @ reduced_set.E.T)
         width = np.concatenate([np.ones(n + r), np.ones(m) if scale is None else scale])
         self.M, self.cols = self.M * width, [width[:, None] * c for c in self.cols]
         if push is not None:
@@ -603,14 +727,19 @@ class DataBalancedTruncation:
 
     # -- output errors at single times (R-0170, item 6)
 
-    def _center_pair(self) -> BalancedTruncation:
+    def _center_pair(self, units=1.0) -> BalancedTruncation:
+        """The centre and the reduced model, with the state ``x / units``."""
         A, B, C, D = self.data.split(self.data.center)
+        d = units * np.ones(self.data.n)
+        A, B, C = A * d / d[:, None], B / d[:, None], C * d
         n, m, p = self.data.n, self.data.m, self.data.p
         full = LinearSystem(
             A=A, B=B, C=C, D=D, state_space=_whole(n), input_space=_whole(m),
             output_space=_whole(p), time=self.reduced.time, name="centre of the consistent systems",
         )  # fmt: skip
-        return BalancedTruncation(full, self.reduced, self.order, self.hsv, self.W, self.V)
+        return BalancedTruncation(
+            full, self.reduced, self.order, self.hsv, self.W * d[:, None], self.V / d[:, None]
+        )
 
     def _tube(self, run_noise):
         """The shape :math:`\\Pi` and the numbers of the recursion of R-0170, item 6."""
@@ -641,7 +770,7 @@ class DataBalancedTruncation:
         """Bounds of :math:`|F^{1/2} (x_k, u_k)|` along the runs of the centre."""
         A, B, _, _ = self.data.split(self.data.center)
         n = self.data.n
-        J = _root(self.data.F)
+        J = self.data.E
         cu, ru = 0.5 * (U.lo + U.hi), 0.5 * (U.hi - U.lo)
         x, Ax = 0.5 * (X0.lo + X0.hi), np.diag(0.5 * (X0.hi - X0.lo))
         spread, out = 0.0, []
@@ -658,7 +787,9 @@ class DataBalancedTruncation:
         """Bound of :math:`|y_i(k) - \\hat y_i(k)|` for **all** times :math:`k`, otherwise as
         :meth:`output_error_range`."""
         X0, U = _box(X0, self.data.n, "X0"), _box(U, self.data.m, "U")
-        trunc = np.asarray(peak_error_bound(self._center_pair(), X0, U).epsilon, float)
+        d = np.sqrt(np.diag(self.P))
+        pair = self._center_pair(d)
+        trunc = np.asarray(peak_error_bound(pair, Box(X0.lo / d, X0.hi / d), U).epsilon, float)
         parts = trunc + self._tube(run_noise).level(self.data, X0, U)
         storage = np.full(self.data.p, self._storage_peak(X0, U, run_noise))
         eps = np.minimum(parts, storage) * (1 + PAD)
@@ -666,13 +797,14 @@ class DataBalancedTruncation:
 
     def _storage_peak(self, X0, U, run_noise) -> float:
         """Bound of :math:`|y - \\hat y|_2` at all times, one storage matrix (R-0170, item 6)."""
-        T = np.linalg.inv(self._turn)  # balanced states: x = T^-1 (balanced)
+        d = np.sqrt(np.diag(self.P))
+        T = np.linalg.inv(self._turn / d[:, None]) / d  # balanced states: x = T^-1 (balanced)
         size = np.maximum(np.abs(U.lo), np.abs(U.hi))
         D = None if run_noise is None else _psd(run_noise, self.data.n)
         noisy = D is not None and D.any()
         # |v|^2 <= 1 for the m inputs and the disturbance together
         share = np.sqrt(self.data.m + noisy)
-        push = share * T @ _root(D) if noisy else None
+        push = share * T @ _factor(D) if noisy else None
         # starts z0 = M x0, balanced coordinates: z0 z0^T <= count * sum of the squares of its parts
         M = np.vstack([T, self.W.T])
         c, h = 0.5 * (X0.lo + X0.hi), 0.5 * (X0.hi - X0.lo)
@@ -738,7 +870,9 @@ class DataBalancedTruncation:
                 )
             _check_plain(system)
             allowed = system.input_space
-            if isinstance(allowed, Box) and not np.all(allowed.contains([bound.U.lo, bound.U.hi])):
+            if not isinstance(allowed, Box):
+                raise ValueError("the input space of the system must be a box that contains U")
+            if not np.all(allowed.contains([bound.U.lo, bound.U.hi])):
                 raise ValueError("U must lie in the input space of the system")
             if np.shape(system.C)[0] != p:
                 raise ValueError(f"system must have {p} outputs")
@@ -754,8 +888,8 @@ class DataBalancedTruncation:
             if None not in (mine, theirs) and not np.isclose(mine, theirs, rtol=1e-12, atol=0):
                 raise ValueError(f"system has period {theirs}, the reduced model {mine}")
             D = np.zeros((p, self.data.m)) if system.D is None else system.D
-            if not self.data.contains(np.block([[system.A, system.B], [system.C, D]]), 1e-6):
-                raise ValueError("the given system does not explain the data")
+            if not self.data.contains(np.block([[system.A, system.B], [system.C, D]])):
+                raise ValueError("the given system does not explain the data with this noise bound")
             if system.output_space is None:
                 system = replace(system, output_space=_whole(p))
             system = replace(system, input_space=bound.U, initial=bound.X0)
@@ -844,9 +978,7 @@ def data_balanced_truncation(
             and _gramian_margin(Q, S[:, :n].T, F[:n, :n], G, data.p) > 0
         ):
             raise CertificateError("the given matrices are not Gramians of every consistent system")
-    wp, Vp = np.linalg.eigh(P)
-    wq, Vq = np.linalg.eigh(Q)
-    Lc, Lo = Vp * np.sqrt(wp), Vq * np.sqrt(wq)
+    (Lc, _), (Lo, _) = _whiten(P), _whiten(Q)
     U, s, Zt = np.linalg.svd(Lo.T @ Lc)
     if s[r - 1] - s[r] <= 1e-9 * s[0]:
         raise ValueError(f"sigma_{r} = sigma_{r + 1} (numerically): choose another order")
@@ -871,7 +1003,7 @@ def data_balanced_truncation(
 def _psd(D, n: int) -> np.ndarray:
     D = np.asarray(D, float)
     D = float(D) ** 2 * np.eye(n) if D.ndim == 0 else D
-    if D.shape != (n, n) or not np.allclose(D, D.T) or np.linalg.eigvalsh(_sym(D))[0] < -1e-12:
+    if D.shape != (n, n) or not _is_psd(D):
         raise ValueError(f"run_noise must be a bound or a positive semidefinite ({n}, {n}) matrix")
     return _sym(D)
 
@@ -899,9 +1031,9 @@ class _Tube:
     def _output(self, data, load, rho):
         n = data.n
         C, Gy = data.center[n:, :n], np.sqrt(np.maximum(np.diag(data.G)[n:], 0.0))
-        R = _root(self.Pi)
+        R = _factor(self.Pi)
         c = np.linalg.norm(C @ R, axis=1)
-        f = np.linalg.norm(_root(data.F)[:, :n] @ R, 2)
+        f = np.linalg.norm(data.E[:, :n] @ R, 2)
         load, rho = np.asarray(load)[..., None], np.asarray(rho)[..., None]
         return c * rho + Gy * (load + f * rho)
 
@@ -917,9 +1049,8 @@ class _Tube:
         if not self.rate < 1.0:
             return np.full(data.p, np.inf)
         n = data.n
-        w, V = np.linalg.eigh(self.Pi)
-        T = (V / np.sqrt(w)).T  # |x| in the norm of Pi^-1 is |T x|
-        J = _root(data.F)
+        L, T = _whiten(self.Pi)
+        T, J = T.T, data.E  # |x| in the norm of Pi^-1 is |T x|
 
         def largest(M, box):  # sup |M b| over the box (triangle inequality)
             c, h = 0.5 * (box.lo + box.hi), 0.5 * (box.hi - box.lo)
@@ -927,7 +1058,7 @@ class _Tube:
 
         B = data.center[:n, n:]
         size = max(largest(T, X0), largest(T @ B, U) / (1.0 - self.rate))
-        load = np.linalg.norm(J[:, :n] @ _root(self.Pi), 2) * size + largest(J[:, n:], U)
+        load = np.linalg.norm(J[:, :n] @ L, 2) * size + largest(J[:, n:], U)
         return self._output(data, load, (self.a_G * load + self.a_w) / (1.0 - self.rate))
 
 
@@ -939,7 +1070,8 @@ def _tube(data: ConsistentLinearSystems, D, gramian) -> _Tube:
     A, G, F = data.center[:n, :n], data.G[:n, :n], data.F[:n, :n]
     if data.matrices.exact and not D.any():
         # one system, no disturbance: nothing to follow
-        P = _stable_shape(A)
+        d = data.sizes
+        P = _stable_shape(A * d / d[:, None]) * np.outer(d, d)
         return _Tube(P, _member_rate(data, P), 0.0, 0.0)
     d = data.sizes
     # a rough size of |F^(1/2) (x, u)|^2: it only guides the choice, the bounds do not use it
@@ -955,8 +1087,7 @@ def _tube(data: ConsistentLinearSystems, D, gramian) -> _Tube:
         r = _member_rate(data, Pi)
         if not r < 1.0 and (rate is not None or best is not None):
             continue
-        w, V = np.linalg.eigh(Pi)
-        T = V / np.sqrt(w)
+        T = _whiten(Pi)[1]
         a_G, a_w = (float(np.sqrt(max(_top(T.T @ X @ T), 0.0))) for X in (G, D))
         cost = (a_G * np.sqrt(load2) + a_w) / max(1.0 - r, 1e-12)
         cost *= float(np.sqrt(_top(C @ Pi @ C.T)))
@@ -989,8 +1120,13 @@ def _member_rate(data, Pi) -> float:
     an upper bound of :math:`\\|\\Pi^{-1/2} A \\Pi^{1/2}\\|` over the set."""
     n = data.n
     c = data.matrices
-    only_A = ConsistentSystems(c.center[:n, :n], c.slack[:n, :n], c.gram_inv[:n, :n], c.exact)
-    return only_A.contraction(np.zeros((0, n)), Pi)
+    d = np.sqrt(np.maximum(np.diag(Pi), 0.0))
+    both = np.outer(d, d)
+    if not np.all(d > 0) or _whiten(Pi) is None:
+        return np.inf
+    A = c.center[:n, :n] * d / d[:, None]
+    only_A = ConsistentSystems(A, c.slack[:n, :n] / both, c.gram_inv[:n, :n] * both, c.exact)
+    return only_A.contraction(np.zeros((0, n)), Pi / both)
 
 
 def _propose_shape(A, G, F, push, C, rate, sizes):
@@ -1052,6 +1188,14 @@ class ReducedPlanController:
     measures_plant: bool = field(default=False, init=False)
 
     def __post_init__(self):
+        if not 0 <= self.constant <= self.model.data.m:
+            raise ValueError(f"constant must lie in 0..{self.model.data.m}")
+        if self.run_noise is not None:
+            self.run_noise = np.array(self.run_noise, float)
+            self.run_noise.flags.writeable = False
+        fixed = self.U.lo[self.model.data.m - self.constant :]
+        if np.any(fixed != self.U.hi[self.model.data.m - self.constant :]):
+            raise ValueError("the constant inputs need one value in U: equal ends")
         s, N = self.model.reduced, int(self.horizon)
         r, m, p = self.model.order, self.model.data.m, self.model.data.p
         self.CA = np.zeros((N + 1, p, r))
@@ -1068,34 +1212,65 @@ class ReducedPlanController:
         self.Gu = self.Gu.reshape((N + 1) * p, (N + 1) * m)
         self._plans: dict = {}
 
-    def plan(self, x0):
-        """The input sequence (horizon + 1, m) for ``x0``, or None."""
-        from scipy.optimize import linprog
+    def __setattr__(self, name, value):
+        # the plans are kept: they must not outlive the problem that they were checked for
+        if name in ("model", "safe", "U", "horizon", "run_noise", "constant") and hasattr(
+            self, "_plans"
+        ):
+            raise AttributeError(f"{name} is fixed: make a new controller")
+        super().__setattr__(name, value)
 
+    def plan(self, x0):
+        """The input sequence (horizon + 1, m) for ``x0`` (read-only), or None."""
         x0 = np.ravel(np.asarray(x0, float))
+        if not np.all(np.isfinite(x0)):
+            return None
         key = x0.tobytes()
         if key in self._plans:
             return self._plans[key]
         N = int(self.horizon)
-        lo, hi = self.model.output_error_range(Box(x0, x0), self.U, N, self.run_noise)
-        base = self.CA @ (self.model.W.T @ x0)
-        top = (self.safe.hi - hi - base).ravel()
-        low = (self.safe.lo - lo - base).ravel()
-        ok_t, ok_l = np.isfinite(top), np.isfinite(low)
-        M = np.vstack([self.Gu[ok_t], -self.Gu[ok_l]])
-        b = np.concatenate([top[ok_t], -low[ok_l]])
-        ulo, uhi = np.tile(self.U.lo, N + 1), np.tile(self.U.hi, N + 1)
-        room = 1e-9 * (1.0 + np.abs(b))
-        res = linprog(
-            np.zeros(M.shape[1]), A_ub=M, b_ub=b - room, bounds=list(zip(ulo, uhi)), method="highs"
-        )
+        with np.errstate(over="ignore", invalid="ignore"):
+            lo, hi = self.model.output_error_range(Box(x0, x0), self.U, N, self.run_noise)
+            base = self.CA @ (self.model.W.T @ x0)
         out = None
-        if res.status == 0:
-            v = np.clip(res.x, ulo, uhi)
-            if np.all(M @ v <= b):
-                out = v.reshape(N + 1, -1)
+        if all(np.all(np.isfinite(a)) for a in (lo, hi, base)):
+            out = self._search(lo + base, hi + base)
         self._plans[key] = out
         return out
+
+    def _search(self, lo, hi):
+        """Inputs that keep the reduced outputs plus ``[lo, hi]`` in ``safe``, or None. The linear
+        program is written in the units of its rows and of ``U``; its answer is then checked in the
+        original units, without a tolerance."""
+        from scipy.optimize import linprog
+
+        N = int(self.horizon)
+        top, low = (self.safe.hi - hi).ravel(), (self.safe.lo - lo).ravel()
+        # only a side on which safe is unbounded asks for nothing
+        ok_t = np.tile(self.safe.hi < np.inf, N + 1)
+        ok_l = np.tile(self.safe.lo > -np.inf, N + 1)
+        M = np.vstack([self.Gu[ok_t], -self.Gu[ok_l]])
+        b = np.concatenate([top[ok_t], -low[ok_l]])
+        if not np.all(np.isfinite(b)):
+            return None
+        ulo, uhi = np.tile(self.U.lo, N + 1), np.tile(self.U.hi, N + 1)
+        mid, half = 0.5 * (ulo + uhi), 0.5 * (uhi - ulo)
+        A, c = M * half, b - M @ mid
+        size = np.maximum(np.abs(c), np.sum(np.abs(A), axis=1))
+        size = np.where(size > 0, size, 1.0)
+        for room in (1e-9, 1e-6):
+            res = linprog(
+                np.zeros(M.shape[1]), A_ub=A / size[:, None], b_ub=c / size - room,
+                bounds=(-1, 1), method="highs",
+            )  # fmt: skip
+            if res.status != 0:
+                break
+            v = np.clip(mid + half * res.x, ulo, uhi)
+            if np.all(M @ v <= b):
+                out = v.reshape(N + 1, -1)
+                out.flags.writeable = False
+                return out
+        return None
 
     def certified(self, x0) -> np.ndarray:
         """One boolean per row of ``x0``: a plan was found and accepted."""

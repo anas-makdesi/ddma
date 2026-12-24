@@ -243,6 +243,114 @@ def test_units_of_inputs_and_outputs():
     assert scaled.error_bound() * 1e10 == pytest.approx(ref.error_bound(), rel=1e-2)
 
 
+def test_states_and_inputs_in_very_different_units():
+    """States times 1e5, inputs times 1e-5: the same bounds, reached by a member of the set."""
+    S = np.array([[0.6, 0.2, 1.0], [0.1, 0.5, 1.0], [1.0, 0.3, 0.1]])
+    rng = np.random.default_rng(4)
+    X, U = rng.uniform(-1, 1, (T, 2)), rng.uniform(-1, 1, (T, 1))
+    Z = np.hstack([X, U]) @ S.T + rng.uniform(-1, 1, (T, 3)) * 0.005 / np.sqrt(3)
+    row, col = np.array([1e5, 1e5, 1.0]), np.array([1e5, 1e5, 1e-5])
+    noise = T * 0.005**2 * np.diag(row**2)
+    data = consistent_linear_systems(
+        X * 1e5, U * 1e-5, Z[:, :2] * 1e5, Z[:, 2:], noise_energy=noise
+    )
+    model = data_balanced_truncation(data, 1)
+    ref = consistent_linear_systems(X, U, Z[:, :2], Z[:, 2:], noise_energy=T * 0.005**2)
+    for v in ([1.0, 0.0, 0.0], [1.0, -1.0, 0.0], [0.0, 1.0, -1.0]):
+        v = np.array(v)
+        load = np.sqrt(v @ ref.F @ v)
+        far = ref.center + np.outer(ref.G[:, 2], ref.F @ v) / load / np.sqrt(ref.G[2, 2])
+        far = far * row[:, None] / col
+        assert data.contains(ref.center * row[:, None] / col) and data.contains(far, 1e-6)
+        x, u = (v * col)[:2], (v * col)[2:]
+        lo, hi = model.output_error_range(Box(x, x), Box(u, u), 0)
+        error = far[2] @ (v * col) - model.reduced_set.center[1] @ np.r_[model.W.T @ x, u]
+        assert lo[0, 0] <= error <= hi[0, 0]
+        assert error == pytest.approx(hi[0, 0], rel=1e-6)
+
+
+def test_membership_is_exact_up_to_rounding():
+    rng = np.random.default_rng(0)
+    S = np.array([[0.9999, 0.0, 1.0], [0.0, 0.5, 1.0], [1.0, 0.01, 0.0]])
+    for sizes, step in (([1.0, 1.0], 5e-7), ([1.0, 1e-7], 1e-3)):  # slow; barely excited
+        X, U = rng.uniform(-1, 1, (T, 2)) * sizes, rng.uniform(-1, 1, (T, 1))
+        Z = np.hstack([X, U]) @ S.T
+        data = consistent_linear_systems(X, U, Z[:, :2], Z[:, 2:], noise_energy=0)
+        off = S.copy()
+        off[0, int(sizes[1] < 1)] += step
+        assert data.contains(S) and not data.contains(off)
+        with pytest.raises(ValueError, match="fit the model exactly"):
+            consistent_linear_systems(
+                X, U, Z[:, :2] + 1e-9 * rng.normal(size=(T, 2)), Z[:, 2:], noise_energy=0
+            )
+    for seed in range(8):  # two states that are nearly the same in the recording
+        rng = np.random.default_rng(seed)
+        X, U = rng.uniform(-1, 1, (T, 2)), rng.uniform(-1, 1, (T, 1))
+        X[:, 1] = X[:, 0] + 1e-8 * X[:, 1]
+        E = rng.uniform(-1, 1, (T, 3)) * 1e-3 / np.sqrt(3)
+        for noise in (0.0, 1.0):
+            Z = np.hstack([X, U]) @ S.T + noise * E
+            data = consistent_linear_systems(
+                X, U, Z[:, :2], Z[:, 2:], noise_energy=noise * T * 1e-6
+            )
+            off = S.copy()
+            off[0, 0] += 1.0
+            assert data.contains(S) and not data.contains(off)
+        # the noise bound of exactly this recording, and a far dependence of 1e-9
+        for dep in (1.0, 0.1):
+            X2 = np.column_stack([X[:, 0], X[:, 0] + dep * (X[:, 1] - X[:, 0])])
+            Z = np.hstack([X2, U]) @ S.T + 1e-3 * E
+            sharp = 1e-6 * (E.T @ E) * (1 + 1e-6)
+            data = consistent_linear_systems(X2, U, Z[:, :2], Z[:, 2:], noise_energy=sharp)
+            assert data.contains(S)
+    assert not data.contains(np.full((3, 3), np.nan))
+    assert not data.contains(np.full((3, 3), 1e200))
+    with pytest.raises(ValueError, match="shape"):
+        data.contains(S[:2])
+
+
+def test_noise_bound_is_judged_row_by_row():
+    """A bound that is too small for one row is noticed in all units, a zero one is accepted."""
+    S = np.array([[0.6, 0.2, 1.0], [0.1, 0.5, 1.0], [1.0, 0.3, 0.1]])
+    rng = np.random.default_rng(5)
+    X, U = rng.uniform(-1, 1, (T, 2)), rng.uniform(-1, 1, (T, 1))
+    E = rng.uniform(-1, 1, (T, 3)) * 1e-3
+    Z = np.hstack([X, U]) @ S.T
+    for unit in (1.0, 1e4, 1e8):
+        row = np.array([unit, unit, 1.0])
+        small = 3 * T * 1e-6 * np.diag(row**2 * [1.0, 1.0, 0.01])
+        with pytest.raises(ValueError, match="too small"):
+            Y = (Z + E) * row
+            consistent_linear_systems(X * unit, U, Y[:, :2], Y[:, 2:], noise_energy=small)
+        Y = (Z + E * [0.0, 0.0, 1e-2]) * row  # only the output is noisy, by 1e-5
+        data = consistent_linear_systems(
+            X * unit, U, Y[:, :2], Y[:, 2:], noise_energy=np.diag([0.0, 0.0, T * 1e-10])
+        )
+        assert data.contains(S * row[:, None] / np.array([unit, unit, 1.0]))
+        for member in data.sample(rng, 5):
+            assert data.contains(member)
+    zero = np.zeros((2, 0))  # noise in an output that is declared exact, however small
+    with pytest.raises(ValueError, match="too small"):
+        consistent_linear_systems(
+            [[1.0], [0.0]], zero, [[0.5], [0.0]], [[0.0], [9e-8]], noise_energy=np.diag([1.0, 0.0])
+        )
+    e = np.array([1.5e-5, -1.5e-5, 0.0])  # noise across the direction of a singular bound
+    x = np.array([[0.0], [0.0], [1.0]])
+    with pytest.raises(ValueError, match="too small"):
+        consistent_linear_systems(
+            x, np.zeros((3, 0)), 0.5 * x + e[:, None], 0.5 * x - e[:, None],
+            noise_energy=np.ones((2, 2)),
+        )  # fmt: skip
+    offset = 1e6 * np.array([[1.0, 0.0, 1.0], [0.0, 1.0, 0.0]])  # a noise of known mean, no more
+    x = np.array([1.0, 2.0, 3.0])
+    Z = np.outer([0.3, 0.7], x) + offset
+    known = consistent_linear_systems(
+        x[:, None], np.zeros((3, 0)), Z[:1].T, Z[1:].T,
+        noise_model=(-offset @ offset.T, offset, -np.eye(3)),
+    )  # fmt: skip
+    np.testing.assert_allclose(known.center, [[0.3], [0.7]], atol=1e-9)
+
+
 def test_slow_systems_have_output_bounds():
     rng = np.random.default_rng(3)
     X, U = rng.normal(size=(200, 2)), rng.normal(size=(200, 1))
@@ -452,6 +560,9 @@ def test_abstraction_record(data, model):
         model.as_abstraction(X0, U, system=replace(real, c=np.ones(3)))
     with pytest.raises(ValueError, match="input space"):
         model.as_abstraction(X0, Box([-2.0] * 2, [1.0] * 2), system=real)
+    with pytest.raises(ValueError, match="must be a box"):
+        finite = FiniteSet(np.array([[0.0, 0.0], [0.5, 0.5]]))
+        model.as_abstraction(X0, U, system=replace(real, input_space=finite))
     with pytest.raises(ValueError, match="discrete time"):
         model.as_abstraction(X0, U, system=replace(real, time=ContinuousTime()))
     with pytest.raises(ValueError, match="all of R"):
@@ -493,6 +604,42 @@ def test_plans_hold_for_every_member():
                 x = a @ x + b @ last + 0.01 * w / np.linalg.norm(w)
                 memory = ctrl.update(memory)
     assert ctrl.start(starts[~ok][0]) is None and ctrl.choose(None, None) == (None, None)
+
+
+def test_plans_need_finite_numbers_and_stay_as_checked(model):
+    U = Box([-1.0, -1.0], [1.0, 1.0])
+    ctrl = ReducedPlanController(model, Box([-5.0], [5.0]), U, 3)
+    big = np.array([[1e155, 0.0, 0.0], [1e300, 0.0, 0.0], [np.inf, 0.0, 0.0], [np.nan, 0.0, 0.0]])
+    assert not ctrl.certified(big).any()
+    x0 = np.array([0.1, 0.0, 0.0])
+    with pytest.raises(ValueError, match="read-only"):
+        ctrl.plan(x0)[:] = 100.0
+    with pytest.raises(AttributeError, match="new controller"):
+        ctrl.run_noise = 10.0  # the kept plans were checked without it
+    assert not ReducedPlanController(model, Box([-np.inf], [-np.inf]), U, 3).certified(x0).any()
+    one_side = ReducedPlanController(model, Box([-np.inf], [5.0]), U, 3)
+    assert one_side.certified(x0[None]).all()
+    disturbance = np.zeros((3, 3))
+    ctrl = ReducedPlanController(model, Box([-5.0], [5.0]), U, 3, run_noise=disturbance)
+    disturbance[:] = 1e3 * np.eye(3)  # the controller has its own copy
+    assert not np.any(ctrl.run_noise)
+    with pytest.raises(ValueError, match="must lie in 0..2"):
+        ReducedPlanController(model, Box([-5.0], [5.0]), U, 3, constant=3)
+    with pytest.raises(ValueError, match="constant inputs"):
+        ReducedPlanController(model, Box([-5.0], [5.0]), U, 3, constant=1)
+
+
+@pytest.mark.parametrize("units", [(1e8, 1e-8), (1e-8, 1.0)])
+def test_plans_do_not_depend_on_units(units):
+    in_, out = units
+    rng = np.random.default_rng(11)
+    X, U, Xn, Y = _record(rng, 0.002)
+    noise = T * 0.002**2 * np.diag([1.0, 1.0, 1.0, out**2])
+    data = consistent_linear_systems(X, U * in_, Xn, Y * out, noise_energy=noise)
+    model = data_balanced_truncation(data, 2)
+    safe, box = Box([1.0 * out], [2.4 * out]), Box([-in_, -in_], [in_, in_])
+    ctrl = ReducedPlanController(model, safe, box, 8)
+    assert ctrl.certified(np.array([[1.5, 0.5, 0.0]])).all()
 
 
 def test_constant_term_as_a_fixed_input():
