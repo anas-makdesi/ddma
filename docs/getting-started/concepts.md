@@ -534,6 +534,11 @@ the output $x$ by functions of it: $y(0) = \psi(x(0))$ with the **lifting** $\ps
 $n_x$ coordinates of $y$; the source writes $C y$). Later states need not lie on the graph of $\psi$. The relation $Y \preceq Z$ between lifted systems (Def. 9) implies an alternating
 simulation from $Z$ to $Y$ with equal outputs and the same input. The converse fails: $\preceq$ also constrains moves that leave the output set (R-0156, item 3).
 
+**Contracts in continuous time** (Saoud, Girard and Fribourg 2021, Def. 5 and 7, `saoud2021assume`). Part $i$ of a network receives $r_i = (u_i, w_i)$ and is read
+through $z_i = H_i(x_i)$. Its contract assumes $r_i(t) \in A_i$ and guarantees $x_i(t) \in K_i$, $z_i(t) \in G_i$. It holds **weakly** if the guarantee lasts as long
+as the assumption, **strongly** if the guarantee on $z_i$ holds at time 0 and always lasts a little longer than the assumption, for some $\delta > 0$ that may depend on the run and the time (here $\delta$ is a time,
+not a probability error). The margin $\varepsilon$ enlarges $G_i$ (R-0159, item 4). The source writes $S_{W_1}, S_{W_2}$ for $A_i$, $S_X$, $S_Y$ for the guarantees.
+
 **Nonlinear dc gain** (Kawano, Besselink, Scherpen and Cao 2020, Def. 3.1, `kawano2020datadriven`). For a monotone system with $x, u \ge 0$ and $f(0, 0) = 0$, the **steady state** $w(a)$
 is the limit of the run from 0 with the constant input $a \mathbf 1$, and $h(w(a)) / a$ is the gain. In clustered models $\Gamma$ sums the states of each cluster and $\Pi$ maps the sums back to states
 (the source's letters; elsewhere $\Pi$ is not used for this).

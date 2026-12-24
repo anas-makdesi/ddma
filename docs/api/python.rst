@@ -1091,6 +1091,27 @@ Finite models whose states are pieces of trajectory (Pola et al. 2010; R-0151); 
 .. autofunction:: ddma.methods.time_delay.cover_inputs
 .. autofunction:: ddma.methods.time_delay.source_input_lattice
 
+Contracts in continuous time (``ddma.methods.continuous_contracts``)
+--------------------------------------------------------------------
+
+Invariance contracts between the parts of a network and the theorems that compose them (Saoud,
+Girard and Fribourg 2021; R-0159); see :doc:`../methods/saoud2021assume`.
+
+.. automodule:: ddma.methods.continuous_contracts
+   :no-members:
+
+.. autoclass:: ddma.methods.continuous_contracts.InvarianceContract
+.. autofunction:: ddma.methods.continuous_contracts.check_network_contracts
+.. autoclass:: ddma.methods.continuous_contracts.NetworkContractReport
+   :members: proven
+.. autofunction:: ddma.methods.continuous_contracts.check_invariant_box
+.. autoclass:: ddma.methods.continuous_contracts.FaceCheck
+.. autofunction:: ddma.methods.continuous_contracts.composition_rule
+.. autoclass:: ddma.methods.continuous_contracts.CompositionRule
+.. autoclass:: ddma.methods.continuous_contracts.ContinuousContractsKept
+   :members: to_dict
+.. autofunction:: ddma.methods.continuous_contracts.falsify_network_contracts
+
 Lifted affine models (``ddma.methods.lifted_systems``)
 ------------------------------------------------------
 
