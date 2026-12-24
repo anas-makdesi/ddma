@@ -151,7 +151,7 @@ def _encode(c, level):
 
 def _decode(arrays, meta):
     """The controller without the modules (they are not stored), so its abstraction can only
-    look up cells."""
+    look up cells and it has no guarantee."""
     from ..numerics.decision_diagrams import DecisionDiagrams
     from .modular_abstraction import ModularAbstraction, ModularController, Wire
 

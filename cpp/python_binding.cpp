@@ -994,6 +994,16 @@ static void bind_diagrams(py::module_ &mod) {
       .def("rename", &D::rename)
       .def("count", &D::count)
       .def("support", &D::support)
+      .def("dump",
+           [](const D &d) {
+             const auto rows = d.dump();
+             py::array_t<std::int32_t> out({static_cast<py::ssize_t>(rows.size()), py::ssize_t(5)});
+             auto o = out.mutable_unchecked<2>();
+             for (std::size_t i = 0; i < rows.size(); ++i)
+               for (int k = 0; k < 5; ++k) o(i, k) = rows[i][k];
+             return out;
+           })
+      .def("node", &D::node)
       .def("from_table",
            [](D &d, const vars &v, const bits &t) {
              if (v.size() > 30 || t.size() != std::ptrdiff_t(1) << v.size())

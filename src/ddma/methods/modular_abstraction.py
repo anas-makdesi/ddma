@@ -144,7 +144,8 @@ class Wire:
         values, since numbers between them would be lost. Intervals are first made longer by
         the relative ``rounding``, for images computed in floating point, and one that ends
         outside the range by no more than this still fits, as in ddma's other grids; with 0 they
-        are taken as exact."""
+        are taken as exact. Around a circle the relative length is at least 1e-14, because
+        subtracting full turns rounds too."""
         if rule not in _CELL_RULES:
             raise ValueError(f"rule must be one of {_CELL_RULES}")
         if not 0 <= rounding <= _TOL:
@@ -153,7 +154,8 @@ class Wire:
         ok = np.isfinite(lo) & np.isfinite(hi) & (lo <= hi)
         lo, hi = np.where(ok, lo, 0.0)[:, None], np.where(ok, hi, 0.0)[:, None]
         ends = self.values if self.edges is None else self.edges
-        pad = rounding * np.maximum(np.maximum(np.abs(lo), np.abs(hi)), np.abs(ends).max())
+        size = np.maximum(np.maximum(np.abs(lo), np.abs(hi)), np.abs(ends).max())
+        pad = rounding * size
         if self.edges is None:
             hit = (np.abs(lo - self.values) <= pad) & (np.abs(hi - self.values) <= pad)
             return hit & ok[:, None], ok & hit.any(axis=1)
@@ -166,6 +168,8 @@ class Wire:
             # an end point outside the range by rounding only is accepted
             fits = ok & (lo[:, 0] >= a[0] - 2 * pad[:, 0]) & (hi[:, 0] <= b[-1] + 2 * pad[:, 0])
             return above & (hi >= a) & fits[:, None], fits
+        # an angle is wrapped here and in `index` with different rounding
+        lo, hi = lo - 1e-14 * size, hi + 1e-14 * size
         period = b[-1] - a[0]
         shift = np.floor((lo - a[0]) / period) * period
         lo, hi = lo - shift, hi - shift
@@ -239,8 +243,8 @@ class Module:
         def image(lo, hi):
             y_lo, y_hi = np.empty((2, len(lo), len(outputs)))
             for j, up in enumerate(s > 0):
-                y_lo[:, j] = _rows(f(np.where(up, lo, hi)), len(lo))[:, j]
-                y_hi[:, j] = _rows(f(np.where(up, hi, lo)), len(lo))[:, j]
+                y_lo[:, j] = _rows(f(np.where(up, lo, hi)), len(lo), len(outputs))[:, j]
+                y_hi[:, j] = _rows(f(np.where(up, hi, lo)), len(lo), len(outputs))[:, j]
             return y_lo, y_hi
 
         text = f"({', '.join(outputs)}) monotone in each of ({', '.join(inputs)}), known signs"
@@ -259,7 +263,7 @@ class Module:
             raise ValueError("L must be nonnegative")
 
         def image(lo, hi):
-            y = _rows(f((lo + hi) / 2), len(lo))
+            y = _rows(f((lo + hi) / 2), len(lo), len(outputs))
             r = (hi - lo) / 2 @ L.T
             return y - r, y + r
 
@@ -272,8 +276,11 @@ class Module:
         )
 
 
-def _rows(y, k) -> np.ndarray:
-    return np.asarray(y, float).reshape(k, -1)
+def _rows(y, k, n) -> np.ndarray:
+    y = np.asarray(y, float)
+    if y.shape != (k, n) and not (n == 1 and y.shape == (k,)):
+        raise ValueError(f"the function must return an array of shape {(k, n)}, got {y.shape}")
+    return y.reshape(k, n)
 
 
 @dataclass(frozen=True, eq=False)
@@ -417,9 +424,11 @@ def abstract_module(
     ends = [wires[k].cells() for k in module.inputs]
     shape = tuple(wires[k].n for k in module.inputs)
     # The tables hold all input wires but the leading ones, which are fixed one value at a time.
+    # Tables are filled up to powers of two, so their size is counted in bits.
     lead = 0
-    n_out = max(wires[k].n for k in module.outputs)
-    while lead < len(shape) and int(np.prod(shape[lead:])) * n_out > 1 << 25:
+    bits = [len(store.bits[k]) for k in module.inputs]
+    out_bits = max(len(store.bits[k]) for k in module.outputs)
+    while lead < len(shape) and sum(bits[lead:]) + out_bits > 25:
         lead += 1
     rest, rest_shape = module.inputs[lead:], shape[lead:]
     relation = store.false
@@ -707,6 +716,8 @@ class ModularAbstraction:
         """The record from ``system`` (discrete time, on the state grid's box) to the table of
         transitions (small abstractions, no periodic states)."""
         P = self.partition
+        if not self.inputs:
+            raise ValueError("records of systems without inputs are not supported")
         if any(self.wires[k].periodic for k in self.states):
             raise ValueError("records of abstractions with periodic states are not supported")
         X = system.state_space
@@ -797,7 +808,10 @@ class ModularController:
 
     @property
     def guarantee(self) -> Guarantee:
-        """The specification holds from every winning state."""
+        """The specification holds from every winning state. A controller read back from the
+        comparison store has none: its modules were not stored."""
+        if not self.abstraction.modules:
+            raise AttributeError("a stored controller carries no guarantee; see the run's record")
         safe = self.layers is None
         return Guarantee(
             SpecificationSatisfied("safety" if safe else "reach_avoid"),

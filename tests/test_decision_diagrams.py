@@ -1,6 +1,7 @@
 """Decision diagrams against plain Boolean arrays."""
 
 import itertools
+import pickle
 
 import numpy as np
 import pytest
@@ -141,3 +142,19 @@ def test_wrong_use_is_refused(store):
         DecisionDiagrams({"a": 0})
     with pytest.raises(ValueError, match="at most once"):
         DecisionDiagrams(SIZES, [["a"], ["a"]])
+
+
+@pytest.mark.parametrize("backend", ["python", "cpp"])
+def test_pickled_predicates_share_one_store(backend):
+    if backend == "cpp" and dd._core is None:
+        pytest.skip("no compiled kernel")
+    rng = np.random.default_rng(0)
+    store = DecisionDiagrams({"a": 5, "b": 3, "c": 6}, [["c", "a"]], backend=backend)
+    F = rng.random((5, 3)) < 0.5
+    G = rng.random((3, 6)) < 0.5
+    f, g = store.table(("a", "b"), F), store.table(("b", "c"), G)
+    f2, g2, again = pickle.loads(pickle.dumps((f, g, f)))
+    assert f2.store is g2.store is not store and f2 == again
+    assert np.array_equal((f2 & g2).to_table(("a", "b", "c")), F[:, :, None] & G[None])
+    assert (f2 | ~f2).is_true() and pickle.loads(pickle.dumps(store.false)).is_false()
+    assert np.array_equal(f.to_table(("a", "b")), F)  # the original still works

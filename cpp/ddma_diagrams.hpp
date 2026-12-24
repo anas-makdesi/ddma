@@ -11,6 +11,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -158,6 +159,22 @@ class Diagrams {
     std::sort(vars.begin(), vars.end());
     vars.erase(std::unique(vars.begin(), vars.end()), vars.end());
     return {vars, n};
+  }
+
+  // All inner nodes as rows (id, variable, low, high, references), the deepest variables first,
+  // so that both children of a node come before it.
+  std::vector<std::array<std::int32_t, 5>> dump() const {
+    std::vector<std::array<std::int32_t, 5>> out;
+    for (std::size_t n = 2; n < var_.size(); ++n)
+      if (var_[n] != kFree) out.push_back({static_cast<id>(n), var_[n], lo_[n], hi_[n], refs_[n]});
+    std::stable_sort(out.begin(), out.end(), [](const auto &a, const auto &b) { return a[1] > b[1]; });
+    return out;
+  }
+  // The node (v, a, b) of a graph written by dump(); a and b are nodes of this store.
+  id node(std::int32_t v, id a, id b) {
+    if (v < 0 || var_[check(a)] <= v || var_[check(b)] <= v)
+      throw std::invalid_argument("the children of a node must depend on later variables");
+    return make(v, a, b);
   }
 
   // Free every node that no referenced node needs.

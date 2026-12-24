@@ -15,6 +15,8 @@ assignments. A relation with :math:`10^{15}` elements can take a few thousand no
 When the size of a domain is no power of two, some bit patterns stand for no value. Quantifiers,
 counts and comparisons ignore them, so they never change a result.
 
+Stores and predicates can be pickled; predicates pickled together share one store afterwards.
+
 The graphs are built by the compiled kernel (``cpp/ddma_diagrams.hpp``) or, without it, by a
 plain Python version with the same results (about a hundred times slower).
 """
@@ -173,6 +175,14 @@ class _PythonDiagrams:
         seen = self._reachable([f])
         return sorted({self.nodes[k][0] for k in seen}), len(seen)
 
+    def dump(self):
+        rows = [(k, *t, self.refs.get(k, 0)) for k, t in self.nodes.items() if k > 1]
+        rows.sort(key=lambda r: -r[1])
+        return np.array(rows, np.int64).reshape(-1, 5)
+
+    def node(self, v, a, b):
+        return self._make(v, a, b)
+
     def collect(self):
         keep = self._reachable([f for f, n in self.refs.items() if n > 0])
         self.refs = {f: n for f, n in self.refs.items() if n > 0}
@@ -228,16 +238,40 @@ class DecisionDiagrams:
                         level += 1
         self.n_bits = level
         self.backend = "python" if backend == "python" or _core is None else "cpp"
+        self.max_nodes = int(max_nodes)
+        self._start()
+
+    def _start(self):
         kernel = _PythonDiagrams if self.backend == "python" else _core.Diagrams
-        self._kernel = kernel(int(max_nodes))
+        self._kernel = kernel(self.max_nodes)
         self._next_collect = 1 << 20
         self._cubes: dict = {}
+        self._loaded: dict = {}
         self.true = Diagram(self, 1)
         self.false = Diagram(self, 0)
         self._valid = {
-            k: self.table([k], np.arange(2 ** width[k]) < n, _raw=True)
+            k: self.table([k], np.arange(2 ** len(self.bits[k])) < n, _raw=True)
             for k, n in self.sizes.items()
         }
+
+    def __getstate__(self) -> dict:
+        self._cubes = {}
+        self._kernel.collect()
+        keep = ("sizes", "order", "bits", "n_bits", "backend", "max_nodes")
+        return {k: getattr(self, k) for k in keep} | {"nodes": np.asarray(self._kernel.dump())}
+
+    def __setstate__(self, state: dict) -> None:
+        rows = state["nodes"]
+        self.__dict__.update({k: v for k, v in state.items() if k != "nodes"})
+        if _core is None:
+            self.backend = "python"
+        self._start()
+        new = {0: 0, 1: 1}
+        for old, v, lo, hi, _ in rows.tolist():  # children come before their parents
+            new[old] = self._kernel.node(v, new[lo], new[hi])
+        # the predicates that were held when the store was written, by their old numbers
+        held = [0, 1, *rows[rows[:, 4] > 0, 0].tolist()]
+        self._loaded = {old: Diagram(self, new[old]) for old in held}
 
     # ------------------------------------------------------------------ building predicates
     def _run(self, op, *args) -> Diagram:
@@ -332,6 +366,9 @@ class Diagram:
     def __init__(self, store: DecisionDiagrams, node: int):
         self.store, self.node = store, int(node)
         store._kernel.ref(self.node)
+
+    def __reduce__(self):
+        return _held, (self.store, self.node)
 
     def __del__(self):
         try:
@@ -442,3 +479,8 @@ class Diagram:
 
     def __repr__(self) -> str:
         return f"Diagram({', '.join(self.variables)}; {self.n_nodes} nodes)"
+
+
+def _held(store: DecisionDiagrams, node: int) -> Diagram:
+    """The predicate with the number ``node`` in a store that was just loaded (pickle)."""
+    return Diagram(store, store._loaded[node].node)

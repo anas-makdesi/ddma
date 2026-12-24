@@ -2,6 +2,7 @@
 
 import importlib.util
 import itertools
+import pickle
 from pathlib import Path
 
 import numpy as np
@@ -549,6 +550,36 @@ def test_modules_and_systems_without_inputs():
         assert A.input_points.shape == (1, 0) and A.finite_transitions().n_inputs == 1
 
 
+def test_angles_next_to_the_seam():
+    w = Wire.grid(-np.pi, np.pi, 8, periodic=True)
+    for x in (np.nextafter(-np.pi, -10), np.nextafter(np.pi, 0), 3 * np.pi, -np.pi, 1e4 * np.pi):
+        for rule in ("closed", "half_open"):
+            assert w.hit([x], [x], rule, rounding=0)[0][0, w.index([x])[0]]
+
+
+def test_functions_with_a_wrong_layout_are_refused():
+    wires = {k: Wire.grid(-1, 1, 4) for k in ("x", "a", "b")}
+    store = DecisionDiagrams(dict.fromkeys(wires, 4))
+    for f in (lambda z: np.stack([z[:, 0], 0 * z[:, 0]]), lambda z: np.tile(z, 3)):
+        for m in (
+            Module.monotone("x", ("a", "b"), f),
+            Module.lipschitz("x", ("a", "b"), f, [[1], [0]]),
+        ):
+            with pytest.raises(ValueError, match="shape"):
+                abstract_module(m, wires, store)
+
+
+def test_many_inputs_whose_sizes_are_no_powers_of_two():
+    names = tuple("abcdefg")
+    wires = {k: Wire.grid(0, 1, 5) for k in names} | {"y": Wire.grid(0, 1, 5)}
+    store = DecisionDiagrams({k: 5 for k in wires}, [("y", *names)])
+    M = abstract_module(Module.monotone(names, "y", lambda z: z.mean(axis=1)), wires, store)
+    q = np.random.default_rng(0).integers(5, size=(200, 7))
+    y = wires["y"].index((q.mean(axis=1) + 0.5) / 5)
+    assert M.relation(**dict(zip(names, q.T)), y=y).all()
+    assert M.nonblocking.count(names) == 5**7
+
+
 # ---------------------------------------------------------------- the examples of the sources
 
 
@@ -644,10 +675,16 @@ def test_stored_controllers_come_back():
         A.safety(Box([-0.01] * 2, [0.01] * 2)),
     ):
         codec = codecs()["modular_controller"]
-        assert codec.matches(c)
+        assert codec.matches(c) and c.guarantee is not None
         arrays, meta = codec.encode(c, "set")
         back = codec.decode(arrays, meta)
         assert np.array_equal(back.contains(x), c.contains(x))
         assert np.array_equal(back.steps_bound(x), c.steps_bound(x))
         for a, b in zip(back.safe_inputs(x), c.safe_inputs(x)):
             assert np.array_equal(a, b, equal_nan=a.dtype.kind == "f")
+        assert not hasattr(back, "guarantee")
+        # the whole object, as the store keeps it at level "full"
+        back = pickle.loads(pickle.dumps(c))
+        assert np.array_equal(back.contains(x), c.contains(x))
+        assert back.abstraction.n_transitions() == A.n_transitions()
+        assert back.abstraction.safety(Box([-0.75] * 2, [0.75] * 2)).n_winning() == 36
