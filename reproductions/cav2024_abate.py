@@ -27,6 +27,9 @@ import z3
 from ddma.methods.bisimulation_learning import LearningFailed, learn_bisimulation
 from ddma.methods.integer_program import IntegerProgram, both, either, ite, negate
 
+#: Limits in seconds, far above the times needed: the answers must not depend on the machine.
+PATIENT = {"time_limit": 1800, "query_timeout": 600}
+
 
 # ---------------------------------------------------------------------------- the programs
 def loop(name, variables, goes_on, body, domain=None):
@@ -240,7 +243,7 @@ def table_2(times=False):
     print("Table 2: programs. Proven for all integer starting values:")
     solved = 0
     for program, term, has_other in programs():
-        b = learn_bisimulation(program, time_limit=120)
+        b = learn_bisimulation(program, **PATIENT)
         b.verify()
         verdict = b.check("F done")
         text, ends = ENDS[program.name]
@@ -266,7 +269,7 @@ def table_1(times=False, full=False):
         for safe in (True, False):
             one, two = clock_step(r, safe)(t), clock_step(r, safe, "con")(t)
             same.append(prove(both(*(a == b for a, b in zip(one, two))), here) is True)
-            b = learn_bisimulation(clocks(r, safe), time_limit=120)
+            b = learn_bisimulation(clocks(r, safe), **PATIENT)
             b.verify()
             extra = f"  [{b.n_classes} classes, {b.seconds:.2f} s]" if times else ""
             print(
@@ -316,7 +319,7 @@ def authors_files():
     print("What the authors' files show")
     print("  four programs are written differently in the Python file; there they end exactly when")
     for program, (text, ends) in python_versions():
-        b = learn_bisimulation(program, time_limit=120)
+        b = learn_bisimulation(program, **PATIENT)
         b.verify()
         good = [c for c, ok in enumerate(b.check("F done").classes) if ok]
         print(f"    {program.name:12s} {text}: {same_set(program, b.region(good), ends)}")
@@ -334,7 +337,7 @@ def authors_files():
         initial=lambda s: both(s[0] >= 100, s[0] <= 900, s[1] <= 100),
         name="usf-1000",
     )
-    b = learn_bisimulation(q, time_limit=120)
+    b = learn_bisimulation(q, **PATIENT)
     b.verify()
     v = b.check("G safe")
     bad = b.region([c for c, ok in enumerate(v.classes) if not ok])
