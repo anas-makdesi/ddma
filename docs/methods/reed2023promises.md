@@ -84,7 +84,7 @@ of the source's own examples it does not (see below), and the data at hand do no
 
 ## Reproduction
 
-The networks and data are our own (sizes of Table I), and the dynamics and the settings of the training are those of the authors' program. Run times are not compared.
+The networks and data are our own (sizes of Table I; the trained networks are stored in `reproductions/data/lcss2023_reed_networks.npz`, because training ends at slightly different networks on different processors), and the dynamics and the settings of the training are those of the authors' program. Run times are not compared.
 
 **Accuracy (Table II).** Largest error of the mean / largest standard deviation, first input, 100,000 points. "Short training" uses the training settings of the authors' program, "maximised" the maximum of the likelihood on the same data.
 

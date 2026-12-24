@@ -38,5 +38,13 @@ def test_tolerance_on_decimal_numbers(old, new, ok):
     assert check_numbers.same(REF.replace(old, new), REF, (0.015, 0.02)) is ok
 
 
+def test_percentages_have_their_own_slack():
+    ref = "share 52.1%  size 1.00\n"
+    assert check_numbers.same("share 54.0%  size 1.00\n", ref, (0.01, 0.0, 3.0))
+    assert not check_numbers.same("share 56.0%  size 1.00\n", ref, (0.01, 0.0, 3.0))
+    assert not check_numbers.same("share 52.1%  size 1.10\n", ref, (0.01, 0.0, 3.0))
+    assert not check_numbers.same("share 52.4%  size 1.00\n", ref, (0.01, 0.0))
+
+
 def test_every_tolerance_belongs_to_a_check():
     assert set(check_numbers.TOLERANCE) <= set(check_numbers.CHECKS)
