@@ -299,7 +299,7 @@ def same(got, ref, tolerance=None):
         slack = relative * float(y)
         if "e" not in x + y:
             slack = max(slack, absolute)
-        if abs(float(x) - float(y)) > slack + 1e-12:
+        if abs(float(x) - float(y)) > slack * (1 + 1e-9):
             return False
     return True
 

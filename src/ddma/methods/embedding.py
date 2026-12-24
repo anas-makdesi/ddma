@@ -74,7 +74,7 @@ from ..core import (
     RelationHolds,
 )
 from ..core.relations import BoxMembership, InputBox, OutputInclusion, Precision, Relation
-from ..core.sets import Box, BoxSubsets, IntervalPairs
+from ..core.sets import Box, BoxSubsets, IntervalPairs, boxes_inside, widen
 from ..core.systems import identity_output
 from ..core.timedomain import ContinuousTime, DiscreteTime, is_continuous_time
 from ..numerics.interval import Interval, as_interval
@@ -113,7 +113,7 @@ MARGIN = 1e-12
 
 
 def _widen(lo, hi):
-    return lo - MARGIN * (1 + np.abs(lo)), hi + MARGIN * (1 + np.abs(hi))
+    return widen(lo, hi, MARGIN)
 
 
 def _rows(a, k: int, n: int, name: str) -> np.ndarray:
@@ -596,15 +596,16 @@ def jacobian_bound_inclusion(image, n_u: int = 0) -> InclusionFunction:
     """Inclusion function from Anas Makdesi's bounded-derivative box image of a known map
     (``image``: a :class:`ddma.methods.jacobian_image.JacobianBoundImage`; thesis Ch. 3, Prop. 7,
     Prop. 10). Its additive disturbance box is part of ``image`` (so ``n_w`` = 0); input
-    boxes need ``image.B_lo``, ``B_hi``."""
+    boxes need ``image.B_lo``, ``B_hi``. As for the other
+    inclusion functions, the boxes are not widened against rounding: their user does that."""
     n_x = image.n_x
 
     def fn(z_lo, z_hi):
         x_lo, x_hi = z_lo[:, :n_x], z_hi[:, :n_x]
         u_lo, u_hi = z_lo[:, n_x:], z_hi[:, n_x:]
         if n_u == 0 or np.array_equal(u_lo, u_hi):
-            return image.box_image(x_lo, x_hi, u_lo)
-        return image.box_image(x_lo, x_hi, u_lo, u_hi)
+            return image.computed_box(x_lo, x_hi, u_lo)
+        return image.computed_box(x_lo, x_hi, u_lo, u_hi)
 
     return InclusionFunction(
         fn, n_x, n_u, 0, name="jacobian_bounds", source=Citation(
@@ -632,6 +633,9 @@ class _EmbeddingBoxDynamics:
     """Concrete-level box form of an embedding system (:class:`ddma.core.BoxDynamics`):
     ``successor_box(x_lo, x_hi, u_lo, u_hi)`` is one step of the embedding, widened by
     :data:`MARGIN`."""
+
+    #: relative margin against rounding on every box (:func:`ddma.core.sets.widen`)
+    margin = MARGIN
 
     def __init__(self, emb):
         self.emb = emb
@@ -866,14 +870,12 @@ class EmbeddingSystem:
             ok &= self._inside(lo, hi)
         return lo, hi, ok
 
-    def _inside(self, lo, hi):
-        """Rows whose box lies in X, up to the rounding slack 2 * MARGIN (relative) that
-        :func:`ddma.methods.symbolic.build_box_abstraction` also allows."""
+    def _inside(self, lo, hi, margin: float = 0.0):
+        """Rows whose box lies in X (``margin``: by how much it was widened), as in the grid
+        builders (:func:`ddma.core.sets.boxes_inside`)."""
         if self.X is None:
             return np.ones(lo.shape[0], dtype=bool)
-        s_lo = 2 * MARGIN * (1 + np.abs(self.X.lo))
-        s_hi = 2 * MARGIN * (1 + np.abs(self.X.hi))
-        return np.all(lo >= self.X.lo - s_lo, axis=1) & np.all(hi <= self.X.hi + s_hi, axis=1)
+        return boxes_inside(lo, hi, self.X.lo, self.X.hi, margin)
 
     def successor(self, x_lo, x_hi, u_lo=None, u_hi=None, check_X: bool = True):
         """``(lo, hi)`` (k, n_x): the next box of each row (one step, or the flow over
@@ -894,7 +896,7 @@ class EmbeddingSystem:
         lo, hi = _widen(lo, hi)
         if not check_X:
             return lo, hi
-        ok &= self._inside(lo, hi)
+        ok &= self._inside(lo, hi, MARGIN)
         lo[~ok], hi[~ok] = np.inf, -np.inf
         return lo, hi
 
@@ -1123,6 +1125,7 @@ def build_embedding_abstraction(
         inputs,
         cells,
         assume_invariant=assume_invariant,
+        margin=MARGIN,
         assumption=a,
         how=f"box images from one step of the embedding system ({embedding.inclusion.name} "
         "inclusion function)",

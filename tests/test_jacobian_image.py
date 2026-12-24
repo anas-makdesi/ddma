@@ -260,6 +260,7 @@ def test_harness_matches_mixed_monotone_on_sign_stable_entries():
 def test_cells_may_leave_X():
     """A centred grid sticks out of X: accepted with cells_may_leave_X, pairs leaving X
     disabled; refused without it."""
+    from ddma.core.sets import boxes_inside
     from ddma.methods.symbolic import build_box_abstraction, grid_partition
 
     X = Box([0.0, 0.0], [1.0, 1.0])
@@ -271,7 +272,7 @@ def test_cells_may_leave_X():
     ab = build_jacobian_bound_abstraction(im, X, [[0.0]], P, cells_may_leave_X=True)
     lo, hi = P.cell_boxes(np.arange(P.n_cells))
     ylo, yhi = im.box_image(lo, hi, [[0.0]])
-    inside = np.all(ylo >= -2e-12, 1) & np.all(yhi <= 1 + 2e-12, 1)
+    inside = boxes_inside(ylo, yhi, X.lo, X.hi, im.margin)
     np.testing.assert_array_equal(ab.enabled[:, 0], inside)
     # the assumption covers the whole partition box, not only X
     assert "partition box" in ab.guarantee.assumptions[0].statement

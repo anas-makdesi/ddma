@@ -121,8 +121,8 @@ to $X$, {class}`ddma.ClippedGrid`, is a partition of exactly $X$ and is accepted
 counts, as in (34)). The source assumes $f$ maps $X$ into $X$ (Sec. 3.1). ddma offers two
 settings:
 
-- default: a pair whose box leaves $X$ (by more than a relative $2 \cdot 10^{-12}$, the
-  rounding margin) is disabled (removing inputs keeps a feedback refinement, Reissig et
+- default: a pair whose box leaves $X$ (the box as computed, before it is widened by the
+  rounding margin below) is disabled (removing inputs keeps a feedback refinement, Reissig et
   al. 2017, Def. V.2 and Prop. VII.1) [elementary];
 - `assume_invariant=True`: the source's setting; the caller states that $f(X, u, W)
   \subseteq X$, the part of a box outside $X$ holds no successor, and the statement is
