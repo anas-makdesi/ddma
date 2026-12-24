@@ -282,14 +282,16 @@ def _compress(A, b, tol: float = RANK_RTOL):
     residual = float(np.linalg.norm(b - Uu[:, :r] @ proj))
     # equal singular values (independent noise of one size) leave V_r open up to a rotation, which
     # differs between processors, and an order reduction depends on the basis
-    V, left, picked = Vt[:r], Vt[:r].copy(), []
-    for _ in range(r):
-        # the pivots of a QR decomposition; the first of (nearly) equal ones, as ties are common
-        size = np.sum(left**2, axis=0)
+    # the pivots of a QR decomposition (Cholesky of V' V, whose diagonal is ``size``); the first of
+    # (nearly) equal ones, as ties are common
+    V, L, picked = Vt[:r], np.zeros((r, Vt.shape[1])), []
+    size = np.sum(V**2, axis=0)
+    for k in range(r):
         j = int(np.argmax(size >= (1 - 1e-9) * size.max()))
-        q = left[:, j] / np.sqrt(size[j])
-        left -= np.outer(q, q @ left)
+        L[k] = (V[:, j] @ V - L[:k, j] @ L[:k]) / np.sqrt(size[j])
+        size = size - L[k] ** 2
         picked.append(j)
+        size[picked] = 0.0
     Q, R = np.linalg.qr(V[:, picked])
     Q = Q * np.where(np.diag(R) < 0, -1.0, 1.0)
     return Q.T @ V, Q.T @ (proj / s[:r]), residual

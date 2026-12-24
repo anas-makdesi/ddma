@@ -586,3 +586,15 @@ def test_a_gain_hidden_among_ties_is_found(c, exact):
         assert policy[1] == 1 and V[1] == pytest.approx(0.9, abs=3e-3)
     else:  # a finite number of steps
         assert 0 < V[1] <= 0.9
+
+
+def test_a_hidden_gain_leaves_the_ties_elsewhere_alone():
+    c, d = 1e-9, 1e-11
+    p = [c, 1 - 2 * c, 0, c, 0.9 * c, 1 - c, 0, 0.1 * c]  # state 1: goal, itself, state 2, lost
+    p += [0.5, 0, 0, 0.5, 0.5 + d, 0, 0, 0.5 - d]  # state 2: a tie
+    ptr = np.array([0, 0, 0, 4, 8, 12, 16, 16, 16])
+    p = np.array(p)
+    model = vis.IntervalTransitions(2, ptr, np.tile([0, 1, 2, 3], 4), p, p.copy())
+    goal = np.array([True, False, False, False])
+    _, policy = vis._choose_boxes(model, goal, np.array([1, 2]), 200, 1e-7, True)
+    assert policy.tolist() == [-1, 1, 0, -1]

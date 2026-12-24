@@ -421,11 +421,17 @@ def _choose_boxes(model, goal, rows, sweeps: int, tol: float, exact: bool) -> tu
             new = policy.copy()
             new[rows[better]] = best[better]
             W = _proven(model, rows, new[rows], goal, exact, tol)
+            if fine and np.max(W - V) > 100 * tol:
+                # only the states with a gain of their own: the others are ties
+                small = rows[W[rows] - V[rows] <= 100 * tol]
+                new[small] = policy[small]
+                W = _proven(model, rows, new[rows], goal, exact, tol)
             # rounding can make a choice worse: keep the one whose bound is better
             gain = -np.inf if np.any(W < V - tol) else np.max(W - V)
             if gain > 100 * tol or (gain >= 0 and not fine):
                 policy, V = new, W
         if gain > 100 * tol:
+            fine = False
             continue
         # too little to be worth another round. But a gain of 1e-9 in one step, hidden among the
         # ties, can be one of 0.5 in the end: look for one, and else keep the choice as it is
