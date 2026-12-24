@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field, fields, is_dataclass
+from functools import cached_property
 from typing import Any
 
 import numpy as np
@@ -19,6 +20,7 @@ from .guarantees import ChainTransfer, Citation, Guarantee, RelationHolds, _plai
 from .relations import Relation, RelationError, chain_rule, refused_chain_reason
 from .sets import same_set
 from .systems import UnknownSystem
+from .timedomain import Uncertainty
 
 __all__ = ["Method", "Abstraction", "ChainError", "compose"]
 
@@ -44,14 +46,18 @@ class Method:
 
 def _same_uncertainty(a, b) -> bool:
     """Two disturbance (or noise) records that are provably the same: the same object, both
-    None, or the same support set and the same distribution object."""
+    None, or the same support set (a bare set is its own support) and the same distribution
+    object."""
     if a is b:
         return True
     if a is None or b is None:
         return False
-    return same_set(getattr(a, "support", a), getattr(b, "support", b)) and getattr(
-        a, "distribution", None
-    ) is getattr(b, "distribution", None)
+
+    def parts(u):
+        return (u.support, u.distribution) if isinstance(u, Uncertainty) else (u, None)
+
+    (support_a, law_a), (support_b, law_b) = parts(a), parts(b)
+    return same_set(support_a, support_b) and law_a is law_b
 
 
 #: labels: they name coordinates and do not change how a system moves
@@ -60,6 +66,8 @@ _LABELS = frozenset(
 )
 #: compared as objects only: equal content of these is not looked for
 _BY_OBJECT = frozenset({"model", "abstraction", "output_map"})
+#: the parts that hold the dynamics of learned and finite systems
+_MODELS = ("model", "abstraction")
 _UNCERTAINTIES = frozenset({"disturbance", "measurement_noise", "noise"})
 
 
@@ -71,7 +79,10 @@ def _same_part(a, b) -> bool:
     if a is b:
         return True
     if isinstance(a, np.ndarray) or isinstance(b, np.ndarray):
-        return type(a) is type(b) and np.array_equal(a, b)
+        try:
+            return type(a) is type(b) and bool(np.array_equal(a, b))
+        except ValueError:  # an array of arrays: not provably equal
+            return False
     if isinstance(a, (tuple, list)):
         return type(a) is type(b) and len(a) == len(b) and all(map(_same_part, a, b))
     if isinstance(a, Mapping):
@@ -80,25 +91,37 @@ def _same_part(a, b) -> bool:
             and a.keys() == b.keys()
             and all(_same_part(v, b[k]) for k, v in a.items())
         )
-    return same_set(a, b) or (is_dataclass(a) and not _differences(a, b))
+    if not is_dataclass(a) or type(a) is not type(b):
+        return same_set(a, b)
+    if same_set(a, b):  # == leaves out the fields declared with compare=False
+        hidden = [f.name for f in fields(a) if not f.compare]
+        return all(_same_part(getattr(a, n), getattr(b, n)) for n in hidden)
+    return not _differences(a, b)
 
 
 def _differences(a, b) -> tuple:
     """The names of the parts in which two records are not provably the same; empty when they
-    are one system. Every field counts, so a new class of systems is covered without doing
-    anything, except labels, private attributes (caches) and the names a class lists in
-    ``derived_fields`` (built from its other fields). A record that says nothing about its
-    dynamics is known by its name only, so without a name it is the same as itself only."""
+    are one system.
+
+    Every field and public attribute counts, so a new class of systems is covered without doing
+    anything, except labels, values computed on demand (``cached_property``) and the names a
+    class lists in ``derived_fields`` (built from its other fields). Private attributes of a
+    dataclass are taken for caches: what its dynamics depend on belongs in a field. Of any
+    other class the private attributes count too. A record that says nothing about its dynamics
+    is known by its name only, so without a name of its own it is the same as itself only."""
     if a is b:
         return ()
     if type(a) is not type(b):
         return ("class",)
-    if not is_dataclass(a):
+    declared = fields(a) if is_dataclass(a) else ()
+    if not declared and not hasattr(a, "__dict__"):
         return () if same_set(a, b) else ("record",)
+    names = [f.name for f in declared]
+    for n in {**getattr(a, "__dict__", {}), **getattr(b, "__dict__", {})}:
+        on_demand = isinstance(getattr(type(a), n, None), cached_property)
+        if n not in names and not on_demand and not (declared and n.startswith("_")):
+            names.append(n)
     skip = _LABELS | set(getattr(a, "derived_fields", ()))
-    names = [f.name for f in fields(a)]
-    names += [n for n in {**getattr(a, "__dict__", {}), **getattr(b, "__dict__", {})}
-              if n not in names and not n.startswith("_")]  # fmt: skip
     out = []
     for n in names:
         if n in skip:
@@ -106,12 +129,17 @@ def _differences(a, b) -> tuple:
         u, v = getattr(a, n, None), getattr(b, n, None)
         if n in _BY_OBJECT:
             same = u is v
+        elif n in _UNCERTAINTIES:
+            same = _same_uncertainty(u, v)
+        elif n == "time":  # its own equality: where a sampled system comes from does not count
+            same = same_set(u, v)
         else:
-            same = (_same_uncertainty if n in _UNCERTAINTIES else _same_part)(u, v)
+            same = _same_part(u, v)
         if not same:
             out.append(n)
-    unknown = isinstance(a, UnknownSystem) or getattr(a, "model", a) is None
-    if unknown and not getattr(a, "name", "") and "name" not in out:
+    unknown = isinstance(a, UnknownSystem) or any(getattr(a, n, a) is None for n in _MODELS)
+    given = {f.name: f.default for f in declared}.get("name", "")
+    if unknown and getattr(a, "name", "") in ("", given) and "name" not in out:
         out.append("name")
     return tuple(out)
 
@@ -295,7 +323,7 @@ def compose(inner: Abstraction, outer: Abstraction, *, strict: bool = True) -> A
     """The abstraction from ``inner.concrete`` to ``outer.abstract``.
 
     Requires ``inner.abstract`` to be ``outer.concrete``: the same object, or two records of
-    one class with equal sets, matrices, noise and name and the same functions and models. Two
+    one class with equal sets, matrices and name and the same functions, models and noise laws. Two
     functions count as the same only when they are one object, also when their formulas agree,
     so use one record for both steps. When the two differ no record is built, also with
     ``strict=False``; the :class:`ChainError` names the parts that differ. A system whose

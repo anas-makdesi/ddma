@@ -22,15 +22,17 @@ anything else, also with `strict=False`; the error names the parts that differ. 
 system when
 
 - they are the same object (the safe way: build the middle system once and use it in both steps), or
-- they have the same class and all their parts agree: sets, matrices, numbers, name, noise, and the
+- they have the same class and all their parts agree: sets, matrices, numbers, name, and the
   systems inside them (the modes of a switched or piecewise system, the system under a step
   counter). Labels such as `state_names` do not count.
 
-**Functions and learned models are compared as objects**, because equality of two formulas cannot
+**Functions, learned models and noise laws are compared as objects**, because equality of two formulas cannot
 be decided. A nonlinear system whose formula is written down twice therefore counts as two systems;
-so does an output map other than the identity. A system with unknown dynamics
-({class}`ddma.core.UnknownSystem`) is known by its name: two records with the same name are taken for
-the same plant, and records without a name only for themselves.
+so does a linear system written down twice when its outputs are $Cx$ with $C \neq I$. A system with unknown dynamics
+({class}`ddma.core.UnknownSystem`) is known by its name: two records with the same name and
+sets are taken for the same plant, and records without a name only for themselves. In a system class
+of your own, keep what the dynamics depend on in fields of the dataclass; private attributes are
+taken for caches and not compared.
 
 ## Three possible answers
 

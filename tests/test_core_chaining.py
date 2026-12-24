@@ -6,7 +6,8 @@ everything else with the reason.
 """
 
 import json
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
+from functools import cached_property
 from pathlib import Path
 
 import numpy as np
@@ -436,3 +437,72 @@ def test_unknown_systems_are_known_by_their_name():
     for a, b in ((nameless, _sys("")), (_sys("plant"), _sys("model"))):
         with pytest.raises(core.ChainError, match="differ in: name"):
             core.compose(_self_step(a), _self_step(b))
+
+
+def test_noise_laws_given_without_an_uncertainty_record_are_told_apart():
+    from ddma.core.abstractions import _differences
+
+    laws = [core.GaussianNoise(0, std=s) for s in (1.0, 5.0)]
+    for part in ("disturbance", "measurement_noise"):
+        a, b = (core.UnknownSystem(XL, UL, name="plant", **{part: w}) for w in laws)
+        with pytest.raises(core.ChainError, match=f"differ in: {part}"):
+            core.compose(_self_step(a), _self_step(b))
+    # a bare set is its own support, as before
+    a, b = (core.UnknownSystem(XL, UL, name="plant", disturbance=w)
+            for w in (UL, core.Uncertainty(core.Box([-1.0], [1.0]))))  # fmt: skip
+    assert _differences(a, b) == ()
+
+
+def test_parts_that_equality_leaves_out_and_values_on_demand():
+    from ddma.core.abstractions import _differences
+
+    @dataclass(frozen=True)
+    class Gain:
+        a: float
+        b: float = field(default=1.0, compare=False)
+
+        def __call__(self, x, u, w=None):
+            return self.a * self.b * x + u
+
+    assert _differences(_nonlinear(Gain(1.0)), _nonlinear(Gain(1.0))) == ()
+    assert _differences(_nonlinear(Gain(1.0)), _nonlinear(Gain(1.0, 4.0))) == ("dynamics",)
+
+    class Cached(core.DiscreteTimeSystem):
+        @cached_property
+        def table(self):
+            return object()
+
+    a, b = Cached(np.sin, XL, UL), Cached(np.sin, XL, UL)
+    assert a.table is not None and _differences(a, b) == ()
+
+
+def test_arrays_of_arrays_give_a_refusal_not_a_crash():
+    def system():
+        parts = np.empty(2, dtype=object)
+        parts[:] = [np.zeros(2), np.ones(3)]
+        return core.DataDrivenSystem(XL, UL, model=MODEL, features=parts)
+
+    with pytest.raises(core.ChainError, match="differ in: features"):
+        core.compose(_self_step(system()), _self_step(system()))
+
+
+def test_a_system_class_that_is_no_dataclass():
+    from ddma.core.abstractions import _differences
+
+    class Plain:
+        def __init__(self, gain, hidden=0):
+            self.gain, self._hidden, self.state_space = gain, hidden, XL
+
+    assert _differences(Plain(1.0), Plain(1.0)) == ()
+    assert _differences(Plain(1.0), Plain(2.0)) == ("gain",)
+    assert _differences(Plain(1.0), Plain(1.0, 3)) == ("_hidden",)
+
+
+def test_finite_systems_without_a_model_are_known_by_their_own_name_only():
+    from ddma.core.abstractions import _differences
+
+    def system(**kw):
+        return core.FiniteTransitionSystem(None, core.IndexSet(2), core.IndexSet(1), **kw)
+
+    assert _differences(system(), system()) == ("name",)  # the default name says nothing
+    assert _differences(system(name="mine"), system(name="mine")) == ()

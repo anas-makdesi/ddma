@@ -119,6 +119,9 @@ nfail = nfail + check(raises_msg(@() ddma.compose(self(lin(0.5)), self(lin(2))),
 ch = ddma.compose(self(lin(0.5)), self(lin(0.5)));
 nfail = nfail + check(strcmp(ch.relation.kind, 'alternating_simulation'), ...
     'compose accepts a linear middle system built twice');
+own = @(h) struct('type', 'own', 'dim', 1, 'contains', h);
+nfail = nfail + check(~ddma.internal.same_set(own(@(x) x < 1), own(@(x) x < 5)), ...
+    'sets given by handles only are told apart');
 nonlin = @(f) ddma.discrete_time_system(f, ddma.box(-9, 9), ddma.box(-1, 1));
 f1 = @(x, u, w) sin(x) + u; f2 = @(x, u, w) 2 * sin(x) + u;
 nfail = nfail + check(raises_msg(@() ddma.compose(self(nonlin(f1)), self(nonlin(f2))), ...
