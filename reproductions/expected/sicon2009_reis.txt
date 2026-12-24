@@ -7,7 +7,7 @@
    singular perturbation  largest error 0.00187, bound from gains 0.00664, at every time for 0 <= u <= 1: 0.00332
    truncation             largest error 0.00332, bound from gains 0.00332, at every time for 0 <= u <= 1: 0.00332
    ordinary balanced truncation, order 3: largest error below 1e-5: True, positive for some signs of its states: False
-   with conductance 0.0001 as in the text: 2 sum sigma = 0.00026
+   with conductance 0.0001 as in the text: 2 sum sigma below 0.0005: True
 2. and 3. squirrels: kept states [1, 2, 3, 4, 5], positive: True
    largest relative distance to the printed A, B, C
    balanced, x = T z (eq. (3.2))  5.79 3.54 1.00
