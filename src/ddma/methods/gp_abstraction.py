@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..core import Assumption, Citation
+from ..core.sets import widen
 from ..numerics.rkhs_regression import NoisyGaussianProcess
 
 __all__ = [
@@ -106,6 +107,8 @@ class GPOracle:
     """
 
     name = "Gaussian process"
+    #: relative margin against rounding on every box (:func:`ddma.core.sets.widen`)
+    margin = 1e-12
 
     def __init__(self, known, residuals, noise, parts: int = 4, clip=None, freeze: float = 0.0):
         self.known, self.residuals = known, tuple(residuals)
@@ -182,13 +185,13 @@ class GPOracle:
             a, b = self.residual_range(j, lo, hi)
             ylo[:, res.output] += a
             yhi[:, res.output] += b
-        slack = 1e-12 * (1 + np.maximum(np.abs(ylo), np.abs(yhi)))  # rounding
-        ylo, yhi = ylo - self.noise - slack, yhi + self.noise + slack
+        ylo, yhi = ylo - self.noise, yhi + self.noise
         for i, (a, b) in self.clip.items():
-            ylo[:, i], yhi[:, i] = np.maximum(ylo[:, i], a), np.minimum(yhi[:, i], b)
-            if np.any(ylo[:, i] > yhi[:, i]):
+            slack = self.margin * (1 + np.maximum(np.abs(ylo[:, i]), np.abs(yhi[:, i])))
+            if np.any(ylo[:, i] > b + slack) or np.any(yhi[:, i] < a - slack):
                 raise ValueError(f"coordinate {i} cannot stay in its assumed range")
-        return ylo, yhi
+            ylo[:, i], yhi[:, i] = np.clip(ylo[:, i], a, b), np.clip(yhi[:, i], a, b)
+        return widen(ylo, yhi, self.margin)
 
     def assumption(self) -> Assumption:
         """The RKHS norm bounds, the noise bounds and, if any, the assumed ranges."""

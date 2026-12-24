@@ -92,7 +92,7 @@ def _applies(view):
             ),
         )
     ),
-    version="1",
+    version="2",
 )
 def _gp_verification_safety(view, ctx):
     from ..core.oracles import build_oracle_abstraction

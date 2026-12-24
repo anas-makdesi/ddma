@@ -110,7 +110,7 @@ COMPLEXITY = Complexity(
     "controller",
     access="model",
     complexity=COMPLEXITY,
-    version="1",
+    version="2",
 )
 def _mixed_monotone_safety(view, ctx):
     from .mixed_monotone import (

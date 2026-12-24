@@ -131,7 +131,7 @@ def _register_map(final):
         "ddma.bounded_derivatives." + ("growth" if final == "vertices" else "lin_growth"),
         access="model",
         complexity=_map_complexity(final),
-        version="2",
+        version="3",
     )
     def run(view, ctx):
         k = knowledge(view)
@@ -237,7 +237,7 @@ SAFETY_COMPLEXITY = Complexity(
     "Jacobian bounds (any sign), grid abstraction, maximal safety controller",
     access="model",
     complexity=SAFETY_COMPLEXITY,
-    version="2",
+    version="3",
 )
 def _jacobian_safety(view, ctx):
     from .jacobian_image import build_jacobian_bound_abstraction, safety_controller
@@ -345,7 +345,7 @@ def _reach_applies(view):
     access="model",
     complexity=REACH_COMPLEXITY,
     # 3: a centred grid's face cells are cut to X (final pass FP-5, F-63)
-    version="3",
+    version="4",
 )
 def _jacobian_reach(view, ctx):
     from ..catalogue._reach import _metrics, _solve, is_clipped, reach_grid
