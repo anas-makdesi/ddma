@@ -205,6 +205,9 @@ the grid before FP-5):
   (cell, input) pair, entries without disturbance; right for most states of a cell only, so
   it answers yes at no state and is grouped apart from the methods with a guarantee for
   every state;
+- `ddma.conformance.lti.safety`: Lützow et al. 2026, the linear model with the smallest disturbance
+  box that explains every transition of the data, linear safety entries; it is told no noise bound, and
+  is right only up to a probability per transition (R-0153);
 - `ddma.symbolic.bounded_derivatives.reach`: the bounded-derivative model (TAC 2024,
   Sec. III-C; thesis Ch. 3, approach 4) with the entry's Jacobian bounds, learned from the
   **same data** as the Ajeleye run (same points, same simulator draws), on the joint grid of
