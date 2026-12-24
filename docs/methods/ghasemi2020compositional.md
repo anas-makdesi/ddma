@@ -83,7 +83,7 @@ the other). 5000 parts (10,000 states) take about one minute.
 
 ## Reproduction
 
-`reproductions/hscc2020_ghasemi.py` (5 s; `--full` two minutes).
+`reproductions/hscc2020_ghasemi.py` (5 s; `--full` a few minutes).
 
 | result | paper | ddma |
 |---|---|---|
