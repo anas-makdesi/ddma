@@ -130,7 +130,9 @@ class EnergyBound:
             if not np.allclose(P, P.T, rtol=1e-9, atol=1e-12 * float(np.abs(P).max(initial=0.0))):
                 raise ValueError("storage must be symmetric")
             P = (P + P.T) / 2
-            if not np.linalg.eigvalsh(P)[0] > 0:
+            # scaled to a diagonal of ones, so that the units of the states do not matter
+            r = 1 / np.sqrt(np.maximum(np.diag(P), np.finfo(float).tiny))
+            if not (np.all(np.diag(P) > 0) and np.linalg.eigvalsh(P * np.outer(r, r))[0] > 0):
                 raise ValueError("storage must be positive definite")
             P.setflags(write=False)
             object.__setattr__(self, "storage", P)

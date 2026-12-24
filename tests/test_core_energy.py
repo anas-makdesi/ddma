@@ -82,6 +82,8 @@ def test_unknown_weights_and_wrong_numbers_are_refused():
         EnergyBound(1, 1, storage=np.diag([1.0, -1.0]))
     with pytest.raises(ValueError, match="symmetric"):
         EnergyBound(1, 1, storage=[[1, 1], [0, 1]])
+    units = np.diag([1e9, 1e-9])  # the same storage in other units of the states
+    assert EnergyBound(1, 1, storage=units @ [[2, 1], [1, 2]] @ units).storage is not None
     with pytest.raises(ValueError, match="whole number"):
         EnergyBound(1, 1, external=1.5)
 
