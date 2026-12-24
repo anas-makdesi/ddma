@@ -91,6 +91,7 @@ LABELS: dict[str, str] = {
     "ddma.symbolic.growth_bound": "Ajeleye et al. (corrected)",
     "ddma.symbolic.growth_bound.paper_bias": "Ajeleye et al. (printed)",
     "ddma.symbolic.monotone": "Monotone abstraction",
+    "ddma.conformance.lti.safety": "Conformant linear model",
     "ddma.monotone_envelope": "Monotone envelope",
     "ddma.embedding_envelope": "Embedding envelope",
 }
