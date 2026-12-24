@@ -12,6 +12,28 @@ Notation as on the [Concepts](concepts.md) page: relations are (concrete, abstra
 the *inner* step relates $T_c$ and $T_m$, the *outer* step $T_m$ and $T_a$; "left" is the
 system on the left of the relation's symbol.
 
+## The middle system must be one system
+
+A chain needs the same $T_m$ in both steps. With $x^+ = 0.5x + u$ in the first step and
+$x^+ = 2x + u$ in the second, two true steps ("each system is simulated by itself") would give the
+false statement that the first system is simulated by the second: from $x = 1$ with $u = 0$ the
+outputs are $0.5$ and $2$. So {func}`ddma.core.compose` accepts only one middle system, and refuses
+anything else, also with `strict=False`; the error names the parts that differ. Two records are one
+system when
+
+- they are the same object (the safe way: build the middle system once and use it in both steps), or
+- they have the same class and all their parts agree: sets, matrices, numbers, name, and the
+  systems inside them (the modes of a switched or piecewise system, the system under a step
+  counter). Labels such as `state_names` do not count.
+
+**Functions, learned models and noise laws are compared as objects**, because equality of two formulas cannot
+be decided. A nonlinear system whose formula is written down twice therefore counts as two systems;
+so does a linear system written down twice when its outputs are $Cx$ with $C \neq I$. A system with unknown dynamics
+({class}`ddma.core.UnknownSystem`) is known by its name: two records with the same name and
+sets are taken for the same plant, and records without a name only for themselves. In a system class
+of your own, keep what the dynamics depend on in fields of the dataclass; private attributes are
+taken for caches and not compared.
+
 ## Three possible answers
 
 1. **One relation.** The two relations compose into one relation of the same kind between
