@@ -1425,6 +1425,43 @@ Girard and Scarciotti 2026; R-0172); see :doc:`../methods/niu2026approximate`.
    :members: value, to_dict
 .. autofunction:: ddma.methods.nonlinear_hierarchical_control.moment
 
+Sampling times of event-triggered control (``ddma.methods.event_triggered_traffic``)
+------------------------------------------------------------------------------------
+
+When will an event-triggered controller sample next, and how often on average (Gleizer and Mazo 2021;
+R-0182); see :doc:`../methods/gleizer2021computing`.
+
+.. automodule:: ddma.methods.event_triggered_traffic
+   :no-members:
+
+.. autoclass:: ddma.methods.event_triggered_traffic.PeriodicEventTriggering
+   :members: from_plant, n, max_checks, checks, step, trace, product, as_system
+.. autofunction:: ddma.methods.event_triggered_traffic.relative_error_trigger
+.. autofunction:: ddma.methods.event_triggered_traffic.decrease_rate_trigger
+.. autofunction:: ddma.methods.event_triggered_traffic.sampling_performance
+.. autoclass:: ddma.methods.event_triggered_traffic.SamplingPerformance
+   :members: exact, describe
+.. autofunction:: ddma.methods.event_triggered_traffic.periodic_pattern
+.. autoclass:: ddma.methods.event_triggered_traffic.PeriodicPattern
+.. autofunction:: ddma.methods.event_triggered_traffic.traffic_model
+.. autoclass:: ddma.methods.event_triggered_traffic.TrafficModel
+   :members: n_states, exact, index_of, successors, state_of, finite_transitions, smallest_average_cycle, smallest_average_cycles, largest_average_cycle, as_abstraction
+   :inherited-members:
+.. autoclass:: ddma.methods.event_triggered_traffic.AverageCycle
+.. autofunction:: ddma.methods.event_triggered_traffic.contraction_factor
+.. autofunction:: ddma.methods.event_triggered_traffic.decay_model
+.. autoclass:: ddma.methods.event_triggered_traffic.DecayModel
+   :members: state_of, longest_time, decay_rate, frequency_bound, as_abstraction
+.. autofunction:: ddma.methods.event_triggered_traffic.mixed_traffic_model
+.. autoclass:: ddma.methods.event_triggered_traffic.MixedTrafficModel
+   :members: state_of, successors, longest_time, as_system, as_abstraction
+.. autoclass:: ddma.methods.event_triggered_traffic.StringMembership
+   :members: abstract_state, contains, to_dict
+.. autoclass:: ddma.methods.event_triggered_traffic.NonzeroStates
+   :members: contains, to_dict
+.. autoclass:: ddma.methods.event_triggered_traffic.SublevelSet
+   :members: dim, contains, to_dict
+
 Reaction-diffusion equations (``ddma.methods.reaction_diffusion``)
 ------------------------------------------------------------------
 
@@ -2544,6 +2581,14 @@ Games and omega-regular synthesis (roadmap MS; see :doc:`../guides/games`):
 .. autoclass:: ddma.synthesis.games.ZielonkaNode
 .. autofunction:: ddma.synthesis.games.solve_emerson_lei
 .. autoclass:: ddma.synthesis.games.GameSolution
+
+.. automodule:: ddma.synthesis.mean_cycle
+   :no-members:
+
+.. autoclass:: ddma.synthesis.mean_cycle.MeanCycle
+.. autofunction:: ddma.synthesis.mean_cycle.smallest_mean_cycle
+.. autofunction:: ddma.synthesis.mean_cycle.smallest_mean_cycles
+.. autofunction:: ddma.synthesis.mean_cycle.largest_mean_cycle
 
 .. automodule:: ddma.synthesis.ctl_star
    :no-members:

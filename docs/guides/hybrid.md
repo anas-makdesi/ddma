@@ -89,7 +89,8 @@ So:
 
 The limit of one jump has a precedent: Zutshi, Sankaranarayanan and Tiwari 2012 (*Timed relational
 abstractions for sampled data control systems*, CAV) verify sampled hybrid systems with at most one
-jump of the plant per period, which they get from a least time between two jumps.
+jump of the plant per period, which they assume for simplicity from a least time between two jumps
+(p. 350; `zutshi2012timed` in the bibliography).
 
 **When the surroundings jump.** By default at any time of the step (`environment="anytime"`).
 `"step_instants"` says that they jump only at $t = k\tau$, at most once at each. ddma cannot check
