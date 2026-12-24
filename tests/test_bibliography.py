@@ -15,6 +15,7 @@ REQUIRED = {
     "inproceedings": {"author", "title", "booktitle", "year"},
     "incollection": {"author", "title", "booktitle", "publisher", "year"},
     "phdthesis": {"author", "title", "school", "year"},
+    "mastersthesis": {"author", "title", "school", "year"},
     "book": {"author", "title", "publisher", "year"},
     "misc": {"author", "title", "year"},
     "unpublished": {"author", "title", "note"},

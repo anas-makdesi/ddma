@@ -21,20 +21,28 @@ merges. Pull requests that only reword the plan (such as
 
 ## Milestones and waves
 
-Since 7 December 2026 the methods of other authors are taken in seven **waves** from a
-catalogue of abstraction methods (numbers such as #13 below are catalogue numbers). A wave
-groups methods that need the same new machinery: (1) model-based parents of the data-driven
-methods ddma already had, (2) cheap continuous abstractions and successor oracles,
-(3) simulation functions and approximate bisimulation, (4) scaling methods, (5) linear,
-piecewise-affine and descriptor systems, (6) stochastic methods, (7) the remaining
-data-driven methods. Waves set the **order of work**; milestones say **what the core
-can do** when they are done. Every wave method therefore has an item in the milestone whose
-machinery it uses (most finite abstractions in M2, relations without cells in M5, polytope
-methods in M3, stochastic methods in M4); the table [Waves](#waves) maps one to the other,
-and [Pull requests by item](#pull-requests-by-item) lists every merged pull request
-from #40 on with its item.
+Since 7 December 2026 the methods of other authors are taken in **waves** (seven at first,
+fourteen since 22 December 2026) from a catalogue of abstraction methods (numbers such as #13
+below are catalogue numbers). A wave groups methods that need the same new machinery: (1)
+model-based parents of the data-driven methods ddma already had, (2) cheap continuous
+abstractions and successor oracles, (3) simulation functions and approximate bisimulation, (4)
+scaling methods, (5) linear, piecewise-affine and descriptor systems, (6) stochastic methods,
+(7) the remaining data-driven methods, (8) neural networks, (9) models learned from noisy data,
+(10) more grid methods, (11) data-driven methods without a grid, (12) networks of systems, (13)
+model reduction beyond linear systems, and partial differential equations, (14) hybrid systems
+and timing. Of the methods left in waves 9 to 14 a shortlist is built; close variants are only
+noted in the catalogue. Waves set the **order of work**; milestones say **what the core can do**
+when they are done. Every wave method therefore has an item in the milestone whose machinery it
+uses (most finite abstractions in M2, relations without cells in M5, polytope methods in M3,
+stochastic methods in M4); the table [Waves](#waves) maps one to the other, and [Pull requests
+by item](#pull-requests-by-item) lists every merged pull request from #40 on with its item.
 
-## Where we are (10 December 2026)
+## Where we are (24 December 2026)
+
+Waves 1 to 13 are built, apart from one parked method of wave 8 (Habeeb, Gupta and Prabhakar
+2024, no open full text). Wave 14 is next. After it come the core parts that belong to no wave,
+then the comparison of all methods. What is left on finished methods is in
+[Open follow-ups per method](about/follow-ups.md).
 
 | Milestone | State | Waves in it |
 |---|---|---|
@@ -42,11 +50,11 @@ from #40 on with its item.
 | M1 Core records and contracts | done (MATLAB help-text names left) | — |
 | M2 External methods, deterministic | 59 of 60 items done (M2.1, M2.3 to M2.31, M2.33 to M2.61); open: sampling interface in the core (M2.2) | waves 1 to 4, 7 to 13 |
 | MS Specifications and synthesis | MS.1 done; games for any automaton acceptance in Python ([#109](https://github.com/anas-makdesi/ddma/pull/109)); next: the patrol problem of Reissig et al. (MS.6) | — |
-| M3 Sets beyond boxes | in progress: zonotopes ([#88](https://github.com/anas-makdesi/ddma/pull/88)) the partition core ([#97](https://github.com/anas-makdesi/ddma/pull/97)) and polytopes ([#120](https://github.com/anas-makdesi/ddma/pull/120)); next: wave 5 | wave 4 (partition core), wave 5 |
-| M4 Stochastic systems | in progress: M4.2, M4.4 to M4.11, M4.13 to M4.33 done | waves 6, 9 and 12 |
-| M5 Relations without a partition | 5 of 11 items done (M5.1, M5.6 to M5.9) | waves 2, 3, 5 |
-| M6 Breadth | switched systems ([#94](https://github.com/anas-makdesi/ddma/pull/94)) and compositional networks ([#98](https://github.com/anas-makdesi/ddma/pull/98)) arrived through wave 3 | — |
-| Long-term targets | not started; kept open by every design choice | — |
+| M3 Sets beyond boxes | wave 5 done; left: grids over any partition into boxes and the CCTA reproduction (M3.2), MATLAB | wave 4 (partition core), wave 5 |
+| M4 Stochastic systems | M4.2, M4.4 to M4.11, M4.13 to M4.33 done, M4.3 done in Python; planned: measurement noise (M4.1) | waves 6, 9 and 12 |
+| M5 Relations without a partition | 8 of 11 items done (M5.1, M5.5 to M5.11); M5.3 done but for its data-driven part, M5.4 in progress, M5.2 planned | waves 2, 3, 5 |
+| M6 Breadth | switched systems ([#94](https://github.com/anas-makdesi/ddma/pull/94)), networks (waves 3 and 12), stochastic differential equations (wave 6), neural networks (wave 8), time delays ([#292](https://github.com/anas-makdesi/ddma/pull/292)) and one reaction-diffusion method ([#306](https://github.com/anas-makdesi/ddma/pull/306)) are in | waves 3, 6, 8, 10, 12, 13 |
+| Long-term targets | hybrid automata and timing start with wave 14; the rest is kept open by every design choice | wave 14 |
 
 ## Principles
 
@@ -88,8 +96,8 @@ Every item below is done only when its pull request has:
 ## Waves
 
 The order in which methods are taken. Status and pull requests are in each milestone's table.
-Waves 1 to 4 are done except the rest of the partition core; wave 5 starts with polytopes
-(M3.1b) and wave 6 with Markov systems and interval MDPs (M4.2, M4.3). Methods found later
+Waves 1 to 13 are done, except the rest of the partition core (wave 4) and one parked method
+(wave 8); wave 14 is not started. Methods found later
 join the wave whose machinery they need.
 
 | Wave | # | Method | Item | Status |
@@ -113,8 +121,8 @@ join the wave whose machinery they need.
 | 4 Scaling | 14 | Weber, Rungger, Reissig 2017, cell shapes | M2.16 | done |
 | 4 Scaling | 27 | Ivanova, Saoud, Girard 2022, lazy monotone | M2.17 | done |
 | 5 Linear, PWA, DAE | — | Polytopes in the core | M3.1b | done |
-| 5 Linear, PWA, DAE | 4 | van der Schaft 2004 | M5.10 | done (paper itself not read yet) |
-| 5 Linear, PWA, DAE | 5 | Megawati, van der Schaft 2018 | M5.11 | done (pending PR) |
+| 5 Linear, PWA, DAE | 4 | van der Schaft 2004 | M5.10 | done [#199](https://github.com/anas-makdesi/ddma/pull/199), [#201](https://github.com/anas-makdesi/ddma/pull/201) |
+| 5 Linear, PWA, DAE | 5 | Megawati, van der Schaft 2018 | M5.11 | done [#200](https://github.com/anas-makdesi/ddma/pull/200) |
 | 5 Linear, PWA, DAE | 23 | Tabuada, Pappas 2006 | M3.4 | done [#198](https://github.com/anas-makdesi/ddma/pull/198) |
 | 5 Linear, PWA, DAE | 24 | Kloetzer, Belta 2008 | M3.5 | done |
 | 5 Linear, PWA, DAE | 25 | Yordanov et al. 2012 | M3.6 | done |
@@ -194,7 +202,7 @@ join the wave whose machinery they need.
 | 13 Reduction beyond linear systems | 160 (methods catalogue) | Niu, Girard, Scarciotti 2026; Niu, Shakib, Scarciotti 2025 | M2.60 | done [#317](https://github.com/anas-makdesi/ddma/pull/317) |
 | 13 Reduction beyond linear systems | 158, second part (methods catalogue) | Pirastehzad, van der Schaft, Besselink 2026 | M2.61 | done [#322](https://github.com/anas-makdesi/ddma/pull/322) |
 | 13 Reduction beyond linear systems | 268 (methods catalogue) | Le Coënt, Fribourg 2020 | M2.54 | done [#306](https://github.com/anas-makdesi/ddma/pull/306) |
-| not yet placed | 28 | Saoud et al. 2026, complete abstractions | M5.3 | planned |
+| before wave 5 | 28 | Saoud et al. 2026, complete abstractions | M5.3 | done but for the data-driven part [#178](https://github.com/anas-makdesi/ddma/pull/178), [#184](https://github.com/anas-makdesi/ddma/pull/184) |
 
 ## M0: Foundations
 
@@ -493,8 +501,8 @@ time, when a reproduction needs them.
 |---|---|---|---|
 | M5.1 | **Simulation functions**: one linear system abstracting another, with an interface (Girard and Pappas 2009). The second instance of a relation, with no cells anywhere. Wave 3, #2. | Error bound of the source reproduced on its example. | done [#91](https://github.com/anas-makdesi/ddma/pull/91) |
 | M5.2 | **Hierarchical control with monotone embeddings** (Makdesi, Zamani, Jafarpour, manuscript) on top of M5.1. | Manuscript results reproduced. | planned (M5.1 and M5.7, which it builds on, are done) |
-| M5.3 | **Complete abstractions** (Saoud et al. 2026): a pair of upper and lower abstractions that can also prove that no controller exists. Catalogue #28. | Paper results reproduced; the pair is one `Abstraction` with a completeness guarantee. | planned |
-| M5.4 | **Composition of relations**: chains such as true system, data model, finite abstraction, with the guarantee of the chain computed from its links, each rule cited. | The existing pipeline reports its chain; one chain mixes an approximate and an exact link. | planned |
+| M5.3 | **Complete abstractions** (Saoud et al. 2026): a pair of upper and lower abstractions that can also prove that no controller exists. Catalogue #28. | Paper results reproduced; the pair is one `Abstraction` with a completeness guarantee. | done in Python [#178](https://github.com/anas-makdesi/ddma/pull/178), [#184](https://github.com/anas-makdesi/ddma/pull/184) (`ddma.methods.sparse_monotone`); left: the data-driven part (Sec. V), the 3-D example (Sec. VI-C), MATLAB |
+| M5.4 | **Composition of relations**: chains such as true system, data model, finite abstraction, with the guarantee of the chain computed from its links, each rule cited. | The existing pipeline reports its chain; one chain mixes an approximate and an exact link. | in progress: chain rules, each cited, and refusal of every other chain in `ddma.core.compose` ([Chaining relations](getting-started/chaining.md); repaired in [#320](https://github.com/anas-makdesi/ddma/pull/320)); left: the methods' own pipelines report their chain |
 | M5.5 | **Layout.** Methods live in `ddma.methods` (one module per method family, Anas Makdesi's and other groups' alike), each with its catalogue recipe next to it (`<module>_recipe`); the method catalogue is `ddma.catalogue`; synthesis, numerics and outside tools have their own packages (core change 7). No aliases for moved names while ddma has no outside users (Anas: no deprecation needed yet); stored results keep loading through `ddma._moved`. | Every computed result and stored-run key unchanged. | done [#137](https://github.com/anas-makdesi/ddma/pull/137), [#138](https://github.com/anas-makdesi/ddma/pull/138), [#140](https://github.com/anas-makdesi/ddma/pull/140) |
 | M5.6 | **Girard, Pappas (Automatica 2007)**: approximate bisimulation of constrained linear systems, with the certificate machinery (semidefinite programs) shared by wave 3. Wave 3, #1. | Paper examples reproduced. | done [#90](https://github.com/anas-makdesi/ddma/pull/90); own-data reproduction [#108](https://github.com/anas-makdesi/ddma/pull/108) |
 | M5.7 | **Embedding systems from inclusion functions** (Harapanahalli, Jafarpour, Coogan 2024, immrax), and on the data side the monotone embeddings of Makdesi, Zamani, Jafarpour (#11). Wave 2, #7. | immrax examples reproduced; data side compared. | done [#72](https://github.com/anas-makdesi/ddma/pull/72); MATLAB [#86](https://github.com/anas-makdesi/ddma/pull/86); embeddings paper chain [#105](https://github.com/anas-makdesi/ddma/pull/105); #11 in part |
