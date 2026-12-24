@@ -99,6 +99,8 @@ def test_registry():
         "office_building_haesaert",
         "pendulum_janssens",
         "pendulum_zamani",
+        "polynomial_samari",
+        "polynomial_samari_reach",
         "random_linear_lahijanian",
         "random_switched_jackson",
         "random_switched_lahijanian",

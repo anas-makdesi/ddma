@@ -70,6 +70,10 @@ def test_consistent_systems_refuses_poor_or_contradictory_data():
         consistent_systems(H, H + rng.normal(size=H.shape), np.zeros((3, 3)))
     with pytest.raises(ValueError, match="too small"):
         consistent_systems(H, H + rng.normal(size=H.shape), 1e-6 * np.eye(3))
+    big = np.array([1e9, 1.0, 1.0])[:, None]  # one state in small units hides nothing
+    with pytest.raises(ValueError, match="exactly"):
+        X1 = H + np.array([0.0, 1e-3, 0.0])[:, None] * rng.normal(size=H.shape)
+        consistent_systems(H * big, X1 * big, np.zeros((3, 3)))
 
 
 # -------------------------------------------------------------- continuous time, exact data
@@ -291,29 +295,49 @@ def test_the_relation_between_the_systems(discrete):
 
 
 def test_the_relation_with_a_given_system_needs_matching_outputs(discrete):
+    from ddma.core import ContinuousTime, DiscreteTime, UnknownSystem
     from ddma.core.statespace import LinearSystem
 
     whole = {"state_space": Box([-9] * 3, [9] * 3), "input_space": Box([-9] * 2, [9] * 2)}
+    whole["time"] = ContinuousTime()
     with pytest.raises(ValueError, match="operating point"):
         discrete[0].as_abstraction(system=LinearSystem(A=AD, B=BD, C=np.eye(3), **whole))
     m = _exact()
     with pytest.raises(ValueError, match="C = I"):
         m.as_abstraction(system=LinearSystem(A=A3, B=B3, C=FIRST, **whole))
+    with pytest.raises(ValueError, match="C = I"):
+        m.as_abstraction(system=LinearSystem(A=A3, B=B3, C=np.eye(3), D=np.ones((3, 2)), **whole))
+    with pytest.raises(ValueError, match="kind of time"):
+        discrete_time = LinearSystem(A=A3, B=B3, C=np.eye(3), **{**whole, "time": DiscreteTime()})
+        m.as_abstraction(system=discrete_time)
+    with pytest.raises(ValueError, match="2 inputs"):
+        one = {**whole, "input_space": Box([-9], [9])}
+        m.as_abstraction(system=LinearSystem(A=A3, B=B3[:, :1], C=np.eye(3), **one))
+    ab = m.as_abstraction(system=LinearSystem(A=A3, B=B3, C=np.eye(3), **whole))
+    assert ab.relation.precision.epsilon == pytest.approx(m.output_bound())
+    x_s = discrete[0].interface.x_s
+    assert np.any(x_s != 0)
+    with pytest.raises(ValueError, match="operating point"):
+        discrete[0].as_abstraction(system=UnknownSystem(whole["state_space"], whole["input_space"]))
 
 
-def test_the_bound_does_not_depend_much_on_the_units():
+@pytest.mark.parametrize("time", ["continuous", "discrete"])
+@pytest.mark.parametrize("factor", [1e-3, 1e3])
+def test_the_bound_does_not_depend_on_the_units(time, factor):
+    A, B = (AD, BD) if time == "discrete" else (A3, B3)
+    A_hat, rates = ([[0.9]], [0.8, 0.95]) if time == "discrete" else ([[-0.1]], [1.0, 3.0])
     rng = np.random.default_rng(21)
     X, U = rng.uniform(-1, 1, (40, 3)), rng.uniform(-1, 1, (40, 2))
-    X1 = X @ A3.T + U @ B3.T
+    X1 = X @ A.T + U @ B.T
     got = []
-    for unit in (1.0, 1e3):
+    for unit in (1.0, factor):
         S = np.array([1.0, unit, 1.0])
         m = certified_reduced_model(
-            X * S, U, X1 * S, [[-0.1]], [[1.0]], anchor=(FIRST, [[1.0]]), x_hat_max=2.0,
-            u_hat_max=1.0, noise=np.diag((1e-3 * S) ** 2), outputs=FIRST, rates=[1.0, 3.0],
+            X * S, U, X1 * S, A_hat, [[1.0]], anchor=(FIRST, [[1.0]]), x_hat_max=2.0,
+            u_hat_max=1.0, noise=np.diag((1e-3 * S) ** 2), outputs=FIRST, rates=rates, time=time,
         )  # fmt: skip
         got.append(m.output_bound(C=FIRST))
-    assert got[1] < 2 * got[0]
+    assert got[1] == pytest.approx(got[0], rel=0.05)
 
 
 def test_the_comparison_skips_the_method_without_a_solver(monkeypatch):
@@ -340,6 +364,10 @@ def test_wrong_arguments_are_refused():
         _exact(T=20, basis=_basis, basis_max=0.1, **ok)
     with pytest.raises(ValueError, match="noise"):
         _exact(noise=-1.0)
+    with pytest.raises(ValueError, match="feedback_max"):
+        _exact(feedback_max=[1.0, 0.0])
+    m = _exact(feedback_max=[1.0, np.inf], rates=[1.0])
+    assert m.coordinate_bounds(C=m.interface.K)[0] <= 1.0 + 1e-6
     with pytest.raises(ValueError, match="independent"):
         _exact(T=4)
 

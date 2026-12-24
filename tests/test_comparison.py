@@ -97,6 +97,13 @@ def test_lp_final_step_is_never_looser(quick):
 #: Built-in runs of the quick preset that certify an empty set (M1 review, H2): the
 #: embedding envelope finds no invariant box on these entries (not yet investigated).
 KNOWN_EMPTY = {
+    # Samari et al. 2025 on the quick grid (20 cells per axis): not investigated further, except
+    # that the two sampled bisimulations have a precision above the diameter of the state set
+    ("ddma.embedding_envelope", "polynomial_samari"),
+    ("ddma.latent_abstraction.safety", "polynomial_samari"),
+    ("ddma.neural_constant.safety", "polynomial_samari"),
+    ("ddma.sampled_bisimulation.grid.safety", "polynomial_samari"),
+    ("ddma.sampled_bisimulation.iid.safety", "polynomial_samari"),
     ("ddma.embedding_envelope", "acc2d_l4dc"),
     ("ddma.embedding_envelope", "lorenz_tac"),
     ("ddma.embedding_envelope", "lotka_volterra_2d"),
@@ -113,6 +120,7 @@ KNOWN_EMPTY = {
     ("ddma.interval_reachability.dt_mixed_monotone", "dcdc_boost"),
     ("ddma.jacobian_image.safety", "dcdc_boost"),
     ("ddma.network_compression.safety", "dcdc_boost"),
+    ("ddma.memoryless_concretization.safety", "dcdc_boost"),  # two modes: no feedback possible
     ("ddma.mixed_monotone.sign_stable", "dcdc_boost"),
     ("ddma.multilayer.lazy_safety", "dcdc_boost"),  # 33 % at 200 cells per axis
     # the DC motor of Pola and Tabuada 2009 (batch H3): the sampled lattice's Perron scale
@@ -209,7 +217,10 @@ OK_RUNS = {
     # vehicle reach entries (vacuous on the quick grids, as flow_bound)
     "ddma.jacobian_image.points": 2,
     "ddma.jacobian_image.lp": 2,
-    "ddma.jacobian_image.safety": 9,
+    "ddma.jacobian_image.safety": 10,
+    # Samari et al. 2025: exact data from polynomial entries without disturbance
+    "ddma.data_interface.safety": 5,
+    "ddma.data_interface.reach": 1,
     "ddma.incremental_stability.safety": 3,
     "ddma.linear_symbolic.safety": 3,
     "ddma.pwa_control.safety": 3,
@@ -227,23 +238,23 @@ OK_RUNS = {
     "ddma.switched_symbolic.reach": 0,
     "ddma.incremental_stability.reach": 0,
     "ddma.linear_symbolic.reach": 0,
-    "ddma.jacobian_image.reach": 4,
+    "ddma.jacobian_image.reach": 5,
     # model track, the three vehicle reach entries (vacuous on the quick grids, as flow_bound)
     "ddma.forward_complete.reach": 5,
     # model track, reach entries without disturbance: marine_vessel (vacuous), pendulum_janssens
     "ddma.networked.reach": 2,
-    "ddma.symbolic.bounded_derivatives": 9,
-    "ddma.symbolic.bounded_derivatives.estimated": 9,
-    "ddma.embedding_envelope": 10,
+    "ddma.symbolic.bounded_derivatives": 10,
+    "ddma.symbolic.bounded_derivatives.estimated": 10,
+    "ddma.embedding_envelope": 11,
     # model track (immrax embedding systems): the five bounded safety entries
-    "ddma.embedding.natural": 8,
-    "ddma.embedding.jacobian": 9,
+    "ddma.embedding.natural": 9,
+    "ddma.embedding.jacobian": 10,
     # model track (TIRA / Meyer-Devonport-Arcak 2021): DT mixed monotonicity from the
     # entry's Jacobian bounds on the five bounded safety entries; CT mixed monotonicity on
     # the small course only, global and local Jacobian bounds (the maze grids exceed the
     # quick pair limit; vacuous, as flow_bound; tests/test_interval_reachability.py runs
     # the local one on a finer grid)
-    "ddma.interval_reachability.dt_mixed_monotone": 9,
+    "ddma.interval_reachability.dt_mixed_monotone": 10,
     "ddma.interval_reachability.ct_mixed_monotone.reach": 1,
     "ddma.interval_reachability.ct_mixed_monotone.local.reach": 1,
     # merged symmetric cells (Sibai et al. 2024): bicycle entries, same pair limit
@@ -298,18 +309,18 @@ OK_RUNS = {
     # right for most states only (Devonport et al. 2021): marine_vessel (+1 on this entry for
     # the reach methods above and below) and pendulum_janssens
     # (+1 on mountain_car, also for the estimated bounded-derivative methods below)
-    "ddma.pac_abstraction.reach": 3,
+    "ddma.pac_abstraction.reach": 4,
     # right for most starts only (Coppola et al. 2026): mountain_car (on
     # pendulum_janssens the quick runs prove nothing outside the target)
     "ddma.random_exploration.reach": 1,
-    "ddma.symbolic.bounded_derivatives.reach": 2,
-    "ddma.symbolic.bounded_derivatives.estimated.reach": 4,
+    "ddma.symbolic.bounded_derivatives.reach": 3,
+    "ddma.symbolic.bounded_derivatives.estimated.reach": 5,
     # other bound estimators (ddma.methods.bound_estimators), same course run
-    "ddma.symbolic.bounded_derivatives.estimated.jacobian_box.reach": 3,
-    "ddma.symbolic.bounded_derivatives.estimated.max_slope.reach": 3,
-    "ddma.symbolic.bounded_derivatives.estimated.evt.reach": 3,
-    "ddma.symbolic.bounded_derivatives.estimated.cells.reach": 4,
-    "ddma.symbolic.bounded_derivatives.estimated.local_w.cells.reach": 4,
+    "ddma.symbolic.bounded_derivatives.estimated.jacobian_box.reach": 4,
+    "ddma.symbolic.bounded_derivatives.estimated.max_slope.reach": 4,
+    "ddma.symbolic.bounded_derivatives.estimated.evt.reach": 4,
+    "ddma.symbolic.bounded_derivatives.estimated.cells.reach": 5,
+    "ddma.symbolic.bounded_derivatives.estimated.local_w.cells.reach": 5,
     # model-reduction track, output verification on the four ARCH-COMP instances
     "ddma.reachability.exact_linear_range": 4,
     **{
@@ -348,36 +359,39 @@ OK_RUNS = {
     "ddma.matrix_zonotope.lti.constrained.safety": 3,
     # Lavaei and Frazzoli 2023: bounded safety entries without disturbance and with Jacobian
     # bounds, up to three states (non-empty on its DC motor only, see KNOWN_EMPTY)
-    "ddma.sampled_bisimulation.grid.safety": 6,
-    "ddma.sampled_bisimulation.iid.safety": 6,
+    "ddma.sampled_bisimulation.grid.safety": 7,
+    "ddma.sampled_bisimulation.iid.safety": 7,
     # Alanwar et al. 2023, Alg. 5: the polynomial entries with a declared degree (the two
     # Lotka-Volterra entries, acc2d_l4dc, lorenz_tac)
-    "ddma.matrix_zonotope.polynomial.safety": 4,
-    "ddma.matrix_zonotope.polynomial.mean_value.safety": 4,
+    "ddma.matrix_zonotope.polynomial.safety": 5,
+    "ddma.matrix_zonotope.polynomial.mean_value.safety": 5,
     # Mathiesen et al. 2025, a certified network in place of the known map: the two maps;
     # the entries of ddma.jacobian_image.safety with an input box (not dcdc_boost)
     "ddma.neural_abstraction.map": 2,
-    "ddma.neural_abstraction.safety": 8,
+    "ddma.neural_abstraction.safety": 9,
     # Majumdar et al. 2023, a network that stores the abstraction of ddma.jacobian_image:
     # the entries of ddma.jacobian_image.safety and .reach
-    "ddma.network_compression.safety": 9,
-    "ddma.network_compression.reach": 4,
+    "ddma.network_compression.safety": 10,
+    "ddma.network_compression.reach": 5,
     # Abate et al. 2022, the linear pieces of a smaller network: the same entries
     "ddma.neural_constant.map": 2,
-    "ddma.neural_constant.safety": 8,
+    "ddma.neural_constant.safety": 9,
     "ddma.neural_regions.map": 2,
-    "ddma.neural_regions.safety": 8,
+    "ddma.neural_regions.safety": 9,
     "ddma.neural_sigmoid.map": 2,
-    "ddma.neural_sigmoid.safety": 8,
+    "ddma.neural_sigmoid.safety": 9,
     # Yang et al. 2024, cells from sampled runs for the same network: the same entries
-    "ddma.network_transitions.safety": 8,
+    "ddma.network_transitions.safety": 9,
     # Hashimoto et al. 2022: the entries with a declared affine part (acc2d_l4dc,
     # jet_engine_lavaei)
     "ddma.gp_abstraction.safety": 2,
     # Skovbekk et al. 2025: the entries with a declared bound on the whole map (the same two)
     "ddma.gp_verification.safety": 2,
     # Reed et al. 2025, cells of a learned latent space: the entries of ddma.jacobian_image.safety
-    "ddma.latent_abstraction.safety": 9,
+    "ddma.latent_abstraction.safety": 10,
+    # Calbert et al. 2024, local feedbacks as inputs: the entries of ddma.jacobian_image
+    "ddma.memoryless_concretization.safety": 10,
+    "ddma.memoryless_concretization.reach": 5,
     # online_control task (ADHS 2024 unicycle, one lap in the quick preset)
     "ddma.compatible_mpc": 1,
     "ddma.compatible_mpc.frozen": 1,

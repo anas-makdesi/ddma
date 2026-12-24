@@ -182,18 +182,19 @@ def consistent_systems(H, X1, noise_energy) -> ConsistentSystems:
     when no matrix explains the data (the noise bound is too small)."""
     H, X1 = np.atleast_2d(np.asarray(H, float)), np.atleast_2d(np.asarray(X1, float))
     Phi = _sym(np.asarray(noise_energy, float))
-    s = np.linalg.svd(H, compute_uv=False)
+    rows = np.maximum(np.linalg.norm(H, axis=1), 1e-300)  # the units of the rows do not matter
+    s = np.linalg.svd(H / rows[:, None], compute_uv=False)
     if H.shape[1] < H.shape[0] or s[-1] <= 1e-10 * s[0]:
         raise ValueError(
             "the recorded inputs, states and basis values are not linearly independent: "
             "collect richer data (rank condition of the sources)"
         )
-    Hp = np.linalg.pinv(H)
+    Hp = np.linalg.pinv(H / rows[:, None]) / rows
     center = X1 @ Hp
     res = X1 - center @ H
     gram_inv = _sym(Hp.T @ Hp)
     if not np.any(Phi):
-        if np.linalg.norm(res) > EQ_TOL * np.linalg.norm(X1):
+        if np.any(np.linalg.norm(res, axis=1) > EQ_TOL * np.linalg.norm(X1, axis=1)):
             raise ValueError("the data do not fit the model exactly: give a noise bound")
         return ConsistentSystems(center, np.zeros_like(Phi), gram_inv, True)
     slack = _sym(Phi - res @ res.T)
@@ -437,12 +438,35 @@ class DataReducedModel:
         )
         return g_rel, g_err
 
+    def _check_system(self, system, n: int, m: int) -> None:
+        """Refuse a record of the real system that this relation cannot be about."""
+        if np.any(self.interface.x_s != 0):
+            raise ValueError(
+                "the relation is about x - x_s, not the output x of a given system: shift its "
+                "state by the operating point, or leave system out"
+            )
+        if isinstance(system.time, ContinuousTime) != (self.time == "continuous"):
+            raise ValueError("system and reduced model need the same kind of time")
+        for space, k in ((system.state_space, n), (system.input_space, m)):
+            if np.size(getattr(space, "lo", np.zeros(k))) != k:
+                raise ValueError(f"system must have {n} states and {m} inputs")
+        D, C, out = (getattr(system, a, None) for a in ("D", "C", "output_map"))
+        x = np.random.default_rng(0).normal(size=(3, n))
+        same = C is None or np.array_equal(np.atleast_2d(C), np.eye(n))
+        same = same and (D is None or not np.any(D))
+        if same and out is not None:
+            y = np.asarray(out(x), float)
+            same = y.shape == x.shape and np.allclose(y, x, rtol=1e-12, atol=0)
+        if not same:
+            raise ValueError("the outputs of system must be its states (C = I, no feedthrough)")
+
     def as_abstraction(self, v0: float = 0.0, system=None) -> Abstraction:
         """The :class:`ddma.core.Abstraction` between the real system and the reduced one:
         relation kind ``simulation_function`` with the abstract system on the left, Euclidean
         output distance and precision :meth:`output_bound`. ``system``: the real system, if a
         record of it exists (default an :class:`~ddma.core.UnknownSystem`); its outputs must be its
-        states, and it is refused when :math:`x_s \\ne 0`. Outputs are the full
+        states, and it is refused when :math:`x_s \\ne 0`. That it is the system of the data is
+        assumed, not checked. Outputs are the full
         states, measured from the operating point :math:`x_s`."""
         n, m = self.interface.K.shape[1], self.interface.K.shape[0]
         whole = Box(np.full(n, -np.inf), np.full(n, np.inf))
@@ -456,6 +480,8 @@ class DataReducedModel:
                 output_map=(lambda x: np.asarray(x, float) - x_s),
                 name="system known from data",
             )
+        else:
+            self._check_system(system, n, m)
         relation = Relation(
             "simulation_function",
             left="abstract",
@@ -471,14 +497,6 @@ class DataReducedModel:
         )
         s_a = self.abstract
         if hasattr(system, "C"):
-            x_s, C = self.interface.x_s, np.atleast_2d(system.C)
-            if C.shape != (n, n) or not np.array_equal(C, np.eye(n)):
-                raise ValueError("the outputs of system must be its states (C = I)")
-            if np.any(x_s != 0):
-                raise ValueError(
-                    "the relation is about x - x_s, not the output x of this system: shift its "
-                    "state by the operating point, or leave system out"
-                )
             s_a, system = _common_output_space(s_a, system)
         else:
             s_a = replace(s_a, output_space=system.output_space)
@@ -631,16 +649,23 @@ def _propose(cs: ConsistentSystems, m: int, W, rate, discrete, outputs, feedback
 
     n = W.shape[0]
     k = m + n
+    # everything below is in units of the recorded states (sizes), undone at the end
+    lift = np.concatenate([np.ones(m), sizes])
+    center = cs.center[:, :k] * lift / sizes[:, None]
+    gram_inv = cs.gram_inv[:k, :k] * np.outer(lift, lift)
+    both = np.outer(sizes, sizes)
+    W, outputs = W / both, outputs * sizes
     unit = _top(W)
     W = W / unit  # Pi is found in these units: the program is homogeneous
     outputs = outputs / _norm(outputs)
     Pi, Y = cp.Variable((n, n), symmetric=True), cp.Variable((m, n))
     t, tau = cp.Variable(), cp.Variable(nonneg=True)
     L = cp.vstack([Y, Pi])
-    SL = cs.center[:, :k] @ L
-    size = 1.0 if cs.exact else _top(cs.slack)
-    slack = cs.slack / size
-    J = _root(size * cs.gram_inv[:k, :k])
+    SL = center @ L
+    slack = cs.slack / both
+    size = 1.0 if cs.exact else _top(slack)
+    slack = slack / size
+    J = _root(size * gram_inv)
     cons = [outputs @ Pi @ outputs.T << t * np.eye(outputs.shape[0])]
     if discrete:
         cons.append(Pi >> W)
@@ -657,10 +682,8 @@ def _propose(cs: ConsistentSystems, m: int, W, rate, discrete, outputs, feedback
             cons.append(cp.bmat(big) >> 0)
         scale = 1.0 - rate
     else:
-        # a floor: without it the best Pi is often singular and the gain K grows without limit;
-        # in units of the recorded states, so that it does not depend on the units chosen
-        floor = 1e-5 * np.sum(np.diag(W) / sizes**2) * np.diag(sizes**2)
-        cons.append(Pi >> floor)
+        # a floor: without it the best Pi is often singular and the gain K grows without limit
+        cons.append(Pi >> 1e-5 * np.trace(W) * np.eye(n))
         top = SL + SL.T + rate * Pi + W
         if cs.exact:
             cons.append(top << 0)
@@ -670,6 +693,8 @@ def _propose(cs: ConsistentSystems, m: int, W, rate, discrete, outputs, feedback
     if feedback_max is not None:
         for i, g in enumerate(feedback_max):
             y = cp.reshape(Y[i, :], (1, n), order="C")
+            if np.isinf(g):
+                continue
             g2 = np.array([[(float(g) * scale) ** 2 / unit]])
             cons.append(cp.bmat([[Pi, y.T], [y, g2]]) >> 0)
     if not _solve(cp.Problem(cp.Minimize(t), cons)) or Pi.value is None:
@@ -677,7 +702,7 @@ def _propose(cs: ConsistentSystems, m: int, W, rate, discrete, outputs, feedback
     Pv = _sym(Pi.value)
     if np.linalg.eigvalsh(Pv)[0] <= 0:
         return None
-    return Y.value @ np.linalg.inv(Pv), unit * Pv
+    return Y.value @ np.linalg.inv(Pv) / sizes, unit * Pv * both
 
 
 def _cover(channels, state_sizes) -> np.ndarray:
@@ -832,6 +857,8 @@ def certified_reduced_model(
         raise ValueError(f"outputs must have {n} columns")
     if feedback_max is not None:
         feedback_max = np.broadcast_to(np.asarray(feedback_max, float), (m,))
+        if not np.all(feedback_max > 0):
+            raise ValueError("feedback_max must be positive (inf: no limit for that input)")
     target = None
     if operating_point is not None:
         Cs, ys = operating_point
@@ -862,6 +889,7 @@ def certified_reduced_model(
         # a floor for the case b = 0 (exact data, input matched): rounding size
         tiny = 1e-12 * max(_norm(d.X @ Q2) * x_max, _norm(d.X @ Q2 @ B_hat) * u_max)
         ch.append(tiny**2 * np.eye(n))
+        parts["rounding"] = tiny
         return ch, parts
 
     def attempt(cols, W, ch, rate):

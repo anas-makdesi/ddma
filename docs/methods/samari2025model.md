@@ -75,7 +75,7 @@ model respects the bounds of $\hat x$ and $\hat u$. The noise bound, the form of
 
 ## Results
 
-Bounds of $|x - R \hat x|$. The authors' data are not published, so ddma records its own.
+Bounds of $|x - R \hat x|$. For the 2025 paper "the paper's rate" means its $\hat \kappa$, with the best split $\varepsilon = \hat \kappa / 2$. The authors' data are not published, so ddma records its own.
 
 | example | states | printed | corrected | ddma, the paper's rate |
 |---|---|---|---|---|
@@ -107,6 +107,8 @@ On `bas7_control` it certifies nothing: the disturbance of that building model l
 
 - The number of inputs must allow the reduced dynamics that are asked for: $A R - R \hat A = -B \Xi$ needs a solution. With exact data
   the function refuses otherwise. With noisy data it can return a model with a bound that is right but useless; `parts["reduction"]` is then large.
+- The units of the states do not matter within a factor of about 1,000. Beyond that, rounding makes the bounds larger or stops
+  the function.
 - States and derivatives must be measured. The basis must be known.
 - Semidefinite programs (CVXPY): about six seconds for 20 states and one rate.
 - The controllers of the papers, made with SCOTS, are not rebuilt (see {doc}`../REPRODUCTION`).

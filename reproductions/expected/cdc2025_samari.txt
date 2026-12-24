@@ -5,7 +5,7 @@ A. Samari, Nejati, Lavaei 2025 (linear, exact data)
   printed bound 0.7282: (rho / (alpha kappa)) |u_hat| = 0.7282
   corrected bound sqrt(rho / (alpha kappa)) |u_hat| = 2.70
   ddma, 7 samples: R within 8e-05 of the printed one
-  proven bound 0.221 for |u_hat| <= 10 at the same rate
+  proven bound 0.221 for |u_hat| <= 10 with the same kappa_hat
   simulated runs stay within the bound
   with a rate of ddma's choice: proven bound 0.027
   safe set [1, 1.5]^2 x [0.3, 0.7]: proven while the reduced state is in [4.06, 5.98]; with the printed bound, corrected or not, that range is empty
@@ -15,19 +15,19 @@ A. Samari, Nejati, Lavaei 2025 (linear, exact data)
   printed bound 0.3603: (rho / (alpha kappa)) |u_hat| = 0.3603
   corrected bound sqrt(rho / (alpha kappa)) |u_hat| = 2.08
   ddma, 10 samples: R within 1e-07 of the printed one
-  proven bound 0.906 for |u_hat| <= 8.49 at the same rate
+  proven bound 0.906 for |u_hat| <= 8.49 with the same kappa_hat
   simulated runs stay within the bound
  glucose: 7 states -> 1
   printed matrices: A R - R A_hat + B Xi = 0 up to 0.001
   smallest eigenvalue of the printed P 0.00016
   ddma, 250 samples: R within 0.001 of the printed one
-  proven bound 0.525 for |u_hat| <= 1 at the same rate
+  proven bound 0.525 for |u_hat| <= 1 with the same kappa_hat
   simulated runs stay within the bound
  cart: 6 states -> 1
   printed matrices: A R - R A_hat + B Xi = 0 up to 2e-07
   smallest eigenvalue of the printed P 0.0048
   ddma, 7 samples: R within 2e-07 of the printed one
-  proven bound 0.0721 for |u_hat| <= 1 at the same rate
+  proven bound 0.072 for |u_hat| <= 1 with the same kappa_hat
   simulated runs stay within the bound
  counterexample to the printed bound: x' = -x, x_hat' = -x_hat - 0.1 u_hat
   u_hat = 1: error 0.1000 at t = 20; printed bound 0.0100, corrected 0.1000
@@ -36,17 +36,17 @@ B. Samari, Sandberg, Johansson, Lavaei 2026 (nonlinear, noisy derivatives)
   printed norms in the formulas: rho 2.1823e-04, eta 1.5226, bound 2.5086
   printed:                       rho 2.1807e-04, eta 1.5226, bound 2.5084
   ddma, bound for all states minimised: 2.392 for the state, 1.555 for x1; Xi 0.99, Psi 1.0000
-  ddma, bound for x1 only minimised: 2.647 for the state, 0.519 for x1; Xi 0.99, Psi 1.0000
+  ddma, bound for x1 only minimised: 2.647 for the state, 0.518 for x1; Xi 0.99, Psi 1.0000
   safety -1 <= x1 <= 2: proven if the reduced state is kept in [-0.48, 1.48]; with the printed bound that range is empty
-  simulated: error 1.09, input in [-2.35, 2.45] (proven [-5.03, 5.03])
+  simulated: error 1.09, input in [-2.36, 2.45] (proven [-5.03, 5.03])
  academic system: 12 states -> 2
   printed norms in the formulas: rho 0.0202, eta 0.7500, bound 1.6312
   printed:                       rho 0.0202, eta 0.7502, bound 1.6314
   ddma, recorded with inputs up to 10: |Q1| 6.62, bound 2.52, simulated error 0.33, proven |x10| <= 9.28 (|N| <= 4 needs 6.37)
-  ddma, recorded with inputs up to 60: |Q1| 1.09, bound 0.79, simulated error 0.34, proven |x10| <= 5.42 (|N| <= 4 needs 6.37)
+  ddma, recorded with inputs up to 60: |Q1| 1.09, bound 0.79, simulated error 0.34, proven |x10| <= 5.36 (|N| <= 4 needs 6.37)
 C. Samari, Sandberg, Johansson, Lavaei 2026 (discrete time, disturbance)
  six states -> 2
   printed norms in the formulas: rho 7.2662e-07, psi 2.4737e-04, bound 0.0436
   printed:                       rho 7.2623e-07, psi 2.4735e-04, bound 0.0436
-  ddma, 8 data sets, |w| <= 0.0015: bound 0.038 to 0.314 (|K1| 0.08 to 0.90, printed 0.0847), R within 0.02 of the printed one, simulated error 0.0293
-  ddma, 8 data sets, direction of w known: bound 0.031 to 0.243 (|K1| 0.08 to 0.90, printed 0.0847), R within 0.02 of the printed one, simulated error 0.0219
+  ddma, 8 data sets, |w| <= 0.0015: bound 0.038 to 0.314 (|K1| 0.08 to 0.90, printed 0.0847), R within 0.02 of the printed one, simulated error 0.0292
+  ddma, 8 data sets, direction of w known: bound 0.030 to 0.244 (|K1| 0.08 to 0.90, printed 0.0847), R within 0.02 of the printed one, simulated error 0.0232

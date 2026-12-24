@@ -212,7 +212,8 @@ def paper_a():
             "printed one"
         )
         print(
-            f"  proven bound {mod.output_bound():.3g} for |u_hat| <= {u_max:.3g} at the same rate"
+            f"  proven bound {mod.output_bound():.3g} for |u_hat| <= {u_max:.3g}"
+            " with the same kappa_hat"
         )
         h = 0.05 / max(1.0, np.abs(np.linalg.eigvals(A + B @ mod.interface.K)).max())
         steps = int(min(4000, 6.0 / h))
