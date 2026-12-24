@@ -22,10 +22,10 @@ what makes the answer honest inside the step:
 :class:`RateFlow` bounds flows with constant rates (timers, tanks, integrators), exactly up to
 outward rounding. :class:`OracleFlow` wraps any successor oracle of ddma.
 
-Closest published work found: Zutshi, Sankaranarayanan and Tiwari 2012 (CAV, p. 350) over-approximate
-a sampled hybrid system for *verification*, also with at most one jump of the plant per sampling
-period (there from a least time between jumps). The version for controllers, with the two kinds of
-choosers and the refusals above, was not found and is marked new.
+Closest published work found: Zutshi, Sankaranarayanan and Tiwari 2012 (CAV, p. 350) over-
+approximate a sampled hybrid system for *verification*, also with at most one jump of the plant
+per sampling period (there from a least time between jumps). The version for controllers, with the
+two kinds of choosers and the refusals above, was not found and is marked new.
 """
 
 from __future__ import annotations
