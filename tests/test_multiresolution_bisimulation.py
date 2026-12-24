@@ -357,6 +357,10 @@ def test_avoids(rotation):
     assert rotation.avoids(corner, start=start)
     assert not rotation.avoids(corner)
     assert not rotation.avoids(Box([-0.1, -np.inf], [0.1, np.inf]), start=start)
+    with pytest.raises(ValueError, match="dimension"):
+        rotation.avoids(Box([0.5], [1]))
+    with pytest.raises(ValueError, match="dimension"):
+        rotation.avoids(corner, start=Box([0.5], [1]))
 
 
 def test_record(rotation, leaving):

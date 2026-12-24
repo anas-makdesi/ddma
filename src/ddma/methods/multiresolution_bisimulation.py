@@ -804,6 +804,8 @@ class MultiresolutionBisimulation:
         not proven, not that a run meets it. ``start`` must lie in :math:`X`;
         a part of ``unsafe`` outside :math:`X` is not looked at."""
         X = self.mesh.X
+        if any(S is not None and S.dim != X.dim for S in (unsafe, start)):
+            raise ValueError(f"the start set and the unsafe set need dimension {X.dim}")
         if start is not None and (np.any(start.lo < X.lo) or np.any(start.hi > X.hi)):
             raise ValueError("the start set must lie in the box of the model")
         v = _Verifier(_StepMap(self.system), self.mesh.X, timeout)
@@ -930,7 +932,8 @@ def multiresolution_bisimulation(
     it needs many more states). ``refine``: cells that fail are cut in two (``"cut"``, as in the
     source), or cut and replaced by the Voronoi cells of the new points (``"voronoi"``).
     ``margin``: how much larger the scales are than the probed points ask (default :math:`10^{-6}`
-    for a linear map, 1 % otherwise), ten times more after every ten repairs of a mesh. A mesh is
+    for a linear map, 1 % otherwise), ten times more after every ten repairs of a mesh (at most
+    :math:`10^5` times more). A mesh is
     cut at most ``max_refinements`` times, up to ``max_states`` cells; Z3 may send back states at
     most ``max_repairs`` times per mesh; ``max_passes``: see :func:`least_scales`; ``timeout`` in
     seconds is per question to Z3.
@@ -963,7 +966,7 @@ def multiresolution_bisimulation(
         proven, before = np.zeros(mesh.n_cells, bool), np.full(mesh.first[-1], np.nan)
         for k in range(max_repairs + 1):
             least = least_scales(mesh, f, successor, asked, template=template, straight=straight,
-                                 stops=stops, extra=extra, margin=margin * 10 ** (k // 10),
+                                 stops=stops, extra=extra, margin=margin * 10.0 ** min(k // 10, 5),
                                  max_passes=max_passes)  # fmt: skip
             if not least.ok:
                 break
