@@ -932,7 +932,6 @@ R-0153); see :doc:`../methods/luetzow2026datadriven`.
 .. autoclass:: ddma.methods.conformant_identification.Conditions
 .. autofunction:: ddma.methods.conformant_identification.smallest_scales
 .. autofunction:: ddma.methods.conformant_identification.gauges
-.. autofunction:: ddma.methods.conformant_identification.ties_resolved
 .. autofunction:: ddma.methods.conformant_identification.width_cost
 .. autofunction:: ddma.methods.conformant_identification.random_rotations
 .. autofunction:: ddma.methods.conformant_identification.calibration_size

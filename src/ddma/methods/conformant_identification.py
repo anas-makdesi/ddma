@@ -31,7 +31,8 @@ What is proven
 --------------
 
 - For the recorded runs: conformance, up to 1e-9 of the largest deviation of the same output
-  (checked after the linear program is solved).
+  (checked after the linear program is solved). Deviations below 1e-14 of the size of the numbers
+  behind an output (states, inputs and outputs up to that step) count as rounding, not as data.
 - For a new run drawn from the same law as the recorded ones: conformance with probability at
   least :math:`1 - \\zeta`, with confidence :math:`1 - \\beta` over the data
   (:meth:`ConformantModel.guarantee`; [luetzow2026datadriven], Thm. 4, by
@@ -70,7 +71,6 @@ __all__ = [
     "width_cost",
     "smallest_scales",
     "gauges",
-    "ties_resolved",
     "ConformantModel",
     "ConformsToNewRuns",
     "identify",
@@ -688,7 +688,8 @@ def smallest_scales(con: Conditions, cost, shifts=None, tie: float = 1e-4):
 
     ``shifts``: mask of the centre coordinates that may move (default: none). ``tie``: every cost
     is raised by a small fixed random share of this size; a cost of 0 and the distance of a
-    centre from 0 get this share of the smallest positive cost. Then the solution is unique for
+    centre from 0 get this share of the smallest positive cost (for a centre: per effect on the
+    outputs). Then the solution is unique for
     almost every addition, as the probability statement needs (R-0153). With one or two outputs
     per row the conditions are written by facets, otherwise with one variable per factor.
 
@@ -697,7 +698,16 @@ def smallest_scales(con: Conditions, cost, shifts=None, tie: float = 1e-4):
     of a run differ by more than about 1e9, the points are allowed to miss by 1e-9 of these units.
     The result is checked. If one scale has less than 1e-4 of the cost of another, small
     additions to its cost are lost in the solver and the solution may not be unique
-    (:func:`ties_resolved`): give the outputs comparable units."""
+    (``ConformantModel.unique``): give the outputs comparable units."""
+    return _smallest_scales(con, cost, shifts, tie)[:2]
+
+
+#: smallest addition to a cost that the solver tells apart for certain (its tolerance is 1e-10)
+RESOLVED = 1e-8
+
+
+def _smallest_scales(con: Conditions, cost, shifts=None, tie: float = 1e-4):
+    """:func:`smallest_scales`, and whether every addition was large enough for the solver."""
     cost = np.asarray(cost, float).reshape(con.n_factors)
     if np.any(cost < 0) or not np.all(np.isfinite(cost)):
         raise ValueError("the cost must be finite and nonnegative")
@@ -731,16 +741,21 @@ def smallest_scales(con: Conditions, cost, shifts=None, tie: float = 1e-4):
     G, Q = con.G / unit[:, :, None], Q / unit[:, :, None]
     gs = np.zeros(nf)
     np.maximum.at(gs, con.factor, np.abs(G).max(axis=(0, 1), initial=0.0))
-    gs = np.where(gs > 0, gs, 1.0)
+    acts = gs > 0
+    gs = np.where(acts, gs, 1.0)
     qs = np.abs(Q).max(axis=(0, 1), initial=0.0)
-    qs = np.where(qs > 0, qs, 1.0)
+    moves = qs > 0
+    qs = np.where(moves, qs, 1.0)
     scaled = replace(con, d=d / unit[con.block], G=G / gs[con.factor], Q=Q / qs)
     a, b = a / gs, b / qs
     top = a.max(initial=0.0) or 1.0
+    # the additions as the solver sees them (a scale or centre without effect stays at 0)
+    added = np.where(cost > 0, tie * cost, a * gs) / gs / top
+    unique = min(added[acts].min(initial=1.0), (b / top)[moves].min(initial=1.0)) >= RESOLVED / 2
     # far from 0 only the sign of a centre matters for its cost (the solver needs moderate numbers)
     start = np.clip(c0 * qs, -1e6, 1e6)
     if not d.any():
-        s, c = np.zeros(nf), np.zeros(len(c0))
+        s, c, unique = np.zeros(nf), np.zeros(len(c0)), True
     elif con.d.shape[1] <= 2:
         s, c = _solve_facets(a / top, b / top, start, *_facets(scaled))
     else:
@@ -757,19 +772,7 @@ def smallest_scales(con: Conditions, cost, shifts=None, tie: float = 1e-4):
             "the linear program was not solved accurately enough: the sets miss some recorded "
             "deviations (outputs or templates of extremely different sizes?)"
         )
-    return s, full
-
-
-def ties_resolved(con: Conditions, cost) -> bool:
-    """Whether the solver can tell the small additions to the costs apart: no scale has a cost
-    below 1e-4 of the largest, measured per effect on the recorded deviations. Scales with cost 0
-    are left out, their additions are of one size."""
-    cost = np.asarray(cost, float)
-    G = np.abs(con.G) / _block_units(con, con.rest())[:, :, None]
-    reach = np.zeros(con.n_factors)
-    np.maximum.at(reach, con.factor, G.max(axis=(0, 1), initial=0.0))
-    share = cost[(cost > 0) & (reach > 0)] / reach[(cost > 0) & (reach > 0)]
-    return bool(share.size == 0 or share.min() >= 1e-4 * share.max())
+    return s, full, bool(unique)
 
 
 def gauges(con: Conditions, s, c=None, unit=None) -> np.ndarray:
@@ -927,7 +930,7 @@ class ConformantModel:
       (:func:`identify_step`);
     - ``units``: for linear models, the size of the recorded deviations per condition, below 1e-9
       of which :meth:`conforms` ignores a distance (None: the size of the set there);
-    - ``unique``: whether ddma made sure that the solution is unique (:func:`ties_resolved`).
+    - ``unique``: whether ddma made sure that the solution is unique (additions above ``RESOLVED``).
     """
 
     model: Any
@@ -1133,7 +1136,7 @@ def identify(
     free = np.zeros(n + m, bool)
     if centre:
         free[n if relation == "simulation" else 0 :] = True
-    s, c = smallest_scales(con, np.where(used, cost, 0.0), free, tie)
+    s, c, unique = _smallest_scales(con, np.where(used, cost, 0.0), free, tie)
     s = np.where(used, s, 0.0)
     units = None
     if model.linear:
@@ -1141,7 +1144,7 @@ def identify(
     return ConformantModel(
         model, relation, Gx, Gu, s[:qx], s[qx:], c[:n], c[n:], float(cost @ s), len(runs),
         int(used.sum() + free.sum()), bool(cost_runs is not None or model.linear), units=units,
-        unique=ties_resolved(con, cost),
+        unique=unique,
     )  # fmt: skip
 
 
@@ -1229,7 +1232,9 @@ def identify_step(X, U, Xn, beta: float = 0.01) -> StepOracle:
     spread = _units(V - mid)
     Z = np.hstack([(V - mid) / spread, np.ones((len(X), 1))])
     n, q = X.shape[1], Z.shape[1]
-    start, _, rank, _ = np.linalg.lstsq(Z, Xn, rcond=None)
+    # rounding of the data itself: a direction with less spread than this is not measured
+    noise = np.finfo(float).eps * max(Z.shape) * max(1.0, np.max(np.abs(V) / spread, initial=0.0))
+    start, _, rank, _ = np.linalg.lstsq(Z, Xn, rcond=noise)
     if rank < q:
         raise ValueError("the transitions do not determine a linear model")
     rest = Xn - Z @ start

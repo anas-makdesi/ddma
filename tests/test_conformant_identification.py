@@ -579,3 +579,37 @@ def test_step_with_an_offset(offset):
     oracle = ci.identify_step(x, u, xn)
     assert oracle.A[0, 0] == pytest.approx(0.5, abs=0.01)
     assert 0.09 < oracle.identified.scales_u[0] <= 0.1 + 1e-6
+
+
+def test_uniqueness_with_centres_zero_costs_and_small_ties():
+    rng = RNG(22)
+
+    def static(D, y, **kw):
+        q = len(D[0])
+        model = ci.LinearModel([[0.0]], np.zeros((1, q)), np.zeros((2, 1)), D)
+        runs = ci.Runs(np.zeros((len(y), 1, q)), y[:, None], np.zeros((len(y), 1)))
+        return ci.identify(model, runs, "trace", np.zeros((1, 0)), **kw).unique
+
+    e, twice = rng.uniform(-1, 1, (50, 2)), [[1, 0, 0], [0, 1, 1]]
+    assert static(twice, e + [0, 1], centre=True)
+    assert not static(twice, e * [1, 1e-7] + [0, 1], centre=True)
+    assert static([[1, 1, 0], [0, 0, 1]], e)
+    assert not static([[1, 1, 0], [0, 0, 1]], e, tie=1e-10)
+    # a state that no output sees, in simulation conformance
+    for size, sure in ((1.0, True), (1e-7, False)):
+        w, x = rng.uniform(-1, 1, (50, 4, 2)) * [1, size], np.zeros((50, 5, 2))
+        for k in range(4):
+            x[:, k + 1] = 0.5 * x[:, k] + w[:, k]
+        model = ci.LinearModel(0.5 * np.eye(2), twice, [[1, 0]], np.zeros((1, 3)))
+        runs = ci.Runs(np.zeros((50, 4, 3)), x[:, :4, :1], x[:, 0], x)
+        assert ci.identify(model, runs, "simulation", np.zeros((2, 0))).unique == sure
+
+
+@pytest.mark.parametrize("offset", [0.0, 300.0, 1e4, 1e6])
+def test_step_refuses_inputs_that_follow_the_state(offset):
+    rng = RNG(23)
+    for _ in range(10):
+        X = offset + rng.uniform(-1, 1, (200, 2))
+        U = X @ rng.uniform(-1, 1, (2, 1))
+        with pytest.raises(ValueError, match="do not determine"):
+            ci.identify_step(X, U, 0.5 * X + U + 0.01 * rng.uniform(-1, 1, (200, 2)))
