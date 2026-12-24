@@ -38,6 +38,8 @@ girard2010approximately
 girard2012controller
 zamani2012symbolic
 zamani2018compositional
+swikir2019compositional
+saoud2021compositional
 zamani2018symbolic
 hsu2018multilayered
 ivanova2022lazy

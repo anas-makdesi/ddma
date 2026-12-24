@@ -1024,6 +1024,62 @@ Finite models whose states are pieces of trajectory (Pola et al. 2010; R-0151); 
 .. autofunction:: ddma.methods.time_delay.cover_inputs
 .. autofunction:: ddma.methods.time_delay.source_input_lattice
 
+Networks by small gains (``ddma.methods.small_gain``)
+------------------------------------------------------
+
+One finite abstraction and one controller per part of a network (Swikir and Zamani 2019; R-0157);
+see :doc:`../methods/swikir2019compositional`.
+
+.. automodule:: ddma.methods.small_gain
+   :no-members:
+
+.. autofunction:: ddma.methods.small_gain.network_safety
+.. autoclass:: ddma.methods.small_gain.NetworkSafetyController
+   :members: contains, control, safe_input, safe_inputs, empty, n_grid_points, network_points, guarantee, as_abstraction
+.. autoclass:: ddma.methods.small_gain.Part
+.. autoclass:: ddma.methods.small_gain.PointFeedback
+   :members: concrete_inputs
+.. autofunction:: ddma.methods.small_gain.network_error
+.. autofunction:: ddma.methods.small_gain.sum_form_error
+.. autofunction:: ddma.methods.small_gain.split_into_parts
+.. autoclass:: ddma.methods.small_gain.PowerGain
+   :members: after, inverse
+.. autoclass:: ddma.methods.small_gain.AlternatingFunction
+.. autofunction:: ddma.methods.small_gain.max_form
+.. autofunction:: ddma.methods.small_gain.linear_function
+.. autofunction:: ddma.methods.small_gain.stabilizing_feedback
+.. autofunction:: ddma.methods.small_gain.small_gain
+.. autoclass:: ddma.methods.small_gain.SmallGain
+.. autofunction:: ddma.methods.small_gain.worst_cycle
+.. autofunction:: ddma.methods.small_gain.compose
+.. autoclass:: ddma.methods.small_gain.NetworkFunction
+   :members: level, part_errors, precision
+
+Networks of different abstractions (``ddma.methods.approximate_composition``)
+-----------------------------------------------------------------------------
+
+Finite parts composed with a tolerance, and safety from the bottom up (Saoud, Jagtap, Zamani and
+Girard 2021; R-0157); see :doc:`../methods/saoud2021compositional`.
+
+.. automodule:: ddma.methods.approximate_composition
+   :no-members:
+
+.. autoclass:: ddma.methods.approximate_composition.Composition
+   :members: shape, tables, filters, transitions, safety, as_abstraction, assumptions
+.. autoclass:: ddma.methods.approximate_composition.NetworkGame
+   :members: shape, n_played, full, contains, safe_input, safe_inputs, control, guarantee
+.. autoclass:: ddma.methods.approximate_composition.TableComponent
+   :members: n_states, n_inputs, near, rows, restrict, largest_controller
+.. autoclass:: ddma.methods.approximate_composition.CellComponent
+   :members: n_states, n_inputs, edges, outputs, error, relates, rows
+.. autoclass:: ddma.methods.approximate_composition.ProductWitness
+   :members: related, contains
+.. autofunction:: ddma.methods.approximate_composition.cell_component
+.. autofunction:: ddma.methods.approximate_composition.sequence_component
+.. autofunction:: ddma.methods.approximate_composition.from_bounds
+.. autofunction:: ddma.methods.approximate_composition.local_counterexample
+.. autofunction:: ddma.methods.approximate_composition.network_counterexample
+
 Lifted affine models (``ddma.methods.lifted_systems``)
 ------------------------------------------------------
 

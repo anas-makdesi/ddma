@@ -14,7 +14,7 @@ the inputs are lights, :math:`u_j \\in \\{0, 1\\}`. With :math:`r = T v / l`,
     x_4^+ &= r x_3 + (1 - r - q) x_4 + 8 u_3.
 
 The source prints :math:`1 + r - q` in the last line. With that sign section 4 leaves the safe
-set at once from every state (:math:`x_4^+ \\ge 5 r + 5 (1 + r - q) > 11` grows without bound), so
+set within three steps from every state (at least 5, 11.5, 21.5, 36.7 vehicles; 25 are allowed), so
 it is read as a misprint. Safe set :math:`[2, 25] \\times [5, 25]^3`.
 """
 
