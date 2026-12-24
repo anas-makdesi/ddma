@@ -45,8 +45,9 @@ Following the source, the trace of $P$ and $Q$ is minimised first, then only the
   derivatives of the input, when the system declares first states other than 0, and when it limits its states.
 
 The gain bound is exact for truncation, so the semidefinite programs are only needed to rank the states. Rounding is not bounded.
-Splitting a descriptor system needs decisions about which numbers are zero. ddma makes them in balanced units and raises an error when a number is
-too small to tell from rounding, for example when one state is more than about $10^{10}$ times faster than another.
+Splitting a descriptor system needs decisions about which numbers are zero. ddma makes them in balanced units and raises an error when it cannot tell a
+state from rounding, for example when it is more than about $10^{10}$ times faster than the others. Entries of the result below about $10^{-12}$ of the largest
+ones for the same input or output count as rounding and become 0. An ordinary system ($M$ diagonal and positive) is taken as it is, without such decisions.
 
 ## Complexity
 
@@ -62,7 +63,8 @@ Two semidefinite programs with $n$ unknowns and one $n \times n$ matrix inequali
 | Figs. 5.2 and 5.3: values of the curves at the ends | about 2 and 1.96 on the left | 2.00 to 1.14 and 1.96 to 0.72 |
 
 True largest errors: 0.0019 and 0.0024 (singular perturbation), 0.0033 and 0.0075 (truncation). Both examples needed a guess of the data, see issues 3 and 4.
-The first example has only four different kinds of reservoirs, so ordinary balanced truncation is exact with four states; in the second its error is below $10^{-6}$. In
+The first example has only four different kinds of reservoirs, so ordinary balanced truncation needs only three
+states for an error below $10^{-5}$; in the second it reaches that with five. In
 both cases the smaller model is not positive, whatever signs its states get.
 
 ## Known issues in the source

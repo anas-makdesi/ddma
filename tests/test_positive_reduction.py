@@ -282,6 +282,50 @@ def test_units_do_not_hide_anything():
         positive_form(ones_system(M, np.diag([-1.0, 1, 1]), [[1, 0, 1]], B=[[1], [-1], [0]]))
 
 
+def test_units_of_the_algebraic_equations():
+    """Found by the second review: a large number in an algebraic row."""
+    M = np.diag([1.0, 1, 0])
+    for k in (1.0, 1e7, 1e13, 1e14):
+        A = [[0.5, 0, 0], [0.01, 0.4, 0], [0, 0, -k]]
+        d = ones_system(M, A, time=DT, B=[[1], [0], [k]])
+        form = positive_form(d)
+        np.testing.assert_allclose(form.finite.A, [[0.5, 0], [0.01, 0.4]], rtol=1e-9, atol=1e-12)
+        assert positive_balanced_truncation(d, 1).gap.item() == pytest.approx(1 / 30)
+    # the units of inputs and outputs do not hide a derivative
+    M = np.array([[1.0, 0, 0], [0, 0, 1], [0, 0, 0]])
+    for k in (1.0, 1e6, 1e9):
+        d = ones_system(M, np.diag([-1.0, 1, 1]), [[k, 1e-8, 0]], B=[[1 / k], [0], [-1]])
+        assert positive_form(d).polynomial[1].item() == pytest.approx(1e-8, rel=1e-4)
+
+
+def test_an_output_that_is_exactly_zero():
+    rng = np.random.default_rng(0)
+    for time in (CT, DT):
+        for _ in range(40):
+            R = rng.random((2, 2))
+            if abs(np.linalg.det(R)) < 1e-2:
+                continue
+            A = R @ np.diag([-1.0, -3.0] if time is CT else [0.5, 0.3])
+            form = positive_form(ones_system(R, A, np.eye(2), time, R[:, :1]))
+            assert form.transfer(2.0)[1, 0] == 0
+
+
+@pytest.mark.parametrize("time", [CT, DT], ids=["continuous", "discrete"])
+def test_inequalities_with_very_different_rates(time):
+    rng = np.random.default_rng(2)
+    for _ in range(10):
+        s = random_positive(rng, time)
+        A = s.A
+        if time is CT:
+            A = A * 10.0 ** rng.uniform(-6, 6, 5)[:, None]
+        t = 10.0 ** rng.uniform(-3, 3, 5)
+        A, B = A * t / t[:, None], s.B / t[:, None]
+        p = diagonal_gramian(A, B, continuous=time is CT)
+        w = np.linalg.solve((-A if time is CT else np.eye(5) - A).T, np.ones(5)) ** 0.5
+        S = lhs(A, B, p, time) * w * w[:, None]
+        assert np.linalg.eigvalsh(S)[-1] <= 1e-9 * np.abs(S).max()
+
+
 def test_fast_states_are_kept_or_refused():
     for fast in (1e-3, 1e-6, 1e-8):
         form = positive_form(ones_system(np.diag([1.0, fast, 0.0])))

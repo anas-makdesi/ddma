@@ -150,7 +150,7 @@ def example(name, system):
             f"   {label:22s} largest error {err:.5f}, bound from gains {r.gain_bound:.5f}, "
             f"at every time for 0 <= u <= 1: {r.peak_error_bound().epsilon[0]:.5f}"
         )
-    for order in (5, 4, 3):
+    for order in (5, 3):
         try:
             red = balanced_truncation(full, order).reduced
             break

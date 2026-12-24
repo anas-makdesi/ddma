@@ -70,6 +70,7 @@ VARIANTS = ("truncation", "singular_perturbation")
 #: relative size of a singular value above which it counts as non-zero, and below which (times
 #: the number of states) it counts as rounding; between the two :func:`positive_form` raises
 RANK, ZERO = 1e-10, 1e-14
+UNDECIDED = "finite and infinite part cannot be told apart in floating point"
 
 
 # ----------------------------------------------------------------------------- positivity
@@ -161,11 +162,14 @@ def _transfer(system: LinearSystem, s) -> np.ndarray:
 def _clean(X, slack, what: str, off_diagonal: bool = False) -> np.ndarray:
     """``X`` with the entries of size at most ``slack`` (their rounding error) set to 0; raises
     when a larger one is negative."""
+    slack = np.broadcast_to(slack, X.shape)
     X = np.where(np.abs(X) <= slack, 0.0, X)
     bad = X < 0
     if off_diagonal:
         np.fill_diagonal(bad, False)
     if np.any(bad):
+        if np.all(X[bad] >= -100 * slack[bad]):
+            raise ValueError(f"{what} has a negative entry that may be rounding: {UNDECIDED}")
         raise ValueError(f"the system is not positive: {what} has a negative entry")
     return X
 
@@ -176,24 +180,93 @@ def _norms(X, axis) -> np.ndarray:
     return np.where(v > 0, v, 1.0)
 
 
-def _equilibrate(M, A):
-    """Powers of two ``(rows, cols, scale)`` such that ``|M| * scale + |A|``, with rows and
-    columns multiplied by them, has entries of size about 1: the decisions of
-    :func:`positive_form` then hardly depend on the units of the states and the equations."""
+def _equilibrate(M, A, B, C, scale):
+    """Powers of two ``(rows, cols)`` such that the array with the blocks ``|M| * scale + |A|``,
+    ``|B|`` and ``|C|``, with its rows and columns multiplied by them (and factors for the inputs
+    and outputs), has entries of size about 1. The decisions of :func:`positive_form` then hardly
+    depend on the units of the states, the equations, the inputs and the outputs."""
+    n = len(A)
+    S = np.block(
+        [[np.abs(M) * scale + np.abs(A), np.abs(B)], [np.abs(C), np.zeros((len(C), B.shape[1]))]]
+    )
+    if min(S[:n, :n].max(axis=0).min(), S[:n, :n].max(axis=1).min()) == 0:
+        raise ValueError("the pair (M, A) is not regular: a zero row or column")
+    rows, cols = np.ones(S.shape[0]), np.ones(S.shape[1])
+    for _ in range(20):
+        X = S * rows[:, None] * cols
+        r, c = X.max(axis=1), X.max(axis=0)
+        rows /= np.sqrt(np.where(r > 0, r, 1.0))
+        cols /= np.sqrt(np.where(c > 0, c, 1.0))
+    return 2.0 ** np.round(np.log2(rows[:n])), 2.0 ** np.round(np.log2(cols[:n]))
+
+
+@dataclass(frozen=True, eq=False)
+class _Pencil:
+    """The equations in balanced units with their finite and infinite part."""
+
+    M: np.ndarray
+    A: np.ndarray
+    B: np.ndarray
+    C: np.ndarray
+    cols: np.ndarray
+    lam: float
+    T: np.ndarray
+    Ti: np.ndarray
+    J: np.ndarray
+    N: np.ndarray
+    index: int
+    noise: float
+    rates: np.ndarray  # A_f in the basis T: lam I - J^{-1}
+
+    @property
+    def rate(self) -> float:
+        """Size of the finite dynamics, 0 when it cannot be told from rounding."""
+        size = float(np.linalg.norm(self.rates, 2))
+        return size if size > self.noise * abs(self.lam) else 0.0
+
+
+def _pencil(M, A, B, C, scale) -> _Pencil:
+    rows, cols = _equilibrate(M, A, B, C, scale)
+    M, A = M * rows[:, None] * cols, A * rows[:, None] * cols
+    B, C = B * rows[:, None], C * cols
+    lam, Eh, T, r, index, cond = _split(M, A, scale)
+    if r == 0:
+        raise ValueError("the system has no dynamics: every state follows the input directly")
+    Ti = np.linalg.inv(T)
+    noise = 64 * len(A) * np.finfo(float).eps * cond * np.linalg.cond(T)
+    if noise > 1e-6:
+        raise ValueError(UNDECIDED)
+    J, N = Ti[:r] @ Eh @ T[:, :r], Ti[r:] @ Eh @ T[:, r:]
+    # on the finite part A_f = E^D A^ = lam I - J^{-1} (from lam E^ - A^ = I)
+    rates = lam * np.eye(r) - np.linalg.inv(J)
+    return _Pencil(M, A, B, C, cols, lam, T, Ti, J, N, index, noise, rates)
+
+
+def _pencil_at_its_rate(M, A, B, C) -> tuple[_Pencil, float]:
+    """:func:`_pencil` with a scale that fits the finite dynamics. The first guess
+    :math:`\\max |A| / \\max |M|` can be far too large, since the algebraic equations may have any
+    units; the finite part would then drown in rounding. So the scale is lowered until it is at
+    most 100 times the size of the finite dynamics, or until the equations can no longer be
+    solved (then the finite part has no dynamics that can be told from rounding)."""
     size_A, size_M = np.max(np.abs(A)), np.max(np.abs(M))
-    rows, cols, scale = np.ones(len(A)), np.ones(len(A)), 1.0
-    if size_A > 0 and size_M > 0:
-        scale = size_A / size_M
+    scale = float(size_A / size_M) if size_A > 0 and size_M > 0 else 1.0
+    best, error = None, None
     for _ in range(12):
-        S = (np.abs(M) * scale + np.abs(A)) * rows[:, None] * cols
-        r, c = S.max(axis=1), S.max(axis=0)
-        if min(r.min(), c.min()) == 0:
-            raise ValueError("the pair (M, A) is not regular: a zero row or column")
-        rows, cols = rows / np.sqrt(r), cols / np.sqrt(c)
-        left, right = (np.max(np.abs(X) * rows[:, None] * cols) for X in (M, A))
-        if left > 0 and right > 0:
-            scale = right / left
-    return 2.0 ** np.round(np.log2(rows)), 2.0 ** np.round(np.log2(cols)), scale
+        try:
+            found = _pencil(M, A, B, C, scale)
+        except ValueError as exc:
+            error = exc
+            if best is not None:
+                break
+            scale *= 1e-3
+            continue
+        best = (found, scale)
+        if found.rate >= 1e-2 * scale:
+            break
+        scale = found.rate if found.rate > 0 else scale * 1e-3
+    if best is None:
+        raise error
+    return best
 
 
 def _image_of_powers(E) -> tuple[np.ndarray, int]:
@@ -235,7 +308,7 @@ def _split(M, A, scale):
     Z, index_t = _image_of_powers(Eh.T)
     r = U.shape[1]
     if Z.shape[1] != r or index != index_t:
-        raise ValueError("finite and infinite part cannot be told apart in floating point")
+        raise ValueError(UNDECIDED)
     # the kernel of the powers is the orthogonal complement of the image for the transpose
     kernel = np.linalg.svd(Z.T)[2][r:].T if r else np.eye(len(M))
     return lam, Eh, np.hstack([U, kernel]), r, index, conds[best]
@@ -283,23 +356,14 @@ def positive_form(system) -> PositiveForm:
             raise ValueError("the system is not positive (see is_positive_system)")
         eye = np.eye(n)
         return PositiveForm(system, finite, (finite.D,), 0, eye, eye, eye)
-    rows, cols, scale = _equilibrate(M, A)
-    M, A = M * rows[:, None] * cols, A * rows[:, None] * cols
-    B, C = B * rows[:, None], C * cols
-    lam, Eh, T, r, index, cond = _split(M, A, scale)
-    if r == 0:
-        raise ValueError("the system has no dynamics: every state follows the input directly")
-    Ti = np.linalg.inv(T)
-    noise = 64 * n * np.finfo(float).eps * cond * np.linalg.cond(T)
-    if noise > 1e-6:
-        raise ValueError("finite and infinite part cannot be told apart in floating point")
+    pencil, scale = _pencil_at_its_rate(M, A, B, C)
+    M, A, B, C = pencil.M, pencil.A, pencil.B, pencil.C
+    lam, T, Ti, J, N = pencil.lam, pencil.T, pencil.Ti, pencil.J, pencil.N
+    cols, index, noise, r = pencil.cols, pencil.index, pencil.noise, len(J)
     Bh = np.linalg.solve(lam * M - A, B)
-    J = Ti[:r] @ Eh @ T[:, :r]
-    N = Ti[r:] @ Eh @ T[:, r:]
     Pr = T[:, :r] @ Ti[:r]
-    # on the finite part A_f = E^D A^ = lam I - J^{-1} (from lam E^ - A^ = I)
     Ji = np.linalg.inv(J)
-    Af = T[:, :r] @ (lam * np.eye(r) - Ji) @ Ti[:r]
+    Af = T[:, :r] @ pencil.rates @ Ti[:r]
     Bf = T[:, :r] @ Ji @ Ti[:r] @ Bh
     size_J = np.linalg.norm(Ji, 2)
     # on the infinite part A^ = lam N - I
@@ -340,14 +404,30 @@ def positive_form(system) -> PositiveForm:
         V=V * cols[:, None] / t,
         W=W / cols[:, None] * t,
     )
-    # one check of the whole computation: the transfer function at two points
-    for z in ((0.7 + 1.1j) * scale, 3.0 * scale):
-        inner = np.linalg.solve(z * M - A, B.astype(complex))
-        true = C @ inner + D
-        size = np.abs(C) @ np.abs(inner) + np.abs(D)
-        if np.any(np.abs(form.transfer(z) - true) > 1e-6 * size + 1e-300):
-            raise ValueError("finite and infinite part cannot be told apart in floating point")
+    _check_form(form, pencil, D, scale)
     return form
+
+
+def _check_form(form: PositiveForm, pencil: _Pencil, D, scale: float) -> None:
+    """Compares the transfer function of ``form`` with the equations at the scale of the
+    computation, at the rates of the finite part and for constant inputs; raises when they
+    differ by more than rounding."""
+    M, A, B, C = pencil.M, pencil.A, pencil.B, pencil.C
+    F = form.finite.A
+    ct = is_continuous_time(form.finite.time)
+    points = [(0.7 + 1.1j) * scale, 3.0 * scale, 0.0 if ct else 1.0]
+    distance = np.abs(np.linalg.eigvals(F if ct else F - np.eye(len(F))))
+    for d in {float(f"{x:.1e}") for x in distance if x > 0}:
+        points += [1j * d] if ct else [np.exp(1j * min(d, 3.0))]
+    for z in points:
+        P = z * M - A
+        if np.linalg.cond(P) > 1e12:  # a pole
+            continue
+        inner = np.linalg.solve(P, B.astype(complex))
+        size = np.abs(C) @ np.abs(inner) + np.abs(D)
+        floor = pencil.noise * np.outer(np.linalg.norm(C, axis=1), np.linalg.norm(inner, axis=0))
+        if np.any(np.abs(form.transfer(z) - (C @ inner + D)) > 1e-6 * size + floor + 1e-300):
+            raise ValueError(UNDECIDED)
 
 
 def _finite(system, A, B, C, D) -> LinearSystem:
@@ -406,8 +486,9 @@ def diagonal_gramian(A, B, *, continuous: bool, weights=None) -> np.ndarray:
     A semidefinite program (needs cvxpy) gives a candidate. Its remaining violation
     :math:`\\lambda > 0` is removed by adding a multiple of a strict solution in closed form:
     with :math:`K = -A` (:math:`I - A` in discrete time), :math:`K v = 1`, :math:`K^\\top w = 1`,
-    :math:`X = \\operatorname{diag}(v_i / w_i)`, the largest eigenvalue of :math:`A X + X A^\\top`
-    (of :math:`A X A^\\top - X`) is at most :math:`-1 / \\max_i w_i` (R-0168, item 1).
+    :math:`X = \\operatorname{diag}(v_i / w_i)`, and :math:`F = A X + X A^\\top`
+    (:math:`A X A^\\top - X`), the largest eigenvalue of the matrix
+    :math:`\\sqrt{w_i} F_{ij} \\sqrt{w_j}` is at most -1 (R-0168, item 1).
     """
     A, B = np.asarray(A, float), np.asarray(B, float)
     n = len(A)
@@ -415,39 +496,42 @@ def diagonal_gramian(A, B, *, continuous: bool, weights=None) -> np.ndarray:
     weights = np.ones(n) if weights is None else np.asarray(weights, float)
     if weights.shape != (n,) or not np.all(np.isfinite(weights)) or np.any(weights < 0):
         raise ValueError("weights must be n non-negative numbers")
-    BB = B @ B.T
-    size = float(np.linalg.norm(BB, 2))
-    if size == 0:
+    if not np.any(B):
         return np.zeros(n)
+    # p = x p' and the inequality multiplied by diag(sqrt(w)) from both sides: there the
+    # closed-form solution is p' = 1 with largest eigenvalue <= -1, whatever the units are
+    x, root = v / w, np.sqrt(w)
+    if continuous:
+        left = A * root[:, None] * x * root
+    else:
+        left = A * root[:, None] * np.sqrt(x)
+    Br = B * root[:, None]
+    BB = Br @ Br.T
+    size = float(np.linalg.norm(BB, 2))
 
     def lhs(p):
-        S = A * p + (A * p).T if continuous else (A * p) @ A.T - np.diag(p)
+        S = left * p + (left * p).T if continuous else (left * p) @ left.T - np.diag(v * p)
         return (S + S.T) / 2 + BB
 
-    # the solver sees the problem in the units in which the closed-form solution is the identity
-    x = v / w
-    unit = np.sqrt(x)
-    scaled = BB / unit[:, None] / unit
-    size_s = float(np.linalg.norm(scaled, 2))
-    p = _solve_inequality(A * unit / unit[:, None], scaled / size_s, continuous, weights * x)
-    p = np.zeros(n) if p is None else np.clip(p, 0.0, None) * size_s * x
+    p = _solve_inequality(left, v, BB / size, continuous, weights * x)
+    p = np.zeros(n) if p is None else np.clip(p, 0.0, None) * size
     for _ in range(3):
         S = lhs(p)
-        rounding = 8 * n * np.finfo(float).eps * (np.linalg.norm(S, 2) + size + _size(A, p))
+        terms = float(np.max(np.abs(left) @ p, initial=0.0) + np.max(v * p))
+        rounding = 8 * n * np.finfo(float).eps * (np.linalg.norm(S, 2) + size + terms)
         excess = float(np.linalg.eigvalsh(S)[-1]) + rounding
         if excess <= 0:
-            return p
-        p = p + 1.01 * excess * float(np.max(w)) * x
+            return p * x
+        p = p + 1.01 * excess
     if float(np.linalg.eigvalsh(lhs(p))[-1]) > 0:
-        raise ValueError("no diagonal solution found in floating point (nearly unstable system)")
-    return p
+        raise ValueError(
+            "no diagonal solution found in floating point (the system is nearly unstable, or its "
+            "states have very different rates)"
+        )
+    return p * x
 
 
-def _size(A, p) -> float:
-    return float(np.max(np.abs(A).sum(axis=1), initial=0.0) + 1.0) * float(np.max(p, initial=0.0))
-
-
-def _solve_inequality(A, BB, continuous, weights):
+def _solve_inequality(left, v, BB, continuous, weights):
     """The candidate of :func:`diagonal_gramian`, or None when the solver fails (the closed-form
     solution is then used alone)."""
     try:
@@ -456,10 +540,13 @@ def _solve_inequality(A, BB, continuous, weights):
         raise ImportError(
             "positive_balanced_truncation needs cvxpy (pip install 'ddma[sdp]')"
         ) from exc
-    n = len(A)
+    n = len(left)
     p = cp.Variable(n, nonneg=True)
     P = cp.diag(p)
-    S = A @ P + P @ A.T + BB if continuous else A @ P @ A.T - P + BB
+    if continuous:
+        S = left @ P + P @ left.T + BB
+    else:
+        S = left @ P @ left.T - cp.diag(cp.multiply(v, p)) + BB
     top = float(np.max(weights)) or 1.0
     problem = cp.Problem(cp.Minimize((weights / top) @ p), [(S + S.T) / 2 << 0])
     try:
