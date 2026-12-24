@@ -78,6 +78,11 @@ nfail = nfail + check(leaves && ~Ag.enabled(1) && ~Ajb.enabled(1), ...
 di = ddma.sign_stable_decomposition(@(x, u, w) x, 1, 1);
 Ai = ddma.build_mixed_monotone_abstraction(di, grid6, 0, []);
 nfail = nfail + check(all(Ai.enabled), 'a step that ends exactly on the border is kept');
+nfail = nfail + check(ddma.internal.boxes_inside([0 0], [1 1], [-Inf 0], [Inf 1], 0), ...
+    'an unbounded X without a margin');
+Fj = ddma.jacobian_bound_inclusion(@(x, u) x + 0 * u, 1, 1, 1, 'B_lo', 0, 'B_hi', 0);
+Aj = ddma.build_embedding_abstraction(ddma.embedding_system(Fj, 'X', {-0.3, 0.3}), grid6, 0);
+nfail = nfail + check(all(Aj.enabled), 'the embedding widens a bounded-derivative box once');
 if nfail, error('%d mixed-monotone test(s) failed', nfail); end
 fprintf('mixed-monotone tests passed\n');
 end

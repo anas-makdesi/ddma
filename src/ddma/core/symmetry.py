@@ -745,11 +745,18 @@ class SymmetricOracle:
 
     def _transport(self, a_lo, a_hi, blo, bhi):
         """The base boxes moved back. The margin against rounding is taken off before the move
-        and put on again after it, so that it fits the numbers of the moved box."""
+        and put on again after it, so that it fits the numbers of the moved box. Where the base
+        box has numbers more than 100 times larger, its own rounding error is no longer covered
+        by that, so a relative 1 % of its margin is added."""
         if self.margin:
             blo, bhi = unwiden(blo, bhi, self.margin)
         lo, hi = self.symmetry.image_box(a_lo, a_hi, blo, bhi)
-        return widen(lo, hi, self.margin) if self.margin else (lo, hi)
+        if not self.margin:
+            return lo, hi
+        size = 0.01 * np.maximum(np.abs(blo), np.abs(bhi)).max(axis=-1, keepdims=True)
+        lo = lo - self.margin * np.maximum(size - 1 - np.abs(lo), 0.0)
+        hi = hi + self.margin * np.maximum(size - 1 - np.abs(hi), 0.0)
+        return widen(lo, hi, self.margin)
 
     def box_image(self, lo, hi, u):
         """``(ylo, yhi)`` for cells ``[lo, hi]`` (k, n) and inputs ``u`` (k, m), as for

@@ -228,7 +228,11 @@ class JacobianBoundImage:
         """``(ylo, yhi)`` (k, n_x): boxes that contain :math:`f(x, u') + w` for all ``x`` in
         ``[lo, hi]`` (k, n_x), ``w`` in W and ``u'`` equal to ``u`` (k, n_u), or in
         ``[u, u_hi]`` when ``u_hi`` is given (then ``B_lo``, ``B_hi`` are needed). Widened by
-        a relative 1e-12 against rounding."""
+        a relative 1e-12 against rounding (:attr:`margin`)."""
+        return widen(*self.computed_box(lo, hi, u, u_hi), self.margin)
+
+    def computed_box(self, lo, hi, u, u_hi=None):
+        """The boxes of :meth:`box_image` before they are widened against rounding."""
         lo = np.atleast_2d(np.asarray(lo, float))
         hi = np.atleast_2d(np.asarray(hi, float))
         u = np.atleast_2d(np.asarray(u, float))
@@ -270,9 +274,20 @@ class JacobianBoundImage:
             if self.final == "lp" and verts:  # one call for all boxes, as without chunks
                 vals = [np.vstack([p[2][c] for p in parts]) for c in range(len(verts))]
                 yhi, ylo = self._lp(z_lo, z_hi, J_lo, J_hi, vals, verts, yhi, ylo)
+            # rounding of p +- rise, or of the LP, can miss the values found by a digit
+            ylo, yhi = self._hold(ylo, yhi, *(np.vstack([p[i] for p in parts]) for i in (4, 5)))
         ylo = ylo + self.w_lo
         yhi = yhi + self.w_hi
-        return widen(ylo, yhi, self.margin)
+        return ylo, yhi
+
+    def _hold(self, lower, upper, found_lo, found_hi):
+        """The boxes made to hold the values found on them, where they miss these by the
+        rounding margin at most. A larger miss means that the derivative bounds are wrong for
+        ``f``; the box is then left as it is (lower above upper is refused by the builders)."""
+        near_lo, near_hi = widen(lower, upper, self.margin)
+        lower = np.where(found_lo >= near_lo, np.minimum(lower, found_lo), lower)
+        upper = np.where(found_hi <= near_hi, np.maximum(upper, found_hi), upper)
+        return lower, upper
 
     #: evaluation points (boxes times points per box) handled at once by :meth:`box_image`
     CHUNK_POINTS = 2_000_000
@@ -347,8 +362,9 @@ class JacobianBoundImage:
         return vals, inverse.reshape(T, k)
 
     def _cone_bounds(self, z_lo, z_hi, J_lo, J_hi, u_fixed, free):
-        """Point bounds (3.10)-(3.11) of the boxes, and the vertex values for the LP final
-        step; ``free``: the coordinates with several sample positions."""
+        """Point bounds (3.10)-(3.11) of the boxes, the vertex values for the LP final step,
+        and the smallest and largest value found per box; ``free``: the coordinates with
+        several sample positions."""
         k, d = z_lo.shape
         width = z_hi - z_lo
         r = self.points_per_axis
@@ -412,22 +428,23 @@ class JacobianBoundImage:
                 fall = np.maximum(above[:, None, :] * neg_lo, below[:, None, :] * pos_hi).sum(-1)
                 upper = np.minimum(upper, fp + rise)
                 lower = np.maximum(lower, fp - fall)
-        for c in range(len(fracs)):
-            # the box holds the values found; rounding of p +- rise can miss them by a digit
-            lower = np.minimum(lower, fvals[row[c]])
-            upper = np.maximum(upper, fvals[row[c]])
+        found_lo = np.full((k, self.n_x), np.inf)
+        found_hi = np.full((k, self.n_x), -np.inf)
+        for r_c in row:
+            found_lo = np.minimum(found_lo, fvals[r_c])
+            found_hi = np.maximum(found_hi, fvals[r_c])
         vals, verts = [], []
         for c, (t, frac) in enumerate(zip(grid, fracs)):
             if np.all((t == 0.0) | (t == 1.0)):
                 vals.append(fvals[row[c]])
                 verts.append(frac == 1.0)
         if self.final != "lp" or not free.size:
-            return lower, upper, [], []
+            return lower, upper, [], [], found_lo, found_hi
         if lp_vertices:
             vals = [fvals[row[c]] for c in range(len(fracs), row.shape[0])]
             verts = lp_vertices
-        # the vertex values and positions for the LP final step (run by box_image)
-        return lower, upper, vals, verts
+        # the vertex values and positions for the LP final step (run by computed_box)
+        return lower, upper, vals, verts, found_lo, found_hi
 
     def _lp(self, z_lo, z_hi, J_lo, J_hi, vals, verts, upper, lower):
         from ..numerics._box_lp import max_min_affine

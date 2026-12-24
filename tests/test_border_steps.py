@@ -5,7 +5,7 @@ exactly on the border is kept."""
 import numpy as np
 import pytest
 
-from ddma import safety
+from ddma import RectangularPartition, safety
 from ddma.core import Box, BoxMeasurement, build_knowledge_abstraction, build_measured_abstraction
 from ddma.core.oracles import build_oracle_abstraction
 from ddma.core.sets import boxes_inside, unwiden, widen
@@ -13,6 +13,7 @@ from ddma.core.symmetry import SymmetricOracle, TranslationSymmetry
 from ddma.methods.embedding import (
     EmbeddingSystem,
     build_embedding_abstraction,
+    jacobian_bound_inclusion,
     natural_inclusion,
 )
 from ddma.methods.gp_abstraction import AffineImage, GPOracle
@@ -34,8 +35,21 @@ def _mixed(a, X, U, cells):
 
 def _jacobian(a, X, U, cells):
     return build_jacobian_bound_abstraction(
-        JacobianBoundImage(linear(a), [[a]], [[a]]), X, U, [cells]
+        JacobianBoundImage(linear(a), [[a]], [[a]]),
+        X,
+        U,
+        cells if isinstance(cells, RectangularPartition) else [cells],
     )
+
+
+def _programs(a, X, U, cells):
+    image = JacobianBoundImage(linear(a), [[a]], [[a]], final="lp")
+    return build_jacobian_bound_abstraction(image, X, U, [cells])
+
+
+def _embedded_jacobian(a, X, U, cells):
+    F = jacobian_bound_inclusion(JacobianBoundImage(linear(a), [[a]], [[a]]), n_u=1)
+    return build_embedding_abstraction(EmbeddingSystem(F, X=X), X, U, [cells])
 
 
 def _monotone(a, X, U, cells):
@@ -59,7 +73,7 @@ def _gaussian(a, X, U, cells):
     return build_oracle_abstraction(GPOracle(known, [], [0.0]), X, U, [cells])
 
 
-BUILDERS = [_mixed, _jacobian, _monotone, _tira, _embedding]
+BUILDERS = [_mixed, _jacobian, _programs, _embedded_jacobian, _monotone, _tira, _embedding]
 
 
 @pytest.mark.parametrize("build", BUILDERS)
@@ -105,9 +119,7 @@ def test_a_box_image_without_a_margin_gets_no_tolerance():
 
     assert not build_box_abstraction(image, X, u, [4]).enabled[[0, 3], 0].any()
     assert build_box_abstraction(image, X, u, [4], margin=1e-12).enabled.all()
-    # a partition whose edges miss X by rounding: the successors must lie in the cells too
-    from ddma import RectangularPartition
-
+    # a partition whose edges miss X by rounding: the successors must lie in the cells
     P = RectangularPartition([[0.0, 0.5, 1.0 - 5e-13]])
     A = build_box_abstraction(lambda lo, hi, u: (lo, np.where(hi > 0.6, 1.0, hi)), X, u, P)
     assert A.enabled[0, 0] and not A.enabled[1, 0]
@@ -165,3 +177,48 @@ def test_widen_and_unwiden():
     assert not boxes_inside(*widen(X, above, 1e-12), X, X, 1e-12).any()
     assert not boxes_inside(*widen(below, X, 1e-12), X, X, 1e-12).any()
     assert not boxes_inside([[np.nan]], [[0.0]], [0.0], [1.0]).any()
+    # the inverse is a closed form, so it holds for large margins too
+    for m in (1e-5, 1e-3, 0.1):
+        lo, hi = unwiden(*widen(X, X, m), m)
+        assert np.allclose(lo, X, rtol=1e-14, atol=1e-16) and np.allclose(
+            hi, X, rtol=1e-14, atol=1e-16
+        )
+
+
+def test_wrong_derivative_bounds_are_still_noticed():
+    """f = 10 x with stated slopes in [0, 1]: the values found contradict the bounds."""
+    image = JacobianBoundImage(linear(10.0), [[0.0]], [[1.0]])
+    with pytest.raises(ValueError, match="empty or undefined"):
+        build_jacobian_bound_abstraction(image, Box([-1.0], [1.0]), np.zeros((1, 1)), [40])
+
+
+def test_partition_whose_edges_miss_X_by_rounding():
+    """Edges i * (b / c) can end one digit past b: the cells' end is then the border."""
+    for b, c in ((0.7, 3), (1.1, 6), (2.3, 11), (0.3, 7), (1.3, 14)):
+        P = RectangularPartition([[i * (b / c) for i in range(c + 1)]])
+        assert _jacobian(1.0, Box([0.0], [b]), np.zeros((1, 1)), P).enabled.all()
+
+
+def test_clipped_range_of_a_learned_map_gets_the_margin_last():
+    known = AffineImage(np.eye(1), np.eye(1), np.zeros(1))
+    oracle = GPOracle(known, [], [0.0], clip={0: (0.0, 1 + 9e-13)})
+    X = Box([0.0], [1.0])
+    assert not build_oracle_abstraction(oracle, X, np.array([[0.1]]), [4]).enabled[3, 0]
+
+
+def test_moved_boxes_far_from_their_representative():
+    """The representative cell lies at 1e6, so its box carries a rounding error of 1e-10: the
+    moved box near 0 still contains the exact successor."""
+    from fractions import Fraction
+
+    def step(x, u, w=None):
+        return x + u
+
+    rng = np.random.default_rng(3)
+    lo, u = rng.uniform(0, 1, (200, 1)), rng.uniform(0, 1, (200, 1))
+    oracle = SymmetricOracle(
+        MonotoneReachability(step, eps=[0]), TranslationSymmetry(1, axes=[0], anchor=[1e6])
+    )
+    ylo, yhi = oracle.box_image(lo, lo, u)
+    exact = [Fraction(a) + Fraction(b) for a, b in zip(lo[:, 0], u[:, 0])]
+    assert all(Fraction(a) <= y <= Fraction(b) for a, y, b in zip(ylo[:, 0], exact, yhi[:, 0]))

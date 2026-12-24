@@ -18,8 +18,11 @@ n = numel(Xedges);
 shX = ddma.grid_shape(Xedges);
 nQ = prod(shX); nP = U.n_cells;
 lo_g = Xlo(:)'; hi_g = Xhi(:)';
-in_lo = max(lo_g, cellfun(@(e) e(1), Xedges(:)'));
-in_hi = min(hi_g, cellfun(@(e) e(end), Xedges(:)'));
+% where the cells end at X up to rounding of their edges, their end is the border
+g_lo = cellfun(@(e) e(1), Xedges(:)'); g_hi = cellfun(@(e) e(end), Xedges(:)');
+ends = 1e-12 * (1 + max(abs([lo_g hi_g])));
+in_lo = max(lo_g, g_lo); same = abs(g_lo - lo_g) <= ends; in_lo(same) = g_lo(same);
+in_hi = min(hi_g, g_hi); same = abs(g_hi - hi_g) <= ends; in_hi(same) = g_hi(same);
 subs = ddma.all_subs(shX);
 clo = zeros(nQ, n); chi = clo;
 for j = 1:n

@@ -592,17 +592,17 @@ def unwiden(lo, hi, margin: float) -> tuple:
     """The boxes that :func:`widen` turned into ``[lo, hi]``: per bound the outermost number
     that :func:`widen` does not move past the given bound, so not less than the original box
     (up to about 1e-27 for bounds near 0, where ``1 + |bound|`` loses digits) and at most the
-    last digit more. Infinite bounds stay."""
+    last digit more. Infinite bounds stay. Needs ``margin`` below 1."""
 
     def upper(w):
         w = np.asarray(w, float)
-        r = np.where(np.isfinite(w), w, 0.0)
-        for _ in range(3):  # r + margin (1 + |r|) = w, solved up to the last digits
-            r = np.where(np.isfinite(w), w, 0.0) - margin * (1 + np.abs(r))
+        r = np.where(np.isfinite(w), w, 0.0) - margin
+        r = r / np.where(r >= 0, 1 + margin, 1 - margin)  # r + margin (1 + |r|) = w
         out, gap = np.full(w.shape, -np.inf), np.spacing(np.maximum(np.abs(r), margin))
         for k in range(-3, 4):
             c = r + k * gap
             out = np.where(c + margin * (1 + np.abs(c)) <= w, np.maximum(out, c), out)
+        out = np.where(np.isfinite(out), out, r + 3 * gap)
         return np.where(np.isfinite(w), out, w)
 
     return -upper(-np.asarray(lo, float)), upper(hi)
@@ -612,15 +612,16 @@ def boxes_inside(lo, hi, X_lo, X_hi, margin: float = 0.0) -> np.ndarray:
     """Whether each successor box ``[lo, hi]`` (arrays (..., n)) lies in the state box
     ``[X_lo, X_hi]``: shape (...), False for a box with a bound that is not a number.
 
-    The one test with which the grid builders enable a pair. A state outside ``X`` lies in no
-    cell, so no input is known there: a step that passes ``X`` by the last digit already
-    breaks the relation (every successor needs a related cell).
+    The test with which the builders of grids from box images enable a pair. A state outside
+    ``X`` lies in no cell, so no input is known there: a step that passes ``X`` by the last
+    digit already breaks the relation (every successor needs a related cell).
 
     ``margin``: the relative rounding margin by which the box was widened (:func:`widen`), 0
     for a box that was not. The box as computed, before it was widened, must lie in ``X``.
     That is the same as comparing with ``X`` widened by the same formula, because the formula
-    increases with the bound [elementary] (up to the rounding of the formula itself, below
-    1e-27 at a bound 0 of ``X``, else at most the last digit). So a step that ends exactly on
+    increases with the bound [elementary] (up to the rounding of the formula itself: at
+    most about 1e-27 for bounds of ``X`` up to 1e-12, else no representable number past the
+    bound passes). So a step that ends exactly on
     the border is kept, for example a constant coordinate at the end of its range, and one
     computed beyond it is not. What is left is the rounding error of the computed box."""
     if margin:

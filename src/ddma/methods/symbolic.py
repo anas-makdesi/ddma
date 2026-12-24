@@ -1081,8 +1081,11 @@ def build_box_abstraction(
         uniform = True
     Up = FinitePointPartition(np.asarray(inputs, float))
     lo, hi = Xp.cell_boxes(np.arange(Xp.n_cells))
-    # successors must lie in X and in the cells (their box is X up to rounding of the edges)
-    in_lo, in_hi = np.maximum(X_lo, Xp.lo), np.minimum(X_hi, Xp.hi)
+    # successors must lie in X and in the cells; where the cells end at X up to rounding of
+    # their edges, their end is the border: every state up to it has a cell
+    ends = 1e-12 * (1 + max(np.abs(X_lo).max(), np.abs(X_hi).max()))
+    in_lo = np.where(np.abs(Xp.lo - X_lo) <= ends, Xp.lo, np.maximum(X_lo, Xp.lo))
+    in_hi = np.where(np.abs(Xp.hi - X_hi) <= ends, Xp.hi, np.minimum(X_hi, Xp.hi))
     n_q, n_p = Xp.n_cells, Up.n_cells
     shape = np.asarray(Xp.shape)
     enabled = np.zeros((n_q, n_p), bool)

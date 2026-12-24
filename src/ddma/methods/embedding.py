@@ -596,15 +596,16 @@ def jacobian_bound_inclusion(image, n_u: int = 0) -> InclusionFunction:
     """Inclusion function from Anas Makdesi's bounded-derivative box image of a known map
     (``image``: a :class:`ddma.methods.jacobian_image.JacobianBoundImage`; thesis Ch. 3, Prop. 7,
     Prop. 10). Its additive disturbance box is part of ``image`` (so ``n_w`` = 0); input
-    boxes need ``image.B_lo``, ``B_hi``."""
+    boxes need ``image.B_lo``, ``B_hi``. As for the other
+    inclusion functions, the boxes are not widened against rounding: their user does that."""
     n_x = image.n_x
 
     def fn(z_lo, z_hi):
         x_lo, x_hi = z_lo[:, :n_x], z_hi[:, :n_x]
         u_lo, u_hi = z_lo[:, n_x:], z_hi[:, n_x:]
         if n_u == 0 or np.array_equal(u_lo, u_hi):
-            return image.box_image(x_lo, x_hi, u_lo)
-        return image.box_image(x_lo, x_hi, u_lo, u_hi)
+            return image.computed_box(x_lo, x_hi, u_lo)
+        return image.computed_box(x_lo, x_hi, u_lo, u_hi)
 
     return InclusionFunction(
         fn, n_x, n_u, 0, name="jacobian_bounds", source=Citation(

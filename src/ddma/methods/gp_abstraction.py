@@ -185,12 +185,12 @@ class GPOracle:
             a, b = self.residual_range(j, lo, hi)
             ylo[:, res.output] += a
             yhi[:, res.output] += b
-        ylo, yhi = widen(ylo - self.noise, yhi + self.noise, self.margin)
+        ylo, yhi = ylo - self.noise, yhi + self.noise
         for i, (a, b) in self.clip.items():
             ylo[:, i], yhi[:, i] = np.maximum(ylo[:, i], a), np.minimum(yhi[:, i], b)
             if np.any(ylo[:, i] > yhi[:, i]):
                 raise ValueError(f"coordinate {i} cannot stay in its assumed range")
-        return ylo, yhi
+        return widen(ylo, yhi, self.margin)
 
     def assumption(self) -> Assumption:
         """The RKHS norm bounds, the noise bounds and, if any, the assumed ranges."""
