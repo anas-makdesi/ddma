@@ -123,7 +123,8 @@ def _hull_rep(V):
     Qhull repeats a facet it cut into simplices. Of the rows (h, k), with ``h`` of unit length,
     that agree to 10 digits, ``k`` measured by the largest coordinate ``s`` of ``V`` (at least
     1), one is kept: a point x of the kept rows violates a dropped one by at most
-    ``1e-10 * (|x|_1 + s)`` [elementary]."""
+    ``1e-10 * (|x|_1 + s)`` [elementary]. This bounds each row, not the distance to the hull:
+    the tip of a needle about 1e-10 times as thick as long can move by more."""
     V = np.asarray(V, float)
     m, n = V.shape
     c = V.mean(axis=0)

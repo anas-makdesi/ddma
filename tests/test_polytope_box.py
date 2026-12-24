@@ -477,10 +477,18 @@ def test_inclusion_in_a_large_square():
 
 
 def test_a_large_polygon_has_all_its_corners():
-    """1000 corners at radius 1e8: 324 sides were lost, and points 490 outside accepted."""
+    """1000 corners at radius 1e8: 324 sides were lost, and points 490 and more outside accepted."""
     a = 2 * np.pi * np.arange(1000) / 1000
     P = Polytope.from_vertices(1e8 * np.c_[np.cos(a), np.sin(a)])
     b = a + np.pi / 1000  # the middle of each side, at radius 1e8 * cos(pi / 1000)
     middle = 1e8 * np.cos(np.pi / 1000) * np.c_[np.cos(b), np.sin(b)]
     assert P.contains(middle * (1 - 1e-8)).all()
     assert not P.contains(middle * (1 + 1e-8)).any()
+
+
+@pytest.mark.parametrize("length, width", [(1e4, 0.003), (1e5, 0.3), (1e6, 30)])
+def test_a_flat_rhombus_keeps_its_sides(length, width):
+    """Sides at a small angle were taken for one already at sizes of 1e4."""
+    P = Polytope.from_vertices([[length, 0], [-length, 0], [0, width], [0, -width]])
+    assert P.n_rows == 4
+    assert not P.contains([-10 * length, 10 * width])
