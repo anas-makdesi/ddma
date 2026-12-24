@@ -161,6 +161,17 @@ PRESETS["full"][_THERMAL_READ] = Budget(
 #: Sec. 5.3.2: "eight evenly spaced input values from the input space [15, 22]")
 N_INPUTS = 8
 
+#: the six-state system of Samari et al. 2026 (two inputs, two outputs)
+_SIX = "six_state_samari"
+PRESETS["quick"][_SIX] = Budget(
+    n_test=500,
+    options={"cells_k2": 40, "cells_k3": 12, "input_points": 7, "n_sim": 50, "lqr_weight": 1.0},
+)
+PRESETS["full"][_SIX] = Budget(
+    n_test=2_000,
+    options={"cells_k2": 100, "cells_k3": 30, "input_points": 9, "n_sim": 200, "lqr_weight": 1.0},
+)
+
 
 for _m in (
     Metric(
