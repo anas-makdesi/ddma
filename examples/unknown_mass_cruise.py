@@ -32,6 +32,7 @@ import sys
 import numpy as np
 
 from ddma.core import Box, ParametricSystem, UnknownConstants, consistent_constants, for_each_piece
+from ddma.core.sets import widen
 from ddma.methods.mixed_monotone import safety_controller
 from ddma.methods.symbolic import build_box_abstraction
 
@@ -42,6 +43,7 @@ U = Box([FORCES.min()], [FORCES.max()])
 W = Box([-2.0], [2.0])
 MASSES = Box([1000.0], [1400.0])
 M_TRUE = 1250.0
+MARGIN = 1e-12  # against rounding, on every box image
 
 
 def drag(v):
@@ -98,8 +100,7 @@ def box_image(system):
         l_hi = np.clip(hi[:, 2] + w_hi * T0, 5.0, 25.0)
         ylo = np.stack([d_lo, np.minimum(*lo_v), l_lo], 1)
         yhi = np.stack([d_hi, np.maximum(*hi_v), l_hi], 1)
-        pad = 1e-12 * (1 + np.abs(ylo)), 1e-12 * (1 + np.abs(yhi))
-        return ylo - pad[0], yhi + pad[1]
+        return widen(ylo, yhi, MARGIN)
 
     return image
 
@@ -111,6 +112,7 @@ def solve(system, cells=(90, 90, 30)):
         X,
         FORCES,
         cells,
+        margin=MARGIN,
         how="interval image of the follower over the cell and the disturbance box",
         system=system,
         method_name="example.unknown_mass_cruise",

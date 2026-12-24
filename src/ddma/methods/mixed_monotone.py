@@ -50,6 +50,7 @@ from collections.abc import Callable, Sequence
 import numpy as np
 
 from ..core import Assumption, Citation, Guarantee, SpecificationSatisfied
+from ..core.sets import widen
 from ..synthesis.controllers import Controller, safety
 
 __all__ = [
@@ -121,6 +122,9 @@ class DecompositionFunction:
       citation of the construction of ``d`` (default: Defs. 2-3).
     """
 
+    #: relative margin against rounding on every box (:func:`ddma.core.sets.widen`)
+    margin = _MARGIN
+
     def __init__(
         self,
         d: Callable,
@@ -176,8 +180,9 @@ class DecompositionFunction:
                     "decomposition function (C2/C3 fail) on this box"
                 )
             a, b = np.minimum(a, b), np.maximum(a, b)
-            ylo.append(a - _MARGIN * (1 + np.abs(a)))
-            yhi.append(b + _MARGIN * (1 + np.abs(b)))
+            a, b = widen(a, b, self.margin)
+            ylo.append(a)
+            yhi.append(b)
         if len(ylo) == 1:
             return ylo[0], yhi[0]
         return np.stack(ylo), np.stack(yhi)
@@ -324,6 +329,7 @@ def build_mixed_monotone_abstraction(
         inputs,
         cells,
         assume_invariant=assume_invariant,
+        margin=decomposition.margin,
         assumption=decomposition.assumption(),
         how=(
             "box images from two evaluations of a decomposition function (Thm. 1), "
