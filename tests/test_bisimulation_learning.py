@@ -493,6 +493,7 @@ def test_time_limit():
 
 PATH = """
 import sys, time
+import z3
 from ddma.methods import bisimulation_learning as m
 from ddma.methods.integer_program import IntegerProgram, ite
 
@@ -504,7 +505,13 @@ def slow(self):  # a machine on which every question takes longer
     print("question", len(self.tracked))
     return solve(self)
 
+def limit(self, name, value, set_=z3.Solver.set):  # 60 s per question, less what is used up
+    if name == "timeout" and value < 30_000:
+        print("cut off by the clock")
+    set_(self, name, value)
+
 m._Learner.solve = slow
+z3.Solver.set = limit
 p = IntegerProgram(
     ("x", "y"),
     lambda s: (ite(s[0] > s[1], s[0] - s[1], s[0]), ite(s[1] > s[0], s[1] - s[0], s[1])),
@@ -526,6 +533,7 @@ def test_the_search_does_not_depend_on_the_speed_of_the_machine():
         for delay in ("0", "0.02")
     ]
     assert paths[0] == paths[1]
+    assert "clock" not in paths[0]
     lines = [line for line in paths[0].splitlines() if line.startswith("sizes")]
     assert any(p == q for p, q in zip(lines, lines[1:]))  # the same template, started afresh
 

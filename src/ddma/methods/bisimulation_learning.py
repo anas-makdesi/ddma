@@ -78,7 +78,7 @@ SIZES = ((0, 1), (1, 2), (2, 2), (2, 3), (2, 4), (3, 4), (3, 6), (3, 8))
 BUDGETS = ((1, 16), (2, 256), (8, 65536), (8, 2**32))
 
 #: The learner starts afresh with another seed after this many steps of Z3 (its "resource count",
-#: some seconds), then after twice as many, and so on, at most ``MOST_STARTS`` times.
+#: about 5 to 25 seconds), then after twice as many, and so on, at most ``MOST_STARTS`` times.
 PATIENCE = 25_000_000
 MOST_STARTS = 7
 
