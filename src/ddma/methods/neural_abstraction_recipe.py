@@ -248,7 +248,7 @@ def _applies(b):
             "derived: network bounds per cell and input point; ddma.safety",
         )
     ),
-    version="1",
+    version="2",
 )
 def _neural_safety(view, ctx, activation="relu"):
     from ..core.oracles import build_oracle_abstraction
@@ -310,7 +310,7 @@ def _neural_safety(view, ctx, activation="relu"):
             "derived: network bounds per cell and input point; ddma.safety",
         )
     ),
-    version="1",
+    version="2",
 )
 def _sigmoid_safety(view, ctx):
     return _neural_safety(view, ctx, "sigmoid")
