@@ -467,6 +467,32 @@ def test_parts_that_equality_leaves_out_and_values_on_demand():
     assert _differences(_nonlinear(Gain(1.0)), _nonlinear(Gain(1.0))) == ()
     assert _differences(_nonlinear(Gain(1.0)), _nonlinear(Gain(1.0, 4.0))) == ("dynamics",)
 
+    @dataclass(frozen=True)
+    class Outer:
+        inner: Gain
+
+        def __call__(self, x, u, w=None):
+            return self.inner(x, u)
+
+    a, b = Outer(Gain(1.0)), Outer(Gain(1.0, 4.0))
+    assert _differences(_nonlinear(a), _nonlinear(Outer(Gain(1.0)))) == ()
+    assert _differences(_nonlinear(a), _nonlinear(b)) == ("dynamics",)
+
+    class Scaled(Gain):  # no dataclass of its own: == does not see its attribute
+        def __init__(self, a, scale):
+            super().__init__(a)
+            object.__setattr__(self, "scale", scale)
+
+    a, b = _nonlinear(Scaled(1.0, 1.0)), _nonlinear(Scaled(1.0, 2.0))
+    assert _differences(a, b) == ("dynamics",)
+
+    class Loop(Gain):  # contains itself: a refusal, not a crash
+        def __init__(self):
+            super().__init__(1.0)
+            object.__setattr__(self, "me", self)
+
+    assert _differences(_nonlinear(Loop()), _nonlinear(Loop())) == ("dynamics",)
+
     class Cached(core.DiscreteTimeSystem):
         @cached_property
         def table(self):

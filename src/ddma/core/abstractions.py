@@ -57,7 +57,7 @@ def _same_uncertainty(a, b) -> bool:
         return (u.support, u.distribution) if isinstance(u, Uncertainty) else (u, None)
 
     (support_a, law_a), (support_b, law_b) = parts(a), parts(b)
-    return same_set(support_a, support_b) and law_a is law_b
+    return _same_part(support_a, support_b) and law_a is law_b
 
 
 #: labels: they name coordinates and do not change how a system moves
@@ -93,10 +93,11 @@ def _same_part(a, b) -> bool:
         )
     if not is_dataclass(a) or type(a) is not type(b):
         return same_set(a, b)
-    if same_set(a, b):  # == leaves out the fields declared with compare=False
-        hidden = [f.name for f in fields(a) if not f.compare]
-        return all(_same_part(getattr(a, n), getattr(b, n)) for n in hidden)
-    return not _differences(a, b)
+    # not by ==, which leaves out fields declared with compare=False and attributes of subclasses
+    try:
+        return not _differences(a, b)
+    except RecursionError:  # a record that contains itself: not provably equal
+        return False
 
 
 def _differences(a, b) -> tuple:
