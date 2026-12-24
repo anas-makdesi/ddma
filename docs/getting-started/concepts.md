@@ -534,6 +534,12 @@ the output $x$ by functions of it: $y(0) = \psi(x(0))$ with the **lifting** $\ps
 $n_x$ coordinates of $y$; the source writes $C y$). Later states need not lie on the graph of $\psi$. The relation $Y \preceq Z$ between lifted systems (Def. 9) implies an alternating
 simulation from $Z$ to $Y$ with equal outputs and the same input. The converse fails: $\preceq$ also constrains moves that leave the output set (R-0156, item 3).
 
+**Smaller nonlinear system and invariance equation** (Niu, Girard and Scarciotti 2026, (12), (14), (15),
+`niu2026approximate`). The abstract system $\dot{\hat x} = \bar\phi(\hat x) + \delta(\hat x) \hat u$, $\hat y = C p(\hat x)$ has fewer
+states than $\dot x = f(x, u)$. The maps $p$ (abstract state to concrete state) and $l$ (abstract state to concrete input) solve
+$Dp(\hat x)\, \bar\phi(\hat x) = f(p(\hat x), l(\hat x))$, so that $x = p(\hat x)$ stays true while $\hat u = 0$. The source writes $\xi, v, \psi$ for
+$\hat x, \hat u, \hat y$. In R-0172 $\delta$ is this scaling and not a probability.
+
 **Steps of different length** (Janssens, Banse, Calbert and Jungers 2025, eq. (6),
 `janssens2025agile`). When the controller also chooses how long to hold each input, from a
 finite set $\mathcal{T} \subset (0, \infty)$, the system is the transition system with inputs

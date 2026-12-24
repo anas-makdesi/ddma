@@ -1124,6 +1124,34 @@ them (Aspeel and Ozay 2024; R-0156); see :doc:`../methods/aspeel2024simulation`.
 .. autoclass:: ddma.methods.lifted_systems.RefinementWitness
    :members: contains, to_dict
 
+Control through a smaller nonlinear model (``ddma.methods.nonlinear_hierarchical_control``)
+--------------------------------------------------------------------------------------------
+
+A controller for a system with few states runs one with many, with a proven output error (Niu,
+Girard and Scarciotti 2026; R-0172); see :doc:`../methods/niu2026approximate`.
+
+.. automodule:: ddma.methods.nonlinear_hierarchical_control
+   :no-members:
+
+.. autoclass:: ddma.methods.nonlinear_hierarchical_control.BilinearSystem
+   :members: n, m, state_matrix, rhs, input_matrix, steady_state, steady_state_slope, vertices, as_system
+.. autoclass:: ddma.methods.nonlinear_hierarchical_control.SmoothAbstraction
+   :members: r, residual
+.. autofunction:: ddma.methods.nonlinear_hierarchical_control.equilibrium_abstraction
+.. autofunction:: ddma.methods.nonlinear_hierarchical_control.linear_abstraction
+.. autofunction:: ddma.methods.nonlinear_hierarchical_control.jacobian_vertices
+.. autofunction:: ddma.methods.nonlinear_hierarchical_control.vertex_certificate
+.. autofunction:: ddma.methods.nonlinear_hierarchical_control.design_interface
+.. autoclass:: ddma.methods.nonlinear_hierarchical_control.NonlinearDesign
+   :members: rate, function, gain, output_bound, input_bound, travel_time, plan_error, abstract_system, simulate, as_abstraction, follow_output
+.. autoclass:: ddma.methods.nonlinear_hierarchical_control.PlanError
+   :members: largest
+.. autoclass:: ddma.methods.nonlinear_hierarchical_control.NonlinearInterface
+   :members: concrete_inputs, to_dict
+.. autoclass:: ddma.methods.nonlinear_hierarchical_control.NonlinearSimulationFunction
+   :members: value, to_dict
+.. autofunction:: ddma.methods.nonlinear_hierarchical_control.moment
+
 Polynomials with exact coefficients (``ddma.numerics.polynomials``)
 -------------------------------------------------------------------
 
