@@ -133,6 +133,18 @@ def _parts(system, external: int):
     return A, B, C, E[:, :external], E[:, external:]
 
 
+def _with_outputs(system):
+    """The system with the whole space as output space, where it names none."""
+    from dataclasses import replace
+
+    from ..core import Box, LinearSystem
+
+    if not isinstance(system, LinearSystem) or system.output_space is not None:
+        return system
+    p = len(system.C)
+    return replace(system, output_space=Box([-np.inf] * p, [np.inf] * p))
+
+
 def _joint(concrete, abstract, bound: EnergyBound, interface: EnergyInterface):
     """The matrices of the source's eq. (7) for x = (x_c, x_a), after the systems, the bound and
     the shapes were checked (:class:`~ddma.core.RelationError`, ValueError)."""
@@ -253,7 +265,7 @@ def check_energy_abstraction(
     Decided in exact arithmetic on the numbers as stored: True is a proof for them, also of the
     stability of the joint system. ``bound`` must have a storage, ``feedback_bound``, ``external``,
     ``virtual_weight`` and, when the concrete system has a disturbance, ``disturbance_weight``."""
-    joint = _joint(concrete, abstract, bound, interface)
+    joint = _joint(_with_outputs(concrete), _with_outputs(abstract), bound, interface)
     if multiplier is None:
         found = _find_multiplier(joint, bound, interface.K, interface.G)
         if found is None:
@@ -544,7 +556,7 @@ def _bound(gap_weight, input_weight, feedback_bound, external, virtual_weight, d
 # Margins of the inequality to try, in scaled units. The best interface lies on the edge of the
 # inequality, so the solver's numbers can miss the exact check by its tolerance: then a larger
 # margin helps. A smaller one helps where the inequality has little room.
-_STRICT = (1e-5, 1e-4, 1e-3, 1e-7, 1e-9)
+_STRICT = (1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1e-7, 1e-9)
 
 
 def energy_interface(
@@ -578,6 +590,7 @@ def energy_interface(
     import cvxpy as cp
 
     _need_sdp()
+    concrete, abstract = _with_outputs(concrete), _with_outputs(abstract)
     bound = _bound(gap_weight, input_weight, feedback_bound, external, virtual_weight,
                    disturbance_weight)  # fmt: skip
     _refuse(concrete, abstract, bound)
@@ -682,10 +695,11 @@ def energy_abstraction(
 
     A concrete system without an ``output_space`` gets the whole space as one in the result.
 
+    With a large ``virtual_weight`` the bound pays for nearly all that :math:`v_a` does, and the
+    interface may be almost 0 also without :math:`d_a`: compare the size of ``interface.K``.
+
     Raises :class:`~ddma.numerics.certificates.CertificateError` when nothing passes the check,
     which is no proof that there is no such abstraction."""
-    from dataclasses import replace
-
     import cvxpy as cp
 
     from ..core import Box, ContinuousTime, LinearSystem
@@ -699,11 +713,10 @@ def energy_abstraction(
     if not isinstance(concrete, LinearSystem) or concrete.E is None or concrete.n_w < k:
         raise ValueError(f"the concrete system must be linear with at least {k} columns in E")
 
+    concrete = _with_outputs(concrete)
+
     def whole(n):
         return Box([-np.inf] * n, [np.inf] * n)
-
-    if concrete.output_space is None:
-        concrete = replace(concrete, output_space=whole(len(concrete.C)))
 
     def small(Aa, Ba, Ca, Ea):
         spaces = [whole(m) for m in (len(Aa), Ba.shape[1], len(Ca))]

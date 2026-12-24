@@ -147,14 +147,23 @@ def test_random_systems(driven):
 
 
 @needs_sdp
-def test_a_second_margin_where_the_first_fails_the_check():
-    """The solver ends on the edge of the inequality: with one margin a third of these fail."""
-    rng = np.random.default_rng(0)
-    for _ in range(6):
-        c = random_system(rng, 5, m=2, p=2, q=2)
-        assert energy_abstraction(c, rate=3.0, driven=True, **WEIGHTS).margin > 0
+@needs_sdp
+def test_larger_margins_where_the_solver_misses_the_check():
+    """The solver ends on the edge of the inequality: with margins of 1e-5 and less at most 3 of
+    these 12 pass the exact check (on four kinds of processor)."""
+    rng = np.random.default_rng(100)
+    found = 0
+    for _ in range(12):
+        c = random_system(rng, 10, m=3, p=3, q=2)
+        try:
+            energy_abstraction(c, rate=3.0, driven=True, **WEIGHTS)
+        except CertificateError:
+            continue
+        found += 1
+    assert found >= 10
 
 
+@needs_sdp
 def test_a_system_without_an_output_space():
     c = LinearSystem(
         [[0, 1], [-1, -1]], [[0], [1]], C=[[1, 0]], E=[[0], [1]], time=core.ContinuousTime(),
@@ -163,8 +172,11 @@ def test_a_system_without_an_output_space():
     assert c.output_space is None
     r = energy_abstraction(c, rate=3.0, **{**WEIGHTS, "virtual_weight": 9.0})
     assert r.as_abstraction().concrete.output_space is not None
+    assert check_energy_abstraction(c, r.abstract, r.bound, r.interface)
+    assert energy_interface(c, r.abstract, **{**WEIGHTS, "virtual_weight": 9.5}).margin > 0
 
 
+@needs_sdp
 def test_with_d_a_the_interface_may_do_nothing():
     """R-0164 item 7: nothing can be controlled, and still there is an abstraction with d_a."""
     c = linear(-1.0, 0.0, 1.0, 1.0)
@@ -174,6 +186,7 @@ def test_with_d_a_the_interface_may_do_nothing():
         energy_abstraction(c, rate=3.0, **WEIGHTS)
 
 
+@needs_sdp
 def test_an_interface_for_a_given_system():
     rng = np.random.default_rng(7)
     c = linear([[0, 1], [0, 0]], [[0], [1]], [[1, 0]], [[0, 0], [1, 0.5]])

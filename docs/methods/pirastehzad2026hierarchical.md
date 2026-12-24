@@ -54,7 +54,8 @@ bounds the gap at single times.
   room for an objective: the smallest $t$ with $|K x|^2 \le t V(x)$, so the interface asks for no more input than needed.
 - **The rank condition** $\operatorname{rank} \Phi \le n_a$ makes Thm. 2 nonconvex. ddma minimises the trace of $\Phi$ and cuts it to `order` directions, a heuristic. For
   outputs that can be reached directly it returns one state per output, and `order` is then only an upper limit.
-- **$\mu$ and $\zeta$ are part of the result.** The source asks only that they exist. $\zeta$ decides how well a constant target is followed, so ddma asks for it.
+- **$\mu$ and $\zeta$ are part of the result.** The source asks only that they exist. $\zeta$ decides how well a constant target is followed, so ddma asks for it. With a
+  large $\zeta$ the bound pays for nearly all that $v_a$ does, and the interface may be almost 0.
 - **Check.** The inequality with $\mu, \zeta$ and the multiplier for $L$ is decided for the stored numbers in exact arithmetic (fractions), so the solver is not trusted.
 
 ## Guarantee
