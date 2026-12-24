@@ -147,7 +147,6 @@ def test_random_systems(driven):
 
 
 @needs_sdp
-@needs_sdp
 def test_larger_margins_where_the_solver_misses_the_check():
     """The solver ends on the edge of the inequality: with margins of 1e-5 and less at most 3 of
     these 12 pass the exact check (on four kinds of processor)."""
