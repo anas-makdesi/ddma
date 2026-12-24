@@ -153,8 +153,12 @@ def test_plan_checks_find_every_kind_of_mistake():
     go[0, 0, 1] = 2
     stay = Cycle((1,), (0,))
     assert CountingPlan(problem, (go,), (stay,), ([2],)).violations() == []
-    assert "inputs" in CountingPlan(problem, (go // 2,), (stay,), ([2],)).violations()[0]
-    assert "end on" in CountingPlan(problem, (go,), (stay,), ([1],)).violations()[0]
+    assert "every subsystem" in CountingPlan(problem, (go // 2,), (stay,), ([2],)).violations()[0]
+    assert "every subsystem" in CountingPlan(problem, (go,), (stay,), ([1],)).violations()[0]
+    moved = go[:, ::-1]  # the right number of subsystems in the wrong state
+    assert "inputs" in CountingPlan(problem, (moved,), (stay,), ([2],)).violations()[0]
+    elsewhere = Cycle((0,), (0,))
+    assert "end on" in CountingPlan(problem, (go,), (elsewhere,), ([2],)).violations()[0]
     wrong = Cycle((1,), (1,))
     assert "not a cycle" in CountingPlan(problem, (go,), (wrong,), ([2],)).violations()[0]
     tight = CountingProblem(SWAP, [2, 0], [CountingConstraint(on_states(SWAP, 0), 1, "a")])
@@ -449,7 +453,7 @@ def test_malformed_plans_are_refused():
     none = CountingProblem(SWAP, [0, 0], [CountingConstraint(on_states(SWAP, 0, 1), 3)])
     four = tuple(Cycle((0,), (0,)) for _ in range(4))  # 4 * 2^62 is 0 in 64 bits
     huge = CountingPlan(none, empty[1:], four, ([2**62],) * 4)
-    assert "exceeds" in huge.violations()[0]
+    assert "every subsystem" in huge.violations()[0]
     for method in ("integer", "select", "round"):
         pytest.importorskip("scipy")
         got = solve_counting(none, 2, [], method=method)
@@ -503,3 +507,60 @@ def test_record_of_the_abstraction():
     record = model.as_abstraction(system, [[0.0], [7.0]])
     assert "R-0163" in record.guarantees[0].results
     assert record.relation.precision.epsilon == 0.2
+
+
+def test_huge_and_infinite_numbers_are_refused():
+    stay = np.arange(4)[:, None]
+    for n in ([2**62] * 4, [np.inf, np.inf, 0, 0], [1e19, 1e19, 0, 0], [2**70, 0, 0, 0],
+              [10**15, 1, 0, 0], [np.nan, 0, 0, 0], [0.5, 0, 0, 0]):  # fmt: skip
+        with pytest.raises(ValueError):
+            CountingProblem(stay, n, [])
+    assert CountingProblem(stay, [10**15, 0, 0, 0], []).total == 10**15
+    # numbers whose 64-bit sum wraps around to the right total
+    A = np.zeros((2, 5), int)
+    A[1] = 1
+    N = 10**15
+    on = np.zeros((2, 5), bool)
+    on[0] = True
+    P = CountingProblem(A, [0, N], [CountingConstraint(on, 3)])
+    r = np.zeros((1, 2, 5), np.int64)
+    r[0, 1, 0], r[0, 0, :4] = N, 2**62
+    assert CountingPlan(P, (r,), (Cycle((1,), (0,)),), ([N],)).violations()
+    one = CountingProblem(np.array([[0]]), [N], [])
+    loop = Cycle((0,), (0,))
+    many = CountingPlan(one, (np.zeros((0, 1, 1)),), (loop,) * 5, ([N],) + ([2**62],) * 4)
+    assert many.violations()
+
+
+def test_fractions_and_bad_numbers_are_refused():
+    S = np.array([[0, 1], [1, 0]])
+    P = CountingProblem(S, [1, 0], [CountingConstraint(np.array([[1, 1], [0, 0]]), 1)])
+    model, _ = room()
+    empty = (np.zeros((0, 2, 2)),)
+    for bad in (
+        lambda: CountingPlan(P, empty, (Cycle((0,), (0,)),), ([1.7],)),
+        lambda: Cycle((0.9,), (0,)),
+        lambda: Cycle((0,), (0,), 0.5),
+        lambda: CountingProblem(S + 0.7, [1, 0], []),
+        lambda: CountingProblem((), (), []),
+        lambda: CountingConstraint(np.array([[np.nan]]), 1),
+        lambda: CountingConstraint(np.array([[True]]), np.inf),
+        lambda: model.counting_set(inputs=[-1]),
+        lambda: least_bound(P, -1),
+        lambda: least_bound(P, 1),
+        lambda: solve_counting(P, 1, [], method="select", tries=0),
+    ):
+        with pytest.raises(ValueError):
+            bad()
+
+
+def test_given_cycles_of_an_empty_class():
+    S = np.array([[0, 1], [1, 0]])
+    on = np.array([[1, 1], [0, 0]], bool)
+    stay = [Cycle((0,), (0,), h) for h in (0, 1)]
+    none = CountingProblem(S, [0, 0], [CountingConstraint(on, 1)])
+    assert solve_counting(none, 1, stay[:1]).answer == "yes"
+    assert least_bound(none, 0) == (0, None)
+    P = CountingProblem([S, S], [[1, 0], [0, 0]], [CountingConstraint([on, on], 1)])
+    for method in ("integer", "select", "round"):
+        assert solve_counting(P, 1, stay, method=method).answer == "yes"

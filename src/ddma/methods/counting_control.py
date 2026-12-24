@@ -54,6 +54,7 @@ and every subsystem can carry out its own schedule without communication
 from __future__ import annotations
 
 import math
+import operator
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -96,6 +97,34 @@ __all__ = [
 NO20 = "nilsson2020control"
 _FACE = 1e-9  # in cells: a point this close below a face counts for the cell above it
 _LCM_CHECK = 2_000_000  # largest joint period that is counted step by step in a check
+_LARGEST = 10**15  # most subsystems: the solver's floating-point numbers still tell them apart
+
+
+def _whole(x, name: str) -> np.ndarray:
+    """``x`` as whole numbers (int64); ValueError for fractions, NaN and huge numbers."""
+    a = np.asarray(x)
+    if a.dtype.kind in "bi":
+        return a.astype(np.int64)
+    if a.dtype.kind not in "ufO":
+        raise ValueError(f"{name} must be whole numbers")
+    f = a.astype(float)
+    if not np.all(np.abs(f) <= 2.0**53) or np.any(f != np.floor(f)):
+        raise ValueError(f"{name} must be whole numbers (at most 2^53)")
+    return f.astype(np.int64)
+
+
+def _yes_no(x) -> np.ndarray:
+    """``x`` as a Boolean array; ValueError for entries other than 0 and 1."""
+    a = np.asarray(x)
+    b = a.astype(bool)
+    if np.any(a != b):
+        raise ValueError("pairs must be Boolean arrays (states, inputs)")
+    return b
+
+
+def _exact_sum(a: np.ndarray) -> int:
+    """Sum of numbers >= 0 that cannot overflow."""
+    return (int((a >> 32).sum()) << 32) + int((a & 0xFFFFFFFF).sum())
 
 
 # ---------------------------------------------------------------- one model for all subsystems
@@ -202,8 +231,12 @@ class PopulationModel:
             else:  # the ball meets the box, or not
                 meets = np.all((q + r >= lo) & (q - r <= hi), axis=1)
                 s = ~meets if outside else meets
-        u = np.zeros(self.n_inputs, bool)
-        u[list(range(self.n_inputs)) if inputs is None else list(inputs)] = True
+        u = np.full(self.n_inputs, inputs is None)
+        if inputs is not None:
+            chosen = _whole(list(inputs), "inputs")
+            if np.any((chosen < 0) | (chosen >= self.n_inputs)):
+                raise ValueError("inputs must be input numbers of the model")
+            u[chosen] = True
         return s[:, None] & u[None, :]
 
     def relation(self) -> Relation:
@@ -368,10 +401,10 @@ class CountingConstraint:
 
     def __post_init__(self):
         M = self.pairs if isinstance(self.pairs, (list, tuple)) else (self.pairs,)
-        M = tuple(np.array(m, bool) for m in M)
+        M = tuple(_yes_no(m) for m in M)
         if any(m.ndim != 2 for m in M):
             raise ValueError("pairs must be Boolean arrays (states, inputs)")
-        if int(self.bound) != self.bound or self.bound < 0:
+        if not 0 <= self.bound < math.inf or int(self.bound) != self.bound:
             raise ValueError("bound must be a whole number >= 0")
         object.__setattr__(self, "pairs", M)
         object.__setattr__(self, "bound", int(self.bound))
@@ -382,7 +415,7 @@ class CountingConstraint:
         ``total - bound`` use another one (source, Example 2). With pairs from
         :meth:`PopulationModel.counting_set`, take ``inner=True`` for a plan."""
         M = pairs if isinstance(pairs, (list, tuple)) else (pairs,)
-        return cls(tuple(~np.asarray(m, bool) for m in M), total - bound, name)
+        return cls(tuple(~_yes_no(m) for m in M), total - bound, name)
 
 
 @dataclass(eq=False)
@@ -392,7 +425,7 @@ class CountingProblem:
     ``models``: one deterministic finite system per class (a :class:`PopulationModel`, a
     :class:`~ddma.core.DeterministicTransitions`, or an array ``successor`` with ``-1`` for a
     missing pair); a single one may be given without a list. ``initial``: per class the
-    number of subsystems in each state, whole numbers. ``constraints``:
+    number of subsystems in each state, whole numbers, at most 10^15 in all. ``constraints``:
     :class:`CountingConstraint` records whose pairs match the classes.
 
     ``usable``: per class the pairs that remain when pairs with bound 0 are removed, then the
@@ -410,13 +443,13 @@ class CountingProblem:
         initial = (self.initial,) if single else tuple(self.initial)
         self.successor = tuple(self._successor(m) for m in models)
         self.models = models
-        counts = []
-        for n0 in initial:
-            n = np.asarray(n0)
-            if np.any(n < 0) or np.any(n != np.floor(n)):
-                raise ValueError("initial needs whole numbers >= 0")
-            counts.append(n.astype(np.int64))
-        self.initial = tuple(counts)
+        if not models:
+            raise ValueError("give at least one model")
+        self.initial = tuple(_whole(n, "initial") for n in initial)
+        if any(np.any(n < 0) for n in self.initial):
+            raise ValueError("initial needs whole numbers >= 0")
+        if sum(_exact_sum(n) for n in self.initial) > _LARGEST:
+            raise ValueError("at most 10^15 subsystems")
         if len(self.initial) != len(models) or any(
             n.shape != (len(S),) for n, S in zip(self.initial, self.successor)
         ):
@@ -439,7 +472,7 @@ class CountingProblem:
                 S = getattr(as_finite(model), "successor", None)
         if S is None:
             raise TypeError("the counting method needs a deterministic finite model")
-        S = np.asarray(S, np.int64)
+        S = _whole(S, "successor")
         if S.ndim != 2 or S.max(initial=-1) >= len(S) or S.min(initial=0) < -1:
             raise ValueError("successor must be (states, inputs) with entries -1 .. |Q| - 1")
         return S
@@ -501,8 +534,9 @@ class Cycle:
             raise ValueError("a cycle needs as many inputs as states, at least one")
         if min(self.states) < 0 or min(self.inputs) < 0 or self.cls < 0:
             raise ValueError("states, inputs and class of a cycle are numbers >= 0")
-        object.__setattr__(self, "states", tuple(int(q) for q in self.states))
-        object.__setattr__(self, "inputs", tuple(int(p) for p in self.inputs))
+        for name in ("states", "inputs"):
+            object.__setattr__(self, name, tuple(_whole(getattr(self, name), name).tolist()))
+        object.__setattr__(self, "cls", int(_whole(self.cls, "cls")))
 
     def __len__(self) -> int:
         return len(self.states)
@@ -632,8 +666,8 @@ class CountingPlan:
     assignments: tuple
 
     def __post_init__(self):
-        self.prefix = tuple(np.asarray(r, np.int64) for r in self.prefix)
-        self.assignments = tuple(np.asarray(a, np.int64) for a in self.assignments)
+        self.prefix = tuple(_whole(r, "prefix") for r in self.prefix)
+        self.assignments = tuple(_whole(a, "assignments") for a in self.assignments)
         self.cycles = tuple(self.cycles)
         if len(self.cycles) != len(self.assignments):
             raise ValueError("a plan needs one assignment per cycle")
@@ -699,19 +733,25 @@ class CountingPlan:
         if len(self.prefix) != P.n_classes:
             return ["the plan needs a prefix per class"]
         T, now = self.horizon, [n.copy() for n in P.initial]
-        # no entry can exceed the number of subsystems; this also keeps every sum in range
-        if any(x.max(initial=0) > P.total for x in self.prefix + self.assignments):
-            return ["a number exceeds the number of subsystems"]
         for c in self.cycles:
             shape = P.successor[c.cls].shape if c.cls < P.n_classes else (0, 0)
             if max(c.states) >= shape[0] or max(c.inputs) >= shape[1]:
                 return ["a cycle is not a cycle of the model"]
         if any(r.shape != (T,) + S.shape for r, S in zip(self.prefix, P.successor)):
             return ["the prefix has the wrong shape"]
+        # exact totals first: with them and without negative numbers no later sum overflows
+        if any(x.min(initial=0) < 0 for x in self.prefix + self.assignments):
+            return ["a negative number"]
+        for h, size in enumerate(P.sizes):
+            if any(_exact_sum(self.prefix[h][k]) != size for k in range(T)):
+                return [f"class {h}: the first steps do not count every subsystem once"]
+            parts = [_exact_sum(a) for c, a in zip(self.cycles, self.assignments) if c.cls == h]
+            if sum(parts) != size:
+                return [f"class {h}: the cycles do not count every subsystem once"]
         for h, (r, S) in enumerate(zip(self.prefix, P.successor)):
             for k in range(T):
-                if r[k].min(initial=0) < 0 or np.any(r[k][S < 0] != 0):
-                    return [f"step {k}, class {h}: a negative number or a missing pair"]
+                if np.any(r[k][S < 0] != 0):
+                    return [f"step {k}, class {h}: a missing pair"]
                 if not np.array_equal(r[k].sum(axis=1), now[h]):
                     return [f"step {k}, class {h}: the inputs do not match the counts"]
                 now[h] = np.zeros(len(S), np.int64)
@@ -720,8 +760,8 @@ class CountingPlan:
         on_cycles = [np.zeros(len(S), np.int64) for S in P.successor]
         for c, a in zip(self.cycles, self.assignments):
             S = P.successor[c.cls]
-            if a.shape != (len(c),) or a.min() < 0:
-                return ["an assignment has the wrong length or a negative number"]
+            if a.shape != (len(c),):
+                return ["an assignment has the wrong length"]
             if any(
                 S[q, p] != c.states[(i + 1) % len(c)]
                 for i, (q, p) in enumerate(zip(c.states, c.inputs))
@@ -1049,8 +1089,9 @@ def solve_counting(
     and ``prove_no``). A solver that calls the program infeasible gives ``"undecided"``."""
     if method not in ("integer", "select", "round"):
         raise ValueError("method must be 'integer', 'select' or 'round'")
-    if horizon < 0:
-        raise ValueError("horizon must be >= 0")
+    horizon = operator.index(horizon)
+    if horizon < 0 or tries < 1:
+        raise ValueError("horizon must be >= 0 and tries >= 1")
     cycles = list(cycles)
     for c in cycles:
         if c.cls >= problem.n_classes:
@@ -1062,11 +1103,12 @@ def solve_counting(
         nxt = c.states[1:] + c.states[:1]
         if any(S[q, p] != r for q, p, r in zip(c.states, c.inputs, nxt)):
             raise ValueError("a given cycle is not a cycle of the model")
-        if not np.all(c.on(U)):
+        if problem.sizes[c.cls] > 0 and not np.all(c.on(U)):
             raise ValueError(
                 "a given cycle uses a pair that a bound of 0 forbids or that no first state "
                 "reaches (see CountingProblem.usable)"
             )
+    cycles = [c for c in cycles if problem.sizes[c.cls] > 0]
     limits = {} if time_limit is None else {"time_limit": float(time_limit)}
 
     def no_plan(reason, size=(0, 0)):
@@ -1077,7 +1119,7 @@ def solve_counting(
 
     if problem.total == 0:
         nothing = tuple(np.zeros((horizon,) + S.shape, np.int64) for S in problem.successor)
-        return CountingResult("yes", CountingPlan(problem, nothing, (), ()), reason="no subsystems")
+        return _checked(problem, [], (nothing, ()), (0, 0), None, no_plan)
     if any(len(q) for q in problem.lost()):
         return no_plan("a first state cannot respect the constraints with bound 0")
     if not cycles:
@@ -1402,8 +1444,13 @@ def least_bound(problem: CountingProblem, constraint: int) -> tuple:
     """``(b, proof)``: every controller that respects the other constraints for ever exceeds
     ``b - 1`` subsystems in this one at some step, so no bound below ``b`` can be asked for.
     The bound given in the constraint does not matter unless it is 0 (pairs are then
-    removed). ``(0, None)`` when nothing was found."""
-    if any(len(q) for q in problem.lost()) or problem.total == 0:
+    removed). ``(0, None)`` when nothing was found or there are no subsystems."""
+    constraint = operator.index(constraint)
+    if not 0 <= constraint < len(problem.constraints):
+        raise ValueError("there is no constraint with this number")
+    if problem.total == 0:
+        return 0, None
+    if any(len(q) for q in problem.lost()):
         raise ValueError("a first state cannot respect the constraints with bound 0")
     proof = _best_proof(problem, constraint)
     if proof is None or proof.weights[constraint] <= 0:
