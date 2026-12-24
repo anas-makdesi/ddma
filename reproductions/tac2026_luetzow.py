@@ -128,9 +128,11 @@ def prediction_errors(model, runs, centre):
 
 def additive_cost(model, runs, centre):
     """WhiteAdd: the reachable set is the same box around every nominal output, so the smallest
-    one is the box of the prediction errors."""
+    one is the box of the prediction errors. Its centre moves for linear models only (Alg. 1)."""
     e = prediction_errors(model, runs, centre)
-    half = (e.max(axis=(0, 1, 2)) - e.min(axis=(0, 1, 2))) / 2
+    half = np.abs(e).max(axis=(0, 1, 2))
+    if model.linear:
+        half = (e.max(axis=(0, 1, 2)) - e.min(axis=(0, 1, 2))) / 2
     return float(half.sum()) * len(runs) * e.shape[2]
 
 

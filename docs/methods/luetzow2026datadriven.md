@@ -92,8 +92,8 @@ Otherwise one unknown per zonotope factor and data point (`luetzow2026reachset`,
 
 ## Differences from the sources
 
-- The costs get a small fixed addition, also where they are 0. The source's perturbation is relative to the cost. A
-  scale with cost 0 then stays without a price, and the solution is not unique, which the theorem needs. Example:
+- The costs get a small fixed addition, also where they are 0. The preprint perturbs the cost by a relative
+  $10^{-4}$. Applied entry by entry, this leaves a scale with cost 0 without a price, and the solution is not unique, which the theorem needs. Example:
   the rate of a pendulum observed for one step only.
 - The TAC paper adds up the cost over the recorded runs. For nonlinear models the cost then depends on them, and the later theorem does
   not apply; ddma asks for separate nominal runs (`cost_runs`), as the preprint does.
@@ -121,9 +121,10 @@ REPRO_TAC
 ## Not covered
 
 - The black-box part of the TAC paper (genetic programming) and its simultaneous gray-box search.
-- `liu2023guaranteeing`: identification together with a controller, for robots; its Cor. 1 is the simulation relation for a linear error model.
+- `liu2023guaranteeing`: identification together with a controller, for robots; its Cor. 1 is a condition on single steps
+  (of simulation type, with estimated states) that gives reachset conformance for all times.
 - Recursive and compositional identification, hybrid systems, and the closed form of the error sets with several steps in the preprint's appendix.
-- `roehm2019model`, the survey that defined the terms, could not be opened.
+- `roehm2019model`, the survey on conformance (2019), could not be opened.
 
 ## Open
 

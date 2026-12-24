@@ -97,15 +97,46 @@ def test_facets_and_factors_give_the_same_program(seed):
     cost = rng.uniform(0.5, 2, nf)
     a, b = np.full(nf, 0.0) + cost, np.full(2, 0.01)
     H, W, h = ci._facets(con)
-    s1, c1 = ci._solve_facets(a, b, H, W, h)
-    s2, c2 = ci._solve_factors(a, b, con)
+    s1, c1 = ci._solve_facets(a, b, np.zeros(2), H, W, h)
+    s2, c2 = ci._solve_factors(a, b, np.zeros(2), con)
     assert a @ s1 + b @ np.abs(c1) == pytest.approx(a @ s2 + b @ np.abs(c2), rel=1e-6)
     s = rng.uniform(0, 1, nf)
     s[seed % nf] = 0.0
-    assert ci.gauges(con, s, c1) == pytest.approx(
-        ci._gauges_lp(ci.replace(con, d=con.d - np.einsum("npc,c->np", con.Q[con.block], c1)), s),
-        rel=1e-6,
-    )
+    d = con.d - np.einsum("npc,c->np", con.Q[con.block], c1)
+    lp = ci._gauges_lp(ci.replace(con, d=d, G=con.G * s[con.factor]))
+    assert ci.gauges(con, s, c1) == pytest.approx(lp, rel=1e-6)
+
+
+@pytest.mark.parametrize("relation", ["reachset", "trace"])
+@pytest.mark.parametrize("size", [1e-3, 1e-8, 1e-12])
+@pytest.mark.parametrize("offset", [0.0, 1e6])
+def test_outputs_of_very_different_sizes(relation, size, offset):
+    """Maths review of R-0153: one tolerance for all outputs gave the small output a scale 0."""
+    rng, true = RNG(0), np.array([1.0, size])
+    zero = np.zeros((1, 1))
+    model = ci.LinearModel(zero, np.zeros((1, 2)), np.zeros((2, 1)), np.eye(2))
+    y = (offset + rng.uniform(-1, 1, (100, 3, 2))) * true
+    runs = ci.Runs(np.zeros((100, 3, 2)), y, np.zeros((100, 1)))
+    got = ci.identify(model, runs, relation, np.zeros((1, 0)), centre=offset > 0)
+    half = (y.max(axis=(0, 1)) - y.min(axis=(0, 1))) / 2 if offset else np.abs(y).max(axis=(0, 1))
+    assert got.conforms(runs).all()
+    if size < 1e-10:  # its share of the cost is below the tolerance: large enough, maybe not least
+        assert np.all(got.scales_u >= half * (1 - 1e-6))
+        return
+    assert got.scales_u / true == pytest.approx(half / true, rel=1e-6)
+    assert not got.scaled(0.999).conforms(runs).all()
+
+
+def test_result_does_not_depend_on_the_order_of_the_runs():
+    """Many scales of the quadrotor cost the same; the tie must be broken the same way."""
+    rng = RNG(3)
+    for seed in range(4):
+        runs = draw_runs("quadrotor", 40, RNG([8, seed]))
+        cost_runs = nominal("quadrotor", 5, 10, RNG(9))
+        model = MODELS["quadrotor"][0]
+        a = ci.identify(model, runs, "trace", cost_runs=cost_runs).scales
+        b = ci.identify(model, runs[rng.permutation(40)], "trace", cost_runs=cost_runs).scales
+        assert a == pytest.approx(b, abs=1e-7 * a.max())
 
 
 def test_parallel_and_missing_generators():
@@ -120,7 +151,7 @@ def test_parallel_and_missing_generators():
     assert s == pytest.approx([6.0, 0.0], abs=1e-9)
     assert ci.gauges(on, s) == pytest.approx([0.5, 1.0])
     off = ci.replace(on, d=np.array([[3.0, 3.0], [1.0, 0.0]]))
-    assert ci.gauges(off, s).tolist() == [0.5, np.inf]
+    assert ci.gauges(off, s) == pytest.approx([0.5, np.inf])
     with pytest.raises(ValueError, match="add generators"):
         ci.smallest_scales(off, [1.0, 1.0])
 
@@ -378,6 +409,8 @@ def test_step_oracle_from_transitions():
     X, U, Xn = transitions(RNG(9), 5000)
     lo, hi = oracle.box_image(X, X, U)
     assert np.mean(np.any((Xn < lo) | (Xn > hi), axis=1)) <= zeta
+    names = {a.name for a in oracle.identified.guarantee().assumptions}
+    assert names == {"iid_runs", "unique_solution"}
     a = oracle.assumption()
     assert not a.certified and a.violation == zeta and a.confidence == 0.99
     with pytest.raises(ValueError, match="determine"):
