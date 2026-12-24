@@ -15,12 +15,13 @@ What is regenerated:
   Sec. V-D (false, R-0163 item 6) and a step in the proof of Lemma 1 (R-0163 item 7).
 
 Table III of the paper lists the thermal resistance and capacitance (2, 2) and (2.2, 2.2) under
-the names a and b of eq. (30). With a = 1/(RC) and b = 2.5/C (coefficient of performance 2.5, from
-the source of the model, Hao et al. 2015) the printed limits come out exactly, so these values are
-used. First states and cycles are random here as in the paper, but not the same ones. The solver is
-HiGHS instead of Gurobi. The cycles of the air conditioners have lengths that divide 240 (our
-choice), so that the counts repeat after 240 steps. The printed lines do not depend
-on which of the many plans it finds.
+the names a and b of eq. (30). With a = 1/(RC) and b = 2.5/C the printed limits come out exactly, so
+these values are used (2.5 is the coefficient of performance in Table I of Sanandaji, Hao, Poolla and
+Vincent 2014, whose first class has the same R, C and power; Nilsson and Ozay 2017 print a = 0.25 and
+b = 1.25 for it). First states and cycles are random here as in the paper, but not the same ones. The
+solver is HiGHS instead of Gurobi. The cycles of the air conditioners have lengths that divide 240
+(our choice), so that the counts repeat after 240 steps. The printed lines do not depend on which of
+the many plans it finds.
 
 Run:  python reproductions/tac2020_nilsson.py            (5 to 10 min)
       python reproductions/tac2020_nilsson.py --quick     (about 1 min)

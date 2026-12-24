@@ -104,7 +104,7 @@ cycle lengths; lengths without a common divisor are counted separately, and grou
 - **Scaling (end of Sec. V-D).** The claim that a problem and its version with all numbers divided by $S$ have the same solutions fails for whole numbers (R-0163, item 6): the small one may have no solution although the large one has. That the small integer program has no
   solution is therefore no proof for the large one; with real numbers in place of whole ones the claim is right. ddma does not scale.
 - **Proofs of Lemma 1 and Theorem 7** contain a false step each; the statements hold (R-0163, items 4 and 7).
-- **Table III** lists thermal resistance and capacitance under the names $a$, $b$ of the model. With the printed values cooling does not work. With $a = 1/(RC)$, $b = 2.5 / C$ (values of the source of the model, `hao2015aggregate`) the printed limits come out exactly.
+- **Table III** lists thermal resistance and capacitance under the names $a$, $b$ of the model. With the printed values cooling does not work. With $a = 1/(RC)$, $b = 2.5 / C$ (efficiency 2.5, and $R$, $C$, power as in Table I of `sanandaji2014improved`; the paper takes its model from `hao2015aggregate`, by the same authors, which was not read) the printed limits come out exactly.
 - Sec. VIII-B swaps the numbers of states of the two classes (1,200 belongs to class 1).
 
 ## Reproduction
@@ -125,12 +125,12 @@ New here: on these models no plan exists with at most 5,765 or at least 6,872 ru
 
 ## Related work
 
-The precursor is `nilsson2016control`. `nilsson2017class` treats two modes with one-dimensional states and arbitrarily fast switching and gives the limits quoted in the example. `sahin2019multirobot` puts counting into temporal logic. `jang2024large` replaces
+The precursor is `nilsson2016control`. `nilsson2017class` treats two modes with one-dimensional states and arbitrarily fast switching and gives the limits quoted in the example. `sahin2020multirobot` puts counting into temporal logic. `jang2024invariant` replaces
 the plan by a feedback for air conditioners with lock-out times, starting from cycles of this kind.
 
 ## Open
 
-- Feedback: plans are for given first states and are not corrected later (`jang2024large`).
+- Feedback: plans are for given first states and are not corrected later (`jang2024invariant`).
 - Costs: the smallest bound for which a plan exists (the source suggests an objective function).
 - Models with several successors per input, which systems without incremental stability need.
 - MATLAB parity.
