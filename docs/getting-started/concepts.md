@@ -522,6 +522,10 @@ the output $x$ by functions of it: $y(0) = \psi(x(0))$ with the **lifting** $\ps
 $n_x$ coordinates of $y$; the source writes $C y$). Later states need not lie on the graph of $\psi$. The relation $Y \preceq Z$ between lifted systems (Def. 9) implies an alternating
 simulation from $Z$ to $Y$ with equal outputs and the same input. The converse fails: $\preceq$ also constrains moves that leave the output set (R-0156, item 3).
 
+**Nonlinear dc gain** (Kawano, Besselink, Scherpen and Cao 2020, Def. 3.1, `kawano2020datadriven`). For a monotone system with $x, u \ge 0$ and $f(0, 0) = 0$, the **steady state** $w(a)$
+is the limit of the run from 0 with the constant input $a \mathbf 1$, and $h(w(a)) / a$ is the gain. In clustered models $\Gamma$ sums the states of each cluster and $\Pi$ maps the sums back to states
+(the source's letters; elsewhere $\Pi$ is not used for this).
+
 **Steps of different length** (Janssens, Banse, Calbert and Jungers 2025, eq. (6),
 `janssens2025agile`). When the controller also chooses how long to hold each input, from a
 finite set $\mathcal{T} \subset (0, \infty)$, the system is the transition system with inputs

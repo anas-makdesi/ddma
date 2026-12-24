@@ -1826,6 +1826,32 @@ checked independently.
    :members: norm, factor
 .. autoexception:: ddma.numerics.certificates.CertificateError
 
+Smaller models of monotone systems (``ddma.methods.dc_gain_reduction``)
+-----------------------------------------------------------------------
+
+States deleted or joined by the size of their steady states (Kawano et al. 2020; R-0169); see
+:doc:`../methods/kawano2020datadriven`.
+
+.. automodule:: ddma.methods.dc_gain_reduction
+   :no-members:
+
+.. autoclass:: ddma.methods.dc_gain_reduction.SteadyStates
+   :members: gains, average
+.. autofunction:: ddma.methods.dc_gain_reduction.nonlinear_dc_gain
+.. autofunction:: ddma.methods.dc_gain_reduction.steady_upper_bounds
+.. autofunction:: ddma.methods.dc_gain_reduction.select_states
+.. autofunction:: ddma.methods.dc_gain_reduction.output_weighted_gain
+.. autofunction:: ddma.methods.dc_gain_reduction.truncate
+.. autofunction:: ddma.methods.dc_gain_reduction.truncation_error
+.. autoclass:: ddma.methods.dc_gain_reduction.TruncatedModel
+   :members: pair, lift, as_abstraction
+.. autofunction:: ddma.methods.dc_gain_reduction.cluster_states
+.. autofunction:: ddma.methods.dc_gain_reduction.cluster_model
+.. autoclass:: ddma.methods.dc_gain_reduction.ClusteredModel
+   :members: pair, lift, bounded_by
+.. autoclass:: ddma.methods.dc_gain_reduction.SteadyStateInterpolation
+   :members: matrix
+
 Control through a reduced model (``ddma.methods.reduced_control``)
 ------------------------------------------------------------------
 
@@ -1838,6 +1864,7 @@ finite-horizon synthesis on a grid (R-0036); see :doc:`../methods/reduced-contro
 .. autofunction:: ddma.methods.reduced_control.control_through_reduction
 .. autofunction:: ddma.methods.reduced_control.full_state_horizon
 .. autofunction:: ddma.methods.reduced_control.balanced_reduction
+.. autofunction:: ddma.methods.reduced_control.projected_reduction
 .. autofunction:: ddma.methods.reduced_control.error_range
 .. autofunction:: ddma.methods.reduced_control.state_range
 .. autofunction:: ddma.methods.reduced_control.steady_state

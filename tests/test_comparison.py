@@ -334,6 +334,8 @@ OK_RUNS = {
     "ddma.reduced_control.open_loop_exact": 3,
     "ddma.reduced_control.bt.k2": 3,
     "ddma.reduced_control.bt.k3": 3,
+    # Kawano et al. 2020, the same synthesis on models that keep states of the plant
+    **{f"ddma.dc_gain_reduction.truncate.k{k}{s}": 3 for k in (2, 3) for s in ("", ".least_error")},
     "ddma.jacobian_image.full_state.horizon": 3,
     "ddma.reduced_control.measured_plan": 3,
     "ddma.reduced_control.bt.k2.measured": 5,
