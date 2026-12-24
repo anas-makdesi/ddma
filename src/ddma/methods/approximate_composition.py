@@ -323,9 +323,11 @@ def cell_component(f, J_lo, J_hi, i, lo, hi, cells, inputs, u_index, *, w_lo=0.0
     rests_on = [
         Assumption(
             "derivative_bounds",
-            "the derivatives of the step map lie in the given bounds for all states of the part, "
-            "all inputs and all values of the neighbours within the tolerance (inside the interval "
-            "of a neighbour made of cells), and the parts read their neighbours exactly",
+            "the derivatives of the step map in the states lie in the given bounds for all states "
+            "of the part, all input points and all values of the neighbours within the tolerance "
+            "(inside the interval of a neighbour made of cells); the next state does not change "
+            "with states and inputs whose bounds are zero, over the state box and the input set; "
+            "the parts read their neighbours exactly",
             parameters={"origin": origin},
             certified=bool(certified),
         )

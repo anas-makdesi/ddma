@@ -667,7 +667,7 @@ class NetworkSafetyController:
             Assumption(
                 "derivative_bounds",
                 "the step map is defined on the safe set and all inputs and its derivatives lie "
-                "in the given bounds there",
+                "in the given bounds there; a state does not change with inputs whose bounds are zero",
                 parameters={"origin": self.origin},
                 certified=self.certified,
             ),
