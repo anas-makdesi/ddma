@@ -56,7 +56,7 @@ $\psi_Y(x) \in \rho(\psi_Z(x))$, and keeps up with every move, $f_Y(\rho(z), u) 
 
 ## Guarantee
 
-A "yes" is the published theorem with a checked certificate. `W` is the exact range of the error, which can cost more in the source's measure $\sum |h_i|$ when 0 lies outside of it, but is a smaller set.
+A "yes" is the published theorem with a checked certificate. `W` is the proven range of the error (rounded outwards), which can cost more in the source's measure $\sum |h_i|$ when 0 lies outside of it, but is a smaller set.
 The steps that ddma adds (items 3 to 9 of R-0156) are elementary
 and have no published proof.
 
@@ -105,8 +105,8 @@ polynomial in the dimensions and simulates `runs` runs of `steps` steps.
 | $\Sigma_1$, $\Sigma_2 \preceq$ enlarged $\Sigma_3$ | not reported as verified | yes, by Thm. 6 |
 | $\Sigma_1 \preceq$ enlarged $\Sigma_1$, $\Sigma_2$ | not reported as verified | yes, by Thm. 7 |
 
-ddma's models are its own (equal cost, see "Known issues"), so its answers are about them. With the raw numbers of the semidefinite solver, without rounding, errors of about $10^{-10}$ change
-the answers: without enlargement all six become no, with it four of six become undecided, among them the three that the authors verified. So the answers depend on treating such noise.
+ddma's models are its own (equal cost, see "Known issues"), so its answers are about them. With the raw numbers of the semidefinite solver, without rounding, errors of $10^{-7}$ and less (for model 2 one entry of $10^{-12}$) change
+the answers: without enlargement all six become no, with it four of six become undecided, among them the three pairs of different models that the authors verified.
 
 For Duffing's system the added $x^2$ brings nothing: it influences no output in the fitted model, and models 1 and 2 have the same behaviours. The added $x^3$ makes the output rows
 exact, but its own error is large, so models 1 and 3 have behaviours that the other lacks.

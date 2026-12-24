@@ -337,3 +337,35 @@ def test_one_state_takes_rows_only():
         f.step(np.array([0.1, 0.2, 0.3]), [0.0])
     assert f.step([0.5], [[0.0], [1.0]]).tolist() == [[0.25], [1.25]]
     assert f.step([0.5], [0.0]).tolist() == [0.25]
+
+
+def test_certificates_cannot_be_changed():
+    Y = _toy(lambda x: [x[0] ** 2], [[0.5, 0.1], [0, 0.5]])
+    r = find_refinement(Y, Y.inflate(1))
+    with pytest.raises(ValueError, match="read-only"):
+        r.R[0, 0] = 0.1
+    with pytest.raises(ValueError, match="read-only"):
+        r.selection[1][0, 0] = np.nan
+
+
+def test_fit_reaches_its_tolerance(duffing):
+    r = fit_lifted_system(duffing, LIFTINGS[2])
+    assert r.objective == pytest.approx(3.2, abs=5e-8)
+    assert 0.85 - 1e-4 <= r.model.A[2, 2] <= 1.15 + 1e-4  # the price on entries costs a little
+
+
+def test_fit_warns_when_rounds_run_out(duffing):
+    with pytest.warns(UserWarning, match="rounds"):
+        r = fit_lifted_system(duffing, LIFTINGS[2], max_rounds=1)
+    assert check_lifted_system(duffing, r.model)
+
+
+@pytest.mark.parametrize("a", [1e-6, 1e-2, 1.0, 1e6])
+def test_best_cost_in_any_unit(a):
+    f = PolynomialSystem(
+        lambda x, u: [0.5 * x[0] - 0.3 / a**2 * x[0] ** 3 + a * u[0]],
+        Box([-a], [a]),
+        Box([-1], [1]),
+    )
+    for method in ("cutting", "sos"):
+        assert fit_lifted_system(f, method=method).objective == pytest.approx(0.15 * a, rel=5e-3)

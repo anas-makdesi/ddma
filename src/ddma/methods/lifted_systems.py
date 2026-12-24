@@ -26,6 +26,7 @@ Restrictions: the output set :math:`X`, the input set :math:`U` and the sets :ma
 from __future__ import annotations
 
 import itertools
+import warnings
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -74,6 +75,7 @@ __all__ = [
 ]
 
 SOURCE = "aspeel2024simulation"
+_TIGHT = {"primal_feasibility_tolerance": 1e-10, "dual_feasibility_tolerance": 1e-10}
 _ZERO = Fraction(0)
 
 
@@ -92,6 +94,12 @@ def _exact(M) -> np.ndarray:
     for i in np.ndindex(M.shape):
         v = M[i]
         out[i] = v if isinstance(v, Fraction) else Fraction(float(v))
+    return out
+
+
+def _frozen(M) -> np.ndarray:
+    out = _exact(M)
+    out.setflags(write=False)
     return out
 
 
@@ -300,9 +308,9 @@ class FitReport:
     """What :func:`fit_lifted_system` returns: ``model`` contains ``system`` (proven).
 
     ``objective`` is the paper's cost :math:`\\sum_i |h_i|` (absolute values of all bounds of
-    ``model.W``); ``solver_objective`` the value the solver claimed (smaller when 0 lies outside
-    of a side of ``W``, see :func:`fit_lifted_system`); ``exact_rows`` the rows that
-    hold without any error term but a constant."""
+    ``model.W``); ``solver_objective`` the value the solver claimed (smaller than
+    ``objective`` when a side of ``W`` does not contain 0, see :func:`fit_lifted_system`);
+    ``exact_rows`` the rows that hold without any error term but a constant."""
 
     system: PolynomialSystem
     model: AffineLiftedSystem
@@ -399,12 +407,12 @@ def _combination(target: Polynomial, basis):
     return None if sol is None else sol[0]
 
 
-def _linprog(c, A_ub, b_ub, bounds, what):
+def _linprog(c, A_ub, b_ub, bounds, what, options=None):
     try:
         from scipy.optimize import linprog
     except ImportError as e:  # pragma: no cover
         raise ImportError(f"{what} needs SciPy") from e
-    return linprog(c, A_ub, b_ub, bounds=bounds, method="highs")
+    return linprog(c, A_ub, b_ub, bounds=bounds, method="highs", options=options or {})
 
 
 def _fit_cutting(target, basis, lo, hi, tie_break, tol, max_rounds):
@@ -425,24 +433,35 @@ def _fit_cutting(target, basis, lo, hi, tie_break, tol, max_rounds):
     unit = np.abs(target(pts)).max() or 1.0
     cost = np.r_[np.zeros(k), 1.0, 1.0, tie_break * np.ones(k)]  # c, |b|, |a|, |c|, all scaled
     bounds = [(None, None)] * k + [(0, None)] * (2 + k)
-    c = np.zeros(k)
+    level = max(tol, 1e-3)  # the search for the worst points starts coarse
     for _ in range(max_rounds):
         P, t = np.stack([q(pts) for q in basis], axis=1) / scale, target(pts) / unit
         one, zero, Z = np.ones((len(t), 1)), np.zeros((len(t), 1)), np.zeros((len(t), k))
         eye, z2 = np.eye(k), np.zeros((k, 2))
         G = np.block([[-P, -one, zero, Z], [P, zero, -one, Z],
                       [eye, z2, -np.eye(k)], [-eye, z2, -np.eye(k)]])  # fmt: skip
-        res = _linprog(cost, G, np.r_[-t, t, np.zeros(2 * k)], bounds, "the fit")
+        res = _linprog(cost, G, np.r_[-t, t, np.zeros(2 * k)], bounds, "the fit", _TIGHT)
         if res.x is None:  # pragma: no cover - the program always has a solution
             raise RuntimeError(f"the linear program failed: {res.message}")
         c, value = res.x[:k] * unit / scale, res.x[k : k + 2] * unit
         r = target
         for a, q in zip(c, basis, strict=True):
             r = r - q * float(a)
-        a, b, xa, xb = polynomial_range(r, lo, hi, tol=tol * unit / 4, points=True)
-        if max(b, 0) - value[0] <= tol * unit and max(-a, 0) - value[1] <= tol * unit:
+        *_, xa, xb = polynomial_range(r, lo, hi, tol=level * unit / 4, max_boxes=2000, points=True)
+        worst = np.vstack([xa, xb])
+        e = r(worst)
+        miss = max(e.max() - value[0], -e.min() - value[1]) / unit
+        if miss <= tol and level <= tol:
             break
-        pts = np.vstack([pts, xa, xb])
+        if miss <= level:
+            level = max(tol, level / 10)
+        pts = np.vstack([pts, worst])
+    else:
+        warnings.warn(
+            f"the fit stopped after {max_rounds} rounds; its error box is proven but may be "
+            "larger than the smallest one",
+            stacklevel=3,
+        )
     return c, float(value.sum())
 
 
@@ -460,6 +479,8 @@ def _fit_sos(target, basis, lo, hi, solver):
     target, basis = target.compose(to_box), [q.compose(to_box) for q in basis]
     unit = max([abs(float(a)) for a in target.terms.values()], default=0.0) or 1.0
     target = target / unit
+    scale = np.array([_size(q, -np.ones(d), np.ones(d)) for q in basis])
+    basis = [q / s for q, s in zip(basis, scale, strict=True)]
     half = max(1, (max(q.degree for q in (target, *basis)) + 1) // 2)
 
     def monomials(k):
@@ -501,7 +522,13 @@ def _fit_sos(target, basis, lo, hi, solver):
     prob.solve(solver=solver)
     if c.value is None:
         raise RuntimeError(f"the semidefinite program failed: {prob.status}")
-    return np.array(c.value) * unit, float(prob.value) * unit
+    return np.array(c.value) * unit / scale, float(prob.value) * unit
+
+
+def _size(q, lo, hi) -> float:
+    """A bound on the absolute value on the box, about 1 % exact; a power of 2 for rounding."""
+    a, b = polynomial_range(q, lo, hi, tol=1e-300, max_boxes=1)
+    return float(2.0 ** np.frexp(max(abs(a), abs(b)))[1]) if (a, b) != (0, 0) else 1.0
 
 
 def fit_lifted_system(
@@ -531,7 +558,8 @@ def fit_lifted_system(
       ``"sos"`` takes what the solver returns;
     - ``exact_rows``: a row that a combination of the basis meets without error (up to a
       constant) is taken from exact arithmetic;
-    - ``digits``: the entries of the other rows are rounded to multiples of ``2**-digits``
+    - ``digits``: the entries of the other rows are rounded to multiples of ``2**-digits``, in
+      units of the size of the row's target over the size of the basis function (powers of 2)
       (``"auto"``: 36 for ``"cutting"``, 24 for ``"sos"``, whose solver is less accurate; None:
       not rounded). Rounding makes equal rows of two models equal numbers and removes solver
       noise where the best entry is 0; both decide comparisons, because (8d) is an equality;
@@ -556,6 +584,7 @@ def fit_lifted_system(
     targets = [*system.polynomials, *(p.compose(system.polynomials) for p in extra)]
     basis = [*v[:n], *(p.compose(v[:n]) for p in extra), *v[n:]]
     lo, hi = np.r_[system.X.lo, system.U.lo], np.r_[system.X.hi, system.U.hi]
+    size = np.array([_size(q, lo, hi) for q in basis])
     rows, exact, claimed = [], [], 0.0
     for i, t in enumerate(targets):
         c = _combination(t, basis) if exact_rows else None
@@ -569,7 +598,10 @@ def fit_lifted_system(
         else:
             c, value = _fit_sos(t, basis, lo, hi, solver)
         claimed += value
-        rows.append(c if digits is None else np.ldexp(np.round(np.ldexp(c, digits)), -digits))
+        if digits is not None:
+            unit = np.ldexp(_size(t, lo, hi) / size, -digits)
+            c = np.round(c / unit) * unit
+        rows.append(c)
     AB, k = np.array(rows, float), len(targets)
     trial = AffineLiftedSystem(system.X, system.U, extra, AB[:, :k], AB[:, k:],
                                Box(np.zeros(k), np.zeros(k)), name)  # fmt: skip
@@ -648,9 +680,9 @@ class Refinement:
     def __post_init__(self):
         # exact numbers, so that check() never compares rounded products
         if self.R is not None:
-            object.__setattr__(self, "R", _exact(self.R))
+            object.__setattr__(self, "R", _frozen(self.R))
         if self.selection is not None:
-            object.__setattr__(self, "selection", tuple(_exact(a) for a in self.selection))
+            object.__setattr__(self, "selection", tuple(_frozen(a) for a in self.selection))
 
     def contains(self, y, z, tol: float = 0.0) -> bool:
         """Whether :math:`y \\in \\rho(z)` for two points, up to ``tol``, in floating point."""
@@ -670,7 +702,7 @@ class Refinement:
 
     def check(self) -> bool:
         """The conditions of the theorem again, in exact arithmetic. False also when ``Y`` and
-        ``Z`` have different sets :math:`X` or :math:`U`, or when a field does not fit."""
+        ``Z`` have different sets :math:`X` or :math:`U`, or when a field has the wrong shape."""
         if not _have_same_sets(self.Y, self.Z) or self.theorem not in (6, 7):
             return False
         Y, Z = _reduce(self.Y), _reduce(self.Z)
@@ -938,7 +970,7 @@ def find_refinement(
     Thm. 7. For a fixed :math:`R` the conditions are a linear program. :math:`R` ranges over the
     solutions of (8d), which are computed exactly; the search starts from the best fit of the
     extra coordinates of ``Y`` by those of ``Z`` and from small :math:`R`, and goes on with
-    a derivative-free descent, for at most ``max_programs`` programs. Instead of one free point
+    a derivative-free descent, for about ``max_programs`` programs. Instead of one free point
     of :math:`W_Z` per vertex of the left side of (8c) (App. A of the paper) the point is an
     affine function of the left side's variables: fewer unknowns, but possibly no answer where
     the paper's program has one.
@@ -996,7 +1028,7 @@ def _affine_refinement(Y, Z, y, z, max_programs):
                                   y.index[n:], -s, sel2), s  # fmt: skip
         return None, s
 
-    best = {"s": np.inf, "theta": None, "proof": None}
+    best = {"s": np.inf, "theta": None, "proof": None, "failed": 0}
 
     class _Stop(Exception):
         pass
@@ -1007,7 +1039,8 @@ def _affine_refinement(Y, Z, y, z, max_programs):
         s = prog.solve(matrix(theta).astype(float))[0]
         if s < -1e-6:  # the program sees (8b) at sampled points only
             best["proof"], s = finish(theta)
-            if best["proof"] is not None:
+            best["failed"] += 1
+            if best["proof"] is not None or best["failed"] >= 20:
                 raise _Stop
             s = max(s, 1e-6)
         if s < best["s"]:
@@ -1027,12 +1060,11 @@ def _affine_refinement(Y, Z, y, z, max_programs):
     fit = np.round(fit, 12)
     try:
         starts = [nearest(fit), nearest(np.zeros(k * (n + kz)))]
-        for t in starts:
-            slack(t)
+        slacks = [slack(t) for t in starts]
         if len(K):
             from scipy.optimize import minimize
 
-            for t in sorted(starts, key=lambda t: prog.solve(matrix(t).astype(float))[0]):
+            for t in [starts[i] for i in np.argsort(slacks, kind="stable")]:
                 minimize(slack, t, method="Nelder-Mead",
                          options={"maxfev": max(1, (max_programs - count) // 2),
                                   "initial_simplex": np.vstack([t, t + 0.25 * np.eye(len(t))])},
@@ -1064,8 +1096,8 @@ class Counterexample:
     def check(self) -> bool:
         """In exact arithmetic: the run is one of ``Y`` inside :math:`X`, and at some step the
         next output differs from every one that ``Z`` can have after the same outputs. False
-        also when ``Y`` and ``Z`` have different sets :math:`X` or :math:`U`, or when a field does
-        not fit."""
+        also when ``Y`` and ``Z`` have different sets :math:`X` or :math:`U`, or when a field has
+        the wrong shape. ``outputs`` and ``gap`` are for display and not looked at."""
         T = len(self.inputs)
         shapes = ((self.x0, (self.Y.n_x,)), (self.inputs, (T, self.Y.U.dim)),
                   (self.errors, (T, self.Y.n)))  # fmt: skip
