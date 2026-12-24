@@ -276,6 +276,7 @@ TOLERANCE = {
     "arxiv2026_luetzow_full": (0.015, 0.02),
     "tac2026_luetzow": (0.015, 0.02),
     "tac2026_luetzow_full": (0.015, 0.02),
+    "tac2012_besselink": (0.0, 0.001),  # the last of four printed digits
 }
 
 
