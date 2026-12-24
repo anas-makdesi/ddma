@@ -51,8 +51,7 @@ A module is given by its input and output wires and a box around its outputs for
 ({meth}`Module.monotone <ddma.methods.modular_abstraction.Module.monotone>`), from bounds on its slopes
 ({meth}`Module.lipschitz <ddma.methods.modular_abstraction.Module.lipschitz>`), or from any function that returns boxes. A wire is an interval cut into cells, also an angle, or a list of values.
 
-The finite model is kept as **decision diagrams**, graphs that store equal parts once, as in the sources. The available Python library for them could not be installed
-everywhere, so ddma has its own small one, usable for other methods.
+The finite model is kept as **decision diagrams**, graphs that store equal parts once, as in the sources. The usual Python library for them, `dd`, has a ready-made compiled version for Linux only, so ddma has its own small one, usable for other methods.
 
 The controllers never need the full transition relation. To find the inputs that surely lead into a set, ddma goes through the modules backwards, one after the
 other. The CAV paper does this for modules in parallel; ddma also does it in series [elementary].
@@ -67,10 +66,9 @@ for ever, or reach the target without entering the sets to avoid, at every sampl
 1. **A shared quantity should be hidden once.** The source hides the average separately for each of the six states. This forgets that all six see the *same* average. Hiding it once, at the end, leaves
    24 % fewer transitions in the source's example and 12 % fewer with four states, where a safety controller then wins 61,292 cells in place of 59,796. It is the default in ddma (`share_inner=True`);
    counting all transitions takes longer that way.
-2. **A slip in the proof of Theorem 2** (its eq. (19)): "for every $k$" stands where "for some $k$" is right. The theorem and the method are right.
-3. **Grids of finite size.** The theorems ask that every value lies in some cell, which no bounded grid can satisfy. What is needed is weaker, and the source's algorithm ensures it
-   (R-0160, item 4).
-4. **The vehicle of the CAV paper.** The printed target $[-0.4, 0.4]^2$ gives 73,728 cells, not the printed 131 thousand; $[-0.5, 0.5]^2$ gives exactly 131,072.
+2. **Grids of finite size.** The theorems ask that every value lies in some cell. A bounded grid cannot do this for a system on an unbounded space, and then they can fail. What is needed is weaker, and the
+   source's algorithm ensures it, because it refuses steps that leave the grid (R-0160, item 4).
+3. **The vehicle of the CAV paper.** The printed target $[-0.4, 0.4]^2$ gives 73,728 cells, not the printed 131 thousand; $[-0.5, 0.5]^2$ gives exactly 131,072.
 
 ## Results
 
@@ -81,8 +79,8 @@ for ever, or reach the target without entering the sets to avoid, at every sampl
 | same, stay in the lower half of every state | not in the source | 12.9 of 16.8 million cells win, about 40 s |
 | vehicle, $128^3$ cells, target $[-0.5, 0.5]^2$ | 631 thousand winning cells | 670,424 |
 
-The text of the preprint gives two ranges for its logistic function and does not say where the cells lie. The number above belongs to cells around 0, 1, ..., 31 and the range $[0, 31]$; the
-other readings give $1.0 \cdot 10^{15}$ and $1.4 \cdot 10^{15}$. For the vehicle, the source's sampling and the rule for cells that only touch are not stated, and the difference of 6 % is not explained.
+The first number needs a word. The preprint cuts $[0, 32]$ into 32 bins and gives two ranges for its logistic function. The closest reading of the text gives $1.0 \cdot 10^{15}$, or $1.4 \cdot 10^{15}$ when
+cells that only touch count. The number in the table belongs to cells around 0, 1, ..., 31 and the range $[0, 31]$. It was chosen because it comes closest to the printed one. For the vehicle, the source's sampling and the rule for cells that only touch are not stated, and the difference of 6 % is not explained.
 
 **Against ddma's other methods.** On the shared benchmarks each state coordinate is one module, with the box images of `ddma.jacobian_image` (Anas Makdesi's bounded-derivative method with a known model) on the
 same grid. The winning cells and the number of transitions are the same on all 15 entries, as they must be; what changes is the work:

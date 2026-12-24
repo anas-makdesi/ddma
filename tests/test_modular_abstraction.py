@@ -106,17 +106,15 @@ def test_example_3_of_the_source():
     assert np.array_equal(v[careless.to_table("x")], np.arange(-2, 9))
 
 
-def test_the_quantifier_printed_in_the_proof_is_wrong():
-    # eq. (19) of the source moves "for all k" inside as "(for all k: M1) => NB(M2)"; right is
-    # "(for some k: M1) => NB(M2)". One output k = 0 with y = 0, which M2 refuses.
+def test_outputs_that_do_not_feed_the_next_module_count():
+    # M1 may give (k, y) = (0, 0) or (0, 1) and M2 refuses y = 0: refused, although no y comes with
+    # every k (the narrow reading of eq. (19) of the source would accept, R-0160)
     store = DecisionDiagrams({"x": 1, "k": 2, "y": 2, "z": 1})
-    M1 = np.zeros((1, 2, 2), bool)
-    M1[0, 0, 0] = M1[0, 0, 1] = True
-    f1 = FiniteModule("x", tuple("ky"), store.table(tuple("xky"), M1))
-    f2 = FiniteModule("y", "z", store.table(tuple("yz"), [[False], [True]]))
+    f1 = FiniteModule("x", ("k", "y"), store.table(("x", "k", "y"), [[[1, 1], [0, 0]]]))
+    f2 = FiniteModule("y", "z", store.table(("y", "z"), [[False], [True]]))
     assert compose(f1, f2).nonblocking.is_false()
-    printed = (f1.relation.forall("k").implies(f2.nonblocking)).forall("y")
-    assert (printed & (f1.relation & f2.relation).exists(tuple("kyz"))).is_true()
+    narrow = f1.relation.forall("k").implies(f2.nonblocking).forall("y")
+    assert (narrow & (f1.relation & f2.relation).exists(("k", "y", "z"))).is_true()
 
 
 # ------------------------------------------------------------------------- Theorems 2 and 3
@@ -223,9 +221,12 @@ def test_cells_hit_by_an_interval():
     assert hit[2].all() and np.array_equal(fits, [1, 1, 1, 0, 0]) and not hit[3:].any()
     hit, _ = w.hit([1.0, 4.0], [2.0, 4.0], "half_open", rounding=0)
     assert np.array_equal(hit, [[0, 1, 1, 0], [0, 0, 0, 1]])
-    v = Wire(values=[-1, 0, 2])
-    hit, fits = v.hit([-0.5, 0.5], [2, 1])
-    assert np.array_equal(hit, [[0, 1, 1], [0, 0, 0]]) and np.array_equal(fits, [1, 0])
+    v = Wire(values=[-1, 0, 2])  # an interval would lose the numbers between the values
+    hit, fits = v.hit([-0.5, 0.5, 2, 0], [2, 0.5, 2, 1e-13])
+    assert np.array_equal(hit, [[0] * 3, [0] * 3, [0, 0, 1], [0, 1, 0]])
+    assert np.array_equal(fits, [0, 0, 1, 1])
+    with pytest.raises(ValueError, match="no safety margin"):
+        w.hit([0], [1], rounding=0.02)
 
 
 @pytest.mark.parametrize("rule", ["closed", "half_open"])
@@ -500,6 +501,52 @@ def test_a_step_onto_the_border_keeps_its_input():
     for _ in range(50):
         x = 1.2 * x + c.safe_inputs(x)[0]
         assert c.contains(x).all()
+
+
+def test_an_inner_list_of_values_does_not_hide_outputs():
+    # l = x on the values {0, 1} and x' = 4 l (1 - l): x = 0.4 goes to 0.96
+    m = [
+        Module.monotone("x", "l", lambda z: z),
+        Module("l", "x'", lambda lo, hi: (4 * lo * (1 - lo), 4 * lo * (1 - lo))),
+    ]
+    wires = {"x": Wire.grid(0, 1, 2), "l": Wire(values=[0.0, 1.0])}
+    A = modular_abstraction(m, wires, ["x"], [])
+    assert A.enabled().is_false()
+
+
+def test_boxes_on_an_angle_wrap_around():
+    turn = Module.monotone(["t", "u"], "t'", lambda z: z.sum(axis=1))
+    wires = {"t": Wire.grid(-np.pi, np.pi, 8, periodic=True), "u": Wire(values=[0, np.pi / 4])}
+    A = modular_abstraction([turn], wires, ["t"], ["u"])
+    q = np.pi / 4
+
+    def cells(f, a, b):
+        return np.flatnonzero(f(Box([a], [b])).to_table("t")).tolist()
+
+    assert cells(A.cells_meeting, 3.0, 3.5) == [0, 7]
+    assert cells(A.cells_meeting, np.pi, np.pi) == [0, 7]
+    assert cells(A.cells_meeting, 2 * np.pi, 2 * np.pi + 0.1) == [3, 4]
+    assert cells(A.cells_meeting, -np.inf, np.inf) == list(range(8))
+    assert cells(A.cells_inside, 2 * q, 6 * q) == [0, 1, 6, 7]
+    assert cells(A.cells_inside, 0.5, 0.5 + 2 * np.pi) == list(range(8))
+    c = A.reach_avoid(Box([-3 * q], [-q]), Box([3.0], [3.5]))
+    assert not c.contains([[-3.0]])[0] and c.contains([[-1.0]])[0]
+
+
+def test_modules_and_systems_without_inputs():
+    # x+ = a x + d with a bounded d and nothing to choose
+    noise = Module((), "d", lambda lo, hi: (np.full((1, 1), -0.1), np.full((1, 1), 0.1)))
+    for a, wins in ((0.5, True), (2.0, False)):
+        m = [noise, Module.monotone(["x", "d"], "x'", lambda z, a=a: a * z[:, 0] + z[:, 1])]
+        A = modular_abstraction(
+            m, {"x": Wire.grid(-1, 1, 8), "d": Wire.grid(-0.1, 0.1, 1)}, ["x"], []
+        )
+        c = A.safety(Box([-1], [1]))
+        x = np.array([[-0.9], [0.3]])
+        assert np.array_equal(c.contains(x), [wins] * 2)
+        assert np.array_equal(c.safe_inputs(x)[1], [wins] * 2)
+        assert (c([0.3]) is not None) == wins
+        assert A.input_points.shape == (1, 0) and A.finite_transitions().n_inputs == 1
 
 
 # ---------------------------------------------------------------- the examples of the sources

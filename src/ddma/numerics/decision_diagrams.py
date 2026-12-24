@@ -270,7 +270,8 @@ class DecisionDiagrams:
         if c is None:
             c = self.true
             for v in reversed(levels):
-                c = self._run("ite", self._run("variable", v).node, c.node, 0)
+                bit = self._run("variable", v)  # held here, so that its node is not freed
+                c = self._run("ite", bit.node, c.node, 0)
             self._cubes[levels] = c
         return c
 
@@ -288,6 +289,8 @@ class DecisionDiagrams:
         if len(set(names)) != len(names):
             raise ValueError("a name is listed twice")
         t = np.asarray(values, bool)
+        if not names and t.shape == ():
+            return self.true if t else self.false
         full = tuple(2 ** len(self.bits[k]) for k in names)
         if not _raw:
             shape = tuple(self.sizes[k] for k in names)

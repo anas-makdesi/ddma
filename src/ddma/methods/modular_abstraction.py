@@ -88,6 +88,7 @@ _FRR = Citation("reissig2017feedback", "Def. V.2, Thm. VI.3")
 _SAFE = Citation("tabuada2009verification", "Thm. 6.6")
 _REACH = Citation("tabuada2009verification", "Thm. 6.10")
 _CELL_RULES = ("closed", "half_open")
+_TOL = 1e-9  # largest relative rounding; a state this far outside the grid is on its border
 _ROWS = 1 << 18  # input cells per vectorized step
 
 
@@ -139,21 +140,24 @@ class Wire:
         """``(hit, fits)``: which cells (k, n) meet the closed intervals ``[lo, hi]`` (k,), and
         whether each interval lies in the range of the wire. ``rule="closed"`` counts closed
         cells (a common end point is enough); ``"half_open"`` counts cells that own their lower
-        end only (the last one both). For a list of values: the values in the interval, which
-        fit when there is one. Intervals are first made longer by the relative ``rounding``, for
-        images computed in floating point, and one that ends outside the range by no more than
-        this still fits, as in ddma's other grids; with 0 they are taken as exact."""
+        end only (the last one both). For a list of values: the interval must be one of the
+        values, since numbers between them would be lost. Intervals are first made longer by
+        the relative ``rounding``, for images computed in floating point, and one that ends
+        outside the range by no more than this still fits, as in ddma's other grids; with 0 they
+        are taken as exact."""
         if rule not in _CELL_RULES:
             raise ValueError(f"rule must be one of {_CELL_RULES}")
+        if not 0 <= rounding <= _TOL:
+            raise ValueError(f"rounding must lie between 0 and {_TOL}: it is no safety margin")
         lo, hi = np.asarray(lo, float).ravel(), np.asarray(hi, float).ravel()
         ok = np.isfinite(lo) & np.isfinite(hi) & (lo <= hi)
         lo, hi = np.where(ok, lo, 0.0)[:, None], np.where(ok, hi, 0.0)[:, None]
         ends = self.values if self.edges is None else self.edges
         pad = rounding * np.maximum(np.maximum(np.abs(lo), np.abs(hi)), np.abs(ends).max())
-        lo, hi = lo - pad, hi + pad
         if self.edges is None:
-            hit = (lo <= self.values) & (self.values <= hi)
+            hit = (np.abs(lo - self.values) <= pad) & (np.abs(hi - self.values) <= pad)
             return hit & ok[:, None], ok & hit.any(axis=1)
+        lo, hi = lo - pad, hi + pad
         a, b = self.edges[:-1], self.edges[1:]
         if not self.periodic:
             above = lo <= b if rule == "closed" else lo < b
@@ -185,7 +189,7 @@ class Wire:
         if self.periodic:
             x = a + np.mod(x - a, b - a)
         i = np.searchsorted(self.edges, x, side="right") - 1
-        tol = 1e-9 * max(abs(a), abs(b))
+        tol = _TOL * max(abs(a), abs(b))
         return np.where((x >= a - tol) & (x <= b + tol), np.clip(i, 0, self.n - 1), -1)
 
 
@@ -199,10 +203,12 @@ class Module:
     ``image(lo, hi) -> (ylo, yhi)`` bounds the outputs over boxes of inputs, rows (k, number of
     inputs) to rows (k, number of outputs), or (L, k, number of outputs) for a union of L boxes.
     A row with NaN means that some input of the box may be refused; the abstraction then refuses
-    the whole box. ``assumption`` says what the bounds rest on.
+    the whole box. A module without inputs stands for a quantity that is only bounded.
+    ``assumption`` says what the bounds rest on.
 
     :meth:`monotone` and :meth:`lipschitz` make the image from a function (Examples 2 and 1 of
-    the source)."""
+    the source) that is defined for every input in the range of the wires: they evaluate it at two
+    corners or in the middle only, so a refusal elsewhere in the box would go unseen."""
 
     inputs: tuple
     outputs: tuple
@@ -418,8 +424,10 @@ def abstract_module(
     rest, rest_shape = module.inputs[lead:], shape[lead:]
     relation = store.false
     for head in itertools.product(*(range(k) for k in shape[:lead])):
-        idx = np.indices(rest_shape, np.int32).reshape(len(rest), -1)
-        k = idx.shape[1] if rest else 1
+        idx = np.indices(rest_shape, np.int32).reshape(
+            len(rest), int(np.prod(rest_shape, dtype=int))
+        )
+        k = idx.shape[1]
         lo, hi = np.empty((2, k, len(shape)))
         for j in range(len(shape)):
             pick = head[j] if j < lead else idx[j - lead]
@@ -551,22 +559,36 @@ class ModularAbstraction:
         if lo.size != len(self.states):
             raise ValueError(f"the box must have {len(self.states)} coordinates")
         for name, a, b in zip(self.states, lo, hi):
-            out = out & self.store.table([name], rule(*self.wires[name].cells(), a, b))
+            wire = self.wires[name]
+            period = wire.edges[-1] - wire.edges[0] if wire.periodic else None
+            out = out & self.store.table([name], rule(*wire.cells(), a, b, period))
         return out
 
     def cells_inside(self, S) -> Diagram:
         """The state cells inside the box ``S`` (up to 1e-9 of a cell; with infinite bounds a
-        coordinate is free)."""
+        coordinate is free). On an angle the box may lie anywhere, for example from 3 to 3.5."""
 
-        def inside(lo, hi, a, b):
+        def inside(lo, hi, a, b, period):
             tol = 1e-9 * (hi - lo)
-            return (lo >= a - tol) & (hi <= b + tol)
+            if period is None:
+                return (lo >= a - tol) & (hi <= b + tol)
+            # some copy of the cell, moved by whole periods, lies in [a, b]
+            some = np.ceil((a - tol - lo) / period) <= np.floor((b + tol - hi) / period)
+            return some | (b - a >= period)
 
         return self._box(S, inside)
 
     def cells_meeting(self, S) -> Diagram:
-        """The state cells whose closure meets the box ``S``."""
-        return self._box(S, lambda lo, hi, a, b: (lo <= b) & (hi >= a))
+        """The state cells whose closure meets the box ``S`` (on an angle, any copy of it)."""
+
+        def meets(lo, hi, a, b, period):
+            if period is None:
+                return (lo <= b) & (hi >= a)
+            tol = 1e-9 * (hi - lo)  # the copies are computed in floating point
+            some = np.ceil((a - tol - hi) / period) <= np.floor((b + tol - lo) / period)
+            return some & (a <= b)
+
+        return self._box(S, meets)
 
     def _set(self, S, inside: bool) -> Diagram:
         if isinstance(S, Diagram):
@@ -664,6 +686,8 @@ class ModularAbstraction:
     def input_points(self) -> np.ndarray:
         """The abstract inputs as rows, in C order of the input wires (small sets only)."""
         axes = [self.wires[k].values for k in self.inputs]
+        if not axes:
+            return np.empty((1, 0))
         return np.stack(np.meshgrid(*axes, indexing="ij"), axis=-1).reshape(-1, len(axes))
 
     @property
@@ -750,6 +774,8 @@ class ModularController:
             has &= ok.any(axis=1)
             chosen[name] = ok.argmax(axis=1)
             u[:, j] = np.mean(A.wires[name].cells(), axis=0)[chosen[name]]
+        if not A.inputs:
+            has &= self.policy(**cells)
         u[~has] = np.nan
         return u, has
 
@@ -813,8 +839,9 @@ def modular_abstraction(
     - ``rule``: which cells a box meets (:meth:`Wire.hit`). ``"closed"`` is ddma's usual rule;
       ``"half_open"`` gives fewer transitions and is right because a state is read as one
       cell that owns its lower ends.
-    - ``rounding``: how much longer every image is made (:meth:`Wire.hit`). With images that end
-      on grid lines and ``"half_open"``, 0 saves cells, but is right only for exact images.
+    - ``rounding``: how much longer every image is made (:meth:`Wire.hit`), at most 1e-9. With
+      images that end on grid lines and ``"half_open"``, 0 saves cells, but is right only for
+      exact images.
     - ``order``: the order of the variables of
       :class:`~ddma.numerics.decision_diagrams.DecisionDiagrams`; default: inner wires first,
       then one group per state with its next value, then the inputs with the first state they

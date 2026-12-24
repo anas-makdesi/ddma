@@ -3,11 +3,12 @@ arXiv:1807.09973v1; it extends Kim, Arcak, Zamani, HSCC 2018) and Kim, Arcak, Se
 Computational Pipelines for Robust Abstraction-Based Control Synthesis" (CAV 2019, read as
 arXiv:1905.09503), recomputed with ``ddma.methods.modular_abstraction``.
 
-1. **Example 3** of the preprint: when a module feeds one that refuses some values. And a small
-   counterexample to one step in the proof of Theorem 2 (the theorem holds; page R-0160).
+1. **Example 3** of the preprint: when a module feeds one that refuses some values.
 2. **Sec. VII** of the preprint: six states coupled through their average, 2^30 cells, 4^6
-   inputs. The number of transitions. The paper prints 8.80e14; its text gives two different
-   ranges for the logistic function and not where the cells lie, so several readings are shown.
+   inputs. The number of transitions. The paper prints 8.80e14; its text gives the
+   states the range [0, 32] in 32 bins and the logistic function two different ranges. Three
+   readings are shown; the first one, chosen because it comes closest, moves the cells by half
+   a cell.
 3. Not in the papers: hiding the average once for the whole system, not once per state, is
    tighter. The same for four states, with the winning cells of a safety problem.
 4. **CAV 2019, Secs. 5 and 6**: the Dubins vehicle on 128^3 cells, reach a square. The
@@ -51,7 +52,7 @@ class Clock:
         self.t = time.perf_counter()
 
 
-def small_examples():
+def example_3():
     print("1. Example 3: |y - x| <= 2, then z = sqrt(y), on the whole numbers from -8 to 8")
     v = np.arange(-8, 9)
     store = DecisionDiagrams({"x": 17, "y": 17, "z": 17})
@@ -62,16 +63,6 @@ def small_examples():
     plain = v[(near.relation & root.relation).exists(("y", "z")).to_table("x")]
     print(f"  accepted x: from {both.min()} (paper: x >= 2); without the last term of Def. 6 "
           f"from {plain.min()}")  # fmt: skip
-    print("  the step of the proof of Thm. 2, eq. (19): M1 gives (k, y) = (0, 0) or (0, 1), k in")
-    print("  {0, 1}, and M2 refuses y = 0, so the pair must refuse its only input")
-    store = DecisionDiagrams({"x": 1, "k": 2, "y": 2, "z": 1})
-    m1 = FiniteModule("x", ("k", "y"), store.table(("x", "k", "y"), [[[1, 1], [0, 0]]]))
-    m2 = FiniteModule("y", "z", store.table(("y", "z"), [[0], [1]]))
-    right = compose(m1, m2).nonblocking.count(["x"])
-    some = (m1.relation & m2.relation).exists(("k", "y", "z"))
-    printed = some & m1.relation.forall("k").implies(m2.nonblocking).forall("y")
-    print(f"  accepted inputs: {right:.0f} with eq. (18), {printed.count(['x']):.0f} with eq. (19) "
-          "as printed")  # fmt: skip
 
 
 def average_example(n, *, first=-0.5, middle=15.5, height=31.0, rule="half_open", share=False):
@@ -202,7 +193,7 @@ def large_synthesis():
 
 if __name__ == "__main__":
     quick = "--quick" in sys.argv[1:]
-    small_examples()
+    example_3()
     six_states(quick)
     hide_once(quick)
     dubins_reach(quick)
