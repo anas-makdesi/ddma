@@ -174,11 +174,11 @@ v = es_rows(v, k, 2 * E.n_u, 'v');
 u_lo = v(:, 1:E.n_u); u_hi = v(:, E.n_u + 1:end);
 end
 
-function ok = es_inside(E, lo, hi)
-% rows whose box lies in X, up to the rounding slack 2e-12 (relative) of the grid builders
+function ok = es_inside(E, lo, hi, margin)
+% rows whose box lies in X (margin: by how much it was widened), as in the grid builders
+if nargin < 4, margin = 0; end
 if isempty(E.X), ok = true(size(lo, 1), 1); return, end
-s_lo = 2e-12 * (1 + abs(E.X.lo)); s_hi = 2e-12 * (1 + abs(E.X.hi));
-ok = all(bsxfun(@ge, lo, E.X.lo - s_lo), 2) & all(bsxfun(@le, hi, E.X.hi + s_hi), 2);
+ok = ddma.internal.boxes_inside(lo, hi, E.X.lo, E.X.hi, margin);
 end
 
 function [lo, hi, ok] = es_flow(E, x_lo, x_hi, u_lo, u_hi)
@@ -233,7 +233,7 @@ else
 end
 [lo, hi] = es_widen(lo, hi);
 if ~check_X, return, end
-ok = ok & es_inside(E, lo, hi);
+ok = ok & es_inside(E, lo, hi, 1e-12);
 lo(~ok, :) = Inf; hi(~ok, :) = -Inf;
 end
 

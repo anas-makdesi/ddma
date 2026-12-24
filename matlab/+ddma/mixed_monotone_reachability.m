@@ -159,10 +159,9 @@ ylo = Yend(:, 1:n); yhi = Yend(:, n + 1:end);
 ok = all(ylo <= yhi + 1e-9 * (1 + abs(yhi)), 2);
 if ~isempty(S.X)
     Xlo = S.X{1}; Xhi = S.X{2};
-    s_lo = 2e-12 * (1 + abs(Xlo)); s_hi = 2e-12 * (1 + abs(Xhi));
     for t = 1:size(Z, 1)
         Y = reshape(Z(t, :), k, 2 * n);
-        ok = ok & all(Y(:, 1:n) >= Xlo - s_lo, 2) & all(Y(:, n + 1:end) <= Xhi + s_hi, 2);
+        ok = ok & ddma.internal.boxes_inside(Y(:, 1:n), Y(:, n + 1:end), Xlo, Xhi, 0);
     end
 end
 [ylo, yhi] = deal(min(ylo, yhi), max(ylo, yhi));

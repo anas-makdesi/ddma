@@ -1037,6 +1037,36 @@ al. 2025; R-0154); see :doc:`../methods/samari2025abstraction`.
 .. autofunction:: ddma.methods.data_interface.source_conditions
 .. autofunction:: ddma.methods.data_interface.source_precision
 
+Large linear systems with a small nonlinear part (``ddma.methods.lure_reduction``)
+----------------------------------------------------------------------------------
+
+Reduced models with an output error bound (Besselink et al. 2012; R-0171); see
+:doc:`../methods/besselink2012model`.
+
+.. automodule:: ddma.methods.lure_reduction
+   :no-members:
+
+.. autofunction:: ddma.methods.lure_reduction.lure_system
+.. autoclass:: ddma.methods.lure_reduction.LureSystem
+   :members: system, shifted, centred
+.. autofunction:: ddma.methods.lure_reduction.slope_restricted
+.. autofunction:: ddma.methods.lure_reduction.dynamic_block
+.. autoclass:: ddma.methods.lure_reduction.LocalNonlinearity
+   :members: gain
+.. autofunction:: ddma.methods.lure_reduction.reduce_lure
+.. autoclass:: ddma.methods.lure_reduction.LureReduction
+   :members: order, peak_error_bound, energy_error_bound, guarantee, as_abstraction
+.. autoclass:: ddma.methods.lure_reduction.LureErrorBound
+.. autoexception:: ddma.methods.lure_reduction.SmallGainError
+.. autofunction:: ddma.methods.lure_reduction.peak_gains
+.. autoclass:: ddma.methods.lure_reduction.PeakGains
+.. autofunction:: ddma.methods.lure_reduction.energy_gain
+.. autofunction:: ddma.methods.lure_reduction.peak_error_from_gains
+.. autofunction:: ddma.methods.lure_reduction.energy_error_from_gains
+
+.. automodule:: ddma.benchmarks.flexible_beam
+   :members: beam_modes, supported_beam, damped_beam
+
 Systems with time delays (``ddma.methods.time_delay``)
 ------------------------------------------------------
 
@@ -1093,6 +1123,34 @@ them (Aspeel and Ozay 2024; R-0156); see :doc:`../methods/aspeel2024simulation`.
    :members: abstract_state, contains, to_dict
 .. autoclass:: ddma.methods.lifted_systems.RefinementWitness
    :members: contains, to_dict
+
+Control through a smaller nonlinear model (``ddma.methods.nonlinear_hierarchical_control``)
+--------------------------------------------------------------------------------------------
+
+A controller for a system with few states runs one with many, with a proven output error (Niu,
+Girard and Scarciotti 2026; R-0172); see :doc:`../methods/niu2026approximate`.
+
+.. automodule:: ddma.methods.nonlinear_hierarchical_control
+   :no-members:
+
+.. autoclass:: ddma.methods.nonlinear_hierarchical_control.BilinearSystem
+   :members: n, m, state_matrix, rhs, input_matrix, steady_state, steady_state_slope, vertices, as_system
+.. autoclass:: ddma.methods.nonlinear_hierarchical_control.SmoothAbstraction
+   :members: r, residual
+.. autofunction:: ddma.methods.nonlinear_hierarchical_control.equilibrium_abstraction
+.. autofunction:: ddma.methods.nonlinear_hierarchical_control.linear_abstraction
+.. autofunction:: ddma.methods.nonlinear_hierarchical_control.jacobian_vertices
+.. autofunction:: ddma.methods.nonlinear_hierarchical_control.vertex_certificate
+.. autofunction:: ddma.methods.nonlinear_hierarchical_control.design_interface
+.. autoclass:: ddma.methods.nonlinear_hierarchical_control.NonlinearDesign
+   :members: rate, function, gain, output_bound, input_bound, travel_time, plan_error, abstract_system, simulate, as_abstraction, follow_output
+.. autoclass:: ddma.methods.nonlinear_hierarchical_control.PlanError
+   :members: largest
+.. autoclass:: ddma.methods.nonlinear_hierarchical_control.NonlinearInterface
+   :members: concrete_inputs, to_dict
+.. autoclass:: ddma.methods.nonlinear_hierarchical_control.NonlinearSimulationFunction
+   :members: value, to_dict
+.. autofunction:: ddma.methods.nonlinear_hierarchical_control.moment
 
 Polynomials with exact coefficients (``ddma.numerics.polynomials``)
 -------------------------------------------------------------------
@@ -1910,6 +1968,26 @@ Reduced model, interface and simulation function from recorded trajectories (Sam
 .. autoclass:: ddma.methods.data_reduced_models.ConsistentSystems
    :members: decay_budget, contraction
 
+Balanced truncation from data (``ddma.methods.data_balanced_truncation``)
+--------------------------------------------------------------------------
+
+Reduced model of an unknown linear system from noisy data, with error bounds that hold for every
+consistent system (Burohman et al. 2023; R-0170); see :doc:`../methods/burohman2023data`.
+
+.. automodule:: ddma.methods.data_balanced_truncation
+   :no-members:
+
+.. autofunction:: ddma.methods.data_balanced_truncation.consistent_linear_systems
+.. autoclass:: ddma.methods.data_balanced_truncation.ConsistentLinearSystems
+   :members: center, G, F, split, contains, member, sample, project
+.. autofunction:: ddma.methods.data_balanced_truncation.common_gramians
+.. autofunction:: ddma.methods.data_balanced_truncation.data_balanced_truncation
+.. autoclass:: ddma.methods.data_balanced_truncation.DataBalancedTruncation
+   :members: pair_bound, error_bound, uniform_error_bound, output_error_range, peak_error_bound, as_abstraction
+.. autoclass:: ddma.methods.data_balanced_truncation.OutputErrorBound
+.. autoclass:: ddma.methods.data_balanced_truncation.ReducedPlanController
+   :members: plan, certified, start, choose, update
+
 Control through a reduced model (``ddma.methods.reduced_control``)
 ------------------------------------------------------------------
 
@@ -2667,6 +2745,13 @@ Random systems in continuous time (wave 6; see :doc:`../guides/random-continuous
 .. autoclass:: ddma.core.MomentBall
    :members: distance, contains
 .. autofunction:: ddma.core.moment_tail
+.. automodule:: ddma.core.energy
+   :no-members:
+.. autoclass:: ddma.core.EnergyBound
+   :members: input_matrix, same_input_gain, start_cost, total, peak, then
+.. autoclass:: ddma.core.EnergyDistance
+   :members: distance, matches
+.. autofunction:: ddma.core.signal_energy
 
 Modes, switched systems and networks (core change 3; see :doc:`../guides/composition`):
 

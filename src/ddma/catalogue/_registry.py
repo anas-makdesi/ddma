@@ -60,6 +60,7 @@ BUILTIN_RECIPES: tuple[str, ...] = (
     "ddma.methods.reachability_recipe",
     "ddma.methods.reduced_control_recipe",
     "ddma.methods.data_reduced_models_recipe",
+    "ddma.methods.data_balanced_truncation_recipe",
     "ddma.methods.reduction_recipe",
     "ddma.methods.sampled_bisimulation_recipe",
     "ddma.methods.scenario_growth_recipe",

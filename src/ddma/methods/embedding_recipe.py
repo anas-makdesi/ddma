@@ -179,7 +179,7 @@ _PARAMS = {
     "and input point, grid abstraction, maximal safety controller",
     access="model",
     complexity=_complexity("c_I (one interval evaluation of the step, about 2-4 c_f)"),
-    version="1",
+    version="2",
 )
 def _embedding_natural(view, ctx):
     from .embedding import natural_inclusion
@@ -206,7 +206,7 @@ def _embedding_natural(view, ctx):
     "cell centre (one evaluation per cell), grid abstraction, maximal safety controller",
     access="model",
     complexity=_complexity("c_f (one evaluation of the step at the cell centre)"),
-    version="1",
+    version="2",
 )
 def _embedding_jacobian(view, ctx):
     from .embedding import jacobian_inclusion

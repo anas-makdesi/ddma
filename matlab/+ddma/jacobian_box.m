@@ -10,11 +10,11 @@ function [ylo, yhi] = jacobian_box(f, A_lo, A_hi, xlo, xhi, u, varargin)
 %   midpoints and the centre); the growth cone of each point is bounded at the box's
 %   vertices and the best point kept (thesis eqs. (3.10)-(3.11), Prop. 10 with these exact
 %   values as the data). Points shared by neighbouring boxes are evaluated once. Widened
-%   by a relative 1e-12 against rounding. Same as the Python
-%   ddma.jacobian_image.JacobianBoundImage.box_image with final "vertices" (the "lp" final
+%   by a relative 1e-12 against rounding ('margin', 0 to leave this to the caller). Same as
+%   the Python ddma.jacobian_image.JacobianBoundImage.box_image with final "vertices" (the "lp" final
 %   step is Python only).
 o = ddma.internal.name_values(struct('B_lo', [], 'B_hi', [], 'u_hi', [], 'w_lo', 0, ...
-    'w_hi', 0, 'points_per_axis', 3), varargin);
+    'w_hi', 0, 'points_per_axis', 3, 'margin', 1e-12), varargin);
 [k, n] = size(xlo);
 if ~isequal(size(xhi), [k n]) || any(xlo(:) > xhi(:))
     error('ddma:jacobian_box', 'xlo and xhi must have the same size with xlo <= xhi');
@@ -74,10 +74,21 @@ for c = 0:(T - 1)
     end
     up = min(up, fp + rise); dn = max(dn, fp - fall);
 end
+% the box holds the values found; a lower bound above the upper one by more than rounding
+% means wrong derivative bounds: such a row is left as it is
+fmax = -inf(k, n); fmin = inf(k, n);
+for c = 0:(T - 1)
+    fp = F(c*k + (1:k), :);
+    fmax = max(fmax, fp); fmin = min(fmin, fp);
+end
+okb = dn - up <= 1e-12 * (1 + max(abs(fmin), abs(fmax)) + abs(dn) + abs(up));
+up(okb) = max(up(okb), fmax(okb)); dn(okb) = min(dn(okb), fmin(okb));
 wl = o.w_lo(:)'; wh = o.w_hi(:)';
 ylo = bsxfun(@plus, dn, wl); yhi = bsxfun(@plus, up, wh);
-ylo = ylo - 1e-12 * (1 + abs(ylo));
-yhi = yhi + 1e-12 * (1 + abs(yhi));
+if o.margin > 0
+    ylo = ylo - o.margin * (1 + abs(ylo));
+    yhi = yhi + o.margin * (1 + abs(yhi));
+end
 end
 
 function frac = point_frac(c, free, nf, r, t1, d)

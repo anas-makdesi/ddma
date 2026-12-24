@@ -95,7 +95,7 @@ DT_COMPLEXITY = Complexity(
     "cell and input point, grid abstraction, maximal safety controller",
     access="model",
     complexity=DT_COMPLEXITY,
-    version="1",
+    version="2",
 )
 def _dt_mixed_monotone(view, ctx):
     from ..core.oracles import build_oracle_abstraction
@@ -360,7 +360,7 @@ _CT_PARAMETERS = {
     access="model",
     complexity=CT_COMPLEXITY,
     # 2: a centred grid's face cells are cut to X (final pass FP-5, F-63)
-    version="2",
+    version="3",
 )
 def _ct_mixed_monotone_reach(view, ctx):
     return _run_ct(view, ctx, local=False)
@@ -382,7 +382,7 @@ def _ct_mixed_monotone_reach(view, ctx):
     access="model",
     complexity=CT_COMPLEXITY,
     # 2: a centred grid's face cells are cut to X (final pass FP-5, F-63)
-    version="2",
+    version="3",
 )
 def _ct_mixed_monotone_local_reach(view, ctx):
     return _run_ct(view, ctx, local=True)

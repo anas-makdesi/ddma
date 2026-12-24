@@ -67,6 +67,7 @@ import numpy as np
 
 from ..core import Assumption, Citation, Guarantee, ModelContainment
 from ..core.oracles import oracle_guarantee
+from ..core.sets import boxes_inside, widen
 
 __all__ = [
     "GrowthBoundReachability",
@@ -111,7 +112,7 @@ MAX_CORNER_DIM = 12
 
 
 def _widen(lo, hi):
-    return lo - MARGIN * (1 + np.abs(lo)), hi + MARGIN * (1 + np.abs(hi))
+    return widen(lo, hi, MARGIN)
 
 
 def _rows(a, k: int, m: int) -> np.ndarray:
@@ -367,6 +368,8 @@ class _Oracle:
 
     name = ""
     sources: tuple = ()
+    #: relative margin against rounding on every box (:func:`ddma.core.sets.widen`)
+    margin = MARGIN
 
     @property
     def guarantee(self) -> Guarantee:
@@ -680,11 +683,8 @@ class MixedMonotoneReachability(_Oracle):
         ok = np.all(ylo <= yhi + 1e-9 * (1 + np.abs(yhi)), axis=1)
         if self.X is not None:
             Xlo, Xhi = self.X
-            s_lo, s_hi = 2 * MARGIN * (1 + np.abs(Xlo)), 2 * MARGIN * (1 + np.abs(Xhi))
-            inside = np.all(Y[:, :n, :] >= (Xlo - s_lo)[None, :, None], axis=(1, 2)) & np.all(
-                Y[:, n:, :] <= (Xhi + s_hi)[None, :, None], axis=(1, 2)
-            )
-            ok &= inside
+            Yt = Y.transpose(0, 2, 1)  # (k, times, 2 n)
+            ok &= boxes_inside(Yt[..., :n], Yt[..., n:], Xlo, Xhi).all(axis=1)
         ylo, yhi = np.minimum(ylo, yhi), np.maximum(ylo, yhi)
         ylo, yhi = _widen(ylo, yhi)
         if np.any(~ok):
