@@ -32,7 +32,7 @@ a single system. The size of the problem does not depend on $N$.
 
 $\Delta(q, p)$ is the cell that contains the nominal successor of the centre $q$. Under Prop. 1, $\beta_p(\varepsilon) + d_p + \eta / 2 \le \varepsilon$, every real state that starts within $\varepsilon$ of $q$ stays within
 $\varepsilon$ of the model's run (infinity norm), for every system of the class. In ddma this is an approximate alternating simulation with the same input on both sides
-({meth}`~ddma.methods.counting_control.PopulationModel.relation`), two-sided when no transition leaves the grid. The sets $M_l$ are enlarged by $\varepsilon$ for plans, and shrunk for proofs that none exists (R-0163, item 2).
+({meth}`~ddma.methods.counting_control.PopulationModel.relation`), two-sided when no transition leaves the grid. The sets $M_l$ are enlarged by $\varepsilon$ for plans, and shrunk for proofs that none exists (R-0163, item 2); for a lower bound ("at least") it is the other way round.
 
 ## What ddma does
 
@@ -96,13 +96,13 @@ result.answer  # "yes": at most 40 of 100 compressors run at any time
 
 ## Complexity
 
-The program has at most $T |Q| |P|$ variables for the first steps and one per position on a cycle, and one row per constraint and phase of the cycles; none of this grows with $N$. The number of phases is the least common multiple of the
+The program has at most $T |Q| |P|$ variables for the first steps and one per position on a cycle, one row per state and step, one per constraint and step, and one per constraint and phase of the cycles; none of this grows with $N$. The number of phases is the least common multiple of the
 cycle lengths; lengths without a common divisor are counted separately, and groups whose multiple exceeds `joint_limit` length by length (safe, but it can lose plans). Cycles whose lengths divide one number keep it small.
 
 ## Known issues
 
-- **Scaling (end of Sec. V-D).** The claim that a problem and its version with all numbers divided by $S$ have the same solutions holds in one direction only (R-0163, item 6): the small one may have no solution although the large one has. A proof of "no" by
-  scaling is therefore not valid. ddma does not scale.
+- **Scaling (end of Sec. V-D).** The claim that a problem and its version with all numbers divided by $S$ have the same solutions fails for whole numbers (R-0163, item 6): the small one may have no solution although the large one has. That the small integer program has no
+  solution is therefore no proof for the large one; with real numbers in place of whole ones the claim is right. ddma does not scale.
 - **Proofs of Lemma 1 and Theorem 7** contain a false step each; the statements hold (R-0163, items 4 and 7).
 - **Table III** lists thermal resistance and capacitance under the names $a$, $b$ of the model. With the printed values cooling does not work. With $a = 1/(RC)$, $b = 2.5 / C$ (values of the source of the model, `hao2015aggregate`) the printed limits come out exactly.
 - Sec. VIII-B swaps the numbers of states of the two classes (1,200 belongs to class 1).
@@ -114,7 +114,7 @@ cycle lengths; lengths without a common divisor are counted separately, and grou
 | | paper | ddma |
 |---|---|---|
 | Sec. VIII-A, states | 4,941 | 4,941 |
-| Table II, $N = 10^2, \dots, 10^9$ | all solved, 7.8 to 13.2 s (Gurobi) | all solved, 8 to 26 s (HiGHS, one thread) |
+| Table II, $N = 10^2, \dots, 10^9$ | all solved, 7.8 to 13.2 s (Gurobi) | all solved, 6 to 26 s (HiGHS, one thread) |
 | the time does not grow with $N$ | yes | yes; $N = 100$ takes longest and needs `select` |
 | Sec. VIII-B, states | 1,600 and 1,200 | 1,201 (class 1) and 1,601 (class 2) |
 | at most 6,000 of 20,000 run | plan found | plan found, checked with 20,000 different rooms |

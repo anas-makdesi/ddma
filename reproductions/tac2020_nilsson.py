@@ -22,8 +22,8 @@ HiGHS instead of Gurobi. The cycles of the air conditioners have lengths that di
 choice), so that the counts repeat after 240 steps. The printed lines do not depend
 on which of the many plans it finds.
 
-Run:  python reproductions/tac2020_nilsson.py            (about 5 min)
-      python reproductions/tac2020_nilsson.py --quick     (about 30 s)
+Run:  python reproductions/tac2020_nilsson.py            (5 to 10 min)
+      python reproductions/tac2020_nilsson.py --quick     (about 1 min)
 """
 
 import argparse

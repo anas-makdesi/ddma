@@ -94,6 +94,7 @@ __all__ = [
 ]
 
 NO20 = "nilsson2020control"
+_FACE = 1e-9  # in cells: a point this close below a face counts for the cell above it
 _LCM_CHECK = 2_000_000  # largest joint period that is counted step by step in a check
 
 
@@ -148,7 +149,7 @@ class PopulationModel:
     def index_of(self, x) -> np.ndarray:
         """Index of the cell of each row of ``x`` (``-1`` outside the grid)."""
         x = np.asarray(x, float).reshape(-1, self.points.shape[1])
-        i = np.floor(x / self.eta).astype(np.int64) - self.origin
+        i = np.floor(x / self.eta + _FACE).astype(np.int64) - self.origin
         ok = np.all((i >= 0) & (i < np.array(self.shape)), axis=1)
         out = np.full(len(x), -1, np.int64)
         if ok.any():
@@ -183,13 +184,18 @@ class PopulationModel:
           controller meets the constraint with these pairs, none does for the real
           subsystems (source, Thm. 2, there with :math:`\\varepsilon + \\eta/2` because it
           rounds a set of points; ddma tests the centres). See R-0163, item 2, for the
-          condition on the grid."""
+          condition on the grid.
+
+        For a lower bound (:meth:`CountingConstraint.at_least`) the roles are exchanged:
+        ``inner=True`` for plans, the default for proofs that there is none."""
         q, tol = self.points, 1e-9 * (self.eta + np.abs(self.points).max())
         r = self.eps + tol  # a larger ball: more pairs by default, fewer with inner
         if states is None:
             s = np.full(self.n_states, not outside)
         else:
             lo, hi = np.asarray(states.lo, float), np.asarray(states.hi, float)
+            if lo.shape != (q.shape[1],):
+                raise ValueError("the box needs one interval per state coordinate")
             if outside != inner:  # the whole ball in the box, or not
                 whole = np.all((q - r >= lo) & (q + r <= hi), axis=1)
                 s = ~whole if outside else whole
@@ -258,7 +264,9 @@ class PopulationModel:
         """The record view: a :class:`ddma.core.Abstraction` from the sampled subsystem
         ``system`` (discrete time, output = state) to this model, with :meth:`relation` and
         :attr:`guarantee`. ``inputs`` (|P|, k): the concrete input behind each input number
-        (default: the numbers). Nothing is recomputed."""
+        (default: the numbers). Nothing is recomputed. The state box of ``system`` must
+        contain all centres; the last one can lie ``eta / 2`` beyond an upper face of the
+        domain."""
         from ..core._views import lattice_as_abstraction
 
         u = np.arange(self.n_inputs, dtype=float)[:, None] if inputs is None else inputs
@@ -298,7 +306,7 @@ def build_population_model(
     distance between one period of a member of the family and the nominal one
     (:func:`deviation_bound`). ``flow_error``: bound on the numerical error of ``flows``.
 
-    Raises ValueError unless, for every input (source, Prop. 1, eq. (12)),
+    Raises ValueError unless, for every input (source, Prop. 1, eq. (11)),
 
     .. math:: \\beta_p(\\varepsilon) + \\text{deviation}_p + \\eta / 2 + \\text{flow error}
               \\le \\varepsilon .
@@ -315,19 +323,21 @@ def build_population_model(
     if min(dev) < 0 or flow_error < 0:
         raise ValueError("deviation and flow_error must be >= 0")
     size = float(max(np.abs(lo).max(), np.abs(hi).max()))
-    rounding = 1e-12 * (size + eps)
+    rounding = 1e-12 * (size + eps) + _FACE * eta
     used = [
         float(b(eps)) + d + eta / 2 + flow_error + rounding
         for b, d in zip(_per_input(beta, m, "beta"), dev)
     ]
+    if not np.all(np.isfinite(used)):
+        raise ValueError("beta and deviation must give finite numbers")
     slack = eps - max(used)
     if not slack >= 0:
         raise ValueError(
             f"the condition of Prop. 1 fails: beta(eps) + deviation + eta/2 + flow error = "
             f"{max(used):.6g} > eps = {eps:.6g}"
         )
-    first = np.floor(lo / eta + 1e-9).astype(np.int64)
-    last = np.floor(hi / eta + 1e-9).astype(np.int64)
+    first = np.floor(lo / eta + _FACE).astype(np.int64)
+    last = np.floor(hi / eta + _FACE).astype(np.int64)
     shape = tuple(int(v) for v in last - first + 1)
     index = np.stack(np.unravel_index(np.arange(math.prod(shape)), shape), axis=1)
     points = (index + first + 0.5) * eta
@@ -337,7 +347,7 @@ def build_population_model(
     )  # fmt: skip
     succ = np.empty((len(points), m), np.int64)
     for p, F in enumerate(flows):
-        y = np.asarray(F(points), float).reshape(points.shape)
+        y = np.asarray(F(points.copy()), float).reshape(points.shape)
         succ[:, p] = np.where(np.all(np.isfinite(y), axis=1), model.index_of(y), -1)
     model.successor = succ
     return model
@@ -368,7 +378,8 @@ class CountingConstraint:
     @classmethod
     def at_least(cls, pairs, bound: int, total: int, name: str = "") -> CountingConstraint:
         """At least ``bound`` of all ``total`` subsystems use a pair of ``pairs``: at most
-        ``total - bound`` use another one (source, Example 2)."""
+        ``total - bound`` use another one (source, Example 2). With pairs from
+        :meth:`PopulationModel.counting_set`, take ``inner=True`` for a plan."""
         M = pairs if isinstance(pairs, (list, tuple)) else (pairs,)
         return cls(tuple(~np.asarray(m, bool) for m in M), total - bound, name)
 
@@ -478,7 +489,7 @@ class CountingProblem:
 @dataclass(frozen=True)
 class Cycle:
     """A cycle of the finite model of class ``cls``: ``inputs[i]`` leads from ``states[i]`` to
-    ``states[i + 1]``, the last one back to ``states[0]`` (source, eq. (20))."""
+    ``states[i + 1]``, the last one back to ``states[0]`` (source, eq. (19))."""
 
     states: tuple
     inputs: tuple
@@ -487,6 +498,8 @@ class Cycle:
     def __post_init__(self):
         if len(self.states) == 0 or len(self.states) != len(self.inputs):
             raise ValueError("a cycle needs as many inputs as states, at least one")
+        if min(self.states) < 0 or min(self.inputs) < 0 or self.cls < 0:
+            raise ValueError("states, inputs and class of a cycle are numbers >= 0")
         object.__setattr__(self, "states", tuple(int(q) for q in self.states))
         object.__setattr__(self, "inputs", tuple(int(p) for p in self.inputs))
 
@@ -621,6 +634,8 @@ class CountingPlan:
         self.prefix = tuple(np.asarray(r, np.int64) for r in self.prefix)
         self.assignments = tuple(np.asarray(a, np.int64) for a in self.assignments)
         self.cycles = tuple(self.cycles)
+        if len(self.cycles) != len(self.assignments):
+            raise ValueError("a plan needs one assignment per cycle")
         keep = [j for j, a in enumerate(self.assignments) if np.any(a != 0)]
         self.cycles = tuple(self.cycles[j] for j in keep)
         self.assignments = tuple(self.assignments[j] for j in keep)
@@ -681,6 +696,12 @@ class CountingPlan:
         counting problem on the finite models for all time (source, Thm. 3)."""
         P, T, bad = self.problem, self.horizon, []
         now = [n.copy() for n in P.initial]
+        if len(self.prefix) != P.n_classes:
+            return ["the plan needs a prefix per class"]
+        for c in self.cycles:
+            shape = P.successor[c.cls].shape if c.cls < P.n_classes else (0, 0)
+            if max(c.states) >= shape[0] or max(c.inputs) >= shape[1]:
+                return ["a cycle is not a cycle of the model"]
         if any(r.shape != (T,) + S.shape for r, S in zip(self.prefix, P.successor)):
             return ["the prefix has the wrong shape"]
         for h, (r, S) in enumerate(zip(self.prefix, P.successor)):
@@ -1105,12 +1126,16 @@ def solve_counting(
         if prog.unreachable is not None:
             result = ("the rounded cycles cannot be reached within the horizon", size)
             continue
-        res = prog.solve(True, limits)
-        if res.x is None:
+        if horizon == 0:  # nothing left to choose; the check compares the first states
+            found = prog.read(np.empty(0))
+        else:
+            res = prog.solve(True, limits)
+            found = None if res.x is None else prog.read(res.x)
+        if found is None:
             result = (f"no first steps to the rounded cycles (solver: {res.message})", size)
             continue
         got = _checked(
-            problem, cycles, prog.read(res.x), size, fractional, lambda *why: why
+            problem, cycles, found, size, fractional, lambda *why: why
         )  # fmt: skip
         if isinstance(got, CountingResult):
             return got
@@ -1190,7 +1215,8 @@ def _round_all(problem, cycles, a) -> list:
 @dataclass(eq=False)
 class NoPlanProof:
     """A proof that no controller of any kind respects the constraints on the finite models
-    (R-0163, item 5).
+    from the first states of ``problem`` (R-0163, item 5; ``usable`` holds only pairs that these
+    first states can reach).
 
     ``weights``: whole numbers :math:`y_l \\ge 0`; ``potentials``: per class a whole number
     :math:`v(q)` per state. With :math:`\\lambda_h` the smallest value of

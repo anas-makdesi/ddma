@@ -420,3 +420,72 @@ def test_wrong_inputs():
         solve_counting(problem, -1, [])
     with pytest.raises(ValueError, match="not a cycle"):
         solve_counting(problem, 1, [Cycle((0,), (1,))])
+
+
+# ------------------------------------------------------------------ cases found in review
+def test_round_without_first_steps():
+    pytest.importorskip("scipy")
+    problem = CountingProblem(SWAP, [2, 2], [CountingConstraint(on_states(SWAP, 0), 3)])
+    got = solve_counting(problem, 0, simple_cycles(problem), method="round")
+    assert got.answer == "undecided" or got.plan.violations() == []
+    one = CountingProblem(np.array([[0]]), [1], [])
+    assert solve_counting(one, 0, simple_cycles(one), method="round").answer == "yes"
+
+
+def test_malformed_plans_are_refused():
+    S = np.array([[-1], [0]])
+    with pytest.raises(ValueError, match=">= 0"):
+        Cycle((0, -1), (0, 0))
+    problem = CountingProblem((S, SWAP), ([0, 0], [1, 0]), [])
+    stay = Cycle((0,), (0,), 1)
+    empty = (np.zeros((0, 2, 1)), np.zeros((0, 2, 2)))
+    assert CountingPlan(problem, empty, (stay,), ([1],)).violations() == []
+    assert "per class" in CountingPlan(problem, empty[1:], (stay,), ([1],)).violations()[0]
+    for c in (Cycle((5,), (0,), 1), Cycle((0,), (7,), 1), Cycle((0,), (0,), 2)):
+        assert "not a cycle" in CountingPlan(problem, empty, (c,), ([1],)).violations()[0]
+    with pytest.raises(ValueError, match="one assignment"):
+        CountingPlan(problem, empty, (stay,), ())
+
+
+def test_model_inputs_are_checked():
+    def halve(x):
+        x *= 0.5  # changes its argument
+        return x
+
+    build = lambda beta, flows=(halve, halve): build_population_model(  # noqa: E731
+        list(flows), Box([-1.0, -1.0], [1.0, 1.0]), 0.1, 0.2, beta
+    )
+    half = lambda r: 0.5 * r  # noqa: E731
+    model, clean = build(half), build(half, (lambda x: 0.5 * x, lambda x: 0.5 * x))
+    assert np.array_equal(model.points, clean.points)
+    assert np.array_equal(model.successor, clean.successor)
+    with pytest.raises(ValueError, match="finite"):
+        build([half, lambda r: float("nan")])
+    with pytest.raises(ValueError, match="per state coordinate"):
+        model.counting_set(Box([0.0], [np.inf]))
+
+
+def test_first_states_on_a_face_of_the_domain():
+    model = build_population_model(
+        [lambda x: 0.5 * x + 0.3], Box([0.3], [0.9]), 0.1, 0.2, lambda r: 0.5 * r
+    )
+    assert model.index_of([[0.3]])[0] == 0
+    assert model.counts([[0.3], [0.9]]).sum() == 2
+
+
+def test_lower_bounds_on_real_states_need_the_inner_set():
+    model = build_population_model([lambda x: 0 * x], Box([-1.0], [1.0]), 0.1, 0.2, lambda r: 0.0)
+    box = Box([0.05], [1.0])
+    q = model.index_of([[0.0]])[0]
+    assert model.counting_set(box)[q, 0] and not model.counting_set(box, inner=True)[q, 0]
+
+
+def test_record_of_the_abstraction():
+    from ddma.core import DiscreteTimeSystem
+
+    model, flow = room()
+    f = lambda x, u, w=None: flow(np.asarray(u)[..., :1])(np.asarray(x))  # noqa: E731
+    system = DiscreteTimeSystem(f, Box([21.0], [24.0]), Box([0.0], [7.0]))
+    record = model.as_abstraction(system, [[0.0], [7.0]])
+    assert "R-0163" in record.guarantees[0].results
+    assert record.relation.precision.epsilon == 0.2

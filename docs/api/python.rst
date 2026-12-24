@@ -1074,7 +1074,7 @@ Ranges over boxes that hold for sure.
 .. autofunction:: ddma.numerics.polynomials.round_up
 
 Many identical systems under counting constraints (``ddma.methods.counting_control``)
-------------------------------------------------------------------------------------
+-------------------------------------------------------------------------------------
 
 Plans for thousands of systems with a joint count, and proofs that none exists (Nilsson and Ozay
 2020; R-0163); see :doc:`../methods/nilsson2020control`.
