@@ -54,7 +54,13 @@ from ..core.systems import UnknownSystem
 from ..core.timedomain import DiscreteTime
 from ..numerics.certificates import CertificateError, sdp_available
 from .data_reduced_models import ConsistentSystems, _golden, _root, _solve, consistent_systems
-from .reduction import BalancedTruncation, BoxImage, error_range, peak_error_bound
+from .reduction import (
+    BalancedTruncation,
+    BoxImage,
+    _check_plain,
+    error_range,
+    peak_error_bound,
+)
 
 __all__ = [
     "ConsistentLinearSystems",
@@ -131,12 +137,17 @@ class ConsistentLinearSystems:
         return S[:n, :n], S[:n, n:], S[n:, :n], S[n:, n:]
 
     def contains(self, S, tol: float = 1e-9) -> bool:
-        """True when :math:`S` explains the data, up to the relative tolerance ``tol``."""
+        """True when :math:`S` explains the data, up to the relative tolerance ``tol``: of the
+        noise budget of each row of :math:`S`, and of the row itself."""
         d = np.asarray(S, float) - self.center
         if self.matrices.exact:
             return bool(np.max(np.abs(d)) <= tol * np.max(np.abs(self.center)))
-        lhs = d @ np.linalg.solve(self.F, d.T)
-        return _top(lhs - self.G) <= tol * _top(self.G)
+        gap = d @ np.linalg.solve(self.F, d.T) - self.G
+        row = np.einsum("ij,ji->i", self.center, np.linalg.solve(self.F, self.center.T))
+        room = tol * np.diag(self.G) + tol**2 * row
+        s = np.sqrt(np.diag(self.G) + room)
+        s = np.where(s > 0, s, 1e-300)
+        return _top((gap - np.diag(room)) / np.outer(s, s)) <= 0
 
     def member(self, Delta) -> np.ndarray:
         """The member :math:`\\hat S + G^{1/2} \\Delta F^{1/2}` (needs
@@ -566,7 +577,7 @@ class DataBalancedTruncation:
         key = D.tobytes()
         cache = self.__dict__.setdefault("_tubes", {})
         if key not in cache:
-            cache[key] = _tube(self.data, D)
+            cache[key] = _tube(self.data, D, self.P)
         return cache[key]
 
     def output_error_range(self, X0, U, steps: int, run_noise=None) -> tuple:
@@ -666,8 +677,6 @@ class DataBalancedTruncation:
         else:
             if not isinstance(system, LinearSystem) or (system.n_x, system.n_u) != (n, self.data.m):
                 raise ValueError(f"system must be linear with {n} states and {self.data.m} inputs")
-            if np.shape(system.C)[0] != p:
-                raise ValueError(f"system must have {p} outputs")
             if system.n_w:
                 raise ValueError("the relation is for a system without a disturbance")
             if np.any(system.c):
@@ -675,6 +684,20 @@ class DataBalancedTruncation:
                     "the relation is for a system without a constant term; record the data with "
                     "one more input that is always 1"
                 )
+            _check_plain(system)
+            if np.shape(system.C)[0] != p:
+                raise ValueError(f"system must have {p} outputs")
+            ss = system.state_space
+            if not (isinstance(ss, Box) and np.all(np.isinf(ss.lo)) and np.all(np.isinf(ss.hi))):
+                raise ValueError(
+                    "the state space of the system must be all of R^n: R-0030 needs every input "
+                    "enabled in every state"
+                )
+            if not isinstance(system.time, DiscreteTime):
+                raise ValueError("the system must be in discrete time")
+            mine, theirs = self.reduced.time.period, system.time.period
+            if None not in (mine, theirs) and not np.isclose(mine, theirs, rtol=1e-12, atol=0):
+                raise ValueError(f"system has period {theirs}, the reduced model {mine}")
             D = np.zeros((p, self.data.m)) if system.D is None else system.D
             if not self.data.contains(np.block([[system.A, system.B], [system.C, D]]), 1e-6):
                 raise ValueError("the given system does not explain the data")
@@ -835,7 +858,9 @@ class _Tube:
         return self._output(data, loads, rho)
 
     def level(self, data, X0, U) -> np.ndarray:
-        """(p,): the same at all times."""
+        """(p,): the same at all times (inf when the rate is not below 1)."""
+        if not self.rate < 1.0:
+            return np.full(data.p, np.inf)
         n = data.n
         w, V = np.linalg.eigh(self.Pi)
         T = (V / np.sqrt(w)).T  # |x| in the norm of Pi^-1 is |T x|
@@ -851,9 +876,10 @@ class _Tube:
         return self._output(data, load, (self.a_G * load + self.a_w) / (1.0 - self.rate))
 
 
-def _tube(data: ConsistentLinearSystems, D) -> _Tube:
-    """Shape and rate with the smallest long-run output difference, over a grid of rates; the rate
-    is recomputed by eigenvalues for every consistent system."""
+def _tube(data: ConsistentLinearSystems, D, gramian) -> _Tube:
+    """Shape and rate with the smallest long-run output difference, over a grid of rates and
+    for the common Gramian (it shrinks for every member, however slowly); the rate is recomputed by
+    eigenvalues for every consistent system."""
     n = data.n
     A, G, F = data.center[:n, :n], data.G[:n, :n], data.F[:n, :n]
     if data.matrices.exact and not D.any():
@@ -867,22 +893,20 @@ def _tube(data: ConsistentLinearSystems, D) -> _Tube:
     push = G * load2 + D
     C = data.center[n:, :n]
     best = None
-    for rate in (0.5, 0.65, 0.8, 0.88, 0.93, 0.96, 0.98, 0.99, 0.995):
-        Pi = _propose_shape(A, G, F, push, C, rate, d)
+    for rate in (0.5, 0.65, 0.8, 0.88, 0.93, 0.96, 0.98, 0.99, 0.995, None):
+        Pi = gramian if rate is None else _propose_shape(A, G, F, push, C, rate, d)
         if Pi is None:
             continue
         r = _member_rate(data, Pi)
-        if not r < 1.0:
+        if not r < 1.0 and (rate is not None or best is not None):
             continue
         w, V = np.linalg.eigh(Pi)
         T = V / np.sqrt(w)
         a_G, a_w = (float(np.sqrt(max(_top(T.T @ X @ T), 0.0))) for X in (G, D))
-        cost = (a_G * np.sqrt(load2) + a_w) / (1.0 - r)
+        cost = (a_G * np.sqrt(load2) + a_w) / max(1.0 - r, 1e-12)
         cost *= float(np.sqrt(_top(C @ Pi @ C.T)))
         if best is None or cost < best[0]:
             best = (cost, _Tube(Pi, r, a_G, a_w))
-    if best is None:
-        raise CertificateError("no shape was found that shrinks for every consistent system")
     return best[1]
 
 

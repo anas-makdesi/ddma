@@ -10,6 +10,7 @@ import pytest
 
 from ddma.core import Box, FiniteSet
 from ddma.core.statespace import LinearSystem
+from ddma.core.timedomain import ContinuousTime
 from ddma.numerics.certificates import CertificateError
 
 pytest.importorskip("cvxpy")
@@ -197,6 +198,36 @@ def test_uninformative_data_are_refused():
         consistent_linear_systems(X, U, Xn, Y, noise_energy=1e-6)
     with pytest.raises(ValueError, match="either"):
         consistent_linear_systems(X, U, Xn, Y)
+
+
+def test_membership_with_rows_of_different_size():
+    rng = np.random.default_rng(2)
+    X, U = rng.normal(size=(50, 2)), rng.normal(size=(50, 1))
+    A2, B2, C2 = np.diag([0.5, 0.3]), np.ones((2, 1)), np.eye(2)[1:]
+    data = consistent_linear_systems(
+        X, U, X @ A2.T + U @ B2.T, X @ C2.T, noise_energy=np.diag([1e6, 1e-2, 0.0])
+    )
+    S = np.block([[A2, B2], [C2, np.zeros((1, 1))]])
+    assert data.contains(S, 1e-6)
+    for row, step in ((1, 0.1), (2, 1e-3)):  # far outside the budgets 1e-2 and 0
+        off = S.copy()
+        off[row, 0] += step
+        assert not data.contains(off, 1e-6)
+
+
+def test_slow_systems_have_output_bounds():
+    rng = np.random.default_rng(3)
+    X, U = rng.normal(size=(200, 2)), rng.normal(size=(200, 1))
+    A2, B2, C2 = np.array([[0.998, 0.001], [0.0, 0.9]]), np.array([[0.01], [0.1]]), np.eye(2)[:1]
+    W = 1e-5 * rng.uniform(-1, 1, (200, 2))
+    noise = np.diag([200 * 1e-10] * 2 + [0.0])
+    data = consistent_linear_systems(
+        X, U, X @ A2.T + U @ B2.T + W, X @ C2.T, noise_energy=2 * noise
+    )
+    model = data_balanced_truncation(data, 1)
+    X0, box = Box([-1.0] * 2, [1.0] * 2), Box([-1.0], [1.0])
+    lo, hi = model.output_error_range(X0, box, 30)
+    assert np.all(hi < 1) and np.all(np.isfinite(model.peak_error_bound(X0, box).by_parts))
 
 
 def test_a_state_that_no_output_sees():
@@ -390,6 +421,12 @@ def test_abstraction_record(data, model):
     )  # fmt: skip
     with pytest.raises(ValueError, match="constant term"):
         model.as_abstraction(X0, U, system=replace(real, c=np.ones(3)))
+    with pytest.raises(ValueError, match="discrete time"):
+        model.as_abstraction(X0, U, system=replace(real, time=ContinuousTime()))
+    with pytest.raises(ValueError, match="all of R"):
+        model.as_abstraction(X0, U, system=replace(real, state_space=Box([-1.0] * 3, [1.0] * 3)))
+    with pytest.raises(NotImplementedError, match="output map"):
+        model.as_abstraction(X0, U, system=replace(real, C=None, D=None, output_map=np.square))
     with pytest.raises(ValueError, match="does not explain"):
         model.as_abstraction(X0, U, system=replace(real, A=0.9 * A))
     with pytest.raises(ValueError, match="without a disturbance"):

@@ -359,6 +359,8 @@ OK_RUNS = {
     "ddma.matrix_zonotope.lti": 2,
     "ddma.matrix_zonotope.lti.safety": 3,
     "ddma.matrix_zonotope.lti.constrained.safety": 3,
+    # Luetzow et al. 2026: the same three safety entries, no noise bound used
+    "ddma.conformance.lti.safety": 3,
     # Lavaei and Frazzoli 2023: bounded safety entries without disturbance and with Jacobian
     # bounds, up to three states (non-empty on its DC motor only, see KNOWN_EMPTY)
     "ddma.sampled_bisimulation.grid.safety": 7,
