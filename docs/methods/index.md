@@ -27,14 +27,19 @@ intervalmdp
 grid-free-verification
 tran2017order
 reduced-control
+aitsi2026specification
 girard2007constrained
 girard2009hierarchical
+samari2025model
 pola2008approximately
 pola2009symbolic
+pola2010symbolic
+aspeel2024simulation
 girard2010approximately
 girard2012controller
 zamani2012symbolic
 zamani2018compositional
+zamani2018symbolic
 hsu2018multilayered
 ivanova2022lazy
 saoud2026complete
@@ -50,6 +55,7 @@ nazeri2025formal
 gracia2025efficient
 schoen2024bayesian
 rickard2023formal
+calbert2024memoryless
 mathiesen2025scalable
 nazeri2026factored
 soudjani2015dynamic
@@ -67,6 +73,7 @@ nadali2024transfer
 edwards2023tradeoff
 abate2024bisimulation
 abate2025branching
+coppola2025existence
 yang2024transition
 adams2022formal
 hashimoto2022learning
@@ -93,5 +100,7 @@ laurenti2021formal
 majumdar2024symbolic
 zamani2014symbolic
 jafarpour2025probabilistic
+luetzow2026datadriven
+samari2025abstraction
 bound-estimators
 ```

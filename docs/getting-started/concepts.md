@@ -169,6 +169,7 @@ own symbol is given in the last column.
 | $y = H(x) \in Y$ | output and output map | Tabuada 2009 | |
 | $v \in \mathcal{V}$ | measurement noise on the data, *planned* | | `Sampling.measured`, `Sampling.measurement_noise` (fields read through $v$) |
 | $\hat y = x_I + v$, $v \in V$ | what a controller reads: the measured coordinates $I$ with an error in the box $V$; coordinates outside $I$ are not measured; $\hat Q = Q \circ P_2$ relates $x$ to every reading cell it may be read in | Reissig et al. 2017, Sec. VI-B ($P_2$, $Q$); Liu and Ozay 2016, Sec. 4.2 ($\hat x$, $\varepsilon$) | {class}`~ddma.core.BoxMeasurement`, {class}`~ddma.core.ReadingConsistency` (R-0075) |
+| $N^{sc}_{\min}, N^{sc}_{\max}$, $N^{ca}_{\min}, N^{ca}_{\max}$ | least and largest delay, in sampling periods, of a state on its way from the sensor to the controller and of an input on its way from the controller to the actuator | Zamani et al. 2018, Sec. 4 ({class}`~ddma.methods.networked_control.NetworkDelays`) |
 | $z = (x, u) \in Z \subseteq \mathbb{R}^{n_z}$ | regressor of the learned map | TAC 2024 | `Z` (K, n_z) |
 | $\mathcal{D} = \{(x_i, u_i, x_i^+)\}_{i=1}^K$ | data set of transitions | TAC 2024 ($\mathcal{D}$, pairs $(z, y)$) | `X`, `U`, `Xnext`; {class}`~ddma.core.TransitionData` |
 | $z_i \sim \mu$ i.i.d.; runs with $x_k^+ = x_{k+1}$ | how the data were drawn: independent points of one law $\mu$ (Prop. 9 uses i.i.d. pairs of such points), or trajectories (any true transitions serve a worst-case model) | TAC 2024, Prop. 9; ADHS 2024 (`makdesi2024online`), Sec. 2 | {class}`~ddma.core.Sampling` (`"iid"`, `"trajectory"`, ...), {class}`~ddma.core.DataNeeds`; {doc}`../guides/data` |
@@ -213,6 +214,7 @@ own symbol is given in the last column.
 | $[\underline{x}, \overline{x}]$ | box | | {class}`~ddma.core.Box` (`lo`, `hi`) |
 | $\{c + G a : a \in [-1, 1]^p\}$ | zonotope with centre $c$ and generator matrix $G$ | Althoff et al. 2021, Def. 3 | {class}`~ddma.core.Zonotope` (`center`, `generators`) |
 | $\{c + G \xi : \|\xi\|_\infty \le 1,\ A \xi = b\}$ | constrained zonotope; $\xi$ its factors (Alanwar et al. 2023 write $\beta$) | Scott et al. 2016, Def. 3 | {class}`~ddma.core.ConstrainedZonotope` (`center`, `generators`, `A`, `b`) |
+| $\langle c, G\, \mathrm{diag}(s) \rangle$, $s \ge 0$ | zonotope with a fixed template $G$ and identified scales $s$ (Lützow and Althoff 2026 write $\alpha$) | Lützow et al. 2026, eq. (6) | {class}`~ddma.methods.conformant_identification.ConformantModel` (`Gx`, `Gu`, `scales_x`, `scales_u`) |
 | $\mathcal{M} = \{C + \sum_i \beta_i G_i : \lvert\beta_i\rvert \le 1\}$, $\mathcal{N}$ | matrix zonotope; constrained matrix zonotope (factors with $\mathsf{A}\beta = \mathsf{b}$, the source's $\sum_i \beta_i A_i = B$ vectorised) | Alanwar et al. 2023, Defs. 2, 5 | {class}`~ddma.core.MatrixZonotope`, {class}`~ddma.core.ConstrainedMatrixZonotope` |
 | $\{x : \mathsf{H} x \le \mathsf{k},\ \mathsf{H}_{=} x = \mathsf{k}_{=}\}$ | polyhedron in H-representation (sans-serif: not the output map $H$ or the data count $K$) | Belta et al. 2017, App. A.1 ($H$, $K$) | {class}`~ddma.core.Polytope` (`H`, `k`, `H_eq`, `k_eq`) |
 | $V(X)$, $\operatorname{hull}(\cdot)$ | vertices of a polytope, convex hull | Belta et al. 2017, Defs. A.3, A.5 | {meth}`Polytope.vertices <ddma.core.Polytope.vertices>`, {meth}`~ddma.core.Polytope.from_vertices` |
@@ -258,17 +260,23 @@ simulation with the abstraction on the left (thesis, Def. 10, 11).
 | $T_c \preceq_S T_a$, $T_c \cong_S T_a$ | simulation, bisimulation | Tabuada 2009, Def. 4.7, 4.8, 4.12; thesis, Def. 10 |
 | $T_a \preceq_{AS} T_c$, $T_a \cong_{AS} T_c$ | alternating simulation, alternating bisimulation | Alur et al. 1998; Tabuada 2009, Def. 4.19, 4.20, 4.24; thesis, Def. 11 |
 | $T_c \preccurlyeq_R T_a$ | feedback refinement relation (the source names the relation $Q$; ddma keeps $Q$ for the set of cells) | Reissig et al. 2017, Def. V.2 |
+| $T_c \preceq_{MCR} T_a$ | memoryless concretization relation: every abstract state related to the next concrete state is a successor; the input may depend on the concrete state (relation kind `memoryless_concretization`) | Calbert et al. 2024, Def. 8; [R-0147](../theory/R-0147.md) |
 | $T' \preceq_{AS} T$ with output inclusion | alternating simulation whose output condition is $H(x) \in H'(x')$ (an embedding's output is a box) | IFAC 2026 embeddings, Def. 1 |
 | $T_a \preceq^{\varepsilon}_{AS} T_c$ | $\varepsilon$-approximate alternating simulation | Tabuada 2009, Def. 9.6; two-sided: Def. 9.8; with disturbance labels: Pola and Tabuada 2009, Def. 3.5 |
 | $T_a \preccurlyeq^{\varepsilon}_{u} T_c$ | $\varepsilon$-approximate strong upper alternating simulation (monotone systems) | Saoud et al. 2026, Def. 3 |
 | $T_a \preceq^{\varepsilon, \zeta}_{PAC} T_c$ | $\varepsilon$-approximate alternating simulation whose move condition may fail with probability at most $\zeta$ in each cell (relation kind `pac_alternating_simulation`); not the stochastic relation $M_a \preceq^{\delta}_{\varepsilon} M_c$ below, although the literature calls both probabilistic | Devonport et al. 2021, Def. 4 ($\mu$ for $\zeta$, $\delta$ for $\beta$) |
 | $T_a \preceq^{\zeta, H}_{\mu} T_c$ | alternating simulation for $H$ moves that fails for starts of probability at most $\zeta$ under one law $\mu$ of all first states (relation kind `sampled_run_alternating_simulation`); $\ell$: memory, number of past inputs a state holds | Coppola, Peruffo and Mazo 2026, Def. 12 ($\epsilon$ for $\zeta$) |
 | $T_a \preceq^{\varepsilon}_{E^q} T_c$ | $\varepsilon$-approximate simulation of an abstraction without noise by a random system, in the average distance $(E\Vert y_c - y_a\Vert^q)^{1/q}$ at each instant; for inputs that do not react to the noise (relation kind `moment_simulation`) | Zamani et al. 2014, Def. 4.2, Sec. V; symbol ddma's; [R-0109](../theory/R-0109.md) |
+| $\Sigma_c \preceq_{\gamma, \delta} \Sigma_a$ | $(\gamma, \delta)$-similarity: the energy of the output gap over a whole run is bounded by the energy of the inputs (relation kind `energy_similarity`) | Pirastehzad et al. 2024, Def. 1; [R-0164](../theory/R-0164.md) |
+| $\Sigma_a \preceq_{\gamma, \delta, \rho} \Sigma_c$ | $(\gamma, \delta, \rho)$-abstraction: the same for control, through an interface, for abstract feedbacks $L$ with $L^\top L \preceq \rho I$ (relation kind `energy_abstraction`) | Pirastehzad et al. 2026, Def. 1 (says "$\Sigma_a$ is a $(\gamma, \delta, \rho)$-abstraction of $\Sigma_c$"; the symbol is ddma's); [R-0164](../theory/R-0164.md) |
+| $\lVert v \rVert^2 = \int_0^T \lvert v(t) \rvert^2 dt$ | energy of a signal | Pirastehzad et al. 2024, Sec. I |
+| $\gamma, \delta, \mu, \eta, \zeta, \rho$ in an energy bound | weights of the input gap, the inputs, the disturbances $d_c$ and $d_a$ and the added abstract input, and the limit on the abstract feedback (`EnergyBound`: `gap_weight`, `input_weight`, `disturbance_weight`, `answer_weight`, `virtual_weight`, `feedback_bound`). The letters are the source's and are used only with this bound: elsewhere $\delta$ is a probability error, $\eta$ a cell size, $\zeta$ a violation level, $\rho$ a metric | Pirastehzad et al. 2024, eq. (2); 2026, eq. (9) |
 | $\varepsilon$ | precision: a vector $\varepsilon \in \mathbb{R}^{n_y}_{\ge 0}$ (componentwise) for ordered relations, a scalar $\varepsilon \ge 0$ with a metric otherwise; always read with its metric $\rho$ and the output maps it compares (`Distance(metric=...)`, `Precision`) | Saoud et al. 2026 (vector); Pola and Tabuada 2009 (scalar); R-0050, Prop. 5 (a precision is a metric, a value and an output map) |
 | $\rho$ | metric on outputs, $\rho(y, y')$; any distance object (`ddma.core.Metric`: $p$-norms, weighted and quadratic norms $\|y - y'\|_M$, a metric read through a map $\rho(G y, G y')$, discrete, products) | Pola and Tabuada 2009 ($\mathbf{d}$); Tabuada 2009, Def. 9.1 (metric system) |
 | $[e^-, e^+]$ | error range: $H_c(x_c) - H_a(x_a) \in [e^-, e^+]$ per output, not necessarily centred at 0, possibly one-sided (`ErrorRange`, output match `Deviation`) | R-0036, hypothesis (EB$_N$); one-sided case: Saoud et al. 2026, Def. 3 |
 | $\varepsilon(k)$, $[e^-(k), e^+(k)]$ | step-indexed precision for $k = 0, \dots, N$, between systems that carry a step counter $T^N$ and stop at the horizon $N$ (`PerStep`, `AtStep`, `with_step_counter`) | R-0036, R-0038 |
 | $V(x_c, x_a)$ | simulation function (the source writes $V(z, x)$, abstract state first) | Girard and Pappas 2009, Def. 1; hierarchical manuscript, Def. 1 |
+| $\hat x^\bullet = \hat A \hat x + \hat B \hat u$, $x_s + R \hat x$ | reduced model found from data and the concrete state it predicts; $R$ is a matrix here (the sources write $\Theta$ in 2025, $R$ later) | Samari et al. 2025, 2026 (`samari2025model`, `samari2026noisy`) |
 | $\mathcal{K}(x_c, x_a, u_a)$ | interface: concrete input from the abstract one | Girard and Pappas 2009, Def. 1 ($u_V(v, z, x)$: abstract input, abstract state, concrete state) |
 | $\mathcal{B}(T)$, $\mathcal{B}^\omega(T)$ | finite and infinite output behaviours of $T$ (output sequences $H(x_0) H(x_1) \dots$ of runs from $X_0$); where only infinite behaviours occur (specifications, Definitions below, after Saoud et al. 2026) $\mathcal{B}(T)$ also names the infinite ones | Tabuada 2009, Def. 1.3, 1.4 |
 | $y = y_0 y_1 \dots y_K$, $t_0 < \dots < t_K$ | signal: outputs with time stamps (and optionally the inputs $u_k$ between them) (`Signal`) | Tabuada 2009, Def. 1.3 (finite external behaviour) |
@@ -303,6 +311,8 @@ models ({doc}`../guides/stochastic`) are in ddma, and so are the relations betwe
 | $\sum_{i \in c} \gamma_i \in [L_c, H_c]$, $\sum_{i \notin C} \gamma_i \le \varepsilon$ | bounds on the probability of a cluster $c$ of cells; mass $\varepsilon$ that may escape from the cells $C$ that the noise reaches | Gracia et al. 2025, Def. 4.5 ($q$, $\epsilon_c$ there); {class}`~ddma.methods.polytopic_abstraction.ClusteredTransitions` |
 | $\theta$, $f(x, u)$ | unknown parameter matrix $(m, n)$ and known features in $x^+ = \theta^\top f(x, u) + \varsigma$ | Schön et al. 2024, eq. (2) ({class}`~ddma.numerics.bayesian_regression.BayesianLinearModel`) |
 | $\Theta$, $1 - \alpha$ | credible set of $\theta$ and its posterior probability | Schön et al. 2024, Sec. III, with the corrected size (R-0145) |
+| $\xi_q$, $\delta(q)$, $\varepsilon_q$ | point, next state and error bound of state $q$ of a finite model without inputs [$\hat x_i$, $g(i)$, $\hat\epsilon_i$] | Coppola et al. 2025, Sec. V ({class}`~ddma.methods.multiresolution_bisimulation.MultiresolutionBisimulation`) |
+| $\theta_q$ | factors $\ge 1$ by which the sides of the cell of $q$ move outward | Coppola et al. 2025, (17) and Remark 3 |
 | $M = (X, \pi, \kappa, U, H, Y)$ | Markov decision process | Haesaert et al. 2017, Def. 1–2 ($T$ for the kernel, $h$ for the output map) |
 | $\kappa(\cdot \mid x, u)$ | stochastic kernel | Haesaert et al. 2017 ($T$) |
 | $\pi$ | initial distribution | Haesaert et al. 2017 |
@@ -499,6 +509,24 @@ system** $T_\tau$: its states are $\mathbb{R}^{n_x}$, its labels are pairs of in
 disturbance signals on $[0, \tau]$, and $x \to x'$ under a label if a trajectory of the system
 with these signals goes from $x$ to $x'$ in time $\tau$. Behaviour between sampling instants is
 not covered by $T_\tau$.
+
+**Feedback interface from data** (Samari, Zaker and Lavaei 2025, Sec. 2, `samari2025abstraction`). For
+$x^+ = A \mathcal{M}(x) + B u$, with $\mathcal{M}(x)$ a known list of monomials and $A$, $B$ unknown, a
+**simulation function** $S(x, \hat x) = (x - \hat x)^\top P (x - \hat x)$ measures the distance between the system's state
+$x$ and the model's state $\hat x$, and the interface $u = \hat u + k(x) - k(\hat x)$ keeps it small. The input $u$ must lie in
+$U$ as well, which the source leaves out (R-0154).
+
+**System with time delays** (Pola, Pepe, Di Benedetto and Tabuada 2010, Sec. 2,
+`pola2010symbolic`). For $\dot x(t) = f(x(t), x(t - d_1), \dots, x(t - d_p), u)$ with
+$0 < d_i \le \Delta$ the state is not the point $x(t)$ but the **history**
+$x_t : [-\Delta, 0] \to \mathbb{R}^{n_x}$, $x_t(s) = x(t + s)$. The sampled transition system
+$T_\tau$ then has the histories as states. (In this paragraph $\Delta$ is a time, not a
+transition map.)
+
+**Lifted system** (Aspeel and Ozay 2024, Def. 5 in the form of Assumption 2, `aspeel2024simulation`). A system whose state $y$ extends
+the output $x$ by functions of it: $y(0) = \psi(x(0))$ with the **lifting** $\psi(x) = (x, \bar\psi(x))$, $y^+ \in A y + B u \oplus W$, $x = y_x$ (the first
+$n_x$ coordinates of $y$; the source writes $C y$). Later states need not lie on the graph of $\psi$. The relation $Y \preceq Z$ between lifted systems (Def. 9) implies an alternating
+simulation from $Z$ to $Y$ with equal outputs and the same input. The converse fails: $\preceq$ also constrains moves that leave the output set (R-0156, item 3).
 
 **Steps of different length** (Janssens, Banse, Calbert and Jungers 2025, eq. (6),
 `janssens2025agile`). When the controller also chooses how long to hold each input, from a
@@ -858,6 +886,21 @@ are points. $T_a \preceq^{\varepsilon}_{E^q} T_c$ if there is a relation $R$ of 
 with probability at most $(\varepsilon / \ell)^q$. Nothing follows for a controller that reacts to the real
 state, or for all instants together without adding up ([R-0109](../theory/R-0109.md)).
 
+**Relations measured in energy** (Pirastehzad et al. 2024, `pirastehzad2024comparison`, Def. 1; 2026,
+`pirastehzad2026hierarchical`, Def. 1; relation kinds `energy_similarity` and `energy_abstraction`). The systems are
+linear, in continuous time, with a disturbance. For stable $\Sigma_c, \Sigma_a$,
+$\Sigma_c \preceq_{\gamma, \delta} \Sigma_a$ if there are $\varepsilon, \mu, \eta > 0$ such that for all inputs
+$u_c, u_a$ and every $d_c$ of finite energy some $d_a$ gives, from zero first states,
+
+$$
+\|y_c - y_a\|^2 \le \gamma \|u_c - u_a\|^2 + (\delta - \varepsilon)(\|u_c\|^2 + \|u_a\|^2)
++ (\mu - \varepsilon) \|d_c\|^2 - \eta \|d_a\|^2 .
+$$
+
+*What it transfers:* statements about a whole run, up to an error that grows with the input. Nothing at a single
+instant, unless the bound carries a storage function. The numbers $\gamma, \delta$ do not count the effort of $d_a$,
+so they can be small for a poor model; read them with $\eta$ ([R-0164](../theory/R-0164.md), item 5).
+
 **Probabilistic alternating simulation** (Badings and Abate 2025, Def. 7; with several inputs per
 abstract input, Riccardi et al. 2026, `riccardi2026temporal`, Def. 5). The abstraction $M_a$ has a set
 $\Gamma(q, p)$ of distributions per state and input, and $M_c$ may have a worst-case disturbance
@@ -904,6 +947,8 @@ the values with discount $\gamma$ ([R-0121](../theory/R-0121.md), {mod}`ddma.met
 | PAC $\varepsilon$-approximate alternating simulation | $T_a \preceq^{\varepsilon, \zeta}_{PAC} T_c$ | from most states of a cell, one move (R-0097) | (concrete, abstract) | Devonport et al. 2021, Def. 4 |
 | probabilistic alternating simulation | $M_a \preceq_{alt} M_c$ | yes, with a probability | (concrete, abstract) | Badings and Abate 2025, Def. 7 |
 | $(\varepsilon, \delta)$ stochastic simulation | $M_a \preceq^{\delta}_{\varepsilon} M_c$ | yes, through $\mathcal{K}$ | (abstract, concrete) | Haesaert et al. 2017, Def. 9 |
+| $(\gamma, \delta)$-similarity | $\Sigma_c \preceq_{\gamma, \delta} \Sigma_a$ | no | relates runs, not states | Pirastehzad et al. 2024, Def. 1 |
+| $(\gamma, \delta, \rho)$-abstraction | $\Sigma_a \preceq_{\gamma, \delta, \rho} \Sigma_c$ | yes, through an interface, up to an error of bounded energy | relates runs, not states | Pirastehzad et al. 2026, Def. 1 |
 
 ddma always stores $R \subseteq X_c \times X_a$; where the source order is (abstract,
 concrete), ddma's $R$ is the transpose of the source's relation.

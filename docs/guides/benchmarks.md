@@ -81,6 +81,8 @@ core struct.
 | `jet_engine_lavaei` | C6 | jet engine compressor, polynomial, discrete time ($\tau = 0.01$), $U = [-0.5, 0.5]$ | none | safety in $[-0.5, 0.5]^2$ | Lavaei, Frazzoli 2023, Sec. 6, eq. (6.1); `reproductions/lcss2023_lavaei.py` |
 | `marine_vessel` | C7 | marine vessel (position, heading), continuous time, sampled exactly at $\tau = 5$ s, $X = [0, 10] \times [0, 6.5] \times [-\pi, \pi]$, $U = [0, 0.18] \times [-0.05, 0.05] \times [-0.1, 0.1]$ | none | reach $[7, 10] \times [0, 6.5] \times [\pi/3, 2\pi/3]$, avoid two boxes, from the two start states of the source's Fig. 2 | Devonport, Saoud, Arcak 2021, Sec. IV (dynamics as Meyer, Devonport, Arcak 2021, eq. (10.4)); `reproductions/cdc2021_devonport.py` |
 | `mountain_car` | C8 | mountain car (position, velocity), discrete time, input held for 50 steps, $X = [-1.2, 0.6] \times [-0.07, 0.07]$, $U = [-1, 1]$ | none | reach $p \ge 0.5$ | Coppola, Peruffo, Mazo 2026, Sec. 6 (dynamics of Gymnasium's MountainCar-v0); `reproductions/automatica2026_coppola.py` |
+| `polynomial_samari` | C9 | double integrator with $x_1^2$ in the second equation, polynomial, discrete time ($\tau = 0.2$), $U = [-2.5, 2.5]$ | none | safety in $[-0.5, 0.5]^2$ | Samari, Zaker, Lavaei 2025, Sec. 4 (system: Guo, De Persis, Tesi 2020); `reproductions/l4dc2025_samari.py` |
+| `polynomial_samari_reach` | C9 | the same on $X = [-1, 1]^2$ (read off a figure) | none | reach $[0.7, 1]^2$ from $[-1, -0.6] \times [-1, -0.5]$, avoid $[-0.5, 0.5] \times [-1, 0.5]$ | as above, Fig. 2 |
 | `vehicle_patrol_reissig` | C2 | vehicle (bicycle model) in a maze of 15 box obstacles, continuous time ($\tau = 0.3$), $x_3$ periodic, $X = \mathbb{R}^3$ | none | patrol two regions avoiding the obstacles (LTL) | Reissig, Weber, Rungger 2017, Sec. IX-A, eq. (28); `reproductions/tac2017_reissig.py` |
 | `vehicle_reach_ajeleye` | C2 | the same vehicle and maze, $\tau = 0.25$ | $w \in [-\bar\lambda, \bar\lambda]$, $\bar\lambda = (0.15, 0.15, 0.015)$ | reach-avoid | Ajeleye, Lavaei, Zamani 2023, Sec. IV, eq. (17) |
 | `vehicle_reach_kazemi` | C2 | the same vehicle and maze ($\tau = 0.3$ assumed) | $w_1 \in [-0.01, 0.01]$ on $\dot x_1$ | reach-avoid | Kazemi et al. 2024, Sec. VI-B, eq. (20) |
@@ -97,7 +99,8 @@ sampled model for simulation and data, which is not part of the source's experim
 Initial sets: `b.sets["X0"]` is the system's initial set (`b.system.initial`; static maps
 have none). It is the source's initial set where the source states one, and then
 `b.setup["X0_source"]` says where; elsewhere it is $X$, the default of the core `System`
-(a ddma convention). Of the current entries only `unicycle_mpc_safe` has one: the start
+(a ddma convention). Of the current entries `polynomial_samari_reach` has one (the start set
+of its reach problem) and `unicycle_mpc_safe`: the start
 position $(0.3, 0.3)$ with the heading free in $[-\pi/2, \pi/2]$. The set $S_0$ of the
 thermal example is a certified result (its area is in `reported`), not a given initial set.
 

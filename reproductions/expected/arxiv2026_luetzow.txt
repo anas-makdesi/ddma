@@ -1,0 +1,40 @@
+1. Example 6 (pendulum, d = 5)
+   500 runs: P(coverage < 0.95) <= 1.68e-07  (paper: < 1e-6)
+   runs for coverage 0.98 with confidence 1 - 1e-6: 1162  (paper: about 1160)
+2. Fig. 3: pendulum, coverage of 1000 new runs (12 draws)
+   n    relation    mean   lowest  bound (25a)  bound (25b), 0.99  draws below  support
+   50   reachset   0.948  0.880   0.902        0.785              0          2.4
+   50   trace      0.947  0.905   0.902        0.785              0          2.8
+   50   simulation 0.950  0.885   0.941        0.842              0          2.8
+   200  reachset   0.989  0.981   0.975        0.943              0          2.6
+   200  trace      0.985  0.970   0.975        0.943              0          3.4
+   200  simulation 0.981  0.961   0.985        0.959              0          3.0
+   draws below (25b): 0 of 72  (paper: 5 of 2400)
+   paper: support 2.2 to 2.7 (reachset, trace), 2.8 to 2.9 (simulation)
+3. Fig. 4: planar quadrotor, 100 runs, 4 draws, uncertainty scaled by s
+   simulation relation:  compensated       not compensated   size
+   s      recorded  new   recorded  new     ratio
+   0.25   1.00      0.96  0.93      0.89    1.05
+   4      1.00      0.90  0.77      0.68    1.22
+   paper: 1.00, 0.96 at every s; new runs 0.90 (s = 0.25) to 0.70 (s = 4); 1.07 to 1.30
+   trace relation: compensated 1.00 recorded, 0.95 new; not compensated 0.96, 0.94
+   paper: 1.00, 0.95; 0.95, 0.93
+4. Table III: 200 runs, 100 new runs, 4 draws
+   pendulum: coverage reachset, trace, simulation; size | paper | lowest coverage
+   ConfID       reachset    1.00 0.00 0.00 1.00 | 0.99 0.00 0.00 1.00 | 0.99
+   ConfID       trace       1.00 1.00 0.08 1.01 | 0.99 0.98 0.05 1.00 | 0.99
+   ConfID       simulation  1.00 1.00 0.98 1.31 | 1.00 1.00 0.99 1.30 | 0.95
+   data split   reachset    0.98 0.00 0.00 1.00 | 0.97 0.00 0.00 1.00 | 0.92
+   data split   trace       0.98 0.98 0.00 1.01 | 0.98 0.98 0.05 1.00 | 0.92
+   data split   simulation  1.00 1.00 0.97 1.32 | 1.00 1.00 0.99 1.31 | 0.91
+   residual box trace       0.99 0.99 0.00 1.66 | 0.98 0.98 0.00 1.61 | 0.98
+   residual box simulation    -    -  0.99 1.33 | 1.00 1.00 0.99 1.31 | 0.97
+   quadrotor: coverage reachset, trace, simulation; size | paper | lowest coverage
+   ConfID       reachset    0.98 0.00 0.00 1.00 | 0.97 0.00 0.00 1.00 | 0.97
+   ConfID       trace       0.98 0.98 0.00 1.01 | 0.98 0.97 0.00 1.01 | 0.96
+   ConfID       simulation  1.00 1.00 0.96 1.57 | 1.00 1.00 0.98 1.67 | 0.94
+   data split   reachset    0.98 0.00 0.00 1.00 | 0.93 0.00 0.00 1.00 | 0.96
+   data split   trace       0.98 0.98 0.00 1.02 | 0.94 0.93 0.00 1.01 | 0.95
+   data split   simulation  1.00 1.00 0.96 1.57 | 1.00 1.00 0.98 1.68 | 0.90
+   residual box trace       0.93 0.93 0.00 1.31 | 0.91 0.91 0.00 1.30 | 0.84
+   residual box simulation    -    -  0.99 1.84 | 1.00 1.00 0.97 1.75 | 0.97

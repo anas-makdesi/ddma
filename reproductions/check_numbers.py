@@ -118,6 +118,8 @@ CHECKS = {
         ["reproductions/automatica2022_hashimoto.py", "--full"],
         "full",
     ),
+    "arxiv2026_aitsi": (["reproductions/arxiv2026_aitsi.py"], "quick"),
+    "arxiv2026_aitsi_robot": (["reproductions/arxiv2026_aitsi.py", "--robot"], "full"),
     "arxiv2026_riccardi": (["reproductions/arxiv2026_riccardi.py"], "quick"),
     "arxiv2026_riccardi_full": (["reproductions/arxiv2026_riccardi.py", "--full"], "full"),
     "tac2025_skovbekk": (["reproductions/tac2025_skovbekk.py"], "quick"),
@@ -223,13 +225,25 @@ CHECKS = {
     ),
     "tac2024_schoen_quick": (["reproductions/tac2024_schoen.py"], "quick"),
     "tac2024_schoen": (["reproductions/tac2024_schoen.py", "--full"], "full"),
+    "arxiv2025_coppola_quick": (["reproductions/arxiv2025_coppola.py"], "quick"),
+    "arxiv2025_coppola": (["reproductions/arxiv2025_coppola.py", "--full"], "full"),
     "tac2021_dutreix_quick": (["reproductions/tac2021_dutreix.py", "--quick"], "quick"),
     "tac2021_dutreix": (["reproductions/tac2021_dutreix.py"], "full"),
     "sicon2009_pola": (["reproductions/sicon2009_pola.py"], "quick"),
+    "cdc2025_samari": (["reproductions/cdc2025_samari.py"], "quick"),
+    "arxiv2026_luetzow": (["reproductions/arxiv2026_luetzow.py"], "quick"),
+    "arxiv2026_luetzow_full": (["reproductions/arxiv2026_luetzow.py", "--full"], "full"),
+    "tac2026_luetzow": (["reproductions/tac2026_luetzow.py"], "quick"),
+    "tac2026_luetzow_full": (["reproductions/tac2026_luetzow.py", "--full"], "full"),
+    "l4dc2025_samari": (["reproductions/l4dc2025_samari.py"], "quick"),
+    "rnc2015_pola": (["reproductions/rnc2015_pola.py"], "quick"),
+    "ifac2024_aspeel": (["reproductions/ifac2024_aspeel.py"], "quick"),
     "tac2010_girard": (["reproductions/tac2010_girard.py"], "quick"),
     "automatica2012_girard": (["reproductions/automatica2012_girard.py"], "quick"),
     "tac2012_zamani": (["reproductions/tac2012_zamani.py"], "quick"),
+    "hscc2024_calbert": (["reproductions/hscc2024_calbert.py"], "quick"),
     "tcns2018_zamani": (["reproductions/tcns2018_zamani.py"], "quick"),
+    "tcns2018_zamani_network": (["reproductions/tcns2018_zamani_network.py"], "quick"),
     "hscc2018_hsu": (["reproductions/hscc2018_hsu.py"], "full"),
     "automatica2022_ivanova": (["reproductions/automatica2022_ivanova.py"], "quick"),
     "arxiv2026_saoud": (["reproductions/arxiv2026_saoud.py"], "quick"),
@@ -251,6 +265,40 @@ MATLAB = [
 ]
 for _m in MATLAB:
     CHECKS[f"matlab_{_m}"] = (_m, "matlab")
+
+
+# Checks whose last printed digit depends on the processor: a local search or a linear program
+# with several best answers ends elsewhere when the linear algebra rounds differently (seen with
+# OPENBLAS_CORETYPE=Haswell, Sandybridge, Zen). Decimal numbers may differ by this much, absolute
+# or relative to the reference; whole numbers and the text must still be equal.
+TOLERANCE = {
+    "arxiv2026_luetzow": (0.015, 0.02),
+    "arxiv2026_luetzow_full": (0.015, 0.02),
+    "tac2026_luetzow": (0.015, 0.02),
+    "tac2026_luetzow_full": (0.015, 0.02),
+}
+
+
+def same(got, ref, tolerance=None):
+    """Is the output the reference, up to the tolerance (absolute, relative) of decimal numbers?"""
+    if got == ref or tolerance is None:
+        return got == ref
+    number = r"(\d+\.\d*(?:e[-+]?\d+)?)"
+    a, b = (re.split(number, t) for t in (got, ref))
+    if len(a) != len(b):
+        return False
+    absolute, relative = tolerance
+    for i, (x, y) in enumerate(zip(a, b)):
+        if i % 2 == 0:
+            if x.split() != y.split():
+                return False
+            continue
+        slack = relative * float(y)
+        if "e" not in x + y:
+            slack = max(slack, absolute)
+        if abs(float(x) - float(y)) > slack + 1e-12:
+            return False
+    return True
 
 
 def normalize(text):
@@ -349,7 +397,7 @@ def main():
                 print(f"FAIL  {name}: no reference {rel} (run with --update)")
                 continue
             ref = ref_file.read_text()
-            if got == ref:
+            if same(got, ref, TOLERANCE.get(name)):
                 print(f"ok    {name} ({dt:.0f} s)")
             else:
                 failed.append(name)

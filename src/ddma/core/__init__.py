@@ -116,6 +116,7 @@ from .dynamics import (
     as_box_dynamics,
     box_successors,
 )
+from .energy import EnergyBound, EnergyDistance, signal_energy
 from .exponential import ExponentialOutOfRange, linear_flow, matrix_exponential
 from .falsify import Counterexample, FalsificationReport, check_relation
 from .families import (
@@ -732,6 +733,9 @@ __all__ = [
     "MomentBall",
     "MomentDistance",
     "moment_tail",
+    "EnergyBound",
+    "EnergyDistance",
+    "signal_energy",
     "MostStates",
     "success_probability",
     "most_states_guarantee",

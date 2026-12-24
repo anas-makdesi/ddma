@@ -123,6 +123,25 @@ known: box images from Jacobian bounds of any sign, grid abstractions; see
 .. autofunction:: ddma.methods.jacobian_image.build_jacobian_bound_abstraction
 .. autofunction:: ddma.methods.jacobian_image.safety_controller
 
+Extra disturbance a grid controller tolerates (``ddma.methods.robustness_margins``)
+-----------------------------------------------------------------------------------
+
+Margins per cell and input below which a finished controller still meets its goal (Ait Si et al.
+2026; R-0148); see :doc:`../methods/aitsi2026specification`.
+
+.. automodule:: ddma.methods.robustness_margins
+   :no-members:
+
+.. autofunction:: ddma.methods.robustness_margins.robustness_margins
+.. autoclass:: ddma.methods.robustness_margins.RobustnessMargins
+   :members: per_state, best_input, uniform, at, guarantee
+.. autofunction:: ddma.methods.robustness_margins.layered_controller
+.. autoclass:: ddma.methods.robustness_margins.LayeredController
+   :members: allowed_inputs
+.. autoclass:: ddma.methods.robustness_margins.ReachBoxes
+   :members: from_box_image, from_abstraction, on_cells, cell_of, distance
+.. autofunction:: ddma.methods.robustness_margins.abstraction_margins
+
 Outside reachability tools (``ddma.tools.reach``)
 -------------------------------------------------
 
@@ -835,6 +854,57 @@ Finite models of a system learned by Bayesian linear regression (Schön et al. 2
 .. autoclass:: ddma.methods.credible_set_abstraction.OverlapTransitions
    :members: mean, extreme, confined, support, embedded, to_intervals
 
+Control without memory of the abstract state (``ddma.methods.memoryless_concretization``)
+-----------------------------------------------------------------------------------------
+
+Memoryless concretization relations and grids whose inputs are local feedbacks (Calbert et al. 2024;
+R-0147); see :doc:`../methods/calbert2024memoryless`.
+
+.. automodule:: ddma.methods.memoryless_concretization
+   :no-members:
+
+.. autofunction:: ddma.methods.memoryless_concretization.feedback_abstraction
+.. autoclass:: ddma.methods.memoryless_concretization.FeedbackAbstraction
+   :members: guarantee, as_abstraction, safety, reach_avoid
+.. autoclass:: ddma.methods.memoryless_concretization.MemorylessController
+   :members: contains, safe_input, safe_inputs, steps_bound, guarantee
+.. autoclass:: ddma.methods.memoryless_concretization.BoxCover
+   :members: related, related_ranges, index_boxes, cell_boxes
+.. autoclass:: ddma.methods.memoryless_concretization.CellFeedbacks
+   :members: evaluate
+.. autofunction:: ddma.methods.memoryless_concretization.cancelling_gains
+.. autofunction:: ddma.methods.memoryless_concretization.extended_relation
+.. autofunction:: ddma.methods.memoryless_concretization.relation_counterexample
+.. autofunction:: ddma.methods.memoryless_concretization.memoryless_inputs
+.. autofunction:: ddma.methods.memoryless_concretization.quantization_counterexample
+.. autofunction:: ddma.methods.memoryless_concretization.memoryless_extension
+.. autofunction:: ddma.methods.memoryless_concretization.finite_abstraction
+.. autofunction:: ddma.methods.memoryless_concretization.from_feedback_refinement
+
+Control over a network with delays and lost packets (``ddma.methods.networked_control``)
+----------------------------------------------------------------------------------------
+
+Finite models of a plant whose states and inputs travel over a network, and controllers that run
+behind it (Zamani, Mazo, Khaled and Abate 2018; R-0149); see :doc:`../methods/zamani2018symbolic`.
+
+.. automodule:: ddma.methods.networked_control
+   :no-members:
+
+.. autoclass:: ddma.methods.networked_control.NetworkDelays
+   :members: sensor_steps, actuator_steps
+.. autofunction:: ddma.methods.networked_control.network_reach_avoid
+.. autofunction:: ddma.methods.networked_control.network_safety
+.. autofunction:: ddma.methods.networked_control.network_recurrence
+.. autoclass:: ddma.methods.networked_control.NetworkController
+   :members: start_cells, guarantee, contains, steps_bound, predict, decide
+.. autofunction:: ddma.methods.networked_control.simulate_network
+.. autofunction:: ddma.methods.networked_control.network_model
+.. autoclass:: ddma.methods.networked_control.NetworkModel
+.. autoclass:: ddma.methods.networked_control.DelayedInputTransitions
+   :members: number, lift, successors, all_in, n_transitions
+.. autofunction:: ddma.methods.networked_control.network_transition_count
+.. autofunction:: ddma.methods.networked_control.newest_arrived
+
 Systems whose mode jumps at random (``ddma.methods.jump_abstraction``)
 ----------------------------------------------------------------------
 
@@ -900,6 +970,145 @@ Esmaeil Zadeh Soudjani et al. 2015; R-0144; see :doc:`../methods/soudjani2015dyn
 .. autofunction:: ddma.methods.bayesian_network.out_weights
 .. autoclass:: ddma.methods.bayesian_network.NetworkSafety
    :members: lower, upper
+
+Conformant identification (``ddma.methods.conformant_identification``)
+----------------------------------------------------------------------
+
+The smallest uncertainty sets with which a model explains all recorded runs (Lützow et al. 2026;
+R-0153); see :doc:`../methods/luetzow2026datadriven`.
+
+.. automodule:: ddma.methods.conformant_identification
+   :no-members:
+
+.. autofunction:: ddma.methods.conformant_identification.identify
+.. autoclass:: ddma.methods.conformant_identification.ConformantModel
+   :members: scales, centre, initial_set, input_set, conforms, output_sets, expected_coverage, violation, guarantee, scaled
+.. autoclass:: ddma.methods.conformant_identification.ConformsToNewRuns
+.. autoclass:: ddma.methods.conformant_identification.Runs
+.. autoclass:: ddma.methods.conformant_identification.LinearModel
+.. autoclass:: ddma.methods.conformant_identification.SmoothModel
+.. autoclass:: ddma.methods.conformant_identification.InputOutputModel
+   :members: arx
+.. autofunction:: ddma.methods.conformant_identification.fit_parameters
+.. autofunction:: ddma.methods.conformant_identification.identify_step
+.. autoclass:: ddma.methods.conformant_identification.StepOracle
+   :members: W, box_image, assumption
+.. autofunction:: ddma.methods.conformant_identification.error_bounds
+.. autoclass:: ddma.methods.conformant_identification.ErrorBounds
+.. autofunction:: ddma.methods.conformant_identification.witness
+.. autofunction:: ddma.methods.conformant_identification.linearise
+.. autoclass:: ddma.methods.conformant_identification.LinearisedRuns
+.. autofunction:: ddma.methods.conformant_identification.conditions
+.. autoclass:: ddma.methods.conformant_identification.Conditions
+.. autofunction:: ddma.methods.conformant_identification.smallest_scales
+.. autofunction:: ddma.methods.conformant_identification.gauges
+.. autofunction:: ddma.methods.conformant_identification.width_cost
+.. autofunction:: ddma.methods.conformant_identification.random_rotations
+.. autofunction:: ddma.methods.conformant_identification.calibration_size
+
+.. automodule:: ddma.methods.conformant_identification_recipe
+
+Control from one short recording (``ddma.methods.data_interface``)
+------------------------------------------------------------------
+
+A feedback, a simulation function and a finite model from a few transitions without noise (Samari et
+al. 2025; R-0154); see :doc:`../methods/samari2025abstraction`.
+
+.. automodule:: ddma.methods.data_interface
+   :no-members:
+
+.. autofunction:: ddma.methods.data_interface.record
+.. autoclass:: ddma.methods.data_interface.Recording
+   :members: complete, monomials, step
+.. autofunction:: ddma.methods.data_interface.design_interface
+.. autofunction:: ddma.methods.data_interface.given_interface
+.. autoclass:: ddma.methods.data_interface.InterfaceDesign
+   :members: nonlinear, feedback, correction_bound, step_error
+   :exclude-members: P
+.. autoexception:: ddma.methods.data_interface.MatchingError
+.. autofunction:: ddma.methods.data_interface.build_interface_model
+.. autoclass:: ddma.methods.data_interface.InterfaceModel
+   :members: relation, guarantee, as_abstraction
+.. autoclass:: ddma.methods.data_interface.FeedbackInterface
+   :members: concrete_inputs
+.. autofunction:: ddma.methods.data_interface.interface_safety_controller
+.. autoclass:: ddma.methods.data_interface.InterfaceSafetyController
+   :members: safe_input, safe_inputs, guarantee
+.. autofunction:: ddma.methods.data_interface.source_conditions
+.. autofunction:: ddma.methods.data_interface.source_precision
+
+Systems with time delays (``ddma.methods.time_delay``)
+------------------------------------------------------
+
+Finite models whose states are pieces of trajectory (Pola et al. 2010; R-0151); see
+:doc:`../methods/pola2010symbolic`.
+
+.. automodule:: ddma.methods.time_delay
+   :no-members:
+
+.. autoclass:: ddma.methods.time_delay.DelaySystem
+   :members: horizon, delay_error, flow
+.. autofunction:: ddma.methods.time_delay.halanay_certificate
+.. autoclass:: ddma.methods.time_delay.HalanayCertificate
+   :members: beta, gain, gamma
+.. autofunction:: ddma.methods.time_delay.halanay_rate
+.. autofunction:: ddma.methods.time_delay.build_delay_symbolic_model
+.. autoclass:: ddma.methods.time_delay.DelaySymbolicModel
+   :members: n_states, n_inputs, points, least_eps, finite_transitions, history, history_box, step, sampled_system, relation, guarantee, as_abstraction
+.. autoclass:: ddma.methods.time_delay.Splines
+   :members: h, mesh_size, times, round, values
+.. autofunction:: ddma.methods.time_delay.spline_error
+.. autofunction:: ddma.methods.time_delay.cover_inputs
+.. autofunction:: ddma.methods.time_delay.source_input_lattice
+
+Lifted affine models (``ddma.methods.lifted_systems``)
+------------------------------------------------------
+
+Affine models whose states are extended by functions of the state, and a proven comparison between
+them (Aspeel and Ozay 2024; R-0156); see :doc:`../methods/aspeel2024simulation`.
+
+.. automodule:: ddma.methods.lifted_systems
+   :no-members:
+
+.. autoclass:: ddma.methods.lifted_systems.PolynomialSystem
+   :members: step, as_system
+.. autoclass:: ddma.methods.lifted_systems.AffineLiftedSystem
+   :members: n, n_x, lift, inflate, relevant, lifted_states, as_system
+.. autoclass:: ddma.methods.lifted_systems.LiftedStates
+   :members: dim, lift, contains, sample
+.. autofunction:: ddma.methods.lifted_systems.fit_lifted_system
+.. autoclass:: ddma.methods.lifted_systems.FitReport
+.. autofunction:: ddma.methods.lifted_systems.check_lifted_system
+.. autofunction:: ddma.methods.lifted_systems.compare_lifted_systems
+.. autoclass:: ddma.methods.lifted_systems.Comparison
+.. autofunction:: ddma.methods.lifted_systems.find_refinement
+.. autoclass:: ddma.methods.lifted_systems.Refinement
+   :members: contains, check
+.. autofunction:: ddma.methods.lifted_systems.find_counterexample
+.. autoclass:: ddma.methods.lifted_systems.Counterexample
+   :members: check
+.. autofunction:: ddma.methods.lifted_systems.lifted_abstraction
+.. autofunction:: ddma.methods.lifted_systems.refinement_abstraction
+.. autoclass:: ddma.methods.lifted_systems.LiftingWitness
+   :members: abstract_state, contains, to_dict
+.. autoclass:: ddma.methods.lifted_systems.RefinementWitness
+   :members: contains, to_dict
+
+Polynomials with exact coefficients (``ddma.numerics.polynomials``)
+-------------------------------------------------------------------
+
+Ranges over boxes that hold for sure.
+
+.. automodule:: ddma.numerics.polynomials
+   :no-members:
+
+.. autoclass:: ddma.numerics.polynomials.Polynomial
+   :members: exact, degree, compose
+.. autofunction:: ddma.numerics.polynomials.polynomial_variables
+.. autofunction:: ddma.numerics.polynomials.as_polynomial
+.. autofunction:: ddma.numerics.polynomials.polynomial_range
+.. autofunction:: ddma.numerics.polynomials.round_down
+.. autofunction:: ddma.numerics.polynomials.round_up
 
 Random systems that must stay safe at all times (``ddma.methods.switched_diffusion``)
 --------------------------------------------------------------------------------------
@@ -1150,6 +1359,31 @@ R-0122); see :doc:`../methods/abate2025branching`.
 .. autoclass:: ddma.methods.branching_bisimulation.BranchingBisimulation
    :members: n_classes, class_of, rank, region, check, verify, check_pairs, guarantee, finite_transitions, describe
 .. autoclass:: ddma.methods.branching_bisimulation.CTLStarVerdict
+
+Finite models with an error bound per state (``ddma.methods.multiresolution_bisimulation``)
+-------------------------------------------------------------------------------------------
+
+Multi-resolution bisimulations of systems without inputs (Coppola et al. 2025; R-0152); see
+:doc:`../methods/coppola2025existence`.
+
+.. automodule:: ddma.methods.multiresolution_bisimulation
+   :no-members:
+
+.. autofunction:: ddma.methods.multiresolution_bisimulation.multiresolution_bisimulation
+.. autoclass:: ddma.methods.multiresolution_bisimulation.MultiresolutionBisimulation
+   :members: n_states, points, two_sided, run, verify, avoids, finite_transitions, relation, guarantee, as_abstraction, describe
+.. autoclass:: ddma.methods.multiresolution_bisimulation.Mesh
+   :members: voronoi, n_cells, halfspaces, vertices, index_of, first, split
+.. autoclass:: ddma.methods.multiresolution_bisimulation.ScaledCells
+   :members: related, contains
+.. autoclass:: ddma.methods.multiresolution_bisimulation.LocalDistance
+   :members: matches
+.. autoclass:: ddma.methods.multiresolution_bisimulation.LeastScales
+   :members: ok
+.. autofunction:: ddma.methods.multiresolution_bisimulation.cluster_points
+.. autofunction:: ddma.methods.multiresolution_bisimulation.least_scales
+.. autofunction:: ddma.methods.multiresolution_bisimulation.piecewise
+.. autoexception:: ddma.methods.multiresolution_bisimulation.MeshTooCoarse
 
 Linear pieces of a network (``ddma.methods.neural_regions``)
 ------------------------------------------------------------
@@ -1628,6 +1862,27 @@ checked independently.
 .. autoclass:: ddma.numerics.certificates.QuadraticCertificate
    :members: norm, factor
 .. autoexception:: ddma.numerics.certificates.CertificateError
+
+Reduced models from data (``ddma.methods.data_reduced_models``)
+---------------------------------------------------------------
+
+Reduced model, interface and simulation function from recorded trajectories (Samari et al. 2025,
+2026; R-0155); see :doc:`../methods/samari2025model`.
+
+.. automodule:: ddma.methods.data_reduced_models
+   :no-members:
+
+.. autofunction:: ddma.methods.data_reduced_models.certified_reduced_model
+.. autoclass:: ddma.methods.data_reduced_models.DataReducedModel
+   :members: predicted_state, nearest_start, output_bound, coordinate_bounds, input_box, state_box, stays_inside, rho_eta, as_abstraction
+   :exclude-members: P, R, value
+.. autoclass:: ddma.methods.data_reduced_models.DataInterface
+   :members: concrete_inputs
+.. autoclass:: ddma.methods.data_reduced_models.FreeRunController
+   :members: certified, start, choose, update
+.. autofunction:: ddma.methods.data_reduced_models.consistent_systems
+.. autoclass:: ddma.methods.data_reduced_models.ConsistentSystems
+   :members: decay_budget, contraction
 
 Control through a reduced model (``ddma.methods.reduced_control``)
 ------------------------------------------------------------------
@@ -2385,6 +2640,13 @@ Random systems in continuous time (wave 6; see :doc:`../guides/random-continuous
 .. autoclass:: ddma.core.MomentBall
    :members: distance, contains
 .. autofunction:: ddma.core.moment_tail
+.. automodule:: ddma.core.energy
+   :no-members:
+.. autoclass:: ddma.core.EnergyBound
+   :members: input_matrix, same_input_gain, start_cost, total, peak, then
+.. autoclass:: ddma.core.EnergyDistance
+   :members: distance, matches
+.. autofunction:: ddma.core.signal_energy
 
 Modes, switched systems and networks (core change 3; see :doc:`../guides/composition`):
 
