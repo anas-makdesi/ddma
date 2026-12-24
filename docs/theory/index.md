@@ -198,6 +198,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0080 | the "for ever => for ever" reading of a contract (as printed in TAC 2024, spec (39)) follows from the step-by-step one and equals it when every run can be continued inside the assumption, but does not compose when parts can block (counterexample); loops of parts whose output depends on the current input fail (counterexample) | new, reviewed (2026-12-16) | none (explains the reading used by {mod}`ddma.core.contracts`) |
 | R-0083 | control through a reduced model with a measuring interface (R-0038) when the plant state is read with an error in a box, also at the start: the reading error as one more unmeasured input of the joint run, exact per-step ranges, certificate for true initial states | new, reviewed (2026-12-18); elementary | {func}`ddma.methods.reduced_control.interface_ranges` (`V`), {func}`ddma.methods.reduced_control.control_through_reduction_measured` (`reading_error`), {class}`ddma.methods.reduced_control.MeasuredReducedModelController` |
 | R-0146 | success probability of a controller for a system learned by Bayesian regression, taken over the posterior | new, reviewed (2026-12-23) | not claimed in code |
+| R-0177 | cell boxes of a scalar periodic map from samples with a slope, second-derivative or frequency limit | new, reviewed (2026-12-24); elementary | not claimed in code |
 
 ## Retired IDs
 

@@ -106,6 +106,8 @@ _GUIDES = {
     "REPRODUCTION.md": "guides/reproduction",
     "CHANGELOG.md": "about/changelog",
     "ROADMAP.md": "about/roadmap",
+    "follow-ups.md": "about/follow-ups",
+    "chaining.md": "getting-started/chaining",
 }
 
 
