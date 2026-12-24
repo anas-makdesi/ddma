@@ -331,20 +331,22 @@ OK_RUNS = {
     },
     # approximate bisimulation by projection (Girard and Pappas 2007), same four entries
     **{f"ddma.approximate_bisimulation.k{k}": 4 for k in (10, 20, 30, 40)},
-    # model-reduction track, control through a reduced model (three building entries)
-    "ddma.reduced_control.open_loop_exact": 3,
+    # model-reduction track, control through a reduced model (three building entries; the
+    # methods that take two inputs also on six_state_samari)
+    "ddma.data_reduced_models.free_run": 4,
+    "ddma.reduced_control.open_loop_exact": 4,
     "ddma.reduced_control.bt.k2": 3,
     "ddma.reduced_control.bt.k3": 3,
     "ddma.jacobian_image.full_state.horizon": 3,
-    "ddma.reduced_control.measured_plan": 3,
-    "ddma.reduced_control.bt.k2.measured": 5,
-    "ddma.reduced_control.bt.k3.measured": 5,
+    "ddma.reduced_control.measured_plan": 4,
+    "ddma.reduced_control.bt.k2.measured": 6,
+    "ddma.reduced_control.bt.k3.measured": 6,
     # Girard-Pappas 2009 invariant-subspace abstraction with the measuring interface
     "ddma.hierarchical_control.invariant.k2.measured": 5,
     "ddma.hierarchical_control.invariant.k3.measured": 5,
     # batch H2: controllers that read the state with an error (entries with sets["V"]); the
     # reduced model of order 1 also on the exact entries
-    "ddma.reduced_control.bt.k1.measured": 6,
+    "ddma.reduced_control.bt.k1.measured": 7,
     "ddma.measured.reading_cells.horizon": 3,
     "ddma.knowledge.horizon": 1,
     # Zamani-Arcak 2018 compositional aggregation (the nine-integrator network)
