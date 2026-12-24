@@ -192,6 +192,10 @@ def test_unit_gain_moves_fastest():
     plan = D.plan_error(t, z[:, None], refine=10)
     assert 4.9 < plan.largest < 5.1
     assert t[-1] == pytest.approx(D.travel_time(0.6, 0.88, 5.0), rel=1e-3)
+    with pytest.raises(ValueError, match="leaves"):
+        D.travel_time(0.5, 1.0, 5.0)
+    with pytest.raises(ValueError, match="positive"):
+        D.travel_time(0.5, 0.6, -5.0)
 
 
 # ----------------------------------------------------------------------------- interface
@@ -286,6 +290,107 @@ def test_general_system_with_drift():
     bad = replace(smooth, feed=lambda z: np.array([z[0]]))
     with pytest.raises(ValueError, match="invariance equation"):
         design_interface(f, bad, rate=0.6, C=[[0, 1]], vertices=V, region=R)
+
+
+# a scalar system x' = a x + u with the abstract state as its output
+
+
+def scalar(a=-1.0, U=5.0, state=np.inf, **kw):
+    return ContinuousTimeSystem(
+        lambda x, u, w: a * x + u, Box([-state], [state]), Box([-U], [U]), **kw
+    )
+
+
+def scalar_map(p=1.0, slope=1.0, feed=1.0, size=1.0):
+    return SmoothAbstraction(
+        p=lambda z: p * z,
+        slope=lambda z: np.array([[slope]]),
+        feed=lambda z: feed * z,
+        drift=lambda z: 0 * z,
+        states=Box([-size], [size]),
+    )
+
+
+GIVEN = dict(rate=1.0, M=[[1.0]], C=[[1.0]], vertices=[[[-1.0]]])
+
+
+def test_mistakes_of_the_user_are_refused():
+    """Each of these once gave a bound that the simulated error breaks."""
+    assert design_interface(scalar(), scalar_map(), **GIVEN).output_bound(0.1) == 0.1
+    with pytest.raises(ValueError, match="outside the input set"):
+        design_interface(scalar(U=0.5), scalar_map(), **GIVEN)
+    with pytest.raises(ValueError, match="disturbances"):
+        design_interface(scalar(n_w=1), scalar_map(), **GIVEN)
+    with pytest.raises(ValueError, match="output map"):
+        design_interface(scalar(output_map=lambda x: 5 * x), scalar_map(), **GIVEN)
+    with pytest.raises(ValueError, match="slope"):
+        design_interface(scalar(), scalar_map(p=3, slope=1, feed=3), **GIVEN)
+    with pytest.raises(CertificateError, match="Jacobian"):
+        design_interface(scalar(a=1.0), scalar_map(feed=-1), **GIVEN)
+    with pytest.raises(CertificateError, match="Jacobian"):  # open-loop vertices with a gain
+        design_interface(scalar(), scalar_map(), K=[[0.5]], **GIVEN)
+    with pytest.raises(ValueError, match="Dp is zero"):
+        square = replace(
+            scalar_map(), p=lambda z: z**2, slope=lambda z: np.array([[2 * z[0]]]),
+            feed=lambda z: z**2,
+        )  # fmt: skip
+        design_interface(scalar(), square, **GIVEN)
+
+
+def test_guarantee_lists_what_is_not_proven():
+    D = design_interface(scalar(), scalar_map(), **GIVEN)
+    facts = {a.name: a.certified for a in D.as_abstraction(0.1).guarantees[0].assumptions}
+    for name in ("vertices", "output", "concrete_inputs", "invariance_equation"):
+        assert facts[name] is False
+    facts = {a.name for a in two_input_design()[1].as_abstraction(0.1).guarantees[0].assumptions}
+    assert not facts & {"vertices", "output", "concrete_inputs", "region"}
+
+
+def test_error_must_stay_in_the_region():
+    """A bounded state set counts as a region; every bound checks it."""
+    D = design_interface(scalar(state=1.2), scalar_map(), **GIVEN)
+    assert not D.plan_error([0, 100], [[0], [1]]).certified
+    for bound in (
+        lambda: D.output_bound(0.5),
+        lambda: D.as_abstraction(0.5),
+        lambda: D.plan_error([0, 1], [[1], [1]], w0=0.5),
+    ):
+        with pytest.raises(CertificateError, match="leave the region"):
+            bound()
+    assert D.plan_error([0, 1], [[0], [0]], w0=0.5).largest == 0.5
+    with pytest.raises(CertificateError, match="leave the region"):
+        design_interface(scalar(state=1), scalar_map(size=5), **GIVEN).output_bound(0.0)
+
+
+def test_growth_uses_the_open_loop_rate():
+    s = BilinearSystem([[-1.05]], [[[1.0]]], [[1.0]], [1.0], [[1.0]], Box([0], [1]))
+    a = equilibrium_abstraction(s)
+    assert a.growth(np.eye(1), 1.5) == pytest.approx(2 / 0.05)  # not 2 / 1.5
+    assert a.growth(np.eye(1), 0.01) == pytest.approx(2 / 0.05)
+    s = two_inputs()
+    assert equilibrium_abstraction(s).growth(np.diag([1.0, 1e4, 1e8]), 1.0) is None
+
+
+def test_badly_scaled_certificates_are_refused():
+    with pytest.raises(CertificateError):
+        vertex_certificate([np.diag([-1e10, 0.5])], [[0.0, 1.0]], 1.0, M=np.eye(2))
+    with pytest.raises(CertificateError):
+        vertex_certificate([[[-1e10]]], [[1.0]], 1.0, M=[[0.1]])
+
+
+def test_simulation_sees_short_pulses_and_repeated_breaks():
+    s = two_inputs()
+    D = design_interface(
+        s, equilibrium_abstraction(s), rate=1.0, M=3 * np.eye(3), delta=None
+    )  # fmt: skip
+
+    def bump(t, z):
+        return np.array([0.4 * np.exp(-((t - 50) ** 2)), 0])
+
+    r = D.simulate(s.steady_state([0, 0]), [0, 0], bump, 100.0, n_eval=11, rtol=1e-7)
+    assert r["x_hat"][-1, 0] == pytest.approx(0.4 * np.sqrt(np.pi), rel=1e-5)
+    r = D.simulate(s.steady_state([0, 0]), [0, 0], bump, 2.0, breaks=[1.0, 1.0], n_eval=5)
+    assert len(r["t"]) == 5
 
 
 def test_record():

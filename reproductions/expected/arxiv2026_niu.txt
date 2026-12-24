@@ -15,12 +15,22 @@
 4. Figs. 9 and 10
    m(x0) = 0.3677 (printed: 0.3677)
    b(x0) = 88.498; (40) as printed gives 1.143, with the root of chi it gives 88.498
-   corrected (40) equals ddma's link along the run: True
-   largest |psi - y| on [0, 20]: below 0.001
-   after <t>: y between -61.6 and -1.0, v between -668 and 381
+   from the printed x0:
+      corrected (40) equals ddma's link: True
+      largest |psi - y| on [0, 20]: below 0.001
+      first second: y between -30.2 and -1.6, v between -506 and 696
+      after that: y between -61.6 and -1.0, v between -668 and 381
+   from the steady state of Figs. 7 and 8:
+      corrected (40) equals ddma's link: True
+      largest |psi - y| on [0, 20]: below 0.001
+      first second: y between -20.7 and -4.0, v between -108 and 112
+      after that: y between -61.6 and -1.0, v between -667 and 381
 5. ddma
-   proven error along the motion of Fig. 7, with or without q: 53.8 V
-   from -19.1 to -80.9 V with a proven error of 5 V: <t> with (39), <t> with delta = 1 / G
+   proven error along the motion of Fig. 7 (3600 straight pieces), with or without q: 44.4 V
+   seconds from -19.1 to -80.9 V with a proven error of 5 V and one bound on |v|:
+      (39), bound for all abstract states: 617
+      (39), bound for the states on the way: 91
+      delta = 1 / G: 18.4
 6. Two masses and two springs (CDC 2025)
    printed matrices satisfy (11): True, (17): True, Thm. 6: True
    eigenvalues of A: +-3.1623i, +-1.5811i (as printed)

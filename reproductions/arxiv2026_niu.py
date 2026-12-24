@@ -8,7 +8,8 @@ Sec. IV: two masses and two springs.
 2. The bounds of Fig. 6 and Remark 10.
 3. Figs. 7 and 8. The input v is not printed; six pulses read off Fig. 7 (times) with amplitudes
    that the printed voltage levels determine.
-4. Figs. 9 and 10: the abstract system follows the converter exactly. (40) is misprinted.
+4. Figs. 9 and 10: the abstract system follows the converter exactly. (40) is misprinted, and the
+   figures start at the steady state of Figs. 7 and 8, not at the printed start state.
 5. ddma's bounds for the same problem.
 6. The linear example of the 2025 paper. Its gains K and K_hat are not printed, only their
    eigenvalues, so ddma places the same eigenvalues with its own gains.
@@ -192,23 +193,31 @@ def item_4():
     def u(t):
         return 0.3 * wave(t - 2) + 0.1 * np.sin(2 * np.pi * (t - 2)) + 0.45
 
-    def rhs(t, q):
-        x, z = q[:4], q[4:]
-        v = b_printed(x, np.sqrt(E**2 - 4 * GL * RI * x[3] ** 2))
-        return np.r_[s.rhs(x, u(t)), delta_paper(z) * v]
+    def link(x):
+        return b_printed(x, np.sqrt(E**2 - 4 * GL * RI * x[3] ** 2))
 
-    t = np.linspace(0, 20, 2001)
-    q = solve_ivp(rhs, (0, 20), np.r_[x0, z0], t_eval=t, rtol=1e-7, atol=1e-8, max_step=0.05).y
-    y, yh = q[3], np.array([s.steady_state(z)[3] for z in q[4]])
-    v = np.array([D.follow_output(x, u(tk))[1][0] for x, tk in zip(q[:4].T, t)])
+    def rhs(t, q):
+        return np.r_[s.rhs(q[:4], u(t)), delta_paper(q[4:]) * link(q[:4])]
+
+    t = np.r_[np.linspace(0, 1, 2001), np.linspace(1, 20, 1901)[1:]]
     late = t >= 1
-    b = np.array([b_printed(x, np.sqrt(E**2 - 4 * GL * RI * x[3] ** 2)) for x in q[:4].T])
-    print(f"   corrected (40) equals ddma's link along the run: {np.allclose(b, v, rtol=1e-6)}")
-    print("   largest |psi - y| on [0, 20]: " + small(abs(y - yh).max(), 1e-3))
-    print(
-        f"   after 1 s: y between {y[late].min():.1f} and {y[late].max():.1f}, v between "
-        f"{v[late].min():.0f} and {v[late].max():.0f}"
-    )
+    for name, start, z_start in (
+        ("printed x0", x0, z0),
+        ("steady state of Figs. 7 and 8", s.steady_state(XI0), [XI0]),
+    ):
+        q = solve_ivp(rhs, (0, 20), np.r_[start, z_start], t_eval=t, rtol=1e-7, atol=1e-8,
+                      max_step=0.05).y  # fmt: skip
+        y, yh = q[3], np.array([s.steady_state(z)[3] for z in q[4]])
+        v = np.array([D.follow_output(x, u(tk))[1][0] for x, tk in zip(q[:4].T, t)])
+        b = np.array([link(x) for x in q[:4].T])
+        print(f"   from the {name}:")
+        print(f"      corrected (40) equals ddma's link: {np.allclose(b, v, rtol=1e-6, atol=1e-6)}")
+        print("      largest |psi - y| on [0, 20]: " + small(abs(y - yh).max(), 1e-3))
+        for part, when in ((~late, "first second"), (late, "after that")):
+            print(
+                f"      {when}: y between {y[part].min():.1f} and {y[part].max():.1f}, v between "
+                f"{v[part].min():.0f} and {v[part].max():.0f}"
+            )
     return t, y, yh, v
 
 
@@ -216,14 +225,12 @@ def item_5():
     """ddma's bounds."""
     print("5. ddma")
     P = paper_design()
-    s = converter()
-    a = equilibrium_abstraction(s, Box([0], [0.95]))
-    U = design_interface(s, a, rate=1.0, M=M_PAPER / 0.5298)
+    U = paper_design(delta="unit_gain")
     z = travel(XI0)
-    # the abstract motion of Fig. 7 as 60 straight pieces per pulse
+    # the abstract motion of Fig. 7, joined from 600 straight pieces per pulse
     t_k, z_k = [0.0], [XI0]
     for (t0, t1, amp), start in zip(PULSES, z):
-        T = np.linspace(t0, t1, 61)
+        T = np.linspace(t0, t1, 601)
         q = solve_ivp(lambda t, q, amp=amp: amp * delta_paper(q), (t0, t1), [start], t_eval=T,
                       rtol=1e-11, atol=1e-13).y[0]  # fmt: skip
         keep = slice(1, None) if t0 == t_k[-1] else slice(None)
@@ -232,14 +239,21 @@ def item_5():
     t_k.append(30.0)
     z_k.append(z_k[-1])
     plan = U.plan_error(t_k, z_k, refine=20)
-    print(f"   proven error along the motion of Fig. 7, with or without q: {plan.largest:.1f} V")
+    print(
+        "   proven error along the motion of Fig. 7 (3600 straight pieces), with or without q: "
+        f"{plan.largest:.1f} V"
+    )
+    # from the first to the second level with |v| <= nu and a proven error nu sup(G delta) = 5 V
     c, d = z[0], z[1]
     slow = quad(lambda t: 1 / delta_paper(t), c, d)[0]
-    top = max(P.gain([t]) * delta_paper(t) for t in np.linspace(0, 0.95, 951))
-    print(
-        f"   from -19.1 to -80.9 V with a proven error of 5 V: {slow * top / 5:.0f} s with (39), "
-        f"{U.travel_time(c, d, 5.0):.1f} s with delta = 1 / G"
+    top, on_path = (
+        max(P.gain([t]) * delta_paper(t) for t in np.linspace(p, q, 951))
+        for p, q in ((0, 0.95), (c, d))
     )
+    print("   seconds from -19.1 to -80.9 V with a proven error of 5 V and one bound on |v|:")
+    print(f"      (39), bound for all abstract states: {slow * top / 5:.0f}")
+    print(f"      (39), bound for the states on the way: {slow * on_path / 5:.0f}")
+    print(f"      delta = 1 / G: {U.travel_time(c, d, 5.0):.1f}")
     return plan
 
 

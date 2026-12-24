@@ -11,7 +11,7 @@ Catalogue entry #160 of the [abstraction-methods plan](https://claude.ai/artifac
 ## Status
 
 - MATLAB: planned (full parity, later stage).
-- Comparison: not comparable because the harness has no task in which an output follows a reference in continuous time. The linear special case gives the same bound as the 2009 method (tested).
+- Comparison: not comparable because the harness has no task in which an output follows a reference in continuous time. For linear systems the bound is the one of the 2009 method with $R = 0$ (tested); the 2009 method with its best $R$ can be better, because the bound here does not use the correction $s$.
 
 ## Problem
 
@@ -33,7 +33,7 @@ $\nu / \lambda$ everywhere (R-0172, item 5).
 ## Guarantee
 
 $\|\hat y(t) - y(t)\| \le \max\{w_0, \tfrac{\nu}{\lambda} \sup G \delta\}$ for all inputs with $\|\hat u\| \le \nu$, and a smaller bound for one planned motion (`plan_error`). Status: published, additions elementary (items 2 to 7 of R-0172). Not certified: rounding, and that the
-controller keeps $\hat x$ in its box and $\|\hat u\| \le \nu$. Behaviour between sampling instants is covered, because everything is in continuous time; a sampled interface is not.
+controller keeps $\hat x$ in its box and $\|\hat u\| \le \nu$. For systems and maps given by the user, some mistakes are found and refused, the rest is listed as assumptions. Behaviour between sampling instants is covered, because everything is in continuous time; a sampled interface is not.
 
 ## Use
 
@@ -66,10 +66,13 @@ the number of abstract states, but not with $n$.
 ## Known issues
 
 - **(40) of the source is misprinted.** The square root of $\chi$ is missing: $\chi$ should be $\sqrt{E^2 - 4 G_L R_i x_4^2}$. At the start state of the example the printed formula gives $b(x_0) = 1.14$, the right value is 88.50. The corrected
-  formula reproduces the levels of Figs. 9 and 10.
-- **Remark 10 names the wrong place.** With $\delta$ of (39) the largest value 12.35 of Fig. 6 (right) is at $\xi = 0$, not at $\xi = 0.95$, where it is 0.036. The bound itself is right.
-- **The bound of the source is $\sqrt 2$ times larger than needed** for quadratic functions (R-0172, item 2), and it covers all inputs: 1453 V for an output between $-120$ and 0 V. For the motion of Fig. 7 ddma proves 53.8 V; the simulated error is 3 V.
-- **The $\delta$ of (39) makes the small system slow** near $\xi = 0.95$. Going from $-19.1$ to $-80.9$ V with a proven error of 5 V takes 617 s with (39) and 18.2 s with $\delta = 1/G$.
+  formula makes the two outputs equal, as in Fig. 10.
+- **Figs. 9 and 10 do not start at the printed start state.** From the printed $x_0$ the output starts at $-6.97$ V and $v$ reaches 696 in the first second. From the steady state of Figs. 7 and 8 ($-19.1$ V) $v$ stays between $-108$
+  and 112, as drawn in Fig. 9.
+- **Remark 10 names the wrong place.** With $\delta$ of (39) the largest value 12.35 of Fig. 6 (right) is at $\xi = 0$, not at $\xi = 0.95$, where it is 0.036. The bound itself is valid.
+- **The bound of the source is $\sqrt 2$ times larger than needed** for quadratic functions (R-0172, item 2), and it covers all inputs: 1453 V for an output between $-120$ and 0 V. For the motion of Fig. 7 (joined from 3600 straight pieces) ddma proves 44.4 V; the simulated error is 3 V.
+- **The $\delta$ of (39) makes the small system slow** near $\xi = 0.95$. Going from $-19.1$ to $-80.9$ V with a proven error of 5 V and one bound on $|v|$ takes 617 s with (39) and 18.4 s
+  with $\delta = 1/G$. If the bound on $|v|$ is chosen for this motion only, (39) needs 91 s.
 - With more than one input, the source's saturation (44), applied to each entry, can make the error larger; ddma shortens the whole vector (R-0172, item 6).
 - `niu2025bridging`: the entry $(1, 1)$ of $N$ in Sec. IV has the wrong sign ($-1850$, should be 1850). It is multiplied by a zero column of $G$, so nothing else changes.
 - The correction $s$ may jump where $g(x)$ loses rank; existence of solutions is then an assumption.
@@ -82,15 +85,14 @@ the number of abstract states, but not with $n$.
 |---|---|---|
 | (29): decay in (28), factor in $M \succeq c\, C^\top C$ | 2, 0.52 | holds up to 2.0037, 0.5298 |
 | (31), steady states | formula | equal |
-| Fig. 6, largest value for $\delta = 1$ and for (39) | 1760, 12.35 | 1753.2, 12.353 |
+| Fig. 6, bound on the curve for $\delta = 1$ and for (39) (ddma: largest value) | 1760, 12.35 | 1753.2, 12.353 |
 | Remark 10, error bound for $\lvert v \rvert \le 60$ | 1453.22 V | 1453.5 V (1027.8 V without $\sqrt 2$) |
 | Fig. 7, levels of $\psi$ | -19.11, -80.90, -44.27, -4.31, -12.48, -32.91 | the same within 0.01, and -56.18 between the second and the third |
-| Fig. 8, error with and without the correction | curves | between -2.90 and 1.92 V; -2.96 and 1.84 V |
-| Figs. 9, 10: $m(x_0)$, error | 0.3677, zero | 0.3677, below 0.001 V |
+| Fig. 8, error with the correction | curve | between -2.90 and 1.92 V (without it, not in the paper: -2.96 and 1.84 V) |
+| Figs. 9, 10: $m(x_0)$, error | 0.3677, zero | 0.3677, below 0.001 V from both start states |
 | 2025, Sec. IV: conditions, eigenvalues, equal moments, Figs. 9, 11, 12 | hold, error goes to zero | hold, error below 0.001 after 4 s |
 
-The input $v$ of Fig. 7 is not printed: six pulses, with times read off the figure and heights from the printed levels. Not reproduced: the gains $K$, $\hat K$ of the 2025 paper (not printed, only eigenvalues), hence its Fig. 10 beyond "bounded";
-the first second of Fig. 9, where ddma's $v$ swings between $-488$ and 696 and the figure shows no such swing.
+The input $v$ of Fig. 7 is not printed: six pulses, with times read off the figure and heights from the printed levels. Not reproduced: the gains $K$, $\hat K$ of the 2025 paper (not printed, only eigenvalues), hence its Fig. 10 beyond "bounded".
 
 ## Open
 
