@@ -11,7 +11,8 @@ function A = build_oracle_abstraction(oracle, Xedges, inputs, varargin)
 %   [elementary]). oracle: a struct of ddma.monotone_reachability,
 %   ddma.mixed_monotone_reachability, ddma.sampled_data_mixed_monotone or
 %   ddma.growth_bound_reachability (or any struct with box_image, assumption, name,
-%   sources). A has the fields of ddma.build_mixed_monotone_abstraction (usable by
+%   sources, and margin: the relative margin against rounding by which box_image widened its
+%   boxes, 0 without the field). A has the fields of ddma.build_mixed_monotone_abstraction (usable by
 %   ddma.safety, ddma.reach_avoid and ddma.as_abstraction). Same as the Python
 %   ddma.oracles.build_oracle_abstraction.
 o = ddma.internal.name_values(struct('X', [], 'assume_invariant', false, ...
@@ -31,8 +32,9 @@ else
               'assume_invariant exclude each other']);
     end
 end
+if isfield(oracle, 'margin'), margin = oracle.margin; else, margin = 0; end
 A = ddma.internal.box_abstraction(oracle.box_image, Xedges, inputs, 1, Xlo, Xhi, ...
-    o.assume_invariant, 'ddma:build_oracle_abstraction');
+    o.assume_invariant, 'ddma:build_oracle_abstraction', margin);
 src = [oracle.sources, {ddma.citation('meyer2021interval', 'Sec. 10.1, eq. (10.2)'), ...
        ddma.citation('reissig2017feedback', 'Def. V.2 (feedback refinement relation)')}];
 if isfield(oracle.assumption, 'source') && ~isempty(oracle.assumption.source)

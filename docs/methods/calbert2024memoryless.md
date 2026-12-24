@@ -109,7 +109,7 @@ inputs only the target itself wins, with feedback every state does.
 | other entries for safety, quick grid | stay safe | | same |
 
 The loss on `acc2d_l4dc` comes from the border of the grid, not from the feedbacks: some steps may end exactly on it, within rounding.
-This method refuses them, since a state outside every cell gets no input; `ddma.jacobian_image` accepts them with a tolerance of about $10^{-12}$.
+This method refuses them, since a state outside every cell gets no input; `ddma.jacobian_image` accepts a step that is computed to end exactly on the border.
 
 So feedbacks matter when the target is about as small as a cell and little time is left for a natural contraction. For the benchmark
 entries, which are sampled quickly, the gain is small and costs two to three times the transitions. With a gain for all cells computed from

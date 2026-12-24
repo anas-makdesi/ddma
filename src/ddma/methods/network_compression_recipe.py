@@ -133,7 +133,7 @@ def _compress(abst, ctx):
     "it at every pair; maximal safety controller on the network's transitions",
     access="model",
     complexity=COMPLEXITY,
-    version="1",
+    version="2",
 )
 def _compressed_safety(view, ctx):
     from .mixed_monotone import safety_controller
@@ -172,7 +172,7 @@ def _compressed_safety(view, ctx):
     "it at every pair; reach-avoid fixed point on the network's transitions",
     access="model",
     complexity=COMPLEXITY,
-    version="1",
+    version="2",
 )
 def _compressed_reach(view, ctx):
     from ..catalogue._reach import _metrics, _solve, is_clipped, reach_grid

@@ -274,8 +274,8 @@ for _m in MATLAB:
 # A third number is the slack of percentages, in points.
 # automatica2009_girard: many matrices M give the best gain, and the solver returns another one on
 # another processor; the bound on the input depends on M (103.29 to 103.31, 6496.7 to 6498.2).
-# lcss2023_reed: the likelihood of the deep kernels is nearly flat at its top, and the share of points
-# inside a very narrow band moves with the place where the search ends (53.9 % or 56 %).
+# lcss2023_reed: the likelihood of the deep kernels is nearly flat at its top; the share of
+# points inside a very narrow band moves with the place where the search ends (53.9 % or 56 %).
 TOLERANCE = {
     "lcss2023_reed": (0.0015, 0.03, 3.0),
     "lcss2023_reed_table": (0.0015, 0.03, 3.0),
