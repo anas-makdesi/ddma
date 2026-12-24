@@ -671,7 +671,9 @@ def test_witness_is_as_exact_as_the_recorded_deviations(gain):
     got = ci.identify(model, runs, "trace", np.zeros((1, 0)))
     for m in range(10):
         gap = np.abs(ci.witness(got, runs, m)["y"][0] - runs.y[m, 0, 0])
-        assert np.all(gap <= 1e-8 * np.abs(runs.y[m, 0, 0]))
+        # the third output is a difference of terms gain * |w|, whose last bits cannot be better
+        last_bits = 4 * np.finfo(float).eps * np.array([1, 1, gain]) * np.abs(w[m])
+        assert np.all(gap <= 1e-8 * np.abs(runs.y[m, 0, 0]) + last_bits)
 
 
 def test_witness_needs_a_state_space_model():
