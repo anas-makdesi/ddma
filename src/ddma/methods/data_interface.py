@@ -603,11 +603,17 @@ class InterfaceModel(SymbolicModel):
         """False: the source's theorem had to be corrected (R-0154)."""
         return False
 
-    def as_abstraction(self, system):
+    def as_abstraction(self, system=None):
         """The model as a :class:`ddma.core.Abstraction` of ``system``, with :meth:`relation` and
-        :attr:`guarantee`. ``system`` must be the recorded system; this is not checked."""
+        :attr:`guarantee`. ``system`` must be the recorded system; this is not checked. Default: an
+        :class:`~ddma.core.UnknownSystem` on the model's domain with its input set."""
+        from ..core import UnknownSystem
         from ..core._views import lattice_as_abstraction
 
+        if system is None:
+            if self.input_set is None:
+                raise ValueError("a model without input_set needs the concrete system")
+            system = UnknownSystem(self.domain, self.input_set)
         rec = lattice_as_abstraction(
             self, system, points=self.points, inputs=self.inputs, name="ddma.data_interface",
             parameters={"eps": float(self.eps), "eta": float(self.eta),

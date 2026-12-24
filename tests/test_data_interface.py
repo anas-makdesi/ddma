@@ -104,6 +104,8 @@ def test_as_abstraction_carries_the_relation(model):
     assert a.relation.kind == "alternating_simulation" and a.relation.left == "abstract"
     np.testing.assert_allclose(a.relation.precision.epsilon, model.eps)
     assert a.guarantees[0].status == "new_unproven"
+    unknown = model.as_abstraction()  # the method does not see the system
+    assert unknown.concrete.input_space == U and unknown.concrete.state_space == X
 
 
 def test_five_transitions_leave_nothing_to_design():
