@@ -92,7 +92,7 @@ def _applies(b):
     parameters={
         "metric": "V = ||x - x'||_P, P by SDP over the vertices of the state Jacobian bounds; "
         "of the SDP's candidate metrics, the one whose controller covers most of a 41^n "
-        "design grid of the safe set (no evaluation data)",
+        "design grid (6^n above 3 states) of the safe set (no evaluation data)",
         "lattice": "options['lattice_points'] (default 4 x budget cells) points per axis of X "
         "(spacing = widest side / points): one evaluation per lattice point and input, so "
         "about as many evaluations as the 3^n points per cell of ddma.jacobian_image.safety",
@@ -150,7 +150,8 @@ def _incremental_safety(view, ctx):
     W = Box(k.w_lo, k.w_hi)
     # design points (a regular grid of the safe box; no evaluation data): the candidate
     # metric whose controller covers most of them is kept
-    axes = [np.linspace(S.lo[j], S.hi[j], 41) for j in range(n)]
+    side = 41 if n <= 3 else 6  # the grid has side^n points
+    axes = [np.linspace(S.lo[j], S.hi[j], side) for j in range(n)]
     design = np.array(np.meshgrid(*axes, indexing="ij")).reshape(n, -1).T
 
     def coverage(cert):

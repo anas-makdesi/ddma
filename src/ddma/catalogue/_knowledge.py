@@ -105,7 +105,9 @@ class Knowledge:
       :mod:`ddma.methods.compositional`): a mapping with ``subsystems`` (per subsystem the
       continuous-time matrices ``A, B, C1, C2, D``), ``coupling`` (the coupling matrix of the
       internal signals), ``groups`` (state dimension of each subsystem, in state order) and
-      optional ``abstract_input_bound``; ``None``: no network structure declared.
+      optional ``abstract_input_bound``; or, for a linear system that is only split into parts,
+      ``components`` and ``inputs`` (one tuple of state and of input indices per part, for
+      :mod:`ddma.methods.contract_search`); ``None``: no network structure declared.
     - ``state_order``, ``input_order``: an order for which the unknown map is monotone, as
       :class:`ddma.core.OrderCone` records (``state_order`` on the states, ``input_order``
       on the inputs, both in the original coordinates): f(x, u) <= f(x', u') in the state
@@ -880,6 +882,26 @@ def _polynomial_samari(b):
     )
 
 
+def _circular_rooms(b):
+    """The ring of heated rooms (:mod:`ddma.benchmarks.circular_rooms`) with its default
+    parameters: exact derivative bounds on X x U. Every own coefficient is at least
+    1 - 2 a - b - m u_max = 0.001 and T_h exceeds every temperature in X, so the map is
+    increasing in every state and input it depends on."""
+    from ..benchmarks.circular_rooms import jacobian_bounds
+
+    lo, hi = jacobian_bounds(b.sets["X"])
+    if np.any(lo < 0):
+        raise ValueError("the ring of rooms is monotone only below T_h with 2 a + b + m u_max < 1")
+    return Knowledge(
+        signs=np.sign(hi).astype(int),
+        J_lo=lo,
+        J_hi=hi,
+        w_lo=np.zeros(len(lo)),
+        w_hi=np.zeros(len(lo)),
+        origin="derived from Sec. 4.1 of arXiv:1805.06271v2 on X x U (no disturbance)",
+    )
+
+
 _KNOWN = {
     "scalar_map_tac": _scalar_map_tac,
     "scalar_map_thesis": _scalar_map_thesis,
@@ -904,6 +926,9 @@ _KNOWN = {
     "polynomial_samari": _polynomial_samari,
     "polynomial_samari_reach": _polynomial_samari,
     "consensus_network_zamani": _network,
+    "rooms3_swikir": _circular_rooms,
+    "rooms4_meyer": _circular_rooms,
+    "double_integrators_ghasemi": _network,
     "thermal_two_zone": _thermal_two_zone,
     "unicycle_mpc_online": _unicycle_mpc_online,
 }

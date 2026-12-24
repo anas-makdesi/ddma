@@ -1324,6 +1324,36 @@ _FEW_PROGRAMS = {"samples_per_axis": 40, "gammas": (0.05, 0.3, 0.9), "p_max": (1
 #: experiments of the sources (minutes). Entries without a line use ``Budget()``.
 PRESETS: dict[str, dict[str, Budget]] = {
     "quick": {
+        # networks: few cells per axis, because most methods grid the whole state
+        "rooms3_swikir": Budget(
+            n_data=2_000,
+            cells=8,
+            n_test=5_000,
+            options={
+                "input_cells": 3,
+                "part_cells": 20,
+                "envelope_points": 50,
+                "neural_hidden": (8,),
+                "constant_hidden": (6,),
+                **_FEW_PROGRAMS,
+            },
+        ),
+        "traffic_ring_saoud": Budget(
+            n_data=2_000,
+            cells=10,
+            n_test=5_000,
+            options={
+                "envelope_points": 50,
+                "lattice_points": 6,
+                "latent_cover": 1,
+                **_FEW_PROGRAMS,
+            },
+        ),
+        # the source's grid (Meyer, Girard and Witrant 2018, Sec. VI); not a registered entry, pass
+        # ddma.benchmarks.circular_rooms.benchmark_meyer() to compare
+        "rooms4_meyer": Budget(
+            n_data=2_000, cells=10, n_test=5_000, options={"input_cells": 3, "envelope_points": 100}
+        ),
         "scalar_map_tac": Budget(n_data=10_000, cells=20, n_test=5_000, options={"margin": 0.01}),
         "scalar_map_thesis": Budget(
             n_data=10_000, cells=20, n_test=5_000, options={"margin": 0.01}
@@ -1412,6 +1442,9 @@ PRESETS: dict[str, dict[str, Budget]] = {
             n_test=5_000,
             options={"cells_per_axis": [6, 5, 6], "input_cells": 3},
         ),
+        # four states: with 6 cells per axis no grid method finds a winning cell; cells as wide as
+        # the disturbance box (0.2) are too many for the methods that grid the whole state set
+        "double_integrators_ghasemi": Budget(n_data=2_000, cells=50, n_test=5_000),
         # outputs and inputs of Coppola et al. 2026, Sec. 6, with a fifth of its runs
         "mountain_car": Budget(
             n_data=2_000,
@@ -1435,6 +1468,28 @@ PRESETS: dict[str, dict[str, Budget]] = {
         ),
     },
     "full": {
+        "rooms3_swikir": Budget(
+            n_data=20_000,
+            cells=20,
+            n_test=50_000,
+            options={
+                "input_cells": 5,
+                "part_cells": 200,
+                "neural_hidden": (16,),
+                "constant_hidden": (12,),
+            },
+        ),
+        "traffic_ring_saoud": Budget(
+            n_data=20_000, cells=20, n_test=50_000, options={"lattice_points": 10}
+        ),
+        # the source's grid (Meyer, Girard and Witrant 2018, Sec. VI); not a registered entry, pass
+        # ddma.benchmarks.circular_rooms.benchmark_meyer() to compare
+        "rooms4_meyer": Budget(
+            n_data=20_000,
+            cells=10,
+            n_test=100_000,
+            options={"input_cells": 3, "envelope_points": 100},
+        ),
         "scalar_map_tac": Budget(
             n_data=1_000_000, cells=51, n_test=50_000, options={"margin": 0.01}
         ),
@@ -1443,6 +1498,7 @@ PRESETS: dict[str, dict[str, Budget]] = {
         ),
         "acc2d_l4dc": Budget(n_data=20_000, cells=60, n_test=200_000),
         # the source's input grids (spacing 0.05) and, for the bisimulation methods, its cells
+        "double_integrators_ghasemi": Budget(n_data=20_000, cells=50, n_test=50_000),
         "dc_motor_lavaei": Budget(
             n_data=20_000,
             cells=40,

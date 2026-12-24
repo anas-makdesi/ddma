@@ -57,8 +57,8 @@ What this module checks:
   reports the first step at which a guarantee fails (a sound test of the conclusion, never a
   proof).
 
-Not covered: continuous time (the circular argument needs extra conditions, Saoud, Girard
-and Fribourg 2021, Automatica 134, ``saoud2021assume``; refused), contracts on whole signals
+Not covered here: continuous time (refused; the circular argument needs extra conditions, see
+:mod:`ddma.methods.continuous_contracts`, ``saoud2021assume``), contracts on whole signals
 (time windows, temporal logic), probabilistic contracts (wave 6).
 """
 
@@ -247,8 +247,9 @@ def _contracts_of(net, contracts) -> tuple:
 def _require_dt(net) -> None:
     if not isinstance(net.system.time, DiscreteTime):
         raise NotImplementedError(
-            "contracts are composed in discrete time only; continuous time needs the extra "
-            "conditions of Saoud, Girard and Fribourg 2021 (Automatica 134), not built"
+            "ddma.core.check_contracts composes contracts in discrete time only; for "
+            "continuous time use ddma.methods.continuous_contracts (Saoud, Girard and Fribourg "
+            "2021)"
         )
 
 
