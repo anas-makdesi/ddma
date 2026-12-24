@@ -1037,6 +1037,48 @@ al. 2025; R-0154); see :doc:`../methods/samari2025abstraction`.
 .. autofunction:: ddma.methods.data_interface.source_conditions
 .. autofunction:: ddma.methods.data_interface.source_precision
 
+Models without a grid, states are the last inputs (``ddma.methods.input_sequences``)
+------------------------------------------------------------------------------------
+
+Sequences of one length (Zamani, Tkachev and Abate 2017; R-0150); see
+:doc:`../methods/girard2020safety`.
+
+.. automodule:: ddma.methods.input_sequences
+   :no-members:
+
+.. autofunction:: ddma.methods.input_sequences.build_sequence_model
+.. autofunction:: ddma.methods.input_sequences.source_state
+.. autoclass:: ddma.methods.input_sequences.SequenceModel
+   :members: n_modes, n_states, inputs, successor, finite_transitions, sequence, without_runs, gap_bound, is_published, relation, guarantee, as_abstraction
+.. autofunction:: ddma.methods.input_sequences.sequence_safety_controller
+.. autofunction:: ddma.methods.input_sequences.sequence_reach_controller
+.. autoclass:: ddma.methods.input_sequences.SequenceSafetyController
+   :members: plan, guarantee
+.. autoclass:: ddma.methods.input_sequences.SequenceReachController
+   :members: plan, guarantee
+
+Models without a grid, as short as possible (``ddma.methods.adaptive_sequences``)
+---------------------------------------------------------------------------------
+
+Sequences of different lengths, built during the search (Girard and Gössler 2020; R-0150); see
+:doc:`../methods/girard2020safety`.
+
+.. automodule:: ddma.methods.adaptive_sequences
+   :no-members:
+
+.. autofunction:: ddma.methods.adaptive_sequences.adaptive_sequences
+.. autoclass:: ddma.methods.adaptive_sequences.AdaptiveSequences
+   :members: n_modes, n_states, radius, halfwidths, point, sequence, successor, related, is_published
+.. autoclass:: ddma.methods.adaptive_sequences.SwitchingRule
+   :members: allowed_pairs, without_modes
+.. autofunction:: ddma.methods.adaptive_sequences.adaptive_safety_controller
+.. autoclass:: ddma.methods.adaptive_sequences.AdaptiveSafetyController
+   :members: n_states, lengths, witness, start_state, contains, plan, safe_input, controlled_part, guarantee
+.. autoclass:: ddma.methods.adaptive_sequences.ControlledPart
+   :members: n_states, inputs, finite_transitions, relation, guarantee, as_abstraction
+.. autoclass:: ddma.methods.adaptive_sequences.SequenceBalls
+   :members: contains, related, halfwidths
+
 Systems with time delays (``ddma.methods.time_delay``)
 ------------------------------------------------------
 

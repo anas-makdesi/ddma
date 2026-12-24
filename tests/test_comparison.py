@@ -226,6 +226,9 @@ OK_RUNS = {
     "ddma.pwa_control.safety": 3,
     # model track: switched entries with affine modes (dcdc_boost, sampled)
     "ddma.switched_symbolic.safety": 1,
+    # the same setting without a grid (Girard and Gössler 2020): road_girard only, the modes
+    # of dcdc_boost forget their start state too slowly
+    "ddma.adaptive_sequences.safety": 1,
     # the same entry in the source's continuous-time setting (batch H3)
     "ddma.switched_symbolic.safety.continuous": 1,
     # the DC motor of Pola and Tabuada 2009 in continuous time (batch H3)

@@ -34,6 +34,7 @@ samari2025model
 pola2008approximately
 pola2009symbolic
 pola2010symbolic
+girard2020safety
 aspeel2024simulation
 girard2010approximately
 girard2012controller

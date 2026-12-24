@@ -18,6 +18,7 @@ __all__ = ["BUILTIN_RECIPES", "register", "unregister", "methods", "get_method"]
 #: Modules whose import registers the built-in entries: each method's recipe, next to the
 #: method's code (``ddma.methods.<module>_recipe``; outside tools under ``ddma.tools``).
 BUILTIN_RECIPES: tuple[str, ...] = (
+    "ddma.methods.adaptive_sequences_recipe",
     "ddma.methods.approximate_bisimulation_recipe",
     "ddma.methods.bound_estimators_recipe",
     "ddma.methods.bounded_derivatives_recipe",
