@@ -564,3 +564,53 @@ def test_given_cycles_of_an_empty_class():
     P = CountingProblem([S, S], [[1, 0], [0, 0]], [CountingConstraint([on, on], 1)])
     for method in ("integer", "select", "round"):
         assert solve_counting(P, 1, stay, method=method).answer == "yes"
+
+
+def test_number_types_do_not_wrap():
+    model, _ = room()
+    with pytest.raises(ValueError, match="mask"):
+        model.counting_set(inputs=[False, True])
+    assert model.counting_set(inputs=[]).sum() == 0
+    none = np.array([[False]])
+    with pytest.raises(ValueError):
+        CountingConstraint.at_least(none, np.uint64(5), np.uint64(3))
+    assert CountingConstraint.at_least(none, np.uint8(5), 300).bound == 295
+    assert count_on_cycle([1, 1], np.array([200, 100], np.uint8)).tolist() == [300, 300]
+    assert round_assignment(np.uint8(199), np.uint8(200)).sum() == 199
+    with pytest.raises(TypeError):
+        round_assignment(1.7, 2)
+    from fractions import Fraction
+
+    for bad in ([Fraction(10**20 + 1, 10**20)], [10**400], [2**53 + 1.5]):
+        with pytest.raises(ValueError):
+            CountingProblem(np.array([[0]]), bad, [])
+    # weights whose sum is negative in 64 bits
+    D = 2**64 // 3
+    P = CountingProblem(
+        np.array([[1], [2], [0]]), [1, 0, 0], [CountingConstraint(np.zeros((3, 1), bool), 0)] * 2
+    )
+    with pytest.raises(ValueError, match="too large"):
+        NoPlanProof(P, (np.int64(2**62),) * 2, (np.array([0, -D, D]),)).check()
+    assert not NoPlanProof(P, (np.inf, 0), (np.zeros(3, int),)).check()
+    loop = Cycle((0,), (0,))
+    plan = CountingPlan(CountingProblem(np.array([[0]]), [2], []), (np.zeros((0, 1, 1)),),
+                        (loop,), ([2],))  # fmt: skip
+    assert plan.pair_counts(np.uint64(5)).tolist() == [[2]]
+    for bad in (lambda: plan.pair_counts(-1), lambda: plan.pair_counts(0, -1)):
+        with pytest.raises(ValueError):
+            bad()
+
+
+@pytest.mark.parametrize("K", [1, 10**9, 25 * 10**13])
+def test_rounding_ends_for_large_numbers(K):
+    """The interior-point method did not end on this problem with numbers near 10^9."""
+    S = [np.array([[0]]), np.array([[0, 0]]), np.array([[1, 0], [0, 0]])]
+    a = [np.zeros(s.shape, bool) for s in S]
+    b = [x.copy() for x in a]
+    a[0][0, 0] = a[1][0, 1] = a[2][0, 0] = b[1][0, 0] = True
+    b[2][[0, 0, 1], [0, 1, 1]] = True
+    P = CountingProblem(
+        S, [[0], [3 * K], [K, 0]], [CountingConstraint(a, K), CountingConstraint(b, 3 * K)]
+    )
+    cycles = [c for h in range(3) for c in simple_cycles(P, cls=h)]
+    assert solve_counting(P, 2, cycles, method="round", time_limit=20).answer == "yes"

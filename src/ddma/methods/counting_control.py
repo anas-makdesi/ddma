@@ -97,18 +97,23 @@ __all__ = [
 NO20 = "nilsson2020control"
 _FACE = 1e-9  # in cells: a point this close below a face counts for the cell above it
 _LCM_CHECK = 2_000_000  # largest joint period that is counted step by step in a check
-_LARGEST = 10**15  # most subsystems: the solver's floating-point numbers still tell them apart
+_LARGEST = 10**15  # most subsystems; near it the solver can miss plans (then "undecided")
+_LP_SIZE = 1e7  # larger right-hand sides are scaled down: the interior-point method can hang
 
 
 def _whole(x, name: str) -> np.ndarray:
-    """``x`` as whole numbers (int64); ValueError for fractions, NaN and huge numbers."""
+    """``x`` as whole numbers (int64); ValueError for fractions, NaN and, unless they are
+    signed integers already, numbers beyond 2^53."""
     a = np.asarray(x)
     if a.dtype.kind in "bi":
         return a.astype(np.int64)
     if a.dtype.kind not in "ufO":
         raise ValueError(f"{name} must be whole numbers")
-    f = a.astype(float)
-    if not np.all(np.abs(f) <= 2.0**53) or np.any(f != np.floor(f)):
+    try:
+        f = a.astype(float)
+    except (OverflowError, TypeError) as e:
+        raise ValueError(f"{name} must be whole numbers (at most 2^53)") from e
+    if not np.all(np.abs(f) <= 2.0**53) or np.any(f != np.floor(f)) or np.any(a != f):
         raise ValueError(f"{name} must be whole numbers (at most 2^53)")
     return f.astype(np.int64)
 
@@ -233,7 +238,10 @@ class PopulationModel:
                 s = ~meets if outside else meets
         u = np.full(self.n_inputs, inputs is None)
         if inputs is not None:
-            chosen = _whole(list(inputs), "inputs")
+            chosen = np.asarray(list(inputs))
+            if chosen.dtype.kind == "b":
+                raise ValueError("inputs are input numbers, not a mask")
+            chosen = _whole(chosen, "inputs")
             if np.any((chosen < 0) | (chosen >= self.n_inputs)):
                 raise ValueError("inputs must be input numbers of the model")
             u[chosen] = True
@@ -415,7 +423,8 @@ class CountingConstraint:
         ``total - bound`` use another one (source, Example 2). With pairs from
         :meth:`PopulationModel.counting_set`, take ``inner=True`` for a plan."""
         M = pairs if isinstance(pairs, (list, tuple)) else (pairs,)
-        return cls(tuple(~_yes_no(m) for m in M), total - bound, name)
+        n, b = int(_whole(total, "total")), int(_whole(bound, "bound"))
+        return cls(tuple(~_yes_no(m) for m in M), n - b, name)
 
 
 @dataclass(eq=False)
@@ -625,6 +634,7 @@ def count_on_cycle(on: np.ndarray, a: np.ndarray) -> np.ndarray:
     """How many subsystems are at the positions ``on`` after :math:`s = 0, \\dots, |c| - 1`
     steps when ``a[i]`` start at position :math:`i` (source, Defs. 6 and 7)."""
     on, a = np.asarray(on, bool), np.asarray(a)
+    a = a.astype(np.int64) if a.dtype.kind in "biu" else a
     i = np.arange(len(a))
     return np.array([a[(i[on] - s) % len(a)].sum() for s in i], dtype=a.dtype)
 
@@ -682,6 +692,9 @@ class CountingPlan:
 
     def pair_counts(self, k: int, cls: int = 0) -> np.ndarray:
         """:math:`r(k)` of a class (|Q|, |P|), for every step ``k >= 0``."""
+        k, cls = operator.index(k), operator.index(cls)
+        if k < 0 or not 0 <= cls < self.problem.n_classes:
+            raise ValueError("there is no such step or class")
         if k < self.horizon:
             return self.prefix[cls][k].copy()
         r = np.zeros(self.problem.successor[cls].shape, np.int64)
@@ -728,7 +741,9 @@ class CountingPlan:
 
     def violations(self) -> list:
         """What is wrong with the plan, in words; an empty list proves that it solves the
-        counting problem on the finite models for all time (source, Thm. 3)."""
+        counting problem on the finite models for all time (source, Thm. 3). For cycles with a
+        very long joint period it can also name a constraint that is only not shown to hold
+        (:meth:`largest_suffix_counts`)."""
         P, bad = self.problem, []
         if len(self.prefix) != P.n_classes:
             return ["the plan needs a prefix per class"]
@@ -772,19 +787,20 @@ class CountingPlan:
             if not np.array_equal(on_cycles[h], now[h]):
                 bad.append(f"class {h}: the first steps do not end on the cycles")
         seen = self.counts(T)
-        for j, (con, (value, _)) in enumerate(zip(P.constraints, self.largest_suffix_counts())):
+        for j, (con, (value, exact)) in enumerate(zip(P.constraints, self.largest_suffix_counts())):
             top = int(seen[:, j].max(initial=0))
             if top > con.bound:
                 bad.append(f"constraint {con.name or j}: {top} > {con.bound} in the first steps")
             if value > con.bound:
-                bad.append(f"constraint {con.name or j}: {value} > {con.bound} on the cycles")
+                note = "" if exact else " (upper bound; the joint period is too long to check)"
+                bad.append(f"constraint {con.name or j}: {value} > {con.bound} on the cycles{note}")
         return bad
 
     def inputs_at(self, k: int, states, cls: int = 0) -> np.ndarray:
         """Inputs for the subsystems of a class whose model states at step ``k`` are
         ``states``, such that :math:`r_{q,p}(k)` of them use each pair (the switching
         protocol of the source, Algorithm 1)."""
-        states = np.asarray(states, np.int64)
+        states = _whole(states, "states")
         r = self.pair_counts(k, cls)
         if not np.array_equal(np.bincount(states, minlength=len(r)), r.sum(axis=1)):
             raise ValueError("the states do not match the plan at this step")
@@ -798,7 +814,8 @@ class CountingPlan:
         """An own schedule for every subsystem, which it can follow without communication
         (source, Remark 3): tuples ``(state, first, cycle, position)``, ordered by the first
         state, with ``first`` the inputs of the first ``T`` steps, ``cycle`` a number in
-        :attr:`cycles` and ``position`` where it enters it."""
+        :attr:`cycles` and ``position`` where it enters it. The list is as long as the class
+        has subsystems."""
         S = self.problem.successor[cls]
         start = np.repeat(np.arange(len(S)), self.problem.initial[cls])
         q, first = start, np.empty((len(start), self.horizon), np.int64)
@@ -819,6 +836,9 @@ class CountingPlan:
     def input_at(self, schedule, k: int) -> int:
         """Input at step ``k`` of a subsystem with this schedule (:meth:`schedules`)."""
         _, first, j, i = schedule
+        k = operator.index(k)
+        if k < 0:
+            raise ValueError("there is no such step")
         if k < self.horizon:
             return int(first[k])
         c = self.cycles[j]
@@ -908,10 +928,14 @@ class _Rows:
                 constraints=LinearConstraint(A, lo, hi), options=options,
             )  # fmt: skip
         e = lo == hi
-        return linprog(
-            cost, A_ub=A[~e], b_ub=hi[~e], A_eq=A[e], b_eq=lo[e],
+        unit = max(1.0, float(np.abs(hi[np.isfinite(hi)]).max(initial=0)) / _LP_SIZE)
+        res = linprog(
+            cost, A_ub=A[~e], b_ub=hi[~e] / unit, A_eq=A[e], b_eq=lo[e] / unit,
             method="highs-ipm", options=options,
         )  # fmt: skip
+        if res.x is not None:
+            res.x = res.x * unit
+        return res
 
 
 class _Program:
@@ -1236,7 +1260,8 @@ def round_assignment(number: int, length: int) -> np.ndarray:
     :math:`\\lfloor N / I \\rfloor` everywhere and one more at the positions
     :math:`\\lfloor I k / \\kappa \\rfloor`, :math:`k < \\kappa = N \\bmod I` (source,
     eq. (28))."""
-    base, more = divmod(int(number), int(length))
+    number, length = operator.index(number), operator.index(length)
+    base, more = divmod(number, length)
     a = np.full(length, base, np.int64)
     a[[length * k // more for k in range(more)]] += 1
     return a
@@ -1289,17 +1314,17 @@ class NoPlanProof:
     @property
     def average(self) -> int:
         """:math:`\\sum_h \\lambda_h N_h`, computed in whole numbers."""
-        P, total = self.problem, 0
+        P, total, weights = self.problem, 0, [int(y) for y in self.weights]
         for h, (S, U, size) in enumerate(zip(P.successor, P.usable, P.sizes)):
             if size == 0:
                 continue
             v = np.asarray(self.potentials[h], np.int64)
-            if max(abs(int(v.max())), abs(int(v.min()))) + sum(self.weights) >= 2**61:
+            if max(abs(int(v.max())), abs(int(v.min()))) + sum(weights) >= 2**61:
                 raise ValueError("the numbers of the proof are too large")
             q, p = np.nonzero(U)
             value = v[q] - v[S[q, p]]
-            for y, con in zip(self.weights, P.constraints):
-                value = value + int(y) * con.pairs[h][q, p].astype(np.int64)
+            for y, con in zip(weights, P.constraints):
+                value = value + y * con.pairs[h][q, p].astype(np.int64)
             total += int(value.min()) * size
         return total
 
@@ -1325,7 +1350,9 @@ class NoPlanProof:
             return bool(P.initial[h][q] > 0 and not P.usable[h][q].any())
         if self.crowded is not None:
             return _forced(P, self.crowded) > P.constraints[self.crowded].bound
-        if any(int(y) != y or y < 0 for y in self.weights) or any(len(q) for q in P.lost()):
+        if any(not 0 <= y < math.inf or int(y) != y for y in self.weights):
+            return False
+        if any(len(q) for q in P.lost()):
             return False
         limit = sum(int(y) * c.bound for y, c in zip(self.weights, P.constraints))
         return NoPlanProof(P, self.weights, self.potentials).average > limit
@@ -1389,7 +1416,8 @@ def _average_program(problem, target):
         )
         give = 1.0 if target is None or target == j else 0.0
         R.add(np.zeros(len(cols) + 2, int), np.r_[cols, over, over + 1],
-              np.r_[np.ones(len(cols)), -give, give], -np.inf, con.bound / N)  # fmt: skip
+              np.r_[np.ones(len(cols)), -give, give], -np.inf,
+              min(con.bound, N) / N)  # fmt: skip
     from scipy.optimize import linprog
 
     A = R.matrix(n + 2)

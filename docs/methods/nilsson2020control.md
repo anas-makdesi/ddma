@@ -97,7 +97,7 @@ result.answer  # "yes": at most 40 of 100 compressors run at any time
 ## Complexity
 
 The program has at most $T |Q| |P|$ variables for the first steps and one per position on a cycle (and one per constraint and group of cycle lengths), one row per state and step, one per constraint and step, and one per constraint and phase of the cycles (one more per constraint when there are several groups of lengths); none of this grows with $N$. The number of phases is the least common multiple of the
-cycle lengths; lengths without a common divisor are counted separately, and groups whose multiple exceeds `joint_limit` length by length (safe, but it can lose plans). Cycles whose lengths divide one number keep it small. $N$ can be at most $10^{15}$.
+cycle lengths; lengths without a common divisor are counted separately, and groups whose multiple exceeds `joint_limit` length by length (safe, but it can lose plans). Cycles whose lengths divide one number keep it small. $N$ can be at most $10^{15}$; near that size the solver can miss plans, and the answer is then "undecided".
 
 ## Known issues
 
