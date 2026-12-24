@@ -96,7 +96,7 @@ the other). 5000 parts (10,000 states) take about one minute.
 In Case Study 1 the paper does not print $D_i$ and $U_i$. The slopes do not depend on them (for a large $U_i$), the position of the edges does. In Case Study 2 the text gives $X_1(t)$ without its sines,
 so that a half width becomes negative at $t = 5$; the figure and the 2024 version have them. The figure shows the sets for 14 steps; contracts are also found for 15.
 
-Not reproduced: the position of the upper edge of Fig. 1, the run times of Table 1, the shapes of the sets in Fig. 2 (they are not unique), the networks of Table 1 with 10,000 and 20,000 states (one with 10,000 was solved by hand, in 68 s), and Case Studies 1, 2 and 4 of the 2024 version. See {doc}`/REPRODUCTION`.
+Not reproduced: the position of the upper edge of Fig. 1, the run times of Table 1, the shapes of the sets in Fig. 2 (they are not unique), the networks of Table 1 with 10,000 and 20,000 states (one with 10,000 was solved by hand, in 68 s), and Case Studies 1, 2 and 4 of the 2024 version. See `docs/REPRODUCTION.md`.
 
 ## In the comparison
 
