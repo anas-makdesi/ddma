@@ -699,7 +699,8 @@ def test_rounding_of_states_that_cancel(size):
     rng = RNG(1)
     A = np.array([[0, 0.1, -0.3], [0, 0.7, 0], [0, 0, 0.7]])
     x2 = 3 * size * (1 + rng.random(30))
-    x0 = np.c_[rng.normal(size=30), x2, x2 / 3 + rng.normal(size=30)]
+    # outputs of at least 1: rounding is accepted up to 1e-9 of the largest output of a run
+    x0 = np.c_[1 + rng.random(30), x2, x2 / 3 + rng.normal(size=30)]
     y = np.zeros((30, 3, 1))
     for m in range(30):
         x = x0[m].copy()
@@ -786,3 +787,35 @@ def test_rounding_carried_by_an_arx_model():
             )
     got = ci.identify(model, ci.Runs(u, y), "trace", None, [[1.0], [0.0]])
     assert got.scales == pytest.approx([0.0])
+
+
+@pytest.mark.parametrize("pole", [0.1, 0.5])
+def test_outputs_that_shrink_to_rounding(pole):
+    # only the first state is uncertain; late outputs are smaller than their rounding
+    rng = RNG(35)
+    model = ci.LinearModel([[pole]], [[0.0]], [[1.0]])
+    for steps in (10, 20, 40, 80):
+        nominal_x, real = rng.uniform(-1, 1, (20, 1)), rng.uniform(-0.1, 0.1, (20, 1))
+        y = (nominal_x + real)[:, None] * pole ** np.arange(steps)[None, :, None]
+        runs = ci.Runs(np.zeros((20, steps, 1)), y, nominal_x)
+        got = ci.identify(model, runs, "trace", None, np.zeros((1, 0)))
+        assert got.scales == pytest.approx([np.abs(real).max()], rel=1e-5)
+        assert got.conforms(runs).all()
+
+
+def test_the_verdict_on_a_run_does_not_depend_on_the_others():
+    rng = RNG(36)
+    A = np.array([[0, 0.1, -0.3], [0, 0.7, 0], [0, 0, 0.7]])
+    model = ci.LinearModel(A, np.zeros((3, 1)), [[1.0, 0, 0]])
+    x2 = 3e7 * (1 + rng.random(30))
+    x0 = np.c_[rng.normal(size=30) * 10.0 ** rng.integers(-3, 3, 30), x2, x2 / 3]
+    y = np.zeros((30, 3, 1))
+    x = x0
+    for k in range(3):
+        y[:, k] = x[:, :1]
+        x = (x[:, None, ::-1] * A[None, :, ::-1]).sum(axis=2)
+    runs = ci.Runs(np.zeros((30, 3, 1)), y, x0)
+    con = ci.conditions(model, runs, "trace", np.zeros((3, 0)))
+    for m in range(30):
+        alone = ci.conditions(model, runs[[m]], "trace", np.zeros((3, 0)))
+        assert np.array_equal(alone.rounding[0], con.rounding[m])

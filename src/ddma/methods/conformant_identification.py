@@ -33,7 +33,7 @@ What is proven
 - For the recorded runs: conformance, up to 1e-9 of the largest deviation of the same output
   (checked after the linear program is solved). Deviations below 1e-14 of the size of the terms
   behind an output (of the sums for the states and outputs up to that step) count as rounding,
-  not as data; what earlier steps carry along counts up to 1e-9 of the largest output.
+  not as data; what earlier steps carry along counts up to 1e-9 of the run's largest output.
 - For a new run drawn from the same law as the recorded ones: conformance with probability at
   least :math:`1 - \\zeta`, with confidence :math:`1 - \\beta` over the data
   (:meth:`ConformantModel.guarantee`; [luetzow2026datadriven], Thm. 4, by
@@ -326,15 +326,15 @@ def _terms(value, *products) -> np.ndarray:
 
 
 #: steps over which the rounding of a state or output is followed, and the largest rounding that
-#: may come out of it, as a share of the largest nominal value of the same output. Where rounding
-#: grows beyond that (unstable or chaotic models), deviations count as data.
+#: may come out of it, as a share of the largest nominal value of the same output in the run.
+#: Where rounding grows beyond that (unstable or chaotic models), deviations count as data.
 STEPS_BACK, LARGEST_ROUNDING = 50, 1e-9
 
 
 def _with_carried(own, carried, reference):
     """``level`` of a linearisation: the terms of an output itself, and what the rounding of
     earlier states or outputs carries into it."""
-    largest = np.abs(reference).max(axis=(0, 1), initial=0.0)
+    largest = np.abs(reference).max(axis=1, initial=0.0, keepdims=True)
     return own + np.minimum(carried, LARGEST_ROUNDING / ROUNDING * largest)
 
 
@@ -659,9 +659,9 @@ def _factor_program(con: Conditions):
     return A, row, con.factor[col]
 
 
-def _solve_factors(cost, shift_cost, start, con: Conditions, slack: float = 0.0):
+def _solve_factors(cost, shift_cost, start, con: Conditions, slack=None):
     """The same program with one variable per factor (any dimension;
-    [luetzow2026reachset], Lemma 4). ``slack``: how far a point may miss."""
+    [luetzow2026reachset], Lemma 4). ``slack`` (n, P): how far a point may miss."""
     from scipy import sparse
 
     n, P = con.d.shape
@@ -670,7 +670,8 @@ def _solve_factors(cost, shift_cost, start, con: Conditions, slack: float = 0.0)
     # variables: s, c, |c + start|, beta+, beta-
     Qn = sparse.csr_matrix(con.Q[con.block].reshape(n * P, nc))
     zero = sparse.csr_matrix((n * P, nf)), sparse.csr_matrix((n * P, nc))
-    ns = n * P if slack else 0
+    slack = np.zeros(0) if slack is None else slack.ravel()
+    ns = len(slack)
     rest = sparse.identity(n * P, format="csr")[:, :ns]
     A_eq = sparse.hstack([zero[0], Qn, zero[1], A, -A, rest], format="csr")
     pick = sparse.csr_matrix((-np.ones(nb), (np.arange(nb), scale)), shape=(nb, nf))
@@ -691,7 +692,7 @@ def _solve_factors(cost, shift_cost, start, con: Conditions, slack: float = 0.0)
         A_ub=A_ub, b_ub=np.concatenate([np.zeros(nb), -start, start]),
         A_eq=A_eq, b_eq=con.d.ravel(),
         bounds=[(0, None)] * nf + [(None, None)] * nc + [(0, None)] * (nc + 2 * nb)
-        + [(-slack, slack)] * ns,
+        + [(-r, r) for r in slack],
     )  # fmt: skip
     s = v[:nf].copy()
     used = np.abs(v[nf + 2 * nc : nf + 2 * nc + nb] - v[nf + 2 * nc + nb : nf + 2 * nc + 2 * nb])
@@ -786,11 +787,12 @@ def _smallest_scales(con: Conditions, cost, shifts=None, tie: float = 1e-4, test
             start = np.zeros(nc)
             start[shifts] = c0
             d = con.rest(start)
-    # Measure in units of what the centres leave. Where they explain some points exactly, that is
-    # only rounding and a bad unit: then again in larger ones.
-    for floor in (1e-15, 1e-6, 1e-3, 1.0):
+    # Measure in units of what the centres leave. Points that they explain exactly leave only
+    # rounding, a bad unit: then again in larger ones.
+    for floor in (1e-15, 1e-6, 1e-3, 1.0) if shifts.any() else (1e-15,):
+        unit = _block_units(con, d, floor)
         try:
-            return _scales_in_units(con, a, b, Q, c0, d, shifts, _block_units(con, d, floor), test)
+            return _scales_in_units(con, a, b, Q, c0, d, shifts, unit, test)
         except (_Infeasible, RuntimeError) as error:
             failed = error
     raise failed
@@ -822,8 +824,12 @@ def _scales_in_units(con: Conditions, a, b, Q, c0, d, shifts, unit, test: bool):
         try:
             return np.concatenate(_solve_factors(a, b, start, scaled))
         except _Infeasible:
-            # entries below 1e-9 count as 0 in the solver
-            return np.concatenate(_solve_factors(a, b, start, scaled, SLACK / 2))
+            # entries below 1e-9 count as 0 in the solver, and outputs that have shrunk to rounding
+            # need not be matched better than that
+            slack = np.full(scaled.d.shape, SLACK / 2)
+            if con.rounding is not None:
+                slack = np.maximum(slack, np.minimum(2 * con.rounding / unit[con.block], 1e3))
+            return np.concatenate(_solve_factors(a, b, start, scaled, slack))
 
     v = solve(a, b)
     s, c = np.maximum(v[:nf], 0.0) / gs, c0 + v[nf:] / qs
@@ -860,14 +866,16 @@ def gauges(con: Conditions, s, c=None, unit=None) -> np.ndarray:
     """For every row of ``con`` the smallest t for which the point lies in the zonotope with the
     scales ``t s`` (centre fixed); the row conforms if t <= 1. ``inf``: no t works.
 
-    A distance is ignored below 1e-9 of the size of that output there: the larger of the
-    deviation of the point itself and the half width of the set (or ``unit``, (n_b, P)). So the
-    answer for one row does not depend on the other rows."""
+    A distance is ignored if it is only rounding, and below 1e-9 of the size of that output there:
+    the larger of the deviation of the point itself and the half width of the set (or ``unit``,
+    (n_b, P)). So the answer for one row does not depend on the other rows."""
     s = np.asarray(s, float)
     d = con.rest(c)
     G = con.G * s[con.factor]
     size = np.maximum(np.abs(d), np.abs(G).sum(axis=2)[con.block])
     size = np.maximum(size, 1e-6 * np.abs(con.d))  # rounding when a centre was taken off
+    if con.rounding is not None:
+        size = np.maximum(size, 2 * con.rounding / SLACK)
     if unit is not None:
         size = np.maximum(size, unit[con.block])
     size = np.where(size > 0, size, 1.0)
