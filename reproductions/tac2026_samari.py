@@ -3,7 +3,8 @@ small-gain-free approach", IEEE TAC 71(8), 2026 (read as arXiv:2411.06743v2), Se
 with ``ddma.methods.sampled_network``.
 
 1. The printed functions (21)-(23): which level of the relation they allow, and what it says.
-2. The printed Lipschitz constants against lower bounds of the exact ones, and condition (16) with those.
+2. The printed Lipschitz constants against lower bounds of the exact ones;
+   condition (16) with those.
 3. The condition of Theorem 2 is met by a constant function for every agent.
 4. The sampled program (14) on the third case study.
 5. The assumption f(X, U, W) in X on the three case studies.
