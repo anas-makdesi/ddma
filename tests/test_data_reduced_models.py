@@ -507,3 +507,26 @@ def test_the_true_system_stays_consistent_when_the_recordings_are_nearly_depende
         off = (S - cs.center) @ H
         T = np.linalg.inv(np.linalg.cholesky(cs.slack))
         assert np.linalg.norm(T @ off, 2) <= 1 + 1e-6
+
+
+def test_a_row_without_noise_may_be_rounded_when_another_row_is_noisy():
+    for seed in range(20):
+        rng = np.random.default_rng(seed)
+        H = rng.normal(size=(2, 20))
+        X1 = np.vstack([H[0] + 0.1 * H[1], H[1] + rng.uniform(-0.01, 0.01, 20)]).round(10)
+        Phi = np.diag([0.0, 20 * 1e-4])
+        cs = consistent_systems(H, X1, Phi)
+        assert np.linalg.eigvalsh(cs.slack)[0] >= -1e-30 and cs.slack[0, 0] < 1e-17
+        X1[0, 0] += 1e-4
+        with pytest.raises(ValueError, match="too small"):
+            consistent_systems(H, X1, Phi)
+
+
+def test_a_state_that_never_moves_keeps_an_exact_row():
+    rng = np.random.default_rng(0)
+    H, e = rng.normal(size=(3, 8)), rng.normal(size=8)
+    v = np.array([1.0, -0.7, 0.0])
+    X1 = np.array([[0.5, 0.1, 0], [0.1, 0.4, 0], [0, 0, 0]]) @ H
+    X1 += 1e-3 * np.outer(v, e / np.linalg.norm(e))
+    cs = consistent_systems(H, X1, 1e-6 * np.outer(v, v))
+    assert not np.any(cs.slack[2]) and not np.any(cs.center[2])

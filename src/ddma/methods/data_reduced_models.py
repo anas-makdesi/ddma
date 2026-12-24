@@ -195,7 +195,9 @@ def consistent_systems(H, X1, noise_energy) -> ConsistentSystems:
     ``noise_energy`` (``H`` (h, T) and ``X1`` (n, T), one column per sample).
 
     Raises ValueError when ``H`` does not have full row rank (the data do not fix the system) or
-    when no matrix explains the data (the noise bound is too small)."""
+    when no matrix explains the data (the noise bound is too small). The recorded numbers are taken
+    as exact: when their rounding (about 1e-16 of the largest terms of :math:`S H`) is not much
+    smaller than the noise, add it to the noise bound."""
     H, X1 = np.atleast_2d(np.asarray(H, float)), np.atleast_2d(np.asarray(X1, float))
     Phi = _sym(np.asarray(noise_energy, float))
     rows = np.maximum(np.linalg.norm(H, axis=1), 1e-300)  # the units of the rows do not matter
@@ -218,16 +220,19 @@ def consistent_systems(H, X1, noise_energy) -> ConsistentSystems:
         if np.any(np.linalg.norm(res, axis=1) > EQ_TOL * size):
             raise ValueError("the data do not fit the model exactly: give a noise bound")
         return ConsistentSystems(center, np.zeros_like(Phi), factor, True)
-    # each row in units of its own noise bound (or of rounding, if that is larger)
+    # each row in units of its own noise bound (or of rounding, if that is larger); a row without
+    # noise may miss a linear model by EQ_TOL of its size, as for exact data
+    free = np.diag(Phi) <= 0
     unit = np.maximum(np.sqrt(np.maximum(np.diag(Phi), 0.0)), EQ_TOL * size)
-    unit = np.where(unit > 0, unit, 1.0)
+    zero = unit == 0  # no noise and only zeros recorded
+    unit = np.where(zero, 1.0, unit)
     res = res / unit[:, None]
     slack = _sym(Phi / np.outer(unit, unit) - res @ res.T)
-    low = np.linalg.eigvalsh(slack)[0]
-    if low < -EQ_TOL:
+    if np.linalg.eigvalsh(slack + np.diag(1.0 * free))[0] < -EQ_TOL:
         raise ValueError("no system explains the data with this noise bound: it is too small")
+    low = np.linalg.eigvalsh(slack)[0]
     if low < 0:  # rounding: enlarge the set, never shrink it
-        slack = slack - low * np.eye(slack.shape[0])
+        slack = slack - low * np.diag(1.0 * ~zero)
     slack = slack * np.outer(unit, unit)
     return ConsistentSystems(center, slack, factor, False)
 
@@ -695,7 +700,7 @@ def _propose(cs: ConsistentSystems, m: int, W, rate, discrete, outputs, feedback
     L = cp.vstack([Y, Pi])
     SL = center @ L
     slack = cs.slack / both
-    size = 1.0 if cs.exact else _top(slack)
+    size = 1.0 if cs.exact else (_top(slack) or 1.0)
     slack = slack / size
     _, sv, Vt = np.linalg.svd(factor, full_matrices=False)
     J = np.sqrt(size) * (Vt.T * sv) @ Vt  # symmetric, J J = size * (H H^T)^{-1}
