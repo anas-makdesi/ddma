@@ -277,7 +277,9 @@ class SequenceModel:
     def as_abstraction(self, system, mode_inputs=None):
         """The record view: a :class:`ddma.core.Abstraction` from the sampled ``system`` to
         this model (as :meth:`ddma.methods.switched_symbolic.SwitchedSymbolicModel.
-        as_abstraction`). ``mode_inputs`` (m, k): the concrete input that selects each mode."""
+        as_abstraction`). ``mode_inputs`` (m, k): the concrete input that selects each mode.
+        The state set of ``system`` must hold every point :math:`q_w`; the points are where the
+        modes lead and may lie outside a safe box (ValueError)."""
         from ..core import SwitchedSystem
         from ..core._views import lattice_as_abstraction
 

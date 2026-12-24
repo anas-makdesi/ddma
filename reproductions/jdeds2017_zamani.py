@@ -102,7 +102,7 @@ def item_1(depth: int = 14):
     )
     print(
         f"1. road, N = {depth}: {m.n_states} states; decay rate of ||.||_P {c.rate:.2f} "
-        f"(printed kappa 300 for V = ||.||_P^2 / 2); eta = {eta(ROAD_FLOWS, m):.3e} "
+        f"(printed kappa 300); eta = {eta(ROAD_FLOWS, m):.3e} "
         f"(printed <= 6.0776e-06); precision {m.eps:.2e} (printed 0.01)"
     )
     return m

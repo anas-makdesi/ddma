@@ -201,8 +201,8 @@ def test_record_of_the_controlled_part():
                 assert R.contains(FLOWS[p](x[None])[0], part.successor[i, p])
 
 
-def printed_explore(m, safe, starts):
-    """Algorithms 1 and 2 of the source as printed (coarse = false)."""
+def printed_explore(m, safe, starts, fix_unsafe=False, fix_todo=False):
+    """Algorithms 1 and 2 of the source as printed (coarse = false), or with the corrections."""
     M, n1, n2 = m.n_modes, m.min_depth, m.max_depth
     good, u1, u2 = set(), set(), set()
 
@@ -218,12 +218,14 @@ def printed_explore(m, safe, starts):
         if not (np.all(x - h >= safe.lo) and np.all(x + h <= safe.hi)):
             if np.any(x + h < safe.lo) or np.any(x - h > safe.hi):
                 u2.add(z)
+            elif fix_unsafe:
+                u1.add(z)
             return False
         found = refine = False
         todo = {
             m.successor(*z, p, n) for p in range(1, M + 1) for n in range(n1, min(z[0] + 1, n2) + 1)
         }
-        todo = {t for t in todo if t not in u1 and not coarser(t) & u2}
+        todo = {t for t in todo if (fix_todo or t not in u1) and not coarser(t) & u2}
         while todo:
             level = [t for t in todo if not (coarser(t) - {t}) & todo]
             refine = False
@@ -253,17 +255,61 @@ def printed_explore(m, safe, starts):
 
 
 def test_the_printed_algorithm_can_miss_start_states():
-    """R-0150 page, reading notes: Algorithm 2 does not record a sequence whose set is partly
-    unsafe, so its predecessors are given up at every length."""
+    """The counts of the R-0150 page, "Corrections of the search algorithm"."""
     m = model()
-    missed = 0
-    for side in np.linspace(0.55, 1.1, 23):
-        safe = Box([-side, -side], [side, side])
+    count = {"ours": 0, (False, False): 0, (True, False): 0, (True, True): 0}
+    for a, c in itertools.product(np.linspace(0.5, 1.1, 41), (1, 1.4)):
+        safe = Box([-c * a, -a], [a, a])
         ours = {z[:2] for z in adaptive_safety_controller(m, safe, coarsest=False).starts}
-        printed = printed_explore(m, safe, [(2, s) for s in range(4)])
-        assert printed <= ours
-        missed += len(ours - printed)
-    assert missed > 0
+        count["ours"] += len(ours)
+        for fixes in ((False, False), (True, False), (True, True)):
+            found = printed_explore(m, safe, [(2, s) for s in range(4)], *fixes)
+            assert found <= ours
+            count[fixes] += len(found)
+    assert count == {"ours": 905, (False, False): 700, (True, False): 865, (True, True): 905}
+
+
+def test_long_sequences_and_an_equilibrium():
+    slow = [lambda X: 0.985 * X + 0.015, lambda X: 0.985 * X - 0.015]
+    c = switched_certificate([0.985 * np.eye(1)] * 2, P=np.eye(1), time="discrete")
+    m = adaptive_sequences(slow, c, [0.0], min_depth=4, max_depth=300)
+    ctrl = adaptive_safety_controller(m, Box([-0.2], [0.2]), start=[[0.0]], one_start=True)
+    assert ctrl.lengths[1] > 64  # numbers beyond 64 bits
+    x = np.zeros((1, 1))
+    for p in ctrl.plan([0.0], 400):
+        x = slow[p - 1](x)
+        assert abs(x[0, 0]) <= 0.2
+    # the source state is an equilibrium of every mode: gap 0
+    c = switched_certificate([0.5 * np.eye(1)], P=np.eye(1), time="discrete")
+    m = adaptive_sequences([lambda X: 0.5 * X], c, [0.0], min_depth=1, max_depth=2)
+    ctrl = adaptive_safety_controller(m, Box([-1], [1]))
+    half = ctrl.controlled_part().relation().witness.halfwidths()
+    assert np.array_equal(half, np.zeros_like(half)) and ctrl.contains([[0.0]])[0]
+
+
+def test_start_states_on_the_edge_are_found_again():
+    m = model()
+    safe = Box([-1.1, -1.1], [1.1, 1.1])
+    L = np.linalg.inv(np.linalg.cholesky(CERT.P[0])).T
+    n = 0
+    for k, s, _ in adaptive_safety_controller(m, safe).starts:
+        for angle in np.linspace(0, 6, 40):
+            x = m.point(k, s) + m.radius(k) * L @ [np.cos(angle), np.sin(angle)]
+            ctrl = adaptive_safety_controller(m, safe, start=x, one_start=True)
+            if ctrl.starts:
+                assert len(ctrl.plan(x, 2)) == 2
+                n += 1
+    assert n > 20
+
+
+def test_status_and_region():
+    assert model(2, 4).is_published() and not model(1, 4).is_published()
+    box = Box([-1.0], [1.0])
+    c = switched_certificate(
+        [(np.array([[0.4]]), np.array([[0.6]]))], P=np.eye(1), time="discrete", region=box
+    )
+    with pytest.raises(ValueError, match="region"):
+        adaptive_sequences([lambda X: 0.5 * X], c, [0.0], min_depth=1, max_depth=2)
 
 
 def test_refusals():

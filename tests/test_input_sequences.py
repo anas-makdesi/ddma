@@ -181,3 +181,19 @@ def test_reach_controller_and_plan():
     assert np.all((x >= target.lo) & (x <= target.hi))
     with pytest.raises(ValueError, match="not related"):
         ctrl.plan([50.0, 50.0])
+
+
+def test_record_needs_a_state_set_that_holds_the_points():
+    from ddma.core import DiscreteTimeSystem, FiniteSet
+
+    m = build_sequence_model(FLOWS, CERT, [0.3, -0.2], depth=4, tau=TAU)
+
+    def step(x, u, w):
+        return np.where(u == 1, FLOWS[0](x), FLOWS[1](x))
+
+    top = float(np.abs(m.points).max())
+    modes = FiniteSet([[1.0], [2.0]])
+    rec = m.as_abstraction(DiscreteTimeSystem(step, Box([-top] * 2, [top] * 2), modes))
+    assert rec.relation.kind == "alternating_simulation"
+    with pytest.raises(ValueError, match="outside"):
+        m.as_abstraction(DiscreteTimeSystem(step, Box([-top / 2] * 2, [top / 2] * 2), modes))

@@ -18,8 +18,8 @@ that mode 0 of the source is left out.
 
 The source prints neither :math:`v / l` nor the sampling period. Its printed source state is the
 equilibrium with both lights green half of the time for :math:`v / l = 280` per hour (for
-example 250 m at 70 km/h), and the curves of its Fig. 6 fit a period of 10 seconds in four
-digits (``reproductions/acta2020_girard.py``).
+example 250 m at 70 km/h), and the curves of its Fig. 6 fit a period of 10 seconds: four
+digits in sections 1 to 4, section 5 is drawn 1 % larger (``reproductions/acta2020_girard.py``).
 """
 
 import numpy as np

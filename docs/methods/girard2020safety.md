@@ -61,7 +61,7 @@ ctrl.plan(x_s, 20)  # the next 20 modes, from the start state alone
 ## Guarantee
 
 From every state in the set of a start sequence, the real system stays in the safe box at all sampling
-times. The status is `published` for continuous time, affine modes and their true flows, otherwise
+times. The status is `published` for continuous time, affine modes with their true flows and $N_1 \ge 2$, otherwise
 `new_unproven` (the discrete-time version of the argument is elementary, see R-0150). Nothing is said
 about the time between two samples.
 
@@ -78,8 +78,8 @@ about the time between two samples.
 - `girard2020safety`, Algorithm 2: as printed, the search gives up some sequences that become controllable
   when they are made longer. It can then miss start states. What it finds is safe. ddma corrects two steps
   ([R-0150](../theory/R-0150.md), "Corrections of the search algorithm").
-- `zamani2015switched`, Sec. 6.1: the printed step error for the six rooms is four times too small. The
-  printed precision 1 needs sequences of 26 modes, not 13.
+- `zamani2015switched`, Sec. 6.1: the printed step error for the six rooms is four times too small. With the
+  source's condition, the printed precision 1 needs sequences of 26 modes, not 13.
 - `zamani2017scalable`, Sec. 6: the printed step error is too small as well; the stated precision still holds.
 
 ## When to use it
@@ -89,15 +89,15 @@ about the time between two samples.
   sequences, in about a second. A grid is out of reach there.
 - **Bad for** slow forgetting. The boost converter (`dcdc_boost`) keeps 99.3 % of a difference per period,
   so useful sequences would need hundreds of modes.
-- **It wins only near states that the modes themselves lead to**, not on a whole box. On `road_girard` the
-  certified set is 0.27 % of the state box. Every run ends up near such states, but the time until
+- **It wins only near states that the modes themselves lead to**, not on a whole box. On `road_girard`, with
+  the settings of the comparison, the certified set is 0.27 % of the state box. Every run ends up near such states, but the time until
   then is not covered by the safety guarantee.
 - **Short sequences cost performance.** The option `coarsest=True` keeps the fewest moves. On the road with at
   most 32 vehicles per section, the best throughput is 1.0 with it and 1.44 with `coarsest=False`.
 
 ## Reproduction
 
-`reproductions/acta2020_girard.py`: Fig. 6 in 3 to 4 digits, the printed schedules keep their bounds, the
+`reproductions/acta2020_girard.py`: Fig. 6 in 3 to 4 digits (section 5 is drawn 1 % larger), the printed schedules keep their bounds, the
 ring road has a controller. The sampling period (10 s) is read off Fig. 6, because the source does not print
 it. The numbers of sequences in Table 1 are not reproduced: the start states of the searches are not
 printed. `reproductions/jdeds2017_zamani.py`: the road and the six rooms of the first two papers without

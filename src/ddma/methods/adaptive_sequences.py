@@ -68,6 +68,7 @@ __all__ = [
 
 GG20 = "girard2020safety"
 _GOOD, _REFINE, _BAD = 1, 2, 3
+_SLACK = 1e-12  # relative; a start state that the search accepts is found again
 
 
 @dataclass(frozen=True)
@@ -185,7 +186,7 @@ class AdaptiveSequences:
     def related(self, k: int, s: int, x) -> bool:
         """Whether the state ``x`` belongs to the sequence: :math:`V(x, q_w) \\le r_k`."""
         e = np.asarray(x, float).reshape(1, -1) - self.point(k, s)
-        return bool(self.switched.norm(0, e)[0] <= self.radius(k))
+        return bool(self.switched.norm(0, e)[0] <= self.radius(k) * (1 + _SLACK))
 
     def assumptions(self) -> tuple:
         """What the relation :math:`R` rests on, for the guarantees of the controllers."""
@@ -194,7 +195,7 @@ class AdaptiveSequences:
             Assumption(
                 "mode_jacobians",
                 "each mode's Jacobian is the given matrix or lies in the given interval matrix "
-                + ("on all of R^n" if c.region is None else "on the region box"),
+                "on all of R^n",
                 certified=False,
             ),
             Assumption("certificate", "V = ||x - x'||_P contracts by "
@@ -204,23 +205,20 @@ class AdaptiveSequences:
                        f"length {self.min_depth}"),
             Assumption("exact_flow", "the flows are the true flows of the modes",
                        certified=self.exact_flow),
-            Assumption("rounding", "floating-point rounding of the checks is not certified",
+            Assumption("rounding", "floating-point rounding of the flows, the points, the gap and "
+                       "the checks is not certified",
                        certified=False),
         ]  # fmt: skip
-        if c.region is not None:
-            out.append(
-                Assumption("region", "related pairs stay in the region of the Jacobian bounds",
-                           certified=False)
-            )  # fmt: skip
         return tuple(out)
 
     def is_published(self) -> bool:
         """Whether the relation rests on the source alone: continuous time, one Jacobian per
-        mode on all of :math:`\\mathbb R^n`, the true flows."""
+        mode, the true flows, and :math:`N_1 \\ge 2` (Thm. 2 assumes it; the source says
+        without proof that :math:`N_1 = 1` is similar)."""
         c = self.switched
         return (
             c.time == "continuous"
-            and c.region is None
+            and self.min_depth >= 2
             and all(k == 1 for k in c.n_vertices)
             and self.exact_flow
         )
@@ -249,6 +247,11 @@ def adaptive_sequences(
     x = np.asarray(source, float).reshape(-1)
     if not c.common:
         raise ValueError("needs a common Lyapunov function for all modes")
+    if c.region is not None:
+        raise ValueError(
+            "needs a certificate on all of R^n: the points of the sequences may leave the region "
+            "(build_sequence_model checks the region state by state)"
+        )
     if len(flows) != c.n_modes:
         raise ValueError("give one flow per mode")
     if c.P[0].shape[0] != len(x):
@@ -305,7 +308,7 @@ class SequenceBalls(BallWitness):
     def halfwidths(self, states=None) -> np.ndarray:
         """Half-widths of the bounding box of each ball (all states when ``states`` is None)."""
         s = np.arange(self.n_states) if states is None else np.asarray(states, int).reshape(-1)
-        return super().halfwidths(s) * (self.radii[s] / self.radius[0])[:, None]
+        return self.radii[s][:, None] * np.sqrt(np.diag(np.linalg.inv(self.P[0])))
 
     def to_dict(self) -> dict:
         """Plain-data form."""
@@ -449,7 +452,7 @@ class AdaptiveSafetyController:
             if not left.size:
                 break
             d, i = tree.query(X[left] @ self._root)
-            hit = d <= r
+            hit = d <= r * (1 + _SLACK)
             out[left[hit]] = rows[i[hit]]
         return out
 
@@ -654,14 +657,14 @@ def adaptive_safety_controller(
         """The given sequences of length ``k`` that contain the start state ``x`` (None: all),
         the best one last."""
         if x is None:
-            return [(k, int(v)) for v in seqs[::-1]]
-        v = model.switched.norm(0, x - np.array([model.point(k, int(t)) for t in seqs]))
+            return [(k, v) for v in reversed(seqs)]
+        v = model.switched.norm(0, x - np.array([model.point(k, t) for t in seqs]))
         near = np.argsort(-v, kind="stable")
-        return [(k, int(seqs[i])) for i in near if v[i] <= model.radius(k)]
+        return [(k, seqs[i]) for i in near if v[i] <= model.radius(k)]
 
     starts: dict = {}
     for x in (None,) if start is None else start:
-        todo = candidates(x, N1, np.arange(m**N1))
+        todo = candidates(x, N1, range(m**N1))
         while todo:
             k, s = todo.pop()
             z = (k, s, rule.start)
@@ -671,7 +674,7 @@ def adaptive_safety_controller(
                     break
             elif k < N2 and known(z) != _BAD:
                 # one more mode at the old end
-                todo += candidates(x, k + 1, np.arange(m) * m**k + s)
+                todo += candidates(x, k + 1, [p * m**k + s for p in range(m)])
     return AdaptiveSafetyController(
         model, safe, tuple(avoid), rule, bool(coarsest), tuple(starts), moves, len(status)
     )
