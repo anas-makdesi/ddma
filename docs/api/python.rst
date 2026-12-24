@@ -1332,6 +1332,36 @@ Girard and Scarciotti 2026; R-0172); see :doc:`../methods/niu2026approximate`.
    :members: value, to_dict
 .. autofunction:: ddma.methods.nonlinear_hierarchical_control.moment
 
+Reaction-diffusion equations (``ddma.methods.reaction_diffusion``)
+------------------------------------------------------------------
+
+Plans for equations such as heat along a rod, on a space grid (Le Coënt and Fribourg 2020; R-0165); see
+:doc:`../methods/lecoent2020guaranteed`.
+
+.. automodule:: ddma.methods.reaction_diffusion
+   :no-members:
+
+.. autofunction:: ddma.methods.reaction_diffusion.reaction_diffusion
+.. autoclass:: ddma.methods.reaction_diffusion.DiffusionSystem
+   :members: size, n_modes, domain, one_sided_lipschitz, lipschitz, speed, vector_field, system, max_step, euler, euler_error
+.. autoclass:: ddma.methods.reaction_diffusion.Reaction
+.. autofunction:: ddma.methods.reaction_diffusion.bistable_reaction
+.. autoclass:: ddma.methods.reaction_diffusion.HorizonPlanner
+   :members: spacing, rounding, euler_error, precision, points, nearest, successors, plan, symbolic_model
+.. autoclass:: ddma.methods.reaction_diffusion.HorizonPlan
+   :members: upper
+.. autofunction:: ddma.methods.reaction_diffusion.certify_plan
+.. autoclass:: ddma.methods.reaction_diffusion.PlanCertificate
+   :members: upper, guarantee
+.. autoclass:: ddma.methods.reaction_diffusion.SpaceReduction
+   :members: residual, residual_bound, error_bound, vacuous, as_abstraction
+.. autoclass:: ddma.methods.reaction_diffusion.ProjectionBall
+   :members: contains, abstract_state, to_dict
+.. autofunction:: ddma.methods.reaction_diffusion.pair_average
+.. autofunction:: ddma.methods.reaction_diffusion.interpolation
+.. autofunction:: ddma.methods.reaction_diffusion.source_euler_error
+.. autofunction:: ddma.methods.reaction_diffusion.source_substep_limit
+
 Polynomials with exact coefficients (``ddma.numerics.polynomials``)
 -------------------------------------------------------------------
 
