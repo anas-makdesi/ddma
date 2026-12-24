@@ -23,7 +23,8 @@ end
 function [lo, hi] = jb_image(f, A_lo, A_hi, n_x, n_u, o, z_lo, z_hi)
 x_lo = z_lo(:, 1:n_x); x_hi = z_hi(:, 1:n_x);
 u_lo = z_lo(:, n_x + 1:end); u_hi = z_hi(:, n_x + 1:end);
-args = {'w_lo', o.w_lo, 'w_hi', o.w_hi, 'points_per_axis', o.points_per_axis};
+args = {'w_lo', o.w_lo, 'w_hi', o.w_hi, 'points_per_axis', ...
+    o.points_per_axis, 'margin', 0};  % the embedding widens the box itself
 if n_u == 0 || isequal(u_lo, u_hi)
     [lo, hi] = ddma.jacobian_box(f, A_lo, A_hi, x_lo, x_hi, u_lo, args{:});
 else

@@ -192,7 +192,7 @@ def test_jacobian_bound_inclusion_equals_thesis_box():
     F = jacobian_bound_inclusion(img, n_u=1)
     lo, hi, u = np.array([[0.0, 0.0]]), np.array([[1.0, 2.0]]), np.array([[0.5]])
     a, b = F(lo, hi, u)
-    c, d = img.box_image(lo, hi, u)
+    c, d = img.computed_box(lo, hi, u)  # the embedding widens the box itself
     np.testing.assert_array_equal(a, c)
     np.testing.assert_array_equal(b, d)
 

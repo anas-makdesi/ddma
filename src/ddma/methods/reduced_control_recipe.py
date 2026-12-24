@@ -121,6 +121,7 @@ def _register_reduced(order: int):
                 ),
             )
         ),
+        version="2",
     )
     def run(view, ctx):
         from .reduced_control import control_through_reduction
@@ -189,6 +190,7 @@ for _r in (2, 3):
             ),
         )
     ),
+    version="2",
 )
 def _full_state(view, ctx):
     from .reduced_control import full_state_horizon
@@ -331,6 +333,7 @@ def _register_measured(order: int):
                 ),
             )
         ),
+        version="2",
     )
     def run(view, ctx):
         from .reduced_control import control_through_reduction_measured
@@ -423,6 +426,7 @@ def _register_invariant(order: int):
                 ),
             )
         ),
+        version="2",
     )
     def run(view, ctx):
         from .hierarchical_control import invariant_reduction

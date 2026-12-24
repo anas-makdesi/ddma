@@ -22,7 +22,7 @@ if ~isempty(E.X) && (any(Xlo < E.X.lo) || any(Xhi > E.X.hi))
     error('ddma:build_embedding_abstraction', 'the grid''s box must lie in the embedding''s X');
 end
 A = ddma.internal.box_abstraction(E.box_image, Xedges, inputs, 1, Xlo, Xhi, ...
-    o.assume_invariant, 'ddma:build_embedding_abstraction');
+    o.assume_invariant, 'ddma:build_embedding_abstraction', 1e-12);
 if ~isempty(E.tau), A.time = ddma.discrete_time(E.tau); end   % one box image = one step
 a = E.inclusion.assumption('X x U x W');
 if E.continuous   % the integration assumption joins the inclusion assumption
