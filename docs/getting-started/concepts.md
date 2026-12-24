@@ -277,6 +277,7 @@ simulation with the abstraction on the left (thesis, Def. 10, 11).
 | $\varepsilon(k)$, $[e^-(k), e^+(k)]$ | step-indexed precision for $k = 0, \dots, N$, between systems that carry a step counter $T^N$ and stop at the horizon $N$ (`PerStep`, `AtStep`, `with_step_counter`) | R-0036, R-0038 |
 | $V(x_c, x_a)$ | simulation function (the source writes $V(z, x)$, abstract state first) | Girard and Pappas 2009, Def. 1; hierarchical manuscript, Def. 1 |
 | $\hat x^\bullet = \hat A \hat x + \hat B \hat u$, $x_s + R \hat x$ | reduced model found from data and the concrete state it predicts; $R$ is a matrix here (the sources write $\Theta$ in 2025, $R$ later) | Samari et al. 2025, 2026 (`samari2025model`, `samari2026noisy`) |
+| $\mathcal S = \{\hat S + G^{1/2} \Delta (F^{1/2})^\top : \|\Delta\| \le 1\}$ | linear systems $S = [A\ B; C\ D]$ that explain noisy data; the source writes $\Sigma$ for the set and $N$ for the matrix of its quadratic inequality | Burohman et al. 2023 (`burohman2023data`), eqs. (8), (9) |
 | $\mathcal{K}(x_c, x_a, u_a)$ | interface: concrete input from the abstract one | Girard and Pappas 2009, Def. 1 ($u_V(v, z, x)$: abstract input, abstract state, concrete state) |
 | $\mathcal{B}(T)$, $\mathcal{B}^\omega(T)$ | finite and infinite output behaviours of $T$ (output sequences $H(x_0) H(x_1) \dots$ of runs from $X_0$); where only infinite behaviours occur (specifications, Definitions below, after Saoud et al. 2026) $\mathcal{B}(T)$ also names the infinite ones | Tabuada 2009, Def. 1.3, 1.4 |
 | $y = y_0 y_1 \dots y_K$, $t_0 < \dots < t_K$ | signal: outputs with time stamps (and optionally the inputs $u_k$ between them) (`Signal`) | Tabuada 2009, Def. 1.3 (finite external behaviour) |
@@ -515,6 +516,11 @@ $x^+ = A \mathcal{M}(x) + B u$, with $\mathcal{M}(x)$ a known list of monomials 
 **simulation function** $S(x, \hat x) = (x - \hat x)^\top P (x - \hat x)$ measures the distance between the system's state
 $x$ and the model's state $\hat x$, and the interface $u = \hat u + k(x) - k(\hat x)$ keeps it small. The input $u$ must lie in
 $U$ as well, which the source leaves out (R-0154).
+
+**Linear system with a nonlinear part in the loop** (Besselink, van de Wouw and Nijmeijer 2012, `besselink2012model`).
+$\dot x = A x + B_u u + B_v v$, $y = C_y x$, $w = C_w x$ with $v = \varphi(w)$ (Lur'e-type system) or $v$ the output of a small nonlinear system
+driven by $w$. $\Gamma_{wv}$ is a bound of the largest $|w|$ per unit $|v|$ (peak gain), and the **loop gain** is $\Gamma_{wv}$ times the
+slope bound of the nonlinear part (R-0171).
 
 **System with time delays** (Pola, Pepe, Di Benedetto and Tabuada 2010, Sec. 2,
 `pola2010symbolic`). For $\dot x(t) = f(x(t), x(t - d_1), \dots, x(t - d_p), u)$ with
