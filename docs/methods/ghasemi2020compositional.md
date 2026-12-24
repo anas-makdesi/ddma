@@ -100,7 +100,8 @@ Not reproduced: the position of the upper edge of Fig. 1, the run times of Table
 
 ## In the comparison
 
-`ddma.contract_search.safety` tries 5 values of $\beta$ and 4 numbers of generators and keeps the largest sets. It certifies all of the safe set on `thermal_two_zone` and `dc_motor_lavaei` in 0.3 s.
+`ddma.contract_search.safety` tries 5 values of $\beta$ and 4 numbers of generators and keeps the largest sets. It certifies all of the safe set on `thermal_two_zone` and `dc_motor_lavaei` in 0.3 s,
+and 4.8 % on `dc_motor_pola` (sampled). Parts with three or more states need one linear program per state that is asked for, which is slow for many states.
 On the new entry `double_integrators_ghasemi` (two coupled parts with four states) it certifies only about 2 % of the safe set: each part is controlled from its own two states, and its set must be a zonotope kept by a rule that is linear in the factors $\zeta$. The other methods with a guarantee for this entry
 certify nothing: a grid that is fine enough for this disturbance has more than $6 \cdot 10^6$ cells.
 

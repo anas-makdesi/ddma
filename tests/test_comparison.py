@@ -350,9 +350,9 @@ OK_RUNS = {
     "ddma.knowledge.horizon": 1,
     # Zamani-Arcak 2018 compositional aggregation (the nine-integrator network)
     "ddma.compositional.aggregation.reach": 1,
-    # Ghasemi et al. 2020, discrete-time linear entries: dc_motor_lavaei, thermal_two_zone, the
-    # network of two double integrators
-    "ddma.contract_search.safety": 3,
+    # Ghasemi et al. 2020, linear entries with bounded boxes: dc_motor_lavaei, dc_motor_pola
+    # (sampled), thermal_two_zone, the network of two double integrators
+    "ddma.contract_search.safety": 4,
     # Makdesi's monotone abstraction in a frame: entries that declare an order cone
     "ddma.frame.monotone": 1,
     # Alanwar et al. 2023, linear entries with a noise box: the two building entries (output

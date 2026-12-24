@@ -442,3 +442,84 @@ def test_comparison(entry, least):
 def test_not_for_nonlinear_entries():
     r = cmp.run_method("ddma.contract_search.safety", "lotka_volterra_2d_euler")
     assert r.status == "not_applicable"
+
+
+# --------------------------------------------------------------- found by the code review
+
+
+def test_zero_weights_of_sets_that_are_no_boxes_have_a_finite_potential():
+    base = [Zonotope([0.0, 0.0], [[1.0, 0.0, 0.5], [0.0, 1.0, 0.5]])] * 3
+    net = three_parts(0.02, 100.0)
+    size = cs._Weights(net, base).size
+    V, G = evaluate_potential(net, np.zeros(size), k=8, base_states=base)
+    assert np.all(np.isfinite(V)) and np.all(np.isfinite(G))
+    assert find_contracts(net, k=8, base_states=base)
+
+
+def test_a_box_disturbance_of_a_system_is_enclosed():
+    from fractions import Fraction as F
+
+    rng = np.random.default_rng(0)
+    for _ in range(100):
+        lo, hi = np.sort(rng.integers(-99, 99, 2) / 10)
+        s = LinearSystem(
+            [[0.5]],
+            [[1.0]],
+            state_space=Box([-1], [1]),
+            input_space=Box([-1], [1]),
+            E=[[1.0]],
+            disturbance=Box([lo], [hi]),
+        )
+        D = LinearNetwork.from_system(s, [(0,)], [(0,)]).get(0, "D")
+        c, r = F(D.center[0]), sum(abs(F(g)) for g in D.generators[0])
+        assert c - r <= F(lo) and F(hi) <= c + r
+
+
+def test_states_of_the_wrong_length_are_refused():
+    r = find_contracts(small(seed=1, n=2), "single", k=6)
+    for bad in ([0.1, 0.0, -0.1], [0.0] * 6):
+        for call in (r.safe_input, r.safe_inputs, r.contains):
+            with pytest.raises(ValueError, match="4 entries"):
+                call(bad)
+    with pytest.raises(ValueError, match="2 states"):
+        r.local_input(1, [-0.1])
+
+
+def test_settings_of_the_potential_are_checked():
+    net = time_varying(3)
+    alpha = np.full(cs._Weights(net).size, 0.5)
+    with pytest.raises(ValueError, match="unlimited"):
+        evaluate_potential(net, alpha, beta=0.5)
+    with pytest.raises(ValueError, match="assumed"):
+        evaluate_potential(net, alpha, assumed="boxx")
+
+
+def test_a_small_number_of_generators_is_raised():
+    net = small(seed=1, n=2)
+    r = find_contracts(net, "single", k=1, k_max=12)
+    assert r and r.k > 1
+    with pytest.raises(ValueError, match="needs k >= 2"):
+        find_contracts(net, "single", k=1)
+
+
+def test_comparison_method_with_seven_states():
+    n = 7
+    s = LinearSystem(
+        0.5 * np.eye(n),
+        np.eye(n),
+        state_space=Box([-1] * n, [1] * n),
+        input_space=Box([-1] * n, [1] * n),
+        E=np.eye(n),
+        disturbance=Box([-0.1] * n, [0.1] * n),
+    )
+    b = benchmarks.get("dc_motor_lavaei")
+    X = s.state_space
+    b = replace(
+        b,
+        id="t",
+        system=s,
+        sets={"X": X, "U": s.input_space},
+        spec=replace(b.spec, sets={"safe": X}),
+    )
+    r = cmp.run_method("ddma.contract_search.safety", b, cmp.Budget(n_test=100))
+    assert r.status == "ok", r.message

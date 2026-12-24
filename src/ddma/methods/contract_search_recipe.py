@@ -11,6 +11,8 @@ and keeps the largest result.
 
 from __future__ import annotations
 
+from math import comb
+
 import numpy as np
 
 from ..catalogue import Complexity, ComplexityStep, Outcome
@@ -39,6 +41,10 @@ def _split(view):
 def _safe(view) -> Box:
     X, S = view.sets["X"], view.spec.sets["safe"]
     return Box(np.maximum(X.lo, S.lo), np.minimum(X.hi, S.hi))
+
+
+def _size(Z, exact) -> float:
+    return float(Z.volume() if exact else np.prod(2 * Z.radius()))
 
 
 def _applies(b):
@@ -81,7 +87,8 @@ COMPLEXITY = Complexity(
     parameters={
         "parts": "the parts that the entry declares, else one part",
         "size": "large sets: the largest extra disturbance that every part tolerates",
-        "beta, k": "the best of 5 values of beta and 4 numbers of generators, by volume",
+        "beta, k": "the best of 5 values of beta and 4 numbers of generators, by volume (of the "
+        "surrounding boxes for parts with many states)",
     },
     description="Ghasemi, Sadraddini and Belta 2020 on the model track "
     "(ddma.methods.contract_search): one linear program finds a zonotope and a controller of its "
@@ -94,12 +101,15 @@ def _contract_search_safety(view, ctx):
     s = view.system
     net = LinearNetwork.from_system(s, *_split(view), state_set=_safe(view))
     n = max(net.n_x)
-    best, volume = None, -1.0
+    # the exact volume needs all choices of n generators: beyond a limit, that of the boxes around
+    exact = comb(MULTIPLES[-1] * n, n) <= 500_000
+    best, volume = None, -np.inf
     for beta in BETAS:
         for q in MULTIPLES:
             r = find_contracts(net, "single", k=q * n, beta=beta, size="large")
             if r.found:
-                v = float(np.prod([c.viable[0].volume() for c in r.contracts]))
+                Z = [c.viable[0] for c in r.contracts]
+                v = sum(np.log(max(_size(z, exact), 1e-300)) for z in Z)
                 if v > volume:
                     best, volume = r, v
     if best is None:

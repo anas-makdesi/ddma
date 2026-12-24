@@ -331,6 +331,8 @@ class LinearNetwork:
         W = system.disturbance
         W = W.support if isinstance(W, Uncertainty) else W
         if W is not None:
+            if isinstance(W, Box):
+                W = _box_zonotope(W, "the disturbance set", outwards=True)
             W = _zonotope(W, "the disturbance set")
         elif system.E.shape[1]:
             raise ValueError("the system has a disturbance input but no disturbance set")
@@ -789,6 +791,11 @@ class _PartProgram:
         if idx is not None:
             lp.entries("ub_w", lim, idx, -1.0)
         if d is not None:
+            # a weight below the margin must cost something and not make the program infeasible
+            e = lp.variables((p,), lower=0.0)
+            lp.entries("ub", lp.at_most(np.full(p, MARGIN)), e, 1.0)
+            lp.entries("ub", lim, e, -1.0)
+            lp.cost(e, np.max(np.abs(C), axis=0))
             R = lp.variables(V.shape)
             lp.add(eq, None, R, -1.0)
             lim = lp.at_most(np.zeros(n))
@@ -895,9 +902,10 @@ class ContractSearchResult:
 
     def factors(self, i: int, x, t: int = 0) -> np.ndarray | None:
         """Factors :math:`\\zeta` in the unit box with :math:`x_i = \\bar x + T \\zeta`; None when
-        :math:`x_i` is not in :math:`\\Omega_i(t)` (up to a relative 1e-7, 1e-9 in the plane). Of
-        all solutions one of least maximum norm: in the plane from the vertices of the set, else by
-        a linear program."""
+        :math:`x_i` is not in :math:`\\Omega_i(t)` (up to a relative 1e-7, 1e-9 in the plane). In
+        the plane they have the least maximum norm, from the vertices of the set. Otherwise they
+        are the least-squares solution when that fits, else one of least maximum norm (a linear
+        program)."""
         z, has = self._factors(i, np.asarray(x, float).reshape(1, -1), t)
         return z[0] if has[0] else None
 
@@ -907,6 +915,8 @@ class ContractSearchResult:
 
         Z = self.contracts[i].viable[0 if self.network.horizon is None else t]
         n, p = Z.dim, Z.n_generators
+        if X.shape[1] != n:
+            raise ValueError(f"part {i} has {n} states, got {X.shape[1]} values")
         Y = X - Z.center
         out, has = np.zeros((len(Y), p)), np.all(np.abs(Y) <= 1e-12, axis=1)
         scale = float(np.max(Z.radius(), initial=0.0))
@@ -919,6 +929,15 @@ class ContractSearchResult:
             ok = ~has & (size <= 1.0 + 1e-9)
             out[ok], has = z[ok], has | ok
             rest &= np.isinf(size)
+        else:  # least squares first: a linear program per row is slow
+            z = Y / scale @ np.linalg.pinv(T).T
+            exact = np.all(np.abs(z @ T.T - Y / scale) <= 1e-12, axis=1)
+            size = np.max(np.abs(z), axis=1)
+            ok = ~has & exact & (size <= 1.0 + 1e-9)
+            out[ok], has = np.clip(z[ok], -1.0, 1.0), has | ok
+            rest &= ~ok
+            if p == n:  # the solution is unique
+                rest &= ~exact
         one = np.ones((p, 1))
         for j in np.flatnonzero(rest):
             r = linprog(
@@ -950,8 +969,7 @@ class ContractSearchResult:
     def safe_inputs(self, x, t: int = 0):
         """``(u, has)``: :meth:`safe_input` for every row of ``x``; ``has`` is False (and the row of
         ``u`` zero) outside the sets (up to the tolerance of :meth:`contains`)."""
-        self._needs_contracts()
-        X = np.atleast_2d(np.asarray(x, float))
+        X = self._rows(x)
         has, out, at = np.ones(len(X), bool), [], 0
         for i, (n, c) in enumerate(zip(self.network.n_x, self.contracts)):
             A = c.actions[0 if self.network.horizon is None else t]
@@ -965,13 +983,20 @@ class ContractSearchResult:
         """Whether each row of ``x`` (stacked states) lies in :math:`\\Omega_1 \\times \\dots
         \\times \\Omega_N` at time ``t``, up to a relative 1e-7 (1e-9 in the plane). The guarantee
         covers the points inside only."""
-        self._needs_contracts()
-        X = np.atleast_2d(np.asarray(x, float))
+        X = self._rows(x)
         out, at = np.ones(X.shape[0], bool), 0
         for i, n in enumerate(self.network.n_x):
             out &= self._factors(i, X[:, at : at + n], t)[1]
             at += n
         return bool(out[0]) if np.ndim(x) == 1 else out
+
+    def _rows(self, x):
+        """Stacked states as rows, their number of entries checked."""
+        self._needs_contracts()
+        X = np.atleast_2d(np.asarray(x, float))
+        if X.shape[1] != sum(self.network.n_x):
+            raise ValueError(f"states have {sum(self.network.n_x)} entries, got {X.shape[1]}")
+        return X
 
     def _needs_contracts(self):
         if not self.contracts:
@@ -1016,6 +1041,15 @@ def _program(weights, i, k, beta, assumed, slack, extra=False):
     return _PartProgram(_Program(), weights, i, k, beta, assumed, slack, extra)
 
 
+def _check_settings(network, assumed, beta):
+    if assumed not in ASSUMED:
+        raise ValueError(f"assumed must be one of {ASSUMED}, got {assumed!r}")
+    if not 0.0 <= beta < 1.0:
+        raise ValueError("beta must lie in [0, 1)")
+    if beta > 0 and network.horizon is not None:
+        raise ValueError("beta is for unlimited time only")
+
+
 def evaluate_potential(
     network: LinearNetwork,
     alpha,
@@ -1030,6 +1064,7 @@ def evaluate_potential(
     one row per part (eqs. (31), (37) of the source; the gradient from the dual solution, Sec. 6.2).
     A part without any solution has the value ``inf`` and a gradient of NaN. The potential includes
     the last instant of a horizon, as in the longer version."""
+    _check_settings(network, assumed, beta)
     w = _Weights(network, base_states, base_inputs)
     alpha = np.asarray(alpha, float).reshape(-1)
     if alpha.size != w.size or np.any(alpha < 0):
@@ -1053,19 +1088,22 @@ def _potential(progs, alpha):
     return out
 
 
-def _default_k(net, w, assumed) -> int:
-    """Three times the most generators of an assumed set (unlimited time), or the largest state
-    dimension (horizon)."""
+def _least_k(net, w, assumed) -> int:
+    """The most generators of an assumed set: fewer columns are impossible for unlimited time."""
     if net.horizon is not None:
-        return max(net.n_x)
+        return 1
     if assumed == "box":
-        return 3 * max(net.n_x)
+        return max(net.n_x)
     most = 0
     for i in range(len(net)):
-        room = np.ones(net.n_x[i])
-        p = _own_generators(net.get(i, "D"), room).shape[1]
+        p = _own_generators(net.get(i, "D"), np.ones(net.n_x[i])).shape[1]
         most = max(most, p + sum(w.base[q, j, 0].n_generators for q, j, _ in net.couplings(i)))
-    return 3 * most
+    return most
+
+
+def _default_k(net, w, assumed) -> int:
+    """Three times the least number (unlimited time), or the largest state dimension (horizon)."""
+    return max(net.n_x) if net.horizon is not None else 3 * _least_k(net, w, assumed)
 
 
 def find_contracts(
@@ -1093,7 +1131,8 @@ def find_contracts(
     method : ``"single"`` (one program for all parts) or ``"compositional"`` (descent on the
         potential, one program per part and step).
     k, k_max : number of generators of the sets :math:`\\Omega_i` (at time 0 over a horizon).
-        Without success it is raised by one, up to ``k_max``. Default for ``k``: three times the
+        Without success it is raised by one, up to ``k_max``. For unlimited time it starts
+        at least at the most generators of an assumed set. Default for ``k``: three times the
         most generators of an assumed set for unlimited time, the largest state dimension over a
         horizon; for ``k_max``: ``k`` when ``k`` is given, else twice the default.
     beta : :math:`\\beta \\in [0, 1)` of Thm. 2 (unlimited time only). With 0 the controller must
@@ -1120,16 +1159,11 @@ def find_contracts(
     """
     if method not in METHODS:
         raise ValueError(f"method must be one of {METHODS}, got {method!r}")
-    if assumed not in ASSUMED:
-        raise ValueError(f"assumed must be one of {ASSUMED}, got {assumed!r}")
     if size not in SIZES:
         raise ValueError(f"size must be one of {SIZES}, got {size!r}")
     if size == "large" and assumed != "box":
         raise ValueError('size="large" needs assumed="box"')
-    if not 0.0 <= beta < 1.0:
-        raise ValueError("beta must lie in [0, 1)")
-    if beta > 0 and network.horizon is not None:
-        raise ValueError("beta is for unlimited time only")
+    _check_settings(network, assumed, beta)
     w = _Weights(network, base_states, base_inputs)
     if k_max is None and k is None:
         k_max = 2 * _default_k(network, w, assumed)
@@ -1137,6 +1171,10 @@ def find_contracts(
     k_max = k if k_max is None else int(k_max)
     if not 1 <= k <= k_max:
         raise ValueError("needs 1 <= k <= k_max")
+    least = _least_k(network, w, assumed)
+    if k_max < least:
+        raise ValueError(f"needs k >= {least}, the most generators of an assumed set")
+    k = max(k, least)
     alpha = 0.5 * w.upper if alpha0 is None else np.asarray(alpha0, float).reshape(-1)
     if alpha.size != w.size or not np.all(np.isfinite(alpha)):
         raise ValueError(f"alpha0 must have {w.size} finite entries, got {alpha.size}")
