@@ -1,0 +1,26 @@
+1. sos     psi_1: cost 0.800, half widths of W 0.000 0.400
+1. sos     psi_2: cost 3.200, half widths of W 0.000 0.400 1.200
+1. sos     psi_3: cost 6.000, half widths of W 0.000 0.000 1.200 1.800
+1. cutting psi_1: cost 0.800, half widths of W 0.000 0.400
+1. cutting psi_2: cost 3.200, half widths of W 0.000 0.400 1.200
+1. cutting psi_3: cost 6.000, half widths of W 0.000 0.000 1.200 1.800
+   model 1, second row: [-0.4   0.95  0.1 ]
+2. row simulated by column (T7, T6: theorem used; st: steps of the counterexample)
+   sos          model 1    model 2    model 3
+   model 1 <= yes T7     yes T7     no 1 st
+   model 2 <= yes T7     yes T7     no 1 st
+   model 3 <= no 3 st    no 3 st    yes T7
+   cutting      model 1    model 2    model 3
+   model 1 <= yes T7     yes T7     no 1 st
+   model 2 <= yes T7     yes T7     no 1 st
+   model 3 <= no 3 st    no 3 st    yes T7
+3. the same with W of the column enlarged by 10
+   sos          model 1    model 2    model 3
+   model 1 <= yes T7     yes T7     yes T6
+   model 2 <= yes T7     yes T7     yes T6
+   model 3 <= yes T7     yes T7     yes T7
+   cutting      model 1    model 2    model 3
+   model 1 <= yes T7     yes T7     yes T6
+   model 2 <= yes T7     yes T7     yes T6
+   model 3 <= yes T7     yes T7     yes T7
+4. u = -6 x - 10.5 x' on model 1, from |x + 0.1 x'| <= 2: later |x| <= 2, |x'| <= 2.400 for ever; largest values in 3852 runs of Duffing's system: 1.999, 2.391

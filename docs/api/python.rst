@@ -1061,6 +1061,55 @@ Finite models whose states are pieces of trajectory (Pola et al. 2010; R-0151); 
 .. autofunction:: ddma.methods.time_delay.cover_inputs
 .. autofunction:: ddma.methods.time_delay.source_input_lattice
 
+Lifted affine models (``ddma.methods.lifted_systems``)
+------------------------------------------------------
+
+Affine models whose states are extended by functions of the state, and a proven comparison between
+them (Aspeel and Ozay 2024; R-0156); see :doc:`../methods/aspeel2024simulation`.
+
+.. automodule:: ddma.methods.lifted_systems
+   :no-members:
+
+.. autoclass:: ddma.methods.lifted_systems.PolynomialSystem
+   :members: step, as_system
+.. autoclass:: ddma.methods.lifted_systems.AffineLiftedSystem
+   :members: n, n_x, lift, inflate, relevant, lifted_states, as_system
+.. autoclass:: ddma.methods.lifted_systems.LiftedStates
+   :members: dim, lift, contains, sample
+.. autofunction:: ddma.methods.lifted_systems.fit_lifted_system
+.. autoclass:: ddma.methods.lifted_systems.FitReport
+.. autofunction:: ddma.methods.lifted_systems.check_lifted_system
+.. autofunction:: ddma.methods.lifted_systems.compare_lifted_systems
+.. autoclass:: ddma.methods.lifted_systems.Comparison
+.. autofunction:: ddma.methods.lifted_systems.find_refinement
+.. autoclass:: ddma.methods.lifted_systems.Refinement
+   :members: contains, check
+.. autofunction:: ddma.methods.lifted_systems.find_counterexample
+.. autoclass:: ddma.methods.lifted_systems.Counterexample
+   :members: check
+.. autofunction:: ddma.methods.lifted_systems.lifted_abstraction
+.. autofunction:: ddma.methods.lifted_systems.refinement_abstraction
+.. autoclass:: ddma.methods.lifted_systems.LiftingWitness
+   :members: abstract_state, contains, to_dict
+.. autoclass:: ddma.methods.lifted_systems.RefinementWitness
+   :members: contains, to_dict
+
+Polynomials with exact coefficients (``ddma.numerics.polynomials``)
+-------------------------------------------------------------------
+
+Ranges over boxes that hold for sure.
+
+.. automodule:: ddma.numerics.polynomials
+   :no-members:
+
+.. autoclass:: ddma.numerics.polynomials.Polynomial
+   :members: exact, degree, compose
+.. autofunction:: ddma.numerics.polynomials.polynomial_variables
+.. autofunction:: ddma.numerics.polynomials.as_polynomial
+.. autofunction:: ddma.numerics.polynomials.polynomial_range
+.. autofunction:: ddma.numerics.polynomials.round_down
+.. autofunction:: ddma.numerics.polynomials.round_up
+
 Random systems that must stay safe at all times (``ddma.methods.switched_diffusion``)
 --------------------------------------------------------------------------------------
 
