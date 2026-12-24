@@ -193,7 +193,9 @@ def consistent_linear_systems(
     noise_energy : bound of the noise of the whole recording: a matrix :math:`\\Phi_{11}` with
         :math:`\\sum_k e_k e_k^\\top \\preceq \\Phi_{11}`, :math:`e_k = (w_k, z_k)`, or a number
         :math:`\\varphi` for :math:`\\varphi I`. If each sample obeys :math:`|e_k| \\le
-        \\varepsilon`, take :math:`T \\varepsilon^2` for :math:`T` samples. 0: exact data.
+        \\varepsilon`, take :math:`T \\varepsilon^2` for :math:`T` samples. 0: exact data, up to
+        rounding. A small error left in such data is not noticed and not covered by the bounds, and
+        it is amplified when the states and inputs are nearly dependent: then give a small bound.
     noise_model : ``(Phi11, Phi12, Phi22)``, the source's general form (7), instead of
         ``noise_energy``; :math:`\\Phi_{22}` must be negative definite.
 
@@ -224,7 +226,7 @@ def consistent_linear_systems(
         if P11.shape != (n + p, n + p) or P12.shape != (n + p, T) or P22.shape != (T, T):
             raise ValueError("noise_model must have blocks (n+p, n+p), (n+p, T), (T, T)")
         if not np.linalg.eigvalsh(_sym(P22))[-1] < 0:
-            raise ValueError("Phi22 must be negative definite (Assumption 1 of the source)")
+            raise ValueError("Phi22 must be negative definite (Lemma 1 of the source)")
         # (E - E0)(-Phi22)(E - E0)^T <= Phi11 - Phi12 Phi22^-1 Phi12^T with E0 = -Phi12 Phi22^-1
         E0 = -np.linalg.solve(_sym(P22), P12.T).T
         Phi = _sym(P11 + E0 @ P12.T)
@@ -266,7 +268,8 @@ def _gramian_margin(P, S, G, F, q: int) -> float:
 
 
 def _propose_gramian(S, G, F, q: int, sizes):
-    """The matrix P of least trace from the semidefinite program (LMI (14) of the source)."""
+    """The matrix P of least trace from the semidefinite program (LMI (14) of the source, with a
+    little room, so that P stays regular when a state cannot be reached)."""
     import cvxpy as cp
 
     n = S.shape[0]
@@ -281,12 +284,12 @@ def _propose_gramian(S, G, F, q: int, sizes):
     M = cp.bmat([[P, np.zeros((n, q))], [np.zeros((q, n)), np.eye(q)]])
     SM = S @ M
     if g <= 1e-300 or f <= 1e-300:
-        lmi = cp.bmat([[(1 - ROOM) * P, SM], [SM.T, M]])
+        lmi = cp.bmat([[(1 - ROOM) * P - ROOM * np.eye(n), SM], [SM.T, M]])
     else:
         J, Z = _root(F / unit), np.zeros((n, k))
         lmi = cp.bmat(
             [
-                [(1 - ROOM) * P - t * (G * unit), SM, Z],
+                [(1 - ROOM) * P - ROOM * np.eye(n) - t * (G * unit), SM, Z],
                 [SM.T, M, M @ J],
                 [Z.T, J @ M, t * np.eye(k)],
             ]
@@ -297,6 +300,17 @@ def _propose_gramian(S, G, F, q: int, sizes):
     return _sym(P.value) * np.outer(sizes, sizes)
 
 
+def _loop_size(A, G, F) -> float:
+    """The largest :math:`\\|F^{1/2} (z I - A)^{-1} G^{1/2}\\|` over a grid of :math:`|z| = 1` (inf
+    when ``A`` is not stable). At 1 or more no common Gramian exists (R-0170, item 3)."""
+    if np.max(np.abs(np.linalg.eigvals(A))) >= 1:
+        return np.inf
+    z = np.exp(1j * np.linspace(0, np.pi, 2001))[:, None, None]
+    n = A.shape[0]
+    X = np.linalg.solve(z * np.eye(n) - A, np.broadcast_to(_root(G) + 0j, (len(z), n, n)))
+    return float(np.linalg.norm(_root(F).T @ X, 2, axis=(1, 2)).max())
+
+
 def _common(S, G, F, q, sizes, what: str) -> np.ndarray:
     P = _propose_gramian(S, G, F, q, sizes)
     if P is not None:
@@ -304,9 +318,16 @@ def _common(S, G, F, q, sizes, what: str) -> np.ndarray:
         for grow in (0.0, 1e-8, 1e-6, 1e-4):
             if _gramian_margin((1 + grow) * P, S, G, F, q) > 0:
                 return (1 + grow) * P
+    n = S.shape[0]
+    size = _loop_size(S[:, :n], G, F[:n, :n])
+    if size >= 1:
+        raise CertificateError(
+            f"no common {what} Gramian exists, the data are not informative for balancing "
+            f"(Theorem 2 of burohman2023data; loop size {size:.3g}, below 1 is needed). Collect "
+            "richer data or data with less noise"
+        )
     raise CertificateError(
-        f"no common {what} Gramian found: the data are not informative for balancing (Theorem 2 of "
-        "burohman2023data). Collect richer data or data with less noise"
+        f"the solver found no common {what} Gramian, although one may exist (loop size {size:.3g})"
     )
 
 
@@ -514,7 +535,7 @@ class DataBalancedTruncation:
 
     def error_bound(self, model=None) -> float:
         """:math:`\\gamma_0` with
-        :math:`\\|\\hat\\Sigma_0 - \\Sigma\\|_{H_\\infty} < \\gamma_0` for every system
+        :math:`\\|\\hat\\Sigma_0 - \\Sigma\\|_{H_\\infty} \\le \\gamma_0` for every system
         :math:`\\Sigma` that explains the data, so also for the real one (a posteriori bound,
         Proposition 3 and eq. (20) of the source). ``model``: matrices ``(A, B, C, D)``
         of a stable reduced model, default ``reduced``."""
@@ -522,8 +543,8 @@ class DataBalancedTruncation:
         return _GainProgram(self._balanced, red).bound()[0]
 
     def uniform_error_bound(self) -> float:
-        """:math:`\\gamma` with :math:`\\|\\hat\\Sigma - \\Sigma\\|_{H_\\infty} < \\gamma` for every
-        :math:`\\Sigma` of the set and every :math:`\\hat\\Sigma` of ``reduced_set`` (a priori
+        """:math:`\\gamma` with :math:`\\|\\hat\\Sigma - \\Sigma\\|_{H_\\infty} \\le \\gamma` for
+        every :math:`\\Sigma` of the set and every :math:`\\hat\\Sigma` of ``reduced_set`` (a priori
         bound, Theorem 3 and eq. (19) of the source)."""
         return _GainProgram(self._balanced, self.reduced_set.center, self.reduced_set).bound()[0]
 
@@ -629,7 +650,7 @@ class DataBalancedTruncation:
         :meth:`peak_error_bound`, on the pairs reachable from :math:`(x_0, W^\\top x_0)`,
         :math:`x_0 \\in X_0`, under inputs in ``U`` (R-0030). The real system must have no
         disturbance after the recording. ``system``: a record of the real system, if one exists
-        (that it is the system of the data is assumed, not checked); default an
+        (ValueError if it does not explain the data); default an
         :class:`~ddma.core.UnknownSystem`."""
         bound = self.peak_error_bound(X0, U)
         n, p = self.data.n, self.data.p
@@ -649,6 +670,14 @@ class DataBalancedTruncation:
                 raise ValueError(f"system must have {p} outputs")
             if system.n_w:
                 raise ValueError("the relation is for a system without a disturbance")
+            if np.any(system.c):
+                raise ValueError(
+                    "the relation is for a system without a constant term; record the data with "
+                    "one more input that is always 1"
+                )
+            D = np.zeros((p, self.data.m)) if system.D is None else system.D
+            if not self.data.contains(np.block([[system.A, system.B], [system.C, D]]), 1e-6):
+                raise ValueError("the given system does not explain the data")
             if system.output_space is None:
                 system = replace(system, output_space=_whole(p))
             system = replace(system, input_space=bound.U, initial=bound.X0)
@@ -994,8 +1023,10 @@ class ReducedPlanController:
         return None if plan is None else (plan, 0)
 
     def choose(self, x_c=None, memory=None, pick: str = "center", rng=None):
-        """``(u, k)``: the planned input; ``(None, None)`` without a memory or after the horizon."""
-        if memory is None or memory[1] >= self.horizon:
+        """``(u, k)``: the planned input; ``(None, None)`` without a memory or after the horizon.
+        The input of the last step ``k = horizon`` matters only if it acts on the output directly
+        (:math:`D \\ne 0`); then the output of that step is safe only with it."""
+        if memory is None or memory[1] > self.horizon:
             return None, None
         plan, k = memory
         return plan[k, : plan.shape[1] - self.constant].copy(), k

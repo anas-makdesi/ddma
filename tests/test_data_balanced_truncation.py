@@ -2,6 +2,7 @@
 R-0170; Burohman, Besselink, Scherpen, Camlibel 2023)."""
 
 import importlib.util
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -198,6 +199,18 @@ def test_uninformative_data_are_refused():
         consistent_linear_systems(X, U, Xn, Y)
 
 
+def test_a_state_that_no_output_sees():
+    rng = np.random.default_rng(1)
+    X, U = rng.normal(size=(20, 2)), rng.normal(size=(20, 1))
+    A2, B2 = np.array([[0.5, 0.2], [0.0, 0.3]]), np.array([[1.0], [0.5]])
+    for C2 in ([[1.0, 1.0]], [[0.0, 1.0]]):
+        data = consistent_linear_systems(
+            X, U, X @ A2.T + U @ B2.T, X @ np.array(C2).T, noise_energy=0
+        )
+        model = data_balanced_truncation(data, 1)
+        assert model.hsv[1] < 0.01 and model.error_bound() < 0.02
+
+
 def test_given_gramians_are_checked(data):
     P, Q = common_gramians(data)
     assert data_balanced_truncation(data, 2, gramians=(P, Q)).order == 2
@@ -375,6 +388,10 @@ def test_abstraction_record(data, model):
         A=A, B=B, C=C, D=D, E=np.eye(3), state_space=whole, input_space=U,
         disturbance=Box([-1.0] * 3, [1.0] * 3),
     )  # fmt: skip
+    with pytest.raises(ValueError, match="constant term"):
+        model.as_abstraction(X0, U, system=replace(real, c=np.ones(3)))
+    with pytest.raises(ValueError, match="does not explain"):
+        model.as_abstraction(X0, U, system=replace(real, A=0.9 * A))
     with pytest.raises(ValueError, match="without a disturbance"):
         model.as_abstraction(X0, U, system=noisy)
     with pytest.raises(ValueError, match="bounded box"):
@@ -399,9 +416,8 @@ def test_plans_hold_for_every_member():
         for S in data.sample(rng, 15):
             a, b, c, d = data.split(S)
             x, memory = x0.copy(), ctrl.start(x0)
-            for _ in range(9):
-                u, _ = ctrl.choose(x, memory)
-                last = ctrl.plan(x0)[8] if u is None else u  # the output has a feedthrough
+            for _ in range(9):  # the input of step 8 acts on the last output (D is not 0)
+                last, _ = ctrl.choose(x, memory)
                 assert np.all(U.contains(last[None]))
                 y = c @ x + d @ last
                 assert safe.lo[0] <= y[0] <= safe.hi[0]

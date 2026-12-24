@@ -14,7 +14,7 @@ noise 0.002: common Gramians in 8 of 8, true system in the set 6
   generalised singular values [1.32 0.85 0.18 0.08 0.04 0.02]
   printed                     [1.51 1.08 0.1  0.04 0.03 0.01]
 noise 0.005: common Gramians in 8 of 8, true system in the set 6
-  a priori bound      0.91 [0.39, 5.43]   printed 0.75
+  a priori bound      0.91 [0.39, 5.44]   printed 0.75
   a posteriori bound  0.52 [0.27, 4.20]   printed 0.37
   error               0.06 [0.04, 1.30]   printed 0.05
   generalised singular values [1.45 0.99 0.4  0.2  0.09 0.05]
@@ -39,5 +39,5 @@ noise 0.05: common Gramians in 1 of 8, true system in the set 6
   printed                     [3.14 2.91 2.71 2.51 1.47 1.42]
 
 The bounds are not the smallest ones (one entry of A uncertain, two states to one):
-  Proposition 3 gives 11.37, the largest distance is 0.895
-  Theorem 3 gives 11.46, the largest distance is 0.947
+  Proposition 3 gives 11.37, the largest distance is 0.893
+  Theorem 3 gives 11.45, the largest distance is 0.946

@@ -64,7 +64,7 @@ def _register(order: int):
             (
                 ComplexityStep(
                     "Gramians",
-                    "two semidefinite programs with n_x (n_x + 1) / 2 + 1 unknowns",
+                    "O(1) semidefinite programs: two, with n_x (n_x + 1) / 2 + 1 unknowns",
                     None,
                     "derived: matrix inequality of size 3 n_x + 2 n_u (or 3 n_x + 2 p)",
                 ),
