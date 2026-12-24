@@ -29,6 +29,7 @@ tran2017order
 reduced-control
 girard2007constrained
 girard2009hierarchical
+samari2025model
 pola2008approximately
 pola2009symbolic
 pola2010symbolic

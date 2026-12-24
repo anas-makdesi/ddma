@@ -54,6 +54,9 @@ Methods (model track):
   the plant and the matching condition holds with :math:`Q = 0`
   (:func:`ddma.methods.hierarchical_control.invariant_reduction`); same interface and exact ranges
   (R-0038).
+- ``ddma.data_reduced_models.free_run``: reduced model, interface and error bound from recorded
+  trajectories, no model identified ([samari2026hierarchical]; R-0155); needs only the bound and
+  the direction of the disturbance (:mod:`ddma.methods.data_reduced_models_recipe`).
 - ``ddma.reduced_control.measured_plan``: the measured reference without reduction (R-0038,
   Proposition 4 (b)): an input plan from one LP per initial state, plus the feedback
   :math:`K (x_k - \\hat x_k)` on the measured deviation from the nominal run; output and input

@@ -134,7 +134,8 @@ class ConsistentSystems:
     exact: bool
 
     def _loop(self, K, Pi):
-        """:math:`\\hat S L` and :math:`L^\\top (HH^\\top)^{-1} L` for :math:`L = [K\\Pi; \\Pi; 0]`."""
+        """:math:`\\hat S L` and :math:`L^\\top (HH^\\top)^{-1} L` for
+        :math:`L = [K\\Pi; \\Pi; 0]`."""
         L = np.vstack([K @ Pi, Pi])
         k = L.shape[0]
         return self.center[:, :k] @ L, _sym(L.T @ self.gram_inv[:k, :k] @ L)
@@ -248,8 +249,8 @@ class DataReducedModel:
       :math:`x_s + R\\hat x` (as an affine output, see ``offset``) in ``R`` and ``x_s``;
     - ``interface``: :class:`DataInterface`;
     - ``Pi``: :math:`P^{-1}`;
-    - ``rate``: :math:`\\kappa` (continuous time, :math:`\\dot V \\le -\\kappa V + \\kappa\\ell^2`) or
-      :math:`r` (discrete time, :math:`\\sqrt{V^+} \\le r \\sqrt V + (1 - r)\\ell`);
+    - ``rate``: :math:`\\kappa` (continuous time, :math:`\\dot V \\le -\\kappa V + \\kappa\\ell^2`)
+      or :math:`r` (discrete time, :math:`\\sqrt{V^+} \\le r \\sqrt V + (1 - r)\\ell`);
     - ``level``: :math:`\\ell`. :math:`\\sqrt{V(t)} \\le \\max(\\sqrt{V(0)}, \\ell)` for all
       :math:`t` while :math:`|\\hat x| \\le` ``x_hat_max``, :math:`|\\hat u| \\le` ``u_hat_max``;
     - ``parts``: what enters the mismatch :math:`b` and how much (Euclidean norms);
@@ -475,11 +476,14 @@ def _solve(prob) -> bool:
 
     import cvxpy as cp
 
-    for s in [s for s in ("CLARABEL", "SCS") if s in cp.installed_solvers()]:
+    # SCS is the second choice, for solver failures only: it can run for minutes, hence the limit
+    for s, opts in (("CLARABEL", {}), ("SCS", {"max_iters": 5000})):
+        if s not in cp.installed_solvers():
+            continue
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
-                prob.solve(solver=s)
+                prob.solve(solver=s, **opts)
         except Exception:  # solver failure: try the next one
             continue
         if prob.status in ("optimal", "optimal_inaccurate"):
@@ -528,8 +532,8 @@ def _cancel_basis(d: _Data, weight, noise_w):
     y = cp.Variable((Z.shape[1], p))
     Q = q0 + Z @ y
     cost = cp.sigma_max(weight @ d.X1 @ Q)
-    if noise_w > 0:
-        cost = cost + noise_w * cp.sigma_max(Q)
+    if noise_w > 0:  # |Q1| = |[r; y]|, since q0 = (orthonormal) r is orthogonal to Z
+        cost = cost + noise_w * cp.sigma_max(cp.vstack([np.linalg.qr(q0)[1], y]))
     if not _solve(cp.Problem(cp.Minimize(cost))):
         raise CertificateError("the solver found no input that cancels the basis terms")
     return q0 + Z @ y.value
@@ -624,14 +628,13 @@ def _propose(cs: ConsistentSystems, m: int, W, rate, discrete, outputs, feedback
             cons.append(cp.bmat(big) >> 0)
         scale = 1.0 - rate
     else:
-        cons.append(Pi >> 1e-9 * np.trace(W) * np.eye(n))
+        # a floor: without it the best Pi is often singular and the gain K grows without limit
+        cons.append(Pi >> 1e-5 * np.trace(W) * np.eye(n))
         top = SL + SL.T + rate * Pi + W
         if cs.exact:
             cons.append(top << 0)
         else:
-            cons.append(
-                cp.bmat([[top + tau * slack, L.T @ J], [J @ L, -tau * np.eye(k)]]) << 0
-            )
+            cons.append(cp.bmat([[top + tau * slack, L.T @ J], [J @ L, -tau * np.eye(k)]]) << 0)
         scale = float(np.sqrt(rate))
     if feedback_max is not None:
         for i, g in enumerate(feedback_max):
@@ -727,7 +730,8 @@ def certified_reduced_model(
     outputs : (k, n) matrix :math:`C`: minimise the bound of :math:`|C (x - x_s - R \\hat x)|`
         instead of that of the full state.
     feedback_max : (m,) bounds of the feedback part :math:`|K_i (x - x_s - R \\hat x)|` for
-        starts with :math:`\\sqrt V \\le` ``level``.
+        starts with :math:`\\sqrt V \\le` ``level``. Without it the gain :math:`K` can be very
+        large: the best bound then trades error for input.
     rates : rates to try, :math:`\\kappa` or :math:`r \\in (0, 1)`; default: a coarse search
         refined twice.
     period : sampling period of the reduced model's time domain (discrete time).

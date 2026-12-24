@@ -1653,6 +1653,26 @@ checked independently.
    :members: norm, factor
 .. autoexception:: ddma.numerics.certificates.CertificateError
 
+Reduced models from data (``ddma.methods.data_reduced_models``)
+---------------------------------------------------------------
+
+Reduced model, interface and simulation function from recorded trajectories (Samari et al. 2025,
+2026; R-0155); see :doc:`../methods/samari2025model`.
+
+.. automodule:: ddma.methods.data_reduced_models
+   :no-members:
+
+.. autofunction:: ddma.methods.data_reduced_models.certified_reduced_model
+.. autoclass:: ddma.methods.data_reduced_models.DataReducedModel
+   :members: R, P, predicted_state, value, nearest_start, output_bound, coordinate_bounds, input_box, state_box, stays_inside, rho_eta, as_abstraction
+.. autoclass:: ddma.methods.data_reduced_models.DataInterface
+   :members: concrete_inputs
+.. autoclass:: ddma.methods.data_reduced_models.FreeRunController
+   :members: certified, start, choose, update
+.. autofunction:: ddma.methods.data_reduced_models.consistent_systems
+.. autoclass:: ddma.methods.data_reduced_models.ConsistentSystems
+   :members: decay_budget, contraction
+
 Control through a reduced model (``ddma.methods.reduced_control``)
 ------------------------------------------------------------------
 

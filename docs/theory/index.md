@@ -131,6 +131,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0144](R-0144.md) | finite random models with one interval distribution per coordinate: the convex set that the recursion of the source optimises over, order of the coordinates, mixtures, relation; the same from recorded transitions, with a joint bound for slices never seen; error of a dynamic Bayesian network with the centres as points; the upper bound for noise of varying size (eqs. (8), (9)) is too small [correction, elementary] | Mathiesen, Haesaert and Laurenti 2025 (`mathiesen2025scalable`), Thms. 4.3, 6.1, 6.3, Prop. 6.2; Nazeri, Mathiesen, Soudjani and Abate 2026 (`nazeri2026factored`), Thm. 5.5; Esmaeil Zadeh Soudjani, Abate and Majumdar 2015 (`soudjani2015dynamic`), Thm. 9; rest elementary, written out | {func}`ddma.methods.product_form.product_abstraction`, {class}`ddma.methods.product_form.ProductTransitions`, {class}`ddma.methods.sampled_product.TransitionCounts`, {func}`ddma.methods.bayesian_network.network_safety` |
 | [R-0145](R-0145.md) | one finite model for all parameters of a credible set from Bayesian linear regression: the right size of the set (the printed one is too small in the examples), exact largest gap to the posterior mean, worst distribution when a share of the probability may go anywhere, what goals without a time limit need [elementary] | published, with a correction; additions elementary | `schoen2024bayesian` |
 | [R-0151](R-0151.md) | finite models of incrementally stable systems with time delays: stability bounds from bounds on the Jacobians, piecewise linear histories, bounds on size and curvature, unknown delays that vary [elementary]; counterexample to Theorem 5.2 of the source | Pola, Pepe, Di Benedetto and Tabuada 2010 (`pola2010symbolic`), Alg. 1, Prop. 5.3, Thm. 5.6; Xie, Russo and Middleton 2021 (`xie2021scalability`), Lemma 2 (inequality) | {mod}`ddma.methods.time_delay` |
+| [R-0155](R-0155.md) | reduced models from data: all systems consistent with noisy data, interface and simulation function that hold for each of them, best free weights, checks of the input and of the domain, free runs [elementary]; the error bound of Theorem 1 of the first source is false as printed (missing square root) | Samari, Nejati and Lavaei 2025 (`samari2025model`), Thm. 2 (corrects Thm. 1); Samari, Sandberg, Johansson and Lavaei 2026 (`samari2026noisy`, `samari2026hierarchical`), Thms. 1, 2; Girard and Pappas 2009 (`girard2009hierarchical`), Sec. 4 | {mod}`ddma.methods.data_reduced_models` |
 
 ## New results (statements kept private until published)
 
@@ -279,4 +280,5 @@ R-0143
 R-0144
 R-0145
 R-0151
+R-0155
 ```

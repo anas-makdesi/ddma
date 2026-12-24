@@ -82,8 +82,8 @@ def _applies(view):
         "controller": "the reduced model runs without input, plant state measured at every step",
     },
     description="reduced model, interface and simulation function from recorded trajectories (no "
-    "model identified), certified for every system consistent with the data; one state is certified "
-    "by propagating the reduced model and the shrinking error radius",
+    "model identified), certified for every system consistent with the data; one state is "
+    "certified by propagating the reduced model and the shrinking error radius",
     access="model",
     complexity=Complexity(
         (
@@ -127,9 +127,7 @@ def _free_run(view, ctx):
             feedback_max=0.25 * (Ub.hi - Ub.lo),
         )  # fmt: skip
     except CertificateError as exc:
-        g = Guarantee(
-            SpecificationSatisfied(TASK), note="empty: no state is certified", **base
-        )
+        g = Guarantee(SpecificationSatisfied(TASK), note="empty: no state is certified", **base)
         return Outcome(
             _summary(g),
             result=_Nothing(),
