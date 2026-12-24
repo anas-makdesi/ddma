@@ -1,6 +1,7 @@
 """Conformant identification (Lützow, Kochenderfer and Althoff 2026; Lützow and Althoff 2026)."""
 
 import sys
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
@@ -584,15 +585,21 @@ def test_step_with_an_offset(offset):
 def test_uniqueness_with_centres_zero_costs_and_small_ties():
     rng = RNG(22)
 
-    def static(D, y, **kw):
+    def static(D, y, full=False, **kw):
         q = len(D[0])
         model = ci.LinearModel([[0.0]], np.zeros((1, q)), np.zeros((2, 1)), D)
         runs = ci.Runs(np.zeros((len(y), 1, q)), y[:, None], np.zeros((len(y), 1)))
-        return ci.identify(model, runs, "trace", np.zeros((1, 0)), **kw).unique
+        got = ci.identify(model, runs, "trace", np.zeros((1, 0)), **kw)
+        return got if full else got.unique
 
     e, twice = rng.uniform(-1, 1, (50, 2)), [[1, 0, 0], [0, 1, 1]]
     assert static(twice, e + [0, 1], centre=True)
-    assert not static(twice, e * [1, 1e-7] + [0, 1], centre=True)
+    # the two equal inputs share a tiny output: not certain, or the cheaper one alone
+    best = np.argmax(static(twice, e + [0, 1], full=True, centre=True).scales_u[1:])
+    for _ in range(10):
+        small = rng.uniform(-1, 1, (50, 2)) * [1, 1e-7] + [0, 1]
+        got = static(twice, small, full=True, centre=True)
+        assert not got.unique or got.scales_u[2 - best] < 1e-3 * got.scales_u[1 + best]
     assert static([[1, 1, 0], [0, 0, 1]], e)
     assert not static([[1, 1, 0], [0, 0, 1]], e, tie=1e-10)
     many = np.zeros((2, 13))  # twelve equal generators
@@ -625,3 +632,228 @@ def test_step_refuses_a_constant_input(value):
         X = RNG(seed).uniform(-1, 1, (50, 2))
         with pytest.raises(ValueError, match="do not determine"):
             ci.identify_step(X, np.full((50, 1), value), 0.5 * X)
+
+
+# ----------------------------------------------------- repairs after the late review of PR 301
+
+
+def shared_input(ratio, seed, m=5):
+    """y1 = w_i + w_k, y2 = w_j + w_k and an unrelated third output of size ``ratio``. The costs of
+    (s_i, s_j) and of s_k differ only by the small additions."""
+    i, j, k, other = 1, 3, 0, 2
+    D = np.zeros((3, m))
+    D[0, [i, k]] = D[1, [j, k]] = D[2, other] = 1
+    rng = RNG(seed)
+    z, e, y3 = rng.uniform(-1, 1, 100), rng.uniform(-0.1, 0.1, (100, 2)), rng.uniform(-1, 1, 100)
+    y = np.c_[z + e[:, 0], z + e[:, 1], ratio * y3][:, None]
+    model = ci.LinearModel([[0.0]], np.zeros((1, m)), np.zeros((3, 1)), D)
+    runs = ci.Runs(np.zeros((100, 1, m)), y, np.zeros((100, 1)))
+    return ci.identify(model, runs, "trace", np.zeros((1, 0)))
+
+
+def test_uniqueness_sees_combinations_of_scales():
+    for seed in range(3):
+        right, wrong = shared_input(1, seed), shared_input(3000, seed)
+        assert right.unique and right.scales_u[0] == pytest.approx(0, abs=1e-6)
+        # here the solver takes the two costs for equal, so the guarantee must say so
+        assert not wrong.unique
+        assert "unique_solution" in {a.name for a in wrong.guarantee().assumptions}
+
+
+@pytest.mark.parametrize("gain", [1.0, 1e2, 1e4])
+def test_witness_is_as_exact_as_the_recorded_deviations(gain):
+    # large sets that cancel in the third output
+    rng = RNG(30)
+    w, v = rng.uniform(-1, 1, 10), rng.uniform(-1e-3, 1e-3, 10)
+    D = [[1, 0, 0], [0, 1, 0], [gain, gain, 1.0]]
+    model = ci.LinearModel([[0.0]], np.zeros((1, 3)), np.zeros((3, 1)), D)
+    runs = ci.Runs(np.zeros((10, 1, 3)), np.c_[w, -w, v][:, None], np.zeros((10, 1)))
+    got = ci.identify(model, runs, "trace", np.zeros((1, 0)))
+    for m in range(10):
+        gap = np.abs(ci.witness(got, runs, m)["y"][0] - runs.y[m, 0, 0])
+        assert np.all(gap <= 1e-8 * np.abs(runs.y[m, 0, 0]))
+
+
+def test_witness_needs_a_state_space_model():
+    rng = RNG(31)
+    model = ci.InputOutputModel.arx(np.array([[[0.5]]]), np.array([[[1.0]], [[0.0]]]))
+    runs = ci.Runs(rng.normal(size=(5, 4, 1)), rng.normal(size=(5, 4, 1)))
+    with pytest.raises(ValueError, match="state-space"):
+        ci.witness(ci.identify(model, runs, "trace"), runs)
+
+
+def test_centres_from_a_single_run():
+    # the centres explain some outputs exactly; what is left there is rounding
+    for seed in range(30):
+        rng = RNG(seed)
+        B = np.hstack([rng.normal(size=(2, 3)), np.zeros((2, 2))])
+        D = np.hstack([np.zeros((2, 3)), np.eye(2)])
+        model = ci.LinearModel(0.5 * rng.normal(size=(2, 2)), B, rng.normal(size=(2, 2)), D)
+        x0, u, x, y = rng.normal(size=(1, 2)), rng.normal(size=(1, 4, 5)), None, []
+        for k in range(4):
+            x = x0 if x is None else x
+            real = u[:, k] + rng.uniform(-0.1, 0.1, (1, 5))
+            y.append(model.output(x, real))
+            x = model.step(x, real)
+        runs = ci.Runs(u, np.stack(y, 1), x0)
+        assert ci.identify(model, runs, "trace", centre=True).conforms(runs).all()
+
+
+@pytest.mark.parametrize("size", [1e3, 1e5, 1e6])
+def test_rounding_of_states_that_cancel(size):
+    # x1+ = 0.1 x2 - 0.3 x3 is small, its terms are not; the runs are exact up to rounding
+    rng = RNG(1)
+    A = np.array([[0, 0.1, -0.3], [0, 0.7, 0], [0, 0, 0.7]])
+    x2 = 3 * size * (1 + rng.random(30))
+    # outputs of at least 1: rounding is accepted up to 1e-9 of the largest output of a run
+    x0 = np.c_[1 + rng.random(30), x2, x2 / 3 + rng.normal(size=30)]
+    y = np.zeros((30, 3, 1))
+    for m in range(30):
+        x = x0[m].copy()
+        for k in range(3):
+            y[m, k, 0] = x[0]
+            x = np.array([sum((A[i, j] * x[j] for j in (2, 1, 0)), 0.0) for i in range(3)])
+    model = ci.LinearModel(A, np.zeros((3, 1)), [[1.0, 0, 0]])
+    got = ci.identify(model, ci.Runs(np.zeros((30, 3, 1)), y, x0), Gx=np.zeros((3, 0)))
+    assert got.scales == pytest.approx([0.0])
+
+
+def test_uniqueness_sees_equal_inputs_next_to_a_large_output():
+    D = np.zeros((3, 4))
+    D[0, [1, 3]] = D[1, 0] = 1  # inputs 1 and 3 act alike
+    model = ci.LinearModel([[0.0]], np.zeros((1, 4)), np.zeros((3, 1)), D)
+    for ratio in (1.0, 1e4, 1e5, 1e6):
+        for seed in range(3):
+            y = np.zeros((30, 1, 3))
+            y[:, 0, :2] = RNG(seed).uniform(-1, 1, (30, 2)) * [1, ratio]
+            runs = ci.Runs(np.zeros((30, 1, 4)), y, np.zeros((30, 1)))
+            got = ci.identify(model, runs, "trace", np.zeros((1, 0)))
+            assert not got.unique or got.scales_u[[1, 3]].min() < 1e-6
+            assert got.unique or ratio > 1
+
+
+def test_growing_rounding_never_hides_deviations():
+    # chaotic: after 80 steps the nominal run itself is only rounding, and the data say so
+    rng = RNG(32)
+    model = ci.SmoothModel(
+        lambda x, u: 3.9 * x * (1 - x),
+        lambda x, u: x + u,
+        lambda x, u: (
+            3.9 * (1 - 2 * x)[:, :, None],
+            np.zeros((len(x), 1, 1)),
+            np.ones((len(x), 1, 1)),
+            np.ones((len(x), 1, 1)),
+        ),
+        1, 1, 1,
+    )  # fmt: skip
+    x0, u = rng.uniform(0.1, 0.9, (20, 1)), np.zeros((20, 80, 1))
+    con = ci.conditions(model, ci.Runs(u, np.zeros((20, 80, 1)), x0), "reachset")
+    assert con.rounding.max() <= 1.1e-9
+    # an unstable model that the recorded input holds near 0
+    x, u = rng.normal(size=(20, 1)), np.zeros((20, 120, 1))
+    x0 = x
+    for k in range(120):
+        u[:, k] = -0.8 * x
+        x = 1.3 * x + u[:, k]
+    runs = ci.Runs(u, np.zeros((20, 120, 1)), x0)
+    con = ci.conditions(ci.LinearModel([[1.3]], [[1.0]], [[1.0]]), runs, "reachset")
+    assert con.rounding.max() <= 1e-8
+
+
+@pytest.mark.parametrize("relation", ["reachset", "trace"])
+def test_accepted_runs_conform_to_the_identified_model(relation):
+    # y_0 is known exactly but recorded with a tiny error, y_1 is a disturbance
+    model = ci.LinearModel([[0.0]], [[1.0]], [[1.0]])
+    for size in (1e-12, 1e-11, 1e-10):
+        rng = RNG(33)
+        y = rng.uniform(-1, 1, (20, 2, 1)) * np.array([size, 1.0])[:, None]
+        runs = ci.Runs(np.zeros((20, 2, 1)), y, np.zeros((20, 1)))
+        try:
+            got = ci.identify(model, runs, relation, np.zeros((1, 0)))
+        except ValueError:  # refusing is right too: no scale explains y_0
+            continue
+        assert got.conforms(runs).all()
+
+
+def test_rounding_carried_by_an_arx_model():
+    # y2 is a small difference of large terms, y1 the value of y2 one step earlier
+    rng = RNG(34)
+    A = np.array([[[0, 1.0], [0, 0]]])
+    B = np.array([[[0, 0], [0.1, -0.3]], [[0, 0], [0, 0]]])
+    model = ci.InputOutputModel.arx(A, B)
+    u1 = 3e6 * (1 + rng.random((30, 4)))
+    u = np.stack([u1, u1 / 3 + rng.normal(size=(30, 4))], 2)
+    y = np.zeros((30, 4, 2))
+    y[:, 0] = rng.normal(size=(30, 2))
+    for m in range(30):
+        for k in range(1, 4):
+            y[m, k] = (
+                y[m, k - 1, 1],
+                float(Fraction(0.1) * Fraction(u[m, k, 0]) - Fraction(0.3) * Fraction(u[m, k, 1])),
+            )
+    got = ci.identify(model, ci.Runs(u, y), "trace", None, [[1.0], [0.0]])
+    assert got.scales == pytest.approx([0.0])
+
+
+@pytest.mark.parametrize("pole", [0.1, 0.5])
+def test_outputs_that_shrink_to_rounding(pole):
+    # only the first state is uncertain; late outputs are smaller than their rounding
+    rng = RNG(35)
+    model = ci.LinearModel([[pole]], [[0.0]], [[1.0]])
+    for steps in (10, 20, 40, 80):
+        nominal_x, real = rng.uniform(-1, 1, (20, 1)), rng.uniform(-0.1, 0.1, (20, 1))
+        y = (nominal_x + real)[:, None] * pole ** np.arange(steps)[None, :, None]
+        runs = ci.Runs(np.zeros((20, steps, 1)), y, nominal_x)
+        got = ci.identify(model, runs, "trace", None, np.zeros((1, 0)))
+        assert got.scales == pytest.approx([np.abs(real).max()], rel=1e-5)
+        assert got.conforms(runs).all()
+
+
+def test_the_verdict_on_a_run_does_not_depend_on_the_others():
+    rng = RNG(36)
+    A = np.array([[0, 0.1, -0.3], [0, 0.7, 0], [0, 0, 0.7]])
+    model = ci.LinearModel(A, np.zeros((3, 1)), [[1.0, 0, 0]])
+    x2 = 3e7 * (1 + rng.random(30))
+    x0 = np.c_[rng.normal(size=30) * 10.0 ** rng.integers(-3, 3, 30), x2, x2 / 3]
+    y = np.zeros((30, 3, 1))
+    x = x0
+    for k in range(3):
+        y[:, k] = x[:, :1]
+        x = (x[:, None, ::-1] * A[None, :, ::-1]).sum(axis=2)
+    runs = ci.Runs(np.zeros((30, 3, 1)), y, x0)
+    con = ci.conditions(model, runs, "trace", np.zeros((3, 0)))
+    for m in range(30):
+        alone = ci.conditions(model, runs[[m]], "trace", np.zeros((3, 0)))
+        assert np.array_equal(alone.rounding[0], con.rounding[m])
+
+
+def test_one_run_with_centres_gives_the_smallest_sets():
+    # the centres explain some outputs exactly; compare the cost with a plain linear program
+    worst = 0.0
+    for seed in range(60):
+        rng = RNG(seed)
+        model = ci.LinearModel([[rng.uniform(-0.9, 0.9)]], [[1.0, 0.0]], [[1.0]], [[0.0, 1.0]])
+        u, x0 = rng.normal(size=(1, 5, 2)), rng.normal(size=(1, 1))
+        real, x, y = u + rng.uniform(-0.1, 0.1, u.shape), x0, []
+        for k in range(5):
+            y.append(model.output(x, real[:, k]))
+            x = model.step(x, real[:, k])
+        runs = ci.Runs(u, np.stack(y, 1), x0)
+        got = ci.identify(model, runs, "trace", np.zeros((1, 0)), centre=True)
+        con = ci.conditions(model, runs, "trace", np.zeros((1, 0)))
+        cost = ci.width_cost(ci.linearise(model, x0, u, np.zeros((1, 0))))
+        q, nc, nf = len(con.factor), con.Q.shape[2], con.n_factors
+        pick = np.eye(nf)[con.factor]
+        res = linprog(
+            np.r_[cost, np.zeros(nc + q)],
+            A_ub=np.block(
+                [[-pick, np.zeros((q, nc)), np.eye(q)], [-pick, np.zeros((q, nc)), -np.eye(q)]]
+            ),
+            b_ub=np.zeros(2 * q),
+            A_eq=np.hstack([np.zeros((len(con.d[0]), nf)), con.Q[0], con.G[0]]),
+            b_eq=con.d[0],
+            bounds=[(0, None)] * nf + [(None, None)] * (nc + q),
+        )
+        assert got.conforms(runs).all()
+        worst = max(worst, got.cost - res.fun)
+    assert worst < 1e-3

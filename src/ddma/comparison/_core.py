@@ -1438,6 +1438,9 @@ PRESETS: dict[str, dict[str, Budget]] = {
             n_test=5_000,
             options={"cells_per_axis": [6, 5, 6], "input_cells": 3},
         ),
+        # four states: with 6 cells per axis no grid method finds a winning cell; cells as wide as
+        # the disturbance box (0.2) are too many for the methods that grid the whole state set
+        "double_integrators_ghasemi": Budget(n_data=2_000, cells=50, n_test=5_000),
         # outputs and inputs of Coppola et al. 2026, Sec. 6, with a fifth of its runs
         "mountain_car": Budget(
             n_data=2_000,
@@ -1491,6 +1494,7 @@ PRESETS: dict[str, dict[str, Budget]] = {
         ),
         "acc2d_l4dc": Budget(n_data=20_000, cells=60, n_test=200_000),
         # the source's input grids (spacing 0.05) and, for the bisimulation methods, its cells
+        "double_integrators_ghasemi": Budget(n_data=20_000, cells=50, n_test=50_000),
         "dc_motor_lavaei": Budget(
             n_data=20_000,
             cells=40,

@@ -1,0 +1,48 @@
+1. Case Study 1: correct weights in the plane (alpha_1[1], alpha_2[1])
+   d       corners                                        slopes of the two edges
+   0.0100  (0.231, 0.174) (1.000, 0.493) (0.633, 1.000)   0.415 2.052
+   0.0200  (0.461, 0.347) (1.000, 0.571) (0.779, 1.000)   0.415 2.052
+   0.0295  (0.681, 0.512) (1.000, 0.645) (0.918, 1.000)   0.415 2.052
+   0.0400  (0.923, 0.695) (1.000, 0.727) (1.000, 0.853)   0.415 2.052
+   Fig. 1  (0.78, 0.555) (1, 0.644) (1, 1)                 0.42  2.05  (measured)
+   descent from 0.3: proven True after 56 evaluations, end (0.700, 0.541), V from 1.006
+2. Case Study 2: 14 steps, sets of the figure
+    one program     proven, k = 2, sum of weights 42.71
+    the same, boxes proven, k = 2, sum of weights 42.71
+    compositional   proven, k = 2, sum of weights 60.36, 10 evaluations
+    sets as printed in the text: False
+3. Case Study 3, 2020: rows of Table 1 (dimension = 2 x parts)
+  dimension 10, lambda = 1.0
+    one controller  proven, k = 30, sum of weights 0.42
+    one program     proven, k = 6, sum of weights 0.42
+    the same, boxes proven, k = 6, sum of weights 0.42
+    compositional   proven, k = 6, sum of weights 7.50, 1 evaluations
+  dimension 20, lambda = 0.1
+    one controller  proven, k = 60, sum of weights 0.84
+    one program     proven, k = 6, sum of weights 0.84
+    the same, boxes proven, k = 6, sum of weights 0.84
+    compositional   proven, k = 6, sum of weights 15.00, 1 evaluations
+  dimension 40, lambda = 0.1
+    one controller  proven, k = 120, sum of weights 1.68
+    one program     proven, k = 24, sum of weights 1.70
+    the same, boxes proven, k = 6, sum of weights 1.70
+    compositional   proven, k = 6, sum of weights 30.00, 1 evaluations
+  dimension 60, lambda = 0.1
+    one program     proven, k = 42, sum of weights 2.64
+    the same, boxes proven, k = 6, sum of weights 2.64
+    compositional   proven, k = 6, sum of weights 43.91, 2 evaluations
+  dimension 80, lambda = 0.1
+    one program     proven, k = 42, sum of weights 3.50
+    the same, boxes proven, k = 6, sum of weights 3.50
+    compositional   proven, k = 6, sum of weights 59.71, 2 evaluations
+  dimension 100, lambda = 0.1
+    one program     proven, k = 42, sum of weights 4.42
+    the same, boxes proven, k = 6, sum of weights 4.42
+    compositional   proven, k = 6, sum of weights 73.49, 2 evaluations
+4. Case Study 3, 2024: numbers of generators
+  5 parts, lambda = 0.1: contracts with k in [6, 7, 8, 9, 10, 11, 12]
+  15 parts, lambda = 0.1: contracts with k in [12]
+  50 parts, lambda = 0.01: contracts with k in [6, 7, 8, 9, 10, 11, 12]
+5. Remarks: x+ = 0.5 x + 2 + d, |d| <= 0.1, x to stay in [3, 5], no input
+  beta = 0.0: nothing for k = 1 to 12
+  beta = 0.5: k = 1, x stays in [3.800, 4.200] around 4.0; as printed the centre would be 8.0, outside [3, 5]

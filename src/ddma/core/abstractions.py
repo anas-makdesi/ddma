@@ -128,11 +128,22 @@ class Abstraction:
         set on the first guarantee, else the one of the concrete system's time domain
         (:func:`ddma.core.time_scope`: "at sampling instants" for a sampled continuous-time
         system, "all times" for a continuous-time one, "at every step" for discrete time),
-        or None when neither tells. Sampling link, core change 5."""
-        from .timedomain import time_scope
+        or None when neither tells. A relation measured in energy (R-0164) holds over
+        "whole runs". Sampling link, core change 5."""
+        from .energy import EnergyBound
+        from .timedomain import TimeScope, time_scope
 
         g = self.guarantees[0].time_scope
-        return g if g is not None else time_scope(self.concrete)
+        if g is not None:
+            return g
+        # the relation, or, for a chain without one, those of its steps' guarantees
+        relations = [self.relation] + [getattr(x.claim, "relation", None) for x in self.guarantees]
+        bounds = [r.precision.epsilon for r in relations if r is not None]
+        bounds = [e for e in bounds if isinstance(e, EnergyBound)]
+        if bounds:
+            zero = any(e.storage is None for e in bounds)
+            return TimeScope("whole_runs", note="from zero first states" if zero else "")
+        return time_scope(self.concrete)
 
     def conditional(self) -> bool:
         """True if any guarantee of the abstraction is conditional."""
@@ -168,7 +179,10 @@ class Abstraction:
         ts = self.time_scope
         if ts is None:
             return None
-        if self.guarantees[0].time_scope is not None or ts.kind == "sampling_instants":
+        if self.guarantees[0].time_scope is not None or ts.kind in (
+            "sampling_instants",
+            "whole_runs",
+        ):
             return ts
         return None
 
@@ -275,7 +289,10 @@ def compose(inner: Abstraction, outer: Abstraction, *, strict: bool = True) -> A
     relation = None
     if r1.kind == r2.kind:
         rule = r1.kind_record.compose
-        relation = None if rule is None else rule(inner, outer)
+        try:
+            relation = None if rule is None else rule(inner, outer)
+        except RelationError as e:
+            return refuse(str(e))
     if relation is not None:
         sources = tuple(relation.kind_record.compose_sources)
         if not relation.precision.exact and relation.kind == "alternating_simulation":

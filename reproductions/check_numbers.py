@@ -233,15 +233,22 @@ CHECKS = {
     "tac2021_dutreix": (["reproductions/tac2021_dutreix.py"], "full"),
     "sicon2009_pola": (["reproductions/sicon2009_pola.py"], "quick"),
     "cdc2025_samari": (["reproductions/cdc2025_samari.py"], "quick"),
+    "tac2023_burohman": (["reproductions/tac2023_burohman.py"], "quick"),
     "arxiv2026_luetzow": (["reproductions/arxiv2026_luetzow.py"], "quick"),
     "arxiv2026_luetzow_full": (["reproductions/arxiv2026_luetzow.py", "--full"], "full"),
     "tac2026_luetzow": (["reproductions/tac2026_luetzow.py"], "quick"),
     "tac2026_luetzow_full": (["reproductions/tac2026_luetzow.py", "--full"], "full"),
     "l4dc2025_samari": (["reproductions/l4dc2025_samari.py"], "quick"),
+    "tac2012_besselink": (["reproductions/tac2012_besselink.py"], "quick"),
     "rnc2015_pola": (["reproductions/rnc2015_pola.py"], "quick"),
     "automatica2019_swikir": (["reproductions/automatica2019_swikir.py"], "quick"),
     "tcns2021_saoud": (["reproductions/tcns2021_saoud.py"], "quick"),
+    "tac2020_kawano": (["reproductions/tac2020_kawano.py"], "quick"),
     "ifac2024_aspeel": (["reproductions/ifac2024_aspeel.py"], "quick"),
+    "hscc2020_ghasemi": (["reproductions/hscc2020_ghasemi.py"], "quick"),
+    "hscc2020_ghasemi_full": (["reproductions/hscc2020_ghasemi.py", "--full"], "full"),
+    "automatica2021_saoud": (["reproductions/automatica2021_saoud.py"], "quick"),
+    "arxiv2026_niu": (["reproductions/arxiv2026_niu.py"], "quick"),
     "tac2010_girard": (["reproductions/tac2010_girard.py"], "quick"),
     "automatica2012_girard": (["reproductions/automatica2012_girard.py"], "quick"),
     "tac2012_zamani": (["reproductions/tac2012_zamani.py"], "quick"),
@@ -280,6 +287,7 @@ TOLERANCE = {
     "arxiv2026_luetzow_full": (0.015, 0.02),
     "tac2026_luetzow": (0.015, 0.02),
     "tac2026_luetzow_full": (0.015, 0.02),
+    "tac2012_besselink": (0.0, 0.001),  # the last of four printed digits
 }
 
 
@@ -300,7 +308,7 @@ def same(got, ref, tolerance=None):
         slack = relative * float(y)
         if "e" not in x + y:
             slack = max(slack, absolute)
-        if abs(float(x) - float(y)) > slack + 1e-12:
+        if abs(float(x) - float(y)) > slack * (1 + 1e-9):
             return False
     return True
 

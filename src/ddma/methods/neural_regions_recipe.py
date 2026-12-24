@@ -207,7 +207,7 @@ def _regions_map(view, ctx, hidden=(32,), activation="relu"):
             "derived: every piece is tested on every cell and input point; ddma.safety",
         )
     ),
-    version="1",
+    version="2",
 )
 def _regions_safety(view, ctx, hidden=(8,), activation="relu"):
     from ..core.oracles import build_oracle_abstraction
@@ -290,7 +290,7 @@ def _constant_map(view, ctx):
         ),
         SWARM,
     ),
-    version="1",
+    version="2",
 )
 def _constant_safety(view, ctx):
     return _regions_safety(view, ctx, (12,), "step")

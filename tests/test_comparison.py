@@ -107,6 +107,8 @@ KNOWN_EMPTY = {
     ("ddma.embedding_envelope", "acc2d_l4dc"),
     ("ddma.embedding_envelope", "lorenz_tac"),
     ("ddma.embedding_envelope", "lotka_volterra_2d"),
+    # with a constant input the coupled integrators drift away under the disturbance
+    ("ddma.embedding_envelope", "double_integrators_ghasemi"),
     ("ddma.embedding_envelope", "thermal_two_zone"),
     # the growth-bound reach box spans many cells of the quick grid (Lipschitz constants in the
     # infinity norm): no winning cell with the leader in [5, 15] m/s
@@ -261,7 +263,7 @@ OK_RUNS = {
     "ddma.networked.reach": 2,
     "ddma.symbolic.bounded_derivatives": 11,
     "ddma.symbolic.bounded_derivatives.estimated": 11,
-    "ddma.embedding_envelope": 12,
+    "ddma.embedding_envelope": 13,
     # model track (immrax embedding systems): the five bounded safety entries
     "ddma.embedding.natural": 10,
     "ddma.embedding.jacobian": 12,
@@ -349,9 +351,13 @@ OK_RUNS = {
     # model-reduction track, control through a reduced model (three building entries; the
     # methods that take two inputs also on six_state_samari)
     "ddma.data_reduced_models.free_run": 4,
+    # balanced truncation from the same data (Burohman et al. 2023)
+    **{f"ddma.data_balanced_truncation.plan.k{k}": 4 for k in (2, 3, 4)},
     "ddma.reduced_control.open_loop_exact": 4,
     "ddma.reduced_control.bt.k2": 3,
     "ddma.reduced_control.bt.k3": 3,
+    # Kawano et al. 2020, the same synthesis on models that keep states of the plant
+    **{f"ddma.dc_gain_reduction.truncate.k{k}{s}": 3 for k in (2, 3) for s in ("", ".least_error")},
     "ddma.jacobian_image.full_state.horizon": 3,
     "ddma.reduced_control.measured_plan": 4,
     "ddma.reduced_control.bt.k2.measured": 6,
@@ -366,6 +372,9 @@ OK_RUNS = {
     "ddma.knowledge.horizon": 1,
     # Zamani-Arcak 2018 compositional aggregation (the nine-integrator network)
     "ddma.compositional.aggregation.reach": 1,
+    # Ghasemi et al. 2020, linear entries with bounded boxes: dc_motor_lavaei, dc_motor_pola
+    # (sampled), thermal_two_zone, the network of two double integrators
+    "ddma.contract_search.safety": 4,
     # Makdesi's monotone abstraction in a frame: entries that declare an order cone
     "ddma.frame.monotone": 1,
     # Alanwar et al. 2023, linear entries with a noise box: the two building entries (output
