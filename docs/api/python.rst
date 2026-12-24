@@ -437,6 +437,24 @@ et al. 2017; R-0030); see :doc:`../methods/tran2017order`.
 .. autoclass:: ddma.methods.reduction.PeakErrorBound
 .. autofunction:: ddma.methods.reduction.hankel_singular_values
 
+Reduction of positive systems (``ddma.methods.positive_reduction``)
+-------------------------------------------------------------------
+
+Reduced models that keep states, inputs and outputs non-negative, also for descriptor systems
+(Reis and Virnik 2009; R-0168); see :doc:`../methods/reis2009positivity`.
+
+.. automodule:: ddma.methods.positive_reduction
+   :no-members:
+
+.. autofunction:: ddma.methods.positive_reduction.positive_balanced_truncation
+.. autoclass:: ddma.methods.positive_reduction.PositiveReduction
+   :members:
+.. autofunction:: ddma.methods.positive_reduction.positive_form
+.. autoclass:: ddma.methods.positive_reduction.PositiveForm
+   :members: degree, transfer
+.. autofunction:: ddma.methods.positive_reduction.diagonal_gramian
+.. autofunction:: ddma.methods.positive_reduction.is_positive_system
+
 Approximate bisimulation by bisimulation functions (``ddma.methods.approximate_bisimulation``)
 ----------------------------------------------------------------------------------------------
 
