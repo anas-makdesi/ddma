@@ -322,14 +322,14 @@ def energy_similarity(
     abstraction has a disturbance, ``input_weight`` or ``answer_weight`` must be given: with both
     open, :math:`\\delta` may have no smallest value (R-0164, item 5).
 
-    A :math:`\\delta` or :math:`\\eta` without a best value (:math:`\\delta` for two equal systems when
-    :math:`\\gamma` is at least their squared gain, :math:`\\eta` when no answer is needed), or with
-    one too small to resolve, stops where the search ends or rounding takes over, and is named in
-    ``info["unbounded"]``. So is :math:`\\mu` when the search reaches its end; for a :math:`d_c`
-    that never reaches the output it can stop at the level of rounding without being named. After
-    another weight was optimised, :math:`\\mu` depends strongly on the slack: the closer the other
-    is to its limit, the larger :math:`\\mu`. A state that is slower than the others by 9 orders of
-    magnitude can make the numbers larger than needed.
+    A :math:`\\delta` or :math:`\\eta` without a best value (:math:`\\delta` for two equal
+    systems when :math:`\\gamma` is at least their squared gain, :math:`\\eta` when no answer is
+    needed), or with one too small to resolve, stops where the search ends or rounding takes
+    over, and is named in ``info["unbounded"]``. So is :math:`\\mu` when the search reaches its
+    end; for a :math:`d_c` that never reaches the output it can stop at the level of rounding
+    without being named. After another weight was optimised, :math:`\\mu` depends strongly on the
+    slack: the closer the other is to its limit, the larger :math:`\\mu`. A state that is slower
+    than the others by 9 orders of magnitude can make the numbers larger than needed.
 
     "Smallest" is among answers :math:`d_a = F x` (the form of the source, which suffices for its
     question whether a similarity exists) and up to rounding: a bisection on the equation of the
