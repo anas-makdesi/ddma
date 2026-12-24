@@ -1,0 +1,30 @@
+1. lambda -0.3396 (printed -0.322); C = sup L |f| 91.5 (printed 10.33 to 11.85)
+   sup |f| alone: 10.06
+   longest Euler step, printed constants, e0 = 1/30: 0.00157 to 0.00180 (printed 0.00155 to 0.00178)
+   the same with ddma's constants and e0 = sqrt(5)/30: 0.00048 (the paper steps by 0.001)
+   100 steps per period: Euler error at most 0.00450; from e0 = 0.0745 to at most 0.0765 after a period
+   200 steps per period: Euler error at most 0.00225; from e0 = 0.0745 to at most 0.0743 after a period
+2. final distance to the goal, ddma (printed)
+   sigma word | 5 points          | proven <= | 10 points         | sqrt(2) x pair means
+   1     1    | 0.333 (0.27642)   | 0.335     | 0.466 (0.39904)   | 0.185 (0.67429)
+   1     2    | 0.166 (0.44496)   | 0.168     | 0.233 (0.50092)   | 0.117 (0.27501)
+   1     4    | 0.106 (0.15294)   | 0.108     | 0.176 (0.16738)   | 0.319 (0.31385)
+   0.5   1    | 0.143 (0.33869)   | 0.144     | 0.229 (0.50251)   | 0.242 (0.77322)
+   0.5   2    | 0.130 (0.39068)   | 0.130     | 0.187 (0.58500)   | 0.235 (0.72322)
+   0.5   4    | 0.106 (0.22024)   | 0.107     | 0.164 (0.31440)   | 0.252 (0.21481)
+   word 1, sigma 1: optimal within 2.34 (ddma), 3.06 (Theorem 2)
+   word 2, sigma 1: optimal within 1.26 (ddma), 1.57 (Theorem 2)
+   word 4, sigma 1: optimal within 0.72 (ddma), 0.82 (Theorem 2)
+   the goal itself, projected as in Table 2, is 0.278 away
+3. f(y) = 0.3 - y, 2 and 1 points: error 0.1243, bound of Theorem 3 0.0832
+   Example 2, pair means: corrected bound 35.0; largest possible distance 2.24 (printed bound 17.9)
+   Example 2, interpolation: corrected bound 52.7; largest possible distance 2.24 (printed bound 17.9)
+4. plan of 4-mode words made on 5 points, final distance / sqrt(points)
+    5 points: simulated 0.0473, proven <= 0.0738 for all starts within 0.05 (at the end within 0.0265)
+   10 points: simulated 0.0556, proven <= 0.0816 for all starts within 0.05 (at the end within 0.0259)
+   20 points: simulated 0.0711, proven <= 0.0970 for all starts within 0.05 (at the end within 0.0259)
+   40 points: simulated 0.0813, proven <= 0.1073 for all starts within 0.05 (at the end within 0.0260)
+5. error between the equation and the grid model after j periods, sigma 1
+   5 points, 15 cells: 0.075 (j = 0), 0.422 (j = 5), 0.715 (j = 10), 1.172 (j = 20); Girard et al., all times: 2.300
+   2 points, 60 cells: best distance in the model of Girard et al. 0.0000 (3721 states), in ddma's planner 0.0000 (at most 253 states per stage)
+   precision 0.413 and 0.192; plan proven to end within 0.0116, no plan within 0.0000

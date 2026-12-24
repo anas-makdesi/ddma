@@ -522,6 +522,10 @@ the output $x$ by functions of it: $y(0) = \psi(x(0))$ with the **lifting** $\ps
 $n_x$ coordinates of $y$; the source writes $C y$). Later states need not lie on the graph of $\psi$. The relation $Y \preceq Z$ between lifted systems (Def. 9) implies an alternating
 simulation from $Z$ to $Y$ with equal outputs and the same input. The converse fails: $\preceq$ also constrains moves that leave the output set (R-0156, item 3).
 
+**Discretised reaction-diffusion equation** (Le Coënt and Fribourg 2020, Sec. 2.1, `lecoent2020guaranteed`). $\partial_t y = \sigma \partial_{xx} y + f(y)$
+with switched boundary values $u$, read at $M$ inner points of the interval: $\dot y = A y + B u + f(y)$, $y \in [a, b]^M$, an ordinary system with $n_x = M$ (written $y$ here because $x$ is the
+place). Its **one-sided Lipschitz constant** $\lambda$ is the smallest number with $\langle F(y, u) - F(y', u), y - y' \rangle \le \lambda \|y - y'\|^2$; ddma uses the upper bound $\lambda_{\max}(A) + \sup f'$.
+
 **Steps of different length** (Janssens, Banse, Calbert and Jungers 2025, eq. (6),
 `janssens2025agile`). When the controller also chooses how long to hold each input, from a
 finite set $\mathcal{T} \subset (0, \infty)$, the system is the transition system with inputs
