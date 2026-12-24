@@ -218,6 +218,24 @@ def _make_reference():
     return mod.reference()
 
 
+def _assert_close_tree(new, saved, path="ref"):
+    """Equal records, numbers up to a few units in the last place."""
+    assert type(new) is type(saved), path
+    if isinstance(new, dict):
+        assert new.keys() == saved.keys(), path
+        for k in new:
+            _assert_close_tree(new[k], saved[k], f"{path}.{k}")
+    elif isinstance(new, list):
+        assert len(new) == len(saved), path
+        for i, (a, b) in enumerate(zip(new, saved, strict=True)):
+            _assert_close_tree(a, b, f"{path}[{i}]")
+    elif isinstance(new, float):
+        assert new == pytest.approx(saved, rel=1e-14, abs=1e-15), path
+    else:
+        assert new == saved, path
+
+
 def test_matlab_reference_is_current():
     saved = json.loads((ROOT / "matlab" / "tests" / "reference_transition_data.json").read_text())
-    assert saved == json.loads(json.dumps(_make_reference()))
+    # the sines of the example differ in the last bit between the C libraries of the systems
+    _assert_close_tree(json.loads(json.dumps(_make_reference())), saved)

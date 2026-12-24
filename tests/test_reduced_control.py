@@ -225,9 +225,70 @@ def _assert_same_tree(new, saved, path="ref"):
         )
 
 
-def test_matlab_reference_is_current():
+def _swap(d, lo, hi, s):
+    """The box ``d[lo], d[hi]`` with the coordinates mirrored where ``s`` is -1."""
+    a, b = np.array(d[lo]), np.array(d[hi])
+    d[lo], d[hi] = np.where(s > 0, a, -b).tolist(), np.where(s > 0, b, -a).tolist()
+
+
+def _mirror(a, axis, cells, mirrored):
+    """``a`` with its cells (``axis``, column-major) reversed in the ``mirrored`` coordinates."""
+    a = np.moveaxis(np.array(a), axis, 0)
+    box = np.flip(a.reshape(*cells, *a.shape[1:], order="F"), axis=tuple(mirrored))
+    return np.moveaxis(box.reshape(a.shape, order="F"), 0, axis)
+
+
+def _with_signs_of(new, saved):
+    """The reference ``new`` in the reduced coordinates of ``saved``. The sign of each reduced
+    state is arbitrary: the singular vectors of the balanced truncation are unique only up to it,
+    and LAPACK builds pick different ones (macOS and Linux ARM against Linux x86-64)."""
+    for order in (2, 3):
+        k = new[f"k{order}"]
+        s = np.sign(np.sum(np.multiply(k["M"], saved[f"k{order}"]["M"]), axis=1))
+        assert np.all(s != 0)
+        k["Ar"] = (s[:, None] * np.array(k["Ar"]) * s).tolist()
+        k["Cr"] = (np.array(k["Cr"]) * s).tolist()
+        for name in ("Br", "M"):
+            k[name] = (s[:, None] * np.array(k[name])).tolist()
+        for name in ("cr", "m"):
+            k[name] = (s * np.array(k[name])).tolist()
+        _swap(k, "rlo", "rhi", s)
+        _swap(new[f"ctr_k{order}"], "grid_lo", "grid_hi", s)
+        if order == 3:
+            continue
+        # the grid is symmetric around 0: mirroring a state reverses the cells of its axis
+        grid = new["grid"]
+        cells, mirrored = np.array(grid["cells"]), np.flatnonzero(s < 0)
+
+        for name, axis in (("enabled", 0), ("masks", 1), ("domains", 1)):
+            grid[name] = _mirror(grid[name], axis, cells, mirrored).tolist()
+        first, last = (_mirror(grid[k], 0, cells, mirrored) for k in ("first", "last"))
+        grid["first"] = np.where(s > 0, first, cells - 1 - last).tolist()
+        grid["last"] = np.where(s > 0, last, cells - 1 - first).tolist()
+    return new
+
+
+@pytest.mark.parametrize("signs", [None, (1, 1, 1), (-1, 1, 1), (1, -1, -1), (-1, -1, -1)])
+def test_matlab_reference_is_current(signs, monkeypatch):
     """matlab/tests/reference_reduced_control.json matches what the Python code computes now
-    (run_reduced_control_tests.m compares MATLAB with it)."""
+    (run_reduced_control_tests.m compares MATLAB with it), whatever signs the singular vectors
+    have: those of this machine (None) and four choices."""
+    if signs is not None:
+        from ddma.methods import reduction
+
+        svd = reduction.la.svd
+
+        def signed(a, *args, **kwargs):
+            out = svd(a, *args, **kwargs)
+            if not isinstance(out, tuple):
+                return out
+            U, sv, Vt = (v.copy() for v in out)
+            flip = np.sign(U[np.abs(U).argmax(axis=0), np.arange(U.shape[1])])[:3] * signs
+            U[:, :3] *= flip
+            Vt[:3] *= flip[:, None]
+            return U, sv, Vt
+
+        monkeypatch.setattr(reduction.la, "svd", signed)
     import json
     from importlib import util
     from pathlib import Path
@@ -240,7 +301,7 @@ def test_matlab_reference_is_current():
     spec.loader.exec_module(mod)
     new = json.loads(json.dumps(mod.reference()))
     saved = json.loads((ref / "reference_reduced_control.json").read_text())
-    _assert_same_tree(new, saved)
+    _assert_same_tree(_with_signs_of(new, saved), saved)
 
 
 def _joint_run_check(res, W, n, rng, interface=None):

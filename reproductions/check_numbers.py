@@ -5,8 +5,9 @@ and compared line by line with the reference in ``reproductions/expected/``. A c
 any reported number (safe-set percentage, violation count, mu value, ...) is a failure.
 
 Run:
-    python reproductions/check_numbers.py            # quick set, about 2 min
-    python reproductions/check_numbers.py --full     # everything, about 10 min
+    python reproductions/check_numbers.py            # quick set, about 30 min
+    python reproductions/check_numbers.py --full     # everything, about 4 h
+    python reproductions/check_numbers.py --full --part 2/8   # the second of 8 parts (CI)
     python reproductions/check_numbers.py --matlab   # MATLAB examples in Octave (MEX built)
     python reproductions/check_numbers.py --only tac_acc l4dc_acc
     python reproductions/check_numbers.py --full --update   # after an intended change
@@ -312,6 +313,75 @@ TOLERANCE = {
     "tac2012_besselink": (0.0, 0.001),  # the last of four printed digits
 }
 
+# Seconds of the slow checks on GitHub's machines (nightly run of 2026-12-24, 60 s and more). Only
+# used to give the parts of ``--part`` about the same length: a missing or old number makes one part
+# longer, and never drops a check.
+SECONDS = {
+    "tecs2023_majumdar_full": 1307,
+    "arxiv2026_luetzow_full": 1063,
+    "l4dc2025_nazeri_full": 948,
+    "l4dc2025_gracia_full": 912,
+    "thesis_ch3": 730,
+    "nfm2024_sibai_table1": 564,
+    "arxiv2026_riccardi_full": 470,
+    "tac2020_nilsson": 444,
+    "tac_overapproximation": 366,
+    "arxiv2026_nazeri_factored_full": 348,
+    "tac2024_schoen": 298,
+    "automatica2022_hashimoto_full": 253,
+    "online_control_compare": 203,
+    "aaai2023_badings_full": 202,
+    "nahs2025_gracia_full": 184,
+    "cav2025_abate": 183,
+    "adhs2024_online_mpc": 180,
+    "hscc2025_mathiesen_full": 177,
+    "qest2023_edwards_full": 173,
+    "hscc2020_ghasemi_full": 169,
+    "lcss2023_reed_table": 168,
+    "cav2025_abate_full": 167,
+    "iclr2027_nazeri_full": 156,
+    "cdc2025_janssens": 152,
+    "hscc2018_hsu": 151,
+    "tac2012_yordanov": 141,
+    "tac2026_luetzow_full": 135,
+    "arxiv2025_coppola": 130,
+    "arxiv2018_kim": 126,
+    "neurips2022_abate_full": 118,
+    "tac2023_alanwar_measurement_noise_full": 116,
+    "arxiv2025_reed_full": 107,
+    "tac2023_alanwar_full": 93,
+    "tac2018_meyer_full": 93,
+    "tac2019_reissig_examples": 85,
+    "automatica2022_vanhuijgevoort": 77,
+    "qest2023_rickard": 73,
+    "tac2021_laurenti_table": 70,
+    "tac2017_reissig_patrol_compare": 69,
+    "girard2007_own_data": 67,
+    "arxiv2026_aitsi_robot": 64,
+    "automatica2026_coppola": 62,
+    "lcss2023_reed": 60,
+}
+OTHER_SECONDS = 20  # a check that is not in the table
+
+
+def part_of(names, i, n):
+    """Part ``i`` of ``n`` (from 1) of the checks: each check, the slowest first, goes to the part
+    with the least work so far. The parts together hold every check exactly once."""
+    load, part = [0] * n, {}
+    for name in sorted(names, key=lambda c: (-SECONDS.get(c, OTHER_SECONDS), c)):
+        k = load.index(min(load))
+        load[k] += SECONDS.get(name, OTHER_SECONDS)
+        part[name] = k + 1
+    return [name for name in names if part[name] == i]
+
+
+def _part(text):
+    """The argument ``i/n`` of ``--part`` as two numbers."""
+    match = re.fullmatch(r"(\d+)/(\d+)", text)
+    if not match or not 1 <= int(match[1]) <= int(match[2]):
+        raise argparse.ArgumentTypeError(f"{text!r} is not i/n with 1 <= i <= n")
+    return int(match[1]), int(match[2])
+
 
 def same(got, ref, tolerance=None):
     """Is the output the reference, up to the tolerance of decimal numbers: absolute, relative and
@@ -384,9 +454,10 @@ def main():
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    ap.add_argument("--full", action="store_true", help="also the slow reproductions (~10 min)")
+    ap.add_argument("--full", action="store_true", help="also the slow reproductions (~4 h)")
     ap.add_argument("--matlab", action="store_true", help="the MATLAB examples in Octave instead")
     ap.add_argument("--only", nargs="+", metavar="NAME", help="run these checks only")
+    ap.add_argument("--part", type=_part, metavar="i/n", help="only part i of n of these checks")
     ap.add_argument("--update", action="store_true", help="write the outputs as the new references")
     a = ap.parse_args()
 
@@ -401,6 +472,10 @@ def main():
         names = [n for n, (_, t) in CHECKS.items() if t == "matlab"]
     else:
         names = [n for n, (_, t) in CHECKS.items() if t == "quick" or (a.full and t == "full")]
+
+    if a.part:
+        total, names = len(names), part_of(names, *a.part)
+        print(f"part {a.part[0]} of {a.part[1]}: {len(names)} of {total} checks", flush=True)
 
     env = dict(os.environ, MPLBACKEND="Agg", PYTHONHASHSEED="0")
     EXPECTED.mkdir(exist_ok=True)
@@ -435,7 +510,7 @@ def main():
                 continue
             ref = ref_file.read_text()
             if same(got, ref, TOLERANCE.get(name)):
-                print(f"ok    {name} ({dt:.0f} s)")
+                print(f"ok    {name} ({dt:.0f} s)", flush=True)
             else:
                 failed.append(name)
                 print(f"FAIL  {name}: output differs from {rel} ({dt:.0f} s)")

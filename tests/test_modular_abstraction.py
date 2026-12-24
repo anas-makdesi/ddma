@@ -416,7 +416,9 @@ def test_one_shared_value_is_tighter_than_separate_ones():
 def test_modules_in_parallel_give_the_usual_grid_abstraction():
     # x1' depends on (x1, x2, u), x2' on (x2, u): the same abstraction as gridding all at once
     M, B = np.array([[0.9, 0.3], [0.0, 0.8]]), np.array([[0.5], [1.0]])
-    X, u = Box([-1, -1], [1, 1]), np.linspace(-0.4, 0.4, 5)
+    # inputs for which no corner of an image lies on a grid line: there, the last bit of a sum
+    # (another one on macOS) decides whether the image leaves X or touches one more cell
+    X, u = Box([-1, -1], [1, 1]), np.linspace(-0.37, 0.41, 5)
     image = JacobianBoundImage(lambda x, u: x @ M.T + u @ B.T, M, M, B, B)
     whole = build_jacobian_bound_abstraction(image, X, u[:, None], [10, 10])
     modules = [

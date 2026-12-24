@@ -95,8 +95,11 @@ archs = ["auto64"]  # 64-bit only (NumPy and SciPy have no 32-bit Windows or Lin
 test-extras = ["dev"]
 test-command = [
   "python {project}/.github/scripts/check_wheel.py",
-  "pytest -q -p no:cacheprovider {project}/tests",
+  # in parallel with one thread per test process, as in ci.yml: one after the other, the tests
+  # of the six Python versions would take longer than the 6 hours GitHub allows (Intel Mac)
+  "pytest -q -n auto --dist loadscope -p no:cacheprovider {project}/tests",
 ]
+test-environment = { OMP_NUM_THREADS = "1", OPENBLAS_NUM_THREADS = "1", OMP_WAIT_POLICY = "PASSIVE" }
 
 [tool.cibuildwheel.macos]
 # Apple's compiler needs Homebrew's libomp (installed by the workflow); delocate copies it
