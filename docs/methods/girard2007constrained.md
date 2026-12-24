@@ -93,6 +93,11 @@ are always approximately bisimilar.
    minimises $\delta^2$ itself when the inputs are shared and the initial box has at most 4,096
    vertices: one linear constraint per vertex, ddma's choice). Every $M$ is then **checked
    independently** by eigenvalues (relative tolerance $10^{-9}$), whatever produced it.
+   For a projection with $H A_1 = A_2 H$ (every spectral projection) and one of these two
+   objectives the program is solved **on the pairs** $(x, H x)$ only, which a shared input never
+   leaves, and the matrix found is extended to all pairs (R-0040). On all pairs the best value is
+   approached but not attained: the solver stops early, at a value that depends on the processor
+   (0.053 to 0.089 in Sec. 6.1 with $k = 7$, against 0.034 on the pairs).
 2. **Rate.** The paper leaves $\lambda$ to the user ("the larger $\lambda_s$, the better",
    Sec. 5); ddma tries 12 rates over the admissible interval (denser near its end) and keeps
    the smallest $\delta$.
@@ -130,7 +135,7 @@ floating-point rounding (**not certified**, as everywhere in ddma's linear algeb
 | Sec. 6.2 heat rod, $k = 10$ | 1.27 | 1.279 |
 | Sec. 6.2 heat rod, $k = 20$ | 0.32 | 0.322 |
 | Sec. 6.1, $k = 5$ | 2.016 (SDP) / 4.636 (Lyap.) | best invariant subspace: 17.9 (Lyap.), 11.5 (SDP, trace), 8.6 (SDP, precision objective) |
-| Sec. 6.1, $k = 7$ | 0.359 (SDP) / 4.072 (Lyap.) | best invariant subspace: 0.413 (Lyap.), 0.109 (SDP, trace), 0.088 (SDP, precision objective) |
+| Sec. 6.1, $k = 7$ | 0.359 (SDP) / 4.072 (Lyap.) | best invariant subspace: 0.413 (Lyap.), 0.035 (SDP, trace), 0.034 (SDP, precision objective); largest simulated error 0.032 |
 
 The heat rod's diffusivity is not printed: $0.01$ is inferred from the level of the
 paper's Fig. 2 (steady output $u/(9 \cdot 0.01) = 11.1$-$12.2$); with 101 interior nodes
@@ -207,8 +212,8 @@ qualitative claims (details and numbers in the "Reproduced with our own data" ta
 [reproduction report](../guides/reproduction.md)):
 
 - **Automatica Sec. 6.1** (ddma's projections, 16 generated unsafe disks): all claims hold. The
-  SDP precision is about half (dimension 5) and a fifth (dimension 7) of the Lyapunov one;
-  dimension 7 is a hundred times tighter than dimension 5; at every disk centre some radii are
+  SDP precision is about half (dimension 5) and a twelfth (dimension 7) of the Lyapunov one;
+  dimension 7 is 250 times tighter than dimension 5; at every disk centre some radii are
   proved safe by dimension 7 and not by dimension 5, and smaller radii by both
   ("robustness simplifies verification").
 - **TAC Sec. 8.2** (100-dimensional systems generated in a normal and a non-normal random

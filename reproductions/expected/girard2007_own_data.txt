@@ -2,11 +2,11 @@ Girard and Pappas 2007, safety examples rerun with data generated here
 
 1. Automatica Sec. 6.1 (printed system; projections and unsafe disk generated)
   dimension 5: Lyapunov 17.859, SDP 8.598  (paper with its projections: 4.636 / 2.016)
-  dimension 7: Lyapunov 0.413, SDP 0.088  (paper with its projections: 4.072 / 0.359)
-  C1 SDP much smaller than Lyapunov: ratio 0.48 (dim 5), 0.21 (dim 7)
-  C2 dim 7 vs dim 5 (sdp): 0.088 vs 8.598
+  dimension 7: Lyapunov 0.413, SDP 0.034  (paper with its projections: 4.072 / 0.359)
+  C1 SDP much smaller than Lyapunov: ratio 0.48 (dim 5), 0.08 (dim 7)
+  C2 dim 7 vs dim 5 (sdp): 0.034 vs 8.598
   C3 unsafe disks (sdp precisions): at 16 of 16 centres some radius is certified by dim 7 and not by dim 5;
-     radii from 13.45-16.33 up to 17.09-17.13; dim 5 certifies radii below 13.45-16.33
+     radii from 13.45-16.33 up to 17.15-17.18; dim 5 certifies radii below 13.45-16.33
   C4 simulated max output error: dim 5 7.722 <= 17.859, dim 7 0.032 <= 0.413 (Lyapunov precisions)
 
 2. TAC Sec. 8.2 (systems generated: 100 states, 6 unstable, 2 outputs; seeds 0-4)

@@ -499,6 +499,27 @@ def _solve(prob, var):
     return None
 
 
+def _with_margins(M, Acl, C, rate):
+    """``M`` plus the smallest multiple of N that repairs (4) and (5) when a solver missed them
+    by a little: Acl^T N + N Acl + 2 rate N = -I has a solution N > 0, since ``rate`` is below the
+    stability margin, so M + v N gains v I in (5) and at least v min eig(N) in (4)
+    [elementary]. Near the stability margin whether a solver ends just inside or just outside
+    depends on the processor, and without the repair so does the set of rates that count."""
+    import scipy.linalg as la
+
+    n = Acl.shape[0]
+    M = 0.5 * (M + M.T)
+    As = Acl + rate * np.eye(n)
+    N = la.solve_continuous_lyapunov(As.T, -np.eye(n))
+    N = 0.5 * (N + N.T)
+    low = float(np.linalg.eigvalsh(N)[0])
+    if not low > 0:  # rounding, at the stability margin
+        return M
+    miss5 = float(np.linalg.eigvalsh(As.T @ M + M @ As)[-1])
+    miss4 = float(-np.linalg.eigvalsh(M - C.T @ C)[0])
+    return M + max(miss5, miss4 / low, 0.0) * N
+
+
 def _design_sdp_primal(Acl, C, Y, rate, K, input_gain, margin):
     """K and R given: minimise t with Y^T M Y <= t I, (4), (5) in M (linear)."""
     import cvxpy as cp
@@ -516,7 +537,11 @@ def _design_sdp_primal(Acl, C, Y, rate, K, input_gain, margin):
         m = K.shape[0]
         cons.append(cp.bmat([[float(input_gain) ** 2 * np.eye(m), K], [K.T, M]]) >> 0)
     Mv = _solve(cp.Problem(cp.Minimize(t), cons), M)
-    return None if Mv is None else (Mv, K)
+    if Mv is None:
+        return None
+    if input_gain is None:  # the repair could break the bound on the input gain
+        Mv = _with_margins(Mv, Acl, C, rate)
+    return Mv, K
 
 
 def _design_sdp(A, B, C, P, G, rate, K=None, input_gain=None, margin=1e-7, R=None):

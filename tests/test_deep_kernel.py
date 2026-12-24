@@ -415,3 +415,13 @@ def test_nothing_known_on_a_grid_far_larger_than_the_cover():
     sides = [core.Box([-1e9], [-1.0]), core.Box([1.0], [1e9])]
     r = sparse_trace_bounds(system, grid, "F d | X X i", {"d": sides, "i": [X]})
     assert r.lower[1] <= 0.08  # P(|f(0)| < 1e9) for f(0) ~ N(0, 1e20)
+
+
+def test_fitted_noise_is_the_one_of_the_likelihood():
+    """The likelihood adds 1e-10 of the signal variance to the noise variance, so the process must
+    get at least that noise; else its matrix can fail to be positive definite in floating point."""
+    z = np.linspace(0, 1, 100)[:, None]
+    ell, s, sn = fit_hyperparameters(z, z[:, 0] ** 2)  # no noise in the data
+    assert sn >= 0.999e-5 * s
+    g = GaussianProcess(z, z[:, 0] ** 2, ell, signal=s, noise=sn)
+    assert np.abs(g.mean(z)[:, 0] - z[:, 0] ** 2).max() < 1e-3

@@ -214,3 +214,13 @@ def test_record_concrete_starts_anywhere_in_the_domain():
     rec = T.as_abstraction(sysm)
     assert rec.concrete.initial is rec.concrete.state_space
     assert rec.concrete.state_space == sysm.state_space
+
+
+@pytest.mark.parametrize("shift", [-1e-14, 0.0, 1e-14])
+def test_radius_equal_to_eps_does_not_count_as_larger(shift):
+    """The largest input intervals of the line have the radius 0.5: with eps = 0.5 up to rounding
+    none is left, on every processor; with a slightly smaller eps they count."""
+    S = _line()
+    top = max(q.radius for q in control_abstraction(S, 0.01, stuttering=False).inputs)
+    assert control_abstraction(S, top * (1 + shift), stuttering=False).stats["large"] == 0
+    assert control_abstraction(S, top * (1 - 1e-6), stuttering=False).stats["large"] > 0

@@ -271,7 +271,10 @@ for _m in MATLAB:
 # with several best answers ends elsewhere when the linear algebra rounds differently (seen with
 # OPENBLAS_CORETYPE=Haswell, Sandybridge, Zen). Decimal numbers may differ by this much, absolute
 # or relative to the reference; whole numbers and the text must still be equal.
+# automatica2009_girard: many matrices M give the best gain, and the solver returns another one on
+# another processor; the bound on the input depends on M (103.29 to 103.31, 6496.7 to 6498.2).
 TOLERANCE = {
+    "automatica2009_girard": (0.0, 2e-4),
     "arxiv2026_luetzow": (0.015, 0.02),
     "arxiv2026_luetzow_full": (0.015, 0.02),
     "tac2026_luetzow": (0.015, 0.02),

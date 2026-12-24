@@ -34,7 +34,7 @@ stay in the comfort range for 15 steps, average and largest value over the cells
     25 x  35:    463,173    417,910   code 0.32 0.84   ddma, target 0.89 0.97
     35 x  45:  2,932,224  2,655,526   code 0.22 0.60   ddma, target 0.90 0.97
     50 x  70:  9,520,698  7,581,735   code 0.62 0.96   ddma, target 0.92 0.97
-    70 x 100: 81,763,143 65,121,968   code 0.66 0.93   ddma, target 0.90 0.95
+    70 x 100: 81,763,143 65,122,109   code 0.66 0.93   ddma, target 0.90 0.95
 Fig. 11, anesthesia: guarantee to stay in the safe set for 20 steps (the figure shows
 values near 1 for most start cells with less than 8 in compartment 3)
   (20, 20, 20): code, average 0.00, largest 0.00

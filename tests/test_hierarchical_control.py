@@ -273,3 +273,18 @@ def test_argument_checks(repro):
         simulate(d, np.zeros(6), np.zeros(2), lambda t, xh: np.zeros(2), 0.0)
     A = np.diag([-1.0, -2.0, -3.0])
     assert invariant_abstraction_map(A, [[1.0, 1.0, 1.0]], 2).shape == (3, 2)  # no B
+
+
+def test_a_small_miss_of_the_solver_is_repaired(repro):
+    """A matrix that misses (4) and (5) by 1e-5 is moved inside, one inside is not touched."""
+    from ddma.methods.hierarchical_control import _with_margins
+    from ddma.numerics.certificates import check_quadratic_decay, quadratic_decay_certificate
+
+    s, _, _ = repro.robot()
+    A = s.A + s.B @ np.kron(repro.SWAPPED_K, np.eye(2))
+    M = quadratic_decay_certificate(A, s.C, 0.5).M
+    assert np.allclose(_with_margins(1.001 * M, A, s.C, 0.5), 1.001 * M, rtol=1e-6)
+    bad = M - 1e-5 * np.eye(6)
+    assert not check_quadratic_decay(bad, A, s.C, 0.5, "continuous")[0]
+    good = _with_margins(bad, A, s.C, 0.5)
+    assert check_quadratic_decay(good, A, s.C, 0.5, "continuous", tol=1e-12)[0]
