@@ -14,8 +14,9 @@ strongly the input reaches every state; :math:`h(w(a)) / a` is the nonlinear dc 
   known exactly.
 - :func:`cluster_states` and :func:`cluster_model` join states with similar gains,
   :math:`\\dot x_c = \\Gamma f(\\Pi(x_c), u)` (Sec. IV-B). The source fits :math:`\\Pi` by a neural
-  network. ddma uses :class:`SteadyStateInterpolation`, which meets the conditions of Thm. 4.5 at
-  the measured inputs and needs no training.
+  network. ddma uses :class:`SteadyStateInterpolation`, which needs no training and meets the
+  conditions that the proof of Thm. 4.5 uses, at the measured inputs, if the points given are the
+  exact steady states.
 
 Only the choice of the states and :math:`\\Pi` come from data. Both small models evaluate :math:`f`,
 so the equations of the system are needed. Monotonicity is checked for linear systems and assumed
@@ -95,6 +96,10 @@ def _check(system) -> None:
     if system.n_u == 0:
         raise ValueError("the system has no input")
     if isinstance(system, LinearSystem):
+        probe = np.eye(system.n_x)
+        h = system.output_map
+        if h is not None and not np.array_equal(np.asarray(h(probe)), probe @ system.C.T):
+            raise NotImplementedError("a LinearSystem with an output other than C x")
         A = system.A
         if is_continuous_time(system.time):
             A = A - np.diag(np.diag(A))
@@ -110,14 +115,31 @@ def _check(system) -> None:
         raise ValueError("needs f(0, 0) = 0 and h(0) = 0 (shift the coordinates first)")
 
 
-def _run(system, x, u, horizon, step) -> np.ndarray:
-    """End states of runs with constant inputs (rows)."""
+def _run(system, x, u, horizon, step, extra=0.0) -> np.ndarray:
+    """End states of runs with constant inputs (rows); ``extra`` is added to f."""
     if is_continuous_time(system.time):
         n = max(1, int(np.ceil(horizon / step - 1e-9)))
-        return rk4_step(lambda a, b, c: system.rhs(a, b), x, u, None, horizon, n)
+        return rk4_step(lambda a, b, c: system.rhs(a, b) + extra, x, u, None, horizon, n)
     for _ in range(int(horizon)):
-        x = system.step(x, u)
+        x = system.step(x, u) + extra
     return x
+
+
+def _check_horizon(system, horizon) -> None:
+    if not (np.isfinite(horizon) and horizon > 0):
+        raise ValueError("the horizon must be positive and finite")
+    if not is_continuous_time(system.time) and horizon != int(horizon):
+        raise ValueError("in discrete time the horizon is a whole number of steps")
+
+
+def _above(system, z, u) -> np.ndarray:
+    """Which rows satisfy f(z, u) <= 0. In discrete time f(z, u) <= z must hold by more than
+    rounding, or z + u = z for a large z would pass."""
+    ok = np.isfinite(z) & (z >= 0)
+    margin = 0.0
+    if not is_continuous_time(system.time):
+        margin = 4 * np.finfo(float).eps * np.abs(z)
+    return np.all(ok & (_drift(system, z, u) <= -margin), axis=1)
 
 
 def _inputs(system, amplitudes) -> np.ndarray:
@@ -179,7 +201,10 @@ def nonlinear_dc_gain(
     a = np.asarray(amplitudes, float).reshape(-1)
     if a.size == 0 or a[0] <= 0 or np.any(np.diff(a) <= 0):
         raise ValueError("the amplitudes must be positive and increasing")
+    _check_horizon(system, horizon)
     U = _inputs(system, a)
+    if next_horizon is not None:
+        _check_horizon(system, next_horizon)
     if next_horizon is None:
         W = _run(system, np.zeros((a.size, system.n_x)), U, horizon, step)
     else:
@@ -198,36 +223,58 @@ def steady_upper_bounds(
     discrete time :math:`f(z_k, a_k \\mathbf 1) \\le z_k`), and then no run from 0 with inputs
     :math:`0 \\le u \\le a_k \\mathbf 1` ever exceeds :math:`z_k` (R-0169, item 1).
 
-    Search: a point above the estimate is doubled until it satisfies the inequality, then followed
-    for ``horizon`` so that it falls towards the steady state. The inequality is checked at the
-    point that is returned, so the bound does not depend on the integration error, only on rounding
-    in f.
-    Raises ``ValueError`` when no point is found.
+    Search: the run from the estimate for ``horizon`` with a small positive number added to f,
+    otherwise multiples of the estimate and of the vector of ones. The point found is then followed
+    for ``horizon``, along which it falls. The inequality is checked at the points kept, so the
+    bound does not depend on the integration error, only on rounding in f. The points for several
+    amplitudes are combined by minima (R-0169, item 1 (c)).
+
+    A system with several steady states can give a bound far above :math:`w(a_k)`: compare the two.
+    Raises ``ValueError`` when no point is found, which does not prove that there is none.
     """
     _check(system)
+    _check_horizon(system, horizon)
     U = _inputs(system, steady.amplitudes)
-    start = np.empty_like(steady.states)
-    for k, w in enumerate(steady.states):
+    linear = isinstance(system, LinearSystem)
+    if linear:
+        _minus_a(system)  # raises when the steady state does not exist
+    start = np.full_like(steady.states, np.nan)
+    push = np.abs(_drift(system, np.zeros_like(start), U)).max(axis=1, keepdims=True) + 1e-12
+    for size in (1e-6, 1e-4, 1e-2, 1.0):
+        open_ = np.flatnonzero(np.isnan(start[:, 0]))
+        if open_.size:
+            extra = size * push[open_]
+            with np.errstate(all="ignore"):
+                if linear:
+                    rhs = U[open_] @ system.B.T + extra
+                    z = np.linalg.solve(_minus_a(system), rhs.T).T
+                else:  # the steady state of f + extra, approached from below
+                    z = _run(system, steady.states[open_], U[open_], horizon, step, extra)
+                good = _above(system, z, U[open_])
+            start[open_[good]] = z[good]
+    for k in np.flatnonzero(np.isnan(start[:, 0])):
+        w = steady.states[k]
         top = max(float(w.max()), 1e-12)
-        candidates = (
+        for z in (
             2.0**j * top * shape[None]
             for shape in (np.ones(w.size), w / top + 1e-9)
             for j in range(1, doublings)
-        )
-        z = next((z for z in candidates if np.all(_drift(system, z, U[k : k + 1]) <= 0)), None)
-        if z is None:
+        ):
+            if _above(system, z, U[k : k + 1])[0]:
+                start[k] = z[0]
+                break
+        else:
             raise ValueError(f"no upper bound found for the amplitude {steady.amplitudes[k]:g}")
-        start[k] = z[0]
     out = start.copy()
     # the run falls at all times, so every point of it is a bound; near the steady state rounding
     # decides the sign of f, therefore the last point that passes the check is kept
-    parts = np.diff([0.0, *(horizon * np.arange(1, 9) / 8)])
+    parts = np.diff(horizon * np.arange(9) / 8)
     if not is_continuous_time(system.time):
-        parts = np.diff(np.unique(np.round(np.concatenate([[0.0], np.cumsum(parts)]))))
+        parts = np.diff(np.unique(np.round(horizon * np.arange(9) / 8)))
     z = start
     for part in parts:
         z = _run(system, z, U, part, step)
-        good = np.all(np.isfinite(z) & (z >= 0), axis=1) & np.all(_drift(system, z, U) <= 0, axis=1)
+        good = _above(system, z, U)
         out[good] = z[good]
     # the smaller of two bounds for a larger input is a bound for the smaller input as well
     out = np.minimum.accumulate(out[::-1], axis=0)[::-1]
@@ -245,7 +292,8 @@ def select_states(gain, order: int | None = None, *, always=()) -> np.ndarray:
     g = np.asarray(gain, float).reshape(-1)
     always = np.unique(np.asarray(always, int))
     if order is None:
-        return np.union1d(np.flatnonzero(g >= g.mean()), always)
+        level = g.mean() - 1e-12 * np.abs(g).max()  # equal gains: rounding of the mean
+        return np.union1d(np.flatnonzero(g >= level), always)
     if not max(1, always.size) <= int(order) <= g.size:
         raise ValueError("order must lie between the number of states always kept and n")
     rest = [i for i in np.argsort(-g, kind="stable") if i not in always]
@@ -262,6 +310,14 @@ def output_weighted_gain(system) -> np.ndarray:
     _check(system)
     M = _minus_a(system)
     return np.linalg.solve(M.T, system.C.sum(axis=0)) * np.linalg.solve(M, system.B.sum(axis=1))
+
+
+def _stable(system) -> bool:
+    try:
+        _minus_a(system)
+    except ValueError:
+        return False
+    return True
 
 
 def _minus_a(system) -> np.ndarray:
@@ -357,7 +413,7 @@ class TruncatedModel:
         linear = isinstance(self.full, LinearSystem)
         p = _output(self.full, np.zeros((1, self.full.n_x))).shape[1]
         eps = np.full(p, np.inf)
-        exact = linear and not np.any(X0.hi) and np.all(np.isfinite(U.hi))
+        exact = linear and not np.any(X0.hi) and np.all(np.isfinite(U.hi)) and _stable(self.full)
         if exact:
             eps = truncation_error(self, U.hi)
         Y = _reals(p)
@@ -382,6 +438,17 @@ class TruncatedModel:
                 "f(0, 0) = 0, h(0) = 0; larger states and inputs give larger states and outputs "
                 + ("(checked: signs of A, B, C)" if linear else "(not checked)"),
                 certified=linear,
+            ),
+            *(
+                ()
+                if linear or not is_continuous_time(self.full.time)
+                else (
+                    Assumption(
+                        "complete",
+                        "runs of the full system from X0 with inputs in U exist for all times",
+                        certified=False,
+                    ),
+                )
             ),
             Assumption("shared_inputs", "both systems receive the same input, with values in U"),
             Assumption("initial_pairing", "x(0) in X0 and x_r(0) = its kept coordinates"),
@@ -551,8 +618,12 @@ class ClusteredModel:
         :math:`\\Gamma f(\\Pi(s), a \\mathbf 1) \\le 0` (discrete time: :math:`\\le s`) for
         :math:`a` = ``amplitude``. If so, every run of the small model from 0 with inputs
         :math:`0 \\le u \\le a \\mathbf 1` stays below :math:`s` (R-0169, item 6; needs a
-        nondecreasing projection)."""
-        s = self.pair(np.asarray(x, float).reshape(1, -1))
+        nondecreasing projection). The test has no tolerance, so rounding can turn a point where
+        equality holds into False."""
+        x = np.asarray(x, float).reshape(1, -1)
+        if amplitude < 0 or np.any(x < 0):
+            raise ValueError("the amplitude and the state must be nonnegative")
+        s = self.pair(x)
         return bool(np.all(_drift(self.reduced, s, _inputs(self.reduced, [amplitude])) <= 0))
 
 
@@ -567,7 +638,8 @@ def cluster_model(system, steady: SteadyStates, labels, projection=None) -> Clus
 
     ``projection`` is :math:`\\Pi` on rows, by default :class:`SteadyStateInterpolation`. To get a
     model whose runs are proven to stay bounded, pass the ``steady`` of :func:`steady_upper_bounds`:
-    then :meth:`ClusteredModel.bounded_by` holds at its points. A
+    then :meth:`ClusteredModel.bounded_by` holds at its points, up to rounding. The steady states
+    of a nonlinear small model can still be far below those of the system (R-0169, item 6). A
     :class:`~ddma.core.LinearSystem` with one amplitude stays linear (Remark 4.9)."""
     _check(system)
     labels = np.asarray(labels, int).reshape(-1)

@@ -35,11 +35,20 @@ def _positive_copy(plant) -> LinearSystem:
     )  # fmt: skip
 
 
-def _applies(view):
+def _read_states(plant) -> np.ndarray:
+    """The states in the output, which are always kept: eq. (28) of the source."""
+    return np.flatnonzero(np.any(plant.C != 0, axis=0))
+
+
+def _applies(view, order):
     reason = _single_input_exact(view)
     if reason:
         return reason
     s = view.system
+    if order >= view.n_x:
+        return f"order {order} does not reduce a plant with {view.n_x} states"
+    if _read_states(s).size > order:
+        return f"the output reads more than {order} states"
     if any(np.any(np.asarray(M) < 0) for M in (s.A, s.B, s.C)):
         return "the plant is not monotone in its coordinates (a negative entry in A, B or C)"
     return None
@@ -64,7 +73,7 @@ def _register(order: int, suffix: str, choose, words: str, citations, steps):
         f"ddma.dc_gain_reduction.truncate.k{order}{suffix}",
         scope=Scope(time=("discrete",)),
         task=TASK,
-        applies=_applies,
+        applies=lambda view: _applies(view, order),
         sources=(*citations, Citation("makdesi2023thesis", "Sec. 3.1.2")),
         parameters={
             "order": order,
@@ -107,9 +116,7 @@ def _register(order: int, suffix: str, choose, words: str, citations, steps):
             lo, hi = error_range(reduce(keep), X0, U, W, steps=N)
             return float(np.max(np.maximum(-lo, hi)))
 
-        # the output may read kept states only, eq. (28) of the source
-        always = np.flatnonzero(np.any(s.C != 0, axis=0))
-        keep = choose(s, order, always, error)
+        keep = choose(s, order, _read_states(s), error)
         k = int(ctx.budget.options.get(f"cells_k{order}", 40 if order == 2 else 16))
         res = control_through_reduction(
             s, X0, U, W, view.spec.sets["safe_output"], N,

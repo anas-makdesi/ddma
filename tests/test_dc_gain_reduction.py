@@ -358,3 +358,109 @@ def test_comparison_entries():
     for k in ("k2", "k3"):
         assert by[k + ".least_error"]["largest_error"] <= by[k]["largest_error"]
     assert by["k2"]["certified_fraction"] > 0.8
+
+
+# ------------------------------------------------------------------------ after the review
+
+
+def cascade(**kw):
+    return LinearSystem(
+        A=[[-1.0, 0], [3, -1]], B=[[1.0], [0]], C=[[0.0, 1]], state_space=orthant(2),
+        input_space=orthant(1), time=ContinuousTime(), **kw,
+    )  # fmt: skip
+
+
+def test_upper_bounds_of_cascades_and_near_the_smallest_steady_state():
+    s = cascade()
+    for horizon in (5, 50):
+        w = dg.nonlinear_dc_gain(s, [1.0], horizon)
+        z = dg.steady_upper_bounds(s, w, 50).states
+        assert np.all(z >= [1, 3]) and np.allclose(z, [1, 3], atol=1e-4)
+    square = ContinuousTimeSystem(
+        lambda x, u, w=None: np.column_stack([u[:, 0] - x[:, 0], 10 * x[:, 0] ** 2 - x[:, 1]]),
+        orthant(2), orthant(1),
+    )  # fmt: skip
+    z = dg.steady_upper_bounds(square, dg.nonlinear_dc_gain(square, [1.0], 40), 40).states
+    assert np.all(z >= [1, 10]) and np.allclose(z, [1, 10], atol=1e-3)
+    fold = ContinuousTimeSystem(
+        lambda x, u, w=None: -x + 1.8 * x**2 / (1 + x**2) + u, orthant(1), orthant(1)
+    )
+    w = dg.nonlinear_dc_gain(fold, [0.15], 500)
+    z = dg.steady_upper_bounds(fold, w, 500).states
+    assert w.states[0, 0] <= z[0, 0] < 0.3  # not the larger steady state 1.24
+
+
+@pytest.mark.parametrize("b", [1.0, 1e-10])
+def test_no_upper_bound_for_an_integrator_in_discrete_time(b):
+    est = dg.SteadyStates([1.0], [[1.0]])
+    kw = dict(state_space=orthant(1), input_space=orthant(1), time=DiscreteTime())
+    with pytest.raises(ValueError, match="not stable"):
+        dg.steady_upper_bounds(LinearSystem(A=[[1.0]], B=[[b]], C=[[1.0]], **kw), est, 10)
+    s = DiscreteTimeSystem(lambda x, u, w=None: x + b * u, orthant(1), orthant(1))
+    with pytest.raises(ValueError, match="no upper bound"):
+        dg.steady_upper_bounds(s, est, 10)
+
+
+def test_the_clustered_model_can_settle_below_the_steady_state():
+    """R-0169, item 6: also with exact points."""
+
+    def f(x, u, w=None):
+        g = 10 * x[:, 0] ** 8 / (0.5**8 + x[:, 0] ** 8)
+        return np.column_stack([u[:, 0] - x[:, 0], g - x[:, 1]])
+
+    s = ContinuousTimeSystem(f, orthant(2), orthant(1))
+    a = np.linspace(0.1, 1, 10)
+    exact = dg.SteadyStates(a, np.column_stack([a, 10 * a**8 / (0.5**8 + a**8)]))
+    m = dg.cluster_model(s, exact, [0, 0])
+    end = dg.nonlinear_dc_gain(m.reduced, [0.5], 200).states[0, 0]
+    assert end < 1 and m.pair(exact.states[4])[0] == pytest.approx(5.5)
+
+
+def test_edge_cases_found_by_the_review():
+    s = cascade()
+    with pytest.raises(NotImplementedError, match="other than C x"):
+        dg.truncate(cascade(output_map=lambda x: 10 * x[..., 1:]), [1])
+    assert dg.select_states([0.1, 0.1, 0.1]).tolist() == [0, 1, 2]
+    with pytest.raises(ValueError, match="positive"):
+        dg.nonlinear_dc_gain(s, [1.0], 0)
+    with pytest.raises(ValueError, match="whole number"):
+        dg.nonlinear_dc_gain(linear(discrete=True), [1.0], 0.9)
+    grows = LinearSystem(A=[[0.1, 0], [1, -1]], B=[[1.0], [0]], C=[[0.0, 1]],
+                         state_space=orthant(2), input_space=orthant(1),
+                         time=ContinuousTime())  # fmt: skip
+    a = dg.truncate(grows, [1]).as_abstraction(Box([0, 0], [0, 0]), Box([0], [1]))
+    assert np.all(np.isinf(a.guarantees[1].claim.value))
+    a = dg.truncate(network(), [0]).as_abstraction(
+        Box(np.zeros(8), np.ones(8)), Box([0, 0], [1, 1])
+    )
+    assert [q.certified for q in a.guarantees[0].assumptions if q.name == "complete"] == [False]
+    m = dg.cluster_model(s, dg.SteadyStates([1.0], [[1.0, 3.0]]), [0, 1])
+    with pytest.raises(ValueError, match="nonnegative"):
+        m.bounded_by(1.0, [-1.0, 0.0])
+
+
+def test_methods_do_not_apply_when_the_output_reads_many_states():
+    from types import SimpleNamespace
+
+    from ddma.methods.dc_gain_reduction_recipe import _applies
+
+    s = linear(discrete=True, m=1)
+    view = SimpleNamespace(system=s, n_u=1, n_x=6, sets={})
+    assert "reads more than 2" in _applies(view, 2)
+    assert "does not reduce" in _applies(view, 6)
+
+
+def test_projected_model_works_with_the_measuring_interface():
+    from ddma.benchmarks.building_control import benchmark_bas7_control
+    from ddma.methods import reduced_control as rc
+
+    b = benchmark_bas7_control()
+    s, U, W = b.system, b.sets["U"], b.sets["W"]
+    V = np.eye(7)[:, [0, 2]]
+    m = rc.projected_reduction(s, V.T, V, 0.5 * (U.lo + U.hi), 0.5 * (W.lo + W.hi))
+    rc.balanced_interface(m, rc.lqr_gain(s, 10.0))
+    with pytest.raises(ValueError, match="references"):
+        rc.control_through_reduction(
+            s, b.sets["X0"], U, W, b.spec.sets["safe_output"], 6, cells=(5, 5),
+            inputs=np.array([[15.0]]), model=m, u_ref=[18.0],
+        )  # fmt: skip

@@ -247,7 +247,7 @@ def projected_reduction(plant, M, V, u_ref, w_ref=None, *, method: str = "projec
         y_offset=plant.C @ xs,
         order=k,
         method=method,
-        reference={"x_s": xs, "u_ref": u_ref, "w_ref": w_ref},
+        reference={"x_s": xs, "u_ref": u_ref, "w_ref": w_ref, "P": V},
     )
 
 
@@ -793,6 +793,8 @@ def control_through_reduction(
     :class:`ReducedModelController`. ``cells``: cells per reduced axis; ``inputs``: the
     input points (p, m), all in ``U``. ``model``: another reduced model of ``plant``, for example
     from :func:`projected_reduction`, in place of ``order`` and the references."""
+    if model is not None and (u_ref is not None or w_ref is not None):
+        raise ValueError("the references belong to the model that is given")
     from ..synthesis.controllers import safety_horizon
 
     _check_plant(plant)
