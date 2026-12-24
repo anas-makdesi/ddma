@@ -118,6 +118,8 @@ CHECKS = {
         ["reproductions/automatica2022_hashimoto.py", "--full"],
         "full",
     ),
+    "arxiv2026_aitsi": (["reproductions/arxiv2026_aitsi.py"], "quick"),
+    "arxiv2026_aitsi_robot": (["reproductions/arxiv2026_aitsi.py", "--robot"], "full"),
     "arxiv2026_riccardi": (["reproductions/arxiv2026_riccardi.py"], "quick"),
     "arxiv2026_riccardi_full": (["reproductions/arxiv2026_riccardi.py", "--full"], "full"),
     "tac2025_skovbekk": (["reproductions/tac2025_skovbekk.py"], "quick"),
