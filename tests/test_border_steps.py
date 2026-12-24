@@ -222,3 +222,52 @@ def test_moved_boxes_far_from_their_representative():
     ylo, yhi = oracle.box_image(lo, lo, u)
     exact = [Fraction(a) + Fraction(b) for a, b in zip(lo[:, 0], u[:, 0])]
     assert all(Fraction(a) <= y <= Fraction(b) for a, y, b in zip(ylo[:, 0], exact, yhi[:, 0]))
+
+
+def test_unbounded_and_mixed_axes_keep_their_own_border():
+    """An unbounded or very long axis of X does not loosen the border of another axis."""
+    U = np.array([[0.0], [0.9]])
+
+    def shift(x, u, w=None):
+        return x + u
+
+    image = JacobianBoundImage(shift, np.eye(2), np.eye(2))
+    for lo, hi, first in ((-np.inf, np.inf, [-1.0, 1.0]), (0.0, 1e6, [0.0, 1e6])):
+        P = RectangularPartition([first, [-1.0, 0.0, 1.0, 2.0]])
+        X = Box([lo, 0.0], [hi, 1.0])
+        A = build_jacobian_bound_abstraction(image, X, U, P, cells_may_leave_X=True)
+        assert not A.enabled[:, 1].any()
+
+
+def test_large_terms_that_cancel():
+    """Corner values near 1 from terms near 5e4: the box still holds the value found."""
+
+    def f(x, u, w=None):
+        return np.stack([83194.3 * x[:, 0] - 92148.0 * x[:, 1] + u[:, 0], 0 * x[:, 0]], axis=1)
+
+    A = np.array([[83194.3, -92148.0], [0.0, 0.0]])
+    lo, hi, u = np.zeros((1, 2)), np.full((1, 2), 0.59), np.array([[-49083.636999999995]])
+    for final in ("vertices", "lp"):
+        _, yhi = JacobianBoundImage(f, A, A, final=final).computed_box(lo, hi, u)
+        assert yhi[0, 0] >= f(np.array([[0.59, 0.0]]), u)[0, 0]
+
+
+def test_moved_boxes_with_a_large_fixed_coordinate():
+    """A large coordinate that the translation leaves alone does not cost border cells."""
+
+    def stay(x, u, w=None):
+        return x + 0 * u
+
+    oracle = SymmetricOracle(
+        MonotoneReachability(stay, eps=[0, 0]), TranslationSymmetry(2, axes=[0], step=0.25)
+    )
+    X = Box([0.0, 3000.0], [1.0, 3001.0])
+    assert build_oracle_abstraction(oracle, X, np.zeros((1, 1)), [4, 2]).enabled.all()
+
+
+def test_learned_map_at_the_end_of_its_clipped_range():
+    """0.1 + 0.2 passes the clip bound 0.3 by rounding: no error."""
+    known = AffineImage(np.zeros((1, 1)), np.eye(1), np.zeros(1))
+    oracle = GPOracle(known, [], [0.0], clip={0: (0.0, 0.3)})
+    _, yhi = oracle.box_image([[0.0]], [[0.1]], [[0.1 + 0.2]])
+    assert abs(yhi[0, 0] - 0.3) < 1e-11

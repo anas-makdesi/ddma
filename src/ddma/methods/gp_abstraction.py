@@ -187,9 +187,10 @@ class GPOracle:
             yhi[:, res.output] += b
         ylo, yhi = ylo - self.noise, yhi + self.noise
         for i, (a, b) in self.clip.items():
-            ylo[:, i], yhi[:, i] = np.maximum(ylo[:, i], a), np.minimum(yhi[:, i], b)
-            if np.any(ylo[:, i] > yhi[:, i]):
+            slack = self.margin * (1 + np.maximum(np.abs(ylo[:, i]), np.abs(yhi[:, i])))
+            if np.any(ylo[:, i] > b + slack) or np.any(yhi[:, i] < a - slack):
                 raise ValueError(f"coordinate {i} cannot stay in its assumed range")
+            ylo[:, i], yhi[:, i] = np.clip(ylo[:, i], a, b), np.clip(yhi[:, i], a, b)
         return widen(ylo, yhi, self.margin)
 
     def assumption(self) -> Assumption:

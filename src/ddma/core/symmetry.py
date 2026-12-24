@@ -753,7 +753,9 @@ class SymmetricOracle:
         lo, hi = self.symmetry.image_box(a_lo, a_hi, blo, bhi)
         if not self.margin:
             return lo, hi
-        size = 0.01 * np.maximum(np.abs(blo), np.abs(bhi)).max(axis=-1, keepdims=True)
+        size = 0.01 * np.maximum(np.abs(blo), np.abs(bhi))
+        if not isinstance(self.symmetry, TranslationSymmetry):  # the map mixes coordinates
+            size = size.max(axis=-1, keepdims=True)
         lo = lo - self.margin * np.maximum(size - 1 - np.abs(lo), 0.0)
         hi = hi + self.margin * np.maximum(size - 1 - np.abs(hi), 0.0)
         return widen(lo, hi, self.margin)

@@ -592,7 +592,8 @@ def unwiden(lo, hi, margin: float) -> tuple:
     """The boxes that :func:`widen` turned into ``[lo, hi]``: per bound the outermost number
     that :func:`widen` does not move past the given bound, so not less than the original box
     (up to about 1e-27 for bounds near 0, where ``1 + |bound|`` loses digits) and at most the
-    last digit more. Infinite bounds stay. Needs ``margin`` below 1."""
+    last digit more. Infinite bounds stay. For small margins
+    such as 1e-12 (needs ``margin`` below 1)."""
 
     def upper(w):
         w = np.asarray(w, float)

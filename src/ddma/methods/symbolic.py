@@ -1083,9 +1083,9 @@ def build_box_abstraction(
     lo, hi = Xp.cell_boxes(np.arange(Xp.n_cells))
     # successors must lie in X and in the cells; where the cells end at X up to rounding of
     # their edges, their end is the border: every state up to it has a cell
-    ends = 1e-12 * (1 + max(np.abs(X_lo).max(), np.abs(X_hi).max()))
-    in_lo = np.where(np.abs(Xp.lo - X_lo) <= ends, Xp.lo, np.maximum(X_lo, Xp.lo))
-    in_hi = np.where(np.abs(Xp.hi - X_hi) <= ends, Xp.hi, np.minimum(X_hi, Xp.hi))
+    size = 1 + np.maximum(np.abs(Xp.lo), np.abs(Xp.hi))  # per axis; an infinite X never fits
+    in_lo = np.where(np.abs(Xp.lo - X_lo) <= 1e-12 * size, Xp.lo, np.maximum(X_lo, Xp.lo))
+    in_hi = np.where(np.abs(Xp.hi - X_hi) <= 1e-12 * size, Xp.hi, np.minimum(X_hi, Xp.hi))
     n_q, n_p = Xp.n_cells, Up.n_cells
     shape = np.asarray(Xp.shape)
     enabled = np.zeros((n_q, n_p), bool)
@@ -1206,7 +1206,7 @@ def build_box_abstraction(
     )
     out.successor_sets = successor_sets
     # the enabling box X, within the partition (equal up to rounding of the grid edges)
-    out.domain = _box(np.maximum(X_lo, Xp.lo), np.minimum(X_hi, Xp.hi))
+    out.domain = _box(in_lo, in_hi)
     if per.any():
         _attach_rows(out, start, count, per)
         out._note = (note + "; " if note else "") + _periodic_note(out).replace(

@@ -281,13 +281,17 @@ class JacobianBoundImage:
         return ylo, yhi
 
     def _hold(self, lower, upper, found_lo, found_hi):
-        """The boxes made to hold the values found on them, where they miss these by the
-        rounding margin at most. A larger miss means that the derivative bounds are wrong for
-        ``f``; the box is then left as it is (lower above upper is refused by the builders)."""
-        near_lo, near_hi = widen(lower, upper, self.margin)
-        lower = np.where(found_lo >= near_lo, np.minimum(lower, found_lo), lower)
-        upper = np.where(found_hi <= near_hi, np.maximum(upper, found_hi), upper)
-        return lower, upper
+        """The boxes made to hold the values found on them. A lower bound above the upper one
+        by more than rounding shows that the derivative bounds are wrong for ``f``: such a row
+        is left as it is, and the builders refuse it. (Bounds that are wrong by less are not
+        noticed; they are the caller's assumption.)"""
+        size = 1 + np.maximum(np.abs(found_lo), np.abs(found_hi))
+        size = size + np.abs(lower) + np.abs(upper)
+        ok = lower - upper <= self.margin * size
+        return (
+            np.where(ok, np.minimum(lower, found_lo), lower),
+            np.where(ok, np.maximum(upper, found_hi), upper),
+        )
 
     #: evaluation points (boxes times points per box) handled at once by :meth:`box_image`
     CHUNK_POINTS = 2_000_000

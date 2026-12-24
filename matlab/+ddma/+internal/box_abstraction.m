@@ -20,7 +20,7 @@ nQ = prod(shX); nP = U.n_cells;
 lo_g = Xlo(:)'; hi_g = Xhi(:)';
 % where the cells end at X up to rounding of their edges, their end is the border
 g_lo = cellfun(@(e) e(1), Xedges(:)'); g_hi = cellfun(@(e) e(end), Xedges(:)');
-ends = 1e-12 * (1 + max(abs([lo_g hi_g])));
+ends = 1e-12 * (1 + max(abs(g_lo), abs(g_hi)));   % per axis
 in_lo = max(lo_g, g_lo); same = abs(g_lo - lo_g) <= ends; in_lo(same) = g_lo(same);
 in_hi = min(hi_g, g_hi); same = abs(g_hi - hi_g) <= ends; in_hi(same) = g_hi(same);
 subs = ddma.all_subs(shX);
@@ -70,8 +70,7 @@ A.parts_first = pf; A.parts_last = pl;
 A.n_transitions = count_union(A, shX);
 A.time = ddma.discrete_time();
 % the enabling box, within the grid's box (Python _box): [] when it misses the grid
-dlo = max(lo_g, cellfun(@(e) e(1), Xedges(:))'); dhi = min(hi_g, cellfun(@(e) e(end), Xedges(:))');
-if all(dlo <= dhi), A.domain = ddma.box(dlo, dhi); else, A.domain = []; end
+if all(in_lo <= in_hi), A.domain = ddma.box(in_lo, in_hi); else, A.domain = []; end
 end
 
 function N = count_union(A, shX)
