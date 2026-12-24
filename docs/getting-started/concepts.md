@@ -899,7 +899,8 @@ $$
 
 *What it transfers:* statements about a whole run, up to an error that grows with the input. Nothing at a single
 instant, unless the bound carries a storage function. The numbers $\gamma, \delta$ do not count the effort of $d_a$,
-so they can be small for a poor model; read them with $\eta$ ([R-0164](../theory/R-0164.md), item 5).
+so they can be small for a poor model; read them with $\eta$ ([R-0164](../theory/R-0164.md), item 5). The definition for control
+also accepts an interface that leaves the concrete system alone (items 6 and 7).
 
 **Probabilistic alternating simulation** (Badings and Abate 2025, Def. 7; with several inputs per
 abstract input, Riccardi et al. 2026, `riccardi2026temporal`, Def. 5). The abstraction $M_a$ has a set

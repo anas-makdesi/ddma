@@ -32,6 +32,7 @@ girard2007constrained
 girard2009hierarchical
 samari2025model
 pirastehzad2024comparison
+pirastehzad2026hierarchical
 pola2008approximately
 pola2009symbolic
 pola2010symbolic

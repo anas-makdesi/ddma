@@ -1075,6 +1075,24 @@ the inputs (Pirastehzad et al. 2024; R-0164); see :doc:`../methods/pirastehzad20
 .. autoclass:: ddma.methods.energy_similarity.EnergySimilarity
    :members: simulate, as_abstraction
 
+Control through a small system by energy (``ddma.methods.energy_abstraction``)
+------------------------------------------------------------------------------
+
+A small system on which a controller for a large linear one is designed, with an error measured
+against the energy of the signals (Pirastehzad et al. 2026; R-0164); see
+:doc:`../methods/pirastehzad2026hierarchical`.
+
+.. automodule:: ddma.methods.energy_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.energy_abstraction.energy_abstraction
+.. autofunction:: ddma.methods.energy_abstraction.energy_interface
+.. autofunction:: ddma.methods.energy_abstraction.check_energy_abstraction
+.. autoclass:: ddma.methods.energy_abstraction.EnergyAbstraction
+   :members: simulate, as_abstraction
+.. autoclass:: ddma.methods.energy_abstraction.EnergyInterface
+   :members: signals, concrete_inputs
+
 Lifted affine models (``ddma.methods.lifted_systems``)
 ------------------------------------------------------
 

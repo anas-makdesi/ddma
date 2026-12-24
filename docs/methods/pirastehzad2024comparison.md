@@ -106,6 +106,5 @@ The gap is no evidence: its size depends on $\eta$, which the source does not pr
 ## Open
 
 - Series and feedback connections (Props. 5 and 6 of the source), and the conditions for one step in a network.
-- The version for control, $(\gamma, \delta, \rho)$-abstraction (`pirastehzad2026hierarchical`), whose relation is in the core.
 - Later work, seen by title and abstract only: reduction of the order by this measure, nonlinear systems over a finite time, discrete against continuous time.
 - MATLAB parity.
