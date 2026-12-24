@@ -92,6 +92,8 @@ CANCEL = "depersis2023learning"
 RESULT = "R-0154"
 #: relative tolerance of the data equations (recording against its monomials, cancelled terms)
 EQ_TOL = 1e-7
+#: share of eta that is reserved for the error of the identified system on the domain
+ERROR_SHARE = 1e-3
 #: relative widening of the bound on the interface's correction (rounding headroom)
 WIDEN = 1e-9
 
@@ -114,6 +116,9 @@ class Recording:
     the directions in which both can be changed together, :math:`r = m` when ``complete``. In the
     source's notation :math:`\\mathbb M \\bar G = I`, ``closed`` :math:`= \\mathcal O^+\\bar G`,
     ``gain`` :math:`= \\mathcal I\\bar G`, and :math:`\\mathcal G_1(x) = \\bar G \\Upsilon(x)`.
+    ``fit`` (n, M + r): the coefficients on the monomials and on r combinations ``directions``
+    (r, m) of the inputs, and ``error`` (same shape) an estimate of their largest error, from the
+    misfit and the rounding of the data.
     ``coefficients``: :math:`[A, B]` when ``complete`` (monomials and inputs have full row rank
     together), else None. ``residual``: largest relative misfit; ``spare``: transitions
     beyond the rank (0: the misfit is always 0 and proves nothing)."""
@@ -128,6 +133,9 @@ class Recording:
     gain: np.ndarray
     closed_free: np.ndarray
     gain_free: np.ndarray
+    fit: np.ndarray
+    directions: np.ndarray
+    error: np.ndarray
     coefficients: np.ndarray | None
     residual: float
     spare: int
@@ -178,7 +186,8 @@ def record(
     A shift needs a list closed under it, such as ``MonomialBasis.up_to_degree``.
 
     ``ValueError`` if the monomials do not have full row rank on the data (source, Remark 5), or if
-    the transitions do not fit any :math:`A, B` within ``tol`` (noise, or a missing monomial)."""
+    the transitions do not fit any :math:`A, B` within ``tol``, relative to their size (noise, or
+    a missing monomial that is visible in this recording)."""
     X, U, Xn = (a.T for a in data_columns(data, inputs, successors))
     if not all(np.all(np.isfinite(a)) for a in (X, U, Xn)):
         raise ValueError("the recording has entries that are not finite")
@@ -208,23 +217,28 @@ def record(
     left, sv, right = np.linalg.svd(Uf, full_matrices=False)
     r = int(np.sum(sv > 1e-9 * np.sqrt(len(X))))
     Z = N @ (right[:r].T / sv[:r])  # Uf Z = left[:, :r]
-    H = np.vstack([D, left[:, :r].T @ (U / scale_u).T])
+    directions = left[:, :r].T / scale_u
+    H = np.vstack([D, directions @ U.T])
     Hi = right_inverse(H, "monomials and inputs", "their number") if r else Di
-    fit = (Xn.T @ Hi) @ H
+    C = Xn.T @ Hi
+    miss = np.max(np.abs(C @ H - Xn.T), axis=1)
     size = np.maximum(np.abs(Xn).max(axis=0), 1e-300)
-    residual = float(np.max(np.abs(fit - Xn.T) / size[:, None]))
+    residual = float(np.max(miss / size))
     if residual > tol:
         raise ValueError(
             f"no A, B explain the recording (relative misfit {residual:.2g}): it has noise or a "
             "disturbance, or the system has a term outside the monomial list"
         )
-    coeff = None
-    if r == m:
-        full = np.vstack([D, U.T])
-        coeff = Xn.T @ right_inverse(full, "monomials and inputs", "their number")
+    # error of C if every transition is off by its misfit and by a few roundings of its terms
+    unit = 8 * np.finfo(float).eps
+    off = miss + unit * (np.abs(Xn).max(axis=0) + np.max(np.abs(C) @ np.abs(H), axis=1))
+    error = off[:, None] * np.sum(np.abs(Hi), axis=0) + np.abs(C) @ (
+        np.abs(H @ Hi - np.eye(len(H))) + unit
+    )
+    coeff = np.hstack([C[:, : len(basis)], C[:, len(basis) :] @ directions]) if r == m else None
     return Recording(
-        basis, c, s, X, U, Xn, Xn.T @ Di, U.T @ Di, Xn.T @ Z, U.T @ Z, coeff, residual,
-        len(X) - len(basis) - r,
+        basis, c, s, X, U, Xn, Xn.T @ Di, U.T @ Di, Xn.T @ Z, U.T @ Z, C, directions, error,
+        coeff, residual, len(X) - len(basis) - r,
     )  # fmt: skip
 
 
@@ -238,6 +252,11 @@ def _linear_rows(basis) -> np.ndarray:
             raise ValueError(f"the monomials must contain every state; x{i + 1} is missing")
         out.append(int(hit[0]))
     return np.array(out)
+
+
+def _constant_rows(basis) -> np.ndarray:
+    """The positions of the constant monomial (none or one)."""
+    return np.flatnonzero(basis.exponents.sum(axis=1) == 0)
 
 
 def _nonlinear_rows(basis) -> np.ndarray:
@@ -318,6 +337,31 @@ class InterfaceDesign:
             rad = np.einsum("jl,kli->kji", np.abs(self.K_nl), dr)
         tight = level * np.sqrt(np.maximum(np.einsum("kji,il,kjl->kj", mid, Pinv, mid), 0.0))
         return (tight + rad @ half) * (1 + WIDEN)
+
+    def step_error(self, domain: Box, inputs, eps: float, exact_step: bool = False) -> np.ndarray:
+        """``(n,)``: a bound on what the errors of the identified system (``recording.error``) and
+        the terms that are not cancelled exactly add to one step, for lattice points in ``domain``,
+        model inputs among the rows of ``inputs`` and states within ``eps`` (R-0154 item 7).
+        ``exact_step``: the model's successors do not come from the recording."""
+        r = self.recording
+        M = len(r.basis)
+        lin, nl = _linear_rows(r.basis), _nonlinear_rows(r.basis)
+        lo = (np.asarray(domain.lo, float) - eps - r.center) / r.scale
+        hi = (np.asarray(domain.hi, float) + eps - r.center) / r.scale
+        big = np.prod(np.maximum(np.abs(lo), np.abs(hi)) ** r.basis.exponents, axis=1)
+        gain = np.zeros((r.n_u, M))  # of the feedback, on the monomials
+        gain[:, lin], gain[:, nl] = self.K * r.scale, self.K_nl
+        # closed loop of the identified system, minus F x: what should be zero
+        reduced = r.directions @ gain
+        rest = r.fit[:, :M] + r.fit[:, M:] @ reduced
+        rest[:, lin] -= self.F * r.scale
+        rest[:, _constant_rows(r.basis)] = 0.0  # cancels in the difference
+        loop = r.error[:, :M] + r.error[:, M:] @ np.abs(reduced) + np.abs(rest)
+        out = 2 * loop @ big
+        if not exact_step:
+            v = np.max(np.abs(np.atleast_2d(inputs) @ r.directions.T), axis=0, initial=0.0)
+            out = out + r.error[:, :M] @ big + r.error[:, M:] @ v
+        return out
 
 
 def _finish(rec: Recording, K, P, distance, tol, info) -> InterfaceDesign:
@@ -546,13 +590,14 @@ class FeedbackInterface:
 class InterfaceModel(SymbolicModel):
     """The finite model on the lattice, related to the system through the interface
     (:func:`build_interface_model`). As :class:`~ddma.methods.incremental_stability.SymbolicModel`,
-    with ``design``, ``input_set`` and ``n_blocked``: the pairs disabled because the interface
-    could leave the input set."""
+    with ``design``, ``input_set``, ``n_blocked`` (the pairs disabled because the interface could
+    leave the input set) and ``step_error`` (:meth:`InterfaceDesign.step_error`)."""
 
     design: Any = None
     input_set: Any = None
     n_blocked: int = 0
     from_recording: bool = True
+    step_error: float = 0.0
 
     def is_published(self) -> bool:
         """False: the source's theorem had to be corrected (R-0154)."""
@@ -611,6 +656,13 @@ class InterfaceModel(SymbolicModel):
                     parameters={"method": self.design.info.get("method", "given")},
                 ),
                 Assumption(
+                    "identification_error",
+                    "rounding, the misfit and terms not cancelled exactly add at most "
+                    f"{self.step_error:.2g} to a step on the domain (an estimate; "
+                    f"{self.flow_error:.2g} is allowed for)",
+                    certified=False,
+                ),
+                Assumption(
                     "input_set",
                     "a pair (lattice point, input) is enabled only if the interface keeps the "
                     f"input in U for every related state ({self.n_blocked} pairs disabled)",
@@ -646,7 +698,11 @@ def build_interface_model(
     stay in (``None``: no limit). ``eta``: distance to the nearest lattice point (the source's
     :math:`\\delta`), ``eps``: precision; give one, the other is the best possible.
     ``step(X, u)``: successors of the rows of ``X`` for one input, for a recording that is not
-    complete (the source's experiments at every lattice point)."""
+    complete (the source's experiments at every lattice point).
+
+    The share :data:`ERROR_SHARE` of ``eta`` is reserved for the numerical error of the identified
+    system on ``domain`` (:meth:`InterfaceDesign.step_error`). ``ValueError`` if the error may be
+    larger: the recording is too small, or too poor, for a domain of this size."""
     if design.recording is not rec:
         raise ValueError("the design was made from another recording")
     inputs = np.atleast_2d(np.asarray(inputs, float))
@@ -654,10 +710,31 @@ def build_interface_model(
         raise ValueError(f"the inputs need {rec.n_u} columns")
     if step is None and not rec.complete:
         rec.step(rec.states[:1], rec.inputs[:1])  # raises with the reason
+    cert = design.certificate
+    if eps is None and eta is None:
+        raise ValueError("give eps or eta")
+    if eps is not None:
+        total = cert.max_eta(eps, None, 0.0, 0.0)
+        if eta is not None and eta * (1 + ERROR_SHARE) > total * (1 + 1e-12):
+            raise ValueError(f"eta = {eta:g} is too large for eps = {eps:g}")
+        if eta is None:
+            eta = total / (1 + ERROR_SHARE)
+    share = ERROR_SHARE * eta
     base = build_symbolic_model(
-        rec.step if step is None else step, design.certificate, inputs, domain,
-        eps=eps, eta=eta, max_states=max_states,
+        rec.step if step is None else step, cert, inputs, domain,
+        eps=eps, eta=eta + share, flow_error=share, max_states=max_states,
     )  # fmt: skip
+    norm = np.inf if cert.distance == "inf" else 2
+    # eps bounds the Euclidean or the largest difference, so every coordinate's
+    error = float(
+        np.linalg.norm(design.step_error(domain, inputs, base.eps, step is not None), norm)
+    )
+    if not error <= share:
+        raise ValueError(
+            "the recording is too small for this domain: the errors of the identified system may "
+            f"add {error:.2g} to a step, more than {share:.2g} (= {ERROR_SHARE:g} eta); record "
+            "transitions from states of the size of the domain"
+        )
     kw = {f.name: getattr(base, f.name) for f in dataclasses.fields(base)}
     blocked = 0
     if input_set is not None:
@@ -670,7 +747,12 @@ def build_interface_model(
             blocked += int(np.sum(~ok & (base.successor[part] >= 0)))
             base.successor[part][~ok] = -1
     return InterfaceModel(
-        **kw, design=design, input_set=input_set, n_blocked=blocked, from_recording=step is None
+        **kw,
+        design=design,
+        input_set=input_set,
+        n_blocked=blocked,
+        from_recording=step is None,
+        step_error=error,
     )
 
 

@@ -182,15 +182,66 @@ def test_theorem_2_fails_without_an_input_condition(printed):
     # the interface's own answer lies outside U
     wanted = 2.5 + (printed.feedback([e]) - printed.feedback([[0, 0]]))[0, 0]
     assert wanted == pytest.approx(4.98865, abs=1e-6)
+    # from a pair in the relation S <= psi_bar of Theorem 1, the relation is left
+    e = np.array([0.0, -0.1519])
+    assert e @ P @ e <= 0.1414
+    d = np.array([step(e, [u])[0] - succ for u in np.linspace(-2.5, 2.5, 1001)])
+    S = np.einsum("ki,ij,kj->k", d, P, d)
+    assert (np.sqrt(S.min()) - rounding) ** 2 > 0.158
 
 
 def test_remark_8_misses_the_cross_term():
-    # item 5: x+ = x + u, k(x) = -x, P = 1; model states 2Z, model inputs -1.2 and 1.2
-    delta, beta, mu = 1.0, 1.2, 100.0
+    # item 5: x+ = x + u, k(x) = -x, P = 1; model states 2Z, model inputs -3.01 and 3.01
+    beta, mu = 3.01, 100.0
     nxt = [min(np.arange(-4, 5, 2.0), key=lambda q: abs(q - v)) for v in (-beta, beta)]
     S = min(q**2 for q in nxt)  # the real successor of x = 0 with u = 0 is 0
-    assert S > (1 + 1 / mu) * (beta**2 + delta**2)
-    assert S <= (1 + 1 / mu) * (beta + delta) ** 2
+    for delta in (1, 2):  # distance to the lattice, diameter of a cell
+        assert S > (1 + 1 / mu) * (beta**2 + delta**2)
+    assert S <= (1 + 1 / mu) * (beta + 1) ** 2
+
+
+def cubic(x, u):  # x2^3 where the input does not act
+    x, u = np.atleast_2d(x), np.atleast_2d(u)
+    return np.stack([0.5 * x[:, 0] + 5 * x[:, 1] ** 3, 0.5 * x[:, 1] + u[:, 0]], 1)
+
+
+@needs_sdp
+def test_a_term_hidden_by_a_small_recording_is_refused_on_the_domain():
+    # item 7 (found by the review): in states of size 1e-4 the uncancelled 5 x2^3 is below the
+    # tolerance, on [-1, 1]^2 it is not
+    rng = np.random.default_rng(1)
+    x, u = rng.uniform(-1e-4, 1e-4, (12, 2)), rng.uniform(-1, 1, (12, 1))
+    basis = MonomialBasis(np.array([[1, 0], [0, 1], [2, 0], [0, 3]]), 2)
+    for scale in (None, [1e-4, 1e-4]):
+        try:
+            rec = record(x, u, cubic(x, u), basis, scale=scale)
+            d = design_interface(rec)
+        except MatchingError:
+            continue
+        with pytest.raises(ValueError, match="too small for this domain"):
+            build_interface_model(
+                rec, d, np.array([[-1.0], [1.0]]), Box([-1, -1], [1, 1]), None, eta=0.01
+            )
+
+
+@pytest.mark.parametrize("size", [1.0, 1e-1, 1e-2, 1e-3, 1e-4, 1e-5])
+def test_step_error_bounds_the_error_of_the_identified_step(size):
+    rng = np.random.default_rng(2)
+    full = MonomialBasis.up_to_degree(2, 0, 3)
+    x, u = rng.uniform(-size, size, (20, 2)), rng.uniform(-2.5, 2.5, (20, 1))
+    d = given_interface(record(x, u, step(x, u), full), K, P)
+    q = rng.uniform(-0.5, 0.5, (2000, 2))
+    y = q + rng.uniform(-0.05, 0.05, q.shape)
+    v = rng.uniform(-2.5, 2.5, (2000, 1))
+    real = step(y, v + d.feedback(y) - d.feedback(q))
+    extra = np.abs(real - np.array([d.recording.step(q[i : i + 1], v[i])[0] for i in range(2000)])
+                   - (y - q) @ d.F.T).max(axis=0)  # fmt: skip
+    assert np.all(extra <= d.step_error(X, INPUTS, 0.08))
+    if size >= 1e-1:
+        build_interface_model(d.recording, d, INPUTS, X, U, eta=0.02)
+    if size <= 1e-4:
+        with pytest.raises(ValueError, match="too small for this domain"):
+            build_interface_model(d.recording, d, INPUTS, X, U, eta=0.02)
 
 
 @needs_sdp

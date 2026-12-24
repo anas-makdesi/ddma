@@ -177,18 +177,27 @@ def item_6():
         f"{v + float((K @ x)[0]):.2f}; for every input in U, S of the successors is at least "
         f"{low:.4f}, allowed {GAMMA * S(x - q) + PSI:.4f}"
     )
+    x = np.array([0.0, -0.1519])
+    values = [S(step(x, u)[0] - succ_q) for u in np.linspace(-2.5, 2.5, 501)]
+    low = (np.sqrt(min(values)) - np.sqrt(np.linalg.eigvalsh(P)[-1]) * DELTA) ** 2
+    print(
+        f"   x = (0, -0.1519) is related to 0 (S = {S(x - q):.4f} <= {PSI_BAR}); after the step S "
+        f"is at least {low:.4f}"
+    )
 
 
 def item_7():
-    # x+ = x + u, k(x) = -x, P = 1; states 2 Z (delta = 1), inputs {-1.2, 1.2} for U = [-2.4, 2.4]
-    delta, beta, mu = 1.0, 1.2, 100.0
+    # x+ = x + u, k(x) = -x, P = 1; states 2 Z in [-5, 5], inputs {-3.01, 3.01}, U = [-3.01, 3.01]
+    # delta: 1 as the largest distance to a lattice point, 2 as the diameter of a cell (Def. 2)
+    beta, mu = 3.01, 100.0
     lattice, uh = np.arange(-4, 5, 2.0), np.array([-beta, beta])
     nxt = lattice[np.abs(uh[:, None] - lattice).argmin(axis=1)]
     S = np.min((0.0 - nxt) ** 2)
     print(
         f"7. x+ = x + u at x = 0 with input 0: S of the successors is {S:.2f} for the best model "
-        f"input; Remark 8 allows {(1 + 1 / mu) * (beta**2 + delta**2):.2f}, with the cross term "
-        f"{(1 + 1 / mu) * (beta + delta) ** 2:.2f}"
+        f"input; Remark 8 allows {(1 + 1 / mu) * (beta**2 + 1):.2f} (delta = 1) or "
+        f"{(1 + 1 / mu) * (beta**2 + 4):.2f} (delta = 2); with the cross term and delta = 1: "
+        f"{(1 + 1 / mu) * (beta + 1) ** 2:.2f}"
     )
 
 

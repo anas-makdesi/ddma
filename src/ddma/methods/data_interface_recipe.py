@@ -19,6 +19,7 @@ import numpy as np
 from ..catalogue import Complexity, ComplexityStep, NotApplicable, Outcome
 from ..catalogue._helpers import _needs, _summary, input_points
 from ..catalogue._knowledge import knowledge
+from ..catalogue._records import concrete_of
 from ..comparison._core import register
 from ..core import ANY_TRUE_TRANSITIONS, Citation
 from ..core.builders import Scope
@@ -184,6 +185,7 @@ def _safety(view, ctx):
     return Outcome(
         _summary(ctrl.guarantee), ctrl, _metrics(rec, design, model, ctrl.n_winning),
         "winning lattice points", _notes(rec, design, model),
+        record=lambda: model.as_abstraction(concrete_of(view)),
     )  # fmt: skip
 
 
@@ -211,5 +213,5 @@ def _reach(view, ctx):
     return Outcome(
         _summary(tracking.guarantee), tracking,
         _metrics(rec, design, model, ctrl.domain.sum()), "winning lattice points",
-        _notes(rec, design, model),
+        _notes(rec, design, model), record=lambda: model.as_abstraction(concrete_of(view)),
     )  # fmt: skip

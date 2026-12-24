@@ -5,11 +5,12 @@
    from the printed psi: psi_bar 0.1414, epsilon 0.1831
    ddma's bound with the same P: 0.0381
 3. the printed relation allows errors up to [0.166 0.158] per state; half the width of the target is 0.15
-   with that precision 0 lattice points can reach the target; safety is certified for 0.820 of the set, start of Fig. 1 included: True
+   with that precision 0 lattice points can reach the target; safety is certified for 0.819 of the set, start of Fig. 1 included: True
 4. printed design: 499849 lattice points, epsilon 0.0381, safety certified for 0.912 of the set; 50 steps from the start of Fig. 1 stay in the set: True, inputs in U: True
 4. ddma's design : 499849 lattice points, epsilon 0.0139, safety certified for 0.909 of the set; 50 steps from the start of Fig. 1 stay in the set: True, inputs in U: True
-5. printed design: 499849 lattice points, epsilon 0.0762, 0.48 of the start set certified; from the start of Fig. 2 the target is reached: True, obstacle met: False, inputs in U: True
-5. ddma's design : 499849 lattice points, epsilon 0.0277, 0.48 of the start set certified; from the start of Fig. 2 the target is reached: True, obstacle met: False, inputs in U: True
+5. printed design: 499849 lattice points, epsilon 0.0763, 0.48 of the start set certified; from the start of Fig. 2 the target is reached: True, obstacle met: False, inputs in U: True
+5. ddma's design : 499849 lattice points, epsilon 0.0278, 0.48 of the start set certified; from the start of Fig. 2 the target is reached: True, obstacle met: False, inputs in U: True
 6. x = (0, -0.5), model at 0 with input 2.5: the interface asks for the input 4.99; for every input in U, S of the successors is at least 1.7414, allowed 1.5178
-7. x+ = x + u at x = 0 with input 0: S of the successors is 4.00 for the best model input; Remark 8 allows 2.46, with the cross term 4.89
+   x = (0, -0.1519) is related to 0 (S = 0.1414 <= 0.1414); after the step S is at least 0.1592
+7. x+ = x + u at x = 0 with input 0: S of the successors is 16.00 for the best model input; Remark 8 allows 10.16 (delta = 1) or 13.19 (delta = 2); with the cross term and delta = 1: 16.24
 8. one experiment per lattice point and input: about 5.0e+05 for each symbolic input on [-0.5, 0.5]^2 (the paper counts 18 samples); ddma needs 6 transitions

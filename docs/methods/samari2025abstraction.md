@@ -28,8 +28,9 @@ without noise, find a finite model and a way to use its controllers on the real 
 - No disturbance, no measurement error, neither in the recording nor later. ddma refuses a longer recording that no $A, B$ explain.
 - The monomials have full row rank on the recording (Remark 5). ddma's model needs it for monomials and inputs together, which takes at least
   as many transitions as monomials plus inputs.
+- The recording must be of a size comparable to the domain of the model. Otherwise small errors of the identified coefficients grow, and ddma refuses.
 - **Matching:** the input can cancel every nonlinear term, and the linear rest can be stabilised. This is exactly the class for which the source's conditions
-  have a solution (R-0154, item 3). Example: a term $x_2^2$ in the first equation of the example below, where the input does not act, is refused.
+  have a solution, given full row rank and a state set with interior points (R-0154, item 3). Example: a term $x_2^2$ in the first equation of the example below, where the input does not act, is refused.
 
 ## Abstraction and relation
 
@@ -51,11 +52,13 @@ related to $q$.
 - (Item 1, correction.) The relation above. Theorem 2 of the source has no condition on the input set and is false without one.
 - (Item 2, ddma.) One recording is enough, and it also gives the finite model.
 - (Item 3.) The class of systems; "if" by `depersis2023learning`.
+- (Item 7, ddma.) The effect of rounding and of terms not cancelled exactly on the domain; $10^{-3} \eta$ is reserved for it.
 - (Item 6, ddma.) The precision above is the source's for the best choice of its constants $\mu, \gamma, \eta_1$.
 
 ## Guarantee
 
-`new_unproven`: the source's construction with the proofs of R-0154, all elementary. Assumed and not certified: the form of the system, exact data, rounding.
+`new_unproven`: the source's construction with the proofs of R-0154, all elementary. Assumed and not certified: the form of the system, exact data, rounding (its
+effect on a step is estimated and allowed for).
 
 ## Use
 
@@ -63,12 +66,17 @@ related to $q$.
 import numpy as np
 from ddma.core import Box
 from ddma.methods.data_interface import (
-    build_interface_model, design_interface, interface_safety_controller, record,
+    build_interface_model,
+    design_interface,
+    interface_safety_controller,
+    record,
 )
 from ddma.methods.matrix_zonotope_nonlinear import MonomialBasis
 
+
 def step(x, u):  # unknown to the method
     return np.stack([x[:, 0] + 0.2 * x[:, 1], x[:, 1] + 0.2 * (x[:, 0] ** 2 + u[:, 0])], 1)
+
 
 rng = np.random.default_rng(0)
 x, u = rng.uniform(-0.5, 0.5, (12, 2)), rng.uniform(-2.5, 2.5, (12, 1))
@@ -95,15 +103,15 @@ lattice points grows exponentially with $n_x$.
 
 - **Theorem 2 is false as stated** (MAJOR). In the source's own example take the model at $0$ with the input 2.5 (the largest allowed) and the
   real state at $(0, -0.5)$. The interface asks for the input 4.99. With every allowed input the simulation function is at least 1.74 after the step, and the theorem
-  promises at most 1.52. A controller from the source's model can therefore ask for inputs that the system does not have.
+  promises at most 1.52. The relation of Theorem 1 is left in the same way from $(0, -0.1519)$, which is related to $0$. A controller from the source's model can therefore ask for inputs that the system does not have.
 - **"Just two trajectories" does not cover the finite model** (MAJOR for the title's claim). Section 2.5 runs the real system from every lattice point under every symbolic
-  input, about $5 \cdot 10^5$ experiments per symbolic input in the example. The text compares 18 samples with the 1,100,794 of another method. With
+  input, at least $3.8 \cdot 10^5$ experiments per symbolic input in the example. The text compares 18 samples with the 1,100,794 of another method. With
   ddma's step the recording is enough, if monomials and inputs together have full row rank.
 - The error term of Remark 8 misses the cross term: $(\beta_1 \beta_2 + \delta)^2$ is right in place of $\beta_1^2 \beta_2^2 + \delta^2$.
 - The printed $\psi = 0.0014$ is not the value of its formula ($7.56 \cdot 10^{-4}$), so $\bar\psi$ and $\varepsilon$ are larger than needed: 0.1831 printed, 0.1346 from the
   formula, 0.0381 with the best $\mu$. This error is on the safe side.
 - With $\varepsilon = 0.1831$ no lattice point is certainly in the target of the source's second problem: the relation allows errors of 0.166 and 0.158 in the two states, and the target is 0.15 wide on each side of
-  its centre. The controller of Fig. 2 is not covered by the source's guarantee. With ddma's precision it is.
+  its centre. So the printed $\varepsilon$ does not cover the experiment of Fig. 2. ddma certifies its own controller from that start.
 
 ## Reproduction
 
