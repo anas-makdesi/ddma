@@ -1,0 +1,15 @@
+1. two recordings: (14a), (14b) hold with error below 1e-9: True; smallest eigenvalue in (14c) 0.00456
+1. one recording : (14a), (14b) hold with error below 1e-9: True; smallest eigenvalue in (14c) 0.00456
+   feedback on x1^2, x1 x2, x2^2: [-1.  0.  0.] (printed -1, 0, 0); largest difference to the printed Theta 0.00005; contraction factor 0.9650
+2. alpha 4.2197 (printed 4.2197), psi 7.564e-04 (printed 0.0014), psi_bar 0.0764 (printed 0.1414), epsilon 0.1346 (printed 0.1831)
+   from the printed psi: psi_bar 0.1414, epsilon 0.1831
+   ddma's bound with the same P: 0.0381
+3. the printed relation allows errors up to [0.166 0.158] per state; half the width of the target is 0.15
+   with that precision 0 lattice points can reach the target; safety is certified for 0.820 of the set, start of Fig. 1 included: True
+4. printed design: 499849 lattice points, epsilon 0.0381, safety certified for 0.912 of the set; 50 steps from the start of Fig. 1 stay in the set: True, inputs in U: True
+4. ddma's design : 499849 lattice points, epsilon 0.0139, safety certified for 0.909 of the set; 50 steps from the start of Fig. 1 stay in the set: True, inputs in U: True
+5. printed design: 499849 lattice points, epsilon 0.0762, 0.48 of the start set certified; from the start of Fig. 2 the target is reached: True, obstacle met: False, inputs in U: True
+5. ddma's design : 499849 lattice points, epsilon 0.0277, 0.48 of the start set certified; from the start of Fig. 2 the target is reached: True, obstacle met: False, inputs in U: True
+6. x = (0, -0.5), model at 0 with input 2.5: the interface asks for the input 4.99; for every input in U, S of the successors is at least 1.7414, allowed 1.5178
+7. x+ = x + u at x = 0 with input 0: S of the successors is 4.00 for the best model input; Remark 8 allows 2.46, with the cross term 4.89
+8. one experiment per lattice point and input: about 5.0e+05 for each symbolic input on [-0.5, 0.5]^2 (the paper counts 18 samples); ddma needs 6 transitions
