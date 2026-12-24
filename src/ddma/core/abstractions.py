@@ -134,10 +134,16 @@ class Abstraction:
         from .timedomain import TimeScope, time_scope
 
         g = self.guarantees[0].time_scope
-        if g is None and self.relation is not None:
-            if isinstance(self.relation.precision.epsilon, EnergyBound):
-                return TimeScope("whole_runs")
-        return g if g is not None else time_scope(self.concrete)
+        if g is not None:
+            return g
+        # the relation, or, for a chain without one, those of its steps' guarantees
+        relations = [self.relation] + [getattr(x.claim, "relation", None) for x in self.guarantees]
+        bounds = [r.precision.epsilon for r in relations if r is not None]
+        bounds = [e for e in bounds if isinstance(e, EnergyBound)]
+        if bounds:
+            zero = any(e.storage is None for e in bounds)
+            return TimeScope("whole_runs", note="from zero first states" if zero else "")
+        return time_scope(self.concrete)
 
     def conditional(self) -> bool:
         """True if any guarantee of the abstraction is conditional."""

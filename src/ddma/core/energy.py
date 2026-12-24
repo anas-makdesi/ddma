@@ -398,12 +398,12 @@ def _check_common(concrete, abstract, relation, source: str) -> EnergyBound:
             if not _starts_at_zero(system):
                 raise RelationError(
                     f"{kind}: without a storage the bound speaks of runs from zero, but the {side} "
-                    "system starts elsewhere"
+                    "system starts elsewhere (give initial = {0}, or a storage)"
                 )
     if not _whole_space(abstract.disturbance, e.external or 0):
         raise RelationError(
             f"{kind}: the disturbance of the abstraction is picked in answer and may take any "
-            f"value ({source}); this one is bounded"
+            f"value ({source}); this one is bounded or random"
         )
     return e
 

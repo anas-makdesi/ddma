@@ -176,7 +176,7 @@ def test_similarity_record():
         (C1, A1, E1, {"output_match": core.Distance()}, "go together"),
         (C1, A1, E1, {"witness": core.Identity()}, "no witness"),
         (C1, A1, EnergyBound(1, 1, storage=np.eye(3)), {}, "does not fit"),
-        (C1, linear(-1.0, E=[1.0], disturbance=Box([-1], [1])), E1, {}, "this one is bounded"),
+        (C1, linear(-1.0, E=[1.0], disturbance=Box([-1], [1])), E1, {}, "bounded or random"),
         (C1, linear(-1.0, E=[1.0], c=[1.0]), E1, {}, "constant term"),
         (C1, linear(-1.0, E=[1.0], state_space=Box([-1], [1])), E1, {}, "drive the abstraction"),
         (linear(-1.0, E=[2.0], initial=Box([3], [4])), A1, E1, {}, "starts elsewhere"),
@@ -198,7 +198,12 @@ def test_sets_that_do_not_limit_the_definition():
 def test_time_scope_is_the_whole_run():
     a = step(C1, A1, E1)
     assert a.time_scope.kind == "whole_runs" and not a.time_scope.all_times
-    assert "not at single instants" in a.describe()
+    assert "not at single instants (from zero first states)" in a.describe()
+    b = step(C1, A1, replace(E1, storage=np.eye(2)))
+    assert b.time_scope.note == ""
+    # a chain that states no relation keeps the scope of its steps
+    c = core.compose(a, step(linear(-3.0, E=[1.0]), A1, E1), strict=False)
+    assert c.relation is None and c.time_scope.kind == "whole_runs"
     assert a.to_dict()["time_scope"]["kind"] == "whole_runs"
 
 

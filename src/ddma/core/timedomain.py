@@ -259,7 +259,7 @@ _SCOPES: dict[str, str] = {
     "steps": "every step k of the discrete-time system (no continuous-time claim)",
     "none": "no time (a static map)",
     "whole_runs": "a whole run of the continuous-time system, through the energy of its signals; "
-    "nothing is claimed about single instants",
+    "single instants are bounded only through a storage (EnergyBound.peak)",
 }
 
 
@@ -362,7 +362,9 @@ class TimeScope:
         if self.kind == "none":
             return "no time (static map)"
         if self.kind == "whole_runs":
-            return "over whole runs, by energy, not at single instants"
+            return "over whole runs, by energy, not at single instants" + (
+                f" ({self.note})" if self.note else ""
+            )
         return f"{self.kind}{tau}"
 
     def to_dict(self) -> dict:
