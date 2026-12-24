@@ -1,0 +1,30 @@
+1. Fig. 5: S1 (states 1 to 5), S2 and S2' (states a to f)
+  R from S1 to S2: alternating yes, memoryless no, feedback refinement no
+  R from S1 to S2': alternating yes, memoryless yes, feedback refinement no
+  not memoryless for S2 at (x1, x2, u2) = (1, a, α)
+  interface under α at (1, a), (2, b), (2, c): [{0}, {0}, {1}]
+  the extension of Prop. 2 is S2': yes
+  α in a: solves S2 yes, memoryless controller C1(1) = [0], C1(2) = [0, 1] solves S1 no
+  α in a: solves S2' no, memoryless controller C1(1) = [0], C1(2) = [0, 1] solves S1 no
+  β in a: solves S2 yes, memoryless controller C1(1) = [1], C1(2) = [0, 1] solves S1 yes
+  β in a: solves S2' yes, memoryless controller C1(1) = [1], C1(2) = [0, 1] solves S1 yes
+2. Theorem 4 (every reading of a run is a run of the abstraction)
+  S1, S2', α everywhere: 2 is steered by cell b, input 0, to 5; read as c then f, which is no step of S2'
+  reading used by the controller: counterexample None
+  580 random memoryless concretization relations, one controller each: Theorem 4 fails for 47 as printed, for 0 with the controller's reading
+  577 random relations that are alternating but not memoryless: some controller fails for 577 (Theorem 5)
+3. Fig. 9: x+ = x + u on [-L, L], target {0}
+  constant inputs move [-L, 0) to an interval of length 1 L, never {0}; κ(x) = -x moves every state to 0
+    5 equal cells, target the middle one: won with constant inputs 20.0 %, with feedbacks 100.0 %
+   21 equal cells, target the middle one: won with constant inputs 4.8 %, with feedbacks 100.0 %
+  101 equal cells, target the middle one: won with constant inputs 1.0 %, with feedbacks 100.0 %
+4. The target of the abstract problem
+  states 1 and 2 in one cell, target {1}: the cell lies in R(target), as printed; abstract problem solved yes, state 2 reaches the target no
+5. An unstable system with a disturbance (ddma, not in the paper)
+  share of the states that surely reach [-r, r]^2 (12 x 12 cells, 25 input points)
+  r = 0.2, cells wider by 0.00 on each side: constant inputs 7.2 %, feedbacks 95.9 %
+  r = 0.2, cells wider by 0.25 on each side: constant inputs 0.0 %, feedbacks 0.0 %
+  r = 0.3, cells wider by 0.00 on each side: constant inputs 7.2 %, feedbacks 95.9 %
+  r = 0.3, cells wider by 0.25 on each side: constant inputs 4.6 %, feedbacks 96.2 %
+  r = 0.4, cells wider by 0.00 on each side: constant inputs 95.9 %, feedbacks 95.9 %
+  r = 0.4, cells wider by 0.25 on each side: constant inputs 31.9 %, feedbacks 96.2 %
