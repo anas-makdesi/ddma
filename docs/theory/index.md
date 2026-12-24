@@ -135,6 +135,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0149](R-0149.md) | finite models of a plant controlled over a network with delays and lost packets: the model of the loop keeps feedback refinement relations, not alternating simulations in which the plant's input depends on its state; a state packet counts from the instant it arrives; with packets held until their largest delay the past states drop out; lost input packets; first instants [elementary] | published (items 1 and 4), with corrections; additions elementary | `zamani2018symbolic`, `khaled2016symbolic`, `chen2018unsure` |
 | [R-0151](R-0151.md) | finite models of incrementally stable systems with time delays: stability bounds from bounds on the Jacobians, piecewise linear histories, bounds on size and curvature, unknown delays that vary [elementary]; counterexample to Theorem 5.2 of the source | Pola, Pepe, Di Benedetto and Tabuada 2010 (`pola2010symbolic`), Alg. 1, Prop. 5.3, Thm. 5.6; Xie, Russo and Middleton 2021 (`xie2021scalability`), Lemma 2 (inequality) | {mod}`ddma.methods.time_delay` |
 | [R-0152](R-0152.md) | finite deterministic models with an error bound per state: the two readings when runs leave the domain, a least solution for the size of the sets on every graph, existence for a stable equilibrium on a compact set, with the condition on the allowed error that the printed theorem lacks; such systems are always incrementally stable [elementary] | published, with corrections; additions elementary | `coppola2025existence`, `tran2019convergence` |
+| [R-0154](R-0154.md) | symbolic control of an unknown polynomial system through an interface from one short recording: relation with the input set, the finite model from the same recording, the class of systems, the best precision [elementary]; counterexamples to Theorem 2 and Remark 8 of the source | Samari, Zaker and Lavaei 2025 (`samari2025abstraction`), Lemma 1, Thms. 1, 2; De Persis, Rotulo and Tesi 2023 (`depersis2023learning`), Thm. 2 | {mod}`ddma.methods.data_interface` |
 
 ## New results (statements kept private until published)
 
@@ -287,4 +288,5 @@ R-0148
 R-0149
 R-0151
 R-0152
+R-0154
 ```
