@@ -239,6 +239,7 @@ CHECKS = {
     "tac2026_luetzow": (["reproductions/tac2026_luetzow.py"], "quick"),
     "tac2026_luetzow_full": (["reproductions/tac2026_luetzow.py", "--full"], "full"),
     "l4dc2025_samari": (["reproductions/l4dc2025_samari.py"], "quick"),
+    "tac2026_samari": (["reproductions/tac2026_samari.py"], "quick"),
     "tac2012_besselink": (["reproductions/tac2012_besselink.py"], "quick"),
     "rnc2015_pola": (["reproductions/rnc2015_pola.py"], "quick"),
     "automatica2019_swikir": (["reproductions/automatica2019_swikir.py"], "quick"),

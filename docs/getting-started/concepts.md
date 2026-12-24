@@ -517,6 +517,11 @@ $x^+ = A \mathcal{M}(x) + B u$, with $\mathcal{M}(x)$ a known list of monomials 
 $x$ and the model's state $\hat x$, and the interface $u = \hat u + k(x) - k(\hat x)$ keeps it small. The input $u$ must lie in
 $U$ as well, which the source leaves out (R-0154).
 
+**Agents of an unknown network** (Samari, Nejati and Lavaei 2026, Defs. 1 to 5, `samari2026smallgain`). Agent $i$ is
+$x_i^+ = f_i(x_i, u_i, w_i)$, where the **coupling signal** $w_i \in W_i$ stands for the influence of all other agents. An
+**alternating sub-bisimulation function** $\mathcal V_i(x_i, \hat x_i)$ measures the distance of an agent to its own symbolic model, for
+every $w_i$ in $W_i$. ddma keeps the relations agent by agent, so the precision of one agent does not depend on their number (R-0161).
+
 **Linear system with a nonlinear part in the loop** (Besselink, van de Wouw and Nijmeijer 2012, `besselink2012model`).
 $\dot x = A x + B_u u + B_v v$, $y = C_y x$, $w = C_w x$ with $v = \varphi(w)$ (Lur'e-type system) or $v$ the output of a small nonlinear system
 driven by $w$. $\Gamma_{wv}$ is a bound of the largest $|w|$ per unit $|v|$ (peak gain), and the **loop gain** is $\Gamma_{wv}$ times the

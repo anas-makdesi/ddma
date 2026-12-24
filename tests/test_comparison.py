@@ -97,6 +97,15 @@ def test_lp_final_step_is_never_looser(quick):
 #: Built-in runs of the quick preset that certify an empty set (M1 review, H2): the
 #: embedding envelope finds no invariant box on these entries (not yet investigated).
 KNOWN_EMPTY = {
+    # Samari, Nejati and Lavaei 2026: agents that do not forget their state by themselves (a
+    # position that adds up a speed), or with neighbours that move them by the size of X
+    ("ddma.sampled_network.safety", "acc2d_l4dc"),
+    ("ddma.sampled_network.safety", "jet_engine_lavaei"),
+    ("ddma.sampled_network.safety", "lotka_volterra_2d"),
+    ("ddma.sampled_network.safety", "polynomial_samari"),
+    ("ddma.sampled_network.safety", "rooms3_swikir"),
+    # the ring of ten agents: 2,000 points in 20 dimensions
+    ("ddma.embedding_envelope", "nonlinear_ring_samari"),
     # Samari et al. 2025 on the quick grid (20 cells per axis): not investigated further, except
     # that the two sampled bisimulations have a precision above the diameter of the state set
     ("ddma.embedding_envelope", "polynomial_samari"),
@@ -235,7 +244,7 @@ OK_RUNS = {
     "ddma.jacobian_image.safety": 12,
     # Meyer et al. 2018, overlapping subsystems: the entries with two inputs or more and Jacobian
     # bounds in the inputs, also the chains with ten states and the network of Ghasemi et al. 2020
-    "ddma.overlapping.safety": 8,
+    "ddma.overlapping.safety": 9,
     # Samari et al. 2025: exact data from polynomial entries without disturbance
     "ddma.data_interface.safety": 5,
     "ddma.data_interface.reach": 1,
@@ -263,7 +272,7 @@ OK_RUNS = {
     "ddma.networked.reach": 2,
     "ddma.symbolic.bounded_derivatives": 11,
     "ddma.symbolic.bounded_derivatives.estimated": 11,
-    "ddma.embedding_envelope": 13,
+    "ddma.embedding_envelope": 14,
     # model track (immrax embedding systems): the five bounded safety entries
     "ddma.embedding.natural": 10,
     "ddma.embedding.jacobian": 12,
@@ -388,6 +397,9 @@ OK_RUNS = {
     # bounds, up to three states (non-empty on its DC motor only, see KNOWN_EMPTY)
     "ddma.sampled_bisimulation.grid.safety": 8,
     "ddma.sampled_bisimulation.iid.safety": 8,
+    # Samari, Nejati and Lavaei 2026: bounded safety entries without disturbance, with Jacobian
+    # bounds, whose states split into agents that share no input
+    "ddma.sampled_network.safety": 10,
     # Alanwar et al. 2023, Alg. 5: the polynomial entries with a declared degree (the two
     # Lotka-Volterra entries, acc2d_l4dc, lorenz_tac)
     "ddma.matrix_zonotope.polynomial.safety": 5,
@@ -423,7 +435,7 @@ OK_RUNS = {
     # Swikir and Zamani 2019: entries with Jacobian bounds, at least two groups of states that
     # share no input, and gains below 1: dc_motor_lavaei, the two chains, thermal_two_zone, and
     # the two networks
-    "ddma.small_gain.safety": 6,
+    "ddma.small_gain.safety": 7,
     # Saoud et al. 2021: entries with Jacobian bounds whose inputs move one state each, if the
     # grid of the whole state is small
     "ddma.approximate_composition.safety": 10,
@@ -1067,6 +1079,7 @@ def test_vertex_invariance_is_at_least_as_strict_for_a_box_set():
         "jet_engine_lavaei",
         "nonlinear_chain_10d",
         "nonlinear_chain_10d_open",
+        "nonlinear_ring_samari",
     ],
 )
 def test_knowledge_jacobian_bounds_hold_on_the_entry(bid):
