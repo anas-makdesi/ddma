@@ -4,6 +4,7 @@ in exact arithmetic, never lie outside its box, whatever the size of the coeffic
 from __future__ import annotations
 
 import copy
+import itertools
 import pickle
 from fractions import Fraction
 
@@ -438,3 +439,56 @@ def test_minimal_keeps_a_row_with_tiny_numbers():
     np.testing.assert_allclose([P.box_hull().lo[0], P.box_hull().hi[0]], [0, 1e15])
     Q = Polytope(np.zeros((0, 2)), [], [[1.0, 0], [0, 1e-11]], [1.0, 1e-11]).minimal()
     np.testing.assert_allclose(Q.box_hull().hi, [1, 1])
+
+
+# ------------------------------------------------------------------ hulls of large sets (F-522)
+
+
+@pytest.mark.parametrize("size", [1.0, 1e4, 1e8, 1e11, 1e15])
+def test_a_hull_keeps_its_sides_at_every_size(size):
+    """The rows alone (without the points given) must hold the set in, in every direction."""
+    a = 2 * np.pi * np.arange(1000) / 1000
+    turn = np.linalg.qr(np.random.default_rng(0).normal(size=(3, 3)))[0]
+    cube = np.array(list(itertools.product((-1.0, 1.0), repeat=3)))
+    square = cube[::2, :2]
+    for V, sides in (
+        (square, 4),
+        (square * [1, 1e-6], 4),
+        (np.c_[np.cos(a), np.sin(a)], 1000),
+        (cube, 6),
+        (cube @ turn, 6),
+    ):
+        V = size * V
+        P = Polytope.from_vertices(V)
+        assert P.n_rows == sides
+        D = np.random.default_rng(1).normal(size=(4, V.shape[1]))
+        rows = Polytope(P.H, P.k, P.H_eq, P.k_eq).support(D)
+        np.testing.assert_allclose(rows, (D @ V.T).max(axis=1), rtol=1e-9)
+
+
+def test_inclusion_in_a_large_square():
+    """One of the four sides was left, so a segment at height 1e13 counted as inside."""
+    P = Polytope.from_vertices(1e11 * np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]]))
+    assert P.contains_set(Box([-1e11, -1e11], [1e11, 1e11]))
+    assert not P.contains_set(Polytope.from_vertices([[0, 1e13], [1, 1e13]]))
+    for x in ([0, 1.001e11], [0, -1.001e11], [1.001e11, 0], [-1.001e11, 0]):
+        assert not P.contains(x)
+        assert not P.contains_set(Box(x, x))
+
+
+def test_a_large_polygon_has_all_its_corners():
+    """1000 corners at radius 1e8: 324 sides were lost, and points 490 and more outside accepted."""
+    a = 2 * np.pi * np.arange(1000) / 1000
+    P = Polytope.from_vertices(1e8 * np.c_[np.cos(a), np.sin(a)])
+    b = a + np.pi / 1000  # the middle of each side, at radius 1e8 * cos(pi / 1000)
+    middle = 1e8 * np.cos(np.pi / 1000) * np.c_[np.cos(b), np.sin(b)]
+    assert P.contains(middle * (1 - 1e-8)).all()
+    assert not P.contains(middle * (1 + 1e-8)).any()
+
+
+@pytest.mark.parametrize("length, width", [(1e4, 0.003), (1e5, 0.3), (1e6, 30)])
+def test_a_flat_rhombus_keeps_its_sides(length, width):
+    """Sides at a small angle were taken for one already at sizes of 1e4."""
+    P = Polytope.from_vertices([[length, 0], [-length, 0], [0, width], [0, -width]])
+    assert P.n_rows == 4
+    assert not P.contains([-10 * length, 10 * width])
