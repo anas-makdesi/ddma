@@ -40,7 +40,8 @@ game.contains([[0.2, -0.3]]), game.safe_input([0.2, -0.3])
 
 ## Guarantee
 
-For cells and sequences: if the derivative bounds hold, the controller keeps the network safe for ever, from every state it claims. For a table the relation to the real part is the user's claim.
+For cells and sequences: if the derivative bounds hold, the controller keeps the network safe for ever, from every state it claims. For a table the relation to the real part is the user's claim. The
+guarantee lists all of this. It also lists a tolerance that is smaller than the neighbours' errors as an open assumption: such a controller can fail.
 
 ## What ddma found
 

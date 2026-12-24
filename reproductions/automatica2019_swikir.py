@@ -3,9 +3,10 @@ small-gain approach", Automatica 107, 2019 (read as arXiv:1805.06271v2), Sec. 4,
 ``ddma.methods.small_gain``.
 
 1. The error of the abstraction of a ring of heated rooms (Fig. 2, small-gain surface) with the
-   gains as printed, the reason why they are too small, and the correct error, which a run reaches.
-2. 1000 rooms kept in [19, 21] degrees C by one controller per room (Fig. 3), with the correct
-   error.
+   gains as printed, the reason why they are too small, and the error for every rounding, which a
+   run reaches. When the abstract successor may be chosen, the error stays below the grid step.
+2. 1000 rooms kept in [19, 21] degrees C by one controller per room (Fig. 3), with the
+   error for every rounding.
 3. The fully connected network (Fig. 4, small-gain surface): the formula as printed, why its
    feedback does not contract, and a feedback that does.
 4. The matrix inequality of Remark 3.7 as printed and as it must read.
@@ -61,7 +62,7 @@ def rooms_error():
         network_error(*J, 2.0, bound="max", lam=lam, psi=0.9999)[0]
         for lam in np.linspace(0.02, 0.049, 30)
     )
-    print(f"   correct: {e:.4f} eta (sum form); best max form found {best:.4f} eta")
+    print(f"   for every rounding: {e:.4f} eta (sum form); best max form found {best:.4f} eta")
     x, xh = np.full(1000, 20.0), np.full(1000, 20.0)
     eta = 0.01
     step = cr.rooms(1000).step
@@ -69,6 +70,13 @@ def rooms_error():
     for _ in range(400):  # every rounding goes the same way
         x, xh = step(x[None], zero, None)[0], step(xh[None], zero, None)[0] + eta
     print(f"   heaters off, 1000 rooms: the error grows to {np.abs(x - xh).max() / eta:.4f} eta")
+    x, xh, worst = np.full(1000, 20.0), np.full(1000, 20.0), 0.0
+    for _ in range(400):  # the grid point next to the image that suits the real state
+        x, y = step(x[None], zero, None)[0], step(xh[None], zero, None)[0]
+        k = np.where(x >= y, np.ceil(y / eta), np.floor(y / eta))
+        xh = eta * k
+        worst = max(worst, np.abs(x - xh).max())
+    print(f"   the same with chosen abstract successors: below 1 eta: {worst < eta}")
 
 
 def control(n=1000, steps=200):

@@ -91,12 +91,18 @@ def network_applies(b):
 
 
 def _step(k, S, cells):
-    """The grid step with ``cells`` points per axis on the safe set shrunk by the error."""
+    """The grid step with ``cells`` points per axis on the safe set shrunk by the error. Where one
+    part drives another strongly there may be no such steps. Then the steps are proportional to
+    the widths of the safe set, as large as possible with at least ``cells`` points per axis."""
     n = len(S.lo)
     M = np.column_stack(
         [network_error(k.J_lo, k.J_hi, np.eye(n)[j]) for j in range(n)]
     )  # the error is linear in the step
-    return np.linalg.solve((cells - 1) * np.eye(n) + 2 * M, S.hi - S.lo)
+    width = S.hi - S.lo
+    step = np.linalg.solve((cells - 1) * np.eye(n) + 2 * M, width)
+    if np.all(step > 0):
+        return step
+    return width * np.min(width / ((cells - 1) * width + 2 * M @ width))
 
 
 def _applies(b):
@@ -112,7 +118,8 @@ def _applies(b):
 
 
 def _encode(c, level):
-    arrays = {"error": c.error, "feedback": c.feedback, "safe_lo": c.safe.lo, "safe_hi": c.safe.hi}
+    arrays = {"error": c.error, "feedback": c.feedback, "safe_lo": c.safe.lo, "safe_hi": c.safe.hi,
+              "w_lo": c.w_lo, "w_hi": c.w_hi}  # fmt: skip
     for i, p in enumerate(c.parts):
         arrays |= {
             f"states_{i}": np.array(p.states, np.int64),
@@ -122,7 +129,14 @@ def _encode(c, level):
             f"allowed_{i}": p.allowed,
         }
     del level
-    return arrays, {"type": type(c).__name__, "parts": len(c.parts)}
+    return arrays, {
+        "type": type(c).__name__,
+        "parts": len(c.parts),
+        "bound": c.bound,
+        "symmetric": bool(c.symmetric),
+        "origin": c.origin,
+        "certified": bool(c.certified),
+    }
 
 
 def _decode(arrays, meta):
@@ -140,8 +154,9 @@ def _decode(arrays, meta):
     n = len(arrays["error"])
     return NetworkSafetyController(
         None, tuple(parts), arrays["error"], np.full(n, np.nan), np.full((n, n), np.nan),
-        arrays["feedback"], Box(arrays["safe_lo"], arrays["safe_hi"]), None, np.zeros(n),
-        np.zeros(n), "sum", False, "read from a file", False,
+        arrays["feedback"], Box(arrays["safe_lo"], arrays["safe_hi"]), None,
+        arrays["w_lo"], arrays["w_hi"], meta["bound"], bool(meta["symmetric"]), meta["origin"],
+        bool(meta["certified"]),
     )  # fmt: skip
 
 
@@ -153,7 +168,8 @@ register_codec(
         decode=_decode,
         description=(
             "one safety controller per part of a network (R-0157): error (per state: a state is "
-            "related to the grid points within it), feedback (n_u, n_x), safe_lo/safe_hi, and per "
+            "related to the grid points within it), feedback (n_u, n_x), safe_lo/safe_hi, "
+            "w_lo/w_hi (disturbance bounds the guarantee assumes), and per "
             "part i states_i, inputs_i (columns in the network), points_i (grid points), U_i "
             "(input points), allowed_i (grid points x input points; a point is winning when it "
             "has an allowed input)."

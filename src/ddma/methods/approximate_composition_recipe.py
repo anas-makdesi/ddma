@@ -18,7 +18,7 @@ from ..catalogue._knowledge import knowledge
 from ..catalogue._records import concrete_of
 from ..comparison._core import register
 from ..comparison._store import Codec, register_codec
-from ..core import Box, Citation
+from ..core import Assumption, Box, Citation
 from ..core.builders import Scope
 from .approximate_composition import MSSM19, SJZG21, CellComponent, NetworkGame, from_bounds
 from .small_gain import split_into_parts
@@ -89,7 +89,16 @@ def _encode(g, level):
         }
     del level
     cells = [int(c.cells) for c in g.components]
-    return arrays, {"type": type(g).__name__, "cells": cells, "pairs": int(g.pairs)}
+    return arrays, {
+        "type": type(g).__name__,
+        "cells": cells,
+        "pairs": int(g.pairs),
+        "assumptions": [
+            {k: getattr(a, k) for k in ("name", "statement", "certified")}
+            | {"parameters": dict(a.parameters)}
+            for a in g.assumptions
+        ],
+    }
 
 
 def _decode(arrays, meta):
@@ -104,6 +113,7 @@ def _decode(arrays, meta):
         comps, tuple(arrays[f"kept_{i}"] for i in range(n)), np.asarray(arrays["winning"], bool),
         np.asarray(arrays["allowed"], bool), int(meta["pairs"]),
         tuple(tuple(int(j) for j in arrays[f"inputs_{i}"]) for i in range(n)),
+        tuple(Assumption(**a) for a in meta["assumptions"]),
     )  # fmt: skip
 
 
@@ -122,7 +132,7 @@ register_codec(
             "interval_i cut into cells[i] (metadata) equal cells, kept_i (cells on which the "
             "network's game was played), U_i (input points of the inputs with the columns "
             "inputs_i); winning and allowed on the product of the kept cells and of the input "
-            "points (C order)."
+            "points (C order); the metadata keep the assumptions of the guarantee."
         ),
     ),
     replace_existing=True,
@@ -162,6 +172,7 @@ def _safety(view, ctx):
     net = from_bounds(
         f, k.J_lo, k.J_hi, S, int(ctx.budget.cells),
         _inputs(view.sets["U"], split, _input_cells(ctx.budget)), w_lo=k.w_lo, w_hi=k.w_hi,
+        origin=f"the entry's knowledge ({k.origin})",
     )  # fmt: skip
     game = net.safety([np.ones(c.n_states, bool) for c in net.components])
     full = int(np.prod([float(s) for s in net.shape]))

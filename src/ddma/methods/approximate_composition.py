@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import itertools
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -48,7 +48,7 @@ from ..core import (
     RelationHolds,
     SpecificationSatisfied,
 )
-from .small_gain import split_into_parts
+from .small_gain import _disturbance, split_into_parts
 
 __all__ = [
     "SJZG21",
@@ -71,6 +71,16 @@ _RULES = ("all", "some")
 _EPS = 1e-9
 
 
+_TABLE_CLAIM = Assumption(
+    "component_relation",
+    "the relation between a part given as a table and the real part (R-0157, item 7)",
+    certified=False,
+)
+_IMAGE_CLAIM = Assumption(
+    "cell_images", "the given image bounds the next states of a cell", certified=False
+)
+
+
 def _check_rule(rule):
     if rule not in _RULES:
         raise ValueError(f"rule must be one of {_RULES}")
@@ -85,7 +95,9 @@ class TableComponent:
     (k, m, l, k) bool: ``table[x, u, w, x']`` says that :math:`x'` is a successor. A pair
     :math:`(u, w)` without successor is not enabled. ``error``: how far the output of a related
     concrete state may be. ``relates(x)``: for rows of concrete states a bool array (n, k), needed
-    only to control the concrete network."""
+    only to control the concrete network. ``internal_error``: how far a real internal input may be
+    from the nearest row of ``internal`` (:math:`\\mu_i`). ``assumptions``: what the relation to the
+    real component rests on; by default it is the caller's claim."""
 
     outputs: np.ndarray
     table: np.ndarray
@@ -94,6 +106,8 @@ class TableComponent:
     error: float = 0.0
     inputs: np.ndarray | None = None
     relates: Callable | None = None
+    internal_error: float = 0.0
+    assumptions: tuple = (_TABLE_CLAIM,)
 
     def __post_init__(self):
         Y = np.asarray(self.outputs, float)
@@ -106,7 +120,15 @@ class TableComponent:
             raise ValueError("table must have the shape (states, inputs, internal inputs, states)")
         if not nb and W.shape[1]:
             raise ValueError("a component with internal inputs needs neighbours")
-        for k, v in (("outputs", Y), ("table", T), ("neighbours", nb), ("internal", W)):
+        U = self.inputs
+        if U is not None:
+            U = np.asarray(U, float)
+            U = U[:, None] if U.ndim == 1 else U
+            if len(U) != T.shape[1]:
+                raise ValueError("inputs needs one row per input of the table")
+        for k, v in (
+            ("outputs", Y), ("table", T), ("neighbours", nb), ("internal", W), ("inputs", U),
+        ):  # fmt: skip
             object.__setattr__(self, k, v)
 
     @property
@@ -154,9 +176,7 @@ class TableComponent:
         """The component with only the enabled pairs ``pairs[x, u, w]`` kept (the controlled
         component of the source, Sec. 5.1)."""
         T = self.table & np.asarray(pairs, bool)[..., None]
-        return TableComponent(
-            self.outputs, T, self.neighbours, self.internal, self.error, self.inputs, self.relates
-        )
+        return replace(self, table=T)
 
     def largest_controller(self, safe) -> np.ndarray:
         """(k, m, l) bool: the largest safety controller of the component alone, which may also
@@ -177,7 +197,8 @@ class CellComponent:
     A concrete state is related to the cells that contain it, the output of a cell is its centre
     and the error half its width. The internal inputs are all real numbers (one per neighbour).
     ``image(x_lo, x_hi, u, w_lo, w_hi)`` bounds the next state for boxes of states and internal
-    inputs (arrays, ``w_*`` with one column per neighbour) and the input index ``u``."""
+    inputs (arrays, ``w_*`` with one column per neighbour) and the input index ``u``.
+    ``assumptions``: what these bounds rest on (:func:`cell_component` fills it in)."""
 
     lo: float
     hi: float
@@ -185,6 +206,10 @@ class CellComponent:
     image: Callable
     inputs: np.ndarray
     neighbours: tuple = ()
+    assumptions: tuple = (_IMAGE_CLAIM,)
+
+    #: every real number is an internal input
+    internal_error = 0.0
 
     def __post_init__(self):
         if not (self.hi > self.lo and int(self.cells) >= 1):
@@ -222,8 +247,9 @@ class CellComponent:
         return (x >= e[:-1]) & (x <= e[1:])
 
     def rows(self, outputs, radius, rule="all"):
-        """As :meth:`TableComponent.rows`. An image that leaves the interval disables the input,
-        so both rules agree."""
+        """As :meth:`TableComponent.rows`. The image is taken for all internal inputs in the
+        tolerance together, and the input is disabled when it leaves the interval. So this is
+        always the rule ``"all"``; ``rule`` has no effect."""
         del rule
         k, m = self.n_states, self.n_inputs
         sizes = [len(Y) for Y in outputs]
@@ -247,15 +273,20 @@ class CellComponent:
         return post.reshape(k, m, *sizes, k), enabled.reshape(k, m, *sizes)
 
 
-def cell_component(f, J_lo, J_hi, i, lo, hi, cells, inputs, u_index, *, w_lo=0.0, w_hi=0.0):
+def cell_component(f, J_lo, J_hi, i, lo, hi, cells, inputs, u_index, *, w_lo=0.0, w_hi=0.0,
+                   origin="given by the caller", certified=True):  # fmt: skip
     """State ``i`` of a network :math:`x^+ \\in f(x, u) + [w^-, w^+]` as a :class:`CellComponent`.
 
     ``J_lo``, ``J_hi`` (n_x, n_x + n_u) bound the derivatives of ``f``; the neighbours are the
     states on which row ``i`` depends. ``inputs`` (m, r) are the values of the inputs with the
     column numbers ``u_index`` (r,). The image is ``f`` at the corners given by the signs of the
     derivatives, exact for a linear ``f``; an axis whose derivative changes sign adds the size of
-    the derivative times the width."""
+    the derivative times the width. ``origin``, ``certified``: where the bounds come from and
+    whether they are known to hold (written into the guarantee)."""
     J_lo, J_hi = np.asarray(J_lo, float), np.asarray(J_hi, float)
+    if not (np.all(np.isfinite(J_lo)) and np.all(np.isfinite(J_hi)) and np.all(J_lo <= J_hi)):
+        raise ValueError("needs finite derivative bounds with J_lo <= J_hi")
+    w_lo, w_hi = (float(w[0]) for w in _disturbance(w_lo, w_hi, 1))
     n, n_u = J_lo.shape[0], J_lo.shape[1] - J_lo.shape[0]
     dep = np.flatnonzero((J_lo[i, :n] != 0) | (J_hi[i, :n] != 0))
     nb = tuple(int(j) for j in dep if j != i)
@@ -277,7 +308,26 @@ def cell_component(f, J_lo, J_hi, i, lo, hi, cells, inputs, u_index, *, w_lo=0.0
             out.append(np.asarray(f(X, U), float)[:, i] + sign * slack + w)
         return out
 
-    return CellComponent(float(lo), float(hi), int(cells), image, inputs, nb)
+    rests_on = [
+        Assumption(
+            "derivative_bounds",
+            "the derivatives of the step map lie in the given bounds on the state box and for all "
+            "inputs, and the parts read their neighbours exactly",
+            parameters={"origin": origin},
+            certified=bool(certified),
+        )
+    ]
+    if w_lo or w_hi:
+        rests_on.append(
+            Assumption(
+                "disturbance",
+                f"the additive disturbance of state {i} stays in [w_lo, w_hi]",
+                parameters={"state": int(i), "w_lo": w_lo, "w_hi": w_hi},
+            )
+        )
+    return CellComponent(
+        float(lo), float(hi), int(cells), image, inputs, nb, tuple(rests_on)
+    )  # fmt: skip
 
 
 def sequence_component(rate, offsets, length, start, *, inputs=None) -> TableComponent:
@@ -316,7 +366,18 @@ def sequence_component(rate, offsets, length, start, *, inputs=None) -> TableCom
         return np.abs(np.asarray(x, float).reshape(-1, 1) - y) <= error
 
     return TableComponent(
-        y, T, error=float(error), relates=relates, inputs=np.arange(m) if inputs is None else inputs
+        y,
+        T,
+        error=float(error),
+        relates=relates,
+        inputs=np.arange(m) if inputs is None else inputs,
+        assumptions=(
+            Assumption(
+                "contracting_part",
+                "the part follows x+ = a x + b_p exactly",
+                parameters={"rate": a, "offsets": b.tolist()},
+            ),
+        ),
     )
 
 
@@ -444,8 +505,7 @@ class NetworkGame:
                 Citation("tabuada2009verification", "Thm. 6.6"),
             ),
             results=("R-0157",),
-            note="Thm. 4.1 of the source with the order of choices corrected; the tolerance of a "
-            "neighbour is its own error",
+            note="Thm. 4.1 of the source with the order of choices corrected",
         )
 
 
@@ -454,9 +514,11 @@ class Composition:
     """The approximate composition of components (`saoud2021compositional`, Def. 3.1).
 
     ``tolerance[i]``: per neighbour of component ``i`` how far its internal input may be from the
-    neighbour's output. The default is the neighbour's own ``error``: enough when the concrete
-    network is composed exactly and the abstract components read every internal input (R-0157;
-    the source takes the largest error of all components). ``rule``: see the module."""
+    neighbour's output. The default is the neighbour's own ``error`` plus the component's
+    ``internal_error``: enough when the concrete network is composed exactly (R-0157, item 7; the
+    source takes the largest error of all components). With a smaller tolerance the result says
+    nothing about the real network, and the guarantee lists that as an open assumption.
+    ``rule``: see the module."""
 
     components: tuple
     tolerance: tuple | None = None
@@ -473,13 +535,18 @@ class Composition:
                 raise ValueError(f"component {i} names a neighbour that does not exist")
         tol = self.tolerance
         if tol is None:
-            tol = [[comps[j].error for j in c.neighbours] for c in comps]
+            tol = self._needed()
         else:
             tol = [
                 np.broadcast_to(np.asarray(t, float), (len(c.neighbours),)).tolist()
                 for t, c in zip(tol, comps, strict=True)
             ]
         object.__setattr__(self, "tolerance", tuple(tuple(t) for t in tol))
+
+    def _needed(self):
+        """Per component and neighbour the smallest tolerance that covers the errors."""
+        comps = self.components
+        return [[comps[j].error + c.internal_error for j in c.neighbours] for c in comps]
 
     @property
     def shape(self) -> tuple:
@@ -609,25 +676,42 @@ class Composition:
 
     def assumptions(self) -> tuple:
         """What a controller made from the composition rests on."""
-        if self.rule != "all":
-            rule = Assumption(
-                "order_of_choices",
-                "a concrete component may choose its internal input (false in a network)",
-                certified=False,
-            )
+        if self.rule != "all" and any(isinstance(c, TableComponent) for c in self.components):
+            out = [
+                Assumption(
+                    "order_of_choices",
+                    "a concrete component may choose its internal input (false in a network)",
+                    certified=False,
+                )
+            ]
         else:
-            rule = Assumption(
-                "order_of_choices",
-                "each component's relation holds with one concrete input for all internal inputs",
+            out = [
+                Assumption(
+                    "order_of_choices",
+                    "an input is enabled only when it is for all internal inputs in the tolerance",
+                )
+            ]
+        have, need = self.tolerance, self._needed()
+        if any(a < b * (1 - _EPS) for t, n in zip(have, need) for a, b in zip(t, n)):
+            out.append(
+                Assumption(
+                    "tolerance",
+                    "the outputs of the neighbours are known up to the given tolerance, which is "
+                    "smaller than their errors",
+                    parameters={"tolerance": [list(t) for t in have], "errors": need},
+                    certified=False,
+                )
             )
-        return (
-            rule,
+        for c in self.components:
+            out += [a for a in c.assumptions if a not in out]
+        out.append(
             Assumption(
                 "rounding",
                 "the images of the cells are computed in double precision without outward rounding",
                 certified=False,
-            ),
+            )
         )
+        return tuple(out)
 
 
 # ------------------------------------------------------------------ checks on finite examples
@@ -696,20 +780,33 @@ def network_counterexample(concrete: Composition, abstract: Composition, relatio
     return None
 
 
-def from_bounds(f, J_lo, J_hi, X, cells, U, *, w_lo=0.0, w_hi=0.0) -> Composition:
+def from_bounds(f, J_lo, J_hi, X, cells, U, *, w_lo=0.0, w_hi=0.0,
+                origin="given by the caller", certified=True) -> Composition:  # fmt: skip
     """Every state of a network as a :class:`CellComponent`: ``cells`` per axis of the box ``X``
     (a number or one per state), ``U`` the input points per component (list of arrays, in the
     order of :func:`~ddma.methods.small_gain.split_into_parts`). Every input may move only one
-    state."""
+    state. ``origin``, ``certified``: as in :func:`cell_component`."""
     n = len(X.lo)
     split = split_into_parts(np.maximum(np.abs(J_lo), np.abs(J_hi)), n)
     if len(split) != n:
         raise ValueError("an input moves more than one state")
     cells = np.broadcast_to(cells, (n,))
-    w_lo, w_hi = np.broadcast_to(w_lo, (n,)), np.broadcast_to(w_hi, (n,))
+    w_lo, w_hi = _disturbance(w_lo, w_hi, n)
     comps = tuple(
         cell_component(
-            f, J_lo, J_hi, i, X.lo[i], X.hi[i], cells[i], U[i], c, w_lo=w_lo[i], w_hi=w_hi[i]
+            f,
+            J_lo,
+            J_hi,
+            i,
+            X.lo[i],
+            X.hi[i],
+            cells[i],
+            U[i],
+            c,
+            w_lo=w_lo[i],
+            w_hi=w_hi[i],
+            origin=origin,
+            certified=certified,
         )
         for i, (_, c) in enumerate(split)
     )

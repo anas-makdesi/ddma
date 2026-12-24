@@ -31,8 +31,8 @@ radius of :math:`\\Gamma` is below 1 [elementary].
 :func:`network_safety` uses this: one grid per part, one safety game per part that assumes the
 other parts safe, and one controller for the network.
 
-Both case studies of the source use gains that are too small, and Remark 3.7 has a wrong sign of an
-exponent; see the theory page R-0157.
+The gain printed for the source's rooms is too small, the feedback of its second example does not
+contract, and Remark 3.7 has a wrong sign of an exponent; see the theory page R-0157.
 """
 
 from __future__ import annotations
@@ -199,11 +199,9 @@ def linear_function(
     z = np.linalg.eigvalsh(Z)
     if z[0] <= TOL * max(1.0, z[-1]):
         raise CertificateError("Z must be positive definite (Assumption 3.6)")
-    E = A + B @ K
-    S = (1 + 2 * theta) * E.T @ Z @ E - kappa_c * Z
-    top = np.linalg.eigvalsh((S + S.T) / 2)[-1]
-    if top > TOL * z[-1]:
-        raise CertificateError(f"(3.6) fails: largest eigenvalue {top:.3g}")
+    top = _contraction_excess(A + B @ K, Z, kappa_c, theta)
+    if top > TOL:
+        raise CertificateError(f"(3.6) fails: relative violation {top:.3g}")
     root = np.linalg.cholesky(Z).T  # ||root x||_2 = sqrt(x' Z x)
     drive = np.sqrt(D.shape[1] * (1 + theta + theta**2) / theta) * np.linalg.norm(root @ D, 2)
     rounding = np.sqrt(n * (2 + theta) * z[-1] / theta)
@@ -212,6 +210,13 @@ def linear_function(
         1 - np.sqrt(kappa_c), drive, offset, lam=lam, psi=psi,
         alpha=np.sqrt(z[0]) / np.linalg.norm(C, 2), name=name,
     )  # fmt: skip
+
+
+def _contraction_excess(E, Z, kappa_c, theta):
+    """How much (3.6) is violated by the closed loop ``E``: the largest eigenvalue of
+    :math:`(1 + 2\\theta) E^\\top Z E - \\kappa_c Z` over the one of :math:`Z`."""
+    S = (1 + 2 * theta) * E.T @ Z @ E - kappa_c * Z
+    return float(np.linalg.eigvalsh((S + S.T) / 2)[-1] / np.linalg.eigvalsh(Z)[-1])
 
 
 def stabilizing_feedback(A, B, *, kappa_c=0.5, theta=0.1):
@@ -231,7 +236,9 @@ def stabilizing_feedback(A, B, *, kappa_c=0.5, theta=0.1):
     n, m = B.shape
     Q, M = cp.Variable((n, n), symmetric=True), cp.Variable((m, n))
     E = A @ Q + B @ M
-    block = cp.bmat([[kappa_c * Q, E.T], [E, Q / (1 + 2 * theta)]])
+    # a little stricter than asked, because the solver returns a point on the border
+    kappa = kappa_c * (1 - 1e-5)
+    block = cp.bmat([[kappa * Q, E.T], [E, Q / (1 + 2 * theta)]])
     t = cp.Variable()
     problem = cp.Problem(
         cp.Minimize(t), [(block + block.T) / 2 >> 0, Q >> np.eye(n), Q << t * np.eye(n)]
@@ -240,7 +247,10 @@ def stabilizing_feedback(A, B, *, kappa_c=0.5, theta=0.1):
     if Q.value is None:
         raise CertificateError("no feedback found for this kappa_c and theta")
     Z = np.linalg.inv((Q.value + Q.value.T) / 2)
-    return M.value @ Z, (Z + Z.T) / 2
+    K, Z = M.value @ Z, (Z + Z.T) / 2
+    if _contraction_excess(A + B @ K, Z, kappa_c, theta) > TOL:
+        raise CertificateError("the solver's feedback does not satisfy (3.6)")
+    return K, Z
 
 
 # ------------------------------------------------------------------------------ small gain
@@ -772,6 +782,15 @@ class NetworkSafetyController:
         )
 
 
+def _disturbance(w_lo, w_hi, n):
+    """The bounds of an additive disturbance as two arrays (n,), checked."""
+    w_lo = np.broadcast_to(np.asarray(w_lo, float), (n,))
+    w_hi = np.broadcast_to(np.asarray(w_hi, float), (n,))
+    if not (np.all(np.isfinite(w_lo)) and np.all(np.isfinite(w_hi)) and np.all(w_lo <= w_hi)):
+        raise ValueError("needs finite disturbance bounds with w_lo <= w_hi")
+    return w_lo, w_hi
+
+
 def _rounded(axes, step, lo, hi):
     """Index boxes of all grid points within half a step of the boxes ``[lo, hi]`` (rows), and
     whether every such point of the infinite grid exists."""
@@ -880,8 +899,7 @@ def network_safety(
     if not (np.all(np.isfinite(J_lo)) and np.all(np.isfinite(J_hi)) and np.all(J_lo <= J_hi)):
         raise ValueError("needs finite derivative bounds with J_lo <= J_hi")
     K = np.zeros((m, n)) if feedback is None else np.asarray(feedback, float).reshape(m, n)
-    w_lo = np.broadcast_to(np.asarray(w_lo, float), (n,))
-    w_hi = np.broadcast_to(np.asarray(w_hi, float), (n,))
+    w_lo, w_hi = _disturbance(w_lo, w_hi, n)
     step = np.broadcast_to(np.asarray(step, float), (n,)).copy()
     size = np.maximum(np.abs(J_lo), np.abs(J_hi))
     split = split_into_parts(size, n)

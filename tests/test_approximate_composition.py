@@ -248,3 +248,59 @@ def test_harness_run_and_codec(tmp_path):
     x = RNG(6).uniform(-1.1, 1.1, (200, 2))
     assert g.winning.any() and np.array_equal(g.contains(x), d.contains(x))
     assert np.array_equal(g.safe_inputs(x)[0], d.safe_inputs(x)[0], equal_nan=True)
+
+
+def names(guarantee, certified=None):
+    return [a.name for a in guarantee.assumptions if certified in (None, a.certified)]
+
+
+def test_the_guarantee_names_what_it_rests_on():
+    A = np.array([[0.3, 2.0], [0.0, 0.9]])
+    J, U = np.hstack([A, np.eye(2)]), np.linspace(-1, 1, 5)[:, None]
+
+    def make(**kw):
+        return ac.from_bounds(
+            lambda x, u: x @ A.T + u, J, J, Box([-1, -1], [1, 1]), 5, [U, U], **kw
+        )
+
+    net, safe = make(), [np.ones(5, bool)] * 2
+    good = net.safety(safe).guarantee
+    assert names(good, False) == ["rounding"] and "derivative_bounds" in names(good)
+    # tolerance 0 is smaller than the error of the neighbour's cells: claimed states leave
+    bad = ac.Composition(net.components, [0, 0], u_index=net.u_index).safety(safe)
+    assert "tolerance" in names(bad.guarantee, False)
+    x = RNG(0).uniform(-1, 1, (2000, 2))
+    x = x[bad.contains(x)]
+    assert (np.abs(x @ A.T + bad.control(x)).max(axis=1) > 1).any()
+    noisy = make(w_lo=-0.01, w_hi=0.01, certified=False).safety(safe).guarantee
+    assert names(noisy).count("disturbance") == 2 and "derivative_bounds" in names(noisy, False)
+    with pytest.raises(ValueError, match="disturbance"):
+        make(w_lo=1.9)
+    # a table is the caller's claim, and its own internal error widens the default tolerance
+    T = np.ones((1, 1, 1, 1), bool)
+    a, b = ac.TableComponent([0.0], T, error=0.2), None
+    b = ac.TableComponent([0.0], T, (0,), [0.0], internal_error=0.1)
+    c = ac.Composition((a, b))
+    assert np.allclose(c.tolerance[1], 0.3)
+    assert "component_relation" in [h.name for h in c.assumptions() if not h.certified]
+
+
+def test_sequences_with_default_inputs():
+    c = ac.sequence_component(0.5, [0.0, 1.0], 3, 0.0)
+    g = ac.Composition((c,)).safety([np.ones(8, bool)])
+    u, has = g.safe_inputs([[0.5], [90.0]])
+    assert has.tolist() == [True, False] and u[0] == g.safe_input([0.5])
+    assert "component_relation" not in names(g.guarantee)
+
+
+def test_codec_keeps_the_assumptions():
+    from ddma.methods import approximate_composition_recipe as recipe
+
+    J = np.array([[0.5, 0.1, 1.0, 0.0], [0.1, 0.5, 0.0, 1.0]])
+    U = np.linspace(-1, 1, 3)[:, None]
+    net = ac.from_bounds(
+        lambda x, u: x @ J[:, :2].T + u, J, J, Box([-1, -1], [1, 1]), 4, [U, U], w_lo=-0.1, w_hi=0.1
+    )
+    g = net.safety([np.ones(4, bool)] * 2)
+    back = recipe._decode(*recipe._encode(g, "full"))
+    assert back.guarantee.to_dict() == g.guarantee.to_dict()

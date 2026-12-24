@@ -349,3 +349,64 @@ def test_harness_run_store_and_scale(tmp_path):
 def _codecs(cmp):
     c = cmp.codecs()
     return c.values() if hasattr(c, "values") else c
+
+
+def test_disturbance_bounds_are_checked():
+    J = np.array([[0.5, 0.1, 1.0, 0.0], [0.1, 0.5, 0.0, 1.0]])
+    box = Box([-1, -1], [1, 1])
+    with pytest.raises(ValueError, match="disturbance"):
+        sg.network_safety(lambda x, u: x @ J[:, :2].T + u, J, J, box, box, 0.05, 5, w_lo=1.9)
+
+
+def test_harness_steps_stay_positive_when_one_part_drives_another():
+    from types import SimpleNamespace
+
+    from ddma.methods import small_gain_recipe as recipe
+
+    A = np.array([[0.9, 0.0], [0.3, 0.9]])
+    J, S = np.hstack([A, np.eye(2)]), Box([-0.5, -0.5], [0.5, 0.5])
+    for cells in (10, 20, 100):
+        step = recipe._step(SimpleNamespace(J_lo=J, J_hi=J), S, cells)
+        assert np.all(step > 0)
+        c = sg.network_safety(lambda x, u: x @ A.T + u, J, J, S, S, step, 11)
+        assert all(len(p.points) >= cells for p in c.parts)
+        assert c.empty == (cells < 100)  # few points mean a large error, and no safe input
+
+
+def test_codec_keeps_the_assumptions():
+    from ddma.methods import small_gain_recipe as recipe
+
+    _, f, J = rooms(3)
+    s = cr.rooms(3)
+    c = sg.network_safety(
+        f, *J, s.state_space, s.input_space, 0.05, 11, w_lo=-0.001, w_hi=0.001, symmetric=True
+    )
+    back = recipe._decode(*recipe._encode(c, "full"))
+    assert back.guarantee.to_dict() == c.guarantee.to_dict()
+
+
+def test_feedback_is_accepted_by_the_function_it_is_made_for():
+    pytest.importorskip("cvxpy")
+    rng = RNG(3)
+    for _ in range(12):
+        n = int(rng.integers(1, 5))
+        A, B = rng.normal(size=(n, n)), rng.normal(size=(n, n))
+        K, Z = sg.stabilizing_feedback(A, B)
+        sg.linear_function(A, B, np.eye(n), np.eye(n), K, Z, kappa_c=0.5, theta=0.1, eta=0.1)
+
+
+def test_printed_error_holds_when_the_abstract_successor_may_be_chosen():
+    """R-0157, item 4: on the grid of the source (spacing eta, rounding below eta) one abstract
+    successor is within max((1 - beta) V, eta); the worst one follows the 22.2 eta."""
+    rng, eta = RNG(0), 0.01
+    _, f, _ = rooms(4)
+    xh = 19 + eta * rng.integers(20, 180, (3000, 4))
+    x = xh + rng.uniform(-3 * eta, 3 * eta, xh.shape)
+    V = np.abs(x - xh).max(axis=1)
+    u = rng.uniform(0, 0.6, xh.shape)
+    y, m = f(x, u), f(xh, u)
+    low, high = eta * np.floor(m / eta), eta * np.ceil(m / eta)
+    best = np.where(y >= m, high, low)
+    assert np.all(np.abs(y - best).max(axis=1) <= np.maximum((1 - cr.B) * V, eta) + 1e-9)
+    other = np.where(y >= m, low, high)
+    assert (np.abs(y - other).max(axis=1) > np.maximum(0.955 * V, 2.14 * eta) + 1e-9).any()

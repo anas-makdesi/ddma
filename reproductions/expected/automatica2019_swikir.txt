@@ -5,8 +5,9 @@
    formula 2.02 eta / (1 - a) = 2.1376 eta
    with two neighbours |a w_1 + a w_2| <= 2 alpha |w|: the gain is 1.924 > 1
    the small-gain condition (2.7) fails: a cycle of gains is not below the identity
-   correct: 22.2222 eta (sum form); best max form found 22.6564 eta
+   for every rounding: 22.2222 eta (sum form); best max form found 22.6564 eta
    heaters off, 1000 rooms: the error grows to 22.2222 eta
+   the same with chosen abstract successors: below 1 eta: True
 2. 1000 rooms, one controller per room
    grid step 0.01: error 0.1111, 178 of 178 grid points per room win, [19.111, 20.881]
    controlled set: every temperature in [19, 20.9922]

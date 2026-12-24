@@ -50,8 +50,9 @@ abstraction (an approximate alternating simulation) is built when the product of
 
 ## What ddma found
 
-1. **The error printed for the rooms is ten times too small.** The source counts the influence of one neighbour, each room has two. With the right number its small-gain
-   condition fails for the constants it chose. The method still works: the correct error is $22.2\, \eta$ instead of $2.14\, \eta$, and with it the 1000 rooms can still be controlled on the source's grid.
+1. **The error of the rooms is derived with a wrong gain.** The source counts the influence of one neighbour, each room has two. With the right number its small-gain
+   condition fails for the constants it chose. If every rounding is allowed, as the source's proof says, the error is $22.2\, \eta$ and not $2.14\, \eta$. The printed number is still true in one
+   direction, where the abstract state may be picked to suit the real one. ddma needs the larger error, and with it 1000 rooms can still be controlled.
 2. **The feedback of the second example does not contract** near $x = \pi$, so its error formula has no basis. Another feedback works.
 3. **The matrix inequality of Remark 3.7 has a factor in the wrong place** and accepts an unstable system. ddma uses the corrected one.
 4. The example of Remark 2.6 is empty, because its assumption makes the function $g$ constant.
@@ -60,8 +61,9 @@ abstraction (an approximate alternating simulation) is built when the product of
 
 | | source | ddma |
 |---|---|---|
-| error, rooms, $\eta = 0.01$ | 0.0214 (as printed) | 0.222 |
-| 1000 rooms, $[19, 21]$ degrees | safe (Fig. 3) | safe from every temperature in $[19, 20.99]$; under one second to compute |
+| error, rooms, rounding by at most $\eta = 0.01$ | 0.0214 (as printed) | 0.222 for every rounding (grid step 0.02) |
+| 1000 rooms, $[19, 21]$ degrees, grid step 0.01 | safe (Fig. 3) | error 0.111; safe from every temperature in $[19, 20.992]$; under one second to compute |
+| the same, grid step 0.02 | | error 0.222; safe from every temperature in $[19, 20.984]$ |
 
 Quick comparison (`ddma.small_gain.safety`): on the entries where it applies it wins the whole safe set with 20 grid points per state, except `traffic_ring_saoud`.
 
