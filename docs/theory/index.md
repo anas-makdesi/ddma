@@ -137,6 +137,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0152](R-0152.md) | finite deterministic models with an error bound per state: the two readings when runs leave the domain, a least solution for the size of the sets on every graph, existence for a stable equilibrium on a compact set, with the condition on the allowed error that the printed theorem lacks; such systems are always incrementally stable [elementary] | published, with corrections; additions elementary | `coppola2025existence`, `tran2019convergence` |
 | [R-0153](R-0153.md) | conformant identification: the smallest uncertainty sets with which a given model explains all recorded runs (reachset, trace, simulation conformance), one linear program; probability that a new run is explained; error sets for nonlinear models; membership in planar zonotopes with parallel generators, one step with an unknown linear model [elementary] | Lützow, Kochenderfer and Althoff 2026 (`luetzow2026datadriven`), Thms. 1 to 4; Lützow and Althoff 2026 (`luetzow2026reachset`), Thm. 2, Lemmas 1 to 4; Campi and Garatti 2008, Thm. 1 | {mod}`ddma.methods.conformant_identification` |
 | [R-0154](R-0154.md) | symbolic control of an unknown polynomial system through an interface from one short recording: relation with the input set, the finite model from the same recording, the class of systems, the best precision [elementary]; counterexamples to Theorem 2 and Remark 8 of the source | Samari, Zaker and Lavaei 2025 (`samari2025abstraction`), Lemma 1, Thms. 1, 2; De Persis, Rotulo and Tesi 2023 (`depersis2023learning`), Thm. 2 | {mod}`ddma.methods.data_interface` |
+| [R-0155](R-0155.md) | reduced models from data: all systems consistent with noisy data, interface and simulation function that hold for each of them, best free weights, checks of the input and of the domain, free runs [elementary]; the error bound of Theorem 2.5 of the first source is false as printed (missing square root) | Samari, Nejati and Lavaei 2025 (`samari2025model`), Thm. 3.4 (corrects Thm. 2.5); Samari, Sandberg, Johansson and Lavaei 2026 (`samari2026noisy`, Thms. 1, 2, Cor. 1; `samari2026hierarchical`, Thms. 2.4, 3.3); Girard and Pappas 2009 (`girard2009hierarchical`), Sec. 4 | {mod}`ddma.methods.data_reduced_models` |
 | [R-0156](R-0156.md) | affine models with extra states (Koopman-like): when one simulates another, as an alternating simulation; a linear program that suffices, coordinates that influence no output, a proof of "no" by one run, when no affine map exists [elementary]; Theorem 7 of the source needs a bounded error set for its "only if" | published, with a correction; additions elementary | `aspeel2024simulation` |
 | [R-0163](R-0163.md) | many identical systems under counting constraints: one model for a family, plans on cycles, rounding, a proof of "no" by averages over time [elementary]; corrections: scaled problems are not equivalent for whole numbers, steps in the proofs of Lemma 1 and Theorem 7 of the source | published, with corrections; additions elementary | `nilsson2020control` |
 
@@ -293,6 +294,7 @@ R-0151
 R-0152
 R-0153
 R-0154
+R-0155
 R-0156
 R-0163
 ```
