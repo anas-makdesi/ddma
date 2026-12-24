@@ -100,5 +100,6 @@ majumdar2024symbolic
 zamani2014symbolic
 jafarpour2025probabilistic
 samari2025abstraction
+besselink2012model
 bound-estimators
 ```

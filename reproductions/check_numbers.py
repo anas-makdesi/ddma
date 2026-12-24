@@ -231,6 +231,7 @@ CHECKS = {
     "tac2021_dutreix": (["reproductions/tac2021_dutreix.py"], "full"),
     "sicon2009_pola": (["reproductions/sicon2009_pola.py"], "quick"),
     "l4dc2025_samari": (["reproductions/l4dc2025_samari.py"], "quick"),
+    "tac2012_besselink": (["reproductions/tac2012_besselink.py"], "quick"),
     "rnc2015_pola": (["reproductions/rnc2015_pola.py"], "quick"),
     "ifac2024_aspeel": (["reproductions/ifac2024_aspeel.py"], "quick"),
     "tac2010_girard": (["reproductions/tac2010_girard.py"], "quick"),

@@ -1,0 +1,34 @@
+1. Thm. 3.6 with the printed gains (Fig. 3.6)
+   |u| <=       200: |y - yr| <= 0.01746
+   |u| <=       400: |y - yr| <= 0.02254
+   |u| <=       600: |y - yr| <= 0.02636
+   |u| <=       800: |y - yr| <= 0.02958
+   |u| <=      1000: |y - yr| <= 0.03244
+   |u| <=   1000000: |y - yr| <= 4.602
+2. Supported beam (inferred data), order 4; gains yu, yv, wu, wv
+   gains   3.730e-04  1.619e-03  4.068e-02  1.455e-01
+   printed 3.741e-04  1.623e-03  4.096e-02  1.454e-01
+   errors  4.305e-06  1.055e-05  5.349e-03  9.732e-03
+   printed 4.322e-06  1.057e-05  5.596e-03  9.161e-03
+   Fig. 3.7 (order 4): |y| 0.058, error 0.00027 at the end (figure: 0.058, 2.7e-04); bound 0.0315
+   Fig. 3.8 (order 4): |y| 3.2, error 3.1 at the end (figure: 3.13, 3.1); bound 4.58
+   Fig. 3.9 (order 6): |y| 3.2, error 0.32 at the end (figure: 3.13, 0.33); bound 2.17
+3. Table 4.1 (a priori, a posteriori)
+   kappa = 3, a priori    : printed 1.214e-01, formula 1.666e-01, formula without mu 1.214e-01
+   kappa = 3, a posteriori: printed 2.157e-04, formula 2.580e-04, formula without mu 2.156e-04
+   kappa = 4, a priori    : printed 3.060e-01, formula 8.198e-01, formula without mu 3.059e-01
+   kappa = 4, a posteriori: printed 2.694e-04, formula 4.314e-04, formula without mu 2.693e-04
+   kappa = 5, a posteriori: printed 6.449e-04, formula 2.075e-03, formula without mu 6.445e-04
+4. Damped beam (inferred data), order 4
+   gains   4.204e-04  8.633e-04  8.362e-02  1.735e-01
+   printed 4.195e-04  8.590e-04  8.319e-02  1.718e-01
+   errors  1.744e-04  1.653e-05  5.498e-03  1.036e-02
+   printed 1.748e-04  3.800e-05  5.447e-03  1.027e-02
+   2 x discarded singular values 6.324e-02, printed 6.522e-02
+   |y - yr|_2 / |u|_2 <= 3.817e-04
+   Fig. 4.8 with |u| = 10: |y| 0.0046, |z| 0.037
+   Fig. 4.8 with |u| = 100: |y| 0.046, |z| 0.38
+   figure: 0.046 and 0.38; with |u| = 10 the printed gains allow at most 0.013 for the root mean square of y
+5. False as printed
+   eq. (3.34): 1 / (s + 1) cut to order 0: L1 norm 1, bound 0.5 (with factor 2: 1)
+   Thm. 4.9: 1 + 1 / (s + 1) cut to 1: error 1, claimed 0.515, corrected (R-0171) 1.029

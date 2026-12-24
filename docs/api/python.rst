@@ -1000,6 +1000,36 @@ al. 2025; R-0154); see :doc:`../methods/samari2025abstraction`.
 .. autofunction:: ddma.methods.data_interface.source_conditions
 .. autofunction:: ddma.methods.data_interface.source_precision
 
+Large linear systems with a small nonlinear part (``ddma.methods.lure_reduction``)
+----------------------------------------------------------------------------------
+
+Reduced models with an output error bound (Besselink et al. 2012; R-0171); see
+:doc:`../methods/besselink2012model`.
+
+.. automodule:: ddma.methods.lure_reduction
+   :no-members:
+
+.. autofunction:: ddma.methods.lure_reduction.lure_system
+.. autoclass:: ddma.methods.lure_reduction.LureSystem
+   :members: system, shifted, centred
+.. autofunction:: ddma.methods.lure_reduction.slope_restricted
+.. autofunction:: ddma.methods.lure_reduction.dynamic_block
+.. autoclass:: ddma.methods.lure_reduction.LocalNonlinearity
+   :members: gain
+.. autofunction:: ddma.methods.lure_reduction.reduce_lure
+.. autoclass:: ddma.methods.lure_reduction.LureReduction
+   :members: order, peak_error_bound, energy_error_bound, guarantee, as_abstraction
+.. autoclass:: ddma.methods.lure_reduction.LureErrorBound
+.. autoexception:: ddma.methods.lure_reduction.SmallGainError
+.. autofunction:: ddma.methods.lure_reduction.peak_gains
+.. autoclass:: ddma.methods.lure_reduction.PeakGains
+.. autofunction:: ddma.methods.lure_reduction.energy_gain
+.. autofunction:: ddma.methods.lure_reduction.peak_error_from_gains
+.. autofunction:: ddma.methods.lure_reduction.energy_error_from_gains
+
+.. automodule:: ddma.benchmarks.flexible_beam
+   :members: beam_modes, supported_beam, damped_beam
+
 Systems with time delays (``ddma.methods.time_delay``)
 ------------------------------------------------------
 
