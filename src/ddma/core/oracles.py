@@ -26,7 +26,11 @@ The protocol (:class:`SuccessorOracle`) is deliberately small so that outside to
   :class:`ddma.core.Assumption`, uncertified when an ingredient is assumed but not known to
   hold, for example a numerical integration whose error is neglected);
 - ``sources``: citations of the method;
-- ``name``: a short name for notes.
+- ``name``: a short name for notes;
+- ``margin`` (optional, default 0): the relative margin against rounding by which every box
+  was widened with :func:`ddma.core.sets.widen`. The grid builders take it off again when they
+  check that a step stays in :math:`X` (:func:`ddma.core.sets.boxes_inside`); without it a box
+  that passes :math:`X` only by its margin is refused.
 
 An oracle may also offer ``set_image(lo, hi, u) -> (ylo, yhi, sets)`` (:class:`SetOracle`):
 the same boxes plus, per row, a list of sets (each with the capability
@@ -161,6 +165,7 @@ def build_oracle_abstraction(
         system=system,
         method_name=method_name or "ddma.oracles",
         successor_sets=successor_sets,
+        margin=getattr(oracle, "margin", 0.0),
     )
     if store is not None:
         refine_with_sets(abst, store)

@@ -74,6 +74,10 @@ for c = 0:(T - 1)
     end
     up = min(up, fp + rise); dn = max(dn, fp - fall);
 end
+for c = 0:(T - 1)   % the box holds the values found; rounding can miss them by a digit
+    fp = F(c*k + (1:k), :);
+    up = max(up, fp); dn = min(dn, fp);
+end
 wl = o.w_lo(:)'; wh = o.w_hi(:)';
 ylo = bsxfun(@plus, dn, wl); yhi = bsxfun(@plus, up, wh);
 ylo = ylo - 1e-12 * (1 + abs(ylo));

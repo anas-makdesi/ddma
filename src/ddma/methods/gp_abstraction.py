@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..core import Assumption, Citation
+from ..core.sets import widen
 from ..numerics.rkhs_regression import NoisyGaussianProcess
 
 __all__ = [
@@ -106,6 +107,8 @@ class GPOracle:
     """
 
     name = "Gaussian process"
+    #: relative margin against rounding on every box (:func:`ddma.core.sets.widen`)
+    margin = 1e-12
 
     def __init__(self, known, residuals, noise, parts: int = 4, clip=None, freeze: float = 0.0):
         self.known, self.residuals = known, tuple(residuals)
@@ -182,8 +185,7 @@ class GPOracle:
             a, b = self.residual_range(j, lo, hi)
             ylo[:, res.output] += a
             yhi[:, res.output] += b
-        slack = 1e-12 * (1 + np.maximum(np.abs(ylo), np.abs(yhi)))  # rounding
-        ylo, yhi = ylo - self.noise - slack, yhi + self.noise + slack
+        ylo, yhi = widen(ylo - self.noise, yhi + self.noise, self.margin)
         for i, (a, b) in self.clip.items():
             ylo[:, i], yhi[:, i] = np.maximum(ylo[:, i], a), np.minimum(yhi[:, i], b)
             if np.any(ylo[:, i] > yhi[:, i]):

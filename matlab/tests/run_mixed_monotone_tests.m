@@ -66,6 +66,18 @@ nfail = nfail + check(raises(@() ddma.build_mixed_monotone_abstraction( ...
     ddma.sign_stable_decomposition(@(x, u, w) x + 5, 1), {[0 0.5 1]}, [], [], ...
     'assume_invariant', true), 'ddma:build_mixed_monotone_abstraction'), ...
     'assume_invariant refuses an image outside X');
+% ------------------------------------------------------ steps ending at the border of X
+% x+ = 1.3 x + 0.09 on [-0.3, 0.3]: the first cell's corner goes to -0.3 - 5.6e-17
+grid6 = {linspace(-0.3, 0.3, 7)};
+dg = ddma.sign_stable_decomposition(@(x, u, w) 1.3 * x + u, 1, 1);
+Ag = ddma.build_mixed_monotone_abstraction(dg, grid6, 0.09, []);
+Ajb = ddma.build_jacobian_bound_abstraction(@(x, u) 1.3 * x + u, 1.3, 1.3, grid6, 0.09);
+leaves = 1.3 * -0.3 + 0.09 < -0.3;
+nfail = nfail + check(leaves && ~Ag.enabled(1) && ~Ajb.enabled(1), ...
+    'a step computed one digit outside X is refused');
+di = ddma.sign_stable_decomposition(@(x, u, w) x, 1, 1);
+Ai = ddma.build_mixed_monotone_abstraction(di, grid6, 0, []);
+nfail = nfail + check(all(Ai.enabled), 'a step that ends exactly on the border is kept');
 if nfail, error('%d mixed-monotone test(s) failed', nfail); end
 fprintf('mixed-monotone tests passed\n');
 end

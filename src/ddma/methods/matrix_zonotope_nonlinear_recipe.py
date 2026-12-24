@@ -140,7 +140,7 @@ def _register(mean_value: bool):
         + (", cut by its mean value form (ddma)" if mean_value else "")
         + ", grid abstraction, maximal safety controller",
         complexity=_COMPLEXITY,
-        version="1",
+        version="2",
     )
     def _recipe(view, ctx):
         return _run(view, ctx, mean_value, name)

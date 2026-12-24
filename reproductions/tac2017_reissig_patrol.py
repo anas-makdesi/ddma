@@ -114,7 +114,9 @@ def jacobian_abstraction(per_input: bool):
     def box_image(lo, hi, u):
         return images[tuple(u[0])].box_image(lo, hi, u)
 
-    return build_box_abstraction(box_image, GRID, INPUTS, CELLS, periodic=(2,))
+    return build_box_abstraction(
+        box_image, GRID, INPUTS, CELLS, periodic=(2,), margin=JacobianBoundImage.margin
+    )
 
 
 def obstacle_cells(abst) -> np.ndarray:

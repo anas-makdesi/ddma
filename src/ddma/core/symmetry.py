@@ -60,6 +60,7 @@ from collections.abc import Callable
 import numpy as np
 
 from .guarantees import Assumption, Citation
+from .sets import unwiden, widen
 
 __all__ = [
     "Symmetry",
@@ -710,6 +711,8 @@ class SymmetricOracle:
         self.n_computed = 0
         self.name = f"{getattr(base, 'name', 'oracle')} transported by {symmetry.name}"
         self.sources = tuple(getattr(base, "sources", ())) + (SYMMETRY_SOURCE,)
+        #: the base oracle's margin against rounding (0: none)
+        self.margin = float(getattr(base, "margin", 0.0))
 
     @property
     def n_cached(self) -> int:
@@ -739,6 +742,14 @@ class SymmetricOracle:
                 "the base oracle's disturbance box does not contain the turned disturbance "
                 f"box: need [{clo}, {chi}], have [{blo}, {bhi}]"
             )
+
+    def _transport(self, a_lo, a_hi, blo, bhi):
+        """The base boxes moved back. The margin against rounding is taken off before the move
+        and put on again after it, so that it fits the numbers of the moved box."""
+        if self.margin:
+            blo, bhi = unwiden(blo, bhi, self.margin)
+        lo, hi = self.symmetry.image_box(a_lo, a_hi, blo, bhi)
+        return widen(lo, hi, self.margin) if self.margin else (lo, hi)
 
     def box_image(self, lo, hi, u):
         """``(ylo, yhi)`` for cells ``[lo, hi]`` (k, n) and inputs ``u`` (k, m), as for
@@ -782,8 +793,8 @@ class SymmetricOracle:
         blo = self._lo[..., rows, :]
         bhi = self._hi[..., rows, :]
         if blo.ndim == 2:
-            return self.symmetry.image_box(a_lo, a_hi, blo, bhi)
-        parts = [self.symmetry.image_box(a_lo, a_hi, blo[i], bhi[i]) for i in range(blo.shape[0])]
+            return self._transport(a_lo, a_hi, blo, bhi)
+        parts = [self._transport(a_lo, a_hi, blo[i], bhi[i]) for i in range(blo.shape[0])]
         return np.stack([p[0] for p in parts]), np.stack([p[1] for p in parts])
 
     def assumption(self) -> Assumption:

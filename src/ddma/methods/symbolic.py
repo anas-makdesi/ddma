@@ -46,6 +46,7 @@ import numpy as np
 
 from ..core import Assumption, Citation, Guarantee, RelationHolds
 from ..core.exponential import ExponentialOutOfRange, linear_flow, rounding_margin
+from ..core.sets import boxes_inside
 
 __all__ = [
     "GridAbstraction",
@@ -413,8 +414,8 @@ class GridAbstraction:
         inputs only), restricting successors only shrinks
         :math:`Q(F_1)` in condition (ii), and an enabled pair's reach box lies in the box,
         so the related states keep the input in condition (i); disabling pairs is allowed
-        (Sec. VII, remark after Prop. VII.1). An enabled reach box may exceed the box by the
-        rounding slack of :func:`build_box_abstraction` (a relative 2e-12).
+        (Sec. VII, remark after Prop. VII.1). An enabled reach box, before it is widened
+        against rounding, lies in the box (:func:`build_box_abstraction`).
         """
         from ..core import Box, DiscreteTime, Method, UnknownSystem
         from ..core.abstractions import Abstraction
@@ -997,6 +998,7 @@ def build_box_abstraction(
     system=None,
     method_name: str | None = None,
     successor_sets: str = "union",
+    margin: float = 0.0,
 ) -> GridAbstraction:
     """Grid abstraction from any over-approximation of the one-step reachable set of a cell
     by a box, or by a union of boxes.
@@ -1030,13 +1032,16 @@ def build_box_abstraction(
       assumption); ``how``: a phrase for the guarantee note; ``sources``: citations of the
       construction (default: [reissig2017feedback] Thm. VIII.4); ``note``: replaces the
       default guarantee note.
+    - ``margin``: the relative margin against rounding by which ``box_image`` widened its
+      boxes (:func:`ddma.core.sets.widen`), 0 when it did not. A box may pass ``X`` by this
+      margin only.
     - ``system``: the concrete (discrete-time) system record, kept as the concrete side of
       :meth:`GridAbstraction.as_abstraction`; ``method_name``: the method's name in the
       record (default ``"ddma.symbolic"``).
 
     The successor cells of a pair are the closed cells that meet the box (the union of the
-    cells meeting each box); a pair is enabled only when every box lies in ``X`` up to a
-    relative 2e-12 (the rounding margin of a box image; unless ``assume_invariant``).
+    cells meeting each box); a pair is enabled only when every box, as computed before
+    it was widened by ``margin``, lies in ``X`` (unless ``assume_invariant``).
     Then "x lies in the cell" is a feedback refinement relation from
     the concrete system to the abstraction (Def. V.2 of [reissig2017feedback]: the
     successors of every related state are related only to successor cells) [elementary, as
@@ -1076,6 +1081,8 @@ def build_box_abstraction(
         uniform = True
     Up = FinitePointPartition(np.asarray(inputs, float))
     lo, hi = Xp.cell_boxes(np.arange(Xp.n_cells))
+    # successors must lie in X and in the cells (their box is X up to rounding of the edges)
+    in_lo, in_hi = np.maximum(X_lo, Xp.lo), np.minimum(X_hi, Xp.hi)
     n_q, n_p = Xp.n_cells, Up.n_cells
     shape = np.asarray(Xp.shape)
     enabled = np.zeros((n_q, n_p), bool)
@@ -1129,12 +1136,8 @@ def build_box_abstraction(
             ok, f, g = _index_boxes_edges(ylo, yhi, Xp.edges, X_lo, X_hi)
         if assume_invariant:
             ok = np.ones_like(ok)
-        else:  # a box that only reaches X's faces through the rounding margin of the
-            # caller's box image (e.g. a relative 1e-12) stays enabled
-            slack_lo = 2e-12 * (1 + np.abs(X_lo))
-            slack_hi = 2e-12 * (1 + np.abs(X_hi))
-            inside = (ylo >= X_lo - slack_lo) & (yhi <= X_hi + slack_hi)
-            ok = np.all(inside | per, axis=-1)
+        else:  # a state past the last cell has no cell and no input
+            ok = boxes_inside(ylo[..., ~per], yhi[..., ~per], in_lo[~per], in_hi[~per], margin)
         L = ylo.shape[0]
         if L > 1 and parts_first is None:
             parts_first = np.zeros((n_q, n_p, L, n), np.int32)

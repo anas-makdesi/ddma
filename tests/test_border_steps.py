@@ -1,0 +1,167 @@
+"""Steps that end at the border of the state set X (finding F-525): a pair whose computed step
+ends outside X is refused, also when only the last digit is outside, and a step that ends
+exactly on the border is kept."""
+
+import numpy as np
+import pytest
+
+from ddma import safety
+from ddma.core import Box, BoxMeasurement, build_knowledge_abstraction, build_measured_abstraction
+from ddma.core.oracles import build_oracle_abstraction
+from ddma.core.sets import boxes_inside, unwiden, widen
+from ddma.core.symmetry import SymmetricOracle, TranslationSymmetry
+from ddma.methods.embedding import (
+    EmbeddingSystem,
+    build_embedding_abstraction,
+    natural_inclusion,
+)
+from ddma.methods.gp_abstraction import AffineImage, GPOracle
+from ddma.methods.interval_reachability import MixedMonotoneReachability, MonotoneReachability
+from ddma.methods.jacobian_image import JacobianBoundImage, build_jacobian_bound_abstraction
+from ddma.methods.mixed_monotone import build_mixed_monotone_abstraction, sign_stable_decomposition
+from ddma.methods.symbolic import build_box_abstraction
+
+
+def linear(a):
+    """x+ = a x + u."""
+    return lambda x, u, w=None: a * x + u
+
+
+def _mixed(a, X, U, cells):
+    d = sign_stable_decomposition(linear(a), np.eye(1))
+    return build_mixed_monotone_abstraction(d, X, U, [cells])
+
+
+def _jacobian(a, X, U, cells):
+    return build_jacobian_bound_abstraction(
+        JacobianBoundImage(linear(a), [[a]], [[a]]), X, U, [cells]
+    )
+
+
+def _monotone(a, X, U, cells):
+    return build_oracle_abstraction(MonotoneReachability(linear(a), eps=[0]), X, U, [cells])
+
+
+def _tira(a, X, U, cells):
+    from ddma.methods.interval_reachability import JacobianBounds
+
+    b = JacobianBounds([[a]], [[a]])
+    return build_oracle_abstraction(MixedMonotoneReachability(linear(a), b), X, U, [cells])
+
+
+def _embedding(a, X, U, cells):
+    E = EmbeddingSystem(natural_inclusion(linear(a), 1, 1), X=X)
+    return build_embedding_abstraction(E, X, U, [cells])
+
+
+def _gaussian(a, X, U, cells):
+    known = AffineImage(np.array([[a]]), np.array([[1.0]]), np.zeros(1))
+    return build_oracle_abstraction(GPOracle(known, [], [0.0]), X, U, [cells])
+
+
+BUILDERS = [_mixed, _jacobian, _monotone, _tira, _embedding]
+
+
+@pytest.mark.parametrize("build", BUILDERS)
+def test_no_enabled_corner_leaves_X(build):
+    """Random growing maps whose inputs just hold the border: no corner of an enabled cell is
+    computed outside X. With the old tolerance (a relative 2e-12) this fails."""
+    rng = np.random.default_rng(1)
+    border = 0
+    for _ in range(60):
+        a, L = round(rng.uniform(0.8, 1.5), 2), round(rng.uniform(0.3, 3.0), 1)
+        U = np.unique(np.round(np.linspace(-1, 1, 5) * (a - 1) * L, 3) + 0.0)[:, None]
+        A = build(a, Box([-L], [L]), U, int(rng.integers(5, 30)))
+        e = A.X.edges[0]
+        for corner in (e[:-1], e[1:]):
+            y = a * corner[:, None] + U[:, 0]
+            assert np.all(np.abs(y[A.enabled]) <= L)
+            border += np.sum((np.abs(y) > L) & (np.abs(y) <= L + 1e-12))
+    assert border > 5  # the case occurs
+
+
+@pytest.mark.parametrize("build", BUILDERS + [_gaussian])
+def test_a_step_that_ends_on_the_border_is_kept(build):
+    """x+ = x: every step ends in its own cell, so all of X can be kept safe."""
+    A = build(1.0, Box([0.0], [1.0]), np.zeros((1, 1)), 4)
+    assert A.enabled.all()
+    assert safety(A, np.ones(4, bool)).domain.all()
+
+
+def test_the_state_that_left():
+    """x+ = 1.3 x + u on [-0.3, 0.3] with u = 0.09: exactly, -0.3 stays where it is, but it is
+    computed one digit outside, where the controller has no input."""
+    assert 1.3 * -0.3 + 0.09 == -0.30000000000000004
+    for build in BUILDERS:
+        assert not build(1.3, Box([-0.3], [0.3]), np.array([[0.09]]), 6).enabled[0, 0]
+
+
+def test_a_box_image_without_a_margin_gets_no_tolerance():
+    """Boxes that are not said to be widened must lie in X as they are."""
+    X, u = Box([0.0], [1.0]), np.zeros((1, 1))
+
+    def image(lo, hi, u):
+        return widen(lo, hi, 1e-12)
+
+    assert not build_box_abstraction(image, X, u, [4]).enabled[[0, 3], 0].any()
+    assert build_box_abstraction(image, X, u, [4], margin=1e-12).enabled.all()
+    # a partition whose edges miss X by rounding: the successors must lie in the cells too
+    from ddma import RectangularPartition
+
+    P = RectangularPartition([[0.0, 0.5, 1.0 - 5e-13]])
+    A = build_box_abstraction(lambda lo, hi, u: (lo, np.where(hi > 0.6, 1.0, hi)), X, u, P)
+    assert A.enabled[0, 0] and not A.enabled[1, 0]
+
+
+def test_measured_states_and_memory():
+    """The two builders for states read with an error use the same test."""
+    X, U = Box([-0.3], [0.3]), np.array([[0.09], [0.0]])
+    grow = MonotoneReachability(linear(1.3), eps=[0])
+    hold = MonotoneReachability(linear(1.0), eps=[0])
+    m = BoxMeasurement(1, 0.0)
+    assert not build_measured_abstraction(grow, m, X, U, [6]).enabled[0, 0]
+    assert build_measured_abstraction(hold, m, X, U, [6]).enabled[:, 1].all()
+    for oracle, p, kept in ((grow, 0, False), (hold, 1, True)):
+        A = build_knowledge_abstraction(oracle, m, X, U, [6], [6])
+        lo, _ = A.boxes(np.arange(A.n_states))
+        first = np.flatnonzero(lo[:, 0] == -0.3)
+        assert first.size and np.all(A.enabled[first, p] == kept)
+
+
+def test_margin_of_moved_boxes():
+    """A symmetric oracle takes the margin off, moves the box and puts it on again: cells far
+    from the representative keep the exact border."""
+
+    def image(step):
+        o = MonotoneReachability(step, eps=[0, 0])
+        t = TranslationSymmetry(2, axes=[0], step=0.25)
+        return SymmetricOracle(o, t)
+
+    def drift(x, u, w=None):
+        return np.stack([x[:, 0] + u[:, 0], x[:, 1]], axis=1)
+
+    X = Box([0.0, 0.0], [4.0, 1.0])
+    A = build_oracle_abstraction(image(drift), X, np.array([[0.0], [0.25]]), [16, 4])
+    col = np.arange(64).reshape(16, 4)
+    assert A.enabled[:, 0].all()
+    assert A.enabled[col[:15].ravel(), 1].all() and not A.enabled[col[15], 1].any()
+
+
+def test_widen_and_unwiden():
+    """``unwiden`` gives back the box, exactly for numbers above 1e-3 and never a smaller box
+    beyond 1e-27; the border test separates neighbouring floating-point numbers."""
+    rng = np.random.default_rng(0)
+    x = np.r_[rng.normal(size=20_000) * 10 ** rng.uniform(-20, 6, 20_000), 0, 1, 2, 0.7, -0.7]
+    x = x[:, None]
+    lo, hi = unwiden(*widen(x, x, 1e-12), 1e-12)
+    big = np.abs(x) > 1e-3
+    assert np.array_equal(lo[big], x[big]) and np.array_equal(hi[big], x[big])
+    assert np.all(lo <= x + 1e-27) and np.all(hi >= x - 1e-27)
+    a, b = unwiden([-np.inf], [np.inf], 1e-12)
+    assert a[0] == -np.inf and b[0] == np.inf
+    X = x[big][:, None]
+    assert boxes_inside(*widen(X, X, 1e-12), X, X, 1e-12).all()
+    above, below = np.nextafter(X, np.inf), np.nextafter(X, -np.inf)
+    assert not boxes_inside(*widen(X, above, 1e-12), X, X, 1e-12).any()
+    assert not boxes_inside(*widen(below, X, 1e-12), X, X, 1e-12).any()
+    assert not boxes_inside([[np.nan]], [[0.0]], [0.0], [1.0]).any()

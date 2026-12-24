@@ -277,7 +277,7 @@ bounded-derivative method (`makdesi2024datadriven`) ranges of the partial deriva
 
 | Entry | Alg. 5 | Alg. 5, mean value form | bounded derivatives (transitions) | estimated bounds | map known (`ddma.jacobian_image.safety`) |
 |---|---|---|---|---|---|
-| `acc2d_l4dc` | 0.905 | 0.905 | 0.895 (2,000) | 0.884 | 0.905 |
+| `acc2d_l4dc` | 0.898 | 0.898 | 0.895 (2,000) | 0.884 | 0.905 |
 | `lotka_volterra_2d` | 0.416 | 0.530 | 0.437 (2,000) | 0.427 | 0.504 |
 | `lotka_volterra_2d_euler` | 1.000 | 1.000 | 1.000 (2,000) | 1.000 | 1.000 |
 | `lorenz_tac` | 0.558 | 0.564 | 0.410 (500,000) | 0.208 | 0.560 |

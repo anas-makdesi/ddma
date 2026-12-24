@@ -77,6 +77,7 @@ from collections.abc import Callable
 import numpy as np
 
 from ..core import Assumption, Citation, Guarantee, ModelContainment
+from ..core.sets import widen
 
 try:  # the compiled kernel is optional
     from .. import _core
@@ -171,6 +172,9 @@ class JacobianBoundImage:
     The bounds must hold on every box passed to :meth:`box_image` (for an abstraction: on
     X times the input points or boxes).
     """
+
+    #: relative margin against rounding on every box (:func:`ddma.core.sets.widen`)
+    margin = _MARGIN
 
     def __init__(
         self,
@@ -268,7 +272,7 @@ class JacobianBoundImage:
                 yhi, ylo = self._lp(z_lo, z_hi, J_lo, J_hi, vals, verts, yhi, ylo)
         ylo = ylo + self.w_lo
         yhi = yhi + self.w_hi
-        return ylo - _MARGIN * (1 + np.abs(ylo)), yhi + _MARGIN * (1 + np.abs(yhi))
+        return widen(ylo, yhi, self.margin)
 
     #: evaluation points (boxes times points per box) handled at once by :meth:`box_image`
     CHUNK_POINTS = 2_000_000
@@ -408,6 +412,10 @@ class JacobianBoundImage:
                 fall = np.maximum(above[:, None, :] * neg_lo, below[:, None, :] * pos_hi).sum(-1)
                 upper = np.minimum(upper, fp + rise)
                 lower = np.maximum(lower, fp - fall)
+        for c in range(len(fracs)):
+            # the box holds the values found; rounding of p +- rise can miss them by a digit
+            lower = np.minimum(lower, fvals[row[c]])
+            upper = np.maximum(upper, fvals[row[c]])
         vals, verts = [], []
         for c, (t, frac) in enumerate(zip(grid, fracs)):
             if np.all((t == 0.0) | (t == 1.0)):
@@ -517,6 +525,7 @@ def build_jacobian_bound_abstraction(
         cells,
         assume_invariant=assume_invariant,
         cells_may_leave_X=cells_may_leave_X,
+        margin=image.margin,
         assumption=image.assumption(domain),
         how=(
             "box images from the growth cones of exact values of f at "
