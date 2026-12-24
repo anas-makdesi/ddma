@@ -55,7 +55,12 @@ $w_i(a) / a$, the **nonlinear dc gain**, says how strongly the inputs reach stat
 import numpy as np
 from ddma.core import Box, ContinuousTimeSystem
 from ddma.methods.dc_gain_reduction import (
-    cluster_model, cluster_states, nonlinear_dc_gain, select_states, steady_upper_bounds, truncate,
+    cluster_model,
+    cluster_states,
+    nonlinear_dc_gain,
+    select_states,
+    steady_upper_bounds,
+    truncate,
 )
 
 W = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0]])  # gene 1 acts on 2 and 3, gene 2 on 3
