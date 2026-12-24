@@ -649,11 +649,13 @@ def check_network_contracts(
     faces, used = [], []
     if initial == "network":
         init = net.system.state_space if net.system.initial is None else net.system.initial
-        total = sum(c.invariant.dim for c in cs)
-        if getattr(init, "dim", total) != total:
-            raise ValueError(
-                f"the network's initial set has dimension {init.dim}, its state has {total}"
-            )
+        factors, total = getattr(init, "factors", None), sum(c.invariant.dim for c in cs)
+        if factors is None or len(factors) != len(cs):  # else checked part by part below
+            dim = _support_box(init, "the network's initial set").dim
+            if dim != total:
+                raise ValueError(
+                    f"the network's initial set has dimension {dim}, its state has {total}"
+                )
     parts = _network_initial_parts(net) if initial == "network" else [c.invariant for c in cs]
     for i, (comp, c) in enumerate(zip(comps, cs)):
         A = []
@@ -736,8 +738,15 @@ def _guarantee(net, cs, levels, rule, Ue, We, initial, clipped) -> Guarantee:
         out.append(
             Assumption(
                 "vector_field_bounds",
-                f"the given functions bound the vector fields of {', '.join(bounded)} over boxes, "
-                "rounding errors included",
+                f"the given functions bound the vector fields of {', '.join(bounded)} over boxes",
+            )
+        )
+    if any(c.bounds is not None for c in cs):
+        out.append(
+            Assumption(
+                "bounds_rounding",
+                "the given bounds are right including their own rounding errors; they are used "
+                "without an allowance",
             )
         )
     if clipped:

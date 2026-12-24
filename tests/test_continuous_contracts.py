@@ -177,7 +177,7 @@ def test_example_10_margin(eps, ok):
     if ok:
         assert r.rule.theorem == 2 and r.guarantee.status == "published"
         assert {a.name for a in r.guarantee.assumptions} == {
-            "environment", "lipschitz", "vector_field_bounds", "signal_set",
+            "environment", "lipschitz", "vector_field_bounds", "bounds_rounding", "signal_set",
         }  # fmt: skip
         assert falsify_network_contracts(net, [c], horizon=5, step=0.05) is None
 
@@ -381,6 +381,35 @@ def test_initial_set_of_the_wrong_size():
     big = ring([scalar(-1.0, 0.5)] * 2, [[0, 1], [1, 0]], initial=Box([0.0] * 3, [0.1] * 3))
     with pytest.raises(ValueError, match="initial set"):
         check_network_contracts(big, [InvarianceContract(Box([-1.0], [1.0]))] * 2)
+
+
+def test_initial_set_without_dim_is_measured_by_its_box():
+    class Hull:
+        dim = None
+
+        def __init__(self, n):
+            self.n = n
+
+        def box_hull(self):
+            return Box([0.0] * self.n, [0.1] * self.n)
+
+    cs = [InvarianceContract(Box([-1.0], [1.0]))] * 2
+    parts, W = [scalar(-1.0, 0.5)] * 2, [[0, 1], [1, 0]]
+    assert check_network_contracts(ring(parts, W, initial=Hull(2)), cs)
+    with pytest.raises(ValueError, match="initial set"):
+        check_network_contracts(ring(parts, W, initial=Hull(3)), cs)
+
+
+def test_given_bounds_list_their_rounding_as_an_assumption():
+    def f(x, u, w):
+        return -(x**3) + w
+
+    net = interconnect([ContinuousTimeSystem(f, WIDE, NONE, Box([-1], [1]))])
+    c = InvarianceContract(
+        Box([-1.0], [1.0]), lipschitz="all", bounds=natural_inclusion(f, 1, 0, 1)
+    )
+    g = check_network_contracts(net, [c], initial="invariant").guarantee
+    assert "bounds_rounding" in [a.name for a in g.assumptions]
 
 
 def test_signal_set_of_the_wrong_size_is_refused_with_every_theorem():
