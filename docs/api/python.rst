@@ -1007,6 +1007,7 @@ R-0153); see :doc:`../methods/luetzow2026datadriven`.
 .. autofunction:: ddma.methods.conformant_identification.calibration_size
 
 .. automodule:: ddma.methods.conformant_identification_recipe
+
 Control from one short recording (``ddma.methods.data_interface``)
 ------------------------------------------------------------------
 
