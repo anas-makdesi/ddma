@@ -7,7 +7,7 @@
 ## Status
 
 - MATLAB: planned (full parity, later stage).
-- Comparison: registered as `ddma.data_reduced_models.free_run` on the task `output_safety_control`.
+- Comparison: registered (`ddma.data_reduced_models.free_run`).
 
 ## System class
 
@@ -30,12 +30,18 @@ rng = np.random.default_rng(0)
 A, B = np.array([[-1.0, 0.5], [0.2, -2.0]]), np.array([[0.0], [1.0]])  # unknown to the method
 X, U = rng.uniform(-1, 1, (20, 2)), rng.uniform(-1, 1, (20, 1))
 model = certified_reduced_model(
-    X, U, X @ A.T + U @ B.T,        # states, inputs, derivatives
-    [[-0.1]], [[1.0]],              # the reduced model: z' = -0.1 z + v
+    X,
+    U,
+    X @ A.T + U @ B.T,  # states, inputs, derivatives
+    [[-0.1]],
+    [[1.0]],  # the reduced model: z' = -0.1 z + v
     anchor=([[1.0, 0.0]], [[1.0]]),  # z predicts the first state
-    x_hat_max=2.0, u_hat_max=0.5, noise=1e-3, feedback_max=5.0,
+    x_hat_max=2.0,
+    u_hat_max=0.5,
+    noise=1e-3,
+    feedback_max=5.0,
 )
-model.output_bound()                               # distance to the real state, at all times
+model.output_bound()  # distance to the real state, at all times
 model.interface.concrete_inputs(X[0], [0.3], [0.1])  # the input for the real system
 ```
 

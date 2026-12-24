@@ -926,13 +926,15 @@ class FreeRunController:
     :meth:`DataReducedModel.nearest_start`. The outputs, the inputs and :math:`|\\hat x|` are then
     known up to a radius that shrinks by the factor ``model.rate`` per step down to
     ``model.level``, and :meth:`certified` checks them at every step up to ``horizon``. Same methods
-    as :class:`ddma.core.RefinedController`; the memory is ``(x_hat, k)``."""
+    as :class:`ddma.core.RefinedController`; the memory is ``(x_hat, k)``. ``guarantee``: the
+    core guarantee of the closed loop, if the caller states one."""
 
     model: DataReducedModel
     C: np.ndarray
     safe: Box
     U: Box
     horizon: int
+    guarantee: Any = None
     measures_plant: bool = field(default=True, init=False)
 
     def __post_init__(self):

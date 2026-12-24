@@ -104,6 +104,7 @@ def test_registry():
         "random_switched_lahijanian",
         "scalar_map_tac",
         "scalar_map_thesis",
+        "six_state_samari",
         "thermal_two_zone",
         "thermal_two_zone_read",
         "two_zone_heating_haesaert",
@@ -131,6 +132,7 @@ def test_registry():
         "dcdc_boost",
         "iss_iss01",
         "iss_isu01",
+        "six_state_samari",
         "thermal_two_zone",
         "thermal_two_zone_read",
     ]

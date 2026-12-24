@@ -67,7 +67,7 @@ def benchmark() -> Benchmark:
         ),
         tags={"linear", "control", "stable", "disturbance", "python_only"},
         source=Source("samari2026hierarchical", "Section V (matrices, disturbance)"),
-        setup={"steps": STEPS, "measured": "the state at every step"},
+        setup={"steps": STEPS, "measured": "the state at every step", "X0_source": "ddma's choice"},
         reported={},
         status="verified",
         notes=(

@@ -50,6 +50,9 @@ def _record_runs(view, ctx, T: int):
 class _Nothing:
     """The result when no certificate was found: it certifies no state."""
 
+    def __init__(self, guarantee):
+        self.guarantee = guarantee
+
     def certified(self, x0):
         """False for every row."""
         return np.zeros(len(np.atleast_2d(x0)), bool)
@@ -89,9 +92,9 @@ def _applies(view):
         (
             ComplexityStep(
                 "simulation function",
-                "semidefinite programs of size 3 n_x + n_u, one per rate tried",
+                "O(n_x^6.5) per rate tried",
                 Citation(DISCRETE, "Section IV-B"),
-                "time O(n_x^6.5) by the source's estimate",
+                "the source's estimate for one semidefinite program of size 3 n_x + n_u",
             ),
             ComplexityStep("certify one state", "O(N p n_x)", None, "derived: N products"),
         )
@@ -130,7 +133,7 @@ def _free_run(view, ctx):
         g = Guarantee(SpecificationSatisfied(TASK), note="empty: no state is certified", **base)
         return Outcome(
             _summary(g),
-            result=_Nothing(),
+            result=_Nothing(g),
             metrics={"representation_size": p, "n_samples": T},
             representation="states of the reduced model",
             record=record,
@@ -145,7 +148,7 @@ def _free_run(view, ctx):
     err = model.coordinate_bounds(0.0, s.C)
     return Outcome(
         _summary(g),
-        result=FreeRunController(model, s.C, safe, Ub, N),
+        result=FreeRunController(model, s.C, safe, Ub, N, guarantee=g),
         metrics={
             "representation_size": p,
             "n_samples": T,
