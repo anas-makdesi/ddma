@@ -151,6 +151,9 @@ def test_harness_quick(bas):
 
     names = [m.name for m in cmp.methods("output_safety_control")]
     assert names == [
+        "ddma.data_balanced_truncation.plan.k2",
+        "ddma.data_balanced_truncation.plan.k3",
+        "ddma.data_balanced_truncation.plan.k4",
         "ddma.data_reduced_models.free_run",
         "ddma.hierarchical_control.invariant.k2.measured",
         "ddma.hierarchical_control.invariant.k3.measured",

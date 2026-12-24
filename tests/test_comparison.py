@@ -333,6 +333,8 @@ OK_RUNS = {
     # model-reduction track, control through a reduced model (three building entries; the
     # methods that take two inputs also on six_state_samari)
     "ddma.data_reduced_models.free_run": 4,
+    # balanced truncation from the same data (Burohman et al. 2023)
+    **{f"ddma.data_balanced_truncation.plan.k{k}": 4 for k in (2, 3, 4)},
     "ddma.reduced_control.open_loop_exact": 4,
     "ddma.reduced_control.bt.k2": 3,
     "ddma.reduced_control.bt.k3": 3,
