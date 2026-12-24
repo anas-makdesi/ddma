@@ -113,7 +113,8 @@ def _abstraction(view, ctx, edges, inputs):
         def box_image(lo, hi):
             z_lo, z_hi = np.tile(middle, (2, len(lo), 1))
             z_lo[:, use], z_hi[:, use] = lo, hi
-            y_lo, y_hi = image.box_image(z_lo[:, :n], z_hi[:, :n], z_lo[:, n:])
+            # not widened: hit() compares it with X and widens it for the cells
+            y_lo, y_hi = image.computed_box(z_lo[:, :n], z_hi[:, :n], z_lo[:, n:])
             return y_lo[:, [i]], y_hi[:, [i]]
 
         return Module([names[j] for j in use], states[i] + "'", box_image, text)

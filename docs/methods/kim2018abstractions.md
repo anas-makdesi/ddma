@@ -83,7 +83,7 @@ The first number needs a word. The preprint cuts $[0, 32]$ into 32 bins and give
 cells that only touch count. The number in the table belongs to cells around 0, 1, ..., 31 and the range $[0, 31]$. It was chosen because it comes closest to the printed one. For the vehicle, the source's sampling and the rule for cells that only touch are not stated, and the difference of 6 % is not explained.
 
 **Against ddma's other methods.** On the shared benchmarks each state coordinate is one module, with the box images of `ddma.jacobian_image` (Anas Makdesi's bounded-derivative method with a known model) on the
-same grid. The winning cells and the number of transitions are the same on all 15 entries, as they must be; what changes is the work:
+same grid. The winning cells and the number of transitions are the same on all 17 entries, as they must be; what changes is the work:
 
 | entry, quick grid | evaluations of the model | time |
 |---|---|---|

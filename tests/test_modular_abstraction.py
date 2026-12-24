@@ -706,3 +706,17 @@ def test_stored_controllers_come_back():
         assert np.array_equal(back.contains(x), c.contains(x))
         assert back.abstraction.n_transitions() == A.n_transitions()
         assert back.abstraction.safety(Box([-0.75] * 2, [0.75] * 2)).n_winning() == 36
+
+
+def test_a_step_computed_beyond_the_border_is_refused():
+    # 1.3 * (-0.3) + 0.09 is computed as -0.30000000000000004, a state in no cell (F-525)
+    f = Module.monotone(["x", "u"], "x'", lambda z: 1.3 * z[:, 0] + z[:, 1])
+    x = Wire.grid(-0.3, 0.3, 6)
+    for rounding in (0.0, 1e-12, 1e-9):
+        A = modular_abstraction(
+            [f], {"x": x, "u": Wire(values=[0.09, 0.0900001])}, ["x"], ["u"], rounding=rounding
+        )
+        assert A.finite_transitions().enabled_mask[0].tolist() == [False, True]
+    # one that ends exactly on the border is kept
+    assert x.hit([-0.3, 0.25], [-0.25, 0.3])[1].all()
+    assert not x.hit([np.nextafter(-0.3, -1), 0.25], [-0.25, np.nextafter(0.3, 1)])[1].any()

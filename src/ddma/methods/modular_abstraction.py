@@ -142,11 +142,11 @@ class Wire:
         cells (a common end point is enough); ``"half_open"`` counts cells that own their lower
         end only (the last one both). For a list of values: the interval must be one of the
         values, up to ``rounding`` relative to that value (0 only by 0), since the modules that
-        read the wire see the listed value instead. Intervals are first made longer by
-        the relative ``rounding``, for images computed in floating point, and one that ends
-        outside the range by no more than this still fits, as in ddma's other grids; with 0 they
-        are taken as exact. Around a circle the relative length is at least 1e-14, because
-        subtracting full turns rounds too."""
+        read the wire see the listed value instead. An interval must lie in the range as it was
+        computed (one that ends exactly on the border fits), as in ddma's other grids. To find
+        its cells it is made longer by the relative ``rounding``, for images computed in
+        floating point; with 0 it is taken as exact. Around a circle the relative length is at
+        least 1e-14, because subtracting full turns rounds too."""
         if rule not in _CELL_RULES:
             raise ValueError(f"rule must be one of {_CELL_RULES}")
         if not 0 <= rounding <= _TOL:
@@ -161,14 +161,14 @@ class Wire:
             pad = rounding * np.abs(self.values)
             hit = (np.abs(lo - self.values) <= pad) & (np.abs(hi - self.values) <= pad)
             return hit & ok[:, None], ok & hit.any(axis=1)
-        lo, hi = lo - pad, hi + pad
         a, b = self.edges[:-1], self.edges[1:]
+        # beyond the range there is no cell: the interval as computed must not pass it
+        fits = ok & (lo[:, 0] >= a[0]) & (hi[:, 0] <= b[-1])
+        lo, hi = lo - pad, hi + pad
         if not self.periodic:
             above = lo <= b if rule == "closed" else lo < b
             if rule == "half_open":
                 above[:, -1] = lo[:, 0] <= b[-1]
-            # an end point outside the range by rounding only is accepted
-            fits = ok & (lo[:, 0] >= a[0] - 2 * pad[:, 0]) & (hi[:, 0] <= b[-1] + 2 * pad[:, 0])
             return above & (hi >= a) & fits[:, None], fits
         # an angle is wrapped here and in `index` with different rounding
         lo, hi = lo - 1e-14 * size, hi + 1e-14 * size
