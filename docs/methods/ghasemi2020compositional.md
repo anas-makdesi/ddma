@@ -41,7 +41,8 @@ The controller is $u = \bar u + M \zeta$ for a state $x = \bar x + T \zeta$ with
 
 No abstraction is built. The result carries a {class}`~ddma.core.Guarantee`: from every state in $\Omega_1 \times \dots \times \Omega_N$, all states and
 inputs stay in their sets, for ever or over the horizon. It does not rest on the solver: `verify_contracts` proves it again from the stored numbers with all rounding errors
-of the sets counted. The rounding in evaluating the controller is an assumption of the guarantee.
+of the sets counted. The rounding in evaluating the controller is an assumption of the guarantee. The controller also answers for points outside $\Omega_i$ by less than a relative $10^{-7}$,
+which the guarantee does not cover.
 
 "Not found" proves nothing. The programs look for sets and controllers of one form.
 
@@ -93,14 +94,15 @@ the other). 5000 parts (10,000 states) take about one minute.
 | 2024 version of Case Study 3 | solved, 10 to 10,000 states | solved and proven for 5, 15, 50 and 5000 parts; at least $k = 6$ generators needed, 12 for one network |
 
 In Case Study 1 the paper does not print $D_i$ and $U_i$. The slopes do not depend on them (for a large $U_i$), the position of the edges does. In Case Study 2 the text gives $X_1(t)$ without its sines,
-so that a half width becomes negative at $t = 5$; the figure and the 2024 version have them.
+so that a half width becomes negative at $t = 5$; the figure and the 2024 version have them. The figure shows the sets for 14 steps; contracts are also found for 15.
 
 Not reproduced: the position of the upper edge of Fig. 1, the run times of Table 1, the shapes of the sets in Fig. 2 (they are not unique), the networks of Table 1 with 10,000 and 20,000 states (one with 10,000 was solved by hand, in 68 s), and Case Studies 1, 2 and 4 of the 2024 version. See {doc}`/REPRODUCTION`.
 
 ## In the comparison
 
 `ddma.contract_search.safety` tries 5 values of $\beta$ and 4 numbers of generators and keeps the largest sets. It certifies all of the safe set on `thermal_two_zone` and `dc_motor_lavaei` in 0.3 s.
-On the new entry `double_integrators_ghasemi` (two coupled parts with four states) it certifies only 1.9 % of the safe set: each part is controlled from its own two states, and its set must be a zonotope kept by one linear rule.
+On the new entry `double_integrators_ghasemi` (two coupled parts with four states) it certifies only about 2 % of the safe set: each part is controlled from its own two states, and its set must be a zonotope kept by a rule that is linear in the factors $\zeta$. The other methods with a guarantee for this entry
+certify nothing: a grid that is fine enough for this disturbance has more than $6 \cdot 10^6$ cells.
 
 ## Limits
 

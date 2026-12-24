@@ -128,8 +128,8 @@ def _inclusion_weights(inner, outer, witness, P=None) -> np.ndarray:
     if P is None:
         P = np.linalg.pinv(outer)
     eta = float(np.max(_abs_sum(_residual([(1, outer, P), (-1, np.eye(n), None)], (n, n)))))
-    if not eta < 0.5:
-        return np.full(p, np.inf)
+    if p < n or not eta < 0.5:
+        return np.full(max(p, 1), np.inf)  # never empty: an empty array would pass every test
     fix = _up(np.abs(P) @ (r + 2 * eta * np.max(r, initial=0.0)), n)
     return _up(_abs_sum(witness) + fix, 2)
 
@@ -280,7 +280,13 @@ class LinearNetwork:
             raise ValueError(f"the {what} changes with time: give the network a horizon")
         if many and len(S) != self.horizon + extra:
             raise ValueError(f"the {what} needs {self.horizon + extra} entries, got {len(S)}")
-        out = tuple(_zonotope(s, f"the {what}") for s in (S if many else (S,)))
+        out = []
+        for s in S if many else (S,):
+            s = s.support if isinstance(s, Uncertainty) else s
+            if isinstance(s, Box):  # constraints rounded inwards, disturbances outwards
+                s = _box_zonotope(s, f"the {what}", outwards=what.startswith("disturbance"))
+            out.append(_zonotope(s, f"the {what}"))
+        out = tuple(out)
         if any(s.dim != n for s in out):
             raise ValueError(f"the {what} must have dimension {n}")
         return out if many else out[0]
@@ -334,8 +340,8 @@ class LinearNetwork:
                 LinearPart(
                     system.A[np.ix_(s, s)],
                     system.B[np.ix_(s, a)],
-                    _box_inside(Box(X.lo[s], X.hi[s])),
-                    _box_inside(Box(U.lo[a], U.hi[a])),
+                    _box_zonotope(Box(X.lo[s], X.hi[s]), "the state set"),
+                    _box_zonotope(Box(U.lo[a], U.hi[a]), "the input set"),
                     _mapped(system.E[s], W, system.c[s]),
                     {
                         j: system.A[np.ix_(s, o)]
@@ -382,13 +388,16 @@ class LinearNetwork:
         return LinearNetwork([LinearPart(*fields)], self.horizon)
 
 
-def _box_inside(B: Box) -> Zonotope:
-    """A zonotope inside the box, equal to it up to rounding."""
+def _box_zonotope(B: Box, what: str, outwards: bool = False) -> Zonotope:
+    """A zonotope inside the box (or around it, ``outwards``), equal to it up to rounding."""
     if not (np.all(np.isfinite(B.lo)) and np.all(np.isfinite(B.hi))):
-        raise ValueError("the state set and the input set must be bounded")
+        raise ValueError(f"{what} must be bounded")
     c = 0.5 * B.lo + 0.5 * B.hi
-    r = np.minimum(B.hi - c, c - B.lo)
-    r = np.maximum(r - 4 * _EPS * (np.abs(B.lo) + np.abs(B.hi)), 0.0)
+    room = np.where(B.lo == -B.hi, 0.0, 4 * _EPS * (np.abs(B.lo) + np.abs(B.hi)))
+    if outwards:
+        r = np.maximum(B.hi - c, c - B.lo) + room
+    else:
+        r = np.maximum(np.minimum(B.hi - c, c - B.lo) - room, 0.0)
     return Zonotope(c, np.diag(r))
 
 
@@ -622,7 +631,7 @@ def _largest_scale(C: Zonotope, S: Zonotope) -> float:
 
 
 class _PartProgram:
-    """The linear program of one part (eqs. (15) and (30) of the source, Thm. 1 for a horizon,
+    """The linear program of one part (eqs. (15) and (37) of the source, Thm. 1 for a horizon,
     Thm. 2 for unlimited time)."""
 
     def __init__(self, lp, weights: _Weights, i, k, beta, assumed, slack, extra=False):
@@ -744,7 +753,7 @@ class _PartProgram:
 
     def _inside(self, T, x, kind, t, s, slack):
         """:math:`\\langle \\bar x, s T \\rangle \\subseteq \\langle c, C \\mathrm{Diag}(\\alpha)
-        \\rangle` (+ a cube of half width d when ``slack``): Lemma 2 and eqs. (30d), (30e) of the
+        \\rangle` (+ a cube of half width d when ``slack``): Lemma 2 and eqs. (37d), (37e) of the
         source."""
         lp = self.lp
         base = self.w.base[kind, self.i, t]
@@ -825,7 +834,9 @@ class PartContract:
     time: one entry for unlimited time, one per instant over a horizon.
 
     - ``states`` :math:`\\mathcal X_i`, ``inputs`` :math:`\\mathcal U_i`: what the part guarantees;
-    - ``assumed``: the set :math:`W_i` of everything it may receive, as a zonotope in state units;
+    - ``assumed``: a set around everything it may receive, as a zonotope in state units: the box
+      around :math:`W_i` (or :math:`W_i` itself), enlarged by :math:`1 / (1 - \\beta)` for
+      :math:`\\beta > 0`, since it also has to hold the remainder :math:`E`;
     - ``viable`` :math:`\\Omega_i`, ``actions`` :math:`\\Theta_i`: the sets its controller keeps.
       They share their factors: :math:`x = \\bar x + T \\zeta`, :math:`u = \\bar u + M \\zeta` with
       :math:`\\|\\zeta\\|_\\infty \\le 1`.
@@ -884,8 +895,9 @@ class ContractSearchResult:
 
     def factors(self, i: int, x, t: int = 0) -> np.ndarray | None:
         """Factors :math:`\\zeta` in the unit box with :math:`x_i = \\bar x + T \\zeta`; None when
-        :math:`x_i` is not in :math:`\\Omega_i(t)` (up to 1e-7). Of all solutions one of least
-        maximum norm: in the plane from the vertices of the set, else by a linear program."""
+        :math:`x_i` is not in :math:`\\Omega_i(t)` (up to a relative 1e-7, 1e-9 in the plane). Of
+        all solutions one of least maximum norm: in the plane from the vertices of the set, else by
+        a linear program."""
         z, has = self._factors(i, np.asarray(x, float).reshape(1, -1), t)
         return z[0] if has[0] else None
 
@@ -904,9 +916,9 @@ class ContractSearchResult:
         rest = ~has & np.all(np.abs(Y) <= Z.radius() * (1 + 1e-7) + 1e-12, axis=1)
         if n == 2:
             z, size = _planar_factors(T, Y / scale)
-            ok = ~has & (size <= 1.0)
+            ok = ~has & (size <= 1.0 + 1e-9)
             out[ok], has = z[ok], has | ok
-            rest &= ~ok & ~((size > 1 + 1e-6) & np.isfinite(size))
+            rest &= np.isinf(size)
         one = np.ones((p, 1))
         for j in np.flatnonzero(rest):
             r = linprog(
@@ -937,7 +949,7 @@ class ContractSearchResult:
 
     def safe_inputs(self, x, t: int = 0):
         """``(u, has)``: :meth:`safe_input` for every row of ``x``; ``has`` is False (and the row of
-        ``u`` zero) outside the sets."""
+        ``u`` zero) outside the sets (up to the tolerance of :meth:`contains`)."""
         self._needs_contracts()
         X = np.atleast_2d(np.asarray(x, float))
         has, out, at = np.ones(len(X), bool), [], 0
@@ -951,7 +963,8 @@ class ContractSearchResult:
 
     def contains(self, x, t: int = 0):
         """Whether each row of ``x`` (stacked states) lies in :math:`\\Omega_1 \\times \\dots
-        \\times \\Omega_N` at time ``t``."""
+        \\times \\Omega_N` at time ``t``, up to a relative 1e-7 (1e-9 in the plane). The guarantee
+        covers the points inside only."""
         self._needs_contracts()
         X = np.atleast_2d(np.asarray(x, float))
         out, at = np.ones(X.shape[0], bool), 0
@@ -1014,9 +1027,9 @@ def evaluate_potential(
     base_inputs=None,
 ):
     """``(values, gradients)``: the potential :math:`V_i(\\alpha)` of every part and its gradient,
-    one row per part (eq. (30) of the source; the gradient from the dual solution, Sec. 6.2). A part
-    without any solution has the value ``inf`` and a gradient of NaN. The potential includes the
-    last instant of a horizon, as in the longer version."""
+    one row per part (eqs. (31), (37) of the source; the gradient from the dual solution, Sec. 6.2).
+    A part without any solution has the value ``inf`` and a gradient of NaN. The potential includes
+    the last instant of a horizon, as in the longer version."""
     w = _Weights(network, base_states, base_inputs)
     alpha = np.asarray(alpha, float).reshape(-1)
     if alpha.size != w.size or np.any(alpha < 0):
@@ -1297,7 +1310,8 @@ def _inside_error(inner: Zonotope, outer: Zonotope) -> str | None:
     if np.array_equal(inner.center, outer.center) and np.array_equal(inner.generators, G2):
         return None
     if G2.shape == (inner.dim, inner.dim) and not np.any(G2 - np.diag(np.diagonal(G2))):
-        bad = _abs_sum(G1) > np.abs(np.diagonal(G2))  # a box: exact comparison
+        # a box: exact comparison (not "<=" also catches overflow, inf - inf)
+        bad = ~(_abs_sum(G1) <= np.abs(np.diagonal(G2)))
         return None if not bad.any() else f"coordinate {int(np.argmax(bad))} sticks out"
     used = np.flatnonzero(np.any(G2 != 0, axis=0))
     G2 = G2[:, used]
@@ -1342,7 +1356,8 @@ def verify_contracts(network: LinearNetwork, contracts) -> tuple:
        where the error of the centres is counted in :math:`r`.
 
     Rounding errors are bounded and counted. The statement is about the network with the stored
-    matrices and sets and exact arithmetic in the controller."""
+    matrices and sets and exact arithmetic in the controller. The centre of the assumed set is not
+    used: the centre of what a part receives is computed again from the contracts of the others."""
     contracts = tuple(contracts)
     if len(contracts) != len(network):
         raise ValueError("give one contract per part")
@@ -1408,6 +1423,8 @@ def _step_error(net, contracts, i, t, unlimited) -> str | None:
     W = c.assumed[t]
     p, k = W.n_generators, T.shape[1]
     lead = k + p - T_next.shape[1]
+    if p < n:
+        return "the assumed set has fewer generators than states"
     if not 0 <= lead <= k:
         return "the numbers of generators do not fit"
     if not np.array_equal(T_next[:, T_next.shape[1] - p :], W.generators):
@@ -1437,7 +1454,7 @@ def _step_error(net, contracts, i, t, unlimited) -> str | None:
     G = W.generators
     if G.shape == (n, n) and not np.any(G - np.diag(np.diagonal(G))):
         total = _up(_abs_sum(*gens) + r, 2)
-        over = total > np.abs(np.diagonal(G))
+        over = ~(total <= np.abs(np.diagonal(G)))
         return None if not over.any() else f"coordinate {int(np.argmax(over))} of what it receives"
     # the assumed set lists the blocks in the order of the couplings, then the own disturbance,
     # and only the own part has room: correct the errors with it

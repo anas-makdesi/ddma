@@ -57,14 +57,14 @@ COMPLEXITY = Complexity(
     (
         ComplexityStep(
             "synthesis",
-            "one linear program with O(sum_i (n_i + m_i) k + sum_i |N_i| n_i) entries",
+            "O(sum_i (n_i + m_i) k + sum_i |N_i| n_i) entries in each of 20 linear programs",
             Citation(SOURCE, "Sec. 6.1"),
             "k generators per set, N_i the parts that part i reads; with the assumed sets replaced "
-            "by boxes. Repeated for each setting tried",
+            "by boxes. One program per setting tried",
         ),
         ComplexityStep(
             "query",
-            "one linear program with k unknowns per part",
+            "O(n_i k) entries in the linear programs, one per part (none for n_i = 2)",
             Citation(SOURCE, "eqs. (12), (16)"),
             "the factors of the state",
         ),

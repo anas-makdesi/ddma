@@ -257,6 +257,49 @@ def test_the_proof_uses_what_the_neighbours_guarantee():
     assert guarantee is None and any(w.startswith(f"part {i}") for w in why)
 
 
+@pytest.mark.parametrize(
+    "a,d,centre", [(1.0, 0.0, 9e-10), (1.0, 9e-10, 1e-10), (2.0, 1e-10, 5e-10)]
+)
+def test_a_tiny_disturbance_is_not_taken_for_none(a, d, centre):
+    """A contract that assumes nothing at all must not be proven by a solver's tolerance."""
+    D = Zonotope([centre], [[d]] if d else np.zeros((1, 0)))
+    net = LinearNetwork([LinearPart([[a]], np.zeros((1, 0)), Box([-1], [1]), Box([], []), D)])
+    none = Zonotope(np.zeros(0))
+    T = [[1.0]] if d and a == 1.0 else np.zeros((1, 0))
+    c = cs.PartContract(
+        (Zonotope([0.0], [[1.0]]),),
+        (none,),
+        (Zonotope([centre], np.zeros((1, 0))),),
+        (Zonotope([0.0], T),),
+        (Zonotope(np.zeros(0), np.zeros((0, np.shape(T)[1]))),),
+    )
+    guarantee, why = verify_contracts(net, [c])
+    assert guarantee is None and any("step" in w for w in why)
+
+
+@pytest.mark.filterwarnings("ignore::RuntimeWarning")
+def test_overflow_is_not_a_proof():
+    big = 1e200
+    net = LinearNetwork([scalar(big, None, big, 0.0, 1.0)])
+    B, none = Zonotope([0.0], [[big]]), Zonotope(np.zeros(0), np.zeros((0, 1)))
+    c = cs.PartContract((B,), (none,), (B,), (B,), (none,))
+    assert verify_contracts(net, [c])[0] is None
+    far = cs._inside_error(Zonotope([1.5e308], [[1.0]]), Zonotope([-1.5e308], [[1.0]]))
+    assert far is not None
+
+
+def test_boxes_are_rounded_to_the_safe_side():
+    box = Box([-3.0], [-2.9])
+    p = LinearPart([[0.5]], np.zeros((1, 0)), box, Box([], []), box)
+    net = LinearNetwork([p])
+    from fractions import Fraction as F
+
+    X, D = net.get(0, "X"), net.get(0, "D")
+    ends = [(F(Z.center[0]) - F(Z.radius()[0]), F(Z.center[0]) + F(Z.radius()[0])) for Z in (X, D)]
+    assert F(-3.0) <= ends[0][0] and ends[0][1] <= F(-2.9)
+    assert ends[1][0] <= F(-3.0) and F(-2.9) <= ends[1][1]
+
+
 def test_rounding_is_counted():
     """A set that touches its limit exactly is accepted for boxes, a set beyond it is not."""
     B = Zonotope([0.0], [[1.0]])

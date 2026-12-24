@@ -214,6 +214,7 @@ own symbol is given in the last column.
 | $[\underline{x}, \overline{x}]$ | box | | {class}`~ddma.core.Box` (`lo`, `hi`) |
 | $\{c + G a : a \in [-1, 1]^p\}$ | zonotope with centre $c$ and generator matrix $G$ | Althoff et al. 2021, Def. 3 | {class}`~ddma.core.Zonotope` (`center`, `generators`) |
 | $\{c + G \xi : \|\xi\|_\infty \le 1,\ A \xi = b\}$ | constrained zonotope; $\xi$ its factors (Alanwar et al. 2023 write $\beta$) | Scott et al. 2016, Def. 3 | {class}`~ddma.core.ConstrainedZonotope` (`center`, `generators`, `A`, `b`) |
+| $\langle c, G\, \mathrm{diag}(s) \rangle$, $s \ge 0$ | zonotope with a fixed template $G$ and identified scales $s$ (Lützow and Althoff 2026 write $\alpha$) | Lützow et al. 2026, eq. (6) | {class}`~ddma.methods.conformant_identification.ConformantModel` (`Gx`, `Gu`, `scales_x`, `scales_u`) |
 | $\mathcal{M} = \{C + \sum_i \beta_i G_i : \lvert\beta_i\rvert \le 1\}$, $\mathcal{N}$ | matrix zonotope; constrained matrix zonotope (factors with $\mathsf{A}\beta = \mathsf{b}$, the source's $\sum_i \beta_i A_i = B$ vectorised) | Alanwar et al. 2023, Defs. 2, 5 | {class}`~ddma.core.MatrixZonotope`, {class}`~ddma.core.ConstrainedMatrixZonotope` |
 | $\{x : \mathsf{H} x \le \mathsf{k},\ \mathsf{H}_{=} x = \mathsf{k}_{=}\}$ | polyhedron in H-representation (sans-serif: not the output map $H$ or the data count $K$) | Belta et al. 2017, App. A.1 ($H$, $K$) | {class}`~ddma.core.Polytope` (`H`, `k`, `H_eq`, `k_eq`) |
 | $V(X)$, $\operatorname{hull}(\cdot)$ | vertices of a polytope, convex hull | Belta et al. 2017, Defs. A.3, A.5 | {meth}`Polytope.vertices <ddma.core.Polytope.vertices>`, {meth}`~ddma.core.Polytope.from_vertices` |
@@ -525,7 +526,7 @@ simulation from $Z$ to $Y$ with equal outputs and the same input. The converse f
 **Contracts with weights** (Ghasemi, Sadraddini and Belta 2020, Sec. 5, `ghasemi2020compositional`). Part $i$ of a linear network guarantees $x_i \in \mathcal X_i(\alpha) = \langle c, C\,\mathrm{Diag}(\alpha) \rangle$ and
 $u_i \in \mathcal U_i(\alpha)$, zonotopes with fixed directions and **weights** $\alpha \ge 0$, inside its constraints $X_i$, $U_i$. It assumes that all it receives lies in $W_i(\alpha)$, the set that the
 guarantees of the others and $D_i$ produce. $\Omega_i = \langle \bar x_i, T_i \rangle$ is the set its controller keeps and $\Theta_i = \langle \bar u_i, M_i \rangle$ the inputs it uses. The
-**potential** $V(\alpha)$ is zero when all $\Omega_i$, $\Theta_i$ fit into the guarantees (the source writes $Z(c, G)$ for $\langle c, G \rangle$ and $D^{aug}_i$ for $W_i$; here $\alpha$ is not a confidence and $V$ not a noise box, R-0167).
+**potential** $V(\alpha)$ is zero when all $\Omega_i$, $\Theta_i$ fit into the guarantees (the source writes $Z(c, G)$ for $\langle c, G \rangle$ and $D^{aug}_i$ for what is received, a subset of $W_i$; here $\alpha$ is not a confidence and $V$ not a noise box, R-0167).
 
 **Steps of different length** (Janssens, Banse, Calbert and Jungers 2025, eq. (6),
 `janssens2025agile`). When the controller also chooses how long to hold each input, from a

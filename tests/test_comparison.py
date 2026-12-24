@@ -107,6 +107,8 @@ KNOWN_EMPTY = {
     ("ddma.embedding_envelope", "acc2d_l4dc"),
     ("ddma.embedding_envelope", "lorenz_tac"),
     ("ddma.embedding_envelope", "lotka_volterra_2d"),
+    # with a constant input the coupled integrators drift away under the disturbance
+    ("ddma.embedding_envelope", "double_integrators_ghasemi"),
     ("ddma.embedding_envelope", "thermal_two_zone"),
     # the growth-bound reach box spans many cells of the quick grid (Lipschitz constants in the
     # infinity norm): no winning cell with the leader in [5, 15] m/s
@@ -245,7 +247,7 @@ OK_RUNS = {
     "ddma.networked.reach": 2,
     "ddma.symbolic.bounded_derivatives": 10,
     "ddma.symbolic.bounded_derivatives.estimated": 10,
-    "ddma.embedding_envelope": 11,
+    "ddma.embedding_envelope": 12,
     # model track (immrax embedding systems): the five bounded safety entries
     "ddma.embedding.natural": 9,
     "ddma.embedding.jacobian": 10,
@@ -348,6 +350,9 @@ OK_RUNS = {
     "ddma.knowledge.horizon": 1,
     # Zamani-Arcak 2018 compositional aggregation (the nine-integrator network)
     "ddma.compositional.aggregation.reach": 1,
+    # Ghasemi et al. 2020, discrete-time linear entries: dc_motor_lavaei, thermal_two_zone, the
+    # network of two double integrators
+    "ddma.contract_search.safety": 3,
     # Makdesi's monotone abstraction in a frame: entries that declare an order cone
     "ddma.frame.monotone": 1,
     # Alanwar et al. 2023, linear entries with a noise box: the two building entries (output
@@ -355,6 +360,8 @@ OK_RUNS = {
     "ddma.matrix_zonotope.lti": 2,
     "ddma.matrix_zonotope.lti.safety": 3,
     "ddma.matrix_zonotope.lti.constrained.safety": 3,
+    # Luetzow et al. 2026: the same three safety entries, no noise bound used
+    "ddma.conformance.lti.safety": 3,
     # Lavaei and Frazzoli 2023: bounded safety entries without disturbance and with Jacobian
     # bounds, up to three states (non-empty on its DC motor only, see KNOWN_EMPTY)
     "ddma.sampled_bisimulation.grid.safety": 7,

@@ -11,9 +11,9 @@ Sec. 7 (read as arXiv:2208.01701v1). Three families, as functions:
   printed;
 - :func:`time_varying`: Case Study 2 of the first paper, three parts over a horizon.
 
-The registered entry has two neighbouring parts of the second version of Case Study 3, so that
-methods that grid the whole state set can run too (ddma's choice): distance 4 and :math:`\\lambda =
-0.1`, so :math:`A_{ij} = 0.02 \\begin{bmatrix} 1 & 1 \\\\ 1 & 1 \\end{bmatrix}`.
+The registered entry has two neighbouring parts of the second version of Case Study 3 (ddma's
+choice): distance 4 and :math:`\\lambda = 0.1`, so :math:`A_{ij} = 0.02 \\begin{bmatrix} 1 & 1 \\\\
+1 & 1 \\end{bmatrix}`.
 """
 
 import numpy as np
@@ -175,7 +175,9 @@ def benchmark() -> Benchmark:
         sets={"X": X, "U": U},
         spec=Specification("safety", {"safe": X}, description="every state in [-5, 5]"),
         tags={"linear", "bounded_noise", "network", "python_only"},
-        source=Source("ghasemi2024compositional", "Sec. 7, Case Study 3 (arXiv:2208.01701v1)"),
+        source=Source(
+            "ghasemi2024compositional", "Sec. 7, Case Study 3, unnumbered (arXiv:2208.01701v1)"
+        ),
         setup={"network": {"components": ((0, 1), (2, 3)), "inputs": ((0,), (1,))}},
         reported={},
         status="verified",
