@@ -3090,3 +3090,26 @@ Checks between sampling instants (option ``between_samples``; see :doc:`../guide
 .. autofunction:: ddma.comparison.register_metric
 
 .. autofunction:: ddma.comparison.default_budget
+
+Overlapping subsystems (``ddma.methods.overlapping``)
+-----------------------------------------------------
+
+Safety control of a large system by small abstractions that may model the same states (Meyer et al.
+2018; R-0158); see :doc:`../methods/meyer2018compositional`.
+
+.. automodule:: ddma.methods.overlapping
+   :no-members:
+
+.. autoclass:: ddma.methods.overlapping.Subsystem
+.. autoclass:: ddma.methods.overlapping.Decomposition
+   :members: centralized, overlaps, without_overlap, coarsening
+.. autofunction:: ddma.methods.overlapping.decompose_by_influence
+.. autoclass:: ddma.methods.overlapping.MixedMonotoneImage
+   :members: box_image, assumption
+.. autofunction:: ddma.methods.overlapping.overlapping_abstraction
+.. autoclass:: ddma.methods.overlapping.OverlappingAbstraction
+   :members: n_pairs, n_transitions, safety, compose, guarantee
+.. autoclass:: ddma.methods.overlapping.SubsystemAbstraction
+   :members: leaves, transitions, n_states, safety
+.. autoclass:: ddma.methods.overlapping.OverlappingController
+   :members: contains, safe_input, safe_inputs, allowed_values, n_winning, winning_fraction, domain, guarantee

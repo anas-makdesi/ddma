@@ -53,6 +53,7 @@ BUILTIN_RECIPES: tuple[str, ...] = (
     "ddma.methods.neural_regions_recipe",
     "ddma.methods.network_transitions_recipe",
     "ddma.methods.networked_control_recipe",
+    "ddma.methods.overlapping_recipe",
     "ddma.methods.partitioned_recipe",
     "ddma.methods.pwa_control_recipe",
     "ddma.methods.reachability_recipe",

@@ -1324,6 +1324,11 @@ _FEW_PROGRAMS = {"samples_per_axis": 40, "gammas": (0.05, 0.3, 0.9), "p_max": (1
 #: experiments of the sources (minutes). Entries without a line use ``Budget()``.
 PRESETS: dict[str, dict[str, Budget]] = {
     "quick": {
+        # the source's grid (Meyer, Girard and Witrant 2018, Sec. VI); not a registered entry, pass
+        # ddma.benchmarks.circular_rooms.benchmark_meyer() to compare
+        "rooms4_meyer": Budget(
+            n_data=2_000, cells=10, n_test=5_000, options={"input_cells": 3, "envelope_points": 100}
+        ),
         "scalar_map_tac": Budget(n_data=10_000, cells=20, n_test=5_000, options={"margin": 0.01}),
         "scalar_map_thesis": Budget(
             n_data=10_000, cells=20, n_test=5_000, options={"margin": 0.01}
@@ -1431,6 +1436,14 @@ PRESETS: dict[str, dict[str, Budget]] = {
         ),
     },
     "full": {
+        # the source's grid (Meyer, Girard and Witrant 2018, Sec. VI); not a registered entry, pass
+        # ddma.benchmarks.circular_rooms.benchmark_meyer() to compare
+        "rooms4_meyer": Budget(
+            n_data=20_000,
+            cells=10,
+            n_test=100_000,
+            options={"input_cells": 3, "envelope_points": 100},
+        ),
         "scalar_map_tac": Budget(
             n_data=1_000_000, cells=51, n_test=50_000, options={"margin": 0.01}
         ),

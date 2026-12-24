@@ -1,4 +1,5 @@
-"""``rooms3_swikir``: a ring of heated rooms (a network of scalar control systems).
+"""``rooms3_swikir``, ``rooms4_meyer``: a ring of heated rooms (a network of scalar control
+systems).
 
 Source: Swikir and Zamani [swikir2019compositional], Section 4.1 (read as arXiv:1805.06271v2),
 adapted there from Meyer, Girard and Witrant [meyer2018compositional]. Room :math:`i` has the
@@ -13,6 +14,12 @@ indices modulo :math:`n`, with :math:`a = 0.45`, :math:`b = 0.045`, :math:`m = 0
 The source takes :math:`n = 1000` rooms and the comfort zone :math:`[19, 21]` for every room.
 :func:`rooms` builds a ring of any length with any parameters. The entry has :math:`n = 3`, the
 smallest ring, so that methods that grid the whole state set can run too (ddma's choice).
+
+``rooms4_meyer`` is the first case of Meyer, Girard and Witrant [meyer2018compositional], Section
+VI (read as arXiv:1704.07124v2): the same equation and numbers, :math:`n = 4`, and a different
+comfort zone per room. It is not in the registry of :mod:`ddma.benchmarks`, because running every
+method on four states and four inputs takes several minutes; pass :func:`benchmark_meyer` to
+:func:`ddma.comparison.compare`.
 """
 
 import numpy as np
@@ -86,4 +93,31 @@ def benchmark() -> Benchmark:
             "The source has n = 1000 rooms; n = 3 is ddma's choice.",
             "The source states no state set; X is the comfort zone.",
         ),
+    )
+
+
+def benchmark_meyer() -> Benchmark:
+    """Four rooms with a comfort zone each, [17, 22], [19, 22], [20, 23] and [20, 22] degrees C."""
+    system = rooms(4, safe=Box([17, 19, 20, 20], [22, 22, 23, 22]))
+    S = system.state_space
+    return Benchmark(
+        id="rooms4_meyer",
+        catalogue_id="71",
+        title="Ring of four heated rooms with different comfort zones",
+        system=system,
+        sets={"X": S, "U": system.input_space},
+        spec=Specification(
+            "safety", {"safe": S}, description="every temperature in the comfort zone of its room"
+        ),
+        tags={"monotone", "network"},
+        source=Source("meyer2018compositional", "Section VI, Tables I and II (arXiv:1704.07124v2)"),
+        setup={"network": {"components": ((0,), (1,), (2,), (3,))}},
+        reported={
+            # winning cells with 10 cells per state axis and 3 input values per room, of 10000
+            "winning_cells_centralized": 8900,
+            "winning_cells_overlapping": 8710,
+            "winning_cells_no_overlap": 0,
+        },
+        status="verified",
+        notes=("The state set is the safe set (Assumption 1 of the source).",),
     )
