@@ -45,8 +45,8 @@ def _complexity(source):
             ),
             ComplexityStep(
                 "synthesis",
-                "T rounds of one predecessor, each n_x operations on decision diagrams; no "
-                "useful bound on their size is known (at most |Q| |P| times a constant)",
+                "O(T n_x |Q|^2 |P| log(|Q| |P|)) at worst, T rounds of n_x operations on decision "
+                "diagrams; far less when each state depends on few others",
                 None,
                 source,
             ),
