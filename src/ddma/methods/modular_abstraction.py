@@ -88,7 +88,7 @@ _FRR = Citation("reissig2017feedback", "Def. V.2, Thm. VI.3")
 _SAFE = Citation("tabuada2009verification", "Thm. 6.6")
 _REACH = Citation("tabuada2009verification", "Thm. 6.10")
 _CELL_RULES = ("closed", "half_open")
-_TOL = 1e-9  # largest relative rounding; a state this far outside the grid is on its border
+_TOL = 1e-9  # largest relative rounding; bounds how far a state on the border may miss it
 _ROWS = 1 << 18  # input cells per vectorized step
 
 
@@ -144,8 +144,10 @@ class Wire:
         values, up to ``rounding`` relative to that value (0 only by 0), since the modules that
         read the wire see the listed value instead. An interval must lie in the range as it was
         computed (one that ends exactly on the border fits), as in ddma's other grids. To find
-        its cells it is made longer by the relative ``rounding``, for images computed in
-        floating point; with 0 it is taken as exact. Around a circle the relative length is at
+        its cells it is made longer by the relative ``rounding`` plus 1e-12 (or ``rounding``, if
+        smaller), for images computed in floating point; with 0 it is taken as exact. A map
+        that passes through numbers much larger than 1 and than the range needs bounds
+        that include its rounding errors. Around a circle the relative length is at
         least 1e-14, because subtracting full turns rounds too."""
         if rule not in _CELL_RULES:
             raise ValueError(f"rule must be one of {_CELL_RULES}")
@@ -156,7 +158,8 @@ class Wire:
         lo, hi = np.where(ok, lo, 0.0)[:, None], np.where(ok, hi, 0.0)[:, None]
         ends = self.values if self.edges is None else self.edges
         size = np.maximum(np.maximum(np.abs(lo), np.abs(hi)), np.abs(ends).max())
-        pad = rounding * size
+        # never less than ddma.core.sets.widen adds: a map may pass through numbers of size 1
+        pad = rounding * size + min(rounding, 1e-12)
         if self.edges is None:
             pad = rounding * np.abs(self.values)
             hit = (np.abs(lo - self.values) <= pad) & (np.abs(hi - self.values) <= pad)
@@ -185,7 +188,8 @@ class Wire:
 
     def index(self, x) -> np.ndarray:
         """The cell of each number of ``x`` (half-open cells, the last one closed); -1 outside
-        the range. A number outside by rounding only (relative 1e-9) counts as the end point.
+        the range. A number outside by rounding only (relative 1e-9, but at most 1e-6 of the
+        width of the last cell) counts as the end point.
         For a list of values: the value equal to ``x`` up to a relative 1e-9."""
         x = np.asarray(x, float).ravel()
         if self.edges is None:
@@ -195,8 +199,12 @@ class Wire:
         if self.periodic:
             x = np.where((x >= a) & (x <= b), x, a + np.mod(x - a, b - a))
         i = np.searchsorted(self.edges, x, side="right") - 1
-        tol = _TOL * max(abs(a), abs(b))
-        return np.where((x >= a - tol) & (x <= b + tol), np.clip(i, 0, self.n - 1), -1)
+        size = max(abs(a), abs(b))
+        below, above = (
+            max(min(_TOL * size, 1e-6 * w), 4 * np.spacing(size))
+            for w in (self.edges[1] - a, b - self.edges[-2])
+        )
+        return np.where((x >= a - below) & (x <= b + above), np.clip(i, 0, self.n - 1), -1)
 
 
 # ------------------------------------------------------------------------------- modules
