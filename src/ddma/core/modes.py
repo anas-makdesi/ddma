@@ -31,7 +31,8 @@ Modes fixed by the state (piecewise-affine systems, Belta, Yordanov and Aydin Go
 Def. 6.1 and 6.2) are :class:`PiecewiseSystem`: the mode is the index of the region that
 holds the state. Modes that are part of the state (a hybrid automaton with guards, resets
 and invariants, Tabuada 2009, Def. 7.3; Henzinger 1996) are another record on the same
-:class:`Modes` set; the design page says where it goes. It is not built here.
+:class:`Modes` set: :class:`~ddma.core.HybridSystem` (:mod:`ddma.core.hybrid`), which can
+also read the two records of this module.
 """
 
 from __future__ import annotations

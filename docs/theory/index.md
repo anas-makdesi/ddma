@@ -199,6 +199,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0083 | control through a reduced model with a measuring interface (R-0038) when the plant state is read with an error in a box, also at the start: the reading error as one more unmeasured input of the joint run, exact per-step ranges, certificate for true initial states | new, reviewed (2026-12-18); elementary | {func}`ddma.methods.reduced_control.interface_ranges` (`V`), {func}`ddma.methods.reduced_control.control_through_reduction_measured` (`reading_error`), {class}`ddma.methods.reduced_control.MeasuredReducedModelController` |
 | R-0146 | success probability of a controller for a system learned by Bayesian regression, taken over the posterior | new, reviewed (2026-12-23) | not claimed in code |
 | R-0177 | cell boxes of a scalar periodic map from samples with a slope, second-derivative or frequency limit | new, reviewed (2026-12-24); elementary | not claimed in code |
+| R-0181 | finite model of a hybrid system (regions, guards, resets) with steps of fixed length: related by a feedback refinement when pairs that could leave a region or jump twice are refused | new, unproven | {func}`~ddma.core.build_hybrid_abstraction` |
 
 ## Retired IDs
 

@@ -260,6 +260,9 @@ _SCOPES: dict[str, str] = {
     "none": "no time (a static map)",
     "whole_runs": "a whole run of the continuous-time system, through the energy of its signals; "
     "single instants are bounded only through a storage (EnergyBound.peak)",
+    "jump_sides": "the sampling instants (or steps) and the states just before and just after "
+    "every jump of a hybrid system; nothing is claimed at the other times",
+    "event_order": "the order of the events of a run only, not the times at which they happen",
 }
 
 
@@ -288,7 +291,8 @@ class TimeScope:
       different length chosen by the controller: at :math:`t_k = \\tau_0 + \\dots +
       \\tau_{k-1}` only, CR-7), ``"steps"`` (discrete time by
       nature, or a discretisation taken as the system), ``"none"`` (static map),
-      ``"whole_runs"`` (signals compared by their energy, :mod:`ddma.core.energy`).
+      ``"whole_runs"`` (signals compared by their energy, :mod:`ddma.core.energy`),
+      ``"jump_sides"`` and ``"event_order"`` (hybrid systems, :mod:`ddma.core.hybrid`).
     - ``period``: :math:`\\tau`, when known.
     - ``sampled_from``: the :class:`SampledFrom` link, when there is one.
     - ``between_samples``: a guarantee (``ddma.core.Guarantee``) that the claim also holds
@@ -365,6 +369,11 @@ class TimeScope:
             return "over whole runs, by energy, not at single instants" + (
                 f" ({self.note})" if self.note else ""
             )
+        if self.kind == "jump_sides":
+            where = "at every step" if self.period is None else f"at sampling instants{tau}"
+            return f"{where} and on both sides of every jump"
+        if self.kind == "event_order":
+            return "in the order of events, whatever their times"
         return f"{self.kind}{tau}"
 
     def to_dict(self) -> dict:
