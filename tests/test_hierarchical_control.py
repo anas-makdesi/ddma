@@ -288,3 +288,48 @@ def test_a_small_miss_of_the_solver_is_repaired(repro):
     assert not check_quadratic_decay(bad, A, s.C, 0.5, "continuous")[0]
     good = _with_margins(bad, A, s.C, 0.5)
     assert check_quadratic_decay(good, A, s.C, 0.5, "continuous", tol=1e-12)[0]
+
+
+@pytest.mark.skipif(not sdp_available(), reason="needs CVXPY")
+def test_no_rate_is_lost_when_the_solver_misses_by_a_little(repro, monkeypatch):
+    """On Windows the solution at the best rate missed the check, and the gain was 0.799."""
+    from ddma.methods import hierarchical_control as hc
+    from ddma.numerics.certificates import check_quadratic_decay
+
+    s, P, am = repro.robot()
+    K = np.kron(repro.PAPER_K, np.eye(2))
+    best = simulation_function(s, am.system, P, am.Q, K=K, method="sdp").function
+    design, missed = hc._design_sdp, []
+
+    def misses(A, B, C, P, G, rate, **kw):
+        M, Kv = design(A, B, C, P, G, rate, **kw)
+        low, v = np.linalg.eigh(M - C.T @ C)
+        M = M - (low[0] + 1e-5) * np.outer(v[:, 0], v[:, 0])  # (4) fails by 1e-5
+        missed.append(not check_quadratic_decay(M, A + B @ Kv, C, rate, "continuous")[0])
+        return M, Kv
+
+    monkeypatch.setattr(hc, "_design_sdp", misses)
+    d = simulation_function(s, am.system, P, am.Q, K=K, method="sdp")
+    assert all(missed) and len(d.tried) == len(missed) == 10
+    assert best.gain < d.function.gain < 0.76  # 0.799 without the best rate
+    M, rate = d.function.M, d.function.rate
+    assert check_quadratic_decay(M, s.A + s.B @ K, s.C, rate, "continuous")[0]
+
+
+@pytest.mark.skipif(not sdp_available(), reason="needs CVXPY")
+@pytest.mark.parametrize(
+    "A, rate",
+    [
+        ([[-5.0, -4, 3], [3, -4, 3], [-6, -2, -2]], 4.5),
+        ([[-4.0, -4, 2], [-1, -4, -3], [2, 1, -6]], 6.5),
+    ],
+)
+def test_no_certificate_above_the_stability_margin(A, rate):
+    """Two eigenvalues add up to -2 rate: the Lyapunov equation of the repair is singular, and
+    its computed solution is a huge matrix that a relative tolerance would let through."""
+    s = _ct(A, np.eye(3)[:, :1], np.eye(3)[:1])
+    am = abstract_system(s, invariant_abstraction_map(s.A, s.C, 2))
+    with pytest.raises(CertificateError):
+        simulation_function(
+            s, am.system, am.P, am.Q, K=np.zeros((1, 3)), rate=rate, method="sdp"
+        )  # fmt: skip

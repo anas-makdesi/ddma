@@ -382,12 +382,20 @@ def _pieces(model, q: int, a, V, order, bounds=_checked):
     d_lo, d_hi = (d[order] for d in model.slopes(q, a))
     v = V[order]
 
+    gaps = v[:-1] - v[1:]  # >= 0
+
     def parts(x, y):
-        """sum_{i<j} (v_i - v_j) x_i + sum_{i>j} (v_i - v_j) y_i for every j."""
-        w = v.reshape(-1, *[1] * (x.ndim - 1))
-        before = np.cumsum(x, axis=0) - x, np.cumsum(w * x, axis=0) - w * x
-        after = y.sum(axis=0) - np.cumsum(y, axis=0), (w * y).sum(axis=0) - np.cumsum(w * y, axis=0)
-        return before[1] + after[1] - w * (before[0] + after[0])
+        """sum_{i<j} (v_i - v_j) x_i + sum_{i>j} (v_i - v_j) y_i for every j, as
+        sum_{k<j} gaps_k (x_0 + ... + x_k) - sum_{k>=j} gaps_k (y_{k+1} + ... + y_n). No term is
+        added and taken away again: a nearly infinite slope of one state would spoil the others."""
+        w = gaps.reshape(-1, *[1] * (x.ndim - 1))
+        out = np.zeros(x.shape)
+        # a gap of 0 counts as 0 also where the slope is infinite
+        before = np.where(w > 0, w * np.cumsum(x[:-1], axis=0), 0.0)
+        after = np.where(w > 0, w * np.cumsum(y[:0:-1], axis=0)[::-1], 0.0)
+        out[1:] = np.cumsum(before, axis=0)
+        out[:-1] -= np.cumsum(after[::-1], axis=0)[::-1]
+        return out
 
     with np.errstate(invalid="ignore"):  # infinite gradients, see _planes
         return v + parts(lo, hi), parts(d_lo, d_hi)
@@ -523,19 +531,27 @@ def _favourable(model, A: _Inputs, q: int, W, start, tol: float, rounds: int = 5
         raise ValueError("convex_concave bounds need a polytope as input set")
     points = A.corners - A.center  # planes and points relative to the centre of the set
     top, a, offsets, planes = 1.0, start, [], []
+    pull = 1.0
 
     def add(a):
         nonlocal top
         ok, slope, value = _planes(A, *h(a))
         if ok.any():
+            top = min(top, float((value + A.rise(slope, a))[ok].min()))
+            # the program cannot work with nearly infinite slopes (the values lie in [0, 1])
+            ok &= np.abs(slope @ points.T).max(axis=1) <= 1e9
             offsets.append((value + slope @ (A.center - a))[ok])
             planes.append(slope[ok])
-            top = min(top, float((offsets[-1] + A.rise(planes[-1], A.center)).min()))
+        return ok.all()
 
     add(A.center)  # at the edge of the set slopes may be infinite or nearly so
     for _ in range(rounds):
-        add(a)
-        if not planes:
+        if not add(a):
+            # an infinite slope gives the program no plane, and it could return the same point again
+            # and again: also take a point next to it, closer each time this happens
+            pull /= 4.0
+            add(a + pull * (A.center - a))
+        if not sum(map(len, planes)):
             break
         c, D = np.concatenate(offsets), np.concatenate(planes)
         # largest t with t <= c + D a, for a = a mixture of the vertices (weights mu)

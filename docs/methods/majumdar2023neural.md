@@ -135,7 +135,7 @@ one of the authors' code, which bounds $x_1$ only) the number of allowed pairs $
 | 2D car | 2.5e6 (2.2e6) | 0 (1.9e-5) | 56 (1210) |
 | 3D car | 3.9e6 (2.9e6) | 3.8e-2 (2.2e-3) | 155 (1050) |
 | pendulum | 7.0e5 (8.2e5) | 1.3e-4 (1.1e-3) | 71 (892) |
-| TORA | 4.3e7 (4.8e7) | 6.1e-3 (3.8e-4) | 370 (892) |
+| TORA | 4.3e7 (4.8e7) | 7.4e-3 (3.8e-4) | 373 (892) |
 
 **Synthesis (Alg. 3)** on the regression networks. Winning cells of the abstraction, and with the networks: 2D car
 10000 and 10000 of 10000, 3D car 8944 and 8831 of 9216, pendulum 316 and 316 of 2480, TORA 15504 and 15327 of 130321.

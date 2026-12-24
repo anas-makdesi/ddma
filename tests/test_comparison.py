@@ -895,7 +895,7 @@ def test_command_line(capsys, tmp_path):
             str(js),
         ]
     )
-    assert rc == 0 and "ddma.growth_map" in md.read_text()
+    assert rc == 0 and "ddma.growth_map" in md.read_text(encoding="utf-8")
     assert json.loads(js.read_text())["runs"][0]["status"] == "ok"
 
 
@@ -1300,8 +1300,10 @@ def test_command_line_shows_skipped_runs(tmp_path):
 
     md = tmp_path / "t.md"
     args = ["--benchmarks", "acc2d_l4dc", "--methods", "ddma.growth_map", "--markdown", str(md)]
-    assert main(args) == 0 and "not_applicable" not in md.read_text()
-    assert main([*args, "--show-skipped"]) == 0 and "not_applicable" in md.read_text()
+    assert main(args) == 0 and "not_applicable" not in md.read_text(encoding="utf-8")
+    assert main([*args, "--show-skipped"]) == 0 and "not_applicable" in md.read_text(
+        encoding="utf-8"
+    )
 
 
 # --------------------------------------------------------------------- M1 review (H4, H5, H9)

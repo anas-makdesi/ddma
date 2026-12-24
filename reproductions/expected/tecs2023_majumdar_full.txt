@@ -29,7 +29,7 @@ Table 4, controllers: |C| pairs, err_C = part of the cells in the table
   4D car             printed M_C is  3.99 bytes per number
   5D car             printed M_C is  3.98 bytes per number
   Inverted pendulum  printed M_C is 31.99 bytes per number  |C| 6.98e+05 (8.16e+05)  err_C 1.26e-04 (1.08e-03)  size 71 kB (892)
-  TORA               printed M_C is 32.01 bytes per number  |C| 4.31e+07 (4.78e+07)  err_C 6.09e-03 (3.78e-04)  size 370 kB (892)
+  TORA               printed M_C is 32.01 bytes per number  |C| 4.29e+07 (4.78e+07)  err_C 7.44e-03 (3.78e-04)  size 373 kB (892)
 
 Reach synthesis (Alg. 3) on the regression networks: winning cells
   2D car             of 10000: abstraction 10000, network 10000, Alg. 3 10000, as printed 10000
