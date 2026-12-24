@@ -517,6 +517,11 @@ $x^+ = A \mathcal{M}(x) + B u$, with $\mathcal{M}(x)$ a known list of monomials 
 $x$ and the model's state $\hat x$, and the interface $u = \hat u + k(x) - k(\hat x)$ keeps it small. The input $u$ must lie in
 $U$ as well, which the source leaves out (R-0154).
 
+**Linear system with a nonlinear part in the loop** (Besselink, van de Wouw and Nijmeijer 2012, `besselink2012model`).
+$\dot x = A x + B_u u + B_v v$, $y = C_y x$, $w = C_w x$ with $v = \varphi(w)$ (Lur'e-type system) or $v$ the output of a small nonlinear system
+driven by $w$. $\Gamma_{wv}$ is a bound of the largest $|w|$ per unit $|v|$ (peak gain), and the **loop gain** is $\Gamma_{wv}$ times the
+slope bound of the nonlinear part (R-0171).
+
 **System with time delays** (Pola, Pepe, Di Benedetto and Tabuada 2010, Sec. 2,
 `pola2010symbolic`). For $\dot x(t) = f(x(t), x(t - d_1), \dots, x(t - d_p), u)$ with
 $0 < d_i \le \Delta$ the state is not the point $x(t)$ but the **history**

@@ -237,6 +237,7 @@ CHECKS = {
     "tac2026_luetzow": (["reproductions/tac2026_luetzow.py"], "quick"),
     "tac2026_luetzow_full": (["reproductions/tac2026_luetzow.py", "--full"], "full"),
     "l4dc2025_samari": (["reproductions/l4dc2025_samari.py"], "quick"),
+    "tac2012_besselink": (["reproductions/tac2012_besselink.py"], "quick"),
     "rnc2015_pola": (["reproductions/rnc2015_pola.py"], "quick"),
     "ifac2024_aspeel": (["reproductions/ifac2024_aspeel.py"], "quick"),
     "tac2010_girard": (["reproductions/tac2010_girard.py"], "quick"),
@@ -277,6 +278,7 @@ TOLERANCE = {
     "arxiv2026_luetzow_full": (0.015, 0.02),
     "tac2026_luetzow": (0.015, 0.02),
     "tac2026_luetzow_full": (0.015, 0.02),
+    "tac2012_besselink": (0.0, 0.001),  # the last of four printed digits
 }
 
 
