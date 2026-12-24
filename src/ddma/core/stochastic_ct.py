@@ -462,6 +462,9 @@ class LinearJumpDiffusion(JumpDiffusionSystem):
     c: Any = None
     C: Any = None
 
+    #: built from the matrices, so :func:`~ddma.core.compose` does not compare them
+    derived_fields = ("drift", "diffusion", "n_brownian")
+
     def __post_init__(self):
         derived = (self.drift, self.diffusion)  # dataclasses.replace passes them back in
         if any(d is not None and not isinstance(d, _LinearPart) for d in derived):

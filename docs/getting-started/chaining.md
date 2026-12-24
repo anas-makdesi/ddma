@@ -12,6 +12,28 @@ Notation as on the [Concepts](concepts.md) page: relations are (concrete, abstra
 the *inner* step relates $T_c$ and $T_m$, the *outer* step $T_m$ and $T_a$; "left" is the
 system on the left of the relation's symbol.
 
+## The middle system must be one system
+
+A chain needs the same $T_m$ in both steps. With $x^+ = 0.5x + u$ in the first step and
+$x^+ = 2x + u$ in the second, two true steps ("each system is simulated by itself") would give the
+false statement that the first system is simulated by the second: from $x = 1$ with $u = 0$ the
+outputs are $0.5$ and $2$. So {func}`ddma.core.compose` accepts only one middle system, and refuses
+anything else, also with `strict=False`; the error names the parts that differ. Two records are one
+system when
+
+- they are the same object (the safe way: build the middle system once and use it in both steps), or
+- they have the same class and all their parts agree: sets, matrices, numbers, name, and the
+  systems inside them (the modes of a switched or piecewise system, the system under a step
+  counter). Labels such as `state_names` do not count.
+
+**Functions, learned models and noise laws are compared as objects**, because equality of two formulas cannot
+be decided. A nonlinear system whose formula is written down twice therefore counts as two systems;
+so does a linear system written down twice when its outputs are $Cx$ with $C \neq I$. A system with unknown dynamics
+({class}`ddma.core.UnknownSystem`) is known by its name: two records with the same name and
+sets are taken for the same plant, and records without a name only for themselves. In a system class
+of your own, keep what the dynamics depend on in fields of the dataclass; private attributes are
+taken for caches and not compared.
+
 ## Three possible answers
 
 1. **One relation.** The two relations compose into one relation of the same kind between
@@ -37,6 +59,8 @@ system on the left of the relation's symbol.
 | PAC alternating simulation (abstract), holds for most states of a cell | no known rule | the first move out of the middle system would need the state's law in the middle cells ([R-0097](../theory/R-0097.md)) | open | no (refused, with every other kind too) |
 | behaviour inclusion (concrete) | yes | $\varepsilon_1 + \varepsilon_2$ (one metric with the triangle inequality); exact stays exact | inclusion of sets is transitive; the sum by the triangle inequality of the distance between signals, Girard and Pappas 2007 (TAC), Prop. 4.3 **[elementary]** ([R-0059](../theory/R-0059.md)) | yes |
 | upper simulation (concrete) | yes **[elementary]** (ordering plus additive $\varepsilon$, as in the proof of Saoud et al. 2026, Prop. 1) | $\varepsilon_1 + \varepsilon_2$ | not stated in the source; Saoud et al. 2026 use Def. 4 only as a proof tool | no (relations of this kind cannot be built yet) |
+| energy similarity (concrete) | yes | weights as in {meth}`EnergyBound.then <ddma.core.EnergyBound.then>`; $\delta$ is at least 3 times the sum of the two. When the middle system has a disturbance, $\eta$ of the inner and $\mu$ of the outer step must be known | Pirastehzad et al. 2024, Prop. 1 (2) and its proof ([R-0164](../theory/R-0164.md)) | yes |
+| energy abstraction (abstract) | no known rule | the gain of the middle controller, an interface, need not respect $\rho$; its part that reads the states of the abstraction is an added input whose energy the bounds do not limit; no term cancels the middle disturbance | open ([R-0164](../theory/R-0164.md)) | refused |
 | simulation function (abstract) | **no known rule** in general | | see below | refused |
 
 Two simulation functions (Girard and Pappas 2009) do not chain by a known rule: the bound of

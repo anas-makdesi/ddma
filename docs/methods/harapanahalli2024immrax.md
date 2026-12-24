@@ -236,7 +236,7 @@ set certified, 0 invariance violations in every run:
 |---|---|---|---|---|
 | acc2d_l4dc | 0.905 | 0.905 | 0.905 | 0.905 |
 | lorenz_tac | 0.521 | 0.550 | 0.560 | not sign-stable |
-| lotka_volterra_2d | 0.515 | 0.504 | 0.504 | not sign-stable |
+| lotka_volterra_2d | 0.509 | 0.504 | 0.504 | not sign-stable |
 | lotka_volterra_2d_euler | 1.0 | 1.0 | 1.0 | 1.0 |
 | thermal_two_zone | 1.0 | 1.0 | 1.0 | 1.0 |
 
