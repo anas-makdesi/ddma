@@ -115,11 +115,46 @@ Otherwise one unknown per zonotope factor and data point (`luetzow2026reachset`,
 
 `reproductions/arxiv2026_luetzow.py` (numbers in brackets: the paper).
 
-REPRO_CONFID
+| result | paper | ddma |
+|---|---|---|
+| Example 6: chance that 500 runs give a coverage below 0.95 | less than $10^{-6}$ | $1.7 \cdot 10^{-7}$ |
+| Example 6: runs for a coverage of 0.98, confidence $1 - 10^{-6}$ | about 1160 | 1162 |
+| Fig. 3 (pendulum, 200 draws, 50 to 200 runs): draws below the bound with confidence 0.99 | 5 of 2400 | 13 of 2400 (24 are allowed) |
+| Fig. 3: number of runs that fix the solution | 2.2 to 2.7; simulation 2.8 to 2.9 | 2.4 to 3.5; simulation 2.9 to 3.0 |
+| Fig. 4 (quadrotor), sets without the linearisation error: new runs covered, small to large uncertainty | 0.90 to 0.70 | 0.87 to 0.67 |
+| Fig. 4, sets with the linearisation error: new runs covered; size ratio | 0.96; 1.07 to 1.30 | 0.91 to 0.93; 1.05 to 1.22 |
+
+Table III, 200 runs, 50 draws: share of 100 new runs covered in the sense that was asked for, and size of the sets relative to the reachset row.
+
+| | pendulum | | quadrotor | |
+|---|---|---|---|---|
+| | ddma | paper | ddma | paper |
+| reachset | 0.99, 1.00 | 0.99, 1.00 | 0.97, 1.00 | 0.97, 1.00 |
+| trace | 0.98, 1.00 | 0.98, 1.00 | 0.97, 1.01 | 0.97, 1.01 |
+| simulation | 0.98, 1.31 | 0.99, 1.30 | 0.95, 1.58 | 0.98, 1.67 |
+| box of the residuals, trace | 0.97, 1.60 | 0.98, 1.61 | 0.93, 1.36 | 0.91, 1.30 |
+| box of the residuals, simulation | 0.99, 1.33 | 0.99, 1.31 | 0.96, 1.81 | 0.97, 1.75 |
+
+In Fig. 3 the mean coverage stays above the bound for the mean in all cases but one (simulation, 50 runs: 0.940 against 0.941, within the
+scatter of 200 draws). The robot arm of Table III is not here.
 
 `reproductions/tac2026_luetzow.py`, Table II, cost relative to the true model with the true sets.
 
-REPRO_TAC
+Median (mean) over 100 test suites per system; the paper prints the mean over the systems.
+
+| system | true model, new sets | measurement errors only | parameters first, largest errors | parameters first, squared errors |
+|---|---|---|---|---|
+| paper, mean | 1.00 | 1.88 | 1.02 | 1.16 |
+| pedestrian | 1.00 (1.00) | 1.05 (1.06) | 1.02 (1.02) | 1.03 (1.03) |
+| pedestrian, ARX form | 1.00 (1.00) | 1.54 (1.53) | 1.03 (8.14) | 1.04 (7.77) |
+| Lorenz | 1.00 (1.00) | 1.35 (1.36) | 1.02 (1.03) | 1.04 (1.04) |
+| NARX1 | 1.26 (2.69) | 2.94 (3.99) | 1.25 (2.70) | 1.24 (3.02) |
+
+Two numbers do not fit the paper. For the ARX form the parameter search, started near 0 as in the paper, ends in a wrong local minimum in
+some suites (3 of the first 14; costs 20 to 50 times too large); started at the true parameters it finds them. For NARX1 even the true model needs
+sets of a larger cost than the true ones, in a few suites much larger. The paper prints neither its inputs nor how it draws the deviations, which may be the reason
+(a guess). The ARX form itself is printed with $p_2$ and $p_4$ swapped: as printed it is off by 42 from the state-space
+form, with $p_2 = -1$, $p_4 = -2$ by $6 \cdot 10^{-15}$.
 
 ## Not covered
 

@@ -1408,7 +1408,8 @@ def fit_parameters(family: Callable, p0, runs: Runs, loss: str = "max", centre=N
     errors (eq. (25)). ``centre(p)``: centres (c_x, c_u) added to the first state and inputs, when
     they are unknown too.
     Local search from ``p0``: least squares first, then for ``"max"`` a sequence of linear
-    programs on the largest errors. Returns the parameters; data used here must not be used again
+    programs on the largest errors. It can end in a wrong local minimum; try several ``p0`` when
+    the sets come out large. Returns the parameters; data used here must not be used again
     by :func:`identify` if its probability statement is wanted."""
     from scipy.optimize import least_squares
 
