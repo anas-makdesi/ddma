@@ -76,7 +76,7 @@ joined.bounded_by(1.5, bounds.states[-1])  # True: no run with u <= 1.5 exceeds 
 
 ## Complexity
 
-One run of the system per amplitude, together in one batch. Clustering: $O(K n^2)$ for $K$ amplitudes and $n$ states. Bounds from above: one more run per amplitude.
+One run of the system per amplitude, together in one batch. Clustering: $O(K n^2)$ for $K$ amplitudes and $n$ states. Bounds from above: for linear systems one linear solve and one run per amplitude; otherwise two runs, and more (also longer ones) when the first try fails.
 
 ## Known issues
 
@@ -128,7 +128,7 @@ Makdesi's bounded-derivative cones (`makdesi2023thesis`, [control through a redu
 | smallest error (ddma) | 3 | 0.074 | 92.8 % | 90.8 % |
 
 The errors are those of the first entry. Keeping two temperatures proves more than balanced truncation with two or three states, even where the error is larger. A likely reason, not tested: the output is one axis of the grid, so the safe range is a union of cells.
-On `bas7_control_12h_3std` no method proves anything. The clustered model with two or three clusters has errors of 1.7 K and more there, because it joins temperatures that start at different values, and is not registered.
+On `bas7_control_12h_3std` none of the methods of this table proves anything (methods that measure the plant at every step do, see [reduced control](reduced-control.md)). The clustered model with two or three clusters has errors of 1.7 K and more there, because it joins temperatures that start at different values, and is not registered.
 
 The order $y_r \le y$ is not used here: the disturbance and the deviations from the reference have both signs.
 

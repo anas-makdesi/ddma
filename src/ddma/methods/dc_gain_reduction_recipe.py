@@ -51,6 +51,8 @@ def _applies(view, order):
         return f"the output reads more than {order} states"
     if any(np.any(np.asarray(M) < 0) for M in (s.A, s.B, s.C)):
         return "the plant is not monotone in its coordinates (a negative entry in A, B or C)"
+    if np.max(np.abs(np.linalg.eigvals(s.A))) >= 1:
+        return "the plant is not stable, so it has no steady state for a constant input"
     return None
 
 

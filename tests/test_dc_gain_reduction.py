@@ -448,6 +448,12 @@ def test_methods_do_not_apply_when_the_output_reads_many_states():
     view = SimpleNamespace(system=s, n_u=1, n_x=6, sets={})
     assert "reads more than 2" in _applies(view, 2)
     assert "does not reduce" in _applies(view, 6)
+    s = LinearSystem(
+        A=np.diag([1.0, 0.5, 0.5]), B=np.ones((3, 1)), C=[[1.0, 0, 0]],
+        state_space=orthant(3), input_space=orthant(1), time=DiscreteTime(),
+    )  # fmt: skip
+    view = SimpleNamespace(system=s, n_u=1, n_x=3, sets={})
+    assert "not stable" in _applies(view, 2)
 
 
 def test_projected_model_works_with_the_measuring_interface():
@@ -464,3 +470,54 @@ def test_projected_model_works_with_the_measuring_interface():
             s, b.sets["X0"], U, W, b.spec.sets["safe_output"], 6, cells=(5, 5),
             inputs=np.array([[15.0]]), model=m, u_ref=[18.0],
         )  # fmt: skip
+
+
+def nonlinear(f, n, discrete=False):
+    record = DiscreteTimeSystem if discrete else ContinuousTimeSystem
+    return record(lambda x, u, w=None: np.column_stack(f(*x.T, u[:, 0])), orthant(n), orthant(1))
+
+
+@pytest.mark.parametrize(
+    "f, n, discrete, amplitude",
+    [
+        (lambda x, u: [u - x / (1 + x)], 1, False, 1.0),
+        (lambda x, u: [u - 2 * x / (1 + x)], 1, False, 2.0),
+        (lambda x, y, u: [y + u - x, x - y], 2, False, 1.0),
+        (lambda *z: [sum(z[:-1]) / 184 + z[-1]] * 184, 184, True, 1.0),
+    ],
+)
+def test_rounding_gives_no_bound_when_the_runs_are_unbounded(f, n, discrete, amplitude):
+    s = nonlinear(f, n, discrete)
+    with pytest.raises(ValueError, match="no upper bound"):
+        dg.steady_upper_bounds(s, dg.nonlinear_dc_gain(s, [amplitude], 20), 20)
+
+
+@pytest.mark.parametrize(
+    "f, n, discrete",
+    [
+        # a slow state that feeds another one: found with a longer run
+        (lambda x, y, z, u: [0.5 * x + u, 0.9 * y + x**2, 0.5 * z + y**2], 3, True),
+        (lambda x, y, z, u: [u - x, x**2 - 0.05 * y, y**2 - z], 3, False),
+        # a state that the input does not reach stays at 0
+        (lambda x, y, u: [u - x, y**2], 2, False),
+        (lambda x, y, u: [0.5 * x + u, y], 2, True),
+    ],
+)
+def test_bounds_of_cascades_and_of_states_at_rest(f, n, discrete):
+    s = nonlinear(f, n, discrete)
+    amplitudes = [0.1, 0.5, 1.0]
+    exact = dg.nonlinear_dc_gain(s, amplitudes, 2000).states
+    z = dg.steady_upper_bounds(s, dg.nonlinear_dc_gain(s, amplitudes, 50), 50).states
+    # the slow state (time constant 20) has not settled after 50, so its bound is less tight
+    assert np.all(z >= exact - 1e-12) and np.allclose(z, exact, rtol=0.08, atol=1e-6)
+
+
+def test_more_wrong_arguments_are_refused():
+    s = linear()
+    for step in (0, -1, np.nan):
+        with pytest.raises(ValueError, match="step"):
+            dg.nonlinear_dc_gain(s, [1.0], 2, step=step)
+    kw = dict(A=-np.eye(1), B=[[1.0]], C=[[1.0]], state_space=orthant(1), input_space=orthant(1))
+    cut = LinearSystem(**kw, time=ContinuousTime(), output_map=lambda x: np.minimum(x, 1))
+    with pytest.raises(NotImplementedError, match="output"):
+        dg.nonlinear_dc_gain(cut, [1.0], 2)

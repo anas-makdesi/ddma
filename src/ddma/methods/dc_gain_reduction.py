@@ -27,6 +27,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from itertools import product
 from typing import Any
 
 import numpy as np
@@ -48,6 +49,7 @@ from ..core import (
     SameInput,
 )
 from ..core.statespace import ContinuousTimeSystem, DiscreteTimeSystem, rk4_step
+from ..core.systems import identity_output
 from ..core.timedomain import is_continuous_time
 
 __all__ = [
@@ -96,9 +98,7 @@ def _check(system) -> None:
     if system.n_u == 0:
         raise ValueError("the system has no input")
     if isinstance(system, LinearSystem):
-        probe = np.eye(system.n_x)
-        h = system.output_map
-        if h is not None and not np.array_equal(np.asarray(h(probe)), probe @ system.C.T):
+        if not (system._linear_out or system.output_map is identity_output):
             raise NotImplementedError("a LinearSystem with an output other than C x")
         A = system.A
         if is_continuous_time(system.time):
@@ -125,20 +125,20 @@ def _run(system, x, u, horizon, step, extra=0.0) -> np.ndarray:
     return x
 
 
-def _check_horizon(system, horizon) -> None:
+def _check_horizon(system, horizon, step) -> None:
     if not (np.isfinite(horizon) and horizon > 0):
         raise ValueError("the horizon must be positive and finite")
     if not is_continuous_time(system.time) and horizon != int(horizon):
         raise ValueError("in discrete time the horizon is a whole number of steps")
+    if is_continuous_time(system.time) and not (np.isfinite(step) and step > 0):
+        raise ValueError("the step must be positive and finite")
 
 
 def _above(system, z, u) -> np.ndarray:
-    """Which rows satisfy f(z, u) <= 0. In discrete time f(z, u) <= z must hold by more than
-    rounding, or z + u = z for a large z would pass."""
+    """Which rows satisfy f(z, u) <= 0 (in discrete time f(z, u) <= z) by more than the rounding
+    of sums over the states, or z + u = z for a large z would pass."""
     ok = np.isfinite(z) & (z >= 0)
-    margin = 0.0
-    if not is_continuous_time(system.time):
-        margin = 4 * np.finfo(float).eps * np.abs(z)
+    margin = 4 * (system.n_x + 1) * np.finfo(float).eps * np.abs(z)
     return np.all(ok & (_drift(system, z, u) <= -margin), axis=1)
 
 
@@ -201,10 +201,10 @@ def nonlinear_dc_gain(
     a = np.asarray(amplitudes, float).reshape(-1)
     if a.size == 0 or a[0] <= 0 or np.any(np.diff(a) <= 0):
         raise ValueError("the amplitudes must be positive and increasing")
-    _check_horizon(system, horizon)
+    _check_horizon(system, horizon, step)
     U = _inputs(system, a)
     if next_horizon is not None:
-        _check_horizon(system, next_horizon)
+        _check_horizon(system, next_horizon, step)
     if next_horizon is None:
         W = _run(system, np.zeros((a.size, system.n_x)), U, horizon, step)
     else:
@@ -217,13 +217,14 @@ def nonlinear_dc_gain(
 
 
 def steady_upper_bounds(
-    system, steady: SteadyStates, horizon: float, *, step: float = 0.05, doublings: int = 60
+    system, steady: SteadyStates, horizon: float, *, step: float = 0.05, doublings: int = 27
 ) -> SteadyStates:
     """States :math:`z_k \\ge w(a_k)`: they satisfy :math:`f(z_k, a_k \\mathbf 1) \\le 0` (in
     discrete time :math:`f(z_k, a_k \\mathbf 1) \\le z_k`), and then no run from 0 with inputs
     :math:`0 \\le u \\le a_k \\mathbf 1` ever exceeds :math:`z_k` (R-0169, item 1).
 
-    Search: the run from the estimate for ``horizon`` with a small positive number added to f,
+    Search: the run from the estimate for ``horizon`` (up to 16 times as long when that fails) with
+    a small positive number added to f,
     otherwise multiples of the estimate and of the vector of ones. The point found is then followed
     for ``horizon``, along which it falls. The inequality is checked at the points kept, so the
     bound does not depend on the integration error, only on rounding in f. The points for several
@@ -233,23 +234,28 @@ def steady_upper_bounds(
     Raises ``ValueError`` when no point is found, which does not prove that there is none.
     """
     _check(system)
-    _check_horizon(system, horizon)
+    _check_horizon(system, horizon, step)
     U = _inputs(system, steady.amplitudes)
     linear = isinstance(system, LinearSystem)
     if linear:
         _minus_a(system)  # raises when the steady state does not exist
     start = np.full_like(steady.states, np.nan)
     push = np.abs(_drift(system, np.zeros_like(start), U)).max(axis=1, keepdims=True) + 1e-12
-    for size in (1e-6, 1e-4, 1e-2, 1.0):
+    # states that the input does not reach stay at 0: tried when a push on all states fails
+    at_rest = (steady.states == 0) & (_drift(system, steady.states, U) <= 0)
+    pushed = [np.ones_like(at_rest)] + ([~at_rest] if at_rest.any() else [])
+    # a longer run helps when a slow state feeds others
+    lengths = (1,) if linear else (1, 4, 16)
+    for length, where, size in product(lengths, pushed, (1e-6, 1e-4, 1e-2, 1.0)):
         open_ = np.flatnonzero(np.isnan(start[:, 0]))
         if open_.size:
-            extra = size * push[open_]
+            extra = size * push[open_] * where[open_]
             with np.errstate(all="ignore"):
                 if linear:
                     rhs = U[open_] @ system.B.T + extra
                     z = np.linalg.solve(_minus_a(system), rhs.T).T
                 else:  # the steady state of f + extra, approached from below
-                    z = _run(system, steady.states[open_], U[open_], horizon, step, extra)
+                    z = _run(system, steady.states[open_], U[open_], length * horizon, step, extra)
                 good = _above(system, z, U[open_])
             start[open_[good]] = z[good]
     for k in np.flatnonzero(np.isnan(start[:, 0])):
@@ -264,7 +270,10 @@ def steady_upper_bounds(
                 start[k] = z[0]
                 break
         else:
-            raise ValueError(f"no upper bound found for the amplitude {steady.amplitudes[k]:g}")
+            raise ValueError(
+                f"no upper bound found for the amplitude {steady.amplitudes[k]:g} "
+                "(a longer horizon can help)"
+            )
     out = start.copy()
     # the run falls at all times, so every point of it is a bound; near the steady state rounding
     # decides the sign of f, therefore the last point that passes the check is kept
