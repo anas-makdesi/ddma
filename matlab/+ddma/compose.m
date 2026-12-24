@@ -6,7 +6,8 @@ function a = compose(inner, outer, varargin)
 %   only; Python also composes simulation and feedback refinement steps and records
 %   chained guarantees for mixed kinds.
 %   Needs inner.abstract to be outer.concrete (same class, name, state, input, initial and
-%   output sets, time domain, disturbance and measurement noise). The relation
+%   output sets, time domain, disturbance and measurement noise, and for a linear_system
+%   the same matrices; systems given by functions are not told apart by them). The relation
 %   comes from the composition rule of the kind (alternating simulation: Tabuada 2009,
 %   Prop. 4.23, one common output set); otherwise the chain is refused (or kept without
 %   relation with 'strict', false). Python ddma.core.compose.
@@ -21,6 +22,12 @@ if ~(strcmp(ia.class, oc.class) && strcmp(ia.name, oc.name) && ss(ia.state_space
         && same_uncertainty(field_or_empty(ia, 'measurement_noise'), ...
                             field_or_empty(oc, 'measurement_noise')))
     error('ddma:compose', 'compose needs inner.abstract to be outer.concrete');
+end
+for f = {'A', 'B', 'E', 'c', 'C', 'D'}
+    if strcmp(ia.class, 'LinearSystem') && ~isequal(ia.(f{1}), oc.(f{1}))
+        error('ddma:compose', ['compose needs inner.abstract to be outer.concrete, but the ' ...
+            'middle systems of the two steps have different matrices (%s)'], f{1});
+    end
 end
 strict = true;
 for k = 1:2:numel(varargin)

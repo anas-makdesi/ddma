@@ -12,6 +12,22 @@ Notation as on the [Concepts](concepts.md) page: relations are (concrete, abstra
 the *inner* step relates $T_c$ and $T_m$, the *outer* step $T_m$ and $T_a$; "left" is the
 system on the left of the relation's symbol.
 
+## The middle system must be one system
+
+A chain needs the same $T_m$ in both steps. With $x^+ = 0.5x + u$ in the first step and
+$x^+ = 2x + u$ in the second, two true steps ("each system is simulated by itself") would give the
+false statement that the first system is simulated by the second: from $x = 1$ with $u = 0$ the
+outputs are $0.5$ and $2$. {func}`ddma.core.compose` accepts the same record in both steps, or two
+records of one class with the same name, sets, noise, model and output map. For systems given by
+matrices ({class}`ddma.core.LinearSystem`, {class}`ddma.core.LinearDescriptorSystem`,
+{class}`ddma.core.LinearJumpDiffusion`) every matrix must also be equal. Otherwise it refuses, also
+with `strict=False`.
+
+**Not compared yet:** dynamics given as functions (nonlinear and random systems), and systems
+inside another record (the modes of a switched or piecewise system, the system under a step
+counter). Two different systems of these kinds with the same name and sets are still taken for one,
+so pass the same record to both steps.
+
 ## Three possible answers
 
 1. **One relation.** The two relations compose into one relation of the same kind between

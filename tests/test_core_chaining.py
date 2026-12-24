@@ -257,3 +257,85 @@ def test_review_fixes_frr_interfaces_metrics_time_and_messages():
     with pytest.raises(core.ChainError, match="abstraction on the left only"):
         core.compose(_step(_sys("a"), _sys("b"), lower, "one"),
                      _step(_sys("b"), _sys("c"), lower, "two"))  # fmt: skip
+
+
+# ------------------------------------------------- the middle system is one system (F-613)
+XL, UL = core.Box([-9.0], [9.0]), core.Box([-1.0], [1.0])
+
+
+def _linear(**kw):
+    args = dict(A=[[0.5]], B=[[1.0]], E=[[1.0]], state_space=XL, input_space=UL)
+    return core.LinearSystem(**{**args, **kw})
+
+
+def _self_step(system, kind="simulation"):
+    """``system`` related to itself, which is true for every system."""
+    left = "abstract" if kind == "alternating_simulation" else "concrete"
+    kw = {} if kind == "behaviour_inclusion" else {"witness": core.Identity()}
+    if kind == "alternating_simulation":
+        kw["interface"] = core.SameInput()
+    return _step(system, system, core.Relation(kind, left, core.Equal(), **kw), "itself")
+
+
+@pytest.mark.parametrize("time", [core.DiscreteTime(), core.ContinuousTime()])
+@pytest.mark.parametrize("kind", ["simulation", "alternating_simulation", "behaviour_inclusion"])
+def test_two_different_linear_middle_systems_are_refused(kind, time):
+    """x+ = 0.5 x + u by itself, then x+ = 2 x + u by itself: a chain would state that the first
+    is simulated by the second, but from x = 1 with u = 0 the outputs are 0.5 and 2."""
+    slow, fast = _linear(time=time), _linear(A=[[2.0]], time=time)
+    move = "step" if isinstance(time, core.DiscreteTime) else "rhs"
+    assert getattr(slow, move)([1.0], [0.0]) == 0.5 and getattr(fast, move)([1.0], [0.0]) == 2.0
+    for strict in (True, False):
+        with pytest.raises(core.ChainError, match=r"different matrices \(A\)"):
+            core.compose(_self_step(slow, kind), _self_step(fast, kind), strict=strict)
+    # the same system written down twice is one system
+    ch = core.compose(_self_step(slow, kind), _self_step(_linear(time=time), kind))
+    assert ch.relation.kind == kind
+
+
+@pytest.mark.parametrize("name", ["B", "E", "c", "C", "D"])
+def test_every_matrix_of_a_linear_system_counts(name):
+    """``C`` and ``D`` also under an output map of the user's own, which hides them."""
+    own = {"output_map": abs, "output_space": XL} if name in "CD" else {}
+    a = _linear(**own)
+    b = _linear(**own, **{name: [3.0] if name == "c" else [[3.0]]})
+    with pytest.raises(core.ChainError, match=rf"different matrices \({name}\)"):
+        core.compose(_step(a, a, _sim(), "one"), _step(b, b, _sim(), "two"))
+    assert core.compose(_step(a, a, _sim(), "one"), _step(replace(a), a, _sim(), "two")).relation
+
+
+def test_a_matrix_of_another_shape_counts():
+    a, b = _linear(E=None), _linear()
+    with pytest.raises(core.ChainError, match=r"different matrices \(E\)"):
+        core.compose(_self_step(a), _self_step(b))
+
+
+@pytest.mark.parametrize("name", ["M", "A", "B", "E"])
+def test_implicit_linear_middle_systems(name):
+    def system(**kw):
+        args = dict(M=[[1.0]], A=[[0.5]], B=[[1.0]], E=[[1.0]], state_space=XL, input_space=UL)
+        return core.LinearDescriptorSystem(**{**args, **kw})
+
+    with pytest.raises(core.ChainError, match=rf"different matrices \({name}\)"):
+        core.compose(_self_step(system()), _self_step(system(**{name: [[3.0]]})), strict=False)
+    core.compose(_self_step(system()), _self_step(system()), strict=False)
+
+
+@pytest.mark.parametrize("name", ["A", "B", "E", "c", "F", "G", "jumps", "more jumps"])
+def test_random_linear_middle_systems(name):
+    """Continuous time with Brownian noise and jumps; compared by the signature itself, as no
+    rule chains these systems with an exact simulation."""
+    from ddma.core.abstractions import _different_matrices, _same_signature
+
+    def system(**kw):
+        args = dict(A=[[0.5]], B=[[1.0]], E=[[1.0]], F=[[[0.1]]], G=[[0.1]], state_space=XL,
+                    input_space=UL, jumps=(core.LinearJump(1.0, [[0.1]]),))  # fmt: skip
+        return core.LinearJumpDiffusion(**{**args, **kw})
+
+    jump = core.LinearJump(1.0, [[0.1]], [0.2])
+    other = {"c": [3.0], "F": [[[3.0]]], "jumps": (jump,)}.get(name, [[3.0]])
+    if name == "more jumps":
+        name, other = "jumps", system().jumps * 2
+    a, b = system(), system(**{name: other})
+    assert _different_matrices(a, b) == (name,) and not _same_signature(a, b)
+    assert _same_signature(a, system())

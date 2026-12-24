@@ -204,7 +204,7 @@ def test_time_scope_is_the_whole_run():
     b = step(C1, A1, replace(E1, storage=np.eye(2)))
     assert b.time_scope.note == ""
     # a chain that states no relation keeps the scope of its steps
-    c = core.compose(a, step(linear(-3.0, E=[1.0]), A1, E1), strict=False)
+    c = core.compose(a, step(A1, A1, EnergyBound(1, 0.1)), strict=False)
     assert c.relation is None and c.time_scope.kind == "whole_runs"
     assert a.to_dict()["time_scope"]["kind"] == "whole_runs"
 

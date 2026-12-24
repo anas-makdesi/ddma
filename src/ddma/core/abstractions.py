@@ -13,6 +13,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+import numpy as np
+
 from .guarantees import ChainTransfer, Citation, Guarantee, RelationHolds, _plain
 from .relations import Relation, RelationError, chain_rule, refused_chain_reason
 from .sets import same_set
@@ -51,14 +53,40 @@ def _same_uncertainty(a, b) -> bool:
     ) is getattr(b, "distribution", None)
 
 
+def _same_numbers(a, b) -> bool:
+    """Equal numbers or matrices (same shape, every entry equal; NaN equals nothing), or two
+    tuples or two records of matrices (``matrix_names``) that agree in every part."""
+    if isinstance(a, tuple) and isinstance(b, tuple):
+        return len(a) == len(b) and all(_same_numbers(u, v) for u, v in zip(a, b))
+    if hasattr(a, "matrix_names"):
+        return type(a) is type(b) and not _different_matrices(a, b)
+    return np.array_equal(a, b)
+
+
+def _different_matrices(a, b) -> tuple:
+    """The names of the matrices in which two linear systems of one class differ. A class says
+    in ``matrix_names`` which of its fields give its dynamics and outputs; a class without
+    that attribute has no matrices to compare, and the answer is empty."""
+    if a is b or type(a) is not type(b):
+        return ()
+    names = getattr(a, "matrix_names", ())
+    return tuple(n for n in names if not _same_numbers(getattr(a, n), getattr(b, n)))
+
+
 def _same_signature(a, b) -> bool:
     """The abstract system of one step is the concrete system of the next: the same object,
     or two records of the same class and name with the same state, input, initial and output
-    sets, time domain, disturbance, measurement noise, random noise, model and output map."""
+    sets, time domain, disturbance, measurement noise, random noise, model and output map, and
+    for linear systems the same matrices (``matrix_names``).
+
+    Dynamics given as functions, or inside another record (the modes of a switched system, the
+    system under a step counter), are not compared: such records can agree here and still move
+    differently (finding F-613)."""
     if a is b:
         return True
     return (
         type(a) is type(b)
+        and not _different_matrices(a, b)
         and getattr(a, "name", None) == getattr(b, "name", None)
         and same_set(a.state_space, b.state_space)
         and same_set(getattr(a, "input_space", None), getattr(b, "input_space", None))
@@ -248,8 +276,11 @@ class ChainError(RelationError):
 def compose(inner: Abstraction, outer: Abstraction, *, strict: bool = True) -> Abstraction:
     """The abstraction from ``inner.concrete`` to ``outer.abstract``.
 
-    Requires ``inner.abstract`` to be ``outer.concrete`` (the same signature with the same
-    outputs). Three outcomes (``docs/getting-started/chaining.md``):
+    Requires ``inner.abstract`` to be ``outer.concrete``: the same object, or two records with
+    the same signature, the same outputs and, for linear systems, the same matrices. When they
+    differ no record is built, also with ``strict=False``. Records whose dynamics are functions
+    are not told apart by them, so use one record for both steps.
+    Three outcomes (``docs/getting-started/chaining.md``):
 
     - **One relation.** Both steps have the same kind and that kind's composition rule
       applies (alternating simulation: Tabuada 2009, Prop. 4.23; simulation: Tabuada 2009,
@@ -267,6 +298,12 @@ def compose(inner: Abstraction, outer: Abstraction, *, strict: bool = True) -> A
 
     The guarantee of the chain depends on the guarantees of both steps; ``steps`` keeps both.
     """
+    different = _different_matrices(inner.abstract, outer.concrete)
+    if different:
+        raise ChainError(
+            "compose needs inner.abstract to be outer.concrete, but the middle systems of the two "
+            f"steps have different matrices ({', '.join(different)})"
+        )
     if not _same_signature(inner.abstract, outer.concrete):
         raise ValueError("compose needs inner.abstract to be outer.concrete")
     deps = tuple(inner.guarantees) + tuple(outer.guarantees)
