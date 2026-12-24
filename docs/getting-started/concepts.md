@@ -510,6 +510,11 @@ $x^+ = A \mathcal{M}(x) + B u$, with $\mathcal{M}(x)$ a known list of monomials 
 $x$ and the model's state $\hat x$, and the interface $u = \hat u + k(x) - k(\hat x)$ keeps it small. The input $u$ must lie in
 $U$ as well, which the source leaves out (R-0154).
 
+**Agents of an unknown network** (Samari, Nejati and Lavaei 2026, Defs. 1 to 5, `samari2026smallgain`). Agent $i$ is
+$x_i^+ = f_i(x_i, u_i, w_i)$, where the **coupling signal** $w_i \in W_i$ stands for the influence of all other agents. An
+**alternating sub-bisimulation function** $\mathcal V_i(x_i, \hat x_i)$ measures the distance of an agent to its own symbolic model, for
+every $w_i$ in $W_i$. ddma keeps the relations agent by agent, so the precision of one agent does not depend on their number (R-0161).
+
 **System with time delays** (Pola, Pepe, Di Benedetto and Tabuada 2010, Sec. 2,
 `pola2010symbolic`). For $\dot x(t) = f(x(t), x(t - d_1), \dots, x(t - d_p), u)$ with
 $0 < d_i \le \Delta$ the state is not the point $x(t)$ but the **history**

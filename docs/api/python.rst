@@ -1000,6 +1000,28 @@ al. 2025; R-0154); see :doc:`../methods/samari2025abstraction`.
 .. autofunction:: ddma.methods.data_interface.source_conditions
 .. autofunction:: ddma.methods.data_interface.source_precision
 
+Networks of agents with unknown couplings (``ddma.methods.sampled_network``)
+----------------------------------------------------------------------------
+
+A symbolic model per agent from runs of the agent alone, and local safety controllers for the
+network (Samari, Nejati and Lavaei 2026; R-0161); see :doc:`../methods/samari2026smallgain`.
+
+.. automodule:: ddma.methods.sampled_network
+   :no-members:
+
+.. autofunction:: ddma.methods.sampled_network.build_agent_model
+.. autoclass:: ddma.methods.sampled_network.AgentModel
+   :members: rho, eps, halfwidths, informative, n_simulations, relation, guarantee, as_abstraction
+.. autoclass:: ddma.methods.sampled_network.NetworkModel
+   :members: n_agents, eps_agent, eps, domain, relation, guarantee, as_abstraction, safety
+.. autoclass:: ddma.methods.sampled_network.NetworkSafetyController
+   :members: safe_inputs, safe_input, contains, n_winning, guarantee
+.. autofunction:: ddma.methods.sampled_network.coupling_floor
+.. autofunction:: ddma.methods.sampled_network.constant_certificate
+.. autofunction:: ddma.methods.sampled_network.least_source_precision
+.. autofunction:: ddma.methods.sampled_network.source_precision
+.. autofunction:: ddma.methods.sampled_network.source_program
+
 Systems with time delays (``ddma.methods.time_delay``)
 ------------------------------------------------------
 

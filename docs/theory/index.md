@@ -137,6 +137,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0152](R-0152.md) | finite deterministic models with an error bound per state: the two readings when runs leave the domain, a least solution for the size of the sets on every graph, existence for a stable equilibrium on a compact set, with the condition on the allowed error that the printed theorem lacks; such systems are always incrementally stable [elementary] | published, with corrections; additions elementary | `coppola2025existence`, `tran2019convergence` |
 | [R-0154](R-0154.md) | symbolic control of an unknown polynomial system through an interface from one short recording: relation with the input set, the finite model from the same recording, the class of systems, the best precision [elementary]; counterexamples to Theorem 2 and Remark 8 of the source | Samari, Zaker and Lavaei 2025 (`samari2025abstraction`), Lemma 1, Thms. 1, 2; De Persis, Rotulo and Tesi 2023 (`depersis2023learning`), Thm. 2 | {mod}`ddma.methods.data_interface` |
 | [R-0156](R-0156.md) | affine models with extra states (Koopman-like): when one simulates another, as an alternating simulation; a linear program that suffices, coordinates that influence no output, a proof of "no" by one run, when no affine map exists [elementary]; Theorem 7 of the source needs a bounded error set for its "only if" | published, with a correction; additions elementary | `aspeel2024simulation` |
+| [R-0161](R-0161.md) | symbolic models of the agents of a network with unknown couplings: least invariant level from samples, relation agent by agent, price of the unknown couplings [elementary]; the source's condition is met by a constant function, and its printed certificates relate every pair of states | Samari, Nejati and Lavaei 2026 (`samari2026smallgain`), Thms. 1, 2; Mallik et al. 2019 (`mallik2019compositional`), Thm. 1; Meyer, Girard and Witrant 2018 (`meyer2018compositional`) | {mod}`ddma.methods.sampled_network` |
 
 ## New results (statements kept private until published)
 
@@ -291,4 +292,5 @@ R-0151
 R-0152
 R-0154
 R-0156
+R-0161
 ```

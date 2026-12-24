@@ -96,6 +96,7 @@ def test_registry():
         "mountain_car",
         "nonlinear_chain_10d",
         "nonlinear_chain_10d_open",
+        "nonlinear_ring_samari",
         "office_building_haesaert",
         "pendulum_janssens",
         "pendulum_zamani",

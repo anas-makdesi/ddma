@@ -1376,6 +1376,10 @@ PRESETS: dict[str, dict[str, Budget]] = {
             )
             for bid in ("polynomial_samari", "polynomial_samari_reach")
         },
+        # the source's nine inputs per agent
+        "nonlinear_ring_samari": Budget(
+            n_data=2_000, cells=20, n_test=5_000, options={"input_cells": 9}
+        ),
         # coarse grids: the model-based reference finds no winning state here (seconds);
         # the full preset's grids solve the sources' problem
         **{

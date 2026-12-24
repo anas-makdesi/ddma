@@ -841,6 +841,30 @@ def _mountain_car(b):
     )
 
 
+def _ring_samari(b):
+    # x_i+ = 0.6 tanh(x_i) + 0.06 sin(x_i + u_i) + 0.03 u_i^3 + g(x_{i-1}, x_{i+1}) with |x| <= b,
+    # |u| <= 2. d/dx_i = 0.6 (1 - tanh^2) + 0.06 cos in [0.6 (1 - tanh(b)^2) - 0.06, 0.66];
+    # d/du_i = 0.06 cos(x_i + u_i) + 0.09 u_i^2: for |x_i + u_i| <= pi/2 it is >= 0, otherwise
+    # |u_i| >= pi/2 - b and 0.09 u_i^2 > 0.06, so it lies in [0, 0.42];
+    # dg/dl = 0.48 l^2 + 2 l r^2 / (1 + l^2 r^2) with |2 l r^2| <= 2 b^3
+    from ..benchmarks.ring_samari import N_RING, U_AGENT, X_AGENT
+
+    b_, n = X_AGENT, N_RING
+    lo, hi = np.zeros((n, 2 * n)), np.zeros((n, 2 * n))
+    for i in range(n):
+        lo[i, i], hi[i, i] = 0.6 * (1 - np.tanh(b_) ** 2) - 0.06, 0.66
+        lo[i, n + i], hi[i, n + i] = 0.0, 0.06 + 0.09 * U_AGENT**2
+        for j in ((i - 1) % n, (i + 1) % n):
+            lo[i, j], hi[i, j] = -2 * b_**3, 0.48 * b_**2 + 2 * b_**3
+    return Knowledge(
+        J_lo=lo,
+        J_hi=hi,
+        w_lo=np.zeros(n),
+        w_hi=np.zeros(n),
+        origin="derived from the equations of [samari2026smallgain], Sec. VII-C, on X x U",
+    )
+
+
 def _polynomial_samari(b):
     # x1+ = x1 + tau x2, x2+ = x2 + tau (x1^2 + u): the only varying derivative is 2 tau x1
     from ..benchmarks.polynomial_samari import TAU
@@ -876,6 +900,7 @@ _KNOWN = {
     "marine_vessel": _marine_vessel,
     "mountain_car": _mountain_car,
     "jet_engine_lavaei": _jet_engine_lavaei,
+    "nonlinear_ring_samari": _ring_samari,
     "polynomial_samari": _polynomial_samari,
     "polynomial_samari_reach": _polynomial_samari,
     "consensus_network_zamani": _network,
