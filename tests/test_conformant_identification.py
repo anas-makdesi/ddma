@@ -625,3 +625,86 @@ def test_step_refuses_a_constant_input(value):
         X = RNG(seed).uniform(-1, 1, (50, 2))
         with pytest.raises(ValueError, match="do not determine"):
             ci.identify_step(X, np.full((50, 1), value), 0.5 * X)
+
+
+# ----------------------------------------------------- repairs after the late review of PR 301
+
+
+def shared_input(ratio, seed, m=5):
+    """y1 = w_i + w_k, y2 = w_j + w_k and an unrelated third output of size ``ratio``. The costs of
+    (s_i, s_j) and of s_k differ only by the small additions."""
+    i, j, k, other = 1, 3, 0, 2
+    D = np.zeros((3, m))
+    D[0, [i, k]] = D[1, [j, k]] = D[2, other] = 1
+    rng = RNG(seed)
+    z, e, y3 = rng.uniform(-1, 1, 100), rng.uniform(-0.1, 0.1, (100, 2)), rng.uniform(-1, 1, 100)
+    y = np.c_[z + e[:, 0], z + e[:, 1], ratio * y3][:, None]
+    model = ci.LinearModel([[0.0]], np.zeros((1, m)), np.zeros((3, 1)), D)
+    runs = ci.Runs(np.zeros((100, 1, m)), y, np.zeros((100, 1)))
+    return ci.identify(model, runs, "trace", np.zeros((1, 0)))
+
+
+def test_uniqueness_sees_combinations_of_scales():
+    for seed in range(3):
+        right, wrong = shared_input(1, seed), shared_input(3000, seed)
+        assert right.unique and right.scales_u[0] == pytest.approx(0, abs=1e-6)
+        # here the solver takes the two costs for equal, so the guarantee must say so
+        assert not wrong.unique
+        assert "unique_solution" in {a.name for a in wrong.guarantee().assumptions}
+
+
+@pytest.mark.parametrize("gain", [1.0, 1e2, 1e4])
+def test_witness_is_as_exact_as_the_recorded_deviations(gain):
+    # large sets that cancel in the third output
+    rng = RNG(30)
+    w, v = rng.uniform(-1, 1, 10), rng.uniform(-1e-3, 1e-3, 10)
+    D = [[1, 0, 0], [0, 1, 0], [gain, gain, 1.0]]
+    model = ci.LinearModel([[0.0]], np.zeros((1, 3)), np.zeros((3, 1)), D)
+    runs = ci.Runs(np.zeros((10, 1, 3)), np.c_[w, -w, v][:, None], np.zeros((10, 1)))
+    got = ci.identify(model, runs, "trace", np.zeros((1, 0)))
+    for m in range(10):
+        gap = np.abs(ci.witness(got, runs, m)["y"][0] - runs.y[m, 0, 0])
+        assert np.all(gap <= 1e-8 * np.abs(runs.y[m, 0, 0]))
+
+
+def test_witness_needs_a_state_space_model():
+    rng = RNG(31)
+    model = ci.InputOutputModel.arx(np.array([[[0.5]]]), np.array([[[1.0]], [[0.0]]]))
+    runs = ci.Runs(rng.normal(size=(5, 4, 1)), rng.normal(size=(5, 4, 1)))
+    with pytest.raises(ValueError, match="state-space"):
+        ci.witness(ci.identify(model, runs, "trace"), runs)
+
+
+def test_centres_from_a_single_run():
+    # the centres explain some outputs exactly; what is left there is rounding
+    for seed in range(30):
+        rng = RNG(seed)
+        B = np.hstack([rng.normal(size=(2, 3)), np.zeros((2, 2))])
+        D = np.hstack([np.zeros((2, 3)), np.eye(2)])
+        model = ci.LinearModel(0.5 * rng.normal(size=(2, 2)), B, rng.normal(size=(2, 2)), D)
+        x0, u, x, y = rng.normal(size=(1, 2)), rng.normal(size=(1, 4, 5)), None, []
+        for k in range(4):
+            x = x0 if x is None else x
+            real = u[:, k] + rng.uniform(-0.1, 0.1, (1, 5))
+            y.append(model.output(x, real))
+            x = model.step(x, real)
+        runs = ci.Runs(u, np.stack(y, 1), x0)
+        assert ci.identify(model, runs, "trace", centre=True).conforms(runs).all()
+
+
+@pytest.mark.parametrize("size", [1e3, 1e6, 1e8])
+def test_rounding_of_states_that_cancel(size):
+    # x1+ = 0.1 x2 - 0.3 x3 is small, its terms are not; the runs are exact up to rounding
+    rng = RNG(1)
+    A = np.array([[0, 0.1, -0.3], [0, 0.7, 0], [0, 0, 0.7]])
+    x2 = 3 * size * (1 + rng.random(30))
+    x0 = np.c_[rng.normal(size=30), x2, x2 / 3 + rng.normal(size=30)]
+    y = np.zeros((30, 3, 1))
+    for m in range(30):
+        x = x0[m].copy()
+        for k in range(3):
+            y[m, k, 0] = x[0]
+            x = np.array([sum((A[i, j] * x[j] for j in (2, 1, 0)), 0.0) for i in range(3)])
+    model = ci.LinearModel(A, np.zeros((3, 1)), [[1.0, 0, 0]])
+    got = ci.identify(model, ci.Runs(np.zeros((30, 3, 1)), y, x0), Gx=np.zeros((3, 0)))
+    assert got.scales == pytest.approx([0.0])
