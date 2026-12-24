@@ -339,19 +339,6 @@ def _starts_at_zero(system) -> bool:
     return lo is not None and hi is not None and not (np.any(lo) or np.any(hi))
 
 
-def _same_linear(a, b) -> bool:
-    """The same matrices A, B, C, E of two linear systems."""
-
-    def same(M, N):
-        if M is None or N is None or 0 in (np.size(M), np.size(N)):
-            return not (np.size(M) if M is not None else 0) and not (
-                np.size(N) if N is not None else 0
-            )
-        return np.array_equal(M, N)
-
-    return a is b or all(same(getattr(a, n), getattr(b, n)) for n in ("A", "B", "C", "E"))
-
-
 def _check_linear(system, side: str, kind: str, source: str) -> None:
     from .relations import RelationError
     from .statespace import LinearSystem
@@ -469,16 +456,14 @@ def _compose_similarity(inner, outer):
     """Two similarity steps with the concrete system on the left
     (`pirastehzad2024comparison`, Prop. 1 (2), with the numbers of its proof,
     :meth:`EnergyBound.then`). None when a weight that the numbers need is not known. The proof
-    gives the middle system the input :math:`(u_1 + u_3)/2`, so its inputs must be free; and its
-    matrices must be the same in both steps."""
+    gives the middle system the input :math:`(u_1 + u_3)/2`, so its inputs must be free. That
+    the middle system is the same in both steps is checked by :func:`~ddma.core.compose`."""
     from .relations import Precision, Relation, RelationError
 
     r1, r2 = inner.relation, outer.relation
     if any(r is None or r.kind != SIMILARITY or r.left != "concrete" for r in (r1, r2)):
         return None
     middle = inner.abstract
-    if not _same_linear(middle, outer.concrete):
-        raise RelationError("the middle systems of the two steps have different matrices")
     if not (_whole_space(middle.input_space) and _whole_space(outer.concrete.input_space)):
         raise RelationError(
             f"two {SIMILARITY} steps need a middle system that takes any input (its input is the "
