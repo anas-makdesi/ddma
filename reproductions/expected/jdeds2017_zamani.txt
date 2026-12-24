@@ -1,0 +1,7 @@
+1. road, N = 14: 4782969 states; decay rate of ||.||_P 299.91 (printed kappa 300); eta = 1.131e-04 (printed <= 6.0776e-06); precision 2.19e-04 (printed 0.01)
+2. road, printed schedule for 280 periods, no noise: largest cell 15.8000 (limit 16)
+   ddma: 3915743 of 4782969 sequences respect the limit on red lights, 3343539 of them are winning
+   plan of 280 periods from one start: largest cell 14.5932, both lights green in 140 periods (printed schedule: 140), limit on red lights respected: True
+3. six rooms, N = 13: 1594323 states; decay rate 0.00386 (printed 0.0038); eta = 0.4590 (printed <= 0.1144), precision 4.19 (printed 1)
+   the bound of Lemma 5.3 is 0.5111 with the rate 0.0038 and 0.1161 with twice the rate
+   precision 1 needs eta <= 0.1094, so sequences of at least 26 modes (3^26)

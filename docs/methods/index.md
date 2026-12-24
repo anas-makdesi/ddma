@@ -39,6 +39,7 @@ pirastehzad2026hierarchical
 pola2008approximately
 pola2009symbolic
 pola2010symbolic
+girard2020safety
 aspeel2024simulation
 lecoent2020guaranteed
 girard2010approximately
