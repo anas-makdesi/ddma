@@ -263,6 +263,7 @@ simulation with the abstraction on the left (thesis, Def. 10, 11).
 | $T_a \preceq_{AS} T_c$, $T_a \cong_{AS} T_c$ | alternating simulation, alternating bisimulation | Alur et al. 1998; Tabuada 2009, Def. 4.19, 4.20, 4.24; thesis, Def. 11 |
 | $T_c \preccurlyeq_R T_a$ | feedback refinement relation (the source names the relation $Q$; ddma keeps $Q$ for the set of cells) | Reissig et al. 2017, Def. V.2 |
 | $T_c \preceq_{MCR} T_a$ | memoryless concretization relation: every abstract state related to the next concrete state is a successor; the input may depend on the concrete state (relation kind `memoryless_concretization`) | Calbert et al. 2024, Def. 8; [R-0147](../theory/R-0147.md) |
+| $(i, o, M)$, $NB_M$, $\hat M$ | module with input wires $i$, output wires $o$ and the predicate $M(i, o)$ of possible outputs; the inputs it accepts, $\exists o\, M(i, o)$; a hat marks the abstract side (not the output matrix or the set $\mathcal{M}$ of modes) | Kim and Arcak 2018 (`kim2018abstractions`), Defs. 1, 3, 4; [R-0160](../theory/R-0160.md) |
 | $T' \preceq_{AS} T$ with output inclusion | alternating simulation whose output condition is $H(x) \in H'(x')$ (an embedding's output is a box) | IFAC 2026 embeddings, Def. 1 |
 | $T_a \preceq^{\varepsilon}_{AS} T_c$ | $\varepsilon$-approximate alternating simulation | Tabuada 2009, Def. 9.6; two-sided: Def. 9.8; with disturbance labels: Pola and Tabuada 2009, Def. 3.5 |
 | $T_a \preccurlyeq^{\varepsilon}_{u} T_c$ | $\varepsilon$-approximate strong upper alternating simulation (monotone systems) | Saoud et al. 2026, Def. 3 |
@@ -472,7 +473,8 @@ successor array, index boxes of a grid (a fast path), index boxes computed on de
 any successor function evaluated on demand ({class}`ddma.core.OnDemandTransitions`). On
 demand, reach-avoid runs round by round and evaluates in each round only the pairs of the
 states not yet decided. A form that stores decision diagrams would still answer with dense
-masks today; solvers on symbolic sets end to end are open. The product game with an
+masks today; {mod}`ddma.methods.modular_abstraction` has its own safety and reach-avoid solvers on decision diagrams, and solvers on
+symbolic sets for every form are open. The product game with an
 automaton still lists the transitions. {func}`ddma.core.as_finite` finds the form of
 an abstraction. **Progress facts** $(G, V)$ ("no concrete run stays for ever in $X_G$ with
 inputs in $U_V$") are fairness assumptions that reach-avoid and generalized Büchi may use;
@@ -575,6 +577,10 @@ is the limit of the run from 0 with the constant input $a \mathbf 1$, and $h(w(a
 states than $\dot x = f(x, u)$. The maps $p$ (abstract state to concrete state) and $l$ (abstract state to concrete input) solve
 $Dp(\hat x)\, \bar\phi(\hat x) = f(p(\hat x), l(\hat x))$, so that $x = p(\hat x)$ stays true while $\hat u = 0$. The source writes $\xi, v, \psi$ for
 $\hat x, \hat u, \hat y$. In R-0172 $\delta$ is this scaling and not a probability.
+
+**Discretised reaction-diffusion equation** (Le Coënt and Fribourg 2020, Sec. 2.1, `lecoent2020guaranteed`). $\partial_t y = \sigma \partial_{xx} y + f(y)$
+with switched boundary values $u$, read at $M$ inner points of the interval: $\dot y = A y + B u + f(y)$, $y \in [a, b]^M$, an ordinary system with $n_x = M$ (written $y$ here because $x$ is the
+place). Its **one-sided Lipschitz constant** $\lambda$ is the smallest number with $\langle F(y, u) - F(y', u), y - y' \rangle \le \lambda \|y - y'\|^2$; ddma uses the upper bound $\lambda_{\max}(A) + \sup f'$.
 
 **Steps of different length** (Janssens, Banse, Calbert and Jungers 2025, eq. (6),
 `janssens2025agile`). When the controller also chooses how long to hold each input, from a

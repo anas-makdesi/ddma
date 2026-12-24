@@ -879,6 +879,42 @@ Finite models of a system learned by Bayesian linear regression (Schön et al. 2
 .. autoclass:: ddma.methods.credible_set_abstraction.OverlapTransitions
    :members: mean, extreme, confined, support, embedded, to_intervals
 
+Abstractions built from modules (``ddma.methods.modular_abstraction``)
+----------------------------------------------------------------------
+
+Pieces of a system abstracted one by one and connected in series and in parallel (Kim, Arcak and
+Zamani 2018; Kim and Arcak 2018; R-0160); see :doc:`../methods/kim2018abstractions`.
+
+.. automodule:: ddma.methods.modular_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.modular_abstraction.modular_abstraction
+.. autoclass:: ddma.methods.modular_abstraction.Wire
+   :members: grid, n, cells, hit, index
+.. autoclass:: ddma.methods.modular_abstraction.Module
+   :members: monotone, lipschitz
+.. autoclass:: ddma.methods.modular_abstraction.ModularAbstraction
+   :members:
+.. autoclass:: ddma.methods.modular_abstraction.ModularController
+   :members:
+.. autoclass:: ddma.methods.modular_abstraction.FiniteModule
+   :members: nonblocking, hide, renamed, count
+.. autofunction:: ddma.methods.modular_abstraction.compose
+.. autofunction:: ddma.methods.modular_abstraction.compose_all
+.. autofunction:: ddma.methods.modular_abstraction.abstract_module
+.. autofunction:: ddma.methods.modular_abstraction.is_approximation
+
+Decision diagrams (``ddma.numerics.decision_diagrams``)
+-------------------------------------------------------
+
+.. automodule:: ddma.numerics.decision_diagrams
+   :no-members:
+
+.. autoclass:: ddma.numerics.decision_diagrams.DecisionDiagrams
+   :members:
+.. autoclass:: ddma.numerics.decision_diagrams.Diagram
+   :members:
+
 Control without memory of the abstract state (``ddma.methods.memoryless_concretization``)
 -----------------------------------------------------------------------------------------
 
@@ -1309,6 +1345,36 @@ Girard and Scarciotti 2026; R-0172); see :doc:`../methods/niu2026approximate`.
 .. autoclass:: ddma.methods.nonlinear_hierarchical_control.NonlinearSimulationFunction
    :members: value, to_dict
 .. autofunction:: ddma.methods.nonlinear_hierarchical_control.moment
+
+Reaction-diffusion equations (``ddma.methods.reaction_diffusion``)
+------------------------------------------------------------------
+
+Plans for equations such as heat along a rod, on a space grid (Le Coënt and Fribourg 2020; R-0165); see
+:doc:`../methods/lecoent2020guaranteed`.
+
+.. automodule:: ddma.methods.reaction_diffusion
+   :no-members:
+
+.. autofunction:: ddma.methods.reaction_diffusion.reaction_diffusion
+.. autoclass:: ddma.methods.reaction_diffusion.DiffusionSystem
+   :members: size, n_modes, domain, one_sided_lipschitz, lipschitz, speed, vector_field, system, max_step, euler, euler_error
+.. autoclass:: ddma.methods.reaction_diffusion.Reaction
+.. autofunction:: ddma.methods.reaction_diffusion.bistable_reaction
+.. autoclass:: ddma.methods.reaction_diffusion.HorizonPlanner
+   :members: spacing, rounding, euler_error, precision, points, nearest, successors, plan, symbolic_model
+.. autoclass:: ddma.methods.reaction_diffusion.HorizonPlan
+   :members: upper
+.. autofunction:: ddma.methods.reaction_diffusion.certify_plan
+.. autoclass:: ddma.methods.reaction_diffusion.PlanCertificate
+   :members: upper, guarantee
+.. autoclass:: ddma.methods.reaction_diffusion.SpaceReduction
+   :members: residual, residual_bound, error_bound, vacuous, as_abstraction
+.. autoclass:: ddma.methods.reaction_diffusion.ProjectionBall
+   :members: contains, abstract_state, to_dict
+.. autofunction:: ddma.methods.reaction_diffusion.pair_average
+.. autofunction:: ddma.methods.reaction_diffusion.interpolation
+.. autofunction:: ddma.methods.reaction_diffusion.source_euler_error
+.. autofunction:: ddma.methods.reaction_diffusion.source_substep_limit
 
 Polynomials with exact coefficients (``ddma.numerics.polynomials``)
 -------------------------------------------------------------------

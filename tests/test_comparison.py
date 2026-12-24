@@ -133,6 +133,7 @@ KNOWN_EMPTY = {
     ("ddma.network_compression.safety", "dcdc_boost"),
     ("ddma.memoryless_concretization.safety", "dcdc_boost"),  # two modes: no feedback possible
     ("ddma.mixed_monotone.sign_stable", "dcdc_boost"),
+    ("ddma.modular_abstraction.safety", "dcdc_boost"),
     ("ddma.multilayer.lazy_safety", "dcdc_boost"),  # 33 % at 200 cells per axis
     # the DC motor of Pola and Tabuada 2009 (batch H3): the sampled lattice's Perron scale
     # (0.006, 1) leaves the current axis coarse (its continuous-time version certifies 97 %);
@@ -431,6 +432,9 @@ OK_RUNS = {
     # Calbert et al. 2024, local feedbacks as inputs: the entries of ddma.jacobian_image
     "ddma.memoryless_concretization.safety": 12,
     "ddma.memoryless_concretization.reach": 5,
+    # Kim, Arcak and Zamani 2018, one module per state: the entries of ddma.jacobian_image
+    "ddma.modular_abstraction.safety": 12,
+    "ddma.modular_abstraction.reach": 5,
     # networks (+1 or +2 above for the entries rooms3_swikir and traffic_ring_saoud)
     # Swikir and Zamani 2019: entries with Jacobian bounds, at least two groups of states that
     # share no input, and gains below 1: dc_motor_lavaei, the two chains, thermal_two_zone, and

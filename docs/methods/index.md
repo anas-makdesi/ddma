@@ -38,6 +38,7 @@ pola2008approximately
 pola2009symbolic
 pola2010symbolic
 aspeel2024simulation
+lecoent2020guaranteed
 girard2010approximately
 girard2012controller
 zamani2012symbolic
@@ -63,6 +64,7 @@ gracia2025efficient
 schoen2024bayesian
 rickard2023formal
 calbert2024memoryless
+kim2018abstractions
 mathiesen2025scalable
 nazeri2026factored
 soudjani2015dynamic

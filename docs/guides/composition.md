@@ -212,6 +212,7 @@ a contract on a network (the method of `saoud2021contract`, not built).
 
 | need | where it goes | source to start from |
 |---|---|---|
+| one system taken apart into pieces (sums, nonlinear functions) that are abstracted one by one and connected | built: {mod}`ddma.methods.modular_abstraction` ([method page](../methods/kim2018abstractions.md)); its modules are maps between numbers, not `ddma.core` systems with outputs, so a `Network` is not read directly | `kim2018abstractions`, Defs. 1 to 7 |
 | hybrid automata: mode in the state, guards, resets, invariants | a record whose state set is $\mathcal{M} \times X$ (a tuple-layout `ProductSet`); per-edge guard sets and reset maps; per-mode flows as systems. A finite abstraction numbers (mode, cell) pairs, which the finite contract already accepts | `tabuada2009verification`, Def. 7.3; Henzinger 1996 (`henzinger1996theory`) |
 | discrete-time step semantics of a hybrid automaton (jump then flow, or flow then jump) | a semantics choice on that record, to be agreed with Anas before code | |
 | dwell-time switching (mode and time since the last switch in the state) | the hybrid record above with a counter; today inside `ddma.methods.switched_symbolic` | `girard2010approximately`, Thm. 4.2 |
