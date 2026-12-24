@@ -318,7 +318,8 @@ def energy_similarity(
     None, one after the other: the smallest ``input_weight`` :math:`\\delta`, then the largest
     ``answer_weight`` :math:`\\eta` (the answer that spends least), then the smallest
     ``disturbance_weight`` :math:`\\mu`. Every optimised number is moved away from its best value
-    by the relative ``slack``, which leaves room for the next step and for the check. When the
+    by the relative ``slack`` (rarely up to four times that, or none, where the equation fails),
+    which leaves room for the next step and for the check. When the
     abstraction has a disturbance, ``input_weight`` or ``answer_weight`` must be given: with both
     open, :math:`\\delta` may have no smallest value (R-0164, item 5).
 
@@ -398,8 +399,11 @@ def energy_similarity(
         while bad is not None and abs(good / bad - 1) > slack / 10:
             mid = np.sqrt(good * bad)
             good, bad = (mid, bad) if ok(mid) else (good, mid)
-        v = good * (1 + slack) if up else good / (1 + slack)
-        return replace(bound, **{name: float(v)})
+        # near the limit the equation can also fail for a weaker value: take one that passed
+        for room in (1 + slack, 1 + 2 * slack, 1 + 4 * slack, 1.0):
+            v = float(good * room if up else good / room)
+            if room == 1 or ok(v):
+                return replace(bound, **{name: v})
 
     # where the searches start: energies of the outputs that each signal can cause
     reach = [_output_size(normal, G) for G in (normal[3], normal[4], normal[1])]
