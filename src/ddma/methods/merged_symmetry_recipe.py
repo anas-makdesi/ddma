@@ -80,7 +80,7 @@ COMPLEXITY = Complexity(
     "guided by the merged states (ddma.methods.merged_symmetry)",
     access="model",
     complexity=COMPLEXITY,
-    version="1",
+    version="2",
 )
 def _merged_symmetry_reach(view, ctx):
     from ..catalogue._reach import (

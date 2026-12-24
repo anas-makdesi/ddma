@@ -258,6 +258,8 @@ _SCOPES: dict[str, str] = {
     "different length); nothing is claimed between them",
     "steps": "every step k of the discrete-time system (no continuous-time claim)",
     "none": "no time (a static map)",
+    "whole_runs": "a whole run of the continuous-time system, through the energy of its signals; "
+    "single instants are bounded only through a storage (EnergyBound.peak)",
 }
 
 
@@ -285,7 +287,8 @@ class TimeScope:
       continuous-time system at :math:`t = k\\tau` only), ``"chosen_instants"`` (steps of
       different length chosen by the controller: at :math:`t_k = \\tau_0 + \\dots +
       \\tau_{k-1}` only, CR-7), ``"steps"`` (discrete time by
-      nature, or a discretisation taken as the system), ``"none"`` (static map).
+      nature, or a discretisation taken as the system), ``"none"`` (static map),
+      ``"whole_runs"`` (signals compared by their energy, :mod:`ddma.core.energy`).
     - ``period``: :math:`\\tau`, when known.
     - ``sampled_from``: the :class:`SampledFrom` link, when there is one.
     - ``between_samples``: a guarantee (``ddma.core.Guarantee``) that the claim also holds
@@ -358,6 +361,10 @@ class TimeScope:
             )
         if self.kind == "none":
             return "no time (static map)"
+        if self.kind == "whole_runs":
+            return "over whole runs, by energy, not at single instants" + (
+                f" ({self.note})" if self.note else ""
+            )
         return f"{self.kind}{tau}"
 
     def to_dict(self) -> dict:

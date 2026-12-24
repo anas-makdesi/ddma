@@ -6,6 +6,7 @@ function O = ir_oracle(name, sources, box_image, asm)
 %   oracle_guarantee).
 O = struct('type', 'successor_oracle', 'name', name, 'sources', {sources});
 O.box_image = box_image;
+O.margin = 1e-12;   % every box is widened by it (ir_util 'widen'; Python MARGIN)
 O.successor_box = @(varargin) point_input(box_image, varargin{:});
 O.assumption = asm;
 O.guarantee = ddma.guarantee(ddma.claim('model_containment'), 'assumptions', {asm}, ...

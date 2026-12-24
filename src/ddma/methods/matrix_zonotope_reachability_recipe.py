@@ -266,7 +266,7 @@ def ctx_cells(view):
             ),
         )
     ),
-    version="1",
+    version="2",
 )
 def _lti_safety(view, ctx):
     from .matrix_zonotope_reachability import MatrixZonotopeOracle
@@ -365,7 +365,7 @@ MZ_NODES = 3
             ),
         )
     ),
-    version="1",
+    version="2",
 )
 def _lti_constrained_safety(view, ctx):
     from .matrix_zonotope_reachability import ConstrainedMatrixZonotopeOracle

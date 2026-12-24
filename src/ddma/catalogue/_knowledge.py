@@ -105,7 +105,9 @@ class Knowledge:
       :mod:`ddma.methods.compositional`): a mapping with ``subsystems`` (per subsystem the
       continuous-time matrices ``A, B, C1, C2, D``), ``coupling`` (the coupling matrix of the
       internal signals), ``groups`` (state dimension of each subsystem, in state order) and
-      optional ``abstract_input_bound``; ``None``: no network structure declared.
+      optional ``abstract_input_bound``; or, for a linear system that is only split into parts,
+      ``components`` and ``inputs`` (one tuple of state and of input indices per part, for
+      :mod:`ddma.methods.contract_search`); ``None``: no network structure declared.
     - ``state_order``, ``input_order``: an order for which the unknown map is monotone, as
       :class:`ddma.core.OrderCone` records (``state_order`` on the states, ``input_order``
       on the inputs, both in the original coordinates): f(x, u) <= f(x', u') in the state
@@ -841,6 +843,30 @@ def _mountain_car(b):
     )
 
 
+def _ring_samari(b):
+    # x_i+ = 0.6 tanh(x_i) + 0.06 sin(x_i + u_i) + 0.03 u_i^3 + g(x_{i-1}, x_{i+1}) with |x| <= b,
+    # |u| <= 2. d/dx_i = 0.6 (1 - tanh^2) + 0.06 cos in [0.6 (1 - tanh(b)^2) - 0.06, 0.66];
+    # d/du_i = 0.06 cos(x_i + u_i) + 0.09 u_i^2: for |x_i + u_i| <= pi/2 it is >= 0, otherwise
+    # |u_i| >= pi/2 - b and 0.09 u_i^2 > 0.06, so it lies in [0, 0.42];
+    # dg/dl = 0.48 l^2 + 2 l r^2 / (1 + l^2 r^2) with |2 l r^2| <= 2 b^3
+    from ..benchmarks.ring_samari import N_RING, U_AGENT, X_AGENT
+
+    b_, n = X_AGENT, N_RING
+    lo, hi = np.zeros((n, 2 * n)), np.zeros((n, 2 * n))
+    for i in range(n):
+        lo[i, i], hi[i, i] = 0.6 * (1 - np.tanh(b_) ** 2) - 0.06, 0.66
+        lo[i, n + i], hi[i, n + i] = 0.0, 0.06 + 0.09 * U_AGENT**2
+        for j in ((i - 1) % n, (i + 1) % n):
+            lo[i, j], hi[i, j] = -2 * b_**3, 0.48 * b_**2 + 2 * b_**3
+    return Knowledge(
+        J_lo=lo,
+        J_hi=hi,
+        w_lo=np.zeros(n),
+        w_hi=np.zeros(n),
+        origin="derived from the equations of [samari2026smallgain], Sec. VII-C, on X x U",
+    )
+
+
 def _polynomial_samari(b):
     # x1+ = x1 + tau x2, x2+ = x2 + tau (x1^2 + u): the only varying derivative is 2 tau x1
     from ..benchmarks.polynomial_samari import TAU
@@ -853,6 +879,26 @@ def _polynomial_samari(b):
         w_hi=np.zeros(2),
         polynomial_degree=2,
         origin="derived from eq. (4.1) of arXiv:2412.03892v1 on X (no disturbance)",
+    )
+
+
+def _circular_rooms(b):
+    """The ring of heated rooms (:mod:`ddma.benchmarks.circular_rooms`) with its default
+    parameters: exact derivative bounds on X x U. Every own coefficient is at least
+    1 - 2 a - b - m u_max = 0.001 and T_h exceeds every temperature in X, so the map is
+    increasing in every state and input it depends on."""
+    from ..benchmarks.circular_rooms import jacobian_bounds
+
+    lo, hi = jacobian_bounds(b.sets["X"])
+    if np.any(lo < 0):
+        raise ValueError("the ring of rooms is monotone only below T_h with 2 a + b + m u_max < 1")
+    return Knowledge(
+        signs=np.sign(hi).astype(int),
+        J_lo=lo,
+        J_hi=hi,
+        w_lo=np.zeros(len(lo)),
+        w_hi=np.zeros(len(lo)),
+        origin="derived from Sec. 4.1 of arXiv:1805.06271v2 on X x U (no disturbance)",
     )
 
 
@@ -876,9 +922,13 @@ _KNOWN = {
     "marine_vessel": _marine_vessel,
     "mountain_car": _mountain_car,
     "jet_engine_lavaei": _jet_engine_lavaei,
+    "nonlinear_ring_samari": _ring_samari,
     "polynomial_samari": _polynomial_samari,
     "polynomial_samari_reach": _polynomial_samari,
     "consensus_network_zamani": _network,
+    "rooms3_swikir": _circular_rooms,
+    "rooms4_meyer": _circular_rooms,
+    "double_integrators_ghasemi": _network,
     "thermal_two_zone": _thermal_two_zone,
     "unicycle_mpc_online": _unicycle_mpc_online,
 }
