@@ -64,17 +64,18 @@ and have no published proof.
 
 ```python
 from ddma.core import Box
-from ddma.methods.lifted_systems import (
-    PolynomialSystem, compare_lifted_systems, fit_lifted_system)
+from ddma.methods.lifted_systems import PolynomialSystem, compare_lifted_systems, fit_lifted_system
+
 
 def step(x, u):  # Duffing's equation, Euler step 0.1
     return [x[0] + 0.1 * x[1], x[1] + 0.1 * (2 * x[0] - 2 * x[0] ** 3 - 0.5 * x[1] + u[0])]
 
+
 duffing = PolynomialSystem(step, Box([-2, -3], [2, 3]), Box([-50], [50]))
 small = fit_lifted_system(duffing, method="cutting").model
 large = fit_lifted_system(duffing, lambda x: [x[0] ** 2, x[0] ** 3], method="cutting").model
-compare_lifted_systems(small, large).answer                # "no": a run with 1 step
-compare_lifted_systems(small, large.inflate(10)).answer    # "yes"
+compare_lifted_systems(small, large).answer  # "no": a run with 1 step
+compare_lifted_systems(small, large.inflate(10)).answer  # "yes"
 ```
 
 ## Complexity
