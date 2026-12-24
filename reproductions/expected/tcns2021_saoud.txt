@@ -1,0 +1,18 @@
+1. network: 6 states, 6 transitions
+   at once  : safe states ['bbeta']
+   bottom-up: safe states ['bbeta']
+   controlled components: 2 states, 1 transition
+2. S_1: x+ = w, its abstraction: x+ = 0; S_2 stays at 1; eps = 0, mu = 1
+   Def. 2.3 as printed: counterexample None
+   corrected order   : counterexample ('move', 0, 0, 0)
+   networks: counterexample ('move', (0, 0), (0, 0), 0)
+3. S_1 stays good after w = 0 and turns bad after w = 1; S_2 stays at 0; M = (1, 0)
+   rule 'some': safe states of the network at once 0, from controlled components 1
+   rule 'all' : safe states of the network at once 0, from controlled components 0
+4. traffic, sections 2 to 4 in 20 cells of width 1 (source: precision 0.1)
+   section 1 by sequences of 8 lights from 10: precision 0.0486 (source: 0.0016), outputs up to 10.284
+   section 1 by 5 lights: 192060 of 256000 states win; bottom-up plays on 200000, at once on 200000, same result: True
+   the start (14.0, 15.0, 20.0, 16.0) of Fig. 8 is not related to any safe state
+   from [ 9. 15. 20. 16.]: 50 steps in [ 4.62 13.73 10.39  7.86] to [10.29 21.04 22.27 23.11]
+   section 1 by 20 cells: 100739 of 160000 states win; bottom-up plays on 160000, at once on 160000, same result: True
+   from (14.0, 15.0, 20.0, 16.0): 50 steps in [ 3.7  13.73 10.38  7.86] to [10.29 22.93 19.11 23.11]

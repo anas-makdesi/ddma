@@ -1,0 +1,50 @@
+1. Matching equations, nonlinear, 4 x 3 states
+  C P = 0.01531, printed 0.0371
+  largest entry left over by the printed matrices:
+    A P - (P A_r - B Q)        0.0001
+    D P_w - (P D_r - B S)      0.0007
+    E - (P E_r - B (L1 - L2))  0.0000
+    F P - F_r                  0.0000
+  Q computed -1.6566 -1.2279 1.9274, printed -1.6568 -1.2280 1.9276
+  R computed 1.1420 0.5182 0.6961, printed 1.1418 0.5182 0.6965
+2. Multiplier of (6.2), nonlinear, 4 x 3 states
+  lambda >= 0.864 and lambda <= 0.099 needed, printed 0.347
+3. Radii, nonlinear, 4 x 3 states
+  radius 1.25 holds: after a step at most 0.641
+  radius 1.25, output error per part 0.0217, of the network 0.0433
+  smallest radius found, cells of width 0.1:
+  radius 0.0641, output error per part 0.00111, of the network 0.00222
+  the same with ddma's K, L1:
+  radius 0.045, output error per part 0.00078, of the network 0.00156
+  the same without a grid:
+  radius 0.000211, output error per part 3.65e-06, of the network 7.31e-06
+4. The network, nonlinear, 4 x 3 states
+  sum of the radii 5, printed epsilon 6
+  delta 0.003994, printed 0.003
+  gamma for 10 steps 0.0431, with the printed delta 0.0325, printed 0.04
+1. Matching equations, linear, 4 x 5 states
+  C P = 0.25000, printed 0.25
+  largest entry left over by the printed matrices:
+    A P - (P A_r - B Q)        0.0000
+    D P_w - (P D_r - B S)      0.0000
+  Q computed 1.0000 1.0000 1.0000 1.0000 1.0000, printed 1.0000 1.0000 1.0000 1.0000 1.0000
+  R computed 1.0000 1.0000 1.0000 1.0000 1.0000, printed 1.0000 1.0000 1.0000 1.0000 1.0000
+2. Multiplier of (6.2), linear, 4 x 5 states
+  lambda >= 5.057 and lambda <= 0.629 needed, printed 0.825
+3. Radii, linear, 4 x 5 states
+  radius 5.0 holds: after a step at most 0.708
+  radius 5, output error per part 0.559, of the network 1.12
+  smallest radius found, cells of width 0.1:
+  radius 0.36, output error per part 0.0402, of the network 0.0804
+  the same with ddma's K, L1:
+  radius 0.341, output error per part 0.0381, of the network 0.0763
+  the same without a grid:
+  radius 0.226, output error per part 0.0253, of the network 0.0506
+4. The network, linear, 4 x 5 states
+  sum of the radii 20, printed epsilon 20
+  delta 0.003994, printed 0.005
+  gamma for 5 steps 0.0237, with the printed delta 0.0296, printed 0.03
+5. A ring of two parts of the first example, 1600 states
+  radius 0.0675, output error per part 0.00117, of the network 0.00165
+  both outputs within 0.04 for 10 steps from 0: at least 0.9245, at most 0.9720
+  simulated 0.95 (200 runs)
