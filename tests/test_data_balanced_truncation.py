@@ -389,6 +389,52 @@ def test_a_state_that_no_output_sees():
         assert model.hsv[1] < 0.01 and model.error_bound() < 0.02
 
 
+@pytest.mark.parametrize("rounding", [-1e-10, -1e-9])
+def test_a_storage_matrix_that_is_singular_up_to_rounding(rounding, monkeypatch):
+    """A state that no output sees leaves the storage matrix singular. Solvers return it with a
+    small eigenvalue of either sign, and with a negative one no bound was found."""
+    rng = np.random.default_rng(1)
+    X, U = rng.normal(size=(20, 2)), rng.normal(size=(20, 1))
+    A2, B2 = np.array([[0.5, 0.2], [0.0, 0.3]]), np.array([[1.0], [0.5]])
+    data = consistent_linear_systems(X, U, X @ A2.T + U @ B2.T, X[:, 1:], noise_energy=0)
+    model = data_balanced_truncation(data, 1)
+    propose = dbt._GainProgram.propose
+
+    def singular(self):
+        K, mult = propose(self)
+        w, V = np.linalg.eigh(K)
+        return (V * np.r_[rounding * w[-1], w[1:]]) @ V.T, mult
+
+    monkeypatch.setattr(dbt._GainProgram, "propose", singular)
+    a, b, c, d = data.split(data.center)
+    r = model.reduced
+    z = np.exp(1j * np.linspace(0, np.pi, 200))
+    gap = [
+        c @ np.linalg.solve(s * np.eye(2) - a, b) + d
+        - r.C @ np.linalg.solve(s * np.eye(1) - r.A, r.B) - r.D
+        for s in z
+    ]  # fmt: skip
+    assert np.abs(gap).max() <= model.error_bound() < 0.02
+
+
+def test_a_singular_storage_matrix_says_nothing_about_the_start(data, model, monkeypatch):
+    """Its share of the initial state is unknown (NaN), which counted as none."""
+    X0, U = Box([0.1, -0.3, 0.0], [0.5, 0.2, 0.0]), Box([-1.0, 0.2], [0.5, 1.0])
+    k = data.n + model.order
+    singular = np.diag(np.r_[-1e-18, np.ones(k - 1)])
+    monkeypatch.setattr(dbt._GainProgram, "bound", lambda self: (1e-3, singular))
+    assert model.peak_error_bound(X0, U).by_storage[0] == np.inf
+
+
+def test_no_decaying_matrix_at_the_edge_of_stability():
+    program = object.__new__(dbt._GainProgram)
+    program.n, program.r, program.weights = 1, 1, (1.0, 1.0)
+    for A in ([[-0.5, 1], [-1, 0]], [[1, 0], [0, 0.5]], [[2, 0], [0, 0]]):
+        program.M = np.array(A, float)
+        X = program._decaying()
+        assert X is None or np.all(np.isfinite(X))
+
+
 def test_given_gramians_are_checked(data):
     P, Q = common_gramians(data)
     assert data_balanced_truncation(data, 2, gramians=(P, Q)).order == 2
@@ -709,3 +755,13 @@ def test_recipe(monkeypatch):
 def test_a_multiplier_of_zero_confirms_nothing(data, model):
     program = dbt._GainProgram(model._balanced, model.reduced_set.center)
     assert program.gain(np.eye(4), [1e-320]) == np.inf
+
+
+def test_a_storage_matrix_singular_up_to_rounding_confirms_nothing(model):
+    # the states forget everything at once, so every K > 0 decays; but the smallest eigenvalue of
+    # the first K is below the rounding error of its entries
+    program = dbt._GainProgram(model._balanced, model.reduced_set.center)
+    program.M = np.where(np.arange(len(program.M))[:, None] < 4, 0.0, program.M)
+    program.rows, program.cols = [], []
+    assert program.gain(np.diag([1.0, 1.0, 1.0, 1e-17]), []) == np.inf
+    assert np.isfinite(program.gain(np.diag([1.0, 1.0, 1.0, 1e-6]), []))

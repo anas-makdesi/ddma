@@ -147,7 +147,7 @@ def main(argv=None):
     if a.dominance:
         md += "\n**Dominance over all entries**\n\n" + res.dominance_counts()
     if a.markdown:
-        with open(a.markdown, "w") as f:
+        with open(a.markdown, "w", encoding="utf-8") as f:
             f.write(md)
     else:
         print(md)

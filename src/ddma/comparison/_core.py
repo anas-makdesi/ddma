@@ -1668,7 +1668,7 @@ class Results:
         if path is not None:
             from pathlib import Path
 
-            Path(path).write_text(text)
+            Path(path).write_text(text, encoding="utf-8")
         return text
 
     def table(self, task: str, benchmark: str, columns: Sequence[str] | None = None):

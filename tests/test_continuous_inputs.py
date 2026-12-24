@@ -588,8 +588,19 @@ def test_infinite_gradients_do_not_spoil_the_bounds():
     assert r.lower == pytest.approx([0.5, 1.5]) and r.limit == pytest.approx([0.5, 1.5], abs=1e-6)
     r = ci.expected_reward(model(Box([0, 0], [0, 0])), [0, 1], 1, discount=0)
     assert r.limit.tolist() == [0, 1]
-    # vertices with a rounding error have huge slopes instead of infinite ones
-    simplex = Polytope(-np.eye(2), [0, 0], [[1, 1]], [1])
+
+
+@pytest.mark.parametrize(
+    "error", [None, 0, 1e-300, 1e-30, 1e-22, 1e-19, 1e-17, 6e-17, 2e-16, 1e-12]
+)
+def test_the_upper_value_does_not_depend_on_how_the_vertices_are_rounded(error, monkeypatch):
+    """The slopes at the vertices (1, 0) and (0, 1) are infinite, or huge if 0 is rounded to a tiny
+    number, as some machines do (``None``: this one). With exact vertices the search stayed at one
+    of them, and the bound was 0.836 instead of 0.783."""
+    inf, simplex = np.inf, Polytope(-np.eye(2), [0, 0], [[1, 1]], [1])
+    if error is not None:
+        corners = np.array([[1.0, error], [error, 1.0]])
+        monkeypatch.setattr(ci, "_vertices", lambda A: corners)
     up = Own(
         simplex, lambda a: [0, 0, 0],
         lambda a: [0.5 * np.sqrt(abs(a[0])) + 0.1, 0.3 * np.sqrt(abs(a[1])) + 0.1, 1],
@@ -601,4 +612,72 @@ def test_infinite_gradients_do_not_spoil_the_bounds():
         "convex_concave",
     )  # fmt: skip
     r = ci.expected_reward(up, [1, 1, 0], 1)
-    assert r.upper[2] == pytest.approx(0.2 + np.sqrt(0.34), abs=1e-5)
+    best = 0.2 + np.sqrt(0.34)
+    assert best - 1e-12 <= r.upper[2] <= best + 1e-5
+
+
+@pytest.mark.parametrize("steep", [1e8, 1e15, 1e16, 1e20, 1e149, np.inf])
+def test_a_nearly_infinite_slope_does_not_change_the_other_planes(steep):
+    """The slope 0.5 of one bound was lost against 1e16 of another in a difference of sums, and
+    the upper value was 0.55, below the 0.8 that the input 1 reaches."""
+    up = Own(
+        Box([0], [1]), lambda a: [0, 0, 0], lambda a: [1, np.sqrt(a[0]), 0.1 + 0.5 * a[0]],
+        lambda a: np.zeros((3, 1)),
+        lambda a: [[0], [min(steep, 0.5 / np.sqrt(a[0])) if a[0] else steep], [0.5]],
+        "convex_concave",
+    )  # fmt: skip
+    system = ci.ContinuousInputTransitions(up)
+    for start in (0.0, 0.5, 1.0):
+        top = system.highest_mean(np.array([0, 0.5, 1]), [0], near=np.array([[start]]))
+        assert top == pytest.approx([0.8], abs=1e-6)
+
+
+@pytest.mark.parametrize("ties", [False, True])
+def test_the_planes_match_the_formula_of_the_source(ties):
+    """Values and gradients of g_j against the sums of Thm. 3.2 written out term by term."""
+    rng = np.random.default_rng(3)
+    model = affine(rng, Box([0, 0], [1, 1]), n=6)
+    V = np.array([3, 1, 1, 0, 3, 2.0]) if ties else rng.uniform(size=6)
+    order, a = np.argsort(-V, kind="stable"), rng.uniform(size=2)
+    (lo,), (hi,) = model.bounds([2], a[None])
+    d_lo, d_hi = model.slopes(2, a)
+    g, d = ci._pieces(model, 2, a, V, order)
+    for j, q in enumerate(order):
+        w = V[order] - V[q]
+        before, after = order[:j], order[j + 1 :]
+        assert g[j] == pytest.approx(V[q] + w[:j] @ lo[before] + w[j + 1 :] @ hi[after])
+        assert d[j] == pytest.approx(w[:j] @ d_lo[before] + w[j + 1 :] @ d_hi[after])
+
+
+def test_own_bounds_may_be_whole_numbers():
+    up = Own(
+        Box([0], [1]), lambda a: [0, 0], lambda a: [1, 0.5 * a[0]], lambda a: zeros,
+        lambda a: [[0], [0.5]], "linear",
+    )  # fmt: skip
+    zeros = np.zeros((2, 1), int)
+    up.bounds = lambda q, a: (
+        np.zeros((len(a), 2), int),
+        np.column_stack([np.ones(len(a)), 0.5 * np.asarray(a)[:, 0]]),
+    )
+    up.slopes = lambda q, a: (zeros, np.array([[0], [0.5]]))
+    assert ci.expected_reward(up, [0, 1], 1).upper == pytest.approx([0.5, 1.5])
+
+
+def test_an_infinite_slope_of_one_bound_does_not_hide_the_others():
+    """The best input 0 is where the first upper bound has an infinite slope; the second decides."""
+    up = Own(
+        Box([0], [1]), lambda a: [0, 0, 0],
+        lambda a: [0.6 + 0.3 * np.sqrt(a[0]), 0.5 - 0.3 * a[0], 1], lambda a: np.zeros((3, 1)),
+        lambda a: [[0.15 / np.sqrt(a[0]) if a[0] else np.inf], [-0.3], [0]], "convex_concave",
+    )  # fmt: skip
+    # the lowest value of the next states: 0 with the rest of the probability of the first two
+    grid = np.linspace(0, 1, 100_001)
+    first, second = 0.6 + 0.3 * np.sqrt(grid), 0.5 - 0.3 * grid
+    for reward in ([0, 1, 0], [1, 1, 0], [1, 2, 0]):
+        order = [(second, reward[1]), (first, reward[0])]
+        left, mean = np.ones_like(grid), np.zeros_like(grid)
+        for p, value in sorted(order, key=lambda o: -o[1]):
+            take = np.minimum(p, left)
+            left, mean = left - take, mean + take * value
+        r = ci.expected_reward(up, reward, 1)
+        assert mean.max() - 1e-9 <= r.upper[2] - reward[2] <= mean.max() + 1e-5

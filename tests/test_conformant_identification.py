@@ -826,8 +826,9 @@ def test_the_verdict_on_a_run_does_not_depend_on_the_others():
     con = ci.conditions(model, runs, "trace", np.zeros((3, 0)))
     for m in range(30):
         alone = ci.conditions(model, runs[[m]], "trace", np.zeros((3, 0)))
-        # the last bits may differ: BLAS uses other kernels for one run than for thirty (macOS)
-        np.testing.assert_allclose(alone.rounding[0], con.rounding[m], rtol=1e-12)
+        # the last bits may differ: BLAS uses other kernels for one run than for thirty (macOS).
+        # The large states cancel up to such bits, about 1e-9, and what is left counts as output
+        np.testing.assert_allclose(alone.rounding[0], con.rounding[m], rtol=1e-9)
 
 
 def test_one_run_with_centres_gives_the_smallest_sets():

@@ -503,12 +503,15 @@ def _with_margins(M, Acl, C, rate):
     """``M`` plus a multiple of N that repairs (4) and (5) when a solver missed them by a
     little: Acl^T N + N Acl + 2 rate N = -I has a solution N > 0, since ``rate`` is below the
     stability margin, so M + v N gains v I in (5) and at least v min eig(N) in (4)
-    [elementary]. Near the stability margin whether a solver ends just inside or just outside
+    [elementary]. At a rate at or above the margin there is no such N, and ``M`` is returned as it
+    is. Near the stability margin whether a solver ends just inside or just outside
     depends on the processor, and without the repair so does the set of rates that count."""
     import scipy.linalg as la
 
     n = Acl.shape[0]
     M = 0.5 * (M + M.T)
+    if not rate < _stability_margin(Acl, "continuous"):
+        return M
     As = Acl + rate * np.eye(n)
     N = la.solve_continuous_lyapunov(As.T, -np.eye(n))
     N = 0.5 * (N + N.T)
@@ -798,6 +801,11 @@ def simulation_function(
             if out is None:
                 continue
             f = build(out[1], out[0], lam, "sdp")
+            if f is None and input_gain is None:
+                # missed by a little, which depends on the machine: repair, then check again
+                # (the repair could break a bound on the input gain)
+                Mc = _with_margins(out[0], A + B @ out[1], C, lam)
+                f = build(out[1], Mc, lam, "sdp")
         if f is None:
             continue
         tried.append((lam, f.gain))

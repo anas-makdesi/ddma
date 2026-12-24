@@ -632,10 +632,28 @@ class _GainProgram:
         Tw = V / np.sqrt(w)
         gap = _sym(np.eye(k) - Tw.T @ T[:k, :k] @ Tw)
         e, Q = np.linalg.eigh(gap)
+        # an entry of K has a rounding error of about eps |K|, which Tw divides by w[0]: a nearly
+        # singular K confirms only what is left after this error
+        e = e - 8 * k * np.finfo(float).eps * w[-1] / w[0]
         if e[0] <= 1e-12:
             return np.inf
         X = (Q / np.sqrt(e)).T @ Tw.T @ T[:k, k:]
         return float(np.sqrt(max(_top(T[k:, k:] + X.T @ X), 0.0)))
+
+    def _decaying(self):
+        """The solution of :math:`X = A X A^\\top / a + I` for the state matrix of the centre, None
+        if there is none."""
+        import scipy.linalg as la
+
+        k = self.n + self.r
+        A = self.M[:k, :k] / np.sqrt(self.weights[0])
+        if np.max(np.abs(np.linalg.eigvals(A))) >= 1:
+            return None
+        try:
+            X = _sym(la.solve_discrete_lyapunov(A, np.eye(k)))
+        except np.linalg.LinAlgError:  # at the edge of stability
+            return None
+        return X if np.all(np.isfinite(X)) else None
 
     def bound(self) -> tuple:
         """``(gamma, K)`` checked by eigenvalues."""
@@ -647,6 +665,15 @@ class _GainProgram:
             for grow in (0.0, 1e-8, 1e-6, 1e-4, 1e-2):
                 g = self.gain((1 + grow) * K, [(1 + grow) * max(t, 1e-300) for t in mult])
                 best = min(best, (g, (1 + grow) * K), key=lambda a: a[0])
+            if not np.isfinite(best[0]):
+                # where the two systems (nearly) agree the best K is singular, and the solver's
+                # may have a negative eigenvalue of its rounding size: add a little of a K that
+                # decays. Whatever is added, the eigenvalues decide
+                extra = self._decaying()
+                for part in (1e-12, 1e-10, 1e-8, 1e-6, 1e-4) if extra is not None else ():
+                    more = K + part * _top(K) / _top(extra) * extra
+                    g = self.gain(more, [(1 + part) * max(t, 1e-300) for t in mult])
+                    best = min(best, (g, more), key=lambda a: a[0])
         if not np.isfinite(best[0]):
             raise CertificateError("no storage matrix confirms an error bound")
         return self.units[1] * best[0], self.units[0] * best[1]
@@ -847,6 +874,8 @@ class DataBalancedTruncation:
                 except CertificateError:
                     continue
                 w, V = np.linalg.eigh(K)
+                if w[0] <= 0:  # singular up to rounding: says nothing about the start
+                    continue
                 first = float(np.sum(np.linalg.norm((V / np.sqrt(w)).T @ pieces, axis=0)))
                 best = min(best, g * max(1.0, first))
         return best
