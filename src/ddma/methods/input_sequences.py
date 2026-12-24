@@ -162,7 +162,7 @@ class SequenceModel:
 
     @property
     def successor(self) -> np.ndarray:
-        """(m^N, m): the number of the sequence after each mode."""
+        """The number of the sequence after each mode, an array of shape (m^N, m)."""
         s = np.arange(self.n_states, dtype=np.int64)[:, None] * self.n_modes
         return (s + np.arange(self.n_modes)) % self.n_states
 

@@ -156,6 +156,7 @@ class AdaptiveSequences:
 
     def point(self, k: int, s: int) -> np.ndarray:
         """:math:`q_w` of the sequence ``(k, s)``, any length from 0."""
+        k, s = int(k), int(s)  # Python integers: s can need more than 64 bits
         if k < len(self._short):
             return self._short[k][s]
         m, todo = self.n_modes, [(k, s)]
@@ -172,7 +173,7 @@ class AdaptiveSequences:
 
     def sequence(self, k: int, s: int) -> tuple:
         """The modes (``1..m``, oldest first) of the sequence ``(k, s)``."""
-        m = self.n_modes
+        m, s = self.n_modes, int(s)
         return tuple(s // m ** (k - 1 - i) % m + 1 for i in range(k))
 
     def successor(self, k: int, s: int, mode: int, length: int) -> tuple[int, int]:
@@ -181,7 +182,7 @@ class AdaptiveSequences:
             raise ValueError("the length must be in N_1..min(k + 1, N_2)")
         if not 1 <= mode <= self.n_modes:
             raise ValueError("needs a mode in 1..m")
-        return length, (s * self.n_modes + mode - 1) % self.n_modes**length
+        return length, (int(s) * self.n_modes + mode - 1) % self.n_modes**length
 
     def related(self, k: int, s: int, x) -> bool:
         """Whether the state ``x`` belongs to the sequence: :math:`V(x, q_w) \\le r_k`."""
@@ -195,7 +196,7 @@ class AdaptiveSequences:
             Assumption(
                 "mode_jacobians",
                 "each mode's Jacobian is the given matrix or lies in the given interval matrix "
-                "on all of R^n",
+                + ("on all of R^n" if c.region is None else "on the region box"),
                 certified=False,
             ),
             Assumption("certificate", "V = ||x - x'||_P contracts by "
@@ -218,6 +219,7 @@ class AdaptiveSequences:
         c = self.switched
         return (
             c.time == "continuous"
+            and c.region is None
             and self.min_depth >= 2
             and all(k == 1 for k in c.n_vertices)
             and self.exact_flow
@@ -250,7 +252,7 @@ def adaptive_sequences(
     if c.region is not None:
         raise ValueError(
             "needs a certificate on all of R^n: the points of the sequences may leave the region "
-            "(build_sequence_model checks the region state by state)"
+            "(the controllers of build_sequence_model check the region state by state)"
         )
     if len(flows) != c.n_modes:
         raise ValueError("give one flow per mode")
@@ -434,7 +436,9 @@ class AdaptiveSafetyController:
         for k in np.unique(ks):
             rows = np.flatnonzero(ks == k)
             Y = np.array([self.model.point(*self.starts[i][:2]) for i in rows])
-            out.append((cKDTree(Y @ self._root), rows, self.model.radius(int(k))))
+            out.append(
+                (cKDTree((Y - self.model.source) @ self._root), rows, self.model.radius(int(k)))
+            )
         return out
 
     @cached_property
@@ -451,7 +455,7 @@ class AdaptiveSafetyController:
             left = np.flatnonzero(ok & (out < 0))
             if not left.size:
                 break
-            d, i = tree.query(X[left] @ self._root)
+            d, i = tree.query((X[left] - self.model.source) @ self._root)
             hit = d <= r * (1 + _SLACK)
             out[left[hit]] = rows[i[hit]]
         return out

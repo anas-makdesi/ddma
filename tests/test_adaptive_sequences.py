@@ -287,9 +287,11 @@ def test_long_sequences_and_an_equilibrium():
     assert np.array_equal(half, np.zeros_like(half)) and ctrl.contains([[0.0]])[0]
 
 
-def test_start_states_on_the_edge_are_found_again():
-    m = model()
-    safe = Box([-1.1, -1.1], [1.1, 1.1])
+@pytest.mark.parametrize("shift", [0.0, 1e6])
+def test_start_states_on_the_edge_are_found_again(shift):
+    flows = [lambda X, f=f: f(X - shift) + shift for f in FLOWS]
+    m = model(flows=flows, xs=(0.1 + shift, 0.2 + shift))
+    safe = Box([shift - 1.1] * 2, [shift + 1.1] * 2)
     L = np.linalg.inv(np.linalg.cholesky(CERT.P[0])).T
     n = 0
     for k, s, _ in adaptive_safety_controller(m, safe).starts:
