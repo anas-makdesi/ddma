@@ -959,7 +959,8 @@ al. 2025; R-0154); see :doc:`../methods/samari2025abstraction`.
 .. autofunction:: ddma.methods.data_interface.design_interface
 .. autofunction:: ddma.methods.data_interface.given_interface
 .. autoclass:: ddma.methods.data_interface.InterfaceDesign
-   :members: nonlinear, feedback, correction_bound
+   :members: nonlinear, feedback, correction_bound, step_error
+   :exclude-members: P
 .. autoexception:: ddma.methods.data_interface.MatchingError
 .. autofunction:: ddma.methods.data_interface.build_interface_model
 .. autoclass:: ddma.methods.data_interface.InterfaceModel
