@@ -231,11 +231,13 @@ CHECKS = {
     "tac2021_dutreix": (["reproductions/tac2021_dutreix.py"], "full"),
     "sicon2009_pola": (["reproductions/sicon2009_pola.py"], "quick"),
     "cdc2025_samari": (["reproductions/cdc2025_samari.py"], "quick"),
+    "tac2023_burohman": (["reproductions/tac2023_burohman.py"], "quick"),
     "arxiv2026_luetzow": (["reproductions/arxiv2026_luetzow.py"], "quick"),
     "arxiv2026_luetzow_full": (["reproductions/arxiv2026_luetzow.py", "--full"], "full"),
     "tac2026_luetzow": (["reproductions/tac2026_luetzow.py"], "quick"),
     "tac2026_luetzow_full": (["reproductions/tac2026_luetzow.py", "--full"], "full"),
     "l4dc2025_samari": (["reproductions/l4dc2025_samari.py"], "quick"),
+    "tac2012_besselink": (["reproductions/tac2012_besselink.py"], "quick"),
     "rnc2015_pola": (["reproductions/rnc2015_pola.py"], "quick"),
     "ifac2024_aspeel": (["reproductions/ifac2024_aspeel.py"], "quick"),
     "arxiv2026_niu": (["reproductions/arxiv2026_niu.py"], "quick"),
@@ -277,6 +279,7 @@ TOLERANCE = {
     "arxiv2026_luetzow_full": (0.015, 0.02),
     "tac2026_luetzow": (0.015, 0.02),
     "tac2026_luetzow_full": (0.015, 0.02),
+    "tac2012_besselink": (0.0, 0.001),  # the last of four printed digits
 }
 
 
@@ -297,7 +300,7 @@ def same(got, ref, tolerance=None):
         slack = relative * float(y)
         if "e" not in x + y:
             slack = max(slack, absolute)
-        if abs(float(x) - float(y)) > slack + 1e-12:
+        if abs(float(x) - float(y)) > slack * (1 + 1e-9):
             return False
     return True
 
