@@ -221,6 +221,7 @@ a contract on a network (the method of `saoud2021contract`, not built).
 | controllers that see only noisy outputs (requirement 1) | a coupling that adds an external disturbance to an output (the couplings read $y$ and $w_e$), or a static measurement component; the serial composition $Q \circ S$ of a quantiser or measurement map with a system | `reissig2017feedback`, Def. III.2 and the measurement map after it |
 | coordinate frames per component (cones study) | each component keeps its own frame in its builder's `Scope`; the product of frames is the frame of the network | ddma-private R-0050 (new, reviewed) |
 | families of abstractions, symmetries (requirements 9, 11) | unaffected: a family is a tuple of records, a symmetry is a change of coordinates of one component | |
+| one abstraction for a network, from small ones that model overlapping sets of states | built for safety outside the core, in {mod}`ddma.methods.overlapping` | Meyer, Girard and Witrant 2018 (`meyer2018compositional`), [R-0158](../theory/R-0158.md) |
 | relations between products (product of feedback refinement relations, product precision under a chosen product metric) | a combination rule per relation kind, with source or proof | to be found; the product metric is part of the space (requirement 13) |
 | mixed time domains in one network | refused today; needs the sampling link (core change "data and sampling") | |
 

@@ -902,6 +902,7 @@ _KNOWN = {
     "polynomial_samari_reach": _polynomial_samari,
     "consensus_network_zamani": _network,
     "rooms3_swikir": _circular_rooms,
+    "rooms4_meyer": _circular_rooms,
     "double_integrators_ghasemi": _network,
     "thermal_two_zone": _thermal_two_zone,
     "unicycle_mpc_online": _unicycle_mpc_online,

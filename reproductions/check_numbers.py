@@ -59,6 +59,8 @@ CHECKS = {
     "nahs2024_majumdar": (["reproductions/nahs2024_majumdar.py"], "full"),
     "nahs2024_kazemi": (["reproductions/nahs2024_kazemi.py"], "quick"),
     "tac2017_reissig": (["reproductions/tac2017_reissig.py"], "quick"),
+    "tac2018_meyer": (["reproductions/tac2018_meyer.py"], "quick"),
+    "tac2018_meyer_full": (["reproductions/tac2018_meyer.py", "--full"], "full"),
     "siads2013_soudjani": (["reproductions/siads2013_soudjani.py"], "full"),
     "tac2014_zamani": (["reproductions/tac2014_zamani.py"], "full"),
     "tac2025_jafarpour": (["reproductions/tac2025_jafarpour.py"], "full"),

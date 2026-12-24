@@ -109,6 +109,7 @@ zamani2014symbolic
 jafarpour2025probabilistic
 luetzow2026datadriven
 samari2025abstraction
+meyer2018compositional
 besselink2012model
 bound-estimators
 ```

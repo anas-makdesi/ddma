@@ -233,6 +233,9 @@ OK_RUNS = {
     "ddma.jacobian_image.points": 2,
     "ddma.jacobian_image.lp": 2,
     "ddma.jacobian_image.safety": 12,
+    # Meyer et al. 2018, overlapping subsystems: the entries with two inputs or more and Jacobian
+    # bounds in the inputs, also the chains with ten states and the network of Ghasemi et al. 2020
+    "ddma.overlapping.safety": 8,
     # Samari et al. 2025: exact data from polynomial entries without disturbance
     "ddma.data_interface.safety": 5,
     "ddma.data_interface.reach": 1,

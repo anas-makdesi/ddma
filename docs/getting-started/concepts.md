@@ -539,6 +539,11 @@ simulation from $Z$ to $Y$ with equal outputs and the same input. The converse f
 like a disturbance (the sources write $\omega_i$ and $u_i^{int}$). In an $M$-approximate composition part $i$ moves with every $w_i$ within the tolerance $M_i$ of the neighbours' outputs. In ddma an input is enabled only when it
 is enabled for all of them (R-0157, item 7).
 
+**Overlapping subsystems** (Meyer, Girard and Witrant 2018, Sec. III, `meyer2018compositional`). Subsystem $\sigma$ **controls** the states with
+indices $I^c_\sigma$ through the inputs $J_\sigma$ and **models** the states $I_\sigma \supseteq I^c_\sigma$. The $I^c_\sigma$ partition the states and the
+$J_\sigma$ the inputs, while the $I_\sigma$ may overlap. $\pi_I$ keeps the coordinates in $I$. $S_\sigma$ is the finite system of subsystem $\sigma$ and $S_c$
+their composition, on all cells of $X$ (R-0158).
+
 **Contracts with weights** (Ghasemi, Sadraddini and Belta 2020, Sec. 5, `ghasemi2020compositional`). Part $i$ of a linear network guarantees $x_i \in \mathcal X_i(\alpha) = \langle c, C\,\mathrm{Diag}(\alpha) \rangle$ and
 $u_i \in \mathcal U_i(\alpha)$, zonotopes with fixed directions and **weights** $\alpha \ge 0$, inside its constraints $X_i$, $U_i$. It assumes that all it receives lies in $W_i(\alpha)$, the set that the
 guarantees of the others and $D_i$ produce. $\Omega_i = \langle \bar x_i, T_i \rangle$ is the set its controller keeps and $\Theta_i = \langle \bar u_i, M_i \rangle$ the inputs it uses. The
