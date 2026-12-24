@@ -2640,6 +2640,13 @@ Random systems in continuous time (wave 6; see :doc:`../guides/random-continuous
 .. autoclass:: ddma.core.MomentBall
    :members: distance, contains
 .. autofunction:: ddma.core.moment_tail
+.. automodule:: ddma.core.energy
+   :no-members:
+.. autoclass:: ddma.core.EnergyBound
+   :members: input_matrix, same_input_gain, start_cost, total, peak, then
+.. autoclass:: ddma.core.EnergyDistance
+   :members: distance, matches
+.. autofunction:: ddma.core.signal_energy
 
 Modes, switched systems and networks (core change 3; see :doc:`../guides/composition`):
 
