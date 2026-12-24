@@ -996,6 +996,43 @@ Esmaeil Zadeh Soudjani et al. 2015; R-0144; see :doc:`../methods/soudjani2015dyn
 .. autoclass:: ddma.methods.bayesian_network.NetworkSafety
    :members: lower, upper
 
+Conformant identification (``ddma.methods.conformant_identification``)
+----------------------------------------------------------------------
+
+The smallest uncertainty sets with which a model explains all recorded runs (Lützow et al. 2026;
+R-0153); see :doc:`../methods/luetzow2026datadriven`.
+
+.. automodule:: ddma.methods.conformant_identification
+   :no-members:
+
+.. autofunction:: ddma.methods.conformant_identification.identify
+.. autoclass:: ddma.methods.conformant_identification.ConformantModel
+   :members: scales, centre, initial_set, input_set, conforms, output_sets, expected_coverage, violation, guarantee, scaled
+.. autoclass:: ddma.methods.conformant_identification.ConformsToNewRuns
+.. autoclass:: ddma.methods.conformant_identification.Runs
+.. autoclass:: ddma.methods.conformant_identification.LinearModel
+.. autoclass:: ddma.methods.conformant_identification.SmoothModel
+.. autoclass:: ddma.methods.conformant_identification.InputOutputModel
+   :members: arx
+.. autofunction:: ddma.methods.conformant_identification.fit_parameters
+.. autofunction:: ddma.methods.conformant_identification.identify_step
+.. autoclass:: ddma.methods.conformant_identification.StepOracle
+   :members: W, box_image, assumption
+.. autofunction:: ddma.methods.conformant_identification.error_bounds
+.. autoclass:: ddma.methods.conformant_identification.ErrorBounds
+.. autofunction:: ddma.methods.conformant_identification.witness
+.. autofunction:: ddma.methods.conformant_identification.linearise
+.. autoclass:: ddma.methods.conformant_identification.LinearisedRuns
+.. autofunction:: ddma.methods.conformant_identification.conditions
+.. autoclass:: ddma.methods.conformant_identification.Conditions
+.. autofunction:: ddma.methods.conformant_identification.smallest_scales
+.. autofunction:: ddma.methods.conformant_identification.gauges
+.. autofunction:: ddma.methods.conformant_identification.width_cost
+.. autofunction:: ddma.methods.conformant_identification.random_rotations
+.. autofunction:: ddma.methods.conformant_identification.calibration_size
+
+.. automodule:: ddma.methods.conformant_identification_recipe
+
 Control from one short recording (``ddma.methods.data_interface``)
 ------------------------------------------------------------------
 
