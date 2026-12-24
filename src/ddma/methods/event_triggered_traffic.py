@@ -543,9 +543,9 @@ def _ask_z3(strict, weak, n: int, timeout: float) -> bool | None:
 
 
 def _refuted(strict, weak) -> bool:
-    """The S-procedure (R-0182, item 7): True when nonnegative multipliers make the sum of the matrices negative
-    definite, so that no nonzero ``x`` meets all conditions. The multipliers come from a
-    semidefinite program; the answer rests only on the eigenvalues of the sum."""
+    """The S-procedure (R-0182, item 7): True when nonnegative multipliers make the sum of the
+    matrices negative definite, so that no nonzero ``x`` meets all conditions. The multipliers come
+    from a semidefinite program; the answer rests only on the eigenvalues of the sum."""
     import cvxpy as cp
 
     S = [np.array(s, float) for s in strict + weak]
