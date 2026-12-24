@@ -157,7 +157,8 @@ class InvarianceContract:
     - ``signal_set``: a closed box that the read signal cannot leave for reasons that have
       nothing to do with the contract, for example :math:`[0, \\infty)` for a
       quantity that is never negative. Only used to cut the enlarged guarantee, and it becomes an
-      assumption of the guarantee. The state set of the system is not used for this: a run may leave it.
+      assumption of the guarantee. The state set of the system is not used for this: a run may
+      leave it.
     - ``lipschitz``: ``"all"`` if near :math:`K_i \\times A_i` the vector field is Lipschitz in
       :math:`(x, u, w)` and the output map is Lipschitz; ``"state"`` if the vector field is
       Lipschitz in :math:`x` only, with one constant for all received values in :math:`A_i`, and
