@@ -187,8 +187,8 @@ def record(
 
     ``data_error``: a bound you know on the error of each entry of ``successors``. It enters the
     check of a model's domain (:meth:`InterfaceDesign.step_error`). Without it the check estimates
-    the error from the misfit, which sees nothing if there are no spare transitions and little if there
-    are one or two: record at least three more than monomials and inputs.
+    the error from the misfit, which sees nothing if there are no spare transitions and little if
+    there are one or two: record at least three more than monomials and inputs.
 
     ``ValueError`` if the monomials do not have full row rank on the data (source, Remark 5), or if
     the transitions do not fit any :math:`A, B` within ``tol``, relative to their size (noise, or
