@@ -37,6 +37,8 @@ system on the left of the relation's symbol.
 | PAC alternating simulation (abstract), holds for most states of a cell | no known rule | the first move out of the middle system would need the state's law in the middle cells ([R-0097](../theory/R-0097.md)) | open | no (refused, with every other kind too) |
 | behaviour inclusion (concrete) | yes | $\varepsilon_1 + \varepsilon_2$ (one metric with the triangle inequality); exact stays exact | inclusion of sets is transitive; the sum by the triangle inequality of the distance between signals, Girard and Pappas 2007 (TAC), Prop. 4.3 **[elementary]** ([R-0059](../theory/R-0059.md)) | yes |
 | upper simulation (concrete) | yes **[elementary]** (ordering plus additive $\varepsilon$, as in the proof of Saoud et al. 2026, Prop. 1) | $\varepsilon_1 + \varepsilon_2$ | not stated in the source; Saoud et al. 2026 use Def. 4 only as a proof tool | no (relations of this kind cannot be built yet) |
+| energy similarity (concrete) | yes | weights as in {meth}`EnergyBound.then <ddma.core.EnergyBound.then>`; $\delta$ is at least 3 times the sum of the two. When the middle system has a disturbance, $\eta$ of the inner and $\mu$ of the outer step must be known | Pirastehzad et al. 2024, Prop. 1 (2) and its proof ([R-0164](../theory/R-0164.md)) | yes |
+| energy abstraction (abstract) | no known rule | the middle controller is an interface that reads more than the source allows | open ([R-0164](../theory/R-0164.md)) | refused |
 | simulation function (abstract) | **no known rule** in general | | see below | refused |
 
 Two simulation functions (Girard and Pappas 2009) do not chain by a known rule: the bound of
