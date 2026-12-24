@@ -92,7 +92,12 @@ def _entry(id, catalogue_id, title, part, where, setup, reported, notes, tags) -
         ),
         tags={"stochastic", "control", "python_only", *tags},
         source=Source("lavaei2021compositional", where, "read in arXiv 1906.02930v1"),
-        setup={"part": part, "wiring": {(i, j): C for i, j in LISTENS.items()}, **setup},
+        setup={
+            "X0_source": "ddma's choice; the source states none",
+            "part": part,
+            "wiring": {(i, j): C for i, j in LISTENS.items()},
+            **setup,
+        },
         reported=reported,
         notes=(
             *notes,

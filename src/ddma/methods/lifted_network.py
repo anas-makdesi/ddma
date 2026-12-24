@@ -21,8 +21,10 @@ computed on the network of small models carry over.
 
 1. :func:`reduce_part` builds the small model of one part and the interface that answers its inputs;
 2. :func:`relate_network` finds or checks the radii, and returns a :class:`NetworkRelation`;
-3. :meth:`NetworkRelation.as_abstraction` gives the core record for
-   :func:`ddma.core.probability_bounds` and :func:`ddma.methods.coupling_compensator.robust_bounds`.
+3. :meth:`NetworkRelation.as_abstraction` gives the core record. With a grid for every part,
+   :func:`ddma.methods.coupling_compensator.robust_bounds` finds a controller and bounds its
+   probability of success. :func:`ddma.core.probability_bounds` is not for these models: it takes
+   the state for the outside of the grids for a failure, which makes its upper bound too low.
 
 What ddma does differently is listed on the method page. The inputs of the concrete parts must be
 unlimited, as in the source.
@@ -64,12 +66,12 @@ __all__ = [
 
 SOURCE = "lavaei2021compositional"
 _RESULT = "R-0162"
-#: relative tolerance of the matching equations
-MATCH_TOL = 1e-9
 #: relative tolerance of membership in the relation, and of the check of given radii
 MEMBER_TOL = 1e-9
-#: entries of a difference below this share of its terms count as rounding
+#: entries of a difference below this share of their own terms count as rounding
 SAME_TOL = 1e-13
+#: so do entries below this share of the norms of the row and the column that they come from
+FLOOR_TOL = 64 * np.finfo(float).eps
 #: rounding allowed in a distance, relative to the size of its terms
 ROUND_TOL = 1e-12
 #: singular values below this share of the largest one count as zero
@@ -84,7 +86,7 @@ def failure_probability(delta: float, horizon: int, first_pair_random: bool = Fa
         raise ValueError("delta must lie in [0, 1] and horizon be an integer >= 0")
     if delta == 1.0:
         return float(horizon + first_pair_random > 0)
-    return float(-np.expm1((int(horizon) + bool(first_pair_random)) * np.log1p(-delta)))
+    return 0.0 + float(-np.expm1((int(horizon) + bool(first_pair_random)) * np.log1p(-delta)))
 
 
 def _matrix(X, rows: int, cols: int | None, name: str) -> np.ndarray:
@@ -282,21 +284,27 @@ class _LinearOutput:
 
 
 def _difference(*products) -> np.ndarray:
-    """The sum of the matrix products ``(sign, X, Y)``, with entries that are rounding of their own
-    terms set to zero."""
+    """The sum of the matrix products ``(sign, X, Y)``, with entries that are rounding set to zero:
+    below ``SAME_TOL`` of their own terms, or below ``FLOOR_TOL`` of the norms of the rows of ``X``
+    and the columns of ``Y`` (an exact zero computed from larger numbers)."""
     out = sum(s * (X @ Y) for s, X, Y in products)
     size = sum(np.abs(X) @ np.abs(Y) for _, X, Y in products)
-    return np.where(np.abs(out) <= SAME_TOL * size, 0.0, out)
+    norms = sum(
+        np.outer(np.linalg.norm(X, axis=1), np.linalg.norm(Y, axis=0)) for _, X, Y in products
+    )
+    return np.where(np.abs(out) <= SAME_TOL * size + FLOOR_TOL * norms, 0.0, out)
 
 
-def _solve(left, right, what: str, size: float = 0.0) -> np.ndarray:
-    """``Z`` with ``left @ Z = right``, or ValueError. ``size``: that of the terms ``right`` is the
-    difference of; an error is judged against it."""
+def _solve(left, what: str, *products) -> np.ndarray:
+    """``Z`` with ``left @ Z`` equal to the sum of the ``products`` (see :func:`_difference`) up to
+    rounding in every entry, or ValueError."""
+    right = sum(s * (X @ Y) for s, X, Y in products)
     if left.shape[1] == 0:
         Z = np.zeros((0, right.shape[1]))
     else:
         Z = np.linalg.lstsq(left, right, rcond=None)[0]
-    if np.linalg.norm(left @ Z - right) > MATCH_TOL * max(np.linalg.norm(right), size):
+        Z = Z + np.linalg.lstsq(left, right - left @ Z, rcond=None)[0]
+    if np.any(_difference((-1, left, Z), *products)):
         raise ValueError(f"no solution of {what} for this smaller model")
     return Z
 
@@ -395,14 +403,14 @@ def reduce_part(
 
     ``A``, ``B``, ``D``, ``E``, ``G`` are the matrices of the smaller model. Those not given are
     chosen: ``G`` such that the shared noise cancels as far as possible, ``B`` the identity on the
-    small states, the others with the smallest matrices that solve the matching equations of the
-    source (Thm. 5.5),
+    small states (no inputs if the part has none), the others with the smallest matrices that solve
+    the matching equations of the source (Thm. 5.5),
 
     .. math:: A P = P \\hat A - B Q, \\quad D P_w = P \\hat D - B S, \\quad
               E = P \\hat E - B (L_1 - L_2),
 
     with :math:`\\hat C = C P`, :math:`\\hat F = F P`. ValueError when they have no solution (to a
-    relative 1e-9; matrices rounded for print do not solve them, so give the small model and let
+    relative 1e-13; matrices rounded for print do not solve them, so give the small model and let
     ddma compute :math:`Q, S, L_2`).
 
     - ``M``: positive definite, default the identity. Only its shape matters: a multiple of it gives
@@ -426,30 +434,30 @@ def reduce_part(
     L = np.linalg.cholesky(M).T
     P_w = np.eye(s.n_w) if P_w is None else _matrix(P_w, s.n_w, None, "P_w")
 
-    def pair(goal, given, cols, name):
-        """``(X, Y)`` with ``goal = P X - B Y``; X given or chosen."""
+    def pair(left, right, given, cols, name):
+        """``(X, Y)`` with ``left @ right = P X - B Y``; X given or chosen."""
         if given is None:
-            Z = _solve(np.hstack([P, -s.B]), goal, name)
+            Z = _solve(np.hstack([P, -s.B]), name, (1, left, right))
             return Z[:r], Z[r:]
         X = _matrix(np.asarray(given, float).reshape(r, -1), r, cols, name)
-        size = np.linalg.norm(P @ X) + np.linalg.norm(goal)
-        return X, _solve(s.B, P @ X - goal, name, size)
+        return X, _solve(s.B, name, (1, P, X), (-1, left, right))
 
-    A_a, Q = pair(s.A @ P, A, r, "A P = P A_a - B Q")
-    D_a, S = pair(s.D @ P_w, D, P_w.shape[1], "D P_w = P D_a - B S")
     k = s.E.shape[1]
+    A_a, Q = pair(s.A, P, A, r, "A P = P A_a - B Q")
+    D_a, S = pair(s.D, P_w, D, P_w.shape[1], "D P_w = P D_a - B S")
     if E is None and k:  # what the input cannot cancel goes to the smaller model
         E = np.linalg.lstsq(L @ P, L @ s.E, rcond=None)[0]
-        if np.linalg.norm(P @ E - s.E) > MATCH_TOL * np.linalg.norm(s.E):
+        if np.any(_difference((1, P, E), (-1, s.E, np.eye(k)))):
             E = None
-    E_a, gap = pair(s.E, E, k, "E = P E_a - B (L1 - L2)")
+    E_a, gap = pair(s.E, np.eye(k), E, k, "E = P E_a - B (L1 - L2)")
     if L1 is None:
         L1 = -np.linalg.lstsq(L @ s.B, L @ s.E, rcond=None)[0]
-    L1 = _matrix(np.asarray(L1, float).reshape(s.n_u, -1), s.n_u, k, "L1")
+    L1 = np.asarray(L1, float)
+    L1 = _matrix(L1 if L1.ndim == 2 else L1.reshape(s.n_u, k), s.n_u, k, "L1")
     if K is None:
         K = -np.linalg.lstsq(L @ s.B, L @ s.A, rcond=None)[0]
     K = _matrix(K, s.n_u, n, "K")
-    B_a = np.eye(r) if B is None else np.asarray(B, float).reshape(r, -1)
+    B_a = np.eye(r)[:, : r * (s.n_u > 0)] if B is None else np.asarray(B, float).reshape(r, -1)
     G_a = np.linalg.lstsq(L @ P, L @ s.G, rcond=None)[0] if G is None else np.asarray(G, float)
     G_a = _matrix(G_a.reshape(r, -1), r, s.G.shape[1], "G")
     abstract = SlopeSystem(
@@ -578,7 +586,8 @@ def relate_network(
     The radii have to fit together, as the error of a part feeds the others. With the sum of the
     norms as a bound this is a linear system, solvable when the matrix of the gains has a spectral
     radius below 1; that solution is then made smaller by at most ``rounds`` steps with the sharper
-    bound (``R-0162``, item 5). ValueError when the spectral radius is 1 or more."""
+    bound (``R-0162``, item 5). ValueError when the spectral radius is 1 or more; radii may exist
+    even then, and ``radii`` checks them."""
     pairs = tuple(pairs)
     N = len(pairs)
     if not N or not all(isinstance(p, PartReduction) for p in pairs):
@@ -590,7 +599,7 @@ def relate_network(
     for i, j in itertools.product(range(N), repeat=2):
         if H[i][j] is not None:
             what = f"P_w H_a = H P between parts {i} and {j}"
-            small[i, j] = _solve(pairs[i].P_w, H[i][j] @ pairs[j].P, what)
+            small[i, j] = _solve(pairs[i].P_w, what, (1, H[i][j], pairs[j].P))
     deltas = np.broadcast_to(np.asarray(delta, float), (N,)).copy()
     if not np.all((deltas >= 0) & (deltas < 1)):
         raise ValueError("delta must lie in [0, 1)")
@@ -601,8 +610,8 @@ def relate_network(
         rho = float(np.max(np.abs(np.linalg.eigvals(gains))))
         if rho >= 1.0 - 1e-9:
             raise ValueError(
-                f"the errors do not settle: the matrix of the gains has the spectral radius "
-                f"{rho:.3g}, not below 1 (choose other K, M or P)"
+                f"no radii found: the matrix of the gains has the spectral radius {rho:.3g}, not "
+                "below 1 (choose other K, M or P; radii= checks given radii with a sharper bound)"
             )
         r = np.maximum(np.linalg.solve(np.eye(N) - gains, np.array(fixed)), 0.0)
         r = r * (1.0 + MEMBER_TOL)
@@ -661,7 +670,7 @@ class NetworkRelation:
     @property
     def delta(self) -> float:
         """:math:`\\delta = 1 - \\prod_i (1 - \\delta_i)` (Thm. 4.3)."""
-        return float(-np.expm1(np.sum(np.log1p(-self.deltas))))
+        return 0.0 + float(-np.expm1(np.sum(np.log1p(-self.deltas))))
 
     @property
     def epsilon(self) -> float:
@@ -678,7 +687,7 @@ class NetworkRelation:
 
         - ``inputs``: the abstract inputs of each part. With grids: rows of points, or a list of
           numbers for one input. Without: a :class:`~ddma.core.Box` per part (default: unlimited).
-          They must respect ``input_bound``;
+          They must respect ``input_bound``. Probabilities need grids;
         - ``drop``: with grids, landing probabilities below this are moved to the state for the
           outside (lower bounds stay valid);
         - ``max_entries``: ValueError when the finite network would need more numbers. It has the
@@ -835,7 +844,10 @@ class _CenterOutput:
     def __call__(self, q):
         q = np.asarray(q, np.int64)
         if np.any(q < 0) or np.any(q >= len(self.centers)):
-            raise ValueError("the outside of the grids has no output")
+            raise ValueError(
+                "the outside of the grids has no output; for probabilities use "
+                "coupling_compensator.robust_bounds"
+            )
         q = q.reshape(q.shape[:-1]) if q.ndim and q.shape[-1] == 1 else q
         return self.centers[q] @ self.C.T
 

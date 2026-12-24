@@ -105,6 +105,54 @@ def test_matching_equations():
         reduce_part(s, np.ones((3, 2)))
 
 
+def test_a_hidden_mismatch_is_refused():
+    """A large entry does not hide a wrong small one in another row."""
+    A = np.array([[0.4, 1e5], [0.0, 0.4]])
+    part = SlopeSystem(A, None, np.eye(2))
+    assert reduce_part(part, np.eye(2), A=A).Q.shape == (0, 2)
+    with pytest.raises(ValueError, match="A P"):
+        reduce_part(part, np.eye(2), A=A + [[0, 0], [0, 5e-5]])
+    with pytest.raises(ValueError, match="A P"):
+        reduce_part(part, np.eye(2), A=A * (1 + 5e-10))
+
+
+def test_exact_cancellation_is_seen():
+    """Zeros that come out as rounding of larger numbers count as zeros."""
+    rng = np.random.default_rng(0)
+    band = np.array([[1, 0.1, 0], [0, 1, 0.1], [0, 0, 1]])
+    for B in (band, np.eye(3), rng.standard_normal((3, 3))):
+        for _ in range(20):
+            X = rng.standard_normal((3, 3))
+            part = SlopeSystem(0.5 * np.eye(3), B, np.eye(3))
+            p = reduce_part(part, np.eye(3), M=X @ X.T + 0.1 * np.eye(3))
+            assert relate_network([p], {}, delta=0.0).delta == 0.0
+
+
+def test_part_without_inputs():
+    part = SlopeSystem(0.5 * np.eye(1), None, np.eye(1), D=[[0.1]])
+    p = reduce_part(part, np.eye(1), cells=_grid())
+    net = relate_network([p] * 2, {(0, 1): [[1.0]], (1, 0): [[1.0]]}, delta=0.0)
+    assert np.allclose(net.radii, 0.05 / 0.4)
+    a = net.as_abstraction([[[]], [[]]])
+    report = core.check_relation(
+        a, rng=np.random.default_rng(0), states=[[0.3, -0.2]], successors=200
+    )
+    assert report.n_moves > 0 and not report.refuted
+    bent = SlopeSystem([[0.5]], None, [[1.0]], E=[[0.1]], F=[[1.0]], phi=np.sin, slope=(-1, 1))
+    assert reduce_part(bent, [[1.0]]).L1.shape == (0, 1)
+
+
+def test_radii_beyond_the_spectral_radius():
+    """The search uses the sum of the norms; given radii are checked with the sharper bound."""
+    part = SlopeSystem(np.diag([0.6, 0.0]), np.eye(2), np.eye(2), D=[[0.0], [1.0]])
+    p = reduce_part(part, np.eye(2), A=np.diag([0.6, 0.0]), K=np.zeros((2, 2)),
+                    cells=_grid(50, 0.2, r=2))  # fmt: skip
+    wiring = {(0, 1): [[0.6, 0.0]], (1, 0): [[0.6, 0.0]]}
+    with pytest.raises(ValueError, match="spectral radius"):
+        relate_network([p] * 2, wiring, delta=0.0)
+    assert np.all(relate_network([p] * 2, wiring, delta=0.0, radii=2.0).after <= 2.0)
+
+
 @pytest.mark.parametrize("seed", range(3))
 def test_chosen_smaller_model(seed):
     """Without given matrices ddma finds a smaller model that solves the equations."""
