@@ -9,8 +9,8 @@ numbering is used here), Defs. 5 to 9, Thms. 1 to 3, Props. 2 and 4, Examples 5 
 `reproductions/automatica2021_saoud.py`; tests `tests/test_continuous_contracts.py`.
 
 Catalogue entry #72 of the [abstraction-methods plan](https://claude.ai/artifact/1pe6XfVMirekhkQQ3acG2s),
-wave 12. The second paper of that entry (Ghasemi, Sadraddini and Belta 2020, search for contracts of linear
-systems) is not built.
+wave 12. The second paper of that entry, on the search for contracts of linear networks in discrete time, is
+{doc}`ghasemi2020compositional`.
 
 ## Status
 

@@ -241,6 +241,8 @@ CHECKS = {
     "rnc2015_pola": (["reproductions/rnc2015_pola.py"], "quick"),
     "tac2020_kawano": (["reproductions/tac2020_kawano.py"], "quick"),
     "ifac2024_aspeel": (["reproductions/ifac2024_aspeel.py"], "quick"),
+    "hscc2020_ghasemi": (["reproductions/hscc2020_ghasemi.py"], "quick"),
+    "hscc2020_ghasemi_full": (["reproductions/hscc2020_ghasemi.py", "--full"], "full"),
     "automatica2021_saoud": (["reproductions/automatica2021_saoud.py"], "quick"),
     "arxiv2026_niu": (["reproductions/arxiv2026_niu.py"], "quick"),
     "tac2010_girard": (["reproductions/tac2010_girard.py"], "quick"),

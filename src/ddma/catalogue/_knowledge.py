@@ -105,7 +105,9 @@ class Knowledge:
       :mod:`ddma.methods.compositional`): a mapping with ``subsystems`` (per subsystem the
       continuous-time matrices ``A, B, C1, C2, D``), ``coupling`` (the coupling matrix of the
       internal signals), ``groups`` (state dimension of each subsystem, in state order) and
-      optional ``abstract_input_bound``; ``None``: no network structure declared.
+      optional ``abstract_input_bound``; or, for a linear system that is only split into parts,
+      ``components`` and ``inputs`` (one tuple of state and of input indices per part, for
+      :mod:`ddma.methods.contract_search`); ``None``: no network structure declared.
     - ``state_order``, ``input_order``: an order for which the unknown map is monotone, as
       :class:`ddma.core.OrderCone` records (``state_order`` on the states, ``input_order``
       on the inputs, both in the original coordinates): f(x, u) <= f(x', u') in the state
@@ -879,6 +881,7 @@ _KNOWN = {
     "polynomial_samari": _polynomial_samari,
     "polynomial_samari_reach": _polynomial_samari,
     "consensus_network_zamani": _network,
+    "double_integrators_ghasemi": _network,
     "thermal_two_zone": _thermal_two_zone,
     "unicycle_mpc_online": _unicycle_mpc_online,
 }
