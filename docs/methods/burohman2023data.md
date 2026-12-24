@@ -95,6 +95,6 @@ On the building entries (`bas7_control` and its variants) it certifies nothing: 
 - The noise must be small. With $\sigma = 0.05$ in the paper's example only one recording in eight gives Gramians. More samples do not always help, because the bound counts the noise of all of them.
 - Slow systems (spectral radius above about 0.99): `error_bound` and `uniform_error_bound` often find no bound and say so, although one exists. The bounds of the output error at single times and at all times still work there.
 - Two states that are almost equal (up to about 1/30 of their size) in the real system: often no Gramians are found, even for exact data.
-- Exact data must be exact up to rounding (relative 1e-12). Data rounded to fewer digits need a small noise bound.
+- Exact data, and single outputs or states with the noise bound 0, must be exact up to rounding (relative 1e-12, next to noisy rows about 1e-10). Data rounded to fewer digits need a small noise bound.
 - The controller reads the state once and then runs open loop. {doc}`samari2025model` has feedback.
 - Semidefinite programs (CVXPY). The bound for all times takes a few seconds for six states.

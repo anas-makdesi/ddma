@@ -329,6 +329,16 @@ def test_noise_bound_is_judged_row_by_row():
         assert data.contains(S * row[:, None] / np.array([unit, unit, 1.0]))
         for member in data.sample(rng, 5):
             assert data.contains(member)
+    # an exact output next to noisy states: 10 written decimals pass, 6 need a small bound
+    for digits, bound in ((10, 0.0), (6, 0.0), (6, T * 0.25e-12)):
+        Y = np.column_stack([(Z + E)[:, :2], np.round(Z[:, 2], digits)])
+        phi = np.diag([2 * T * 1e-6] * 2 + [bound])
+        if digits == 6 and bound == 0:
+            with pytest.raises(ValueError, match="fewer digits"):
+                consistent_linear_systems(X, U, Y[:, :2], Y[:, 2:], noise_energy=phi)
+        else:
+            data = consistent_linear_systems(X, U, Y[:, :2], Y[:, 2:], noise_energy=phi)
+            assert data.contains(S)
     zero = np.zeros((2, 0))  # noise in an output that is declared exact, however small
     with pytest.raises(ValueError, match="too small"):
         consistent_linear_systems(

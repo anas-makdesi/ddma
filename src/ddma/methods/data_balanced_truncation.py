@@ -352,7 +352,10 @@ def _ellipsoid(H, Z, Phi, lost=0.0) -> tuple:
             raise ValueError("the data do not fit the model exactly: give a noise bound")
         return ConsistentSystems(center, np.zeros_like(Phi), F, True), E
     if not _within(res, Phi, terms):
-        raise ValueError("no system explains the data with this noise bound: it is too small")
+        raise ValueError(
+            "no system explains the data with this noise bound: it is too small. A row with the "
+            "bound 0 must be exact up to rounding; data written with fewer digits need a small one"
+        )
     # rounding: enlarge the set, never shrink it
     slack = _sym(Phi - res @ res.T) + np.diag((ROUND * terms) ** 2)
     size = np.sqrt(np.maximum(np.diag(slack), (ROUND * terms) ** 2))
