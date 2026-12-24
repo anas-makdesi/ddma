@@ -31,6 +31,8 @@ import cav2024_abate as first_paper
 from ddma.methods.branching_bisimulation import learn_branching_bisimulation
 from ddma.methods.integer_program import IntegerProgram, both, either, ite
 
+PATIENT = first_paper.PATIENT
+
 _COMPARE = {
     ">=": operator.ge, "<=": operator.le, "==": operator.eq, "<": operator.lt, ">": operator.gt,
 }  # fmt: skip
@@ -281,7 +283,7 @@ def learn(name, variables, steps, initial, named, formulas, features=None):
     """The proven bisimulation for the propositions of ``formulas``, and the formulas to ask."""
     labels, asked = read(formulas, variables, named)
     program = IntegerProgram(variables, steps, labels, initial=initial, name=name)
-    b = learn_branching_bisimulation(program, features=features, time_limit=240)
+    b = learn_branching_bisimulation(program, features=features, **PATIENT)
     b.verify()
     return b, asked
 
@@ -339,7 +341,7 @@ def table_2(times=False):
     print("Table 2: programs with one next state")
     solved = 0
     for program, *_ in first_paper.programs():
-        b = learn_branching_bisimulation(program, time_limit=120)
+        b = learn_branching_bisimulation(program, **PATIENT)
         b.verify()
         good = [c for c, ok in enumerate(b.check("F done").classes) if ok]
         text, ends = first_paper.ENDS[program.name]
@@ -354,7 +356,7 @@ def table_1(times=False):
     print("Table 1: clocks, one bisimulation for both questions")
     for r in (10, 100, 1000, 2000, 5000, 10000):
         for safe in (True, False):
-            b = learn_branching_bisimulation(first_paper.clocks(r, safe), time_limit=120)
+            b = learn_branching_bisimulation(first_paper.clocks(r, safe), **PATIENT)
             b.verify()
             extra = f"  [{b.n_classes} classes, {b.seconds:.2f} s]" if times else ""
             print(
