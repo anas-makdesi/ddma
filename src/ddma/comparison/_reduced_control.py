@@ -57,6 +57,9 @@ Methods (model track):
 - ``ddma.data_reduced_models.free_run``: reduced model, interface and error bound from recorded
   trajectories, no model identified ([samari2026hierarchical]; R-0155); needs only the bound and
   the direction of the disturbance (:mod:`ddma.methods.data_reduced_models_recipe`).
+- ``ddma.data_balanced_truncation.plan.k<r>`` (r = 2, 3, 4): balanced truncation with Gramians that
+  hold for every system consistent with the same trajectories ([burohman2023data]; R-0170), inputs
+  planned on the reduced model (:mod:`ddma.methods.data_balanced_truncation_recipe`).
 - ``ddma.reduced_control.measured_plan``: the measured reference without reduction (R-0038,
   Proposition 4 (b)): an input plan from one LP per initial state, plus the feedback
   :math:`K (x_k - \\hat x_k)` on the measured deviation from the nominal run; output and input
