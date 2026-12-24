@@ -58,7 +58,11 @@ import numpy as np
 
 from ddma.core import Box
 from ddma.methods.counting_control import (
-    CountingConstraint, CountingProblem, build_population_model, sample_cycles, solve_counting,
+    CountingConstraint,
+    CountingProblem,
+    build_population_model,
+    sample_cycles,
+    solve_counting,
 )
 
 a, tau = 0.25, 0.05  # a room: x' = -a (x - 32) - 7 when the compressor runs
@@ -70,14 +74,20 @@ def flow(cooling):
 
 
 model = build_population_model(
-    [flow(0), flow(7)], Box([21.3], [23.7]), eta=0.002, eps=0.2, beta=lambda r: r * math.exp(-a * tau)
+    [flow(0), flow(7)],
+    Box([21.3], [23.7]),
+    eta=0.002,
+    eps=0.2,
+    beta=lambda r: r * math.exp(-a * tau),
 )
 rng = np.random.default_rng(0)
 rooms = rng.uniform(21.6, 23.4, (100, 1))
 too_warm_or_cold = model.counting_set(Box([21.3], [23.7]), outside=True)
 running = model.counting_set(inputs=[1])
 problem = CountingProblem(
-    model, model.counts(rooms), [CountingConstraint(too_warm_or_cold, 0), CountingConstraint(running, 40)]
+    model,
+    model.counts(rooms),
+    [CountingConstraint(too_warm_or_cold, 0), CountingConstraint(running, 40)],
 )
 cycles = sample_cycles(problem, 30, rng, accept=lambda c: 60 % len(c) == 0)
 result = solve_counting(problem, horizon=20, cycles=cycles, method="select")
