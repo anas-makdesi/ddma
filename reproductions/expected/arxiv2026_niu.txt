@@ -1,0 +1,42 @@
+1. Steady states and matrix (29)
+   (31) equals the state at rest: True
+   largest lambda in (28) for (29): 2.0037 (printed: 2)
+   largest c with M >= c C^T C: 0.5298 (printed: 0.52)
+2. Fig. 6 and Remark 10 (q = 0)
+   delta = 1: largest 1753.2 at xi = 0.95 (printed: 1760)
+   delta of (39): largest 12.353 at xi = 0.00 (printed: 12.35 at 0.95); at 0.95 it is 0.036
+   error bound (38) for |v| <= 60: 1453.5 V (printed: 1453.22)
+   the same without the factor sqrt 2 (R-0172, item 2): 1027.8 V
+3. Figs. 7 and 8
+   levels of psi: -19.11, -80.90, -56.18, -44.27, -4.32, -12.49, -32.91
+   printed:       -19.11, -80.90, -44.27, -4.31, -12.48, -32.91 (one level is missing)
+   with q: psi - y between -2.90 and 1.92 V, u between 0.265 and 0.884
+   without q: psi - y between -2.96 and 1.84 V, u between 0.265 and 0.884
+4. Figs. 9 and 10
+   m(x0) = 0.3677 (printed: 0.3677)
+   b(x0) = 88.498; (40) as printed gives 1.143, with the root of chi it gives 88.498
+   from the printed x0:
+      corrected (40) equals ddma's link: True
+      largest |psi - y| on [0, 20]: below 0.001
+      first second: y between -30.2 and -1.6, v between -506 and 696
+      after that: y between -61.6 and -1.0, v between -668 and 381
+   from the steady state of Figs. 7 and 8:
+      corrected (40) equals ddma's link: True
+      largest |psi - y| on [0, 20]: below 0.001
+      first second: y between -20.7 and -4.0, v between -108 and 112
+      after that: y between -61.6 and -1.0, v between -667 and 381
+5. ddma
+   proven error along the motion of Fig. 7 (3600 straight pieces), with or without q: 44.4 V
+   seconds from -19.1 to -80.9 V with a proven error of 5 V and one bound on |v|:
+      (39), bound for all abstract states: 617
+      (39), bound for the states on the way: 91
+      delta = 1 / G: 18.4
+6. Two masses and two springs (CDC 2025)
+   printed matrices satisfy (11): True, (17): True, Thm. 6: True
+   eigenvalues of A: +-3.1623i, +-1.5811i (as printed)
+   -Q M has the entry 1850 where N is printed with -1850 (no effect on G N)
+   Thm. 4: P is the solution of (3): True, moments of (1) and (14) equal: True
+   Fig. 9: |y - psi| starts at 11.28, largest after <t> below 0.001
+   Fig. 10: |y - psi| starts at 11.28, largest after <t> 30.43
+   Fig. 11: |y - psi| starts at 11.28, largest after <t> below 0.001
+   Fig. 12: |y - psi| starts at 11.28, largest after <t> below 0.001

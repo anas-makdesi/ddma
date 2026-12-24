@@ -857,12 +857,14 @@ def evaluate_invariant_set(benchmark, outcome: Outcome, ctx, n_check: int | None
 #: u = 0: the chains give |x_i+| <= 0.5 * 2 + 0.1 + 0.1 = 1.2 < 2; the Lotka-Volterra
 #: Euler step is increasing in its own state (derivative >= 1 + 0.1 (1 - 3.6 - 0.3) > 0)
 #: and decreasing in the other, so its range on [0.5, 1.5]^2 is [0.505, 1.365]; the DC motor
-#: gives |x1+| <= 0.005, |x2+| <= 0.055 < 0.5.
+#: gives |x1+| <= 0.005, |x2+| <= 0.055 < 0.5; the ring of Samari et al. gives
+#: |x_i+| <= 0.6 * 0.25 + 0.06 * 0.25 + 0.0089 = 0.174 < 0.25.
 TRIVIALLY_INVARIANT = {
     "dc_motor_lavaei": "u = 0",
     "lotka_volterra_2d_euler": "u = 0",
     "nonlinear_chain_10d": "u = 0",
     "nonlinear_chain_10d_open": "u = 0",
+    "nonlinear_ring_samari": "u = 0",
 }
 
 
