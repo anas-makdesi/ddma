@@ -290,6 +290,24 @@ def _metric(P, C):
     return L, np.linalg.norm(la.solve_triangular(L, C.T, lower=True), axis=0)
 
 
+def _step_factor(A, c, h):
+    """A matrix R with :math:`|R x|^2 = \\int_0^h (c e^{As} x)^2 ds`. Computed without squaring c,
+    so that small values of an error system keep their digits: Gauss quadrature on a short step
+    (:math:`h \\|A\\| \\le 1/16`, where its error is below rounding), then doubling."""
+    n = len(A)
+    m = max(0, int(np.ceil(np.log2(max(16 * h * np.linalg.norm(A, 2), 1.0)))))
+    b = h / 2**m
+    nodes, weights = np.polynomial.legendre.leggauss(8)
+    R = np.array(
+        [np.sqrt(b * w / 2) * (c @ la.expm(A * b * (1 + s) / 2)) for s, w in zip(nodes, weights)]
+    )
+    for i in range(m):
+        R = np.vstack([R, R @ la.expm(A * b * 2.0**i)])
+        if len(R) > n:
+            R = np.linalg.qr(R, mode="r")
+    return R
+
+
 def peak_gains(
     A, B, C, *, continuous: bool = True, rtol: float = 1e-3, max_refine: int = 9
 ) -> PeakGains:
@@ -305,8 +323,10 @@ def peak_gains(
         = \\sqrt{h\\, x^\\top Q_i x}, \\qquad Q_i = \\int_0^h e^{A^\\top s} C_i^\\top C_i e^{As} ds,
 
     and both sides are computed without sampling g. The rest after the last step is bounded by a
-    Lyapunov function (R-0171, item 5; elementary). The steps are refined until the two bounds
+    Lyapunov function (R-0171, item 4; elementary). The steps are refined until the two bounds
     agree within ``rtol``; after ``max_refine`` refinements the bounds reached are returned.
+    The bounds are widened by 1e-13 of the terms before cancellation, an allowance for rounding, not
+    a proof.
     """
     A, B, C = (np.atleast_2d(np.asarray(M, float)) for M in (A, B, C))
     ev = _check_stable(A, continuous)
@@ -331,37 +351,39 @@ def peak_gains(
     best_up, best_lo = None, None
     for _ in range(max_refine + 1):
         up, lo = np.zeros((len(C), B.shape[1])), np.zeros((len(C), B.shape[1]))
-        X, h = B.copy(), h0
+        X, h, pad = B.copy(), h0, np.zeros((len(C), B.shape[1]))
         for _block in range(200):
             E, _, J = linear_flow(A, h, c=eye)
-            Q = [linear_flow(A.T, h, Q=np.outer(c, c))[1] for c in C]
+            R = [_step_factor(A, c, h) for c in C]
             Xs = np.empty((steps, n, B.shape[1]))
             for k in range(steps):
                 Xs[k] = X
                 X = E @ X
-            for i, Qi in enumerate(Q):
-                sq = np.einsum("knj,nm,kmj->kj", Xs, Qi, Xs, optimize=True)
-                up[i] += np.sqrt(h * np.maximum(sq, 0.0)).sum(axis=0)
+            for i, Ri in enumerate(R):
+                size = np.linalg.norm(np.einsum("rn,knj->krj", Ri, Xs, optimize=True), axis=1)
+                up[i] += np.sqrt(h) * size.sum(axis=0)
+            pad += 1e-13 * h * (np.abs(C) @ np.abs(Xs).sum(axis=0))
             lo += np.abs(np.einsum("in,knj->kij", C @ J, Xs, optimize=True)).sum(axis=0)
             tail = np.outer(dual, np.linalg.norm(L.T @ X, axis=0)) / a
             if np.all(tail <= 0.1 * rtol * up) or not np.any(tail):
                 break
             h *= 2
-        up = up + tail
+        up, lo = up + tail + pad, np.maximum(lo - pad, 0.0)
         best_up = up if best_up is None else np.minimum(best_up, up)
         best_lo = lo if best_lo is None else np.maximum(best_lo, lo)
-        if np.all(best_up - best_lo <= rtol * best_up):
+        if np.all(best_up - best_lo <= rtol * best_up + 2 * pad):
             break
         steps, h0 = 2 * steps, h0 / 2
-    # the two sides can cross by rounding when they agree to the last digits
-    return PeakGains(np.maximum(best_up, best_lo), np.minimum(best_up, best_lo))
+    if np.any(best_up < best_lo):
+        raise RuntimeError("the bounds of the peak gains cross: rounding errors are too large")
+    return PeakGains(best_up, best_lo)
 
 
 def energy_gain(A, B, C, *, continuous: bool = True, rtol: float = 1e-6) -> float:
-    """An upper bound, within ``rtol``, of the :math:`H_\\infty` norm of :math:`C (sI - A)^{-1} B`,
-    the largest output energy per unit input energy (square roots). Level sets of the Hamiltonian
-    matrix (the standard method of [bruinsma1990fast]); discrete time by the bilinear change of
-    variable, which keeps the norm."""
+    """An upper bound, within about 11 ``rtol``, of the :math:`H_\\infty` norm of
+    :math:`C (sI - A)^{-1} B`, the largest output energy per unit input energy (square roots). Level
+    sets of the Hamiltonian matrix (the standard method of [bruinsma1990fast]); discrete time by the
+    bilinear change of variable, which keeps the norm."""
     A, B, C = (np.atleast_2d(np.asarray(M, float)) for M in (A, B, C))
     _check_stable(A, continuous)
     n, D = len(A), np.zeros((C.shape[0], B.shape[1]))
@@ -389,14 +411,15 @@ def energy_gain(A, B, C, *, continuous: bool = True, rtol: float = 1e-6) -> floa
         # columns scaled by g, so that B B^T and C^T C enter with the same size
         H = np.block([[F, g * B @ R @ B.T], [-C.T @ (np.eye(len(C)) + D @ R @ D.T) @ C / g, -F.T]])
         lam = la.eigvals(H)
-        on = np.abs(lam.real) <= 1e-7 * np.abs(lam)
-        w = np.unique(np.abs(lam[on].imag))
+        # candidates for crossings: a wide net, since every candidate is checked by its value; the
+        # rounding error of an eigenvalue grows with the size of H
+        net = 1e-3 * np.abs(lam) + 1e3 * np.finfo(float).eps * np.linalg.norm(H, 2)
+        w = np.unique(np.abs(lam[np.abs(lam.real) <= net].imag))
         if not len(w):
             return g
-        mid = np.sqrt(w[1:] * w[:-1]) if len(w) > 1 else w
-        new = max(size(x) for x in np.concatenate([w, mid]))
-        if new <= g:  # touching up to rounding
-            return new * (1 + 10 * rtol) if new > low else g * (1 + 10 * rtol)
+        new = max(size(x) for x in np.concatenate([w, (w[1:] + w[:-1]) / 2]))
+        if new <= g:
+            return g * (1 + 10 * rtol)
         low = new
     raise RuntimeError("the energy gain did not converge")
 

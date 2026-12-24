@@ -76,6 +76,37 @@ def test_peak_gain_oscillator():
     assert p.upper[0, 0] - p.lower[0, 0] <= 1.01e-3 * exact
 
 
+def _rod(n=20):
+    A = -2 * np.eye(n) + np.eye(n, k=1) + np.eye(n, k=-1)
+    loss = slope_restricted(lambda w: -0.3 * np.tanh(w), [-0.3], [0.0])
+    return lure_system(A, np.eye(n)[0], np.eye(n)[-1], np.eye(n)[-1], np.eye(n)[-1], loss)
+
+
+@pytest.mark.parametrize("order", [10, 12])
+def test_peak_gain_of_a_tiny_error(order):
+    # the errors are 1e-6 to 1e-9 of the gains: squaring them would lose all digits
+    A, B, C = reduce_lure(_rod(), order)._error_matrices()
+    p = peak_gains(A, B, C)
+    h, x, total = 0.01, B.copy(), 0.0
+    E = la.expm(A * h)
+    values = [C @ x]
+    for _ in range(60_000):
+        x = E @ x
+        values.append(C @ x)
+    total = np.trapezoid(np.abs(values), dx=h, axis=0) if hasattr(np, "trapezoid") else (
+        h * (np.abs(values).sum(axis=0) - np.abs(values[0]) / 2))  # fmt: skip
+    assert np.all(p.lower <= total * (1 + 1e-3)) and np.all(total * (1 - 1e-3) <= p.upper)
+    assert np.all(p.upper <= total * 1.01 + 1e-11)
+
+
+def test_energy_gain_of_a_stiff_system():
+    for fast in (1e6, 1e8, 1e9):
+        A = la.block_diag([[0, 1], [-1, -0.6]], [[-fast]])
+        B, C = np.array([[0.0], [1], [1]]), np.array([[1.0, 0, 1]])
+        exact = 1 / (0.6 * np.sqrt(1 - 0.09))
+        assert exact * (1 - 1e-6) <= energy_gain(A, B, C) <= exact * (1 + 1e-4)
+
+
 def test_peak_gain_discrete():
     p = peak_gains([[-0.5]], [[2.0]], [[3.0]], continuous=False)
     assert p.lower[0, 0] <= 12.0 * (1 + 1e-12) and 12.0 * (1 - 1e-12) <= p.upper[0, 0] < 12.001
@@ -224,7 +255,9 @@ def test_shift_keeps_the_closed_loop():
     np.testing.assert_allclose(c.block.slope, 0.25 * np.eye(2))
     rng = np.random.default_rng(0)
     x, u = rng.normal(size=(20, 8)), rng.normal(size=(20, 2))
-    np.testing.assert_allclose(s.system().vector_field(x, u), c.system().vector_field(x, u), atol=1e-12)
+    np.testing.assert_allclose(
+        s.system().vector_field(x, u), c.system().vector_field(x, u), atol=1e-12
+    )
     np.testing.assert_allclose(
         s.shifted(np.diag([0.1, 0.2])).linear.A, s.shifted([0.1, 0.2]).linear.A
     )
@@ -321,6 +354,15 @@ def test_table_41_lacks_a_factor(repro):
             assert repro.without_mu(repro.GAINS_4, errors, mu) == pytest.approx(value, rel=1e-3)
             right = energy_error_from_gains(repro.GAINS_4, errors, mu).epsilon
             assert right > 1.15 * value
+
+
+def test_eq_334_lacks_a_factor_2():
+    # 1 / (s + 1) + 1 / (s + 10) cut to order 1
+    A, one = -np.diag([1.0, 10.0]), np.ones(2)
+    red = reduce_lure(lure_system(A, one, 0 * one, one, 0 * one, _sin_block()), 1)
+    error = peak_gains(*red._error_matrices()).lower[0, 0]
+    printed = 5 * red.truncation.hsv[1]
+    assert printed * 1.1 < error <= 2 * printed
 
 
 def test_figure_37(repro):

@@ -60,7 +60,7 @@ Details and proofs are in R-0171, item 6. Whether the papers have them too is no
 - Table 4.1 prints error bounds that are too small, by a factor of up to 3.2 (0.1214 should be 0.1666; 6.449e-4 should be 2.075e-3).
 - Theorem 4.9, the error bound for passive systems, is false. For $1 + 1/(s+1)$ it allows an error of 0.515, and the true one is 1. For linear systems this kind of mistake was known (`guiver2011counterexample`).
 - Eq. (3.34) lacks a factor 2.
-- Fig. 4.8 belongs to an input of 100, not 10.
+- Fig. 4.8 (input 10 in its caption) contradicts the printed gains. The beam that ddma inferred gives the figure with an input of 100.
 
 ## Reproduction
 
