@@ -147,6 +147,33 @@ def test_random_systems(driven):
 
 
 @needs_sdp
+def test_a_second_margin_where_the_first_fails_the_check():
+    """The solver ends on the edge of the inequality: with one margin a third of these fail."""
+    rng = np.random.default_rng(0)
+    for _ in range(6):
+        c = random_system(rng, 5, m=2, p=2, q=2)
+        assert energy_abstraction(c, rate=3.0, driven=True, **WEIGHTS).margin > 0
+
+
+def test_a_system_without_an_output_space():
+    c = LinearSystem(
+        [[0, 1], [-1, -1]], [[0], [1]], C=[[1, 0]], E=[[0], [1]], time=core.ContinuousTime(),
+        state_space=Box([-np.inf] * 2, [np.inf] * 2), input_space=Box([-np.inf], [np.inf]),
+    )  # fmt: skip
+    assert c.output_space is None
+    r = energy_abstraction(c, rate=3.0, **{**WEIGHTS, "virtual_weight": 9.0})
+    assert r.as_abstraction().concrete.output_space is not None
+
+
+def test_with_d_a_the_interface_may_do_nothing():
+    """R-0164 item 7: nothing can be controlled, and still there is an abstraction with d_a."""
+    c = linear(-1.0, 0.0, 1.0, 1.0)
+    r = energy_abstraction(c, rate=3.0, driven=True, **WEIGHTS)
+    assert not np.any(r.interface.K[0])
+    with pytest.raises(CertificateError):
+        energy_abstraction(c, rate=3.0, **WEIGHTS)
+
+
 def test_an_interface_for_a_given_system():
     rng = np.random.default_rng(7)
     c = linear([[0, 1], [0, 0]], [[0], [1]], [[1, 0]], [[0, 0], [1, 0.5]])

@@ -48,7 +48,7 @@ bounds the gap at single times.
   large system; the abstract controller then has no effect at all. So ddma
   - sets $C_a = C_c \Pi$, where $x_c = \Pi x_a$ is the state that belongs to $x_a$;
   - limits how fast the abstraction forgets (`rate`), so that a controller can move it;
-  - gives the abstraction no $d_a$ by default. It then runs exactly as designed. `driven=True` adds $d_a$, as in the source.
+  - gives the abstraction no $d_a$ by default. It then runs exactly as designed. `driven=True` adds $d_a$, as in the source; the interface may then again do nothing.
 - **One linear step instead of two** [elementary]. The source finds $\Phi, \Psi, W$ from Thm. 2 and then the matrices from the inequality (26). ddma takes only $\Pi$ from
   Thm. 2, or from the user, and then solves Thm. 1 for the abstraction, the interface and the storage together, which is linear for a fixed $\Pi$ (R-0164, item 8). This leaves
   room for an objective: the smallest $t$ with $|K x|^2 \le t V(x)$, so the interface asks for no more input than needed.
@@ -71,7 +71,7 @@ grows with $n_c^2$; systems with hundreds of states are out of reach.
 
 ## Known issues
 
-- **Eq. (32) and Step 1 of the source** ask for a sufficiently *small* $\varepsilon$ in $Y_3 = \varepsilon I$; it must be sufficiently *large*. In (27) the last entry of $\Lambda$ should be
+- **Slips in the source.** The sentence before (32) asks for a sufficiently *small* $\varepsilon$ in $Y_3 = \varepsilon I$; it must be sufficiently *large*. In (27) the last entry of $\Lambda$ should be
   $-\tfrac{1}{2\alpha} I$, not $\tfrac{1}{2\alpha} I$, and in Sec. V $K = X Z$ should be $K = Z X$. The theorems are not affected.
 - **The abstract output in Fig. 5 is not constant.** The text chooses the abstract controller so that $y_a = 5$ at all times for all $w_a, d_a$. In the figure $y_a$ starts at 5, falls to
   about 1.5 at once, rises to about 7 after the surge of $d_c$ and settles near 5. So there $d_a$ does move $y_a$. Without $d_a$, ddma's default, $y_a$ is 5 throughout.
@@ -79,7 +79,7 @@ grows with $n_c^2$; systems with hundreds of states are out of reach.
 
 ## Reproduction
 
-`reproductions/tac2026_pirastehzad.py` (quick tier): Sec. VI, a ladder of ten circuits with ten current sources, $\gamma = \delta = 10^{-4}$, $\rho = 1.5$, target 5. All four rows satisfy the
+`reproductions/tac2026_pirastehzad.py` (quick tier): Sec. VI, a ladder of ten circuits with ten current sources, $\gamma = \delta = 10^{-4}$, $\rho = 1.5$, target 5. The four rows of ddma satisfy the
 definition with these numbers, checked exactly.
 
 | abstraction | mean $y_a$, $t > 3$ | mean $y_c$, $t > 3$ | change of $y_c$ when the target goes from 0 to 5 | largest $\lvert u_c \rvert$ |
@@ -87,10 +87,10 @@ definition with these numbers, checked exactly.
 | paper, Fig. 5 (two states, $d_a$) | about 5 | about 5 | | about $6 \cdot 10^4$ |
 | one state | 5.00 | 4.97 | 4.97 | 91 |
 | two states | 5.00 | 4.97 | 4.97 | 91 |
-| two states, with $d_a$ | -0.19 | -0.32 | 0.16 | 5.6 |
+| two states, with $d_a$ | -0.19 | -0.32 | -0.16 | 5.6 |
 | $u_c = 0$, with $d_a$ | 3.14 | 3.14 | 0.00 | 0 |
 
-In the third row $d_a$ pulls the abstraction to the circuit, so the target is missed; the controller was designed for $d_a = 0$. The last row is the interface that does nothing; the 3.14
+In the third row $d_a$ pulls the abstraction to the circuit, so the target is missed, and $y_c$ even moves a little the wrong way; the controller was designed for $d_a = 0$. The last row is the interface that does nothing; the 3.14
 comes from the charge that the surge of $d_c$ leaves on the output capacitor.
 
 ## Open

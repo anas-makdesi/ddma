@@ -31,10 +31,14 @@ candidate in exact arithmetic.
   abstraction by :math:`d_a` so that it copies the concrete system. A controller designed on such an
   abstraction has no effect on the concrete system.
 
-ddma excludes both. The output of the abstraction is that of the concrete system at the matching
-state, :math:`C_a = C_c \\Pi`; the abstraction may not be damped faster than a given ``rate``; and
-by default it has no :math:`d_a`, so it runs exactly as designed and the concrete system does the
-following. With ``driven=True`` it has one, as in the source.
+ddma always excludes the first: the output of the abstraction is that of the concrete system at the
+matching state, :math:`C_a = C_c \\Pi`, and the abstraction may not be damped faster than a given
+``rate``. It excludes the second by default: the abstraction has no :math:`d_a`, so it runs exactly
+as designed and the concrete system does the following. With ``driven=True`` it has one, as in the
+source, and then the search can end in the second answer.
+
+The bound is about the linear equations with all states allowed; a bounded state set of the concrete
+system is not part of the claim.
 
 **How.** For a fixed ``basis`` :math:`\\Pi` (:math:`x_c \\approx \\Pi x_a`) the inequality of the
 source's Thm. 1 is linear in all other unknowns, the matrices of the abstraction included, when it
@@ -537,7 +541,10 @@ def _bound(gap_weight, input_weight, feedback_bound, external, virtual_weight, d
     )
 
 
-_STRICT = (1e-5, 1e-7, 1e-9)
+# Margins of the inequality to try, in scaled units. The best interface lies on the edge of the
+# inequality, so the solver's numbers can miss the exact check by its tolerance: then a larger
+# margin helps. A smaller one helps where the inequality has little room.
+_STRICT = (1e-5, 1e-4, 1e-3, 1e-7, 1e-9)
 
 
 def energy_interface(
@@ -670,10 +677,15 @@ def energy_abstraction(
 
     ``driven``: whether the interface may also move the abstraction, by a disturbance :math:`d_a`
     with one entry per abstract state, as in the source. Then :math:`y_a` is no longer what the
-    abstract controller alone produces.
+    abstract controller alone produces, and the interface may do nothing at all (:math:`u_c = 0`,
+    R-0164 item 7): look at the rows of ``interface.K`` that belong to :math:`u_c`.
+
+    A concrete system without an ``output_space`` gets the whole space as one in the result.
 
     Raises :class:`~ddma.numerics.certificates.CertificateError` when nothing passes the check,
     which is no proof that there is no such abstraction."""
+    from dataclasses import replace
+
     import cvxpy as cp
 
     from ..core import Box, ContinuousTime, LinearSystem
@@ -689,6 +701,9 @@ def energy_abstraction(
 
     def whole(n):
         return Box([-np.inf] * n, [np.inf] * n)
+
+    if concrete.output_space is None:
+        concrete = replace(concrete, output_space=whole(len(concrete.C)))
 
     def small(Aa, Ba, Ca, Ea):
         spaces = [whole(m) for m in (len(Aa), Ba.shape[1], len(Ca))]

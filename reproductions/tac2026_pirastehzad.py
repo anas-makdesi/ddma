@@ -156,8 +156,9 @@ def main():
         f = figure(r)
         moved = f["y_c"] - figure(r, 0.0)["y_c"]  # what the abstract controller does to y_c
         print(
-            f"   {name:20s} {f['y_a'] + 0.0:6.2f}   {f['y_c'] + 0.0:6.2f}   {abs(moved):6.2f}"
-            f"     {f['gap']:7.3f}      {f['u_c']:5.1f}   {f['gap_energy']:5.2f}  {f['bound']:5.1f}"
+            f"   {name:20s} {f['y_a'] + 0.0:6.2f}   {f['y_c'] + 0.0:6.2f}   {moved + 0.0:6.2f}"
+            f"     {f['gap']:6.2f}       {f['u_c']:5.1f}   {f['gap_energy']:5.2f}"
+            f"  {f['bound']:5.1f}"
         )
 
 
