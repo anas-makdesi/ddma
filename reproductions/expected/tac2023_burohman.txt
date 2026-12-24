@@ -4,7 +4,7 @@ ordinary balanced truncation to 3 states: error 0.0314 (printed 0.0314)
 
 Figure 3, noise-free output: root mean square misfit for the best initial state
   input (22) as printed 0.906, read in seconds (two steps per second): 0.0005
-noise model as printed: no system explains the data with this noise bound: it is too small
+noise model as printed: no system explains the data with this noise bound: it is too small. A row with the bound 0 must be exact up to rounding; data written with fewer digits need a small one
 
 Eight recordings for each noise level: median [smallest, largest]
 noise 0.002: common Gramians in 8 of 8, true system in the set 6

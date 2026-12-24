@@ -160,19 +160,23 @@ class ConsistentLinearSystems:
        \\{ S : (S - \\hat S)\\, F^{-1} (S - \\hat S)^\\top \\preceq G \\}
        = \\{ \\hat S + G^{1/2} \\Delta F^{1/2} : \\|\\Delta\\| \\le 1 \\} .
 
-    - ``matrices``: :math:`\\hat S` (``center``), :math:`G` (``slack``), :math:`F` (``gram_inv``);
+    - ``matrices``: :math:`\\hat S` (``center``), :math:`G` (``slack``), :math:`F` (``F``, kept as
+      ``F_root``);
     - ``n``, ``m``, ``p``: numbers of states, inputs and outputs;
-    - ``sizes``: typical sizes of the recorded states, used only to scale the programs;
-    - ``F_root``: a square matrix :math:`E` with :math:`E^\\top E = F`. It comes from the recording
-      directly (QR), so it keeps its digits when the units of states and inputs are far apart or
-      when they are nearly dependent. For exact data it still describes the recording."""
+    - ``sizes``: typical sizes of the recorded states, used only to scale the programs."""
 
     matrices: ConsistentSystems
     n: int
     m: int
     p: int
     sizes: np.ndarray
-    F_root: np.ndarray
+
+    @property
+    def F_root(self) -> np.ndarray:
+        """A square matrix :math:`E` with :math:`E^\\top E = F`. It comes from the recording
+        directly (QR), so it keeps its digits when the units of states and inputs are far apart or
+        when they are nearly dependent. For exact data it still describes the recording."""
+        return self.matrices.gram_factor
 
     @property
     def center(self) -> np.ndarray:
@@ -249,10 +253,10 @@ class ConsistentLinearSystems:
         c = ConsistentSystems(
             L.T @ self.center @ R,
             _sym(L.T @ self.G @ L),
-            _sym(R.T @ self.matrices.gram_inv @ R),
+            _upper(self.F_root @ R),
             self.matrices.exact,
         )
-        return ConsistentLinearSystems(c, r, self.m, self.p, np.ones(r), _upper(self.F_root @ R))
+        return ConsistentLinearSystems(c, r, self.m, self.p, np.ones(r))
 
 
 def _upper(M) -> np.ndarray:
@@ -324,13 +328,13 @@ def consistent_linear_systems(
     if not _is_psd(Phi):
         raise ValueError("the noise bound must be positive semidefinite and finite")
     sizes = np.sqrt(np.mean(X**2, axis=0))
-    c, E = _ellipsoid(H, Z, Phi, lost)
-    return ConsistentLinearSystems(c, n, m, p, sizes, E)
+    c = _ellipsoid(H, Z, Phi, lost)
+    return ConsistentLinearSystems(c, n, m, p, sizes)
 
 
-def _ellipsoid(H, Z, Phi, lost=0.0) -> tuple:
-    """:func:`~ddma.methods.data_reduced_models.consistent_systems` for :math:`Z = S H + E`, and
-    ``F_root``. Written with a QR factor of ``H`` and refinement, and with every row judged in its
+def _ellipsoid(H, Z, Phi, lost=0.0) -> ConsistentSystems:
+    """:func:`~ddma.methods.data_reduced_models.consistent_systems` for :math:`Z = S H + E`.
+    Written with a QR factor of ``H`` and refinement, and with every row judged in its
     own size, so that nearly dependent recordings and very different units keep their digits.
     ``lost``: sizes of terms that cancelled in the rows of ``Z`` before."""
     rows = np.maximum(np.linalg.norm(H, axis=1), 1e-300)
@@ -346,11 +350,10 @@ def _ellipsoid(H, Z, Phi, lost=0.0) -> tuple:
         center = center + ((Z - center @ H) @ (E @ H).T) @ E
     res = Z - center @ H
     terms = np.abs(center) @ np.linalg.norm(H, axis=1) + lost
-    F = _sym(E.T @ E)
     if not np.any(Phi):
         if np.any(np.linalg.norm(res, axis=1) > ROUND * terms):
             raise ValueError("the data do not fit the model exactly: give a noise bound")
-        return ConsistentSystems(center, np.zeros_like(Phi), F, True), E
+        return ConsistentSystems(center, np.zeros_like(Phi), E, True)
     if not _within(res, Phi, terms):
         raise ValueError(
             "no system explains the data with this noise bound: it is too small. A row with the "
@@ -363,7 +366,7 @@ def _ellipsoid(H, Z, Phi, lost=0.0) -> tuple:
     low = np.linalg.eigvalsh(slack / size[:, None] / size)[0]
     if low < 0:
         slack = slack - low * np.diag(size**2)
-    return ConsistentSystems(center, slack, F, False), E
+    return ConsistentSystems(center, slack, E, False)
 
 
 def _inverse_root(H) -> np.ndarray:
@@ -614,12 +617,18 @@ class _GainProgram:
         R = np.zeros((k + m, k + m))
         R[:k, :k] = V * np.sqrt(w / self.weights[0])
         R[k:, k:] = np.eye(m) / np.sqrt(self.weights[1])
-        rest = np.eye(k + m) - sum(((R.T @ c) @ (R.T @ c).T) / t for t, c in zip(mult, self.cols))
+        with np.errstate(over="ignore", invalid="ignore"):
+            loads = [(R.T @ c) @ (R.T @ c).T / t for t, c in zip(mult, self.cols)]
+            rest = np.eye(k + m) - sum(loads)
+        if not np.all(np.isfinite(rest)):  # a multiplier that is 0 up to rounding
+            return np.inf
         e, Q = np.linalg.eigh(_sym(np.atleast_2d(rest)))
         if e[0] <= 0:
             return np.inf
         L = self.M @ R @ Q / np.sqrt(e)
         T = L @ L.T + sum(t * G for t, G in zip(mult, self.rows))
+        if not np.all(np.isfinite(T)):
+            return np.inf
         Tw = V / np.sqrt(w)
         gap = _sym(np.eye(k) - Tw.T @ T[:k, :k] @ Tw)
         e, Q = np.linalg.eigh(gap)
@@ -1128,7 +1137,7 @@ def _member_rate(data, Pi) -> float:
     if not np.all(d > 0) or _whiten(Pi) is None:
         return np.inf
     A = c.center[:n, :n] * d / d[:, None]
-    only_A = ConsistentSystems(A, c.slack[:n, :n] / both, c.gram_inv[:n, :n] * both, c.exact)
+    only_A = ConsistentSystems(A, c.slack[:n, :n] / both, c.gram_factor[:, :n] * d, c.exact)
     return only_A.contraction(np.zeros((0, n)), Pi / both)
 
 

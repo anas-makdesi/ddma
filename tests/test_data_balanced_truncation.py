@@ -703,3 +703,8 @@ def test_recipe(monkeypatch):
     monkeypatch.setattr(recipe, "sdp_available", lambda: False)
     run = compare(benchmarks=["six_state_samari"], methods=names[:1], preset="quick").runs[0]
     assert run.status == "not_applicable" and "CVXPY" in run.message
+
+
+def test_a_multiplier_of_zero_confirms_nothing(data, model):
+    program = dbt._GainProgram(model._balanced, model.reduced_set.center)
+    assert program.gain(np.eye(4), [1e-320]) == np.inf
