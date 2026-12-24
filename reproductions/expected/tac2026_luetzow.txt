@@ -1,0 +1,19 @@
+ARX form of the pedestrian: does it reproduce the state-space model?
+  printed p2 = -2, p4 = -1: largest error 4.2e+01, poles [1.414 1.414], half width of the reachable set at k = 2, 3, 7, 11 for unit inputs [ 3.  5. 21. 85.]
+  swapped p2 = -1, p4 = -2: largest error 5.9e-15, poles [1. 1.], half width of the reachable set at k = 2, 3, 7, 11 for unit inputs [ 4.  6. 14. 22.]
+Table II, cost relative to the true model with the true sets (6 suites)
+paper, mean over the systems: White 1.00, WhiteAdd 1.88, GraySeq 1.02, GraySeq2 1.16
+pedestrian: White WhiteAdd GraySeq GraySeq2
+  median     1.00    1.07    1.01    1.03
+  mean       1.00    1.08    1.01    1.02
+  largest    1.00    1.18    1.02    1.03
+pedestrian ARX: White WhiteAdd GraySeq GraySeq2
+  median     1.00    1.54    1.02    1.03
+Lorenz: White WhiteAdd GraySeq GraySeq2
+  median     1.00    1.33    1.01    1.04
+  mean       1.00    1.35    1.01    1.04
+  largest    1.00    1.48    1.05    1.06
+NARX1: White WhiteAdd GraySeq GraySeq2
+  median     1.46    3.82    1.46    1.46
+  mean       3.50    4.33    3.53    3.39
+  largest    9.76    7.31    9.94    9.13
