@@ -231,11 +231,13 @@ CHECKS = {
     "tac2021_dutreix": (["reproductions/tac2021_dutreix.py"], "full"),
     "sicon2009_pola": (["reproductions/sicon2009_pola.py"], "quick"),
     "cdc2025_samari": (["reproductions/cdc2025_samari.py"], "quick"),
+    "tac2023_burohman": (["reproductions/tac2023_burohman.py"], "quick"),
     "arxiv2026_luetzow": (["reproductions/arxiv2026_luetzow.py"], "quick"),
     "arxiv2026_luetzow_full": (["reproductions/arxiv2026_luetzow.py", "--full"], "full"),
     "tac2026_luetzow": (["reproductions/tac2026_luetzow.py"], "quick"),
     "tac2026_luetzow_full": (["reproductions/tac2026_luetzow.py", "--full"], "full"),
     "l4dc2025_samari": (["reproductions/l4dc2025_samari.py"], "quick"),
+    "tac2012_besselink": (["reproductions/tac2012_besselink.py"], "quick"),
     "rnc2015_pola": (["reproductions/rnc2015_pola.py"], "quick"),
     "ifac2024_aspeel": (["reproductions/ifac2024_aspeel.py"], "quick"),
     "tac2010_girard": (["reproductions/tac2010_girard.py"], "quick"),
@@ -271,7 +273,8 @@ for _m in MATLAB:
 # with several best answers ends elsewhere when the linear algebra rounds differently (seen with
 # OPENBLAS_CORETYPE=Haswell, Sandybridge, Zen). Decimal numbers may differ by this much, absolute
 # or relative to the reference; whole numbers and the text must still be equal.
-# A third number is the slack of percentages, in points.
+# A third number is the slack of percentages, in points, and never more than a tenth of the distance
+# to 0 % and to 100 %: a share that is 0 or 100 %, as in a claim about a bound, must stay so.
 # automatica2009_girard: many matrices M give the best gain, and the solver returns another one on
 # another processor; the bound on the input depends on M (103.29 to 103.31, 6496.7 to 6498.2).
 # lcss2023_reed: the likelihood of the deep kernels is nearly flat at its top; the share of
@@ -284,19 +287,20 @@ TOLERANCE = {
     "arxiv2026_luetzow_full": (0.015, 0.02),
     "tac2026_luetzow": (0.015, 0.02),
     "tac2026_luetzow_full": (0.015, 0.02),
+    "tac2012_besselink": (0.0, 0.001),  # the last of four printed digits
 }
 
 
 def same(got, ref, tolerance=None):
     """Is the output the reference, up to the tolerance of decimal numbers: absolute, relative and
-    (optional) in points for percentages?"""
+    (optional) in points for percentages (at most a tenth of the distance to 0 % and 100 %)?"""
     if got == ref or tolerance is None:
         return got == ref
     number = r"(\d+\.\d*(?:e[-+]?\d+)?)"
     a, b = (re.split(number, t) for t in (got, ref))
     if len(a) != len(b):
         return False
-    absolute, relative, points = (*tolerance, tolerance[0])[:3]
+    absolute, relative = tolerance[:2]
     for i, (x, y) in enumerate(zip(a, b)):
         if i % 2 == 0:
             if x.split() != y.split():
@@ -304,7 +308,9 @@ def same(got, ref, tolerance=None):
             continue
         slack = relative * float(y)
         if "e" not in x + y:
-            slack = max(slack, points if b[i + 1].startswith("%") else absolute)
+            slack = max(slack, absolute)
+            if len(tolerance) == 3 and b[i + 1].startswith("%"):
+                slack = min(tolerance[2], 0.1 * min(float(y), 100 - float(y)))
         if abs(float(x) - float(y)) > slack * (1 + 1e-9):
             return False
     return True

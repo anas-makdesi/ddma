@@ -95,9 +95,10 @@ are always approximately bisimilar.
    independently** by eigenvalues (relative tolerance $10^{-9}$), whatever produced it.
    For a projection with $H A_1 = A_2 H$ (every spectral projection) and one of these two
    objectives the program is solved **on the pairs** $(x, H x)$ only, which a shared input never
-   leaves, and the matrix found is extended to all pairs (R-0040). On all pairs the best value is
-   approached but not attained: the solver stops early, at a value that depends on the processor
-   (0.053 to 0.089 in Sec. 6.1 with $k = 7$, against 0.034 on the pairs).
+   leaves, and the matrix found is extended to all pairs (R-0040). On all pairs the best value
+   need not be attained, and the solver can stop early, at a value that depends on the processor
+   (0.053 to 0.089 in Sec. 6.1 with $k = 7$, against 0.034 on the pairs). When $C_1 - C_2 H$ is so
+   small that rounding in $M$ would change $\delta^2$ by more than 1 %, all pairs are used.
 2. **Rate.** The paper leaves $\lambda$ to the user ("the larger $\lambda_s$, the better",
    Sec. 5); ddma tries 12 rates over the admissible interval (denser near its end) and keeps
    the smallest $\delta$.

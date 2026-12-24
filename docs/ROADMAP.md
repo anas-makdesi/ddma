@@ -40,7 +40,7 @@ from #40 on with its item.
 |---|---|---|
 | M0 Foundations | done; follow-ups mostly done | — |
 | M1 Core records and contracts | done (MATLAB help-text names left) | — |
-| M2 External methods, deterministic | 43 of 45 items done (M2.1, M2.3 to M2.31, M2.33 to M2.39, M2.41 to M2.46); open: sampling interface in the core (M2.2), errors measured against the input energy (M2.53, core part done) | waves 1 to 4, 7 to 11, 13 |
+| M2 External methods, deterministic | 45 of 47 items done (M2.1, M2.3 to M2.31, M2.33 to M2.39, M2.41 to M2.46, M2.58, M2.59); open: sampling interface in the core (M2.2), errors measured against the input energy (M2.53, core part done) | waves 1 to 4, 7 to 11, 13 |
 | MS Specifications and synthesis | MS.1 done; games for any automaton acceptance in Python ([#109](https://github.com/anas-makdesi/ddma/pull/109)); next: the patrol problem of Reissig et al. (MS.6) | — |
 | M3 Sets beyond boxes | in progress: zonotopes ([#88](https://github.com/anas-makdesi/ddma/pull/88)) the partition core ([#97](https://github.com/anas-makdesi/ddma/pull/97)) and polytopes ([#120](https://github.com/anas-makdesi/ddma/pull/120)); next: wave 5 | wave 4 (partition core), wave 5 |
 | M4 Stochastic systems | in progress: M4.2, M4.4 to M4.11, M4.13 to M4.32 done | waves 6 and 9 |
@@ -178,6 +178,8 @@ join the wave whose machinery they need.
 | 11 Data-driven without a grid | 143 (methods catalogue) | Samari, Nejati, Lavaei 2025; Samari, Sandberg, Johansson, Lavaei 2026 | M2.45 | done [#300](https://github.com/anas-makdesi/ddma/pull/300) |
 | 11 Data-driven without a grid | 122 (methods catalogue) | Aspeel, Özay 2024 | M2.46 | done [#297](https://github.com/anas-makdesi/ddma/pull/297) |
 | 13 Reduction beyond linear systems | 158 (methods catalogue) | Pirastehzad, van der Schaft, Besselink 2024, 2026 | M2.53 | core part done [#304](https://github.com/anas-makdesi/ddma/pull/304); methods next |
+| 13 Reduction beyond linear systems | 259 (methods catalogue) | Burohman, Besselink, Scherpen, Camlibel 2023 | M2.58 | done [#316](https://github.com/anas-makdesi/ddma/pull/316) |
+| 13 Reduction beyond linear systems | 280 (methods catalogue) | Besselink, van de Wouw, Nijmeijer 2009, 2012 | M2.59 | done [#314](https://github.com/anas-makdesi/ddma/pull/314) |
 | not yet placed | 28 | Saoud et al. 2026, complete abstractions | M5.3 | planned |
 
 ## M0: Foundations
@@ -357,6 +359,8 @@ in wave order. MATLAB parity of each method is tracked on the [parity](guides/pa
 | M2.45 | **Samari, Nejati, Lavaei (CDC 2025)** and **Samari, Sandberg, Johansson, Lavaei (TAC 2026, CDC 2026)**: reduced models found from recorded data, with a proven error bound. Wave 11, methods catalogue #143. | A small model, a feedback that makes the real system follow it, and a bound that holds for every system that fits the noisy data. | done: Python [#300](https://github.com/anas-makdesi/ddma/pull/300) (`ddma.methods.data_reduced_models`, R-0155), no core change; the error bound of the first source (Theorem 2.5) misses a square root and is corrected; the example with 25 states and the SCOTS controllers not reproduced; MATLAB planned |
 | M2.46 | **Aspeel, Özay (IFAC-PapersOnLine 2024)**: affine models with extra states (Koopman-like) and which one covers which. Wave 11, methods catalogue #122. | Models of different dimensions can be compared, with a proof for every yes and no; controllers carry over. | done: Python [#297](https://github.com/anas-makdesi/ddma/pull/297) (`ddma.methods.lifted_systems`, `ddma.numerics.polynomials`, R-0156), no core change; the "only if" of the source's Theorem 7 needs a bounded error set; MATLAB planned |
 | M2.53 | **Pirastehzad, van der Schaft, Besselink (TAC 2024 and TAC 2026)**: two linear systems compared by an error that is measured against the energy of the inputs. Wave 13, methods catalogue #158. | Abstractions whose error grows with the input instead of being one fixed distance. | core part done: Python [#304](https://github.com/anas-makdesi/ddma/pull/304) (`ddma.core.EnergyBound`, relation kinds `energy_similarity` and `energy_abstraction`, R-0164); the method of the 2024 paper and the one of the 2026 paper follow; MATLAB: table of the kinds only |
+| M2.58 | **Burohman, Besselink, Scherpen, Camlibel (IEEE TAC 2023)**: balanced truncation of a linear system known only from noisy data. Wave 13, methods catalogue #259. | A small model, and bounds of its distance to the real system that hold for every system that fits the data; plans computed on the small model. | done: Python [#316](https://github.com/anas-makdesi/ddma/pull/316) (`ddma.methods.data_balanced_truncation`, R-0170); MATLAB planned |
+| M2.59 | **Besselink, van de Wouw, Nijmeijer (CDC 2009, IEEE TAC 2012)**, read in Besselink's thesis (2012): reduced models of large linear systems with a small nonlinear part. Wave 13, methods catalogue #280. | A small model of a system such as a beam on a nonlinear support, with a proven bound of the output error. | done: Python [#314](https://github.com/anas-makdesi/ddma/pull/314) (`ddma.methods.lure_reduction`, R-0171), no core change; Theorem 4.9, Table 4.1 and eq. (3.34) of the thesis corrected; the examples of the papers and the beam with a gap (Sec. 5.7) not reproduced; MATLAB planned |
 
 Before each method's pull request, a short reading thread checks the suspected errors noted in
 the method notes against the published version.
@@ -627,3 +631,5 @@ linked in the M0 and M1 tables.
 | [#301](https://github.com/anas-makdesi/ddma/pull/301) | M2.43 |
 | [#300](https://github.com/anas-makdesi/ddma/pull/300) | M2.45 |
 | [#304](https://github.com/anas-makdesi/ddma/pull/304) | M2.53 |
+| [#316](https://github.com/anas-makdesi/ddma/pull/316) | M2.58 |
+| [#314](https://github.com/anas-makdesi/ddma/pull/314) | M2.59 |

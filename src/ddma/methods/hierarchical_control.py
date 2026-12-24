@@ -500,8 +500,8 @@ def _solve(prob, var):
 
 
 def _with_margins(M, Acl, C, rate):
-    """``M`` plus the smallest multiple of N that repairs (4) and (5) when a solver missed them
-    by a little: Acl^T N + N Acl + 2 rate N = -I has a solution N > 0, since ``rate`` is below the
+    """``M`` plus a multiple of N that repairs (4) and (5) when a solver missed them by a
+    little: Acl^T N + N Acl + 2 rate N = -I has a solution N > 0, since ``rate`` is below the
     stability margin, so M + v N gains v I in (5) and at least v min eig(N) in (4)
     [elementary]. Near the stability margin whether a solver ends just inside or just outside
     depends on the processor, and without the repair so does the set of rates that count."""

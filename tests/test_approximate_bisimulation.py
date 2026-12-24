@@ -193,10 +193,14 @@ def test_rates_array_and_pairing_with_x2():
         approximate_bisimulation(s, proj.reduced, pairing=proj.H, X2=Box([-1, -1], [1, 1]))
 
 
-def _ten_dim_pair(repro, k=7):
-    """The 10-state example of Sec. 6.1 and its projection on the k slowest modes."""
+def _ten_dim_pair(repro):
+    """The 10-state example of Sec. 6.1 and its recorded projection with 7 states: without the
+    modes -0.1 and those with imaginary part 8."""
     s = repro.ten_dim()
-    return s, projection(s, k, basis="dominant")
+    w = np.linalg.eigvals(s.A)
+    keep = np.flatnonzero((np.abs(np.abs(w.imag) - 8) > 0.5) & (np.abs(w + 0.1) > 1e-6))
+    assert len(keep) == 7
+    return s, projection(s, basis=spectral_projection(s.A, keep))
 
 
 @pytest.mark.parametrize("objective", [None, "precision"])
@@ -213,6 +217,7 @@ def test_sdp_on_the_pairs_is_solved_to_the_end(repro, objective):
         assert ab.delta <= projection_bisimulation(s, **kw)[1].delta
     info = ab.function.certificate.info
     assert min(info["pair_margins"]) > 0
+    assert info["pair_coupling"] < 1e-6
 
 
 def test_sdp_on_the_pairs_holds_for_all_pairs(repro):
@@ -251,3 +256,53 @@ def test_sdp_without_invariant_pairs_uses_all_pairs(repro):
     s = _sys(A, [[1.0], [0.5]], [[1.0, 0.2]], U, X0, ContinuousTime())
     _, ab = projection_bisimulation(s, basis=np.array([[1.0, 0.0]]), method="sdp", rates=[0.4])
     assert np.isfinite(ab.delta) and "pair_margins" not in ab.function.certificate.info
+
+
+def _almost_exact(w):
+    """A system whose weakest mode reaches the output with weight w only."""
+    T = np.array([[1.0, 1.0, 0.0], [1.0, 2.0, 1.0], [0.0, 1.0, 3.0]])
+    A = T @ np.diag([-0.3, -1.0, -2.0]) @ np.linalg.inv(T)
+    C = np.array([[1.0, 1.0, w]]) @ np.linalg.inv(T)
+    X0, U = Box([-1] * 3, [1] * 3), Box([-1], [1])
+    return _sys(A, np.ones((3, 1)), C, U, X0, ContinuousTime())
+
+
+@pytest.mark.parametrize("w", [1e-2, 1e-5, 1e-6, 3e-7, 1e-8])
+def test_sdp_precision_is_not_below_the_error_of_an_almost_exact_projection(w):
+    """The large part of the extended matrix cancels on the pairs; its rounding error must not
+    make the precision smaller than the error (it was 0 for w = 1e-6)."""
+    pytest.importorskip("cvxpy")
+    s = _almost_exact(w)
+    proj, ab = projection_bisimulation(s, 2, method="sdp", objective="precision", rates=[0.05, 0.2])
+    at_start = np.abs(s.C - proj.reduced.C @ proj.H).sum()  # largest over the vertices of X0
+    assert ab.delta >= at_start
+    if w in (1e-2, 3e-7):
+        assert ("pair_margins" in ab.function.certificate.info) == (w == 1e-2)
+
+
+def test_sdp_on_the_pairs_counts_a_coupling():
+    """H A_1 = A_2 H up to a relative 1e-10 only: where the error is so small that this matters,
+    the pairs are not used."""
+    from ddma.methods.approximate_bisimulation import _pair_certificate, _pairs_invariant
+
+    pytest.importorskip("cvxpy")
+    H, U, X = np.eye(3)[:2], Box([-1], [1]), Box([-1] * 3, [1] * 3)
+    A2 = np.diag([-1e-3, -1e4])
+    A1, B = np.diag([-1e-3, -1e4, -1.0]), np.ones((3, 1))
+    s = _sys(A1, B, [[1.0, 0.0, 1e-8]], U, X, ContinuousTime())
+    A2[0, 1] = 0.99e-6
+    r = _sys(A2, H @ B, [[1.0, 0.0]], U, Box([-1] * 2, [1] * 2), ContinuousTime())
+    assert _pairs_invariant(s, r, H)
+    assert _pair_certificate(s, r, H, X, U, 5e-4, "continuous", True) is None
+
+
+def test_a_given_certificate_is_used():
+    """``certificate`` reaches the function, for both methods."""
+    s = _almost_exact(1e-2)
+    proj, ab = projection_bisimulation(s, 2, rates=[0.1])
+    cert = ab.function.certificate
+    for method in ("lyapunov", "sdp"):
+        _, again = projection_bisimulation(
+            s, basis=proj, rates=[0.1], method=method, certificate=cert
+        )
+        assert again.function.certificate is cert and again.delta == ab.delta
