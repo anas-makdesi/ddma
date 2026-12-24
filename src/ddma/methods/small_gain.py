@@ -243,7 +243,10 @@ def stabilizing_feedback(A, B, *, kappa_c=0.5, theta=0.1):
     problem = cp.Problem(
         cp.Minimize(t), [(block + block.T) / 2 >> 0, Q >> np.eye(n), Q << t * np.eye(n)]
     )
-    problem.solve(solver="CLARABEL")
+    try:
+        problem.solve(solver="CLARABEL")
+    except cp.error.SolverError as e:
+        raise CertificateError(f"the solver failed: {e}") from e
     if Q.value is None:
         raise CertificateError("no feedback found for this kappa_c and theta")
     Z = np.linalg.inv((Q.value + Q.value.T) / 2)

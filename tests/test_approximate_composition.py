@@ -304,3 +304,40 @@ def test_codec_keeps_the_assumptions():
     g = net.safety([np.ones(4, bool)] * 2)
     back = recipe._decode(*recipe._encode(g, "full"))
     assert back.guarantee.to_dict() == g.guarantee.to_dict()
+
+
+def test_a_wide_tolerance_does_not_leave_the_box_of_the_bounds():
+    """The derivative bounds hold on the box only: the map turns down beyond x_2 = 1."""
+
+    def f(x, u):
+        z = x[:, 1]
+        y = np.where(z <= 1, 0.9 * z, 0.9 - 5 * (z - 1))
+        return np.stack([y + 0 * u[:, 0], 0 * z + 0.99], axis=1)
+
+    J = np.array([[0.0, 0.9, 0, 0], [0, 0, 0, 0]])
+    zero = np.zeros((1, 1))
+    net = ac.from_bounds(f, J, J, Box([-1, -1], [1, 1]), 4, [zero, np.zeros((1, 1))])
+    safe = [net.components[0].edges[1:] <= 0.5, np.ones(4, bool)]
+    for tol in (None, [0.35, 0.35]):
+        g = ac.Composition(net.components, tol, u_index=net.u_index).safety(safe)
+        assert not g.contains([[0.0, 0.99]])[0]
+
+
+def test_assumptions_are_merged_by_content_and_stored_in_full():
+    from ddma.core import Assumption
+    from ddma.methods import approximate_composition_recipe as recipe
+
+    J = np.array([[0.5, 0.1, 1.0, 0.0], [0.1, 0.5, 0.0, 1.0]])
+    U = np.linspace(-1, 1, 3)
+    net = ac.from_bounds(lambda x, u: x @ J[:, :2].T + u, J, J, Box([-1, -1], [1, 1]), 4, [U, U])
+    assert names(net.safety([np.ones(4, bool)] * 2).guarantee).count("derivative_bounds") == 1
+    guess = Assumption("guess", origin="estimated", confidence=0.9, violation=0.1)
+    c = ac.CellComponent(
+        -1.0, 1.0, 2, lambda a, b, u, v, w: (a / 2, b / 2), [0.0, 1.0], (), (guess,)
+    )
+    g = ac.Composition((c,), u_index=((0,),)).safety([np.ones(2, bool)])
+    assert g.safe_inputs([[0.5]])[0].shape == (1, 1)
+    back = recipe._decode(*recipe._encode(g, "full"))
+    assert back.guarantee.to_dict() == g.guarantee.to_dict()
+    odd = ac.TableComponent([0.0], np.ones((1, 2, 1, 1), bool))
+    assert odd.inputs.shape == (2, 1)

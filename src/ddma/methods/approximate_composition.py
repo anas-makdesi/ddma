@@ -95,9 +95,10 @@ class TableComponent:
     (k, m, l, k) bool: ``table[x, u, w, x']`` says that :math:`x'` is a successor. A pair
     :math:`(u, w)` without successor is not enabled. ``error``: how far the output of a related
     concrete state may be. ``relates(x)``: for rows of concrete states a bool array (n, k), needed
-    only to control the concrete network. ``internal_error``: how far a real internal input may be
-    from the nearest row of ``internal`` (:math:`\\mu_i`). ``assumptions``: what the relation to the
-    real component rests on; by default it is the caller's claim."""
+    only to control the concrete network. ``inputs``: one row per input (default:
+    the input numbers). ``internal_error``: how far a real internal input may be from the nearest
+    row of ``internal`` (:math:`\\mu_i`). ``assumptions``: what the relation to the real component
+    rests on; by default it is the caller's claim."""
 
     outputs: np.ndarray
     table: np.ndarray
@@ -120,12 +121,10 @@ class TableComponent:
             raise ValueError("table must have the shape (states, inputs, internal inputs, states)")
         if not nb and W.shape[1]:
             raise ValueError("a component with internal inputs needs neighbours")
-        U = self.inputs
-        if U is not None:
-            U = np.asarray(U, float)
-            U = U[:, None] if U.ndim == 1 else U
-            if len(U) != T.shape[1]:
-                raise ValueError("inputs needs one row per input of the table")
+        U = np.arange(T.shape[1]) if self.inputs is None else np.asarray(self.inputs, float)
+        U = U[:, None] if U.ndim == 1 else U
+        if len(U) != T.shape[1]:
+            raise ValueError("inputs needs one row per input of the table")
         for k, v in (
             ("outputs", Y), ("table", T), ("neighbours", nb), ("internal", W), ("inputs", U),
         ):  # fmt: skip
@@ -157,9 +156,11 @@ class TableComponent:
             raise ValueError("internal inputs and outputs of the neighbours differ in dimension")
         return ok
 
-    def rows(self, outputs, radius, rule="all"):
+    def rows(self, outputs, radius, rule="all", ranges=None):
         """``(post, enabled)`` with ``post[x, u, x_1, ..., x_r, x']`` the successors when the
-        neighbours are in the states :math:`x_1, \\dots, x_r`."""
+        neighbours are in the states :math:`x_1, \\dots, x_r`. ``ranges`` is used by
+        :meth:`CellComponent.rows` only."""
+        del ranges
         near = self.near(outputs, radius)
         T = self.table
         on = T.any(axis=3)  # (k, m, l)
@@ -214,6 +215,8 @@ class CellComponent:
     def __post_init__(self):
         if not (self.hi > self.lo and int(self.cells) >= 1):
             raise ValueError("needs lo < hi and at least one cell")
+        U = np.asarray(self.inputs, float)
+        object.__setattr__(self, "inputs", U[:, None] if U.ndim == 1 else U)
 
     @property
     def n_states(self) -> int:
@@ -246,10 +249,11 @@ class CellComponent:
         e, x = self.edges, np.asarray(x, float).reshape(-1, 1)
         return (x >= e[:-1]) & (x <= e[1:])
 
-    def rows(self, outputs, radius, rule="all"):
+    def rows(self, outputs, radius, rule="all", ranges=None):
         """As :meth:`TableComponent.rows`. The image is taken for all internal inputs in the
         tolerance together, and the input is disabled when it leaves the interval. So this is
-        always the rule ``"all"``; ``rule`` has no effect."""
+        always the rule ``"all"``; ``rule`` has no effect. ``ranges``: per neighbour an interval
+        that contains its real output, or ``None``. Values outside it are left out."""
         del rule
         k, m = self.n_states, self.n_inputs
         sizes = [len(Y) for Y in outputs]
@@ -262,6 +266,9 @@ class CellComponent:
                 raise ValueError("a neighbour of a cell component needs one output")
             w_lo[:, j] = Y[idx[2 + j], 0] - radius[j]
             w_hi[:, j] = Y[idx[2 + j], 0] + radius[j]
+            if ranges is not None and ranges[j] is not None:
+                w_lo[:, j] = np.clip(w_lo[:, j], *ranges[j])
+                w_hi[:, j] = np.clip(w_hi[:, j], *ranges[j])
         lo, hi = self.image(e[idx[0]], e[idx[0] + 1], idx[1], w_lo, w_hi)
         width = (self.hi - self.lo) / k
         z_lo, z_hi = (lo - self.lo) / width, (hi - self.lo) / width
@@ -311,8 +318,9 @@ def cell_component(f, J_lo, J_hi, i, lo, hi, cells, inputs, u_index, *, w_lo=0.0
     rests_on = [
         Assumption(
             "derivative_bounds",
-            "the derivatives of the step map lie in the given bounds on the state box and for all "
-            "inputs, and the parts read their neighbours exactly",
+            "the derivatives of the step map lie in the given bounds for all states of the part, "
+            "all inputs and all values of the neighbours within the tolerance (inside the interval "
+            "of a neighbour made of cells), and the parts read their neighbours exactly",
             parameters={"origin": origin},
             certified=bool(certified),
         )
@@ -557,8 +565,9 @@ class Composition:
         """Per component ``(post, enabled)`` (:meth:`TableComponent.rows`), computed once."""
         if not self._tables:
             for c, t in zip(self.components, self.tolerance):
-                near = [self.components[j].outputs for j in c.neighbours]
-                self._tables.append(c.rows(near, t, self.rule))
+                others = [self.components[j] for j in c.neighbours]
+                ranges = [(o.lo, o.hi) if isinstance(o, CellComponent) else None for o in others]
+                self._tables.append(c.rows([o.outputs for o in others], t, self.rule, ranges))
         return self._tables
 
     def filters(self, safe) -> list:
@@ -676,7 +685,8 @@ class Composition:
 
     def assumptions(self) -> tuple:
         """What a controller made from the composition rests on."""
-        if self.rule != "all" and any(isinstance(c, TableComponent) for c in self.components):
+        chooses = [isinstance(c, TableComponent) and bool(c.neighbours) for c in self.components]
+        if self.rule != "all" and any(chooses):
             out = [
                 Assumption(
                     "order_of_choices",
@@ -702,8 +712,11 @@ class Composition:
                     certified=False,
                 )
             )
-        for c in self.components:
-            out += [a for a in c.assumptions if a not in out]
+        seen = []  # assumptions are compared by their content
+        for a in (a for c in self.components for a in c.assumptions):
+            if a.to_dict() not in seen:
+                seen.append(a.to_dict())
+                out.append(a)
         out.append(
             Assumption(
                 "rounding",
@@ -722,10 +735,11 @@ def _close(S, S_hat, mu):
     return d <= mu * (1 + _EPS) + 1e-12
 
 
-def local_counterexample(S, S_hat, R, *, eps=0.0, mu=0.0, rule="all"):
+def local_counterexample(S, S_hat, R, *, eps=0.0, mu=None, rule="all"):
     """Why ``R`` (bool, concrete by abstract states) is no approximate alternating simulation from
     the component ``S_hat`` to ``S``: a tuple ``(reason, x, x_hat, ...)``, or ``None`` when it is
-    one. External inputs may be answered by any concrete one.
+    one. External inputs may be answered by any concrete one. ``mu``: default
+    ``S_hat.internal_error``.
 
     ``rule="some"``: Def. 2.3 of `saoud2021compositional`: every enabled :math:`(\\hat u, \\hat
     w)` is answered by some :math:`(u, w)` with :math:`|w - \\hat w| \\le \\mu`.
@@ -734,7 +748,7 @@ def local_counterexample(S, S_hat, R, *, eps=0.0, mu=0.0, rule="all"):
     :math:`(u, w)` is enabled and every successor is related to a successor for one of them."""
     _check_rule(rule)
     R = np.asarray(R, bool)
-    near = _close(S, S_hat, mu)
+    near = _close(S, S_hat, S_hat.internal_error if mu is None else mu)
     on, on_hat = S.table.any(axis=3), S_hat.table.any(axis=3)
     if rule == "all" and not near.any(axis=1).all():
         return ("internal", int(np.argmin(near.any(axis=1))))

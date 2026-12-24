@@ -78,6 +78,16 @@ def _input_cells(budget):
     return int(budget.options.get("input_cells", budget.cells))
 
 
+_FIELDS = ("name", "statement", "origin", "certified", "confidence", "violation")
+
+
+def _assumption_dict(a):
+    if a.source is not None or a.frame is not None or a.order is not None:
+        raise ValueError(f"the assumption {a.name!r} has a source, frame or order: not stored")
+    d = {k: getattr(a, k) for k in _FIELDS}
+    return d | {"parameters": dict(a.parameters), "results": list(a.results)}
+
+
 def _encode(g, level):
     arrays = {"winning": g.winning, "allowed": g.allowed}
     for i, (c, k, u) in enumerate(zip(g.components, g.kept, g.u_index)):
@@ -93,11 +103,7 @@ def _encode(g, level):
         "type": type(g).__name__,
         "cells": cells,
         "pairs": int(g.pairs),
-        "assumptions": [
-            {k: getattr(a, k) for k in ("name", "statement", "certified")}
-            | {"parameters": dict(a.parameters)}
-            for a in g.assumptions
-        ],
+        "assumptions": [_assumption_dict(a) for a in g.assumptions],
     }
 
 
