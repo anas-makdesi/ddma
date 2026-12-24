@@ -155,6 +155,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0170](R-0170.md) | balanced truncation from noisy data: the set of consistent systems and its projection, common Gramians and error bounds confirmed by eigenvalues, output errors at single times and at all times [elementary]; the "only if" of Theorem 3 and Proposition 3 of the source is false (no common storage matrix) | Burohman, Besselink, Scherpen and Camlibel 2023 (`burohman2023data`), Thms. 1 to 3, Prop. 3, Cor. 1 | {mod}`ddma.methods.data_balanced_truncation` |
 | [R-0171](R-0171.md) | reducing a large linear system with a small nonlinear part in the loop: peak error bound per output from the loop inequality, slopes known on a range only, two-sided bounds of peak gains [elementary]; corrections to the thesis: Table 4.1, eq. (3.34), Theorem 4.9 (counterexample, and a bound that holds, new and unproven) | published, with corrections; additions elementary | `besselink2012model`, `besselink2009error`, `besselink2012thesis`, `guiver2013error` |
 | [R-0172](R-0172.md) | a nonlinear system that follows a smaller one: error bound for quadratic functions, steady states of bilinear systems as the smaller system, the bound along one planned motion, how fast the smaller system may move, a correction that respects input limits [elementary] | published, additions elementary; Niu, Girard, Scarciotti 2026 (`niu2026approximate`), Thms. 2, 4; Niu, Shakib, Scarciotti 2025 (`niu2025bridging`) | {mod}`ddma.methods.nonlinear_hierarchical_control` |
+| [R-0182](R-0182.md) | the sampling times of event-triggered control as strings: models of fixed length and their smallest average cycle; one set of strings for the two models with a Lyapunov function, a better frequency bound, the strings from angles for two state variables, a certificate that a string does not occur [elementary]; corrections to the sources (a union, a count, a footnote) | published, additions elementary; Gleizer and Mazo 2021 (`gleizer2021computing`), Props. 1 to 5, and 2021 (`gleizer2021towards`), Thms. 1, 2, Props. 4, 5 | {mod}`ddma.methods.event_triggered_traffic` |
 
 ## New results (statements kept private until published)
 
@@ -328,4 +329,5 @@ R-0169
 R-0170
 R-0171
 R-0172
+R-0182
 ```

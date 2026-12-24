@@ -578,6 +578,10 @@ states than $\dot x = f(x, u)$. The maps $p$ (abstract state to concrete state) 
 $Dp(\hat x)\, \bar\phi(\hat x) = f(p(\hat x), l(\hat x))$, so that $x = p(\hat x)$ stays true while $\hat u = 0$. The source writes $\xi, v, \psi$ for
 $\hat x, \hat u, \hat y$. In R-0172 $\delta$ is this scaling and not a probability.
 
+**Strings of sampling intervals** (Gleizer and Mazo 2021, (3), (4), Defs. 7 and 8, `gleizer2021computing`). In periodic event-triggered control a condition is checked every $h$ time units.
+$\kappa(x) \in \{1, \dots, \bar k\}$ is the number of checks after the sample $x$ until the next one, $x^+ = M_{\kappa(x)} x$, and $N_k$ is the condition at check $k$, written in $x$. The next $l$ values of $\kappa$ form the **string** of $x$, the abstract state. The time between
+two samples is $h \kappa(x)$, and its long-run average is what the method bounds. $V$ is a Lyapunov function in the models that use one, and in R-0182 also $V(S)$, the smallest long-run average of the system $S$ (the source's letter).
+
 **Discretised reaction-diffusion equation** (Le Coënt and Fribourg 2020, Sec. 2.1, `lecoent2020guaranteed`). $\partial_t y = \sigma \partial_{xx} y + f(y)$
 with switched boundary values $u$, read at $M$ inner points of the interval: $\dot y = A y + B u + f(y)$, $y \in [a, b]^M$, an ordinary system with $n_x = M$ (written $y$ here because $x$ is the
 place). Its **one-sided Lipschitz constant** $\lambda$ is the smallest number with $\langle F(y, u) - F(y', u), y - y' \rangle \le \lambda \|y - y'\|^2$; ddma uses the upper bound $\lambda_{\max}(A) + \sup f'$.

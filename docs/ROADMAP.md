@@ -40,7 +40,7 @@ by item](#pull-requests-by-item) lists every merged pull request from #40 on wit
 ## Where we are (24 December 2026)
 
 Waves 1 to 13 are built, apart from one parked method of wave 8 (Habeeb, Gupta and Prabhakar
-2024, no open full text). Wave 14 is next. After it come the core parts that belong to no wave,
+2024, no open full text). Wave 14 has started. After it come the core parts that belong to no wave,
 then the comparison of all methods. What is left on finished methods is in
 [Open follow-ups per method](about/follow-ups.md).
 
@@ -48,7 +48,7 @@ then the comparison of all methods. What is left on finished methods is in
 |---|---|---|
 | M0 Foundations | done; follow-ups mostly done | — |
 | M1 Core records and contracts | done (MATLAB help-text names left) | — |
-| M2 External methods, deterministic | 59 of 60 items done (M2.1, M2.3 to M2.31, M2.33 to M2.61); open: sampling interface in the core (M2.2) | waves 1 to 4, 7 to 13 |
+| M2 External methods, deterministic | 60 of 61 items done (M2.1, M2.3 to M2.31, M2.33 to M2.62); open: sampling interface in the core (M2.2) | waves 1 to 4, 7 to 14 |
 | MS Specifications and synthesis | MS.1 done; games for any automaton acceptance in Python ([#109](https://github.com/anas-makdesi/ddma/pull/109)); next: the patrol problem of Reissig et al. (MS.6) | — |
 | M3 Sets beyond boxes | wave 5 done; left: grids over any partition into boxes and the CCTA reproduction (M3.2), MATLAB | wave 4 (partition core), wave 5 |
 | M4 Stochastic systems | M4.2, M4.4 to M4.11, M4.13 to M4.33 done, M4.3 done in Python; planned: measurement noise (M4.1) | waves 6, 9 and 12 |
@@ -97,7 +97,7 @@ Every item below is done only when its pull request has:
 
 The order in which methods are taken. Status and pull requests are in each milestone's table.
 Waves 1 to 13 are done, except the rest of the partition core (wave 4) and one parked method
-(wave 8); wave 14 is not started. Methods found later
+(wave 8); wave 14 has started. Methods found later
 join the wave whose machinery they need.
 
 | Wave | # | Method | Item | Status |
@@ -202,6 +202,7 @@ join the wave whose machinery they need.
 | 13 Reduction beyond linear systems | 160 (methods catalogue) | Niu, Girard, Scarciotti 2026; Niu, Shakib, Scarciotti 2025 | M2.60 | done [#317](https://github.com/anas-makdesi/ddma/pull/317) |
 | 13 Reduction beyond linear systems | 158, second part (methods catalogue) | Pirastehzad, van der Schaft, Besselink 2026 | M2.61 | done [#322](https://github.com/anas-makdesi/ddma/pull/322) |
 | 13 Reduction beyond linear systems | 268 (methods catalogue) | Le Coënt, Fribourg 2020 | M2.54 | done [#306](https://github.com/anas-makdesi/ddma/pull/306) |
+| 14 Hybrid systems and timing | 76 (methods catalogue) | Gleizer, Mazo 2021 (HSCC and L-CSS) | M2.62 | done [#PRNUM](https://github.com/anas-makdesi/ddma/pull/PRNUM) |
 | before wave 5 | 28 | Saoud et al. 2026, complete abstractions | M5.3 | done but for the data-driven part [#178](https://github.com/anas-makdesi/ddma/pull/178), [#184](https://github.com/anas-makdesi/ddma/pull/184) |
 
 ## M0: Foundations
@@ -396,6 +397,7 @@ in wave order. MATLAB parity of each method is tracked on the [parity](guides/pa
 | M2.59 | **Besselink, van de Wouw, Nijmeijer (CDC 2009, IEEE TAC 2012)**, read in Besselink's thesis (2012): reduced models of large linear systems with a small nonlinear part. Wave 13, methods catalogue #280. | A small model of a system such as a beam on a nonlinear support, with a proven bound of the output error. | done: Python [#314](https://github.com/anas-makdesi/ddma/pull/314) (`ddma.methods.lure_reduction`, R-0171), no core change; Theorem 4.9, Table 4.1 and eq. (3.34) of the thesis corrected; the examples of the papers and the beam with a gap (Sec. 5.7) not reproduced; MATLAB planned |
 | M2.60 | **Niu, Girard, Scarciotti (arXiv 2026)** and **Niu, Shakib, Scarciotti (CDC 2025)**: a nonlinear system controlled through a smaller one. Wave 13, methods catalogue #160. | A controller for few states runs a system with many, with a proven bound on the output error. | done: Python [#317](https://github.com/anas-makdesi/ddma/pull/317) (`ddma.methods.nonlinear_hierarchical_control`, R-0172), no core change; equation (40) and Remark 10 of the source are wrong, its theorems are right; bounds smaller by a factor of the square root of 2, and for one planned motion; not reproduced: the input of Fig. 7 as printed, the gains and Fig. 10 of the 2025 paper; not in the comparison (no task for following an output in continuous time); MATLAB planned |
 | M2.61 | **Pirastehzad, van der Schaft, Besselink (IEEE TAC 2026)**: a large linear system controlled through a small one, with the error measured against the energy of the signals. Wave 13, methods catalogue #158 (second part). | A controller for one or two states runs a circuit with 21, with a proven bound on the energy of the output error. | done: Python [#322](https://github.com/anas-makdesi/ddma/pull/322) (`ddma.methods.energy_abstraction`, R-0164), no core change; the source's definition also accepts useless small models, ddma's search avoids them by default; MATLAB planned |
+| M2.62 | **Gleizer, Mazo (HSCC 2021 and IEEE L-CSS 2021)**: when an event-triggered controller samples, and how often on average. Wave 14, methods catalogue #76. | Finite models of sampling times, where the length of a step is decided by the state. | done: Python [#PRNUM](https://github.com/anas-makdesi/ddma/pull/PRNUM) (`ddma.methods.event_triggered_traffic`, `ddma.synthesis.mean_cycle`, R-0182), no core change; small errors in the sources corrected; not reproduced: one count of states (84, printed 109), five of the nine columns with three states of the journal version; not in the comparison (computes no controller); MATLAB planned |
 
 Before each method's pull request, a short reading thread checks the suspected errors noted in
 the method notes against the published version.
@@ -668,6 +670,7 @@ linked in the M0 and M1 tables.
 | [#300](https://github.com/anas-makdesi/ddma/pull/300) | M2.45 |
 | [#304](https://github.com/anas-makdesi/ddma/pull/304) | M2.53 |
 | [#319](https://github.com/anas-makdesi/ddma/pull/319) | M2.53 |
+| [#PRNUM](https://github.com/anas-makdesi/ddma/pull/PRNUM) | M2.62 |
 | [#322](https://github.com/anas-makdesi/ddma/pull/322) | M2.61 |
 | [#316](https://github.com/anas-makdesi/ddma/pull/316) | M2.58 |
 | [#314](https://github.com/anas-makdesi/ddma/pull/314) | M2.59 |
