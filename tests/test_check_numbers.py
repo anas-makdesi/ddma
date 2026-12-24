@@ -31,6 +31,7 @@ def test_without_a_tolerance_only_the_same_text_passes():
         ("1.01  21.81", "1.01", False),  # a number is missing
         ("  21.81", " -21.81", False),  # a sign
         ("1.68e-07", "1.80e-07", False),  # no absolute slack for tiny numbers
+        ("1.68e-07", "5.9e-13", False),
     ],
 )
 def test_tolerance_on_decimal_numbers(old, new, ok):
