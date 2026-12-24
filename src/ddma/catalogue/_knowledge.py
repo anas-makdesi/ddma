@@ -841,6 +841,21 @@ def _mountain_car(b):
     )
 
 
+def _polynomial_samari(b):
+    # x1+ = x1 + tau x2, x2+ = x2 + tau (x1^2 + u): the only varying derivative is 2 tau x1
+    from ..benchmarks.polynomial_samari import TAU
+
+    lo, hi = b.sets["X"].lo[0], b.sets["X"].hi[0]
+    return Knowledge(
+        J_lo=np.array([[1.0, TAU, 0.0], [2 * TAU * lo, 1.0, TAU]]),
+        J_hi=np.array([[1.0, TAU, 0.0], [2 * TAU * hi, 1.0, TAU]]),
+        w_lo=np.zeros(2),
+        w_hi=np.zeros(2),
+        polynomial_degree=2,
+        origin="derived from eq. (4.1) of arXiv:2412.03892v1 on X (no disturbance)",
+    )
+
+
 _KNOWN = {
     "scalar_map_tac": _scalar_map_tac,
     "scalar_map_thesis": _scalar_map_thesis,
@@ -861,6 +876,8 @@ _KNOWN = {
     "marine_vessel": _marine_vessel,
     "mountain_car": _mountain_car,
     "jet_engine_lavaei": _jet_engine_lavaei,
+    "polynomial_samari": _polynomial_samari,
+    "polynomial_samari_reach": _polynomial_samari,
     "consensus_network_zamani": _network,
     "thermal_two_zone": _thermal_two_zone,
     "unicycle_mpc_online": _unicycle_mpc_online,

@@ -1007,6 +1007,34 @@ R-0153); see :doc:`../methods/luetzow2026datadriven`.
 .. autofunction:: ddma.methods.conformant_identification.calibration_size
 
 .. automodule:: ddma.methods.conformant_identification_recipe
+Control from one short recording (``ddma.methods.data_interface``)
+------------------------------------------------------------------
+
+A feedback, a simulation function and a finite model from a few transitions without noise (Samari et
+al. 2025; R-0154); see :doc:`../methods/samari2025abstraction`.
+
+.. automodule:: ddma.methods.data_interface
+   :no-members:
+
+.. autofunction:: ddma.methods.data_interface.record
+.. autoclass:: ddma.methods.data_interface.Recording
+   :members: complete, monomials, step
+.. autofunction:: ddma.methods.data_interface.design_interface
+.. autofunction:: ddma.methods.data_interface.given_interface
+.. autoclass:: ddma.methods.data_interface.InterfaceDesign
+   :members: nonlinear, feedback, correction_bound, step_error
+   :exclude-members: P
+.. autoexception:: ddma.methods.data_interface.MatchingError
+.. autofunction:: ddma.methods.data_interface.build_interface_model
+.. autoclass:: ddma.methods.data_interface.InterfaceModel
+   :members: relation, guarantee, as_abstraction
+.. autoclass:: ddma.methods.data_interface.FeedbackInterface
+   :members: concrete_inputs
+.. autofunction:: ddma.methods.data_interface.interface_safety_controller
+.. autoclass:: ddma.methods.data_interface.InterfaceSafetyController
+   :members: safe_input, safe_inputs, guarantee
+.. autofunction:: ddma.methods.data_interface.source_conditions
+.. autofunction:: ddma.methods.data_interface.source_precision
 
 Systems with time delays (``ddma.methods.time_delay``)
 ------------------------------------------------------
