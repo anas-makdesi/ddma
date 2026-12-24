@@ -103,7 +103,7 @@ def test_facets_and_factors_give_the_same_program(seed):
     s = rng.uniform(0, 1, nf)
     s[seed % nf] = 0.0
     d = con.d - np.einsum("npc,c->np", con.Q[con.block], c1)
-    lp = ci._gauges_lp(ci.replace(con, d=d, G=con.G * s[con.factor]))
+    lp = [ci._gauge_lp(con.G[b] * s[con.factor], v) for b, v in zip(con.block, d)]
     assert ci.gauges(con, s, c1) == pytest.approx(lp, rel=1e-6)
 
 
@@ -430,3 +430,71 @@ def test_exact_transitions_give_an_empty_disturbance():
     oracle = ci.identify_step(X, U, X @ np.diag([0.5, 0.6]) + U + 1.0)
     assert np.all(oracle.identified.scales_u < 1e-12)
     assert oracle.a == pytest.approx([1.0, 1.0])
+
+
+# --------------------------------------------------------------------- code review of PR 301
+
+
+def test_verdict_does_not_depend_on_the_other_runs():
+    model, runs = linear_runs(RNG(12), M=40)
+    y = runs.y[:2].copy()
+    y[0, 0, 2] += 5.0
+    y[1] += 1e10
+    bad = ci.Runs(runs.u[:2], y, runs.x0[:2])
+    for relation in ("reachset", "trace"):
+        got = ci.identify(model, runs, relation)
+        assert got.conforms(bad).tolist() == [False, False]
+        assert got.conforms(bad[[0]]).tolist() == [False]
+
+
+def test_many_new_runs_against_another_relation():
+    """One large program for all runs was sometimes not solved at all."""
+    rng = RNG(13)
+    got = ci.identify(MODELS["pendulum"][0], draw_runs("pendulum", 100, rng), "reachset")
+    for _ in range(5):
+        assert got.conforms(draw_runs("pendulum", 60, rng), "trace").mean() < 0.2
+
+
+@pytest.mark.parametrize("growth", [6.0, 8.0, 10.0])
+@pytest.mark.parametrize("relation", ["reachset", "trace"])
+def test_fast_growing_models(growth, relation):
+    rng = RNG(14)
+    model = ci.LinearModel([[growth]], [[1.0, 0.0]], [[1.0]], [[0.0, 1.0]])
+    noise, x, ys = rng.uniform(-1, 1, (100, 12, 2)), np.zeros((100, 1)), []
+    for k in range(12):
+        ys.append(model.output(x, noise[:, k]))
+        x = model.step(x, noise[:, k])
+    runs = ci.Runs(np.zeros_like(noise), np.stack(ys, 1), np.zeros((100, 1)))
+    got = ci.identify(model, runs, relation, np.zeros((1, 0)))
+    assert got.conforms(runs).all()
+    cost = ci.width_cost(ci.linearise(model, runs.x0, runs.u, np.zeros((1, 0))))
+    assert 0.8 * cost.sum() < got.cost <= cost.sum()
+
+
+def test_witness_of_the_nominal_run():
+    model, runs = linear_runs(RNG(15), M=10)
+    got = ci.identify(model, runs, "trace")
+    y = ci.linearise(model, runs.x0, runs.u).reference
+    w = ci.witness(got, ci.Runs(runs.u, y, runs.x0), 3)
+    assert w["y"] == pytest.approx(y[3]) and w["u"] == pytest.approx(runs.u[3])
+
+
+def test_more_refused_input():
+    model, runs = linear_runs(RNG(16), M=10)
+    with pytest.raises(ValueError, match="tie"):
+        ci.identify(model, runs, tie=0)
+    X = np.zeros((50, 1))
+    with pytest.raises(ValueError, match="one row per transition"):
+        ci.identify_step(X, np.zeros(100), X)
+
+
+def test_linear_input_output_model_with_derivatives_per_row():
+    def derivatives(Y, U):
+        return np.full((len(Y), 1, 1, 1), 0.5), np.ones((len(Y), 2, 1, 1)) * [[[1.0]], [[0.0]]]
+
+    model = ci.InputOutputModel(
+        lambda Y, U: 0.5 * Y[:, 0] + U[:, 0], derivatives, 1, 1, 1, linear=True
+    )
+    arx = ci.InputOutputModel.arx([[[0.5]]], [[[1.0]], [[0.0]]])
+    runs = ci.Runs(np.zeros((5, 4, 1)), RNG(17).normal(size=(5, 4, 1)))
+    assert ci.identify(model, runs).scales == pytest.approx(ci.identify(arx, runs).scales)

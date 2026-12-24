@@ -17,7 +17,7 @@ from ..catalogue._helpers import CellSet, _needs, _summary, ctx_cells, input_poi
 from ..catalogue._knowledge import knowledge
 from ..catalogue._records import grid_record
 from ..comparison._core import register
-from ..core import ANY_TRUE_TRANSITIONS, Citation
+from ..core import INDEPENDENT_DRAWS, Citation
 from ..core.builders import Scope
 from .conformant_identification import CONFID, REACHSET, identify_step
 
@@ -46,7 +46,7 @@ def _applies(view):
     scope=Scope(time=("discrete",)),
     task="invariant_set",
     applies=_applies,
-    data_needs=ANY_TRUE_TRANSITIONS,
+    data_needs=INDEPENDENT_DRAWS,
     sources=[
         Citation(CONFID, "eq. (23), Thm. 4"),
         Citation(REACHSET, "Thm. 2, Lemma 3"),
