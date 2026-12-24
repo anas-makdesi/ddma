@@ -197,6 +197,14 @@ def test_two_equal_systems():
     assert below.info["unbounded"] == () and below.bound.input_weight == pytest.approx(2, rel=0.03)
 
 
+def test_a_solution_found_by_the_search_is_kept():
+    # the equation fails for the last weight with its slack, although a harder value passed
+    c = linear(-0.4, -0.1, 0.9, -1.4)
+    a = linear([[-1.2, -0.3], [-1.2, -3.1]], [[1.2], [0.8]], [[-1.4, 0]], [[-1.4], [1.2]])
+    r = energy_similarity(c, a, gap_weight=1, answer_weight=0.01, slack=1e-3)
+    assert check_energy_similarity(c, a, r.bound, r.feedback)
+
+
 def test_whole_numbers_and_changed_records():
     c, a = linear(-1, 1, 1e6), linear(-3, 1, 1e6)
     r = energy_similarity(c, a, gap_weight=1)
