@@ -6,7 +6,9 @@ function a = compose(inner, outer, varargin)
 %   only; Python also composes simulation and feedback refinement steps and records
 %   chained guarantees for mixed kinds.
 %   Needs inner.abstract to be outer.concrete (same class, name, state, input, initial and
-%   output sets, time domain, disturbance and measurement noise). The relation
+%   output sets, time domain, disturbance and measurement noise, and the same dynamics: equal
+%   matrices of a linear_system, otherwise every other field equal, functions as handles, so
+%   use one record for both steps). The relation
 %   comes from the composition rule of the kind (alternating simulation: Tabuada 2009,
 %   Prop. 4.23, one common output set); otherwise the chain is refused (or kept without
 %   relation with 'strict', false). Python ddma.core.compose.
@@ -21,6 +23,12 @@ if ~(strcmp(ia.class, oc.class) && strcmp(ia.name, oc.name) && ss(ia.state_space
         && same_uncertainty(field_or_empty(ia, 'measurement_noise'), ...
                             field_or_empty(oc, 'measurement_noise')))
     error('ddma:compose', 'compose needs inner.abstract to be outer.concrete');
+end
+different = different_dynamics(ia, oc);
+if ~isempty(different)
+    error('ddma:compose', ['compose needs inner.abstract to be outer.concrete, but the middle ' ...
+        'systems of the two steps differ in: %s (functions are compared as handles: use one ' ...
+        'record for both steps)'], strjoin(different, ', '));
 end
 strict = true;
 for k = 1:2:numel(varargin)
@@ -103,6 +111,31 @@ if ~isequal(d1, d2) || ~d1.triangle, return, end
 e1 = p1.epsilon; e2 = p2.epsilon;
 if isstruct(e1) || isstruct(e2) || ~isscalar(e1) || ~isscalar(e2), return, end
 om = ddma.output_match('distance', r1.output_match.metric); op = ddma.precision(e1 + e2);
+end
+
+function out = different_dynamics(a, b)
+% The fields beyond the signature in which two records of one class differ. Labels do not
+% count, nor handles that are built from other fields. Two handles are equal only as copies of
+% one handle. Python _differences.
+known = {'type', 'class', 'name', 'state_space', 'input_space', 'output_space', 'initial', ...
+         'time', 'disturbance', 'measurement_noise', 'output_name', ...
+         'state_names', 'input_names', 'disturbance_names'};
+if strcmp(a.class, 'LinearSystem')  % its handles are built from the matrices
+    known = [known, {'step', 'rhs', 'dynamics', 'vector_field', 'known_part', 'successor_box'}];
+    if any(strcmp(a.output_name, {'linear_output', 'linear_output_with_feedthrough'}))
+        known = [known, {'output'}];
+    end
+end
+if isfield(a, 'dynamics') && isfield(b, 'dynamics'), known = [known, {'step'}]; end
+if isfield(a, 'vector_field') && isfield(b, 'vector_field'), known = [known, {'rhs'}]; end
+if strcmp(a.output_name, 'identity_output'), known = [known, {'output'}]; end
+out = {};
+names = setdiff(union(fieldnames(a), fieldnames(b)), known);
+for f = names(:)'
+    if ~isfield(a, f{1}) || ~isfield(b, f{1}) || ~isequal(a.(f{1}), b.(f{1}))
+        out{end + 1} = f{1}; %#ok<AGROW>
+    end
+end
 end
 
 function v = field_or_empty(s, f)
