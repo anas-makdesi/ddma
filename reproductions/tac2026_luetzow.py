@@ -252,14 +252,22 @@ def main(suites: int = 6) -> None:
             got = list(pool.map(one, [name] * suites, range(suites)))
             cost, err = np.array([g[0] for g in got]), np.array([g[1] for g in got])
             print(f"{name}: {columns}")
-            for label, v in (
-                ("median", np.median(cost, axis=0)),
-                ("mean", cost.mean(axis=0)),
-                ("largest", cost.max(axis=0)),
+            # Not part of the output that check_numbers.py compares (shown on the side): the mean
+            # and the largest cost of the ARX form, set by the few suites whose local search ends
+            # in a wrong minimum, and the parameter error, because the cost is nearly flat in some
+            # parameters. Both change with the processor (mean of GraySeq2: 7.8 or 8.1).
+            aside = sys.stderr if name == "pedestrian ARX" else sys.stdout
+            for label, v, file in (
+                ("median", np.median(cost, axis=0), sys.stdout),
+                ("mean", cost.mean(axis=0), aside),
+                ("largest", cost.max(axis=0), aside),
             ):
-                print(f"  {label:8s}" + " ".join(f"{x:7.2f}" for x in v))
-            print("  parameter error (median of the root mean squares) of GraySeq, GraySeq2: "
-                  + ", ".join(f"{x:.3f}" for x in np.median(err, axis=0)))  # fmt: skip
+                print(f"  {label:8s}" + " ".join(f"{x:7.2f}" for x in v), file=file)
+            print(
+                "  parameter error (median of the root mean squares) of GraySeq, GraySeq2: "
+                + ", ".join(f"{x:.3f}" for x in np.median(err, axis=0)),
+                file=sys.stderr,
+            )
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ This report re-runs the numerical experiments of the three papers behind `ddma`,
 - **TAC 2024**: *Data-Driven Models of Monotone Systems*
 - **Thesis, Ch. 3**: A. Makdesi, *Data-driven abstractions for the safe learning of nonlinear systems*, Université Paris-Saclay, 2023, Chapter 3 (systems with bounded derivatives)
 
-Each experiment has a script in `reproductions/`. The results are saved as JSON and figures in `reproductions/results/`. The numbers reported below are checked in CI: `python reproductions/check_numbers.py --full` re-runs every script and compares its output with `reproductions/expected/` (timings excluded).
+Each experiment has a script in `reproductions/`. The results are saved as JSON and figures in `reproductions/results/`. The numbers reported below are checked in CI: `python reproductions/check_numbers.py --full` re-runs every script and compares its output with `reproductions/expected/` (timings excluded; for the two Lützow et al. 2026 scripts the decimals may differ by 0.015 or 2 %, because their last digit depends on the processor).
 
 **Hardware.** The `ddma` timings in the summary were measured with v0.12.2 (2 threads) on a 2-core cloud container with 8 GB RAM, in November 2026; the tables under "Speed" are older measurements comparing versions. The papers used MATLAB on a desktop (L4DC: Intel i7 at 2.9 GHz, 8 GB). Times are indicative only.
 
@@ -258,7 +258,7 @@ Results of any paper ddma implements (not only the papers above) that are **not*
 | Badings et al. 2023 (AAAI) | exact values of Figs. 5 and 10, exact numbers of transitions in Table 1, simulated paths of Figs. 1 and 6, run times | noise draws not published; times depend on the machine | the authors' random seeds | {doc}`badings2023probabilities </methods/badings2023probabilities>` |
 | Lützow, Kochenderfer, Althoff 2026 (arXiv:2611.31127v1) | Table III, columns and run times of the robot arm; Table IV (run times) | the robot arm needs a public data set that was not reachable; times depend on the machine | the data set | {doc}`luetzow2026datadriven </methods/luetzow2026datadriven>` |
 | Lützow, Althoff 2026 (TAC) | Tables I and II: the methods GraySim, BlackGP and BlackCGP (models found by genetic programming), all run times; the experiments with recorded vehicle data | genetic programming is not in ddma; the vehicle data were not used; times depend on the machine | a genetic programming tool; the vehicle data | same |
-| Lützow, Althoff 2026 (TAC) | Table II, mean of GraySeq (1.02) and GraySeq2 (1.16) for the pedestrian in ARX form (ddma: medians 1.03 and 1.04, means 8.14 and 7.77), and all columns for NARX1 (ddma: median 1.26 for the true model, paper 1.00) | ARX: ddma's search ends in a wrong local minimum in some suites; NARX1: the inputs and the law of the deviations are not printed | the authors' script | same |
+| Lützow, Althoff 2026 (TAC) | Table II, mean of GraySeq (1.02) and GraySeq2 (1.16) for the pedestrian in ARX form (ddma: medians 1.03 and 1.04, means 8.14 and 7.77; the second one is 8.14 on some processors), and all columns for NARX1 (ddma: median 1.26 for the true model, paper 1.00) | ARX: ddma's search ends in a wrong local minimum in some suites; NARX1: the inputs and the law of the deviations are not printed | the authors' script | same |
 | Liu, Schürmann, Althoff 2023 (T-RO) | all experiments: identification of a robot arm together with its controller | not built, only the relation between single steps and reachable sets is used; needs a robot or its data | the authors' data | same |
 
 ## Notes

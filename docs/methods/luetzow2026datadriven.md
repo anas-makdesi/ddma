@@ -151,7 +151,8 @@ Median (mean) over 100 test suites per system; the paper prints the mean over th
 | NARX1 | 1.26 (2.69) | 2.94 (3.99) | 1.25 (2.70) | 1.24 (3.02) |
 
 Two numbers do not fit the paper. For the ARX form the parameter search, started near 0 as in the paper, ends in a wrong local minimum in
-some suites (3 of the first 14; costs 20 to 50 times too large); started at the true parameters it finds them. For NARX1 even the true model needs
+some suites (3 of the first 14; costs 20 to 50 times too large); started at the true parameters it finds them.
+Which suites end there depends on the processor: the mean 7.77 is 8.14 on some. For NARX1 even the true model needs
 sets of a larger cost than the true ones, in a few suites much larger. The paper prints neither its inputs nor how it draws the deviations, which may be the reason
 (a guess). The ARX form itself is printed with $p_2$ and $p_4$ swapped: as printed it is off by 42 from the state-space
 form, with $p_2 = -1$, $p_4 = -2$ by $6 \cdot 10^{-15}$.

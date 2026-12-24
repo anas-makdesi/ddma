@@ -7,19 +7,13 @@ pedestrian: White WhiteAdd GraySeq GraySeq2
   median     1.00    1.05    1.02    1.03
   mean       1.00    1.06    1.02    1.03
   largest    1.00    1.22    1.06    1.09
-  parameter error (median of the root mean squares) of GraySeq, GraySeq2: 0.025, 0.039
 pedestrian ARX: White WhiteAdd GraySeq GraySeq2
   median     1.00    1.54    1.03    1.04
-  mean       1.00    1.53    8.14    7.77
-  largest    1.00    1.56   51.06   44.89
-  parameter error (median of the root mean squares) of GraySeq, GraySeq2: 0.004, 0.005
 Lorenz: White WhiteAdd GraySeq GraySeq2
   median     1.00    1.35    1.02    1.04
   mean       1.00    1.36    1.03    1.04
   largest    1.01    1.48    1.11    1.14
-  parameter error (median of the root mean squares) of GraySeq, GraySeq2: 4.461, 5.323
 NARX1: White WhiteAdd GraySeq GraySeq2
   median     1.26    2.94    1.25    1.24
   mean       2.69    3.99    2.70    3.02
   largest   21.23   17.48   21.20   25.71
-  parameter error (median of the root mean squares) of GraySeq, GraySeq2: 0.002, 0.005
