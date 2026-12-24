@@ -498,3 +498,84 @@ def test_linear_input_output_model_with_derivatives_per_row():
     arx = ci.InputOutputModel.arx([[[0.5]]], [[[1.0]], [[0.0]]])
     runs = ci.Runs(np.zeros((5, 4, 1)), RNG(17).normal(size=(5, 4, 1)))
     assert ci.identify(model, runs).scales == pytest.approx(ci.identify(arx, runs).scales)
+
+
+# ------------------------------------------------------------ check of the repairs of PR 301
+
+
+def by_hand(rng, A, B, C, D, half, M=30, N=8):
+    """Runs from plain matrix products, one run after the other: other rounding than ddma's."""
+    A, B, C, D = (np.asarray(V, float) for V in (A, B, C, D))
+    x0 = rng.uniform(4, 6, (M, 2))
+    X, Y = np.zeros((M, N + 1, 2)), np.zeros((M, N, len(C)))
+    for m in range(M):
+        x = x0[m].copy()
+        X[m, 0] = x
+        for k in range(N):
+            w = rng.uniform(-1, 1, B.shape[1]) * half
+            Y[m, k] = [sum(c * v for c, v in zip(row, x)) for row in C] + D @ w
+            x = np.array([sum(c * v for c, v in zip(row, x)) for row in A]) + B @ w
+            X[m, k + 1] = x
+    return ci.LinearModel(A, B, C, D), ci.Runs(np.zeros((M, N, B.shape[1])), Y, x0, X)
+
+
+@pytest.mark.parametrize("relation", ci.RELATIONS)
+def test_rounding_of_exactly_known_outputs(relation):
+    if relation == "simulation":
+        model = [[1, 0.1], [0, 1]], [[0, 0], [0.1, 0]], [[1, 0]], [[0, 1]]
+    else:
+        model = [[0.9, 0.2], [-0.1, 0.8]], np.eye(2), [[0.3, 0.7], [1, -0.4]], np.zeros((2, 2))
+    for seed in range(5):
+        system, runs = by_hand(RNG(seed), *model, [0.1, 0.02])
+        got = ci.identify(system, runs, relation, np.zeros((2, 0)))
+        assert got.conforms(runs).all()
+        assert np.all(got.scales_u <= np.array([0.1, 0.02]) * (1 + 1e-6))
+
+
+@pytest.mark.parametrize("size", [1e-3, 1.0, 1e5, 1e7])
+def test_centre_does_not_depend_on_the_unit_of_the_template(size):
+    y = 5 + RNG(18).uniform(-1, 1, (50, 1, 1))
+    model = ci.LinearModel([[0.0]], [[0.0]], [[0.0]], [[1.0]])
+    runs = ci.Runs(np.zeros((50, 1, 1)), y, np.zeros((50, 1)))
+    got = ci.identify(model, runs, "reachset", np.zeros((1, 0)), [[size]], centre=True)
+    assert got.scales_u[0] * size == pytest.approx(np.ptp(y) / 2)
+
+
+def test_uniqueness_is_an_assumption_when_costs_are_too_different():
+    rng = RNG(19)
+    for size, sure in ((1e-2, True), (1e-6, False)):
+        D = np.array([[1, 0, 0, 0], [0, size, size, 0.6 * size]])
+        model = ci.LinearModel([[0.0]], np.zeros((1, 4)), np.zeros((2, 1)), D)
+        noise = rng.uniform(-1, 1, (40, 3, 4))
+        runs = ci.Runs(np.zeros_like(noise), noise @ D.T, np.zeros((40, 1)))
+        got = ci.identify(model, runs, "trace", np.zeros((1, 0)))
+        names = {a.name for a in got.guarantee().assumptions}
+        assert ("unique_solution" not in names) == sure == got.unique
+    assert ci.identify(MODELS["quadrotor"][0], draw_runs("quadrotor", 20, rng), "trace").unique
+
+
+@pytest.mark.parametrize("growth", [1.0, 6.0, 10.0])
+def test_witness_of_growing_models_and_small_outputs(growth):
+    rng, size = RNG(20), np.array([1.0, 1e-10])
+    model = ci.LinearModel([[growth]], [[1.0, 0.0]], [[1.0], [0.0]], [[0.0, 0.0], [0.0, 1e-10]])
+    noise, x, ys = rng.uniform(-1, 1, (30, 12, 2)), np.zeros((30, 1)), []
+    for k in range(12):
+        ys.append(model.output(x, noise[:, k]))
+        x = model.step(x, noise[:, k])
+    runs = ci.Runs(np.zeros_like(noise), np.stack(ys, 1), np.zeros((30, 1)))
+    got = ci.identify(model, runs, "trace", np.zeros((1, 0)))
+    assert got.conforms(runs).all()
+    for m in range(30):
+        gap = np.abs(ci.witness(got, runs, m)["y"] - runs.y[m, 0])
+        reach = np.maximum(growth ** np.arange(12.0), 1)[:, None] * size
+        assert np.all(gap <= 1e-7 * 12 * reach)
+
+
+@pytest.mark.parametrize("offset", [0.0, 1e4, 1e7])
+def test_step_with_an_offset(offset):
+    rng = RNG(21)
+    x, u = offset + rng.uniform(-1, 1, 200), rng.uniform(-1, 1, 200)
+    xn = 0.5 * x + u + rng.uniform(-0.1, 0.1, 200)
+    oracle = ci.identify_step(x, u, xn)
+    assert oracle.A[0, 0] == pytest.approx(0.5, abs=0.01)
+    assert 0.09 < oracle.identified.scales_u[0] <= 0.1 + 1e-6

@@ -106,6 +106,9 @@ Otherwise one unknown per zonotope factor and data point (`luetzow2026reachset`,
   two are swapped: with $p_2 = -1$, $p_4 = -2$ it reproduces the state-space model to $10^{-14}$. As printed it is
   unstable (poles of size 1.41). The figure of the paper grows like the right model.
 - Conformance is a statement about recorded runs. A model with sets that are too small in one direction stays unnoticed if no recorded run goes there.
+- Give the outputs comparable units. The cost adds up their widths, so an output in much smaller units hardly counts; below a share of $10^{-4}$ ddma cannot make sure that the solution
+  is unique and says so in the guarantee. A template entry that is only a rounding error (`cos(pi / 2)`) counts as a real, very cheap
+  effect: write 0.
 - `"reachset"` conformance does not cover sequences: in the pendulum example the reachset model reproduces none of the new traces.
 
 ## Reproduction

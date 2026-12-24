@@ -70,6 +70,7 @@ __all__ = [
     "width_cost",
     "smallest_scales",
     "gauges",
+    "ties_resolved",
     "ConformantModel",
     "ConformsToNewRuns",
     "identify",
@@ -286,7 +287,8 @@ class LinearisedRuns:
       unit scales (one row when it is the same for every run); ``shifts`` (M or 1, K, n_y, n_c):
       :math:`Q`;
     - ``factor`` (q,): which scale multiplies each column;
-    - ``states`` (M, N + 1, n_x): the nominal states, None for an input-output model.
+    - ``states`` (M, N + 1, n_x): the nominal states, None for an input-output model;
+    - ``level`` (M, K, n_y): size of the terms that add up to the reference (for rounding).
     """
 
     reference: np.ndarray
@@ -296,6 +298,7 @@ class LinearisedRuns:
     n_factors: int
     first: int = 0
     states: np.ndarray | None = None
+    level: np.ndarray | None = None
 
 
 def _templates(model, Gx, Gu):
@@ -307,6 +310,11 @@ def _templates(model, Gx, Gu):
     if not (np.all(np.isfinite(Gx)) and np.all(np.isfinite(Gu))):
         raise ValueError("the templates must be finite")
     return Gx, Gu
+
+
+def _size(J, v) -> np.ndarray:
+    """|J| |v| for every row."""
+    return (np.abs(J) @ np.abs(v)[:, :, None])[:, :, 0]
 
 
 def linearise(model, x0, u, Gx=None, Gu=None, y0=None, centre=None) -> LinearisedRuns:
@@ -334,11 +342,13 @@ def linearise(model, x0, u, Gx=None, Gu=None, y0=None, centre=None) -> Linearise
     Sc[:, :, :n] = np.eye(n)
     G, Q = np.zeros((rows, N, p, q)), np.zeros((rows, N, p, n + m))
     ref, states = np.zeros((M, N, p)), np.zeros((M, N + 1, n))
+    level = np.zeros((M, N, p))
     states[:, 0] = x
     for k in range(N):
         A, B, C, D = model.jacobians(x, u[:, k])
         col = slice(qx + k * qu, qx + (k + 1) * qu)
         ref[:, k] = model.output(x, u[:, k])
+        level[:, k] = np.abs(ref[:, k]) + _size(C, x) + _size(D, u[:, k])
         G[:, k] = C @ S
         G[:, k][:, :, col] += D @ Gu
         Q[:, k] = C @ Sc
@@ -352,7 +362,7 @@ def linearise(model, x0, u, Gx=None, Gu=None, y0=None, centre=None) -> Linearise
     if not (np.all(np.isfinite(G)) and np.all(np.isfinite(ref))):
         raise ValueError("the nominal runs or their linearisation are not finite")
     factor = np.concatenate([np.arange(qx), qx + np.tile(np.arange(qu), N)]).astype(int)
-    return LinearisedRuns(ref, G, Q, factor, qx + qu, 0, states)
+    return LinearisedRuns(ref, G, Q, factor, qx + qu, 0, states, level)
 
 
 def _linearise_io(model: InputOutputModel, y0, u, Gu) -> LinearisedRuns:
@@ -379,7 +389,8 @@ def _linearise_io(model: InputOutputModel, y0, u, Gu) -> LinearisedRuns:
     if not (np.all(np.isfinite(G)) and np.all(np.isfinite(Y))):
         raise ValueError("the nominal runs or their linearisation are not finite")
     factor = np.tile(np.arange(qu), N).astype(int)
-    return LinearisedRuns(Y[:, o:], G[:, o:], Q[:, o:], factor, qu, o)
+    level = np.maximum.accumulate(np.abs(Y), axis=1)[:, o:]
+    return LinearisedRuns(Y[:, o:], G[:, o:], Q[:, o:], factor, qu, o, None, level)
 
 
 # --------------------------------------------------------------------------------- conditions
@@ -392,7 +403,8 @@ class Conditions:
     ([luetzow2026datadriven], Prop. 1).
 
     - ``d`` (n, P); ``block`` (n,): b(i); ``run`` (n,): the run that row i belongs to;
-    - ``G`` (n_b, P, q), ``Q`` (n_b, P, n_c), ``factor`` (q,).
+    - ``G`` (n_b, P, q), ``Q`` (n_b, P, n_c), ``factor`` (q,);
+    - ``rounding`` (n, P): deviations up to this size come from the arithmetic, not from the system.
     """
 
     d: np.ndarray
@@ -403,6 +415,18 @@ class Conditions:
     factor: np.ndarray
     n_factors: int
     n_runs: int
+    rounding: np.ndarray | None = None
+
+    def rest(self, c=None) -> np.ndarray:
+        """:math:`d - Q c`, with what is only rounding set to 0."""
+        d = self.d
+        if c is not None and np.any(c):
+            d = d - np.einsum("npc,c->np", self.Q[self.block], np.asarray(c, float))
+        return d if self.rounding is None else np.where(np.abs(d) <= self.rounding, 0.0, d)
+
+
+#: relative rounding error allowed for a computed output (about 50 units in the last place)
+ROUNDING = 1e-14
 
 
 def conditions(model, runs: Runs, relation: str, Gx=None, Gu=None, centre=None) -> Conditions:
@@ -429,6 +453,9 @@ def conditions(model, runs: Runs, relation: str, Gx=None, Gu=None, centre=None) 
     R, s = y.shape[:2]
     dev = y[:, :, lin.first :] - lin.reference[:, None]  # (R, s, K, p)
     K = dev.shape[2]
+    # the size of the numbers behind every output, up to its step
+    level = np.maximum(np.abs(y[:, :, lin.first :]), lin.level[:, None])
+    level = ROUNDING * np.maximum.accumulate(level, axis=2)
     shared = lin.generators.shape[0] == 1
     owner = np.repeat(np.arange(M), M * S // M)  # run of each (row, execution)
     b = np.zeros(R * s, int) if shared else np.repeat(np.arange(R), s)
@@ -438,6 +465,7 @@ def conditions(model, runs: Runs, relation: str, Gx=None, Gu=None, centre=None) 
         return Conditions(
             dev.reshape(R * s, K * p), b, owner, lin.generators.reshape(nb, K * p, q),
             lin.shifts.reshape(nb, K * p, nc), lin.factor, lin.n_factors, M,
+            level.reshape(R * s, K * p),
         )  # fmt: skip
     return Conditions(
         dev.reshape(R * s * K, p),
@@ -445,7 +473,7 @@ def conditions(model, runs: Runs, relation: str, Gx=None, Gu=None, centre=None) 
         np.repeat(owner, K),
         lin.generators.reshape(-1, p, q),
         lin.shifts.reshape(-1, p, nc),
-        lin.factor, lin.n_factors, M,
+        lin.factor, lin.n_factors, M, level.reshape(R * s * K, p),
     )  # fmt: skip
 
 
@@ -462,9 +490,10 @@ def _one_step_conditions(model, runs: Runs, Gx, Gu, centre) -> Conditions:
     if centre is not None:
         u = u + np.asarray(centre, float)
     z = np.hstack([runs.x[:, :, 1:].reshape(-1, n), runs.y.reshape(-1, p)])
-    _, B, _, D = model.jacobians(x, u)
+    A, B, C, D = model.jacobians(x, u)
     BD = np.concatenate([B, D], axis=1)
     d = z - np.hstack([model.step(x, u), model.output(x, u)])
+    size = np.maximum(np.abs(z), _size(np.concatenate([A, C], axis=1), x) + _size(BD, u))
     qx, qu = Gx.shape[1], Gu.shape[1]
     return Conditions(
         d,
@@ -475,6 +504,7 @@ def _one_step_conditions(model, runs: Runs, Gx, Gu, centre) -> Conditions:
         qx + np.arange(qu),
         qx + qu,
         M,
+        ROUNDING * size,
     )
 
 
@@ -665,8 +695,9 @@ def smallest_scales(con: Conditions, cost, shifts=None, tie: float = 1e-4):
     Outputs are measured in units of their largest deviation, step by step, and scales in units
     of their largest effect, so outputs of very different sizes are kept apart. If the generators
     of a run differ by more than about 1e9, the points are allowed to miss by 1e-9 of these units.
-    The result is checked. A scale whose share of the cost is below 1e-10 of the largest can
-    come out larger than needed: give the outputs comparable units."""
+    The result is checked. If one scale has less than 1e-4 of the cost of another, small
+    additions to its cost are lost in the solver and the solution may not be unique
+    (:func:`ties_resolved`): give the outputs comparable units."""
     cost = np.asarray(cost, float).reshape(con.n_factors)
     if np.any(cost < 0) or not np.all(np.isfinite(cost)):
         raise ValueError("the cost must be finite and nonnegative")
@@ -678,16 +709,24 @@ def smallest_scales(con: Conditions, cost, shifts=None, tie: float = 1e-4):
     low = low if np.isfinite(low) else 1.0
     noise = np.random.default_rng(0).uniform(0.5, 1.0, nf + nc) * tie
     a = np.where(cost > 0, cost * (1 + noise[:nf]), low * noise[:nf])
-    b = low * noise[nf:][shifts]
+    # a centre pays for its effect as the cheapest scale does
+    effect = _by_factor(np.abs(con.G).sum(axis=(0, 1)), con.factor, nf)
+    priced = (cost > 0) & (effect > 0)
+    price = np.min(cost[priced] / effect[priced], initial=np.inf)
+    moved = np.abs(con.Q).sum(axis=(0, 1))
+    b = np.where((moved > 0) & np.isfinite(price), moved * np.nan_to_num(price), low)
+    b = (b * noise[nf:])[shifts]
     # start from centres that explain most of a common offset, and look for the rest
-    Q, c0, d = con.Q[:, :, shifts], np.zeros(shifts.sum()), con.d
+    Q, c0, d = con.Q[:, :, shifts], np.zeros(shifts.sum()), con.rest()
     if shifts.any():
         for _ in range(3):
             rows = (Q / _units(d)[:, None])[con.block].reshape(-1, len(c0))
             size = _units(rows)
             step = np.linalg.lstsq(rows / size, (d / _units(d)).ravel(), rcond=1e-10)[0]
             c0 = c0 + step / size
-            d = con.d - np.einsum("npc,c->np", Q[con.block], c0)
+            start = np.zeros(nc)
+            start[shifts] = c0
+            d = con.rest(start)
     unit = _block_units(con, d)
     G, Q = con.G / unit[:, :, None], Q / unit[:, :, None]
     gs = np.zeros(nf)
@@ -698,8 +737,8 @@ def smallest_scales(con: Conditions, cost, shifts=None, tie: float = 1e-4):
     scaled = replace(con, d=d / unit[con.block], G=G / gs[con.factor], Q=Q / qs)
     a, b = a / gs, b / qs
     top = a.max(initial=0.0) or 1.0
-    # far from 0 only the sign of a centre matters for its cost
-    start = np.clip(c0 * qs, -1e3, 1e3)
+    # far from 0 only the sign of a centre matters for its cost (the solver needs moderate numbers)
+    start = np.clip(c0 * qs, -1e6, 1e6)
     if not d.any():
         s, c = np.zeros(nf), np.zeros(len(c0))
     elif con.d.shape[1] <= 2:
@@ -721,6 +760,18 @@ def smallest_scales(con: Conditions, cost, shifts=None, tie: float = 1e-4):
     return s, full
 
 
+def ties_resolved(con: Conditions, cost) -> bool:
+    """Whether the solver can tell the small additions to the costs apart: no scale has a cost
+    below 1e-4 of the largest, measured per effect on the recorded deviations. Scales with cost 0
+    are left out, their additions are of one size."""
+    cost = np.asarray(cost, float)
+    G = np.abs(con.G) / _block_units(con, con.rest())[:, :, None]
+    reach = np.zeros(con.n_factors)
+    np.maximum.at(reach, con.factor, G.max(axis=(0, 1), initial=0.0))
+    share = cost[(cost > 0) & (reach > 0)] / reach[(cost > 0) & (reach > 0)]
+    return bool(share.size == 0 or share.min() >= 1e-4 * share.max())
+
+
 def gauges(con: Conditions, s, c=None, unit=None) -> np.ndarray:
     """For every row of ``con`` the smallest t for which the point lies in the zonotope with the
     scales ``t s`` (centre fixed); the row conforms if t <= 1. ``inf``: no t works.
@@ -729,7 +780,7 @@ def gauges(con: Conditions, s, c=None, unit=None) -> np.ndarray:
     deviation of the point itself and the half width of the set (or ``unit``, (n_b, P)). So the
     answer for one row does not depend on the other rows."""
     s = np.asarray(s, float)
-    d = con.d if c is None else con.d - np.einsum("npc,c->np", con.Q[con.block], np.asarray(c))
+    d = con.rest(c)
     G = con.G * s[con.factor]
     size = np.maximum(np.abs(d), np.abs(G).sum(axis=2)[con.block])
     size = np.maximum(size, 1e-6 * np.abs(con.d))  # rounding when a centre was taken off
@@ -786,16 +837,19 @@ def _gauges_together(G, d):
     return res.x[:n] if res.status == 0 else None
 
 
-def _gauge_lp(G, d) -> float:
-    """min t with d = G beta + z, |beta| <= t, |z| <= SLACK (inf if there is none)."""
+def _gauge_lp(G, d, factors: bool = False):
+    """min t with d = G beta + z, |beta| <= t, |z| <= SLACK (inf if there is none); with
+    ``factors`` the pair (t, beta)."""
     from scipy.optimize import linprog
 
-    G = G[:, np.abs(G).max(axis=0, initial=0.0) > 0]
+    beta = np.zeros(G.shape[1])
+    use = np.abs(G).max(axis=0, initial=0.0) > 0
+    G = G[:, use]
     if np.abs(d).max() <= SLACK:
-        return 0.0
+        return (0.0, beta) if factors else 0.0
     P, q = G.shape
     if q == 0:
-        return np.inf
+        return (np.inf, beta) if factors else np.inf
     one = np.ones((q, 1))
     A_ub = np.block([[np.eye(q), np.zeros((q, P)), -one], [-np.eye(q), np.zeros((q, P)), -one]])
     problem = dict(
@@ -806,9 +860,10 @@ def _gauge_lp(G, d) -> float:
     for options in (TOLERANCES, {**TOLERANCES, "presolve": False}, {}):
         res = linprog(method="highs", options=options, **problem)
         if res.status == 0:
-            return float(res.x[-1])
+            beta[use] = res.x[:q]
+            return (float(res.x[-1]), beta) if factors else float(res.x[-1])
         if res.status == 2:
-            return np.inf
+            return (np.inf, beta) if factors else np.inf
     raise RuntimeError(f"the linear program was not solved: {res.message}")
 
 
@@ -871,7 +926,8 @@ class ConformantModel:
     - ``joint``: whether the nominal model came out of the same linear program
       (:func:`identify_step`);
     - ``units``: for linear models, the size of the recorded deviations per condition, below 1e-9
-      of which :meth:`conforms` ignores a distance (None: the size of the set there).
+      of which :meth:`conforms` ignores a distance (None: the size of the set there);
+    - ``unique``: whether ddma made sure that the solution is unique (:func:`ties_resolved`).
     """
 
     model: Any
@@ -888,6 +944,7 @@ class ConformantModel:
     free_of_data: bool
     joint: bool = False
     units: np.ndarray | None = None
+    unique: bool = True
 
     @property
     def scales(self) -> np.ndarray:
@@ -973,18 +1030,30 @@ class ConformantModel:
                     parameters={"M": self.n_runs, "d": self.n_decision, "zeta": zeta},
                     source=Citation(CONFID, "Assumption 1"),
                 ),
-                Assumption(
-                    "unique_solution",
-                    "the smallest box is reached by one linear model only (true for almost all "
-                    "data if first states, inputs and disturbances have densities)",
-                    source=Citation("campi2008exact", "Assumption 1"),
-                )
-                if self.joint
-                else Assumption(
-                    "chosen_without_the_runs",
-                    "the nominal model, the templates and the cost do not depend on the recorded "
-                    "runs",
-                    source=Citation(CONFID, "Sec. III-D, Assumption 1"),
+                *(
+                    ()
+                    if self.joint
+                    else (
+                        Assumption(
+                            "chosen_without_the_runs",
+                            "the nominal model, the templates and the cost do not depend on the "
+                            "recorded runs",
+                            source=Citation(CONFID, "Sec. III-D, Assumption 1"),
+                        ),
+                    )
+                ),
+                *(
+                    ()
+                    if self.unique and not self.joint
+                    else (
+                        Assumption(
+                            "unique_solution",
+                            "the linear program has one solution (for one step of an unknown "
+                            "model: true for almost all data if first states, inputs and "
+                            "disturbances have densities)",
+                            source=Citation("campi2008exact", "Assumption 1"),
+                        ),
+                    )
                 ),
                 *(
                     ()
@@ -1068,10 +1137,11 @@ def identify(
     s = np.where(used, s, 0.0)
     units = None
     if model.linear:
-        units = _block_units(con, con.d - np.einsum("npc,c->np", con.Q[con.block], c))
+        units = _block_units(con, con.rest(c))
     return ConformantModel(
         model, relation, Gx, Gu, s[:qx], s[qx:], c[:n], c[n:], float(cost @ s), len(runs),
         int(used.sum() + free.sum()), bool(cost_runs is not None or model.linear), units=units,
+        unique=ties_resolved(con, cost),
     )  # fmt: skip
 
 
@@ -1153,7 +1223,11 @@ def identify_step(X, U, Xn, beta: float = 0.01) -> StepOracle:
         raise ValueError("X, U, Xn need one row per transition, and X and Xn the same shape")
     if not all(np.all(np.isfinite(V)) for V in (X, U, Xn)):
         raise ValueError("the transitions must be finite")
-    Z = np.hstack([X, U, np.ones((len(X), 1))])
+    # centred and scaled columns, so that large offsets do not hide the model
+    V = np.hstack([X, U])
+    mid = V.mean(axis=0) if len(V) else np.zeros(V.shape[1])
+    spread = _units(V - mid)
+    Z = np.hstack([(V - mid) / spread, np.ones((len(X), 1))])
     n, q = X.shape[1], Z.shape[1]
     start, _, rank, _ = np.linalg.lstsq(Z, Xn, rcond=None)
     if rank < q:
@@ -1176,6 +1250,9 @@ def identify_step(X, U, Xn, beta: float = 0.01) -> StepOracle:
         error = np.abs(Xn[:, j] - Z @ better).max()
         if error < s[j]:
             theta[:, j], s[j] = better, error
+    theta[:-1] /= spread[:, None]
+    theta[-1] -= mid @ theta[:-1]
+    s = np.maximum(s, np.abs(Xn - V @ theta[:-1] - theta[-1]).max(axis=0))  # rounding
     A, B, a = theta.T[:, :n], theta.T[:, n:-1], theta.T[:, -1]
     # the next state as the output of a single step; only the disturbance is uncertain
     model = LinearModel(np.eye(n), np.zeros((n, n)), A, np.eye(n), b=a)
@@ -1278,20 +1355,16 @@ def witness(identified: ConformantModel, runs: Runs, m: int = 0, execution: int 
     con = conditions(model, runs[[m]], "trace", identified.Gx, identified.Gu)
     G = con.G[0] * identified.scales[con.factor]
     d = con.d[execution] - con.Q[0] @ identified.centre
-    unit = float(np.abs(d).max()) or 1.0
-    q = G.shape[1]
-    A_ub = np.block([[np.eye(q), -np.ones((q, 1))], [-np.eye(q), -np.ones((q, 1))]])
-    v = _linprog(
-        np.r_[np.zeros(q), 1.0], A_ub=A_ub, b_ub=np.zeros(2 * q),
-        A_eq=np.hstack([G / unit, np.zeros((len(d), 1))]), b_eq=d / unit,
-        bounds=[(None, None)] * q + [(0, None)],
-    )  # fmt: skip
-    if v[-1] > 1 + 1e-7:
+    d = np.where(np.abs(d) <= con.rounding[execution], 0.0, d)
+    size = np.maximum(np.abs(d), np.abs(G).sum(axis=1))
+    size = np.where(size > 0, size, 1.0)
+    t, v = _gauge_lp(G / size[:, None], d / size, factors=True)
+    if t > 1 + 1e-7:
         raise ValueError("the linearised model does not reproduce this run")
     qx, qu = identified.Gx.shape[1], identified.Gu.shape[1]
     N = runs.u.shape[1]
     dx = identified.centre_x + (identified.Gx * identified.scales_x) @ v[:qx]
-    du = identified.centre_u + v[qx:-1].reshape(N, qu) @ (identified.Gu * identified.scales_u).T
+    du = identified.centre_u + v[qx:].reshape(N, qu) @ (identified.Gu * identified.scales_u).T
     xbar = runs.x0[[m]]
     x, xs, ex, ey, ys = xbar + dx, [xbar[0] + dx], [], [], []
     for k in range(N):
