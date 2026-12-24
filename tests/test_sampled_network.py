@@ -1,5 +1,6 @@
 """Symbolic models of the agents of an unknown network (Samari, Nejati, Lavaei 2026; R-0161)."""
 
+import pickle
 import subprocess
 import sys
 from pathlib import Path
@@ -154,7 +155,13 @@ def test_network_of_a_thousand_agents_in_closed_loop(scalar):
     assert list(ctrl.contains(x)) == [False, True, True]
     assert np.isnan(ctrl.safe_input(x)[0]).all()
     names = [a.name for a in ctrl.guarantee.assumptions]
-    assert "couplings" in names
+    assert "couplings" in names and ctrl.guarantee.status == "new_unproven"
+    with pytest.raises(ValueError, match="agent by agent"):
+        net.guarantee()
+    assert ctrl.contains(np.empty((0, 1000))).shape == (0,)
+    assert ctrl(np.empty((0, 1000))).shape == (0, 1000)
+    with pytest.raises(ValueError, match="1000 states"):
+        ctrl.contains(np.zeros((1, 1001)))
 
 
 def test_safe_box_smaller_than_the_domain(scalar):
@@ -196,10 +203,18 @@ def test_records(scalar, planar):
     y = ring(pts[q], U[p])
     assert np.all(np.abs(y - pts[succ[q, p]]) <= eps)
     rec = net.as_abstraction(UnknownSystem(net.domain, Box([-2, -2], [2, 2])))
+    assert pickle.loads(pickle.dumps(rec)).abstract is not None
+    assert scalar.guarantee.status == net.guarantee().status == "new_unproven"
+    with pytest.raises(ValueError, match="more than max_states"):
+        net.relation(100)
+    fine = NetworkModel((scalar,), np.array([0, 0]))
+    assert fine.as_abstraction(UnknownSystem(net.domain, Box([-2, -2], [2, 2])), 2e5) is not None
+    with pytest.raises(ValueError, match="more than max_states"):
+        fine.as_abstraction(UnknownSystem(net.domain, Box([-2, -2], [2, 2])), 1e5)
     assert rec.abstract is not None and "R-0161" in rec.guarantees[0].results
     with pytest.raises(ValueError, match="one state each"):
         NetworkModel((planar,)).relation()
-    with pytest.raises(ValueError, match="exceed"):
+    with pytest.raises(ValueError, match="agent by agent"):
         NetworkModel((scalar,), np.zeros(9, int)).relation()
 
 

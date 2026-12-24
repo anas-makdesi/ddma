@@ -46,10 +46,12 @@ Lipschitz constants) and changes four things (:func:`build_agent_model`):
    controllers are shrunk by the precision. The source assumes :math:`f_i(X_i, U_i, W_i) \\subseteq
    X_i`, which fails in its case studies.
 
-Limits. The agents must forget their initial state by themselves. Treating the neighbours as an
-arbitrary signal has a price that no function and no amount of data removes, as long as agent and
-model get the same inputs (:func:`coupling_floor`). The Lipschitz constants are given,
-not estimated.
+Limits. The agents must forget their initial state by themselves. For models with one successor per
+state and input, as here and in the source, an arbitrary signal from the neighbours has a price that
+no function and no amount of data removes, as long as agent and model get the same inputs
+(:func:`coupling_floor`). A model with sets of successors (:mod:`ddma.methods.symbolic`, with the
+neighbours as a disturbance) has neither limit, but its successors are uncertain. The Lipschitz
+constants are given, not estimated.
 """
 
 from __future__ import annotations
@@ -145,8 +147,9 @@ def source_program(d, d_next, dw, terms, gamma: float, coef_bound: float | None 
     ``d_next`` (K, n): the difference after the step; ``dw`` (K, p): :math:`w^z - \\hat w`;
     ``terms``: the powers (i, k) of :math:`\\mathcal V = \\sum_j q_j d_{i_j}^{k_j} + q_0`;
     ``coef_bound``: a bound on every constant (``None``: none, as printed). :math:`\\alpha = 1` is
-    fixed, which only scales the solution. Returns the constants as a dict, or None when the program
-    has no minimum: without bounds on the constants it never has one (R-0161, item 1)."""
+    fixed; without ``coef_bound`` this only scales the solution. Returns the
+    constants as a dict, or None when the program has no minimum: without bounds on the constants it
+    never has one (R-0161, item 1). The source's Remark 15 mentions such bounds."""
     from scipy.optimize import linprog
 
     d, d_next = np.atleast_2d(np.asarray(d, float)), np.atleast_2d(np.asarray(d_next, float))
@@ -335,6 +338,7 @@ class AgentModel:
                 Citation(SURVEY, "Thm. 2, (8)"),
             ),
             results=("R-0161",),
+            status="new_unproven",
             note="smallest level kept by every step near a cell centre, no constant term; ddma's "
             "[elementary] steps, R-0161",
         )
@@ -489,6 +493,17 @@ def build_agent_model(
 
 # ---------------------------------------------------------------- the network
 @dataclass(frozen=True, eq=False)
+class _Product:
+    """The product model of a small network, as the record view needs it."""
+
+    successor: np.ndarray
+    guarantee: Guarantee
+
+    def finite_transitions(self, successor_sets: str = "union") -> DeterministicTransitions:
+        return DeterministicTransitions(self.successor)
+
+
+@dataclass(frozen=True, eq=False)
 class NetworkModel:
     """Symbolic model of a network: the models of its agents side by side (R-0161, item 4).
 
@@ -570,15 +585,20 @@ class NetworkModel:
             ),
         )
 
-    def guarantee(self) -> Guarantee:
-        """The guarantee of the product relation: each agent related to its own model. Needs one
-        state per agent (:meth:`relation`)."""
+    def guarantee(self, max_states: float = 1e6) -> Guarantee:
+        """The guarantee of the product relation: each agent related to its own model. For the
+        small networks of :meth:`relation` only, since it holds the product model; the guarantee of
+        a large network is the one of its controller (:meth:`safety`), agent by agent."""
+        return self._guarantee(self.relation(max_states))
+
+    def _guarantee(self, relation) -> Guarantee:
         return Guarantee(
-            RelationHolds(self.relation()),
+            RelationHolds(relation),
             assumptions=self.assumptions(),
             sources=(Citation(SNL, "Thm. 2"),),
             depends_on=self._agent_guarantees(),
             results=("R-0161",),
+            status="new_unproven",
             note="kept agent by agent, so the error of one agent does not grow with their number",
         )
 
@@ -590,7 +610,12 @@ class NetworkModel:
         N = math.prod(m.n_states for m in ms)
         K = math.prod(m.n_inputs for m in ms)
         if N * K > max_states:
-            raise ValueError(f"{N} states x {K} inputs of the product exceed {max_states:g}")
+            size = sum(math.log10(m.n_states * m.n_inputs) for m in ms)
+            raise ValueError(
+                f"the product of the {len(ms)} models has about 1e{size:.0f} pairs of state and "
+                f"input, more than max_states = {max_states:g}; the controller (safety) states the "
+                "guarantee of a large network agent by agent"
+            )
         qs = np.unravel_index(np.arange(N), [m.n_states for m in ms])
         ps = np.unravel_index(np.arange(K), [m.n_inputs for m in ms])
         pts = np.empty((N, len(ms)))
@@ -610,6 +635,10 @@ class NetworkModel:
         """The relation of the product model, for agents with one state each: every agent within
         its own precision."""
         pts, U, _, eps = self._product(max_states)
+        return self._relation(pts, U, eps)
+
+    @staticmethod
+    def _relation(pts, U, eps) -> Relation:
         return Relation(
             "alternating_simulation",
             left="abstract",
@@ -625,16 +654,10 @@ class NetworkModel:
         than the agents' inputs."""
         from ..core._views import lattice_as_abstraction
 
-        pts, U, succ, _ = self._product(max_states)
-
-        class _Product:
-            guarantee = self.guarantee()
-
-            def finite_transitions(self, successor_sets="union"):
-                return DeterministicTransitions(succ)
-
+        pts, U, succ, eps = self._product(max_states)
         return lattice_as_abstraction(
-            _Product(), system, points=pts, inputs=U, name="ddma.sampled_network",
+            _Product(succ, self._guarantee(self._relation(pts, U, eps))), system,
+            points=pts, inputs=U, name="ddma.sampled_network",
             parameters={"agents": self.n_agents, "eps_agent": self.eps_agent},
         )  # fmt: skip
 
@@ -679,12 +702,15 @@ class NetworkSafetyController:
         """``(u, has)`` for all rows of ``x``: an input that keeps the network safe (NaN where the
         state is not covered)."""
         x = np.atleast_2d(np.asarray(x, float))
+        n = sum(len(i) for i in self.network.state_index)
+        if x.ndim != 2 or x.shape[1] != n:
+            raise ValueError(f"the network has {n} states: x must have shape (k, {n})")
         u = np.empty((len(x), sum(len(i) for i in self.network.input_index)))
         has = np.ones(len(x), bool)
         for ctrl, xi, ui in self._groups():
             v, ok = ctrl.safe_inputs(x[:, xi].reshape(-1, xi.shape[1]))
-            u[:, ui.reshape(-1)] = v.reshape(len(x), -1)
-            has &= ok.reshape(len(x), -1).all(axis=1)
+            u[:, ui.reshape(-1)] = v.reshape(len(x), ui.size)
+            has &= ok.reshape(len(x), len(xi)).all(axis=1)
         u[~has] = np.nan
         return u, has
 
@@ -714,6 +740,7 @@ class NetworkSafetyController:
             sources=(Citation(TABUADA, "Thm. 6.6"), Citation(SNL, "Sec. V")),
             depends_on=self.network._agent_guarantees(),
             results=("R-0161", "R-0091"),
+            status="new_unproven",
             note="all agents together: while all states are in X every signal is in its W, so "
             "every agent stays related to a winning cell, and all states are in X again "
             "[elementary, R-0161 item 4]",

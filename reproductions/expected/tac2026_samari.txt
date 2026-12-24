@@ -1,8 +1,9 @@
 1. rooms    : psi >= 0.0525, so the level of the relation is at least 3.499; the largest value of the function on X is 1.046: every pair of states is related: True. Precision (10) with alpha = 1: at least 1.87, diameter of X 1.00
 1. vehicles : psi >= 0.7835, so the level of the relation is at least 78.347; the largest value of the function on X is 2.135: every pair of states is related: True. Precision (10) with alpha = 1: at least 8.85, diameter of X 1.22
 1. nonlinear: psi >= 0.0389, so the level of the relation is at least 0.433; the largest value of the function on X is 0.267: every pair of states is related: True. Precision (10) with alpha = 1: at least 0.66, diameter of X 0.50
-2. rooms    : with alpha = 1 the largest value of |d|^2 - V over |d| <= 0.975 is -0.04956 (printed mu -0.0496); the Lipschitz constant on X is 1.2428 (printed 0.9675); mu + varpi + L sigma = +0.0125 (printed -0.0012)
-2. nonlinear: with alpha = 1 the largest value of |d|^2 - V over |d| <= 0.475 is -0.02335 (printed mu -0.0233); the Lipschitz constant on X is 0.4699 (printed 0.3133); mu + varpi + L sigma = +0.0002 (printed -0.0076)
+2. rooms    : (14a) is not active (-0.74 < 0), so alpha >= 0.996; the constant of (15) is 1.2377 for this alpha and 1.2428 for alpha = 1 (printed 0.9675, and 0.9675 for both constraints); mu + varpi + L sigma is at least +0.0123 and +0.0125 (printed -0.0012)
+2. vehicles : (14a) is not active (-1.23 < 0), so alpha >= 0.893; the constant of (15) is 1.9208 for this alpha and 2.1761 for alpha = 1 (printed 1.5753, and 1.5753 for both constraints); mu + varpi + L sigma is at least -0.1955 and -0.1189 (printed -0.2991)
+2. nonlinear: (14a) is not active (-0.16 < 0), so alpha >= 0.975; the constant of (15) is 0.4536 for this alpha and 0.4699 for alpha = 1 (printed 0.1754, and 0.3133 for both constraints); mu + varpi + L sigma is at least -0.0006 and +0.0002 (printed -0.0076)
 3. rooms    : V = 1.100 (constant), mu = -0.100, Lipschitz constant 2.00: mu + varpi + L sigma = 0.0e+00, precision 2.79
 3. vehicles : V = 2.222 (constant), mu = -0.732, Lipschitz constant 2.44: mu + varpi + L sigma = -2.2e-16, precision 8.69
 3. nonlinear: V = 0.300 (constant), mu = -0.050, Lipschitz constant 1.00: mu + varpi + L sigma = 4.2e-17, precision 0.92
@@ -15,7 +16,8 @@
 6. 20 cells: precision 0.0514 for every agent, 16 winning cells, 4680 runs of one agent
 6. 50 cells: precision 0.0324 for every agent, 44 winning cells, 11700 runs of one agent
 6. 200 cells: precision 0.0206 for every agent, 184 winning cells, 46800 runs of one agent
-   no model that ignores the neighbours and gets the same inputs has a precision below 0.0168; formula for a linear agent with rate 0.66: 0.0168
+   no model with one successor per input that ignores the neighbours has a precision below 0.0168; formula for a linear agent with rate 0.66: 0.0168
+   with sets of successors (feedback refinement, 100 cells): 1.00 of the cells win
    1000 agents, start certified: True; largest |x| in 100 steps 0.234
    input 0 alone also keeps X: from X the next state is at most 0.171
 7. two vehicles that start 0.05 apart in the second state and get the same inputs are 0.45 apart in the first after 9 steps (both in X: True)

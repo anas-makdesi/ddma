@@ -9,8 +9,8 @@ with ``ddma.methods.sampled_network``.
 5. The assumption f(X, U, W) in X on the three case studies.
 6. Third case study: symbolic model of an agent, the price of unknown neighbours, and 1000
    agents in closed loop.
-7. Second case study: two runs with the same inputs drift apart, so no relation that repeats
-   the inputs helps; a feedback refinement relation, 5000 vehicles in closed loop.
+7. Second case study: two runs with the same inputs drift apart, so no model with one successor
+   per input helps; a feedback refinement relation, 5000 vehicles in closed loop.
 8. Runs needed against the number of agents (Fig. 6).
 
 The rooms of the first case study cannot be simulated: their thermal coefficients are not printed.
@@ -60,6 +60,17 @@ def vehicle_V(x):
     )  # fmt: skip
 
 
+def vehicle_dV(x):
+    d, v = x[..., 0], x[..., 1]
+    return np.stack(
+        [
+            0.032 * d**3 - 0.0609 * d**2 + 0.047 * d + 0.008,
+            1.3832 * v**3 + 0.024 * v**2 + 0.016 * v - 0.01,
+        ],
+        -1,
+    )
+
+
 def axis(b, n):
     return np.linspace(-b, b, n)
 
@@ -91,18 +102,23 @@ def item_1():
 
 
 def item_2():
-    for name, (V, dV), bound, printed in (
-        ("rooms    ", ROOM, 0.975, 0.9675),
-        ("nonlinear", NONLIN, 0.475, 0.3133),
+    # (V, its gradient, differences, printed L, printed constant of (15), mu, sigma)
+    for name, V, dV, d, printed, first in (
+        ("rooms    ", *ROOM, line, 0.9675, 0.9675),
+        ("vehicles ", vehicle_V, vehicle_dV, plane, 1.5753, 1.5753),
+        ("nonlinear", *NONLIN, PRINTED["nonlinear"][1], 0.3133, 0.1754),
     ):
-        _, d, _, _, mu, sigma = PRINTED[name]
-        near = d[np.abs(d[:, 0]) <= bound]  # as if the outermost samples are 0.025 inside X
-        gap = float(np.max(near[:, 0] ** 2 - V(near)))
-        L = float(np.max(np.abs(2 * d - dV(d))))
+        _, _, _, _, mu, sigma = PRINTED[name]
+        d = d[np.linalg.norm(d, axis=1) > 1e-6]
+        # psi is free, so at a minimum (14a) or (14b) is active: if not (14a), then (14b)
+        first_slack = float(-V(d).min() - mu)
+        alpha = float(np.min((V(d) + mu) / np.sum(d**2, axis=1)))
+        L = [float(np.linalg.norm(2 * a * d - dV(d), axis=1).max()) for a in (alpha, 1.0)]
         print(
-            f"2. {name}: with alpha = 1 the largest value of |d|^2 - V over |d| <= {bound} is "
-            f"{gap:.5f} (printed mu {mu}); the Lipschitz constant on X is {L:.4f} (printed "
-            f"{printed}); mu + varpi + L sigma = {mu + VARPI + L * sigma:+.4f} (printed "
+            f"2. {name}: (14a) is not active ({first_slack:.2f} < 0), so alpha >= {alpha:.3f}; the "
+            f"constant of (15) is {L[0]:.4f} for this alpha and {L[1]:.4f} for alpha = 1 (printed "
+            f"{first}, and {printed} for both constraints); mu + varpi + L sigma is at least "
+            f"{mu + VARPI + L[0] * sigma:+.4f} and {mu + VARPI + L[1] * sigma:+.4f} (printed "
             f"{mu + VARPI + printed * sigma:+.4f})"
         )
 
@@ -171,10 +187,19 @@ def item_6():
     for _ in range(100):
         y = agent(y, 0.0, np.array([W.lo[0], W.hi[0]]))
     print(
-        f"   no model that ignores the neighbours and gets the same inputs has a "
+        f"   no model with one successor per input that ignores the neighbours has a "
         f"precision below {(y[1] - y[0]) / 2:.4f}; "
         f"formula for a linear agent with rate 0.66: "
         f"{coupling_floor(0.66, 1.0, (W.hi[0] - W.lo[0]) / 2):.4f}"
+    )
+    mid, rad = (W.lo[0] + W.hi[0]) / 2, (W.hi[0] - W.lo[0]) / 2
+    a = build_abstraction(
+        lambda x, u, w: agent(x, u, mid), X, INPUTS, (100,), lambda r, u: 0.66 * r + rad,
+        how="Lipschitz constant 0.66 of the agent",
+    )  # fmt: skip
+    won = safety_controller(a, X.lo, X.hi).winning_fraction()
+    print(
+        f"   with sets of successors (feedback refinement, 100 cells): {won:.2f} of the cells win"
     )
     x = np.random.default_rng(1).uniform(-0.245, 0.245, (1, 1000))
     start, worst = bool(c.contains(x)[0]), 0.0

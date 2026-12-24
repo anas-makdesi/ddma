@@ -12,6 +12,8 @@ for the whole coupling signal instead.
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 from ..catalogue import Complexity, ComplexityStep, NotApplicable, Outcome
@@ -27,6 +29,8 @@ MAX_AGENT_STATES = 2
 MAX_NEIGHBOURS = 3
 #: most agents of which the record holds the product model
 MAX_PRODUCT_AGENTS = 2
+#: most pairs (state, input) of that product
+MAX_PRODUCT_PAIRS = 10**6
 
 register_no_record_kind(
     "one_model_per_agent",
@@ -192,8 +196,14 @@ def _safety(view, ctx):
                 "one_model_per_agent",
                 f"{net.n_agents} symbolic models, one per agent; their product is not built",
             )
+        pairs = math.prod(m.n_states * m.n_inputs for m in models)
+        if pairs > MAX_PRODUCT_PAIRS:
+            return NoRecord(
+                "one_model_per_agent",
+                f"the product of the models has {pairs} pairs of state and input",
+            )
         time = view.time if view.time is not None else DiscreteTime()
-        return net.as_abstraction(UnknownSystem(X, U, time=time))
+        return net.as_abstraction(UnknownSystem(X, U, time=time), MAX_PRODUCT_PAIRS)
 
     return Outcome(
         _summary(ctrl.guarantee), ctrl, metrics, "winning cells of all agents", notes, record=rec

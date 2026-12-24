@@ -31,21 +31,23 @@ controllers work on the network.
 The states of an agent's model are the cells of a grid on $X_i$. The successor of a cell under an input is the cell reached from its centre with one fixed value $\hat w_i$ of the signal. The relation is
 $\|x_i - c_q\|_P \le r$ with the smallest level $r$ that no step leaves, for every $w_i \in W_i$. It is an approximate alternating simulation: the agent gets the same input as the model.
 
-ddma differs from the source in four points:
+ddma differs from the source in five points:
 
 | | source | ddma |
 |---|---|---|
 | function | fitted polynomial with a constant term | $\|x - c_q\|_P$, no constant term |
 | what is minimised | a margin that says nothing about the precision | the precision |
-| network | one sum over all agents, precision grows with their number | agent by agent |
-| a step that leaves $X_i$ | assumed impossible | no transition; safe sets shrunk by the precision |
+| error of one agent | bounded only through the whole state, so the bound grows with the number of agents | bounded for itself |
+| a step that leaves $X_i$ | assumed impossible | no transition |
+| safe sets | shrinking by the precision not mentioned | shrunk by the precision |
 
 ## Main results (R-0161)
 
 - (Item 3, ddma.) The relation of least level, from samples near each cell centre.
 - (Item 4.) All local safety controllers together keep the network safe.
-- (Item 5, ddma.) **The price:** for an agent $x^+ = a x + b w + g(u)$ and signals within $R$ of $\hat w$, no model that ignores the signal and repeats its inputs has a precision below
-  $|b| R / (1 - |a|)$. More data or a better function do not help.
+- (Item 5, ddma.) **The price:** for an agent $x^+ = a x + b w + g(u)$ and signals within $R$ of $\hat w$, no model with one successor per state and input that ignores the signal and gets the
+  same inputs has a precision below $|b| R / (1 - |a|)$. More data or a better function do not help. A model with sets of successors avoids this: with the neighbours as a disturbance,
+  {func}`ddma.methods.symbolic.build_abstraction` follows an agent within half a cell. For safety that is often the better choice (see the table below).
 
 ## Guarantee
 
@@ -80,13 +82,14 @@ scalar agent with 200 cells takes about 0.02 s; one with two states and slow dyn
 ## Known issues
 
 - **The source's condition says nothing about the precision** (MAJOR). A constant function meets its condition (16) for every agent, stable or not, and then every state is related to every symbolic state. Its program (14) has no
-  minimum. Example: for the rooms, $\mathcal V = 1.1$ works, whatever the rooms do.
+  minimum as printed; with bounds on the coefficients (its Remark 15) the bounds decide. Example: for the rooms, $\mathcal V = 1.1$ works, whatever the rooms do.
 - **The three printed certificates are of this kind** (MAJOR). The level of the relation is at least 3.5, 78 and 0.43, and the functions never exceed 1.05, 2.14 and 0.27. The precision is not reported in the source. With $\alpha = 1$ it is at least 1.87 °C for rooms that
   must stay in a range of 1 °C.
-- **Two printed Lipschitz constants are too small**, if $\alpha = 1$ (which gives the printed $\mu$): 1.243 instead of 0.968 for the rooms, 0.470 instead of 0.313 for the third case study. With the right ones condition (16) fails.
+- **The printed Lipschitz constants (15) are too small**, if the printed $\mu$ is a minimum of (14): at least 1.237, 1.920 and 0.453 instead of 0.968, 1.575 and 0.175. With the right one condition (16) fails for the rooms. For the
+  vehicles it still holds, and for the third case study the printed digits cannot decide.
 - The assumption $f_i(X_i, U_i, W_i) \subseteq X_i$ fails in all three case studies, so the symbolic model is not defined there.
-- The safe set is not shrunk by the precision before the controllers are computed.
-- The vehicles of the second case study do not forget their initial state: two of them, 0.05 apart in the second state and with the same inputs, are 0.45 apart in the first after 9 steps. So no useful relation with the same inputs exists there. A feedback refinement relation
+- The source does not say that the safe set is shrunk by the precision before the controllers are computed, and reports no precision.
+- The vehicles of the second case study do not forget their initial state: two of them, 0.05 apart in the second state and with the same inputs, are 0.45 apart in the first after 9 steps. So no model with one successor per input is useful there under the same inputs. A feedback refinement relation
   works (see below).
 
 ## Reproduction
@@ -95,10 +98,11 @@ scalar agent with 200 cells takes about 0.02 s; one with two states and slow dyn
 
 | | source | ddma |
 |---|---|---|
-| rooms: function (21), $\mu$, $\mathscr L$ | $\mu = -0.0496$, $\mathscr L = 0.9675$ | $\mu$ equal with $\alpha = 1$; $\mathscr L = 1.2428$; relation is everything |
-| vehicles: function (22) | $\mu = -0.7717$, $\mathscr L = 1.5753$ | relation is everything |
-| nonlinear: function (23) | $\mu = -0.0233$, $\mathscr L = 0.3133$ | $\mu$ equal with $\alpha = 1$; $\mathscr L = 0.4699$; relation is everything |
-| nonlinear: precision of one agent | not reported (at least 0.66) | 0.0242 with 200 cells; at least 0.0168 for any such model |
+| rooms: function (21), $\mu$, $\mathscr L$ | $\mu = -0.0496$, $\mathscr L = 0.9675$ | $\mu$ equal with $\alpha = 1$; $\mathscr L \ge 1.237$; relation is everything |
+| vehicles: function (22) | $\mu = -0.7717$, $\mathscr L = 1.5753$ | $\mathscr L \ge 1.920$; relation is everything |
+| nonlinear: function (23) | $\mu = -0.0233$, $\mathscr L = 0.3133$ (0.1754 for (15)) | $\mu$ equal with $\alpha = 1$; $\mathscr L \ge 0.453$; relation is everything |
+| nonlinear: precision of one agent | not reported (at least 0.66) | 0.0206 with 200 cells; at least 0.0168 for any model with one successor per input |
+| nonlinear: with sets of successors | | all 100 cells win |
 | nonlinear: 1000 agents stay in $[-0.25, 0.25]$ | 4 of them shown | certified and simulated |
 | vehicles: 5000 agents stay in $[0, 1] \times [-0.15, 0.55]$ | 10 of them shown | certified with {func}`ddma.methods.symbolic.build_abstraction` (known model, neighbours as a disturbance) and simulated |
 | data against number of agents (Fig. 6) | linear against exponential | the same |
