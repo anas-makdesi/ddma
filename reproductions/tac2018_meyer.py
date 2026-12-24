@@ -8,7 +8,7 @@ neighbours; S3 one subsystem per room that models only its own temperature.
 - Table I: number of cells in the domains of the three controllers, four rooms.
 - Case 2: twenty rooms with [19, 21], S2 keeps every start safe, S3 none.
 - Table II (times) depends on the computer: only ddma's own times are printed.
-- Theorem 7 and Corollary 8 are checked numerically, as the paper says it did.
+- Theorem 7 and Corollary 8 are checked numerically, as in the paper.
 - Fig. 2 shows the domain of the subsystem of room 4 as a picture; its size is printed.
 
 Checks that are not in the paper: the largest controller of the composed S2, runs of the closed
