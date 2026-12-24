@@ -1,0 +1,14 @@
+1. M' <= M  with gamma = 0.01, delta = 0.001: yes, with answer weight eta = 2.4
+1. M  <= M' with gamma = 0.01, delta = 0.001: yes, with answer weight eta = 1.5
+2. smallest delta for gamma = 0.01 (1 % slack)
+   eta       M' <= M    M  <= M'
+   1         6.1e-04    6.8e-04
+   0.1       1.9e-04    8.7e-05
+   0.01      6.2e-05    1.1e-05
+   0.001     2.0e-05    1.2e-06
+   no answer at all (no disturbances), either direction: 2.00
+3. Figs. 5, 6      largest y   largest gap   d1: peak   waves   at t = 21
+   curves in PDF    19.6        3.2e-03         4.9      0.14    -0.15
+   as printed       38.8        1.4e+00          89       2.4    -0.32
+   output C3        38.8        7.8e-03         9.9      0.14    -0.29
+   C3, half surge   19.5        3.9e-03         4.9      0.14    -0.15

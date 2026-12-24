@@ -1061,6 +1061,20 @@ Finite models whose states are pieces of trajectory (Pola et al. 2010; R-0151); 
 .. autofunction:: ddma.methods.time_delay.cover_inputs
 .. autofunction:: ddma.methods.time_delay.source_input_lattice
 
+Comparison by energy (``ddma.methods.energy_similarity``)
+---------------------------------------------------------
+
+Whether one stable linear system can replace another, with an error measured against the energy of
+the inputs (Pirastehzad et al. 2024; R-0164); see :doc:`../methods/pirastehzad2024comparison`.
+
+.. automodule:: ddma.methods.energy_similarity
+   :no-members:
+
+.. autofunction:: ddma.methods.energy_similarity.energy_similarity
+.. autofunction:: ddma.methods.energy_similarity.check_energy_similarity
+.. autoclass:: ddma.methods.energy_similarity.EnergySimilarity
+   :members: simulate, as_abstraction
+
 Lifted affine models (``ddma.methods.lifted_systems``)
 ------------------------------------------------------
 
