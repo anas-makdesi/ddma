@@ -720,3 +720,28 @@ def test_a_step_computed_beyond_the_border_is_refused():
     # one that ends exactly on the border is kept
     assert x.hit([-0.3, 0.25], [-0.25, 0.3])[1].all()
     assert not x.hit([np.nextafter(-0.3, -1), 0.25], [-0.25, np.nextafter(0.3, 1)])[1].any()
+
+
+def test_small_and_narrow_ranges_and_rounding():
+    x = Wire.grid(0, 1e-3, 10)
+    f = Module.monotone(["x"], "x'", lambda z: (z + 300.0 + 2e-14) - 300.0)
+    lo, hi = f.image(np.array([[0.0]]), np.array([[1e-4]]))
+    assert hi[0, 0] < 1e-4 + 2e-14  # rounding has lost the small shift into the next cell
+    assert x.hit(lo, hi)[0][0, :3].tolist() == [True, True, False]
+    far = Wire.grid(1e9, 1e9 + 1, 4)
+    assert far.index([1e9 - 1, 1e9 - 1e-7, 1e9, 1e9 + 1, 1e9 + 2]).tolist() == [-1, 0, 0, 3, -1]
+    assert Wire.grid(0, 1e9, 10**6).index([-0.9, 0.0]).tolist() == [-1, 0]
+
+
+def test_harness_refuses_steps_out_of_X_on_a_grid_that_sticks_out():
+    from ddma import comparison as cmp
+
+    o = {"grid": "centred_unclipped", "input_cells": 7, "max_pairs": None}
+    budget = cmp.Budget(n_data=500, cells=11, n_test=200, options=o)
+    for entry in ("polynomial_samari_reach", "vehicle_reach_course"):
+        old, new = (
+            cmp.run_method(f"ddma.{m}.reach", entry, budget).metrics
+            for m in ("jacobian_image", "modular_abstraction")
+        )
+        for key in ("n_transitions", "representation_size"):
+            assert new[key] == old[key], (entry, key)
