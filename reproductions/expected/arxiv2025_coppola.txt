@@ -1,0 +1,37 @@
+1. Examples 1 to 3, x+ = 2 x, proven until the domain is left
+  Example 1, [1, 16], bound 1: 16 states (source 16), bounds 0.125 to 1
+  Example 1, [1, 16], bound 0.5: 32 states (source 32), bounds 0.0625 to 0.5
+  Example 2, [1, 16], affine bound: 8 states (source 8), bounds 0.125 to 3
+  Example 3, [1, 1024], bound xi/3: 10 states (source 10), bounds 0.5 to 256
+2. Sec. VII-A, B, D
+  A, bound 0.3 |xi| + 0.5: 30 states, bounds 0.25 to 0.46, bisimulation (source 30)
+  A, bound 0.3 |xi| + 0.3: 200 states, bounds 0.08 to 0.20, bisimulation (source 200)
+  B, bound 0.5: 150 -> 162 states, bounds 0.08 to 0.46, bisimulation (source 150 -> 171, worst bound about 0.4)
+  D, bound 0.3 |xi| + 0.5: 300 states, bounds 0.06 to 0.44, bisimulation (source 300)
+3. Sec. VII-C, bound 0.3 |xi| + 0.5
+  source's box: 400 states, bounds 0.12 to 0.72, simulation (source 400)
+    leaves the box, for example (3, 5) -> (1.5, 7)
+  source's box: 300 states, bounds 0.14 to 0.81, simulation (source 300 -> 358)
+    leaves the box, for example (3, 5) -> (1.5, 7)
+  box [-0.5, 3] x [-0.5, 9]: 400 -> 531 states, bounds 0.11 to 1.52, bisimulation (not in the source)
+  distance of two runs over its bound that halves in each step: at most 1.000
+4. Table I, x+ = (28), one bound everywhere
+  bound 0.3: 60 -> 78 states, bounds 0.14 to 0.29, bisimulation (source 152)
+  bound 0.2: 200 -> 236 states, bounds 0.06 to 0.19, bisimulation (source 203)
+  bound 0.1: 1100 -> 1286 -> 1779 -> 2977 states, bounds 0.01 to 0.09, bisimulation (source 1431)
+5. Fewest cells k x k of a plain grid that do, one factor per side
+  A, 0.3 |xi| + 0.5: 5 x 5, 25 states, bounds 0.28 to 0.45, bisimulation
+  A, 0.3 |xi| + 0.3: 9 x 9, 81 states, bounds 0.16 to 0.29, bisimulation
+  A, 0.3: 9 x 9, 81 states, bounds 0.16 to 0.29, bisimulation
+  A, 0.2: 17 x 17, 289 states, bounds 0.08 to 0.18, bisimulation
+  B, 0.5: 7 x 7, 49 states, bounds 0.20 to 0.44, bisimulation
+  C, 0.3 |xi| + 0.5: 11 x 11, 121 states, bounds 0.30 to 0.86, simulation
+  D, 0.3 |xi| + 0.5: 9 x 9, 81 states, bounds 0.16 to 0.62, bisimulation
+  A, 0.1: 33 x 33 (smaller ones not tried), 1089 states, bounds 0.04 to 0.09, bisimulation
+   One factor per cell, as in (17), from the source's first number of cells
+  A, 0.3 |xi| + 0.5, seed 0: none found (1759 cells tried)
+  A, 0.3 |xi| + 0.5, seed 1: none found (1584 cells tried)
+  A, 0.3 |xi| + 0.5, seed 2: none found (1464 cells tried)
+  A, 0.3 |xi| + 0.3, seed 0: none found (2010 cells tried)
+  A, 0.3 |xi| + 0.3, seed 1: none found (2248 cells tried)
+  A, 0.3 |xi| + 0.3, seed 2: none found (1533 cells tried)

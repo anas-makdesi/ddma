@@ -305,6 +305,8 @@ models ({doc}`../guides/stochastic`) are in ddma, and so are the relations betwe
 | $\sum_{i \in c} \gamma_i \in [L_c, H_c]$, $\sum_{i \notin C} \gamma_i \le \varepsilon$ | bounds on the probability of a cluster $c$ of cells; mass $\varepsilon$ that may escape from the cells $C$ that the noise reaches | Gracia et al. 2025, Def. 4.5 ($q$, $\epsilon_c$ there); {class}`~ddma.methods.polytopic_abstraction.ClusteredTransitions` |
 | $\theta$, $f(x, u)$ | unknown parameter matrix $(m, n)$ and known features in $x^+ = \theta^\top f(x, u) + \varsigma$ | Schön et al. 2024, eq. (2) ({class}`~ddma.numerics.bayesian_regression.BayesianLinearModel`) |
 | $\Theta$, $1 - \alpha$ | credible set of $\theta$ and its posterior probability | Schön et al. 2024, Sec. III, with the corrected size (R-0145) |
+| $\xi_q$, $\delta(q)$, $\varepsilon_q$ | point, next state and error bound of state $q$ of a finite model without inputs [$\hat x_i$, $g(i)$, $\hat\epsilon_i$] | Coppola et al. 2025, Sec. V ({class}`~ddma.methods.multiresolution_bisimulation.MultiresolutionBisimulation`) |
+| $\theta_q$ | factors $\ge 1$ by which the sides of the cell of $q$ move outward | Coppola et al. 2025, (17) and Remark 3 |
 | $M = (X, \pi, \kappa, U, H, Y)$ | Markov decision process | Haesaert et al. 2017, Def. 1–2 ($T$ for the kernel, $h$ for the output map) |
 | $\kappa(\cdot \mid x, u)$ | stochastic kernel | Haesaert et al. 2017 ($T$) |
 | $\pi$ | initial distribution | Haesaert et al. 2017 |

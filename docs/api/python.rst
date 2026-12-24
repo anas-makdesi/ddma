@@ -1245,6 +1245,31 @@ R-0122); see :doc:`../methods/abate2025branching`.
    :members: n_classes, class_of, rank, region, check, verify, check_pairs, guarantee, finite_transitions, describe
 .. autoclass:: ddma.methods.branching_bisimulation.CTLStarVerdict
 
+Finite models with an error bound per state (``ddma.methods.multiresolution_bisimulation``)
+-------------------------------------------------------------------------------------------
+
+Multi-resolution bisimulations of systems without inputs (Coppola et al. 2025; R-0152); see
+:doc:`../methods/coppola2025existence`.
+
+.. automodule:: ddma.methods.multiresolution_bisimulation
+   :no-members:
+
+.. autofunction:: ddma.methods.multiresolution_bisimulation.multiresolution_bisimulation
+.. autoclass:: ddma.methods.multiresolution_bisimulation.MultiresolutionBisimulation
+   :members: n_states, points, two_sided, run, verify, avoids, finite_transitions, relation, guarantee, as_abstraction, describe
+.. autoclass:: ddma.methods.multiresolution_bisimulation.Mesh
+   :members: voronoi, n_cells, halfspaces, vertices, index_of, first, split
+.. autoclass:: ddma.methods.multiresolution_bisimulation.ScaledCells
+   :members: related, contains
+.. autoclass:: ddma.methods.multiresolution_bisimulation.LocalDistance
+   :members: matches
+.. autoclass:: ddma.methods.multiresolution_bisimulation.LeastScales
+   :members: ok
+.. autofunction:: ddma.methods.multiresolution_bisimulation.cluster_points
+.. autofunction:: ddma.methods.multiresolution_bisimulation.least_scales
+.. autofunction:: ddma.methods.multiresolution_bisimulation.piecewise
+.. autoexception:: ddma.methods.multiresolution_bisimulation.MeshTooCoarse
+
 Linear pieces of a network (``ddma.methods.neural_regions``)
 ------------------------------------------------------------
 
