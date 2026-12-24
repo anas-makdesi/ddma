@@ -1,20 +1,28 @@
-function A = box_abstraction(boxfn, Xedges, inputs, L, Xlo, Xhi, assume_invariant, errid)
+function A = box_abstraction(boxfn, Xedges, inputs, L, Xlo, Xhi, assume_invariant, errid, margin)
 %BOX_ABSTRACTION Grid abstraction from any box image of the cells (internal).
 %   The generic part of ddma.build_mixed_monotone_abstraction and
 %   ddma.build_jacobian_bound_abstraction (Python: ddma.symbolic.build_box_abstraction).
 %   boxfn(clo, chi, u) -> [ylo, yhi] (nQ x n x L): boxes that contain every successor of
 %   every state of the cells [clo, chi] under u; Xedges: the grid (its box contains the
 %   state box [Xlo, Xhi]); inputs: the input points; a pair is enabled when every box lies
-%   in [Xlo, Xhi] up to a relative 2e-12 (or always, with assume_invariant: then the part
-%   of a box outside X holds no successor). Returns the fields that ddma.safety and
-%   ddma.reach_avoid read, plus parts_first, parts_last, n_transitions, time and domain (the
-%   enabling box [Xlo, Xhi] within the grid's box); no guarantee.
+%   in [Xlo, Xhi] and in the grid's box (or always, with assume_invariant: then the part of
+%   a box outside X holds no successor). margin: the relative margin against rounding by
+%   which boxfn widened its boxes (default 0: none); a box may pass X by this margin only
+%   (ddma.internal.boxes_inside). Returns the fields that ddma.safety and ddma.reach_avoid
+%   read, plus parts_first, parts_last, n_transitions, time and domain (the enabling box
+%   [Xlo, Xhi] within the grid's box); no guarantee.
+if nargin < 9, margin = 0; end
 if isempty(inputs), inputs = 0; end
 U = ddma.point_partition(inputs);
 n = numel(Xedges);
 shX = ddma.grid_shape(Xedges);
 nQ = prod(shX); nP = U.n_cells;
 lo_g = Xlo(:)'; hi_g = Xhi(:)';
+% where the cells end at X up to rounding of their edges, their end is the border
+g_lo = cellfun(@(e) e(1), Xedges(:)'); g_hi = cellfun(@(e) e(end), Xedges(:)');
+ends = 1e-12 * (1 + max(abs(g_lo), abs(g_hi)));   % per axis
+in_lo = max(lo_g, g_lo); same = abs(g_lo - lo_g) <= ends; in_lo(same) = g_lo(same);
+in_hi = min(hi_g, g_hi); same = abs(g_hi - hi_g) <= ends; in_hi(same) = g_hi(same);
 subs = ddma.all_subs(shX);
 clo = zeros(nQ, n); chi = clo;
 for j = 1:n
@@ -42,8 +50,7 @@ for p = 1:nP
                       'although assume_invariant is true: F does not map X into X']);
             end
         else
-            ok = ok & all(a >= lo_g - 2e-12 * (1 + abs(lo_g)), 2) & ...
-                 all(b <= hi_g + 2e-12 * (1 + abs(hi_g)), 2);
+            ok = ok & ddma.internal.boxes_inside(a, b, in_lo, in_hi, margin);
         end
         for j = 1:n
             e = Xedges{j}(:)';
@@ -63,8 +70,7 @@ A.parts_first = pf; A.parts_last = pl;
 A.n_transitions = count_union(A, shX);
 A.time = ddma.discrete_time();
 % the enabling box, within the grid's box (Python _box): [] when it misses the grid
-dlo = max(lo_g, cellfun(@(e) e(1), Xedges(:))'); dhi = min(hi_g, cellfun(@(e) e(end), Xedges(:))');
-if all(dlo <= dhi), A.domain = ddma.box(dlo, dhi); else, A.domain = []; end
+if all(in_lo <= in_hi), A.domain = ddma.box(in_lo, in_hi); else, A.domain = []; end
 end
 
 function N = count_union(A, shX)

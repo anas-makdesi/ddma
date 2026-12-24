@@ -64,6 +64,8 @@ def _applies(view):
     k = knowledge(view)
     if k is None or k.network is None:
         return "needs a declared network structure (knowledge 'network')"
+    if "groups" not in k.network:
+        return "needs subsystems with matrices and groups (the entry only names its parts)"
     if view.spec.kind != "reach_avoid" or "target" not in view.spec.sets:
         return "needs a reach-avoid specification with a target"
     if _avoid_boxes(view.spec.sets.get("avoid")) is None:
