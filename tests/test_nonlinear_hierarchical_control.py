@@ -325,9 +325,11 @@ def test_mistakes_of_the_user_are_refused():
         design_interface(scalar(output_map=lambda x: 5 * x), scalar_map(), **GIVEN)
     with pytest.raises(ValueError, match="slope"):
         design_interface(scalar(), scalar_map(p=3, slope=1, feed=3), **GIVEN)
-    with pytest.raises(CertificateError, match="Jacobian"):
+    with pytest.raises(ValueError, match="slope"):
+        design_interface(scalar(), scalar_map(p=3, slope=0, feed=3), delta=None, **GIVEN)
+    with pytest.raises(CertificateError, match="do not describe"):
         design_interface(scalar(a=1.0), scalar_map(feed=-1), **GIVEN)
-    with pytest.raises(CertificateError, match="Jacobian"):  # open-loop vertices with a gain
+    with pytest.raises(CertificateError, match="do not describe"):  # open-loop vertices with a gain
         design_interface(scalar(), scalar_map(), K=[[0.5]], **GIVEN)
     with pytest.raises(ValueError, match="Dp is zero"):
         square = replace(
@@ -369,6 +371,100 @@ def test_growth_uses_the_open_loop_rate():
     assert a.growth(np.eye(1), 0.01) == pytest.approx(2 / 0.05)
     s = two_inputs()
     assert equilibrium_abstraction(s).growth(np.diag([1.0, 1e4, 1e8]), 1.0) is None
+
+
+def test_unstable_linear_system_with_a_gain():
+    s = BilinearSystem([[1.0]], [[[0.0]]], [[1.0]], [0.0], [[1.0]], Box([-1], [1]))
+    D = design_interface(
+        s, equilibrium_abstraction(s), rate=1.0, M=[[1.0]], K=[[-3.0]], delta=None
+    )  # fmt: skip
+    assert D.output_bound(0.1) == pytest.approx(0.1)
+    plan = D.plan_error([0, 1], [[0], [0.1]])
+    assert plan.certified and plan.largest == pytest.approx(0.1 * (1 - np.exp(-1)))
+
+
+def test_maps_without_a_finite_slope_are_refused():
+    root = replace(
+        scalar_map(), p=np.sqrt, feed=np.sqrt, states=Box([0], [1]),
+        slope=lambda z: np.array([[0.5 / np.sqrt(z[0])]]),
+    )  # fmt: skip
+    with np.errstate(divide="ignore"), pytest.raises(ValueError, match="finite"):
+        design_interface(scalar(), root, **GIVEN)
+
+
+@pytest.mark.parametrize(
+    "p, slope, lo, hi",
+    [
+        (np.tanh, lambda z: 1 / np.cosh(np.clip(z, -300, 300)) ** 2, -1e4, 1e4),  # wide box
+        (lambda z: z - 1e6, lambda z: 1 + 0 * z, 1e6, 1e6 + 1e-4),  # narrow box far from zero
+        (lambda z: 1e6 + 10 * z, lambda z: 10 + 0 * z, -1, 1),  # large offset
+    ],
+)
+def test_correct_slopes_pass_in_any_units(p, slope, lo, hi):
+    a = SmoothAbstraction(
+        p, lambda z: slope(z).reshape(1, 1), p, lambda z: 0 * z, Box([lo], [hi])
+    )  # fmt: skip
+    kw = dict(GIVEN, delta=None)
+    design_interface(scalar(U=1e9), a, **kw)
+    with pytest.raises(ValueError, match="slope"):
+        design_interface(scalar(U=1e9), replace(a, slope=lambda z: 0.1 * a.slope(z)), **kw)
+
+
+def test_decay_check_accepts_mixed_units_and_kinks():
+    # x1 around 1e7, x2 an angle: x2' = -2 x2 - 3 sin x2 + u
+    f = ContinuousTimeSystem(
+        lambda x, u, w: np.stack(
+            [-2 * x[:, 0] + 2e7, -2 * x[:, 1] - 3 * np.sin(x[:, 1]) + u[:, 0]], axis=1
+        ),
+        Box([-np.inf] * 2, [np.inf] * 2), Box([-5], [5]), output_map=lambda x: x[..., 1:],
+    )  # fmt: skip
+    a = SmoothAbstraction(
+        p=lambda z: np.array([1e7, z[0]]),
+        slope=lambda z: np.array([[0.0], [1.0]]),
+        feed=lambda z: 2 * z + 3 * np.sin(z),
+        drift=lambda z: 0 * z,
+        states=Box([-0.3], [0.3]),
+    )
+    R = Box([-np.inf, -0.5], [np.inf, 0.5])
+    V = jacobian_vertices([[-2, 0], [0, -5]], [[-2, 0], [0, -4.6]])
+    D = design_interface(f, a, rate=2.0, M=np.eye(2), C=[[0, 1]], vertices=V, region=R)
+    assert D.output_bound(0.1) == pytest.approx(0.05)
+
+    # not differentiable at p, but item 2 holds with w = -3 and w = 3
+    def swirl(x, u, w):
+        q = x[:, :2]
+        r2 = np.maximum(np.sum(q**2, axis=1), 1e-300)
+        k = 3 * (q[:, 0] ** 2 - q[:, 1] ** 2) / r2
+        return np.stack([-q[:, 0] - k * q[:, 1], -q[:, 1] + k * q[:, 0], u[:, 0] - x[:, 2]], axis=1)
+
+    f = ContinuousTimeSystem(
+        swirl, Box([-np.inf] * 3, [np.inf] * 3), Box([-1], [1]), output_map=lambda x: x[..., 2:]
+    )
+    a = SmoothAbstraction(
+        p=lambda z: np.array([0, 0, z[0]]),
+        slope=lambda z: np.array([[0.0], [0], [1]]),
+        feed=lambda z: z,
+        drift=lambda z: 0 * z,
+        states=Box([-1], [1]),
+    )
+    V = [np.array([[-1.0, -k, 0], [k, -1, 0], [0, 0, -1]]) for k in (-3, 3)]
+    design_interface(f, a, rate=1.0, M=np.eye(3), C=[[0, 0, 1]], vertices=V)
+
+
+def test_sets_other_than_boxes():
+    from ddma.core import FiniteSet
+
+    line = Box([-np.inf], [np.inf])
+    f = ContinuousTimeSystem(lambda x, u, w: u - x, line, FiniteSet([[-1.0], [0.0], [1.0]]))
+    a = replace(scalar_map(), feed=lambda z: np.zeros(1), p=lambda z: 0 * z)
+    a = replace(a, slope=lambda z: np.zeros((1, 1)))
+    design_interface(f, a, delta=None, **GIVEN)
+    with pytest.raises(ValueError, match="outside the input set"):
+        design_interface(f, scalar_map(), **GIVEN)
+    with pytest.raises(TypeError, match="Box"):
+        design_interface(
+            f, a, correction=True, input_matrix=lambda x: np.eye(1), delta=None, **GIVEN
+        )  # fmt: skip
 
 
 def test_badly_scaled_certificates_are_refused():

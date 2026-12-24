@@ -68,7 +68,7 @@ the number of abstract states, but not with $n$.
 - **(40) of the source is misprinted.** The square root of $\chi$ is missing: $\chi$ should be $\sqrt{E^2 - 4 G_L R_i x_4^2}$. At the start state of the example the printed formula gives $b(x_0) = 1.14$, the right value is 88.50. The corrected
   formula makes the two outputs equal, as in Fig. 10.
 - **Figs. 9 and 10 do not start at the printed start state.** From the printed $x_0$ the output starts at $-6.97$ V and $v$ reaches 696 in the first second. From the steady state of Figs. 7 and 8 ($-19.1$ V) $v$ stays between $-108$
-  and 112, as drawn in Fig. 9.
+  and 112 in the first second, as drawn in Fig. 9.
 - **Remark 10 names the wrong place.** With $\delta$ of (39) the largest value 12.35 of Fig. 6 (right) is at $\xi = 0$, not at $\xi = 0.95$, where it is 0.036. The bound itself is valid.
 - **The bound of the source is $\sqrt 2$ times larger than needed** for quadratic functions (R-0172, item 2), and it covers all inputs: 1453 V for an output between $-120$ and 0 V. For the motion of Fig. 7 (joined from 3600 straight pieces) ddma proves 44.4 V; the simulated error is 3 V.
 - **The $\delta$ of (39) makes the small system slow** near $\xi = 0.95$. Going from $-19.1$ to $-80.9$ V with a proven error of 5 V and one bound on $|v|$ takes 617 s with (39) and 18.4 s

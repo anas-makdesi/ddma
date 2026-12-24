@@ -246,6 +246,8 @@ class SmoothAbstraction:
             x = np.asarray(self.p(z), float)
             a = np.asarray(self.slope(z), float) @ np.atleast_1d(self.drift(z))
             b = np.asarray(rhs(x, np.atleast_1d(self.feed(z))), float)
+            if not (np.all(np.isfinite(a)) and np.all(np.isfinite(b))):
+                raise ValueError(f"the maps or the dynamics are not finite at x_hat = {z}")
             scale = max(1.0, np.linalg.norm(a), np.linalg.norm(b), np.linalg.norm(x))
             worst = max(worst, float(np.linalg.norm(a - b) / scale))
         return worst
@@ -266,6 +268,8 @@ def equilibrium_abstraction(system: BilinearSystem, states: Box | None = None) -
 
     def growth(M, rate):
         # the bound needs the decay of the state matrices themselves, not of a closed loop
+        if not np.any(system.N):
+            return 0.0  # Dp is constant
         L = QuadraticCertificate(M, rate, "continuous", "given", ()).factor()
         Li = np.linalg.inv(L)
         rate = min(_decay_rate(L @ Ai @ Li) for Ai in system.vertices(V)) * (1 - 1e-9)
@@ -539,11 +543,14 @@ class NonlinearDesign:
         """:math:`G(\\hat x) = \\|Dp(\\hat x)\\|_M`: how fast the target :math:`p(\\hat x)` moves
         per unit of speed of the abstract state."""
         S = np.asarray(self.abstraction.slope(np.atleast_1d(x_hat)), float)
+        if not np.all(np.isfinite(S)):
+            raise ValueError(f"the slope of p is not finite at x_hat = {x_hat}")
         return float(np.linalg.norm(self.certificate.factor() @ S, 2))
 
     def _growth(self):
         g = self.abstraction.growth
-        return None if g is None else float(g(self.certificate.M, self.rate))
+        a = None if g is None else g(self.certificate.M, self.rate)
+        return None if a is None else float(a)
 
     def _largest_gain(self, points: int):
         """``(sup of G delta over the abstract states, proven)``. Without ``unit_gain`` the bound
@@ -787,8 +794,8 @@ class NonlinearDesign:
             assumptions.append(
                 Assumption(
                     "concrete_inputs",
-                    "the interface values are admissible inputs; they differ from l(x_hat) by at "
-                    f"most {self.input_bound(eps):.3g}",
+                    "the interface values are admissible inputs; "
+                    f"|K (x - p(x_hat))| <= {self.input_bound(eps):.3g}",
                     certified=False,
                 )
             )
@@ -888,8 +895,8 @@ def design_interface(
     contains the matrices :math:`A` of R-0172, item 2 (for example :func:`jacobian_vertices` of the
     closed loop with ``K``), valid on the convex box ``region`` (``None``: everywhere; a bounded
     state set of the system is always part of it). ddma cannot prove that the vertices are right:
-    it refuses those that fail at :math:`p` of the sampled abstract states and lists the rest as an
-    assumption. The output map must be :math:`x \\mapsto C x`.
+    it refuses those that fail for some sampled errors and lists the rest as an assumption.
+    The output map must be :math:`x \\mapsto C x`.
 
     - ``rate``: the decay rate :math:`\\lambda` to certify; ``M``: given or found
       (:func:`vertex_certificate`, with the slopes at ``slopes_at`` abstract states per axis);
@@ -915,10 +922,12 @@ def design_interface(
         if C is None or vertices is None:
             raise ValueError("a general system needs C and vertices")
         concrete, m, U = system, system.n_u, system.input_space
+        if correction and not isinstance(U, Box):
+            raise TypeError("the correction needs a Box as input set")
         if correction and input_matrix is None:
             raise ValueError("the correction needs input_matrix")
-        if np.any(np.isfinite(np.r_[system.state_space.lo, system.state_space.hi])):
-            X = system.state_space
+        X = system.state_space
+        if isinstance(X, Box) and np.any(np.isfinite(np.r_[X.lo, X.hi])):
             region = X if region is None else Box(
                 np.maximum(region.lo, X.lo), np.minimum(region.hi, X.hi)
             )  # fmt: skip
@@ -944,11 +953,16 @@ def design_interface(
         for x in points:
             y = np.ravel(concrete.output_map(x[None, :])) if concrete.output_map else x
             if y.shape != (C.shape[0],) or not np.allclose(y, C @ x, rtol=1e-9, atol=1e-9):
-                raise ValueError("the output map of the system is not x -> C x")
+                raise ValueError(
+                    "the output map of the system is not x -> C x (without an output map the "
+                    "output is the state)"
+                )
         where = "everywhere" if region is None else "on the region"
         assumed.append(("vertices", "the hull of the vertex matrices contains the matrices A with "
                         f"f(x, l + K e) - f(p, l) = A e {where} (R-0172, item 2)"))  # fmt: skip
         assumed.append(("output", "the output is C x (checked at p of sampled abstract states)"))
+        if not isinstance(X, Box):
+            assumed.append(("state_set", "the concrete state stays in the state set"))
         if correction:
             assumed.append(("input_matrix", "f is affine in u with the given input matrix g(x)"))
     if residual > 1e-7:
@@ -956,12 +970,18 @@ def design_interface(
     unit = isinstance(delta, str)
     if unit and delta != "unit_gain":
         raise ValueError("delta must be 'unit_gain', a function or None")
-    scale = _one if unit or delta is None else delta
+    if unit or delta is None:
+        scale = _one
+    else:
+
+        def scale(z):
+            return float(np.squeeze(delta(z)))
+
     slopes = [np.asarray(abstraction.slope(z), float) * float(scale(z)) for z in grid]
     cert = vertex_certificate(vertices, C, rate, M=M, slopes=slopes)
     L = cert.factor()
     if not bilinear:
-        _check_jacobians(concrete, abstraction, grid, points, K, cert)
+        _check_decay(concrete, abstraction, grid, points, K, cert, region)
     if unit:
 
         def scale(z):
@@ -990,48 +1010,82 @@ def design_interface(
     )
 
 
-def _check_maps(a: SmoothAbstraction, grid, points, U: Box) -> None:
-    """Refuse maps whose inputs leave ``U`` or the box ``feeds``, or whose slope is not the
-    derivative of ``p`` (central differences along each axis), at the abstract states ``grid``."""
+def _check_maps(a: SmoothAbstraction, grid, points, U) -> None:
+    """Refuse maps that are not finite, whose inputs leave ``U`` or the box ``feeds``, or whose
+    slope is not the derivative of ``p`` (central differences with three steps along each axis; none
+    may agree), at the abstract states ``grid``."""
     F = np.array([np.atleast_1d(a.feed(z)) for z in grid], float)
+    S = np.array([np.asarray(a.slope(z), float).reshape(-1, a.r) for z in grid])
+    if not all(np.all(np.isfinite(v)) for v in (F, S, np.array(points))):
+        raise ValueError("p, its slope and l must be finite on the abstract states")
     tol = 1e-12 * (1 + np.abs(F))
-    if np.any(F < U.lo - tol) or np.any(F > U.hi + tol):
-        raise ValueError("the abstraction feeds inputs outside the input set")
-    if a.feeds is not None and (np.any(F < a.feeds.lo - tol) or np.any(F > a.feeds.hi + tol)):
-        raise ValueError("the abstraction feeds inputs outside its box feeds")
-    V, h = a.states, 1e-5 * (np.asarray(a.states.hi) - np.asarray(a.states.lo))
-    slopes = [np.asarray(a.slope(z), float).reshape(len(points[0]), a.r) for z in grid]
-    for i in range(a.r):
-        if h[i] == 0:
-            continue
-        step = h[i] * np.eye(a.r)[i]
-        size = max(1e-12, *(np.linalg.norm(S[:, i]) for S in slopes))
+    boxes = [(a.feeds, "its box feeds"), (U, "the input set")]
+    for box, name in boxes:
+        if isinstance(box, Box):
+            bad = np.any(F < box.lo - tol) or np.any(F > box.hi + tol)
+        else:
+            bad = box is not None and not np.all(box.contains(F))
+        if bad:
+            raise ValueError(f"the abstraction feeds inputs outside {name}")
+    V, eps = a.states, np.finfo(float).eps
+    width = np.asarray(V.hi) - np.asarray(V.lo)
+    sizes = np.linalg.norm(S, axis=1).max(axis=0)
+
+    def agrees(z, i, h):
+        z = np.array(z)
+        z[i] = np.clip(z[i], V.lo[i] + h, V.hi[i] - h)
+        up, down = z.copy(), z.copy()
+        up[i] += h
+        down[i] -= h
+        P, Q = np.ravel(a.p(up)), np.ravel(a.p(down))
+        col = np.asarray(a.slope(z), float).reshape(-1, a.r)[:, i]
+        fd = (P - Q) / (2 * h)
+        size = max(sizes[i], np.linalg.norm(col), np.linalg.norm(fd))
+        noise = (1e-13 * np.linalg.norm(P) + 8 * eps * abs(z[i]) * size) / h
+        gap = np.linalg.norm(fd - col)
+        # a step so small that rounding decides says nothing
+        return None if noise > 0.1 * size else bool(gap <= 1e-3 * size + noise)
+
+    for i in np.flatnonzero(width):
         for z in grid:
-            z = np.clip(z, V.lo + h, V.hi - h)  # both points of the difference in the box
-            fd = (np.ravel(a.p(z + step)) - np.ravel(a.p(z - step))) / (2 * h[i])
-            noise = 1e-9 * np.linalg.norm(a.p(z)) / h[i]
-            S = np.asarray(a.slope(z), float).reshape(-1, a.r)[:, i]
-            if np.linalg.norm(fd - S) > 1e-3 * max(size, np.linalg.norm(S)) + noise:
+            told = [agrees(z, i, h * width[i]) for h in (1e-3, 1e-5, 1e-7)]
+            if False in told and True not in told:
                 raise ValueError(f"slope is not the derivative of p at x_hat = {z}")
 
 
-def _check_jacobians(system, a: SmoothAbstraction, grid, points, K, cert) -> None:
-    """Refuse vertex matrices that cannot be right: at :math:`p(\\hat x)` the Jacobian of the
-    closed loop must decay as they do (a necessary condition, by central differences)."""
-    L = cert.factor()
-    Li = np.linalg.inv(L)
-    for z, x in zip(grid, points):
+def _check_decay(system, a: SmoothAbstraction, grid, points, K, cert, region) -> None:
+    """Refuse vertex matrices that clearly miss the system. R-0172, item 2 asks for
+    :math:`e^\\top M (f(x, l + K e) - f(p, l)) \\le -\\lambda \\|e\\|_M^2` with
+    :math:`x = p + e`; this is tried for some :math:`e`, small and large, with ``x`` in the
+    region. Differentiability is not needed. Passing is not a proof."""
+    L, P = cert.factor(), np.array(points)
+    n = P.shape[1]
+    size = np.maximum(np.ptp(P, axis=0), 1e-3 * np.abs(P).max(axis=0))
+    size[size == 0] = 1.0
+    rng = np.random.default_rng(0)
+    D = np.vstack([np.eye(n), -np.eye(n), rng.normal(size=(2 * n, n))]) * size
+    for z, x in zip(grid, P):
         feed = np.atleast_1d(a.feed(z))
-        h = 1e-5 * max(1.0, float(np.linalg.norm(x)))
-        J = np.empty((len(x), len(x)))
-        for i, d in enumerate(h * np.eye(len(x))):
-            J[:, i] = (system.rhs(x + d, feed + K @ d) - system.rhs(x - d, feed - K @ d)) / (2 * h)
-        F = L @ J @ Li
-        if _decay_rate(F) < cert.rate - 1e-4 * max(cert.rate, float(np.linalg.norm(F, 2))):
-            raise CertificateError(
-                f"at x_hat = {z} the system does not decay at the rate {cert.rate:g}: the vertex "
-                "matrices do not contain its Jacobian (with the gain K)"
-            )
+        f0 = L @ np.asarray(system.rhs(x, feed), float)
+        for d in D:
+            top = 1.0
+            if region is not None:
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    room = np.where(d > 0, region.hi - x, region.lo - x) / d
+                top = min(1.0, float(np.min(room[d != 0])))
+            for t in (top, 1e-3 * top):
+                e = (x + t * d) - x
+                w2 = float(np.sum((L @ e) ** 2))
+                if not (t > 0 and w2 > 0):
+                    continue
+                f1 = L @ np.asarray(system.rhs(x + t * d, feed + K @ e), float)
+                rise = float((L @ e) @ (f1 - f0))
+                noise = np.linalg.norm(f1) + np.linalg.norm(f0) + cert.rate * np.linalg.norm(L @ x)
+                if rise > -cert.rate * w2 * (1 - 1e-6) + 1e-9 * np.sqrt(w2) * noise:
+                    raise CertificateError(
+                        f"at x_hat = {z} the error e = {e} does not shrink at the rate "
+                        f"{cert.rate:g}: the vertex matrices do not describe the system (with K)"
+                    )
 
 
 # ----------------------------------------------------------------------------- moments
