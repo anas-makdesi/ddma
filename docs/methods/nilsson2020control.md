@@ -97,12 +97,12 @@ result.answer  # "yes": at most 40 of 100 compressors run at any time
 ## Complexity
 
 The program has at most $T |Q| |P|$ variables for the first steps and one per position on a cycle (and one per constraint and group of cycle lengths), one row per state and step, one per constraint and step, and one per constraint and phase of the cycles (one more per constraint when there are several groups of lengths); none of this grows with $N$. The number of phases is the least common multiple of the
-cycle lengths; lengths without a common divisor are counted separately, and groups whose multiple exceeds `joint_limit` length by length (safe, but it can lose plans). Cycles whose lengths divide one number keep it small. $N$ can be at most $10^{15}$; near that size the solver can miss plans, and the answer is then "undecided".
+cycle lengths; lengths without a common divisor are counted separately, and groups whose multiple exceeds `joint_limit` length by length (safe, but it can lose plans). Cycles whose lengths divide one number keep it small. $N$ can be at most $10^{12}$.
 
 ## Known issues
 
 - **Scaling (end of Sec. V-D).** The claim that a problem and its version with all numbers divided by $S$ have the same solutions fails for whole numbers (R-0163, item 6): the small one may have no solution although the large one has. That the small integer program has no
-  solution is therefore no proof for the large one; with real numbers in place of whole ones the claim is right. ddma does not scale.
+  solution is therefore no proof for the large one; with real numbers in place of whole ones the claim is right. ddma scales only the program with real numbers (when its numbers are above $10^7$), never the one with whole numbers.
 - **Proofs of Lemma 1 and Theorem 7** contain a false step each; the statements hold (R-0163, items 4 and 7).
 - **Table III** lists thermal resistance and capacitance under the names $a$, $b$ of the model. With the printed values cooling does not work. With $a = 1/(RC)$, $b = 2.5 / C$ (efficiency 2.5, and $R$, $C$, power as in Table I of `sanandaji2014improved`; the paper takes its model from `hao2015aggregate`, by the same authors, which was not read) the printed limits come out exactly.
 - Sec. VIII-B swaps the numbers of states of the two classes (1,200 belongs to class 1).

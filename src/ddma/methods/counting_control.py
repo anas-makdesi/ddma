@@ -97,7 +97,7 @@ __all__ = [
 NO20 = "nilsson2020control"
 _FACE = 1e-9  # in cells: a point this close below a face counts for the cell above it
 _LCM_CHECK = 2_000_000  # largest joint period that is counted step by step in a check
-_LARGEST = 10**15  # most subsystems; near it the solver can miss plans (then "undecided")
+_LARGEST = 10**12  # most subsystems: beyond it the solver loses single ones to its tolerance
 _LP_SIZE = 1e7  # larger right-hand sides are scaled down: the interior-point method can hang
 
 
@@ -107,7 +107,9 @@ def _whole(x, name: str) -> np.ndarray:
     a = np.asarray(x)
     if a.dtype.kind in "bi":
         return a.astype(np.int64)
-    if a.dtype.kind not in "ufO":
+    if a.dtype.kind == "u" and np.all(a <= 2**53):
+        return a.astype(np.int64)
+    if a.dtype.kind not in "fO":
         raise ValueError(f"{name} must be whole numbers")
     try:
         f = a.astype(float)
@@ -434,7 +436,7 @@ class CountingProblem:
     ``models``: one deterministic finite system per class (a :class:`PopulationModel`, a
     :class:`~ddma.core.DeterministicTransitions`, or an array ``successor`` with ``-1`` for a
     missing pair); a single one may be given without a list. ``initial``: per class the
-    number of subsystems in each state, whole numbers, at most 10^15 in all. ``constraints``:
+    number of subsystems in each state, whole numbers, at most 10^12 in all. ``constraints``:
     :class:`CountingConstraint` records whose pairs match the classes.
 
     ``usable``: per class the pairs that remain when pairs with bound 0 are removed, then the
@@ -458,7 +460,7 @@ class CountingProblem:
         if any(np.any(n < 0) for n in self.initial):
             raise ValueError("initial needs whole numbers >= 0")
         if sum(_exact_sum(n) for n in self.initial) > _LARGEST:
-            raise ValueError("at most 10^15 subsystems")
+            raise ValueError("at most 10^12 subsystems")
         if len(self.initial) != len(models) or any(
             n.shape != (len(S),) for n, S in zip(self.initial, self.successor)
         ):
@@ -701,7 +703,11 @@ class CountingPlan:
         for c, a in zip(self.cycles, self.assignments):
             if c.cls == cls:
                 i = np.arange(len(c))
-                np.add.at(r, (list(c.states), list(c.inputs)), a[(i - k + self.horizon) % len(c)])
+                np.add.at(
+                    r,
+                    (list(c.states), list(c.inputs)),
+                    a[(i - (k - self.horizon) % len(c)) % len(c)],
+                )
         return r
 
     def counts(self, steps: int) -> np.ndarray:
@@ -1198,6 +1204,12 @@ def solve_counting(
             )
             continue
         fractional = prog.read(res.x, whole=False)
+        if any(
+            size_h > 0 and not sum(v.sum() for c, v in zip(cycles, fractional[1]) if c.cls == h) > 0
+            for h, size_h in enumerate(problem.sizes)
+        ):
+            result = ("the solver's answer leaves out a class", size)
+            continue
         a = _round_all(problem, cycles, fractional[1])
         prog = _Program(problem, horizon, cycles, joint_limit, fixed=a)
         if prog.unreachable is not None:
@@ -1417,7 +1429,7 @@ def _average_program(problem, target):
         give = 1.0 if target is None or target == j else 0.0
         R.add(np.zeros(len(cols) + 2, int), np.r_[cols, over, over + 1],
               np.r_[np.ones(len(cols)), -give, give], -np.inf,
-              min(con.bound, N) / N)  # fmt: skip
+              min(con.bound, 2 * N) / N)  # 2 N: finite, but never tight  # fmt: skip
     from scipy.optimize import linprog
 
     A = R.matrix(n + 2)

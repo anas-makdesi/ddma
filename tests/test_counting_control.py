@@ -512,14 +512,14 @@ def test_record_of_the_abstraction():
 def test_huge_and_infinite_numbers_are_refused():
     stay = np.arange(4)[:, None]
     for n in ([2**62] * 4, [np.inf, np.inf, 0, 0], [1e19, 1e19, 0, 0], [2**70, 0, 0, 0],
-              [10**15, 1, 0, 0], [np.nan, 0, 0, 0], [0.5, 0, 0, 0]):  # fmt: skip
+              [10**12, 1, 0, 0], [np.nan, 0, 0, 0], [0.5, 0, 0, 0]):  # fmt: skip
         with pytest.raises(ValueError):
             CountingProblem(stay, n, [])
-    assert CountingProblem(stay, [10**15, 0, 0, 0], []).total == 10**15
+    assert CountingProblem(stay, [10**12, 0, 0, 0], []).total == 10**12
     # numbers whose 64-bit sum wraps around to the right total
     A = np.zeros((2, 5), int)
     A[1] = 1
-    N = 10**15
+    N = 10**12
     on = np.zeros((2, 5), bool)
     on[0] = True
     P = CountingProblem(A, [0, N], [CountingConstraint(on, 3)])
@@ -601,7 +601,7 @@ def test_number_types_do_not_wrap():
             bad()
 
 
-@pytest.mark.parametrize("K", [1, 10**9, 25 * 10**13])
+@pytest.mark.parametrize("K", [1, 10**9, 25 * 10**10])
 def test_rounding_ends_for_large_numbers(K):
     """The interior-point method did not end on this problem with numbers near 10^9."""
     S = [np.array([[0]]), np.array([[0, 0]]), np.array([[1, 0], [0, 0]])]
@@ -614,3 +614,19 @@ def test_rounding_ends_for_large_numbers(K):
     )
     cycles = [c for h in range(3) for c in simple_cycles(P, cls=h)]
     assert solve_counting(P, 2, cycles, method="round", time_limit=20).answer == "yes"
+
+
+@pytest.mark.parametrize("method", ["integer", "select", "round"])
+def test_one_subsystem_beside_very_many(method):
+    S = np.array([[0]])
+    P = CountingProblem([S, S], [[10**12 - 1], [1]], [])
+    cycles = [Cycle((0,), (0,), 0), Cycle((0,), (0,), 1)]
+    assert solve_counting(P, 0, cycles, method=method).answer == "yes"
+
+
+def test_least_bound_does_not_depend_on_bounds_that_never_matter():
+    S = np.array([[1, 0], [1, 0]])
+    A, B = np.array([[0, 1], [1, 1]]), np.array([[1, 0], [1, 1]])
+    for b in (10, 11, 20, 10**6):
+        P = CountingProblem(S, [10, 0], [CountingConstraint(A, 3), CountingConstraint(B, b)])
+        assert least_bound(P, 0)[0] == 5
