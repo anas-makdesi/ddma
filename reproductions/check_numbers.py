@@ -230,6 +230,7 @@ CHECKS = {
     "tac2021_dutreix_quick": (["reproductions/tac2021_dutreix.py", "--quick"], "quick"),
     "tac2021_dutreix": (["reproductions/tac2021_dutreix.py"], "full"),
     "sicon2009_pola": (["reproductions/sicon2009_pola.py"], "quick"),
+    "cdc2025_samari": (["reproductions/cdc2025_samari.py"], "quick"),
     "arxiv2026_luetzow": (["reproductions/arxiv2026_luetzow.py"], "quick"),
     "arxiv2026_luetzow_full": (["reproductions/arxiv2026_luetzow.py", "--full"], "full"),
     "tac2026_luetzow": (["reproductions/tac2026_luetzow.py"], "quick"),
