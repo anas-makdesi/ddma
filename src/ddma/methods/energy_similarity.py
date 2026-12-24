@@ -223,9 +223,11 @@ class EnergySimilarity:
         if (
             t.ndim != 1
             or len(t) < 2
+            or not np.all(np.isfinite(t))
             or not (np.all(h > 0) and np.allclose(h, h[0], rtol=1e-6, atol=near))
         ):
             raise ValueError("times must be evenly spaced and increasing")
+        step = float(t[-1] - t[0]) / (len(t) - 1)  # not h[0], which is rounded for large times
 
         def signal(v, k, name):
             v = np.zeros((len(t), k)) if v is None else np.asarray(v, float)
@@ -240,7 +242,7 @@ class EnergySimilarity:
         n, W = len(A), np.hstack([uc, ua, dc])
         G = np.hstack([Eu, Ed])
         top = np.hstack([A + B @ self.feedback, G])
-        M = matrix_exponential(np.vstack([top, np.zeros((G.shape[1], top.shape[1]))]) * h[0])[:n]
+        M = matrix_exponential(np.vstack([top, np.zeros((G.shape[1], top.shape[1]))]) * step)[:n]
         X = np.zeros((len(t), n))
         if x0 is not None:
             whole = np.isscalar(x0) or all(np.isscalar(v) for v in x0)
@@ -256,13 +258,13 @@ class EnergySimilarity:
         yc, ya = X[:, :nc] @ self.concrete.C.T, X[:, nc:] @ self.abstract.C.T
 
         def held(v):
-            return float(np.sum(v[:-1] ** 2) * h[0])
+            return float(np.sum(v[:-1] ** 2) * step)
 
         parts = dict(input_gap=held(uc - ua), inputs=held(uc) + held(ua), disturbance=held(dc),
                      start=self.bound.start_cost(X[0, :nc], X[0, nc:]))  # fmt: skip
         g = np.sum((yc - ya) ** 2, axis=1)
         energies = {
-            "gap": float(np.sum(g[1:] + g[:-1]) * h[0] / 2),
+            "gap": float(np.sum(g[1:] + g[:-1]) * step / 2),
             "total": self.bound.total(**parts),
             "peak": self.bound.peak(self.concrete.C, self.abstract.C, **parts),
         }
@@ -320,12 +322,14 @@ def energy_similarity(
     abstraction has a disturbance, ``input_weight`` or ``answer_weight`` must be given: with both
     open, :math:`\\delta` may have no smallest value (R-0164, item 5).
 
-    A weight without a best value (:math:`\\delta` for two equal systems, :math:`\\eta` when no
-    answer is needed), or with one too small to resolve, stops where the search ends or rounding
-    takes over, and is named in ``info["unbounded"]``. After another weight was optimised,
-    :math:`\\mu` depends strongly on the slack: the closer the other is to its limit, the larger
-    :math:`\\mu`. A state that is slower than the others by 9 orders of magnitude can make the
-    numbers larger than needed.
+    A :math:`\\delta` or :math:`\\eta` without a best value (:math:`\\delta` for two equal systems when
+    :math:`\\gamma` is at least their squared gain, :math:`\\eta` when no answer is needed), or with
+    one too small to resolve, stops where the search ends or rounding takes over, and is named in
+    ``info["unbounded"]``. So is :math:`\\mu` when the search reaches its end; for a :math:`d_c`
+    that never reaches the output it can stop at the level of rounding without being named. After
+    another weight was optimised, :math:`\\mu` depends strongly on the slack: the closer the other
+    is to its limit, the larger :math:`\\mu`. A state that is slower than the others by 9 orders of
+    magnitude can make the numbers larger than needed.
 
     "Smallest" is among answers :math:`d_a = F x` (the form of the source, which suffices for its
     question whether a similarity exists) and up to rounding: a bisection on the equation of the
@@ -386,7 +390,8 @@ def energy_similarity(
         if good is None:
             raise CertificateError(
                 f"energy_similarity: nothing found for {name} from {start[name]:.1g} "
-                f"{'down' if down else 'up'} to {bad:.1g}; other weights may help"
+                f"{'down' if down else 'up'} to {bad:.1g}; other weights may help, or "
+                "other units if the outputs are very small"
             )
         if bad is None or (name == "input_weight" and good < 1e-7 * reach[0]):
             unbounded.append(name)
@@ -471,12 +476,16 @@ def _stable(A) -> bool:
     """Whether a Lyapunov matrix from double precision proves exactly that A is Hurwitz."""
     from scipy.linalg import matrix_balance, solve_continuous_lyapunov
 
-    # balanced by powers of 2, so without rounding (short of overflow)
-    A = matrix_balance(np.asarray(A, float), permute=False)[0]
-    L = solve_continuous_lyapunov(A.T, -np.eye(len(A)))
+    # the balanced matrix only proposes L; the check scales the given one, without rounding
+    A = np.asarray(A, float)
+    balanced, (d, _) = matrix_balance(A, permute=False, separate=True)
+    if not (np.all(np.isfinite(balanced)) and np.all(np.isfinite(d)) and np.all(d > 0)):
+        return False
+    L = solve_continuous_lyapunov(balanced.T, -np.eye(len(A)))
     if not np.all(np.isfinite(L)):
         return False
-    A, L = _fractions(A), _fractions((L + L.T) / 2)
+    d, L = _fractions(d), _fractions((L + L.T) / 2)
+    A = _fractions(A) * d[None, :] / d[:, None]
     return _positive_definite(L) and _positive_definite(-(L @ A + A.T @ L))
 
 
