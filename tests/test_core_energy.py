@@ -90,14 +90,14 @@ def test_storage_gives_first_states_and_single_times():
     P = np.array([[2.0, -0.5], [-0.5, 1.0]])
     e = EnergyBound(1, 1, storage=P)
     assert e.start_cost([1], [2]) == pytest.approx(2 - 2 + 4)
-    xi = e.peak([[1.0]], [[1.0]], 1.0) ** 2
+    xi = e.peak([[1.0]], [[1.0]], 1.0, 0.0) ** 2
     C = np.array([[1.0, -1.0]])
     assert np.linalg.eigvalsh(xi * P - C.T @ C)[0] == pytest.approx(0, abs=1e-12)  # smallest
     assert EnergyBound(1, 1).start_cost([0], [0]) == 0
     with pytest.raises(ValueError, match="no storage"):
         EnergyBound(1, 1).start_cost([1], [0])
     with pytest.raises(ValueError, match="needs the storage"):
-        EnergyBound(1, 1).peak([[1.0]], [[1.0]], 1.0)
+        EnergyBound(1, 1).peak([[1.0]], [[1.0]], 1.0, 0.0)
 
 
 def test_signal_energy():
@@ -178,12 +178,46 @@ def test_similarity_record():
         (C1, A1, EnergyBound(1, 1, storage=np.eye(3)), {}, "does not fit"),
         (C1, linear(-1.0, E=[1.0], disturbance=Box([-1], [1])), E1, {}, "this one is bounded"),
         (C1, linear(-1.0, E=[1.0], c=[1.0]), E1, {}, "constant term"),
+        (C1, linear(-1.0, E=[1.0], state_space=Box([-1], [1])), E1, {}, "drive the abstraction"),
+        (linear(-1.0, E=[2.0], initial=Box([3], [4])), A1, E1, {}, "starts elsewhere"),
         (replace(C1, time=core.DiscreteTime()), A1, E1, {}, "continuous time"),
     ],
 )
 def test_similarity_refusals(concrete, abstract, bound, kw, message):
     with pytest.raises(core.RelationError, match=message):
         step(concrete, abstract, bound, **kw)
+
+
+def test_sets_that_do_not_limit_the_definition():
+    step(C1, linear(-1.0, E=[1.0], disturbance=Box([-np.inf], [np.inf])), E1)
+    zero = Box([0], [0])
+    step(linear(-1.0, E=[2.0], initial=zero), linear(-1.0, E=[1.0], initial=zero), E1)
+    step(linear(-1.0, E=[2.0], initial=Box([3], [4])), A1, replace(E1, storage=np.eye(2)))
+
+
+def test_time_scope_is_the_whole_run():
+    a = step(C1, A1, E1)
+    assert a.time_scope.kind == "whole_runs" and not a.time_scope.all_times
+    assert "not at single instants" in a.describe()
+    assert a.to_dict()["time_scope"]["kind"] == "whole_runs"
+
+
+def test_peak_does_not_take_the_answer_off():
+    """x_c' = -x_c + u_c, x_a' = -x_a - u_a + d, d = 5 (x_c - x_a), eta = 0.05 and a storage P that
+    satisfies the inequality: from x(0) = P^-1 C' the first gap uses the bound up, although the
+    answer spends energy later."""
+    e = EnergyBound(1, 1, 1, 0.05, storage=[[0.19467, -0.19379], [-0.19379, 0.19391]])
+    P, C = e.storage, np.array([[1.0, -1.0]])
+    A = np.array([[-1.0, 0.0], [5.0, -6.0]])
+    M = np.block([[A.T @ P + P @ A + (1 + 0.05 * 25) * C.T @ C, P @ np.diag([1.0, -1.0])],
+                  [np.diag([1.0, -1.0]) @ P, -e.input_matrix(1)]])  # fmt: skip
+    assert np.linalg.eigvalsh(M)[-1] < 0
+    x0 = np.linalg.solve(P, C[0])
+    start = e.start_cost(x0[:1], x0[1:])
+    peak = e.peak([[1.0]], [[1.0]], 0, 0, start=start)
+    assert peak == pytest.approx(abs(C[0] @ x0))
+    with pytest.raises(TypeError):
+        e.peak([[1.0]], [[1.0]], 0, 0, start=start, answer=1.0)
 
 
 def test_an_energy_bound_never_enters_a_pointwise_relation():
@@ -216,7 +250,7 @@ def test_abstraction_record_and_refusals():
     model = linear(0.0, E=[[1.0, 1.0]])
     e = EnergyBound(1, 1, 1, virtual_weight=1, feedback_bound=1.5, external=1, storage=np.eye(3))
 
-    def build(bound=e, **kw):
+    def build(bound=e, plant=plant, model=model, **kw):
         args = dict(left="abstract", output_match=EnergyDistance(), precision=Precision(bound),
                     interface=_Interface())  # fmt: skip
         r = Relation("energy_abstraction", **{**args, **kw})
@@ -224,6 +258,8 @@ def test_abstraction_record_and_refusals():
 
     a = build()
     assert a.relation.transfers == {"control_in_energy"}
+    # an outside signal may be bounded: only d_a is picked in answer
+    build(model=linear(0.0, E=[[1.0, 1.0]], disturbance=Box([-1, -np.inf], [1, np.inf])))
     for kw, message in (
         ({"left": "concrete"}, "abstraction on the left"),
         ({"interface": None}, "interface"),
@@ -231,6 +267,9 @@ def test_abstraction_record_and_refusals():
         ({"bound": replace(e, external=3)}, "external signals"),
         ({"bound": replace(e, feedback_bound=None)}, "feedback_bound"),
         ({"bound": replace(e, answer_weight=1.0)}, "no answer weight"),
+        ({"bound": replace(e, storage=None)}, "needs the storage"),
+        ({"plant": replace(plant, input_space=Box([-1], [1]))}, "may ask for any input"),
+        ({"model": linear(0.0, E=[[1.0, 1.0]], disturbance=Box([-9, -9], [9, 9]))}, "is bounded"),
     ):
         with pytest.raises(core.RelationError, match=message):
             build(**kw)
@@ -290,6 +329,21 @@ def test_two_steps_without_the_weights_they_need():
     e = a.relation.precision.epsilon
     assert (e.gap_weight, e.input_weight) == pytest.approx((1.0, 0.6))
     assert e.disturbance_weight is None and e.answer_weight is None
+
+
+def test_two_steps_need_one_free_middle_system():
+    e = EnergyBound(1.0, 0.1, 4.0, 1.0)
+    mid, other = linear(-1.2, E=[1.0]), linear(-7.0, E=[1.0])
+    with pytest.raises(core.ChainError, match="different matrices"):
+        core.compose(step(C1, mid, e), step(other, A1, e))
+    with pytest.raises(core.ChainError, match="different matrices"):
+        core.compose(step(C1, linear(-1.2), e), step(mid, A1, e))
+    core.compose(step(C1, mid, e), step(linear(-1.2, E=[1.0]), A1, e))  # equal matrices
+    small = linear(-1.2, E=[1.0], input_space=Box([-1], [1]))
+    with pytest.raises(core.ChainError, match="takes any input"):
+        core.compose(step(C1, small, e), step(small, A1, e))
+    with pytest.raises(ValueError, match="added abstract input"):
+        e.then(replace(e, virtual_weight=1.0))
 
 
 def test_other_chains_are_refused():

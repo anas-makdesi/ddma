@@ -358,8 +358,9 @@ def refine(controller, abstraction: Abstraction) -> RefinedController:
     if "control_in_energy" in r.transfers:
         raise ValueError(
             f"a {r.kind!r} relation bounds the energy of the whole output signal, not the output "
-            "at each instant, so no controller for a specification on instants refines (R-0164); "
-            "its interface is the controller that keeps the bound"
+            "at each instant by a number fixed in advance, so refine does not take it (R-0164; for "
+            "a bound at each instant that depends on the energies see EnergyBound.peak). Its "
+            "interface is the controller that keeps the bound"
         )
     if not r.transfers & {"control", "control_with_probability"}:
         raise ValueError(

@@ -446,7 +446,7 @@
           "location": "Def. 1, Thm. 3, Prop. 1; Remark 7 (other first states)"
         }
       ],
-      "transfer_conditions": "over a whole run, not at single instants. For all inputs u_c, u_a and every disturbance d_c of finite energy there is a disturbance d_a of the abstraction with ||y_c - y_a||^2 <= gamma ||u_c - u_a||^2 + delta (||u_c||^2 + ||u_a||^2) + mu ||d_c||^2 - eta ||d_a||^2 (squared norms are integrals over time), from zero first states, or from any with a storage term added. So if every run of the abstraction with input u_a stays within energy c of a reference, ||y_a - r|| <= c, the concrete system has ||y_c - r|| <= c + sqrt(right-hand side) (triangle inequality [elementary]). gamma and delta do not count what d_a does: an abstraction whose disturbance can steer its output follows every stable system with both as small as wanted (R-0164, item 5), so read them together with eta.",
+      "transfer_conditions": "over a whole run, not at single instants. For all inputs u_c, u_a and every disturbance d_c of finite energy there is a disturbance d_a of the abstraction with ||y_c - y_a||^2 <= gamma ||u_c - u_a||^2 + delta (||u_c||^2 + ||u_a||^2) + mu ||d_c||^2 - eta ||d_a||^2 (squared norms are integrals over time), from zero first states, or from any with a storage term added. Write b^2 for the right-hand side without its last term. The answer then has eta ||d_a||^2 <= b^2, and if every run of the abstraction with input u_a and such a d_a stays within c of a reference, ||y_a - r|| <= c, the concrete system has ||y_c - r|| <= c + b (triangle inequality [elementary]). gamma and delta do not count what d_a does: a stable abstraction with C_a square and invertible and C_a E_a of full row rank follows every stable system with both as small as wanted (R-0164, item 5), so read them together with eta.",
       "results": [
         "R-0164"
       ],
@@ -472,7 +472,7 @@
           "location": "Def. 1, Thm. 1; Remark 2 (a bound at every time)"
         }
       ],
-      "transfer_conditions": "for abstract controllers u_a = L x_a + v_a with L^T L <= rho I and v_a of finite energy on every finite interval. The interface picks the control input of the concrete system and the disturbance d_a of the abstraction from both states and the external signal of the abstraction, so the abstract controller must reach its goal whatever d_a does. Then at every time T the energy of y_c - y_a up to T is at most gamma ||w_c - w_a||^2 + delta (||w_c||^2 + ||w_a||^2) + mu ||d_c||^2 + zeta ||v_a||^2 plus the storage of the first states; w are the external signals. At single times the gap is bounded through the storage (Remark 2). The interface values must be admissible inputs of the concrete system (not checked).",
+      "transfer_conditions": "for abstract controllers u_a = L x_a + v_a with L^T L <= rho I and v_a of finite energy on every finite interval. The interface picks the control input of the concrete system and the disturbance d_a of the abstraction from both states and the external signal of the abstraction, so the abstract controller must reach its goal whatever d_a does; the definition gives no limit on the energy of d_a. Then at every time T the energy of y_c - y_a up to T is at most gamma ||w_c - w_a||^2 + delta (||w_c||^2 + ||w_a||^2) + mu ||d_c||^2 + zeta ||v_a||^2 plus the storage of the first states; w are the external signals. At single times the gap is bounded through the storage (Remark 2). The concrete system must take any input.",
       "results": [
         "R-0164"
       ],
@@ -736,7 +736,7 @@
       "outer": {
         "kind": "energy_abstraction"
       },
-      "reason": "no known rule (open; R-0164): the source compares one abstract feedback of bounded gain, while the middle controller of a chain is an interface that also reads the states of the next system"
+      "reason": "no known rule (open; R-0164): the gain of the middle controller, an interface, need not respect the bound rho, its part that reads the next system's states is an added input whose energy the bounds do not limit, and no term cancels the middle disturbance"
     }
   ]
 }
