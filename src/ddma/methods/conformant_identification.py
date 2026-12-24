@@ -788,28 +788,52 @@ def _smallest_scales(con: Conditions, cost, shifts=None, tie: float = 1e-4, test
             start[shifts] = c0
             d = con.rest(start)
     # Measure in units of what the centres leave. Points that they explain exactly leave only
-    # rounding, a bad unit: then again in larger ones.
+    # rounding, a bad unit; so with centres also in larger ones.
+    units, found = [], []
     for floor in (1e-15, 1e-6, 1e-3, 1.0) if shifts.any() else (1e-15,):
         unit = _block_units(con, d, floor)
+        if units and np.array_equal(unit, units[-1]):
+            continue
+        units.append(unit)
         try:
-            return _scales_in_units(con, a, b, Q, c0, d, shifts, unit, test)
+            s, c, only = _scales_in_units(con, a, b, Q, c0, d, shifts, unit)
+            found.append((float(a @ s + b @ np.abs(c[shifts])), s, c, only))
         except (_Infeasible, RuntimeError) as error:
             failed = error
+    # the cheapest answer that is right in the smallest units possible
+    for unit in units:
+        right = [f for f in found if np.all(gauges(con, f[1], f[2], unit) <= 1 + 1e-7)]
+        if right:
+            price, s, c, only = min(right, key=lambda f: f[0])
+            # a cheaper answer in larger units: too imprecise to use, but this one is in doubt
+            certain = price <= min(f[0] for f in found) * (1 + 1e-3)
+            return s, c, test and certain and only(unit), unit
     raise failed
 
 
-def _scales_in_units(con: Conditions, a, b, Q, c0, d, shifts, unit, test: bool):
-    """The program of :func:`_smallest_scales` with the outputs of every block in ``unit``."""
+def _scales_in_units(con: Conditions, a, b, Q, c0, d, shifts, unit):
+    """The program of :func:`_smallest_scales` with the outputs of every block in ``unit``: the
+    scales, the centres and a test whether they are the only solution."""
     nf = con.n_factors
-    G, Q = con.G / unit[:, :, None], Q / unit[:, :, None]
-    gs = np.zeros(nf)
-    np.maximum.at(gs, con.factor, np.abs(G).max(axis=(0, 1), initial=0.0))
+
+    def effects(unit):
+        """Largest effect of every scale and every centre on an output."""
+        gs = np.zeros(nf)
+        largest = np.abs(con.G / unit[:, :, None]).max(axis=(0, 1), initial=0.0)
+        np.maximum.at(gs, con.factor, largest)
+        return gs, np.abs(Q / unit[:, :, None]).max(axis=(0, 1), initial=0.0)
+
+    gs, qs = effects(unit)
     acts = gs > 0
     gs = np.where(acts, gs, 1.0)
-    qs = np.abs(Q).max(axis=(0, 1), initial=0.0)
     moves = qs > 0
     qs = np.where(moves, qs, 1.0)
-    scaled = replace(con, d=d / unit[con.block], G=G / gs[con.factor], Q=Q / qs)
+    scaled = replace(
+        con,
+        d=d / unit[con.block],
+        G=con.G / unit[:, :, None] / gs[con.factor],
+        Q=Q / unit[:, :, None] / qs,
+    )
     a, b = a / gs, b / qs
     top = max(a[acts].max(initial=0.0), b[moves].max(initial=0.0)) or 1.0
     # a scale or centre without effect stays at 0, whatever it costs
@@ -840,13 +864,20 @@ def _scales_in_units(con: Conditions, a, b, Q, c0, d, shifts, unit, test: bool):
             "the linear program was not solved accurately enough: the sets miss some recorded "
             "deviations (outputs or templates of extremely different sizes?)"
         )
-    return s, full, test and _only_solution(solve, a, b, v), unit
+
+    def only(finest):
+        # a move counts by its effect in the units in which the answer was checked
+        effect = np.concatenate(effects(finest)) / np.concatenate([gs, qs])
+        return _only_solution(solve, a, b, v, 1e-6 / np.maximum(effect, 1.0))
+
+    return s, full, only
 
 
-def _only_solution(solve, a, b, v) -> bool:
+def _only_solution(solve, a, b, v, still) -> bool:
     """Does ``v`` stay the solution when the costs move by :data:`RESOLVED` along random
-    directions and against them? Another solution of the same cost is better in one of the two,
-    unless a direction happens to treat both alike; hence three directions."""
+    directions and against them (``still``: moves that do not count)? Another solution of the
+    same cost is better in one of the two, unless a direction happens to treat both alike; hence
+    three directions."""
     if min(a.min(initial=1.0), b.min(initial=1.0)) < 2 * RESOLVED:
         return False  # the solver can hardly tell such a cost from 0
     rng = np.random.default_rng(1)
@@ -855,7 +886,7 @@ def _only_solution(solve, a, b, v) -> bool:
             move = RESOLVED * rng.uniform(-1, 1, len(v))
             for t in (move, -move):
                 other = solve(a + t[: len(a)], b + t[len(a) :])
-                if np.abs(other - v).max(initial=0.0) > 1e-6:
+                if np.any(np.abs(other - v) > still):
                     return False
     except (_Infeasible, RuntimeError):
         return False
@@ -874,23 +905,24 @@ def gauges(con: Conditions, s, c=None, unit=None) -> np.ndarray:
     G = con.G * s[con.factor]
     size = np.maximum(np.abs(d), np.abs(G).sum(axis=2)[con.block])
     size = np.maximum(size, 1e-6 * np.abs(con.d))  # rounding when a centre was taken off
-    if con.rounding is not None:
-        size = np.maximum(size, 2 * con.rounding / SLACK)
+    rounding = np.zeros_like(size) if con.rounding is None else 2 * con.rounding
     if unit is not None:
         size = np.maximum(size, unit[con.block])
     size = np.where(size > 0, size, 1.0)
     if con.d.shape[1] > 2:
+        slack = np.maximum(SLACK, rounding / size)
         # 200 rows in one program (they are independent), one by one where that has no answer
         out = np.full(len(d), np.nan)
         for i in range(0, len(d), 200):
             rows = np.arange(i, min(i + 200, len(d)))
             r = size[rows]
             Gi, di = G[con.block[rows]] / r[:, :, None], d[rows] / r
-            t = _gauges_together(Gi, di)
+            t = _gauges_together(Gi, di, slack[rows])
             if t is None:
-                t = np.array([_gauge_lp(g, v) for g, v in zip(Gi, di)])
+                t = np.array([_gauge_lp(g, v, z) for g, v, z in zip(Gi, di, slack[rows])])
             out[rows] = t
         return out
+    size = np.maximum(size, rounding / SLACK)
     out = np.zeros(len(d))
     for i in range(0, len(d), 4096):
         rows = slice(i, i + 4096)
@@ -905,7 +937,7 @@ def gauges(con: Conditions, s, c=None, unit=None) -> np.ndarray:
     return out
 
 
-def _gauges_together(G, d):
+def _gauges_together(G, d, slack):
     """:func:`_gauge_lp` for several rows in one sparse program; None if it was not solved, for
     example because one row has no answer."""
     from scipy import sparse
@@ -923,21 +955,22 @@ def _gauges_together(G, d):
     res = linprog(
         np.concatenate([np.ones(n), np.zeros(2 * nb + m)]),
         A_ub=A_ub, b_ub=np.zeros(nb), A_eq=A_eq, b_eq=d.ravel(),
-        bounds=[(0, None)] * (n + 2 * nb) + [(-SLACK, SLACK)] * m,
+        bounds=[(0, None)] * (n + 2 * nb) + [(-z, z) for z in slack.ravel()],
         method="highs", options=TOLERANCES,
     )  # fmt: skip
     return res.x[:n] if res.status == 0 else None
 
 
-def _gauge_lp(G, d, factors: bool = False):
-    """min t with d = G beta + z, |beta| <= t, |z| <= SLACK (inf if there is none); with
+def _gauge_lp(G, d, slack=SLACK, factors: bool = False):
+    """min t with d = G beta + z, |beta| <= t, |z| <= slack (inf if there is none); with
     ``factors`` the pair (t, beta)."""
     from scipy.optimize import linprog
 
     beta = np.zeros(G.shape[1])
     use = np.abs(G).max(axis=0, initial=0.0) > 0
     G = G[:, use]
-    if np.abs(d).max() <= SLACK:
+    slack = np.broadcast_to(slack, d.shape)
+    if np.all(np.abs(d) <= slack):
         return (0.0, beta) if factors else 0.0
     P, q = G.shape
     if q == 0:
@@ -947,7 +980,7 @@ def _gauge_lp(G, d, factors: bool = False):
     problem = dict(
         c=np.r_[np.zeros(q + P), 1.0], A_ub=A_ub, b_ub=np.zeros(2 * q),
         A_eq=np.hstack([G, np.eye(P), np.zeros((P, 1))]), b_eq=d,
-        bounds=[(None, None)] * q + [(-SLACK, SLACK)] * P + [(0, None)],
+        bounds=[(None, None)] * q + [(-z, z) for z in slack] + [(0, None)],
     )  # fmt: skip
     for options in (TOLERANCES, {**TOLERANCES, "presolve": False}, {}):
         res = linprog(method="highs", options=options, **problem)

@@ -585,15 +585,21 @@ def test_step_with_an_offset(offset):
 def test_uniqueness_with_centres_zero_costs_and_small_ties():
     rng = RNG(22)
 
-    def static(D, y, **kw):
+    def static(D, y, full=False, **kw):
         q = len(D[0])
         model = ci.LinearModel([[0.0]], np.zeros((1, q)), np.zeros((2, 1)), D)
         runs = ci.Runs(np.zeros((len(y), 1, q)), y[:, None], np.zeros((len(y), 1)))
-        return ci.identify(model, runs, "trace", np.zeros((1, 0)), **kw).unique
+        got = ci.identify(model, runs, "trace", np.zeros((1, 0)), **kw)
+        return got if full else got.unique
 
     e, twice = rng.uniform(-1, 1, (50, 2)), [[1, 0, 0], [0, 1, 1]]
     assert static(twice, e + [0, 1], centre=True)
-    assert not static(twice, e * [1, 1e-7] + [0, 1], centre=True)
+    # the two equal inputs share a tiny output: not certain, or the cheaper one alone
+    best = np.argmax(static(twice, e + [0, 1], full=True, centre=True).scales_u[1:])
+    for _ in range(10):
+        small = rng.uniform(-1, 1, (50, 2)) * [1, 1e-7] + [0, 1]
+        got = static(twice, small, full=True, centre=True)
+        assert not got.unique or got.scales_u[2 - best] < 1e-3 * got.scales_u[1 + best]
     assert static([[1, 1, 0], [0, 0, 1]], e)
     assert not static([[1, 1, 0], [0, 0, 1]], e, tie=1e-10)
     many = np.zeros((2, 13))  # twelve equal generators
@@ -819,3 +825,35 @@ def test_the_verdict_on_a_run_does_not_depend_on_the_others():
     for m in range(30):
         alone = ci.conditions(model, runs[[m]], "trace", np.zeros((3, 0)))
         assert np.array_equal(alone.rounding[0], con.rounding[m])
+
+
+def test_one_run_with_centres_gives_the_smallest_sets():
+    # the centres explain some outputs exactly; compare the cost with a plain linear program
+    worst = 0.0
+    for seed in range(60):
+        rng = RNG(seed)
+        model = ci.LinearModel([[rng.uniform(-0.9, 0.9)]], [[1.0, 0.0]], [[1.0]], [[0.0, 1.0]])
+        u, x0 = rng.normal(size=(1, 5, 2)), rng.normal(size=(1, 1))
+        real, x, y = u + rng.uniform(-0.1, 0.1, u.shape), x0, []
+        for k in range(5):
+            y.append(model.output(x, real[:, k]))
+            x = model.step(x, real[:, k])
+        runs = ci.Runs(u, np.stack(y, 1), x0)
+        got = ci.identify(model, runs, "trace", np.zeros((1, 0)), centre=True)
+        con = ci.conditions(model, runs, "trace", np.zeros((1, 0)))
+        cost = ci.width_cost(ci.linearise(model, x0, u, np.zeros((1, 0))))
+        q, nc, nf = len(con.factor), con.Q.shape[2], con.n_factors
+        pick = np.eye(nf)[con.factor]
+        res = linprog(
+            np.r_[cost, np.zeros(nc + q)],
+            A_ub=np.block(
+                [[-pick, np.zeros((q, nc)), np.eye(q)], [-pick, np.zeros((q, nc)), -np.eye(q)]]
+            ),
+            b_ub=np.zeros(2 * q),
+            A_eq=np.hstack([np.zeros((len(con.d[0]), nf)), con.Q[0], con.G[0]]),
+            b_eq=con.d[0],
+            bounds=[(0, None)] * nf + [(None, None)] * (nc + q),
+        )
+        assert got.conforms(runs).all()
+        worst = max(worst, got.cost - res.fun)
+    assert worst < 1e-3
