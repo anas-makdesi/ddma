@@ -212,7 +212,7 @@ def paper_a():
             "printed one"
         )
         print(
-            f"  proven bound {mod.output_bound():.3g} for |u_hat| <= {u_max:.3g}"
+            f"  proven bound {mod.output_bound():.3f} for |u_hat| <= {u_max:.3g}"
             " with the same kappa_hat"
         )
         h = 0.05 / max(1.0, np.abs(np.linalg.eigvals(A + B @ mod.interface.K)).max())
@@ -442,7 +442,7 @@ def paper_c():
             f"  ddma, 8 data sets, {text}: bound {g[:, 0].min():.3f} to {g[:, 0].max():.3f} "
             f"(|K1| {g[:, 1].min():.2f} to {g[:, 1].max():.2f}, printed 0.0847), "
             f"R within {g[:, 2].max():.2f} of the printed one, simulated error "
-            f"{max(got[key + ' sim']):.4f}"
+            f"{max(got[key + ' sim']):.3f}"
         )
 
 

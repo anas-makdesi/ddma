@@ -96,7 +96,7 @@ choice), quick preset, 500 initial states and 50 simulated runs:
 
 | method | needs | certified | violations | time |
 |---|---|---|---|---|
-| this method | 400 recorded transitions, bound and direction of the disturbance | 89 % | 0 | 1.0 s |
+| this method | 400 recorded transitions, bound and direction of the disturbance | 90 % | 0 | 1.0 s |
 | `reduced_control.bt.k1`, `k2`, `k3` (measured) | the model | 0 % | 0 | 0.1 s |
 | `reduced_control.measured_plan` | the model | 100 % | 0 | below 0.1 s |
 | `reduced_control.open_loop_exact` | the model | 100 % | 0 | below 0.1 s |

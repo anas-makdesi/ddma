@@ -48,5 +48,5 @@ C. Samari, Sandberg, Johansson, Lavaei 2026 (discrete time, disturbance)
  six states -> 2
   printed norms in the formulas: rho 7.2662e-07, psi 2.4737e-04, bound 0.0436
   printed:                       rho 7.2623e-07, psi 2.4735e-04, bound 0.0436
-  ddma, 8 data sets, |w| <= 0.0015: bound 0.038 to 0.314 (|K1| 0.08 to 0.90, printed 0.0847), R within 0.02 of the printed one, simulated error 0.0292
-  ddma, 8 data sets, direction of w known: bound 0.030 to 0.244 (|K1| 0.08 to 0.90, printed 0.0847), R within 0.02 of the printed one, simulated error 0.0232
+  ddma, 8 data sets, |w| <= 0.0015: bound 0.038 to 0.314 (|K1| 0.08 to 0.90, printed 0.0847), R within 0.02 of the printed one, simulated error 0.029
+  ddma, 8 data sets, direction of w known: bound 0.030 to 0.244 (|K1| 0.08 to 0.90, printed 0.0847), R within 0.02 of the printed one, simulated error 0.023
