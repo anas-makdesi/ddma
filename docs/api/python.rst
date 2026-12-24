@@ -575,6 +575,31 @@ noises (van Huijgevoort and Haesaert 2022); see
 .. autofunction:: ddma.methods.coupling_compensator.compensator_delta
 .. autofunction:: ddma.methods.coupling_compensator.compensator_radius
 
+Networks of random systems, part by part (``ddma.methods.lifted_network``)
+--------------------------------------------------------------------------
+
+Smaller and finite models of the parts of a network, the errors they pass on to each other, and
+the relation of the whole network (Lavaei, Soudjani and Zamani 2021); see
+:doc:`../methods/lavaei2021compositional`.
+
+.. automodule:: ddma.methods.lifted_network
+   :no-members:
+
+.. autoclass:: ddma.methods.lifted_network.SlopeSystem
+   :members: n_x, n_u, n_w, mean, bend
+.. autofunction:: ddma.methods.lifted_network.network_system
+.. autofunction:: ddma.methods.lifted_network.reduce_part
+.. autoclass:: ddma.methods.lifted_network.PartReduction
+   :members: answer, distance
+.. autofunction:: ddma.methods.lifted_network.relate_network
+.. autoclass:: ddma.methods.lifted_network.NetworkRelation
+   :members: delta, epsilon, as_abstraction
+.. autoclass:: ddma.methods.lifted_network.NetworkWitness
+   :members: outside, split, points, input_points, contains, first_abstract_state, next_abstract_state, sample_related
+.. autoclass:: ddma.methods.lifted_network.NetworkInterface
+   :members: concrete_inputs
+.. autofunction:: ddma.methods.lifted_network.failure_probability
+
 Simpler random systems in continuous time (``ddma.methods.stochastic_bisimulation``)
 ------------------------------------------------------------------------------------
 

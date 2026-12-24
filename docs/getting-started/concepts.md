@@ -322,6 +322,7 @@ models ({doc}`../guides/stochastic`) are in ddma, and so are the relations betwe
 | $\mathcal{W}(\cdot \mid x_c, x_a, u_a)$ | joint law of the two next states behind a stochastic relation ({class}`~ddma.core.CoupledWitness`) | Haesaert et al. 2017, Def. 9 ($\mathbb{W}_T$) |
 | $x^+ = A x + B u + G w$, $w \sim N(0, I)$ | linear system with Gaussian noise that two systems share ({class}`~ddma.methods.linear_gaussian_reduction.LinearGaussianSystem`); here $w$ is random | Haesaert et al. 2017, Sec. 5.3 ($B_w$ for $G$) |
 | $\gamma = F (x - P x_a)$ | compensator: wanted difference $w - w_a$ of the noises of two systems ({class}`~ddma.methods.coupling_compensator.CompensatedRelation`); not the failure probability over a horizon, also written $\gamma$ | van Huijgevoort and Haesaert 2022, Sec. 3 |
+| $r_i$, $H_{ij}$ | network of random parts: how far part $i$ may be from its smaller model, $\lVert L_i (x_i - P_i \hat x_i) \rVert \le r_i$, and what it gets from the others, $w_i = \sum_j H_{ij} x_j$ ({class}`~ddma.methods.lifted_network.NetworkRelation`) | Lavaei, Soudjani and Zamani 2021, (5.4a) ($\epsilon_i$ for $r_i$), (4.4) |
 | $N$ | horizon of a finite-horizon guarantee | Haesaert et al. 2017 |
 | $dx = f\,dt + g\,dB + \sum_j r_j(x)\,dp_j$ | random system in continuous time: drift, Brownian noise, jumps $x \to x + r_j(x)$ at rate $\lambda_j(x)$ | Julius and Pappas 2009, Sec. II-A; {class}`~ddma.core.JumpDiffusionSystem` |
 | $\mathcal L V$ | generator: average rate of change of $V$ along the runs | Julius and Pappas 2009, eq. (23) |
