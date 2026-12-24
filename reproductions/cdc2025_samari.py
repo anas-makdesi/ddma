@@ -442,7 +442,7 @@ def paper_c():
             f"  ddma, 8 data sets, {text}: bound {g[:, 0].min():.3f} to {g[:, 0].max():.3f} "
             f"(|K1| {g[:, 1].min():.2f} to {g[:, 1].max():.2f}, printed 0.0847), "
             f"R within {g[:, 2].max():.2f} of the printed one, simulated error "
-            f"{max(got[key + ' sim']):.4f}"
+            f"{max(got[key + ' sim']):.3f}"
         )
 
 

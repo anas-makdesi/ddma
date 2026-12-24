@@ -478,3 +478,32 @@ def test_a_given_system_with_another_period_or_input_count_is_refused():
     one = FiniteSet(np.array([[0.0], [1.0]]))
     with pytest.raises(ValueError, match="2 inputs"):
         model.as_abstraction(system=system(np.ones((2, 1)), one, 0.1))
+
+
+@pytest.mark.parametrize("unit", [1.0, 1e4, 1e8])
+def test_a_noise_bound_too_small_for_one_state_is_refused_in_any_units(unit):
+    rng = np.random.default_rng(1)
+    S, H = rng.normal(size=(2, 3)), rng.normal(size=(3, 30))
+    D = np.array([1.0, unit])
+    X1 = (S @ H + rng.uniform(-0.01, 0.01, (2, 30))) * D[:, None]
+    H = H * np.array([1.0, 1.0, unit])[:, None]
+    right = 60 * 0.01**2 * np.diag(D**2)
+    consistent_systems(H, X1, right)
+    with pytest.raises(ValueError, match="too small"):
+        consistent_systems(H, X1, right * np.diag([0.01, 1.0]))
+
+
+@pytest.mark.parametrize("dependence", [1e-2, 1e-6, 1e-8])
+@pytest.mark.parametrize("noise", [1e-3, 1e-6])
+def test_the_true_system_stays_consistent_when_the_recordings_are_nearly_dependent(
+    dependence, noise
+):
+    for seed in range(40):
+        rng = np.random.default_rng(seed)
+        S, H, E = rng.normal(size=(2, 3)), rng.normal(size=(3, 6)), rng.normal(size=(2, 6))
+        H[2] = H[1] + dependence * H[2]
+        E *= noise / np.linalg.norm(E, 2)
+        cs = consistent_systems(H, S @ H + E, noise**2 * np.eye(2))
+        off = (S - cs.center) @ H
+        T = np.linalg.inv(np.linalg.cholesky(cs.slack))
+        assert np.linalg.norm(T @ off, 2) <= 1 + 1e-6

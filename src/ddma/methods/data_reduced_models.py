@@ -98,6 +98,15 @@ def _root(X) -> np.ndarray:
     return (V * np.sqrt(np.maximum(w, 0.0))) @ V.T
 
 
+def _whiten(M):
+    """``T`` with :math:`T^\\top M T = I`, or None when ``M`` is not positive definite. By the
+    Cholesky factor, whose accuracy does not depend on the units of the rows."""
+    try:
+        return np.linalg.inv(np.linalg.cholesky(_sym(M))).T
+    except np.linalg.LinAlgError:
+        return None
+
+
 def _golden(f, lo: float, hi: float, steps: int = 60) -> tuple:
     """Minimise a convex ``f`` on ``[lo, hi]``; returns the best point tried and its value."""
     g = 0.5 * (np.sqrt(5.0) - 1.0)
@@ -126,34 +135,40 @@ def _golden(f, lo: float, hi: float, steps: int = 60) -> tuple:
 class ConsistentSystems:
     """All matrices :math:`S = [B\\ A_1\\ A_2\\ d]` that explain the data (R-0155, item 2):
     :math:`(S - \\hat S) H H^\\top (S - \\hat S)^\\top \\preceq` ``slack``, with ``center``
-    :math:`\\hat S = X_1 H^+` and ``gram_inv`` :math:`(H H^\\top)^{-1}`.
+    :math:`\\hat S = X_1 H^+` and ``gram_factor`` :math:`F`, :math:`F^\\top F = (H H^\\top)^{-1}`.
+    The factor is kept, because the product loses digits when the recordings are nearly dependent.
 
     ``exact``: the noise bound is zero and the data fit one matrix up to rounding."""
 
     center: np.ndarray
     slack: np.ndarray
-    gram_inv: np.ndarray
+    gram_factor: np.ndarray
     exact: bool
 
+    @property
+    def gram_inv(self) -> np.ndarray:
+        """:math:`(H H^\\top)^{-1}`."""
+        return _sym(self.gram_factor.T @ self.gram_factor)
+
     def _loop(self, K, Pi):
-        """:math:`\\hat S L` and :math:`L^\\top (HH^\\top)^{-1} L` for
-        :math:`L = [K\\Pi; \\Pi; 0]`."""
+        """:math:`\\hat S L` and :math:`F L` for :math:`L = [K\\Pi; \\Pi; 0]`."""
         L = np.vstack([K @ Pi, Pi])
         k = L.shape[0]
-        return self.center[:, :k] @ L, _sym(L.T @ self.gram_inv[:k, :k] @ L)
+        return self.center[:, :k] @ L, self.gram_factor[:, :k] @ L
 
     def decay_budget(self, K, Pi, kappa: float, W) -> float:
         """The largest :math:`s` with
         :math:`S L + L^\\top S^\\top + \\kappa \\Pi + s W \\preceq 0` for every consistent
         :math:`S` (negative when the rate :math:`\\kappa` is not reached). ``W`` must be positive
         definite."""
-        SL, E = self._loop(K, Pi)
-        w, V = np.linalg.eigh(_sym(W))
-        T = V / np.sqrt(w)
+        SL, FL = self._loop(K, Pi)
+        T = _whiten(W)
+        if T is None:
+            return -np.inf
         base = T.T @ _sym(SL + SL.T + kappa * Pi) @ T
         if self.exact:
             return -_top(base)
-        D, E = T.T @ self.slack @ T, T.T @ E @ T
+        D, E = T.T @ self.slack @ T, _sym((FL @ T).T @ (FL @ T))
         c = 0.5 * np.log(max(_top(E), 1e-300) / max(_top(D), 1e-300))
         return -_golden(lambda t: _top(base + np.exp(t) * D + np.exp(-t) * E), c - 12, c + 12)[1]
 
@@ -161,13 +176,14 @@ class ConsistentSystems:
         """An upper bound (tight up to the line search) of
         :math:`\\|\\Pi^{-1/2} S L\\, \\Pi^{-1/2}\\|` over every consistent :math:`S`: the factor
         by which :math:`\\sqrt V` shrinks in one step."""
-        SL, E = self._loop(K, Pi)
-        w, V = np.linalg.eigh(_sym(Pi))
-        T = V / np.sqrt(w)
+        SL, FL = self._loop(K, Pi)
+        T = _whiten(Pi)
+        if T is None:
+            return np.inf
         M = T.T @ SL @ T
         if self.exact:
             return _norm(M)
-        D, E = T.T @ self.slack @ T, T.T @ E @ T
+        D, E = T.T @ self.slack @ T, _sym((FL @ T).T @ (FL @ T))
         c = 0.5 * np.log(max(_top(E), 1e-300) / max(_top(D), 1e-300))
         return _golden(
             lambda t: _top(np.block([[np.exp(t) * D, M], [M.T, np.exp(-t) * E]])), c - 12, c + 12
@@ -189,21 +205,31 @@ def consistent_systems(H, X1, noise_energy) -> ConsistentSystems:
             "the recorded inputs, states and basis values are not linearly independent: "
             "collect richer data (rank condition of the sources)"
         )
-    Hp = np.linalg.pinv(H / rows[:, None]) / rows
-    center = X1 @ Hp
-    res = X1 - center @ H
-    gram_inv = _sym(Hp.T @ Hp)
+    # an orthonormal basis Q of the rows of H: the residual then has no error that grows when the
+    # rows are nearly dependent (subtracted twice against rounding)
+    Q, R = np.linalg.qr((H / rows[:, None]).T)
+    fit = X1 @ Q
+    res = X1 - fit @ Q.T
+    res = res - (res @ Q) @ Q.T
+    factor = np.linalg.inv(R).T / rows  # H = rows R^T Q^T
+    center = np.linalg.solve(R, fit.T).T / rows
+    size = np.linalg.norm(X1, axis=1)
     if not np.any(Phi):
-        if np.any(np.linalg.norm(res, axis=1) > EQ_TOL * np.linalg.norm(X1, axis=1)):
+        if np.any(np.linalg.norm(res, axis=1) > EQ_TOL * size):
             raise ValueError("the data do not fit the model exactly: give a noise bound")
-        return ConsistentSystems(center, np.zeros_like(Phi), gram_inv, True)
-    slack = _sym(Phi - res @ res.T)
+        return ConsistentSystems(center, np.zeros_like(Phi), factor, True)
+    # each row in units of its own noise bound (or of rounding, if that is larger)
+    unit = np.maximum(np.sqrt(np.maximum(np.diag(Phi), 0.0)), EQ_TOL * size)
+    unit = np.where(unit > 0, unit, 1.0)
+    res = res / unit[:, None]
+    slack = _sym(Phi / np.outer(unit, unit) - res @ res.T)
     low = np.linalg.eigvalsh(slack)[0]
-    if low < -EQ_TOL * _top(Phi):
+    if low < -EQ_TOL:
         raise ValueError("no system explains the data with this noise bound: it is too small")
     if low < 0:  # rounding: enlarge the set, never shrink it
         slack = slack - low * np.eye(slack.shape[0])
-    return ConsistentSystems(center, slack, gram_inv, False)
+    slack = slack * np.outer(unit, unit)
+    return ConsistentSystems(center, slack, factor, False)
 
 
 # ----------------------------------------------------------------------------------- records
@@ -658,7 +684,7 @@ def _propose(cs: ConsistentSystems, m: int, W, rate, discrete, outputs, feedback
     # everything below is in units of the recorded states (sizes), undone at the end
     lift = np.concatenate([np.ones(m), sizes])
     center = cs.center[:, :k] * lift / sizes[:, None]
-    gram_inv = cs.gram_inv[:k, :k] * np.outer(lift, lift)
+    factor = cs.gram_factor[:, :k] * lift
     both = np.outer(sizes, sizes)
     W, outputs = W / both, outputs * sizes
     unit = _top(W)
@@ -671,7 +697,8 @@ def _propose(cs: ConsistentSystems, m: int, W, rate, discrete, outputs, feedback
     slack = cs.slack / both
     size = 1.0 if cs.exact else _top(slack)
     slack = slack / size
-    J = _root(size * gram_inv)
+    _, sv, Vt = np.linalg.svd(factor, full_matrices=False)
+    J = np.sqrt(size) * (Vt.T * sv) @ Vt  # symmetric, J J = size * (H H^T)^{-1}
     cons = [outputs @ Pi @ outputs.T << t * np.eye(outputs.shape[0])]
     if discrete:
         cons.append(Pi >> W)
@@ -682,7 +709,7 @@ def _propose(cs: ConsistentSystems, m: int, W, rate, discrete, outputs, feedback
             Z = np.zeros((n, k))
             big = [
                 [a - tau * slack, SL, Z],
-                [SL.T, b, L.T @ J],
+                [SL.T, b, (J @ L).T],
                 [Z.T, J @ L, tau * np.eye(k)],
             ]
             cons.append(cp.bmat(big) >> 0)
@@ -694,7 +721,7 @@ def _propose(cs: ConsistentSystems, m: int, W, rate, discrete, outputs, feedback
         if cs.exact:
             cons.append(top << 0)
         else:
-            cons.append(cp.bmat([[top + tau * slack, L.T @ J], [J @ L, -tau * np.eye(k)]]) << 0)
+            cons.append(cp.bmat([[top + tau * slack, (J @ L).T], [J @ L, -tau * np.eye(k)]]) << 0)
         scale = float(np.sqrt(rate))
     if feedback_max is not None:
         for i, g in enumerate(feedback_max):
@@ -728,8 +755,7 @@ def _level(cs, K, Pi, rate, discrete, W, channels):
     r = cs.contraction(K, Pi)
     if not r < 1.0:
         return None
-    w, V = np.linalg.eigh(Pi)
-    T = V / np.sqrt(w)
+    T = _whiten(Pi)
     parts = sum(np.sqrt(max(_top(T.T @ M @ T), 0.0)) for M in channels)
     return r, min(parts, np.sqrt(_top(T.T @ W @ T))) / (1.0 - r)
 
