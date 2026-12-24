@@ -24,6 +24,7 @@ BUILTIN_RECIPES: tuple[str, ...] = (
     "ddma.methods.cell_shape_recipe",
     "ddma.methods.compatible_mpc_recipe",
     "ddma.methods.compositional_recipe",
+    "ddma.methods.contract_search_recipe",
     "ddma.methods.data_interface_recipe",
     "ddma.methods.durations_recipe",
     "ddma.methods.embedding_recipe",

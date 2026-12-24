@@ -879,6 +879,7 @@ _KNOWN = {
     "polynomial_samari": _polynomial_samari,
     "polynomial_samari_reach": _polynomial_samari,
     "consensus_network_zamani": _network,
+    "double_integrators_ghasemi": _network,
     "thermal_two_zone": _thermal_two_zone,
     "unicycle_mpc_online": _unicycle_mpc_online,
 }

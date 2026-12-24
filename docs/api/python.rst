@@ -1024,6 +1024,26 @@ Finite models whose states are pieces of trajectory (Pola et al. 2010; R-0151); 
 .. autofunction:: ddma.methods.time_delay.cover_inputs
 .. autofunction:: ddma.methods.time_delay.source_input_lattice
 
+Search for contracts of linear networks (``ddma.methods.contract_search``)
+--------------------------------------------------------------------------
+
+Sets that the parts of a linear network promise each other, with one controller per part (Ghasemi,
+Sadraddini and Belta 2020; R-0167); see :doc:`../methods/ghasemi2020compositional`.
+
+.. automodule:: ddma.methods.contract_search
+   :no-members:
+
+.. autoclass:: ddma.methods.contract_search.LinearPart
+.. autoclass:: ddma.methods.contract_search.LinearNetwork
+   :members: get, couplings, from_system, merged
+.. autofunction:: ddma.methods.contract_search.find_contracts
+.. autoclass:: ddma.methods.contract_search.ContractSearchResult
+   :members: iterations, factors, local_input, safe_input, safe_inputs, contains
+.. autoclass:: ddma.methods.contract_search.PartContract
+   :members: to_dict
+.. autofunction:: ddma.methods.contract_search.verify_contracts
+.. autofunction:: ddma.methods.contract_search.evaluate_potential
+
 Lifted affine models (``ddma.methods.lifted_systems``)
 ------------------------------------------------------
 

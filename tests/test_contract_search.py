@@ -1,0 +1,401 @@
+"""Search for contracts of linear networks (Ghasemi, Sadraddini and Belta 2020; R-0167)."""
+
+from dataclasses import replace
+
+import numpy as np
+import pytest
+
+from ddma import benchmarks
+from ddma import comparison as cmp
+from ddma.benchmarks.linear_network import (
+    PAPER_2020,
+    PAPER_2024,
+    _parts,
+    half_widths,
+    random_network,
+    three_parts,
+    time_varying,
+)
+from ddma.core import Box, LinearSystem, Zonotope
+from ddma.methods import contract_search as cs
+from ddma.methods.contract_search import (
+    LinearNetwork,
+    LinearPart,
+    evaluate_potential,
+    find_contracts,
+    verify_contracts,
+)
+
+APPROACHES = [("single", "full"), ("single", "box"), ("compositional", "box")]
+
+
+def small(seed=0, n=3, paper=PAPER_2024, lam=0.02):
+    """``n`` parts so close together that every part reads every other."""
+    points = np.random.default_rng(seed).uniform(0.0, 6.0, (n, 2))
+    return LinearNetwork(_parts(points, lam, paper))
+
+
+def scalar(a, b, x, u, d, centre=(0.0, 0.0, 0.0), others=None):
+    cx, cu, cd = centre
+    B = np.zeros((1, 0)) if b is None else [[b]]
+    U = Box([], []) if b is None else Zonotope([cu], [[u]])
+    return LinearPart([[a]], B, Zonotope([cx], [[x]]), U, Zonotope([cd], [[d]]), others or {})
+
+
+def simulate(net, res, rng, steps, starts=20):
+    """Largest scaled excess over X_i and U_i along runs under disturbances at the corners."""
+    worst, held = 0.0, True
+    for _ in range(starts):
+        x = []
+        for c in res.contracts:
+            Z = c.viable[0]
+            x.append(Z.center + Z.generators @ np.sign(rng.normal(size=Z.n_generators)))
+        for t in range(steps):
+            when = t if net.horizon else 0
+            u = res.safe_input(np.concatenate(x), when)
+            if u is None:
+                return worst, False
+            u = np.split(u, np.cumsum(net.n_u)[:-1])
+            new = []
+            for i in range(len(net)):
+                D = net.get(i, "D", when)
+                d = D.center + D.generators @ np.sign(rng.normal(size=D.n_generators))
+                y = net.get(i, "A", when) @ x[i] + net.get(i, "B", when) @ u[i] + d
+                for kind, j, C in net.couplings(i, when):
+                    y = y + C @ (x if kind == "x" else u)[j]
+                new.append(y)
+                U = net.get(i, "U", when)
+                if U.dim:
+                    worst = max(worst, float(np.max(np.abs(u[i] - U.center) - U.radius())))
+            x = new
+            after = t + 1 if net.horizon else 0
+            held &= bool(res.contains(np.concatenate(x), after))
+            for i in range(len(net)):
+                X = net.get(i, "X", after)
+                worst = max(worst, float(np.max(np.abs(x[i] - X.center) - X.radius())))
+    return worst, held
+
+
+@pytest.mark.parametrize("method,assumed", APPROACHES)
+def test_random_networks_are_solved_proven_and_kept(method, assumed):
+    net = small(seed=1, n=4)
+    r = find_contracts(net, method, assumed=assumed)
+    assert r and r.guarantee is not None and r.guarantee.results == ("R-0167",)
+    worst, held = simulate(net, r, np.random.default_rng(2), 15, starts=8)
+    assert held and worst <= 1e-9
+
+
+@pytest.mark.parametrize("method,assumed", APPROACHES)
+def test_horizon_with_changing_sets(method, assumed):
+    net = time_varying()
+    r = find_contracts(net, method, assumed=assumed)
+    assert r
+    # nothing disturbs the state before time 0: a point is the smallest viable set (Fig. 2)
+    assert method != "single" or np.max(r.contracts[0].viable[0].radius()) <= 1e-9
+    worst, held = simulate(net, r, np.random.default_rng(3), 14, starts=6)
+    assert held and worst <= 1e-9
+
+
+def test_input_coupling_and_from_system():
+    A = np.array([[1.1, 0.05], [0.05, 0.9]])
+    B = np.array([[1.0, 0.1], [0.2, 1.0]])
+    s = LinearSystem(
+        A,
+        B,
+        state_space=Box([-1, -1], [1, 1]),
+        input_space=Box([-1, -1], [1, 1]),
+        E=np.eye(2),
+        disturbance=Box([-0.05, -0.05], [0.05, 0.05]),
+    )
+    net = LinearNetwork.from_system(s, [(0,), (1,)], [(0,), (1,)])
+    assert {k for k, _, _ in net.couplings(0)} == {"x", "u"}
+    for method, assumed in APPROACHES:
+        r = find_contracts(net, method, assumed=assumed)
+        assert r
+        worst, held = simulate(net, r, np.random.default_rng(4), 10)
+        assert held and worst <= 1e-9
+    whole = net.merged()
+    assert len(whole) == 1 and list(whole.n_x) == [2]
+    assert np.allclose(whole.get(0, "A"), A) and np.allclose(whole.get(0, "B"), B)
+    with pytest.raises(ValueError):
+        LinearNetwork.from_system(s, [(0,), (0, 1)], [(0,), (1,)])
+
+
+def test_shared_disturbance_is_covered_when_a_system_is_split():
+    # one disturbance reaches both parts: each part must reckon with all of it
+    s = LinearSystem(
+        0.5 * np.eye(2),
+        np.eye(2),
+        state_space=Box([-1, -1], [1, 1]),
+        input_space=Box([-1, -1], [1, 1]),
+        E=[[1.0], [-1.0]],
+        disturbance=Box([-0.3], [0.3]),
+    )
+    net = LinearNetwork.from_system(s, [(0,), (1,)], [(0,), (1,)])
+    assert all(np.isclose(net.get(i, "D").radius()[0], 0.3) for i in range(2))
+
+
+# ------------------------------------------------------------------ the potential
+
+
+def test_potential_is_convex_and_its_gradient_is_right():
+    net = small(seed=3, n=3)
+    rng = np.random.default_rng(0)
+    size = cs._Weights(net).size
+    a, b = rng.uniform(0.02, 0.2, (2, size))
+    (Va, Ga), (Vb, _) = evaluate_potential(net, a, k=4), evaluate_potential(net, b, k=4)
+    Vm, _ = evaluate_potential(net, (a + b) / 2, k=4)
+    assert np.all(Vm <= (Va + Vb) / 2 + 1e-9)
+    assert np.all(Vb >= Va + Ga @ (b - a) - 1e-8)  # subgradient
+    assert Va.sum() > 1e-3
+    d, h = rng.normal(size=size), 1e-6
+    up, down = (evaluate_potential(net, a + s * h * d, k=4)[0] for s in (1, -1))
+    assert np.allclose((up - down) / (2 * h), Ga @ d, atol=1e-5)
+
+
+def test_weights_with_potential_zero_are_the_correct_ones():
+    net = three_parts(0.0295, 100.0)
+    r = find_contracts(net, "single", k=8)
+    V, _ = evaluate_potential(net, r.weights, k=8)
+    assert V.sum() <= 1e-9
+    V, _ = evaluate_potential(net, 0.9 * r.weights, k=8)
+    assert V.sum() > 1e-3
+    path = find_contracts(net, k=8, alpha0=np.full(6, 0.3), keep_path=True)
+    assert path and path.iterations == len(path.path) > 5
+    with pytest.raises(ValueError):
+        evaluate_potential(net, -r.weights)
+
+
+# ------------------------------------------------------------- the published theorems
+
+
+def test_sets_away_from_the_origin():
+    """x+ = 0.5 x + 2 + d stays around 4. Theorem 2 of the 2020 paper scales the centre by
+    1 / (1 - beta) too, which gives 8 for beta = 0.5 (R-0167, item 5)."""
+    net = LinearNetwork([scalar(0.5, None, 1.0, 0.0, 0.1, (4.0, 0.0, 2.0))])
+    r = find_contracts(net, "single", assumed="full", k=1, beta=0.5)
+    assert r
+    Z = r.contracts[0].viable[0]
+    assert Z.center[0] == pytest.approx(4.0) and Z.radius()[0] >= 0.2 - 1e-9
+    worst, held = simulate(net, r, np.random.default_rng(0), 30)
+    assert held and worst <= 1e-9
+    # the printed centre is not proven
+    moved = replace(
+        r.contracts[0],
+        viable=(Zonotope(Z.center / 0.5, Z.generators),),
+        states=r.contracts[0].states,
+    )
+    assert verify_contracts(net, [moved])[0] is None
+
+
+def test_beta_with_input_and_centre():
+    net = LinearNetwork(
+        [
+            scalar(0.9, 1.0, 1.0, 0.5, 0.1, (2.0, 0.2, 0.0), {1: [[0.05]]}),
+            scalar(0.8, 1.0, 1.0, 0.5, 0.1, (-1.0, -0.2, 0.0), {0: [[0.05]]}),
+        ]
+    )
+    for beta in (0.0, 0.4):
+        for method, assumed in APPROACHES:
+            r = find_contracts(net, method, assumed=assumed, beta=beta, k=3)
+            assert r, (beta, method, assumed)
+            worst, held = simulate(net, r, np.random.default_rng(1), 20)
+            assert held and worst <= 1e-9
+
+
+def test_more_generators_do_not_help_a_state_without_input():
+    """With beta = 0 nothing is found for x+ = 0.5 x + d, however many generators (item 6)."""
+    net = LinearNetwork([scalar(0.5, None, 1.0, 0.0, 0.1)])
+    assert not find_contracts(net, "single", k=1, k_max=15)
+    assert not find_contracts(net, k=1, k_max=3)
+    assert find_contracts(net, "single", k=1, beta=0.5)
+
+
+def test_infeasible_networks_are_refused():
+    net = LinearNetwork([scalar(2.0, 1.0, 1.0, 0.5, 0.6)])  # 2 r - 0.5 + 0.6 > r
+    for method, assumed in APPROACHES:
+        r = find_contracts(net, method, assumed=assumed, k=2)
+        assert not r and r.guarantee is None and r.contracts == ()
+        with pytest.raises(ValueError, match="no contracts"):
+            r.contains([0.0])
+
+
+# ---------------------------------------------------------------------- the proof
+
+
+def test_the_proof_catches_wrong_contracts():
+    net = small(seed=1, n=3)
+    r = find_contracts(net, "single", k=6)
+    good, failures = verify_contracts(net, r.contracts)
+    assert good is not None and failures == ()
+    c = r.contracts[0]
+
+    def refused(**changes):
+        guarantee, why = verify_contracts(net, (replace(c, **changes), *r.contracts[1:]))
+        return guarantee is None and len(why) > 0
+
+    Z, A, S = c.viable[0], c.actions[0], c.states[0]
+    assert refused(actions=(Zonotope(A.center + 1e-4, A.generators),))
+    assert refused(actions=(Zonotope(A.center, A.generators * (1 - 1e-5)),))
+    assert refused(viable=(Zonotope(Z.center, Z.generators * (1 - 1e-4)),))
+    assert refused(viable=(Zonotope(Z.center + 1e-4, Z.generators),))
+    assert refused(states=(Zonotope(S.center, S.generators * 0.99),))
+    assert refused(states=(Zonotope(S.center, S.generators * 100),))
+    with pytest.raises(ValueError):
+        verify_contracts(net, r.contracts[1:])
+
+
+def test_the_proof_uses_what_the_neighbours_guarantee():
+    net = small(seed=1, n=3)
+    r = find_contracts(net, "single", k=6)
+    i, j = 0, 1
+    c = r.contracts[j]
+    wide = [*r.contracts]
+    X = net.get(j, "X")
+    wide[j] = replace(c, states=(Zonotope(X.center, X.generators * (1 - 1e-9)),))
+    guarantee, why = verify_contracts(net, wide)
+    assert guarantee is None and any(w.startswith(f"part {i}") for w in why)
+
+
+def test_rounding_is_counted():
+    """A set that touches its limit exactly is accepted for boxes, a set beyond it is not."""
+    B = Zonotope([0.0], [[1.0]])
+    assert cs._inside_error(Zonotope([0.0], [[1.0]]), B) is None
+    assert cs._inside_error(Zonotope([0.0], [[1.0 + 1e-15]]), B) is not None
+    assert cs._inside_error(Zonotope([1e-17], [[1.0]]), B) is not None
+    # 0.1 + 0.2 is above 0.3 in binary fractions
+    assert cs._inside_error(Zonotope([0.0], [[0.1, 0.2]]), Zonotope([0.0], [[0.3]])) is not None
+
+
+# ------------------------------------------------------------------- the controller
+
+
+def test_factors_in_the_plane_agree_with_the_linear_program():
+    from scipy.optimize import linprog
+
+    rng = np.random.default_rng(0)
+    for p in (2, 3, 7):
+        T = rng.normal(size=(2, p))
+        if p == 7:  # parallel, zero and axis-parallel generators
+            T[:, 3], T[:, 4], T[1, 5], T[0, 6] = 2 * T[:, 2], 0.0, 0.0, 0.0
+        Y = rng.uniform(-1, 1, (40, 2)) * np.abs(T).sum(axis=1)
+        z, size = cs._planar_factors(T, Y)
+        for y, zeta, s in zip(Y, z, size):
+            one = np.ones((p, 1))
+            r = linprog(
+                np.r_[np.zeros(p), 1.0],
+                np.block([[np.eye(p), -one], [-np.eye(p), -one]]),
+                np.zeros(2 * p),
+                np.c_[T, np.zeros(2)],
+                y,
+                [(None, None)] * p + [(0, None)],
+            )
+            assert s == pytest.approx(r.x[-1], abs=1e-7)
+            if s <= 1:
+                assert np.allclose(T @ zeta, y, atol=1e-12)
+                assert np.max(np.abs(zeta)) == pytest.approx(s, abs=1e-9)
+
+
+def test_controller_rows_and_single_states_agree():
+    net = small(seed=1, n=2)
+    r = find_contracts(net, "single", k=6)
+    rng = np.random.default_rng(0)
+    R = np.concatenate([c.viable[0].radius() for c in r.contracts])
+    X = np.vstack([np.zeros(4), rng.uniform(-1.2, 1.2, (60, 4)) * R])
+    u, has = r.safe_inputs(X)
+    assert has[0] and 0 < has.sum() < len(X)
+    assert np.array_equal(has, r.contains(X))
+    for x, v, h in zip(X, u, has):
+        one = r.safe_input(x)
+        assert (one is not None) == h
+        if h:
+            assert np.allclose(one, v)
+    # each part needs its own state only
+    x = X[np.flatnonzero(has)[1]]
+    assert np.allclose(r.local_input(1, x[2:]), r.safe_input(x)[1:])
+
+
+def test_factors_in_three_dimensions():
+    s = LinearSystem(
+        0.5 * np.eye(3) + 0.1,
+        np.eye(3),
+        state_space=Box([-1] * 3, [1] * 3),
+        input_space=Box([-1] * 3, [1] * 3),
+        E=np.eye(3),
+        disturbance=Box([-0.1] * 3, [0.1] * 3),
+    )
+    net = LinearNetwork.from_system(s, [range(3)], [range(3)])
+    r = find_contracts(net, "single", size="large", k=6)
+    Z = r.contracts[0].viable[0]
+    x = Z.center + Z.generators @ np.linspace(-0.9, 0.9, Z.n_generators)
+    z = r.factors(0, x)
+    assert np.max(np.abs(z)) <= 1 and np.allclose(Z.center + Z.generators @ z, x, atol=1e-8)
+    assert r.factors(0, [5.0, 0, 0]) is None
+
+
+# ------------------------------------------------------------------ settings, entry, harness
+
+
+def test_large_sets_are_larger():
+    b = benchmarks.get("double_integrators_ghasemi")
+    n = b.setup["network"]
+    net = LinearNetwork.from_system(b.system, n["components"], n["inputs"])
+    v = [
+        find_contracts(net, "single", k=12, beta=0.5, size=s).contracts[0].viable[0].volume()
+        for s in ("small", "large")
+    ]
+    assert v[1] > 2 * v[0] > 0
+
+
+def test_settings_are_checked():
+    net = small(n=2)
+    for bad in (
+        {"method": "other"},
+        {"assumed": "other"},
+        {"size": "other"},
+        {"size": "large", "assumed": "full"},
+        {"beta": 1.0},
+        {"beta": -0.1},
+        {"k": 0},
+        {"k": 3, "k_max": 2},
+        {"alpha0": [1.0]},
+    ):
+        with pytest.raises(ValueError):
+            find_contracts(net, **bad)
+    with pytest.raises(ValueError, match="unlimited"):
+        find_contracts(time_varying(3), beta=0.5)
+    with pytest.raises(ValueError):
+        half_widths(0, 0, "other")
+    with pytest.raises(ValueError):
+        LinearNetwork([scalar(0.5, 1.0, 1.0, 1.0, 0.1, others={3: [[1.0]]})])
+
+
+def test_plain_data_form():
+    r = find_contracts(small(n=2), "single", k=6)
+    d = r.contracts[0].to_dict()
+    assert d["type"] == "part_contract" and set(d) > {"states", "viable", "actions", "assumed"}
+
+
+def test_networks_of_the_paper():
+    for n, lam, paper, k in ((5, 0.1, PAPER_2020, 6), (25, 0.01, PAPER_2020, 6)):
+        net = random_network(n, lam, np.random.default_rng(n), paper)
+        assert find_contracts(net, "single", k=k) and find_contracts(net, k=k)
+    # the 2024 numbers need six generators
+    net = random_network(5, 0.1, np.random.default_rng(5), PAPER_2024)
+    assert not find_contracts(net, "single", k=5) and find_contracts(net, "single", k=6)
+
+
+@pytest.mark.parametrize(
+    "entry,least",
+    [("thermal_two_zone", 0.99), ("dc_motor_lavaei", 0.99), ("double_integrators_ghasemi", 0.01)],
+)
+def test_comparison(entry, least):
+    r = cmp.run_method("ddma.contract_search.safety", entry)
+    assert r.status == "ok"
+    assert r.metrics["safe_set_fraction"] >= least
+    assert r.metrics["invariance_violation_rate"] == 0.0
+
+
+def test_not_for_nonlinear_entries():
+    r = cmp.run_method("ddma.contract_search.safety", "lotka_volterra_2d_euler")
+    assert r.status == "not_applicable"
