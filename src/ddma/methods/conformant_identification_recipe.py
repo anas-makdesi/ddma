@@ -82,7 +82,7 @@ def _applies(view):
             ),
         )
     ),
-    version="1",
+    version="2",
 )  # fmt: skip
 def _lti_safety(view, ctx):
     from ..core.oracles import build_oracle_abstraction

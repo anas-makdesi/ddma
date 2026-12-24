@@ -139,6 +139,8 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0154](R-0154.md) | symbolic control of an unknown polynomial system through an interface from one short recording: relation with the input set, the finite model from the same recording, the class of systems, the best precision [elementary]; counterexamples to Theorem 2 and Remark 8 of the source | Samari, Zaker and Lavaei 2025 (`samari2025abstraction`), Lemma 1, Thms. 1, 2; De Persis, Rotulo and Tesi 2023 (`depersis2023learning`), Thm. 2 | {mod}`ddma.methods.data_interface` |
 | [R-0155](R-0155.md) | reduced models from data: all systems consistent with noisy data, interface and simulation function that hold for each of them, best free weights, checks of the input and of the domain, free runs [elementary]; the error bound of Theorem 2.5 of the first source is false as printed (missing square root) | Samari, Nejati and Lavaei 2025 (`samari2025model`), Thm. 3.4 (corrects Thm. 2.5); Samari, Sandberg, Johansson and Lavaei 2026 (`samari2026noisy`, Thms. 1, 2, Cor. 1; `samari2026hierarchical`, Thms. 2.4, 3.3); Girard and Pappas 2009 (`girard2009hierarchical`), Sec. 4 | {mod}`ddma.methods.data_reduced_models` |
 | [R-0156](R-0156.md) | affine models with extra states (Koopman-like): when one simulates another, as an alternating simulation; a linear program that suffices, coordinates that influence no output, a proof of "no" by one run, when no affine map exists [elementary]; Theorem 7 of the source needs a bounded error set for its "only if" | published, with a correction; additions elementary | `aspeel2024simulation` |
+| [R-0164](R-0164.md) | the output gap of two linear systems bounded by the energy of their inputs: definitions, what transfers, numbers for two steps in a row, a bound at single times, and why $\gamma$ and $\delta$ alone do not measure how good a model with a free disturbance is [elementary] | Pirastehzad, van der Schaft and Besselink 2024, Def. 1, Props. 1, 3, Cor. 1, Lemma 4; 2026, Def. 1, Remark 2 | relation kinds `energy_similarity`, `energy_abstraction`; {class}`~ddma.core.EnergyBound` |
+| [R-0170](R-0170.md) | balanced truncation from noisy data: the set of consistent systems and its projection, common Gramians and error bounds confirmed by eigenvalues, output errors at single times and at all times [elementary]; the "only if" of Theorem 3 and Proposition 3 of the source is false (no common storage matrix) | Burohman, Besselink, Scherpen and Camlibel 2023 (`burohman2023data`), Thms. 1 to 3, Prop. 3, Cor. 1 | {mod}`ddma.methods.data_balanced_truncation` |
 | [R-0171](R-0171.md) | reducing a large linear system with a small nonlinear part in the loop: peak error bound per output from the loop inequality, slopes known on a range only, two-sided bounds of peak gains [elementary]; corrections to the thesis: Table 4.1, eq. (3.34), Theorem 4.9 (counterexample, and a bound that holds, new and unproven) | published, with corrections; additions elementary | `besselink2012model`, `besselink2009error`, `besselink2012thesis`, `guiver2013error` |
 
 ## New results (statements kept private until published)
@@ -296,5 +298,7 @@ R-0153
 R-0154
 R-0155
 R-0156
+R-0164
+R-0170
 R-0171
 ```

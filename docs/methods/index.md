@@ -31,6 +31,7 @@ aitsi2026specification
 girard2007constrained
 girard2009hierarchical
 samari2025model
+burohman2023data
 pola2008approximately
 pola2009symbolic
 pola2010symbolic

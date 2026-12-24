@@ -1914,6 +1914,26 @@ Reduced model, interface and simulation function from recorded trajectories (Sam
 .. autoclass:: ddma.methods.data_reduced_models.ConsistentSystems
    :members: decay_budget, contraction
 
+Balanced truncation from data (``ddma.methods.data_balanced_truncation``)
+--------------------------------------------------------------------------
+
+Reduced model of an unknown linear system from noisy data, with error bounds that hold for every
+consistent system (Burohman et al. 2023; R-0170); see :doc:`../methods/burohman2023data`.
+
+.. automodule:: ddma.methods.data_balanced_truncation
+   :no-members:
+
+.. autofunction:: ddma.methods.data_balanced_truncation.consistent_linear_systems
+.. autoclass:: ddma.methods.data_balanced_truncation.ConsistentLinearSystems
+   :members: center, G, F, split, contains, member, sample, project
+.. autofunction:: ddma.methods.data_balanced_truncation.common_gramians
+.. autofunction:: ddma.methods.data_balanced_truncation.data_balanced_truncation
+.. autoclass:: ddma.methods.data_balanced_truncation.DataBalancedTruncation
+   :members: pair_bound, error_bound, uniform_error_bound, output_error_range, peak_error_bound, as_abstraction
+.. autoclass:: ddma.methods.data_balanced_truncation.OutputErrorBound
+.. autoclass:: ddma.methods.data_balanced_truncation.ReducedPlanController
+   :members: plan, certified, start, choose, update
+
 Control through a reduced model (``ddma.methods.reduced_control``)
 ------------------------------------------------------------------
 
@@ -2670,6 +2690,13 @@ Random systems in continuous time (wave 6; see :doc:`../guides/random-continuous
 .. autoclass:: ddma.core.MomentBall
    :members: distance, contains
 .. autofunction:: ddma.core.moment_tail
+.. automodule:: ddma.core.energy
+   :no-members:
+.. autoclass:: ddma.core.EnergyBound
+   :members: input_matrix, same_input_gain, start_cost, total, peak, then
+.. autoclass:: ddma.core.EnergyDistance
+   :members: distance, matches
+.. autofunction:: ddma.core.signal_energy
 
 Modes, switched systems and networks (core change 3; see :doc:`../guides/composition`):
 
