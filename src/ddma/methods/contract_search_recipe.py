@@ -70,7 +70,7 @@ COMPLEXITY = Complexity(
         ),
         ComplexityStep(
             "query",
-            "O(n_i k) entries in the linear programs, one per part (none for n_i = 2)",
+            "O(n_i k) entries in the linear programs, one per part (normally none for n_i = 2)",
             Citation(SOURCE, "eqs. (12), (16)"),
             "the factors of the state",
         ),

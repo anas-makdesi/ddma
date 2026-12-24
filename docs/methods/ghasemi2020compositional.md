@@ -41,7 +41,7 @@ The controller is $u = \bar u + M \zeta$ for a state $x = \bar x + T \zeta$ with
 
 No abstraction is built. The result carries a {class}`~ddma.core.Guarantee`: from every state in $\Omega_1 \times \dots \times \Omega_N$, all states and
 inputs stay in their sets, for ever or over the horizon. It does not rest on the solver: `verify_contracts` proves it again from the stored numbers with all rounding errors
-of the sets counted. The rounding in evaluating the controller is an assumption of the guarantee. The controller also answers for points outside $\Omega_i$ by less than a relative $10^{-7}$,
+of the sets counted. The rounding in evaluating the controller is an assumption of the guarantee. The controller also answers for points outside $\Omega_i$ by less than about $10^{-7}$ of its largest radius,
 which the guarantee does not cover.
 
 "Not found" proves nothing. The programs look for sets and controllers of one form.
@@ -101,7 +101,7 @@ Not reproduced: the position of the upper edge of Fig. 1, the run times of Table
 ## In the comparison
 
 `ddma.contract_search.safety` tries 5 values of $\beta$ and 4 numbers of generators and keeps the largest sets. It certifies all of the safe set on `thermal_two_zone` and `dc_motor_lavaei` in 0.3 s,
-and 4.8 % on `dc_motor_pola` (sampled). Parts with three or more states need one linear program per state that is asked for, which is slow for many states.
+and 4.8 % on `dc_motor_pola` (sampled). Parts with three or more states may need one linear program per state that is asked for, which is slow for many states.
 On the new entry `double_integrators_ghasemi` (two coupled parts with four states) it certifies only about 2 % of the safe set: each part is controlled from its own two states, and its set must be a zonotope kept by a rule that is linear in the factors $\zeta$. The other methods with a guarantee for this entry
 certify nothing: a grid that is fine enough for this disturbance has more than $6 \cdot 10^6$ cells.
 

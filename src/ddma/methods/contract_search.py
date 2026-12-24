@@ -574,6 +574,9 @@ class _Weights:
     :math:`U_i` itself."""
 
     def __init__(self, net: LinearNetwork, base_states=None, base_inputs=None):
+        for given in (base_states, base_inputs):
+            if given is not None and len(given) != len(net):
+                raise ValueError(f"give one base set per part ({len(net)}), None for the default")
         self.net = net
         self.index, self.base, upper = {}, {}, []
         h = net.horizon
@@ -902,7 +905,7 @@ class ContractSearchResult:
 
     def factors(self, i: int, x, t: int = 0) -> np.ndarray | None:
         """Factors :math:`\\zeta` in the unit box with :math:`x_i = \\bar x + T \\zeta`; None when
-        :math:`x_i` is not in :math:`\\Omega_i(t)` (up to a relative 1e-7, 1e-9 in the plane). In
+        :math:`x_i` is not in :math:`\\Omega_i(t)` (up to about 1e-7 of its largest radius). In
         the plane they have the least maximum norm, from the vertices of the set. Otherwise they
         are the least-squares solution when that fits, else one of least maximum norm (a linear
         program)."""
@@ -936,7 +939,7 @@ class ContractSearchResult:
             ok = ~has & exact & (size <= 1.0 + 1e-9)
             out[ok], has = np.clip(z[ok], -1.0, 1.0), has | ok
             rest &= ~ok
-            if p == n:  # the solution is unique
+            if p == n and np.linalg.cond(T) < 1e8:  # the solution is unique
                 rest &= ~exact
         one = np.ones((p, 1))
         for j in np.flatnonzero(rest):
@@ -981,7 +984,7 @@ class ContractSearchResult:
 
     def contains(self, x, t: int = 0):
         """Whether each row of ``x`` (stacked states) lies in :math:`\\Omega_1 \\times \\dots
-        \\times \\Omega_N` at time ``t``, up to a relative 1e-7 (1e-9 in the plane). The guarantee
+        \\times \\Omega_N` at time ``t``, up to about 1e-7 of the largest radius. The guarantee
         covers the points inside only."""
         X = self._rows(x)
         out, at = np.ones(X.shape[0], bool), 0
@@ -1063,13 +1066,16 @@ def evaluate_potential(
     """``(values, gradients)``: the potential :math:`V_i(\\alpha)` of every part and its gradient,
     one row per part (eqs. (31), (37) of the source; the gradient from the dual solution, Sec. 6.2).
     A part without any solution has the value ``inf`` and a gradient of NaN. The potential includes
-    the last instant of a horizon, as in the longer version."""
+    the last instant of a horizon, as in the longer version, and a relative room
+    of 1e-6 in every inclusion."""
     _check_settings(network, assumed, beta)
     w = _Weights(network, base_states, base_inputs)
     alpha = np.asarray(alpha, float).reshape(-1)
-    if alpha.size != w.size or np.any(alpha < 0):
-        raise ValueError(f"alpha must have {w.size} entries, none negative")
+    if alpha.size != w.size or not np.all(np.isfinite(alpha)) or np.any(alpha < 0):
+        raise ValueError(f"alpha must have {w.size} finite entries, none negative")
     k = _default_k(network, w, assumed) if k is None else int(k)
+    if k < _least_k(network, w, assumed):
+        raise ValueError(f"needs k >= {_least_k(network, w, assumed)}")
     progs = [_program(w, i, k, beta, assumed, True) for i in range(len(network))]
     V, G = np.full(len(progs), np.inf), np.full((len(progs), w.size), np.nan)
     for i, r in enumerate(_potential(progs, alpha)):
@@ -1235,6 +1241,8 @@ def _single(w, k, beta, assumed, size, weight_cost):
             for (kind, _, _), idx in w.index.items():
                 cost[idx] = 1.0 if kind == "x" else 0.0
     else:
+        if np.size(weight_cost) not in (1, w.size):
+            raise ValueError(f"weight_cost must be a number or have {w.size} entries")
         cost = np.broadcast_to(np.asarray(weight_cost, float), (w.size,)).copy()
     sol = lp.solve(free=(np.zeros(w.size), w.upper), weight_cost=cost)
     if sol is None:

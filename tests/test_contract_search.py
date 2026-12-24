@@ -485,6 +485,18 @@ def test_states_of_the_wrong_length_are_refused():
         r.local_input(1, [-0.1])
 
 
+def test_members_of_a_flat_set_are_found():
+    """Least squares alone gives a factor above 1 here: x = T (1, 1, 1) with parallel columns."""
+    net = LinearNetwork(
+        [LinearPart(np.eye(3), np.eye(3), Box([-9] * 3, [9] * 3), Box([-9] * 3, [9] * 3))]
+    )
+    Z = Zonotope(np.zeros(3), [[1.0, 2.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, 0.0]])
+    c = cs.PartContract((Z,), (Z,), (Z,), (Z,), (Z,))
+    r = cs.ContractSearchResult(net, True, (c,), np.zeros(0), (), (), 3, 0.0, "box")
+    assert np.allclose(r.factors(0, [3.0, 1.0, 0.0]), 1.0)
+    assert r.factors(0, [3.1, 1.0, 0.0]) is None and r.factors(0, [3.0, 1.0, 0.1]) is None
+
+
 def test_settings_of_the_potential_are_checked():
     net = time_varying(3)
     alpha = np.full(cs._Weights(net).size, 0.5)
@@ -492,6 +504,14 @@ def test_settings_of_the_potential_are_checked():
         evaluate_potential(net, alpha, beta=0.5)
     with pytest.raises(ValueError, match="assumed"):
         evaluate_potential(net, alpha, assumed="boxx")
+    with pytest.raises(ValueError, match="finite"):
+        evaluate_potential(net, alpha * np.nan)
+    with pytest.raises(ValueError, match="k >= 1"):
+        evaluate_potential(net, alpha, k=0)
+    with pytest.raises(ValueError, match="one base set per part"):
+        find_contracts(net, base_states=[None])
+    with pytest.raises(ValueError, match="weight_cost"):
+        find_contracts(net, "single", weight_cost=[1.0, 2.0])
 
 
 def test_a_small_number_of_generators_is_raised():
