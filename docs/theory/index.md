@@ -134,8 +134,8 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0148](R-0148.md) | how much extra disturbance a grid controller tolerates per cell and input, for safety, reachability, persistence and recurrence: distance from the successor box to the nearest cell outside the set of the fixed point that contained it; only the controller's inputs count [elementary]; two closed forms corrected, with counterexamples | published (preprint), with corrections; additions elementary | `aitsi2026specification`, `aitsi2025symbolic` |
 | [R-0149](R-0149.md) | finite models of a plant controlled over a network with delays and lost packets: the model of the loop keeps feedback refinement relations, not alternating simulations in which the plant's input depends on its state; a state packet counts from the instant it arrives; with packets held until their largest delay the past states drop out; lost input packets; first instants [elementary] | published (items 1 and 4), with corrections; additions elementary | `zamani2018symbolic`, `khaled2016symbolic`, `chen2018unsure` |
 | [R-0151](R-0151.md) | finite models of incrementally stable systems with time delays: stability bounds from bounds on the Jacobians, piecewise linear histories, bounds on size and curvature, unknown delays that vary [elementary]; counterexample to Theorem 5.2 of the source | Pola, Pepe, Di Benedetto and Tabuada 2010 (`pola2010symbolic`), Alg. 1, Prop. 5.3, Thm. 5.6; Xie, Russo and Middleton 2021 (`xie2021scalability`), Lemma 2 (inequality) | {mod}`ddma.methods.time_delay` |
-| [R-0156](R-0156.md) | affine models with extra states (Koopman-like): when one simulates another, as an alternating simulation; a linear program that suffices, coordinates that influence no output, a proof of "no" by one run, when no affine map exists [elementary]; Theorem 7 of the source needs a bounded error set for its "only if" | published, with a correction; additions elementary | `aspeel2024simulation` |
 | [R-0152](R-0152.md) | finite deterministic models with an error bound per state: the two readings when runs leave the domain, a least solution for the size of the sets on every graph, existence for a stable equilibrium on a compact set, with the condition on the allowed error that the printed theorem lacks; such systems are always incrementally stable [elementary] | published, with corrections; additions elementary | `coppola2025existence`, `tran2019convergence` |
+| [R-0156](R-0156.md) | affine models with extra states (Koopman-like): when one simulates another, as an alternating simulation; a linear program that suffices, coordinates that influence no output, a proof of "no" by one run, when no affine map exists [elementary]; Theorem 7 of the source needs a bounded error set for its "only if" | published, with a correction; additions elementary | `aspeel2024simulation` |
 
 ## New results (statements kept private until published)
 
@@ -287,6 +287,6 @@ R-0147
 R-0148
 R-0149
 R-0151
-R-0156
 R-0152
+R-0156
 ```
