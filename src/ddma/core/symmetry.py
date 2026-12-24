@@ -754,8 +754,12 @@ class SymmetricOracle:
         if not self.margin:
             return lo, hi
         size = 0.01 * np.maximum(np.abs(blo), np.abs(bhi))
-        if not isinstance(self.symmetry, TranslationSymmetry):  # the map mixes coordinates
-            size = size.max(axis=-1, keepdims=True)
+        if isinstance(self.symmetry, PlanarRigidSymmetry):  # a turn mixes the positions
+            pos = self.symmetry.pos
+            size[..., pos] = size[..., pos].max(axis=-1, keepdims=True)
+        elif not isinstance(self.symmetry, TranslationSymmetry):
+            size = size.max(axis=-1, keepdims=True) * np.ones_like(size)
+        size = np.where(np.isfinite(size), size, 0.0)  # an infinite bound needs no margin
         lo = lo - self.margin * np.maximum(size - 1 - np.abs(lo), 0.0)
         hi = hi + self.margin * np.maximum(size - 1 - np.abs(hi), 0.0)
         return widen(lo, hi, self.margin)

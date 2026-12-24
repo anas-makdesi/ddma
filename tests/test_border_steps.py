@@ -9,7 +9,7 @@ from ddma import RectangularPartition, safety
 from ddma.core import Box, BoxMeasurement, build_knowledge_abstraction, build_measured_abstraction
 from ddma.core.oracles import build_oracle_abstraction
 from ddma.core.sets import boxes_inside, unwiden, widen
-from ddma.core.symmetry import SymmetricOracle, TranslationSymmetry
+from ddma.core.symmetry import PlanarRigidSymmetry, SymmetricOracle, TranslationSymmetry
 from ddma.methods.embedding import (
     EmbeddingSystem,
     build_embedding_abstraction,
@@ -271,3 +271,24 @@ def test_learned_map_at_the_end_of_its_clipped_range():
     oracle = GPOracle(known, [], [0.0], clip={0: (0.0, 0.3)})
     _, yhi = oracle.box_image([[0.0]], [[0.1]], [[0.1 + 0.2]])
     assert abs(yhi[0, 0] - 0.3) < 1e-11
+
+
+def test_turned_boxes_with_large_positions():
+    """Positions above 100 cost no border cells of a coordinate that the turn leaves alone."""
+
+    def fly(x, u, w=None):
+        step = 250 * np.stack([np.cos(x[:, 2]), np.sin(x[:, 2])], axis=1)
+        return np.hstack([x[:, :2] + step, x[:, 2:]])
+
+    def bounds(symmetric):
+        J = np.zeros((4, 4))
+        J[:2, 2] = 250.0
+        image = JacobianBoundImage(fly, np.eye(4) - J, np.eye(4) + J)
+        if symmetric:
+            image = SymmetricOracle(image, PlanarRigidSymmetry(4, heading_step=np.pi / 4))
+        lo = np.array([[1000.0, 1000.0, np.pi / 2, 0.1]])
+        hi = np.array([[1500.0, 1500.0, 3 * np.pi / 4, 0.2]])
+        lo, hi = image.box_image(lo, hi, np.zeros((1, 1)))
+        return unwiden(lo, hi, 1e-12)[1][0, 3]
+
+    assert bounds(False) == bounds(True) == 0.2

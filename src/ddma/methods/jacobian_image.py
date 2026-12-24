@@ -283,8 +283,8 @@ class JacobianBoundImage:
     def _hold(self, lower, upper, found_lo, found_hi):
         """The boxes made to hold the values found on them. A lower bound above the upper one
         by more than rounding shows that the derivative bounds are wrong for ``f``: such a row
-        is left as it is, and the builders refuse it. (Bounds that are wrong by less are not
-        noticed; they are the caller's assumption.)"""
+        is left as it is, and the builders refuse it unless a wide disturbance box hides it.
+        (Bounds that are wrong by less are not noticed: they are the caller's assumption.)"""
         size = 1 + np.maximum(np.abs(found_lo), np.abs(found_hi))
         size = size + np.abs(lower) + np.abs(upper)
         ok = lower - upper <= self.margin * size

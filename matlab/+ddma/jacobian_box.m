@@ -75,7 +75,7 @@ for c = 0:(T - 1)
     up = min(up, fp + rise); dn = max(dn, fp - fall);
 end
 % the box holds the values found; a lower bound above the upper one by more than rounding
-% means wrong derivative bounds: such a row is left as it is (and refused by the builders)
+% means wrong derivative bounds: such a row is left as it is
 fmax = -inf(k, n); fmin = inf(k, n);
 for c = 0:(T - 1)
     fp = F(c*k + (1:k), :);
