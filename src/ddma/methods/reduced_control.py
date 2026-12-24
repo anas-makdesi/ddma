@@ -65,6 +65,7 @@ __all__ = [
     "ReducedControlResult",
     "steady_state",
     "balanced_reduction",
+    "projected_reduction",
     "error_range",
     "state_range",
     "build_reduced_abstraction",
@@ -209,6 +210,44 @@ def balanced_reduction(plant, order: int, u_ref, w_ref=None) -> ReducedModel:
         method="balanced truncation in deviation coordinates (tran2017order Sec. 3.1)",
         truncation=bt,
         reference={"x_s": xs, "u_ref": u_ref, "w_ref": w_ref},
+    )
+
+
+def projected_reduction(plant, M, V, u_ref, w_ref=None, *, method: str = "projection"):
+    """The :class:`ReducedModel` of a projection with matrices ``M`` (r, n) and ``V`` (n, r) in
+    deviation coordinates around the steady state :math:`x_s` at ``u_ref`` and ``w_ref``:
+    :math:`\\hat x^+ = M A V \\hat x + M B (u - u_{ref})`, :math:`\\hat y = C V \\hat x + C x_s`,
+    paired by :math:`\\hat x_0 = M (x_0 - x_s)`. Any matrices are allowed: :func:`error_range`
+    computes the error of whatever model results. ``method`` names the choice of the matrices.
+    The disturbance is left out, as in :func:`balanced_reduction`."""
+    _check_plant(plant)
+    n = plant.A.shape[0]
+    M, V = np.atleast_2d(np.asarray(M, float)), np.atleast_2d(np.asarray(V, float))
+    k = M.shape[0]
+    if M.shape != (k, n) or V.shape != (n, k):
+        raise ValueError(f"M must have shape (r, {n}) and V shape ({n}, r)")
+    u_ref = np.atleast_1d(np.asarray(u_ref, float))
+    xs = steady_state(plant, u_ref, w_ref)
+    B = M @ plant.B
+    reduced = LinearSystem(
+        A=M @ plant.A @ V,
+        B=B,
+        c=-(B @ u_ref),
+        C=plant.C @ V,
+        state_space=Box(np.full(k, -np.inf), np.full(k, np.inf)),
+        input_space=plant.input_space,
+        time=plant.time,
+        name=(plant.name + " " if plant.name else "") + f"({method}, k={k})",
+    )
+    return ReducedModel(
+        plant=plant,
+        system=reduced,
+        M=M,
+        m=-(M @ xs),
+        y_offset=plant.C @ xs,
+        order=k,
+        method=method,
+        reference={"x_s": xs, "u_ref": u_ref, "w_ref": w_ref, "P": V},
     )
 
 
@@ -738,12 +777,13 @@ def control_through_reduction(
     safe_output,
     steps: int,
     *,
-    order: int,
+    order: int | None = None,
     cells,
     inputs,
     u_ref=None,
     w_ref=None,
     grid_margin: float = 0.05,
+    model: ReducedModel | None = None,
 ) -> ReducedControlResult:
     """Finite-horizon output safety through a reduced model (R-0036): reduce by
     :func:`balanced_reduction` (reference: the centres of ``U`` and ``W`` by default), compute
@@ -751,7 +791,10 @@ def control_through_reduction(
     ``steps`` steps from the paired ``X0`` (enlarged by ``grid_margin`` of its width per side),
     shrink the safe output box step by step, run :func:`ddma.safety_horizon` and return the
     :class:`ReducedModelController`. ``cells``: cells per reduced axis; ``inputs``: the
-    input points (p, m), all in ``U``."""
+    input points (p, m), all in ``U``. ``model``: another reduced model of ``plant``, for example
+    from :func:`projected_reduction`, in place of ``order`` and the references."""
+    if model is not None and (u_ref is not None or w_ref is not None):
+        raise ValueError("the references belong to the model that is given")
     from ..synthesis.controllers import safety_horizon
 
     _check_plant(plant)
@@ -768,7 +811,14 @@ def control_through_reduction(
         W = _box(W, plant.E.shape[1], "W")
         if w_ref is None:
             w_ref = 0.5 * (W.lo + W.hi)
-    model = balanced_reduction(plant, order, u_ref, w_ref)
+    if model is None:
+        if order is None:
+            raise ValueError("give the order of the balanced truncation, or a model")
+        model = balanced_reduction(plant, order, u_ref, w_ref)
+    elif model.plant is not plant:
+        raise ValueError("the model reduces another plant")
+    elif order is not None and order != model.order:
+        raise ValueError("order differs from the order of the model")
     elo, ehi = error_range(model, X0, U, W, steps=steps)
     s = model.system
     rlo, rhi = state_range(s.A, s.B, s.c, X0, U, steps=steps, M=model.M, m=model.m)
@@ -805,8 +855,8 @@ def control_through_reduction(
         (elo, ehi),
         g,
         info={
-            "order": order,
-            "hsv": model.truncation.hsv,
+            "order": model.order,
+            "hsv": None if model.truncation is None else model.truncation.hsv,
             "cells": cells,
             "X0": X0,
             "U": U,

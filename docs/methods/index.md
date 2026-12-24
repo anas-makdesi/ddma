@@ -30,7 +30,9 @@ reduced-control
 aitsi2026specification
 girard2007constrained
 girard2009hierarchical
+niu2026approximate
 samari2025model
+burohman2023data
 pola2008approximately
 pola2009symbolic
 pola2010symbolic
@@ -40,6 +42,7 @@ girard2012controller
 zamani2012symbolic
 zamani2018compositional
 ghasemi2020compositional
+saoud2021assume
 zamani2018symbolic
 hsu2018multilayered
 ivanova2022lazy
@@ -75,6 +78,7 @@ edwards2023tradeoff
 abate2024bisimulation
 abate2025branching
 coppola2025existence
+kawano2020datadriven
 yang2024transition
 adams2022formal
 hashimoto2022learning
@@ -103,5 +107,6 @@ zamani2014symbolic
 jafarpour2025probabilistic
 luetzow2026datadriven
 samari2025abstraction
+besselink2012model
 bound-estimators
 ```
