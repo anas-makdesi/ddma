@@ -107,8 +107,10 @@ On `bas7_control` it certifies nothing: the disturbance of that building model l
 
 - The number of inputs must allow the reduced dynamics that are asked for: $A R - R \hat A = -B \Xi$ needs a solution. With exact data
   the function refuses otherwise. With noisy data it can return a model with a bound that is right but useless; `parts["reduction"]` is then large.
-- The units of the states do not matter within a factor of about 1,000. Beyond that, rounding makes the bounds larger or stops
+- The units of the states and inputs hardly matter within a factor of about 1,000. Beyond that, rounding makes the bounds larger or stops
   the function.
+- Data given as exact must fit a linear model up to rounding, state by state. A state whose recorded images are only rounding
+  (about 1e-17 instead of 0) is refused: set these images to 0 or give a small noise bound.
 - States and derivatives must be measured. The basis must be known.
 - Semidefinite programs (CVXPY): about six seconds for 20 states and one rate.
 - The controllers of the papers, made with SCOTS, are not rebuilt (see {doc}`../REPRODUCTION`).

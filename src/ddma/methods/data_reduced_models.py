@@ -447,9 +447,15 @@ class DataReducedModel:
             )
         if isinstance(system.time, ContinuousTime) != (self.time == "continuous"):
             raise ValueError("system and reduced model need the same kind of time")
+        mine, theirs = (getattr(a.time, "period", None) for a in (self.abstract, system))
+        if None not in (mine, theirs) and not np.isclose(mine, theirs, rtol=1e-12, atol=0):
+            raise ValueError(f"system has period {theirs}, the reduced model {mine}")
+        B = getattr(system, "B", None)
+        dims = [(np.shape(B)[1], m)] if np.ndim(B) == 2 else []
         for space, k in ((system.state_space, n), (system.input_space, m)):
-            if np.size(getattr(space, "lo", np.zeros(k))) != k:
-                raise ValueError(f"system must have {n} states and {m} inputs")
+            dims.append((np.size(getattr(space, "lo", np.zeros(k))), k))
+        if any(a != b for a, b in dims):
+            raise ValueError(f"system must have {n} states and {m} inputs")
         D, C, out = (getattr(system, a, None) for a in ("D", "C", "output_map"))
         x = np.random.default_rng(0).normal(size=(3, n))
         same = C is None or np.array_equal(np.atleast_2d(C), np.eye(n))
@@ -695,8 +701,8 @@ def _propose(cs: ConsistentSystems, m: int, W, rate, discrete, outputs, feedback
             y = cp.reshape(Y[i, :], (1, n), order="C")
             if np.isinf(g):
                 continue
-            g2 = np.array([[(float(g) * scale) ** 2 / unit]])
-            cons.append(cp.bmat([[Pi, y.T], [y, g2]]) >> 0)
+            y = y * float(np.sqrt(unit) / (float(g) * scale))  # row divided by the limit
+            cons.append(cp.bmat([[Pi, y.T], [y, np.eye(1)]]) >> 0)
     if not _solve(cp.Problem(cp.Minimize(t), cons)) or Pi.value is None:
         return None
     Pv = _sym(Pi.value)
@@ -955,12 +961,12 @@ def certified_reduced_model(
     state = (best, cols, ch, parts)
     # one more pass with the norm of the simulation function found
     w, V = np.linalg.eigh(best[1][2])
-    weight = (V * np.sqrt(w[0] / w)) @ V.T
-    cols2 = columns(weight)
-    ch2, parts2 = channels_of(*cols2)
-    new = search(cols2, _cover(ch2, sizes), ch2, [best[0]])
-    if new is not None and new[1][0] < best[1][0]:
-        state = (new, cols2, ch2, parts2)
+    if w[0] > 0:  # false only by rounding
+        cols2 = columns((V * np.sqrt(w[0] / w)) @ V.T)
+        ch2, parts2 = channels_of(*cols2)
+        new = search(cols2, _cover(ch2, sizes), ch2, [best[0]])
+        if new is not None and new[1][0] < best[1][0]:
+            state = (new, cols2, ch2, parts2)
     (_, (bound, K, Pi, rate, level)), (Q1, Q2, Q3), ch, parts = state
     w, V = np.linalg.eigh(Pi)
     T_ = V / np.sqrt(w)

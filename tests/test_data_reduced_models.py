@@ -4,7 +4,8 @@ theory register R-0155; Samari et al. 2025, 2026)."""
 import numpy as np
 import pytest
 
-from ddma.core import Box
+from ddma.core import Box, DiscreteTime, FiniteSet
+from ddma.core.statespace import LinearSystem
 from ddma.numerics.certificates import CertificateError
 
 pytest.importorskip("cvxpy")
@@ -422,3 +423,58 @@ def test_the_shared_benchmark_is_certified_from_data_alone():
     ).runs
     assert runs[0].metrics["certified_fraction"] > 0.8
     assert runs[0].metrics["violation_rate"] == 0.0
+
+
+@pytest.mark.parametrize("limit", [1e-3, 5.0])
+def test_a_loose_feedback_limit_never_refuses_what_a_tight_one_allows(limit):
+    """Exact data, second state in units 1e3 times smaller: the limit's row was badly scaled."""
+    rng = np.random.default_rng(13)
+    A, B = 0.4 * rng.normal(size=(3, 3)), rng.normal(size=(3, 2))
+    X, U = rng.uniform(-1, 1, (40, 3)), rng.uniform(-1, 1, (40, 2))
+    S = np.array([1.0, 1e3, 1.0])
+    model = certified_reduced_model(
+        X * S,
+        U,
+        (X @ A.T + U @ B.T) * S,
+        [[0.9]],
+        [[0.1]],
+        anchor=(np.eye(3)[:1], [[1.0]]),
+        x_hat_max=1.0,
+        u_hat_max=1.0,
+        time="discrete",
+        feedback_max=limit,
+        rates=[0.8],
+    )
+    assert np.max(model.coordinate_bounds() / S) < 1e-6
+
+
+def test_a_given_system_with_another_period_or_input_count_is_refused():
+    A = np.diag([0.8, 0.6])
+    rng = np.random.default_rng(0)
+    X, U = rng.uniform(-1, 1, (30, 2)), rng.uniform(-1, 1, (30, 2))
+    model = certified_reduced_model(
+        X,
+        U,
+        X @ A + U,
+        [[0.9]],
+        [[0.1]],
+        anchor=([[1.0, 0.0]], [[1.0]]),
+        x_hat_max=1.0,
+        u_hat_max=1.0,
+        rates=[0.8],
+        time="discrete",
+        period=0.1,
+    )
+    box = Box([-9.0, -9.0], [9.0, 9.0])
+
+    def system(B, inputs, period):
+        return LinearSystem(
+            A=A, B=B, C=np.eye(2), state_space=box, input_space=inputs, time=DiscreteTime(period)
+        )
+
+    model.as_abstraction(system=system(np.eye(2), box, 0.1))
+    with pytest.raises(ValueError, match="period"):
+        model.as_abstraction(system=system(np.eye(2), box, 0.5))
+    one = FiniteSet(np.array([[0.0], [1.0]]))
+    with pytest.raises(ValueError, match="2 inputs"):
+        model.as_abstraction(system=system(np.ones((2, 1)), one, 0.1))
