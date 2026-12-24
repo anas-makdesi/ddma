@@ -445,6 +445,18 @@ def test_malformed_plans_are_refused():
         assert "not a cycle" in CountingPlan(problem, empty, (c,), ([1],)).violations()[0]
     with pytest.raises(ValueError, match="one assignment"):
         CountingPlan(problem, empty, (stay,), ())
+    assert "per class" in CountingPlan(problem, (), (stay,), ([1],)).violations()[0]
+    none = CountingProblem(SWAP, [0, 0], [CountingConstraint(on_states(SWAP, 0, 1), 3)])
+    four = tuple(Cycle((0,), (0,)) for _ in range(4))  # 4 * 2^62 is 0 in 64 bits
+    huge = CountingPlan(none, empty[1:], four, ([2**62],) * 4)
+    assert "exceeds" in huge.violations()[0]
+    for method in ("integer", "select", "round"):
+        pytest.importorskip("scipy")
+        got = solve_counting(none, 2, [], method=method)
+        assert got.answer == "yes" and got.plan.violations() == []
+    for c in (Cycle((9,), (0,)), Cycle((0,), (9,)), Cycle((0,), (0,), 3)):
+        with pytest.raises(ValueError, match="given cycle"):
+            solve_counting(none, 2, [c])
 
 
 def test_model_inputs_are_checked():
@@ -461,6 +473,8 @@ def test_model_inputs_are_checked():
     assert np.array_equal(model.successor, clean.successor)
     with pytest.raises(ValueError, match="finite"):
         build([half, lambda r: float("nan")])
+    with pytest.raises(ValueError, match=">= 0"):
+        build(lambda r: -1.0)
     with pytest.raises(ValueError, match="per state coordinate"):
         model.counting_set(Box([0.0], [np.inf]))
 

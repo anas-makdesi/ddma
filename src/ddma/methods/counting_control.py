@@ -265,8 +265,7 @@ class PopulationModel:
         ``system`` (discrete time, output = state) to this model, with :meth:`relation` and
         :attr:`guarantee`. ``inputs`` (|P|, k): the concrete input behind each input number
         (default: the numbers). Nothing is recomputed. The state box of ``system`` must
-        contain all centres; the last one can lie ``eta / 2`` beyond an upper face of the
-        domain."""
+        contain all centres; they can lie up to ``eta / 2`` beyond a face of the domain."""
         from ..core._views import lattice_as_abstraction
 
         u = np.arange(self.n_inputs, dtype=float)[:, None] if inputs is None else inputs
@@ -330,6 +329,8 @@ def build_population_model(
     ]
     if not np.all(np.isfinite(used)):
         raise ValueError("beta and deviation must give finite numbers")
+    if min(float(b(eps)) for b in _per_input(beta, m, "beta")) < 0:
+        raise ValueError("beta must be >= 0")
     slack = eps - max(used)
     if not slack >= 0:
         raise ValueError(
@@ -694,10 +695,13 @@ class CountingPlan:
     def violations(self) -> list:
         """What is wrong with the plan, in words; an empty list proves that it solves the
         counting problem on the finite models for all time (source, Thm. 3)."""
-        P, T, bad = self.problem, self.horizon, []
-        now = [n.copy() for n in P.initial]
+        P, bad = self.problem, []
         if len(self.prefix) != P.n_classes:
             return ["the plan needs a prefix per class"]
+        T, now = self.horizon, [n.copy() for n in P.initial]
+        # no entry can exceed the number of subsystems; this also keeps every sum in range
+        if any(x.max(initial=0) > P.total for x in self.prefix + self.assignments):
+            return ["a number exceeds the number of subsystems"]
         for c in self.cycles:
             shape = P.successor[c.cls].shape if c.cls < P.n_classes else (0, 0)
             if max(c.states) >= shape[0] or max(c.inputs) >= shape[1]:
@@ -1049,8 +1053,12 @@ def solve_counting(
         raise ValueError("horizon must be >= 0")
     cycles = list(cycles)
     for c in cycles:
+        if c.cls >= problem.n_classes:
+            raise ValueError("a given cycle has a class that the problem does not have")
         U = problem.usable[c.cls]
         S = problem.successor[c.cls]
+        if max(c.states) >= S.shape[0] or max(c.inputs) >= S.shape[1]:
+            raise ValueError("a given cycle is not a cycle of the model")
         nxt = c.states[1:] + c.states[:1]
         if any(S[q, p] != r for q, p, r in zip(c.states, c.inputs, nxt)):
             raise ValueError("a given cycle is not a cycle of the model")
@@ -1067,9 +1075,12 @@ def solve_counting(
             return CountingResult("no", proof=proof, reason=proof.reason, size=size)
         return CountingResult("undecided", reason=reason, size=size)
 
+    if problem.total == 0:
+        nothing = tuple(np.zeros((horizon,) + S.shape, np.int64) for S in problem.successor)
+        return CountingResult("yes", CountingPlan(problem, nothing, (), ()), reason="no subsystems")
     if any(len(q) for q in problem.lost()):
         return no_plan("a first state cannot respect the constraints with bound 0")
-    if not cycles and problem.total > 0:
+    if not cycles:
         return no_plan("no cycles given")
     if method == "integer":
         prog = _Program(problem, horizon, cycles, joint_limit)
