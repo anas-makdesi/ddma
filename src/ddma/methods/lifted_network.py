@@ -71,7 +71,7 @@ _RESULT = "R-0162"
 MEMBER_TOL = 1e-9
 #: entries of a difference below this share of their own terms count as rounding
 SAME_TOL = 1e-13
-#: for a factor found by least squares also those below this share of the norms of its row and column
+#: with a factor from least squares, also those below this share of the norms of row and column
 FLOOR_TOL = 64 * np.finfo(float).eps
 #: rounding allowed in a distance, relative to the size of its terms
 ROUND_TOL = 1e-12
@@ -421,8 +421,8 @@ def reduce_part(
               E = P \\hat E - B (L_1 - L_2),
 
     with :math:`\\hat C = C P`, :math:`\\hat F = F P`. ValueError when they have no solution (to a
-    relative 1e-13 per entry; matrices rounded for print do not solve them, so give the small model and let
-    ddma compute :math:`Q, S, L_2`).
+    relative 1e-13 per entry; matrices rounded for print do not solve them, so give the small
+    model and let ddma compute :math:`Q, S, L_2`).
 
     - ``M``: positive definite, default the identity. Only its shape matters: a multiple of it gives
       the same output errors;
