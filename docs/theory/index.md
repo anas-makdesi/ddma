@@ -137,6 +137,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0152](R-0152.md) | finite deterministic models with an error bound per state: the two readings when runs leave the domain, a least solution for the size of the sets on every graph, existence for a stable equilibrium on a compact set, with the condition on the allowed error that the printed theorem lacks; such systems are always incrementally stable [elementary] | published, with corrections; additions elementary | `coppola2025existence`, `tran2019convergence` |
 | [R-0154](R-0154.md) | symbolic control of an unknown polynomial system through an interface from one short recording: relation with the input set, the finite model from the same recording, the class of systems, the best precision [elementary]; counterexamples to Theorem 2 and Remark 8 of the source | Samari, Zaker and Lavaei 2025 (`samari2025abstraction`), Lemma 1, Thms. 1, 2; De Persis, Rotulo and Tesi 2023 (`depersis2023learning`), Thm. 2 | {mod}`ddma.methods.data_interface` |
 | [R-0156](R-0156.md) | affine models with extra states (Koopman-like): when one simulates another, as an alternating simulation; a linear program that suffices, coordinates that influence no output, a proof of "no" by one run, when no affine map exists [elementary]; Theorem 7 of the source needs a bounded error set for its "only if" | published, with a correction; additions elementary | `aspeel2024simulation` |
+| [R-0172](R-0172.md) | a nonlinear system that follows a smaller one: error bound for quadratic functions, steady states of bilinear systems as the smaller system, the bound along one planned motion, how fast the smaller system may move, a correction that respects input limits [elementary] | published, additions elementary; Niu, Girard, Scarciotti 2026 (`niu2026approximate`), Thms. 2, 4; Niu, Shakib, Scarciotti 2025 (`niu2025bridging`) | {mod}`ddma.methods.nonlinear_hierarchical_control` |
 
 ## New results (statements kept private until published)
 
@@ -291,4 +292,5 @@ R-0151
 R-0152
 R-0154
 R-0156
+R-0172
 ```
