@@ -127,7 +127,8 @@ def test_nonlinear_part_with_bounds_or_samples():
     K = Box([-1.0], [1.0])
     F = natural_inclusion(f, 1, 0, 1)
     assert check_invariant_box(s, K, bounds=F).proven
-    assert not check_invariant_box(s, K, bounds=F, disturbances=Box([-1], [1.1])).holds
+    r = check_invariant_box(s, K, bounds=F, disturbances=Box([-1], [1.1]))
+    assert not r.proven and r.slack == pytest.approx(-0.1)
     sampled = check_invariant_box(s, K)
     assert sampled.holds and not sampled.proven and not sampled
     bad = check_invariant_box(s, K, disturbances=Box([-1], [1.5]))
@@ -140,7 +141,7 @@ def test_nan_is_never_proven(use_bounds):
     s = ContinuousTimeSystem(lambda x, u, w: x * np.nan, WIDE, NONE, None)
     b = (lambda *a: (np.array([np.nan]), np.array([np.nan]))) if use_bounds else None
     r = check_invariant_box(s, Box([0.0], [1.0]), bounds=b)
-    assert not r.holds and not r.proven
+    assert not r.proven and r.slack == -math.inf
 
 
 # --------------------------------------------------------------- the examples
@@ -168,6 +169,7 @@ def test_example_10_margin(eps, ok):
     net = ring([part], [[1.0]])
     c = InvarianceContract(
         Box([0.0], [2.0]), disturbances=Box([0.0], [4.0]), margin=eps, lipschitz="state",
+        signal_set=Box([0.0], [np.inf]),
         bounds=bounds,
     )  # fmt: skip
     r = check_network_contracts(net, [c])
@@ -309,3 +311,92 @@ def test_refusals():
         InvarianceContract(Box([0], [1]), margin=-1.0)
     with pytest.raises(ValueError, match="lipschitz"):
         InvarianceContract(Box([0], [1]), lipschitz="yes")
+
+
+# ------------------------------------------------- found by the reviews of PR 303
+
+
+@pytest.mark.parametrize("bad", [0, 1])
+@pytest.mark.parametrize("use_bounds", [True, False])
+def test_nan_on_one_face_is_not_forgotten(bad, use_bounds):
+    def speed(x):
+        v = np.where(np.asarray(x) == bad, np.nan, 0.5 - np.asarray(x))
+        return v
+
+    s = ContinuousTimeSystem(lambda x, u, w: speed(x), WIDE, NONE, None)
+    b = (lambda x_lo, x_hi, *a: (speed(x_lo), speed(x_lo))) if use_bounds else None
+    r = check_invariant_box(s, Box([0.0], [1.0]), bounds=b)
+    assert not r.proven and r.slack == -math.inf
+    assert r.worst[1] == ("lower", "upper")[bad]
+
+
+def test_bounds_with_a_nan_upper_end_or_the_wrong_order():
+    s = ContinuousTimeSystem(lambda x, u, w: x, WIDE, NONE, None)
+    K = Box([0.0], [1.0])
+    r = check_invariant_box(s, K, bounds=lambda *a: (np.array([np.nan]), np.array([0.0])))
+    assert not r.proven
+    with pytest.raises(ValueError, match="above the upper"):
+        check_invariant_box(s, K, bounds=lambda *a: (np.array([1.0]), np.array([-1.0])))
+
+
+def test_coarse_bounds_are_not_a_violation():
+    def f(x, u, w):
+        return w * x - w * x - 0.1 * x
+
+    s = ContinuousTimeSystem(f, WIDE, NONE, Box([-1], [1]))
+    r = check_invariant_box(s, Box([-1.0], [1.0]), bounds=natural_inclusion(f, 1, 0, 1))
+    assert r.holds and not r.proven and r.slack < 0
+    net = interconnect([s])
+    c = InvarianceContract(
+        Box([-1.0], [1.0]), lipschitz="all", bounds=natural_inclusion(f, 1, 0, 1)
+    )
+    rep = check_network_contracts(net, [c], initial="invariant")
+    assert not rep and "do not exclude" in rep.failures[0]
+
+
+def test_the_state_set_does_not_cut_the_margin():
+    """x' = sqrt(w - 1), w = x, on X = K = [0, 1]: x = 1 + t^2/4 leaves at once."""
+
+    def f(x, u, w):
+        return np.sqrt(np.maximum(w - 1, 0.0))
+
+    def bounds(x_lo, x_hi, u_lo, u_hi, w_lo, w_hi):
+        return f(None, None, w_lo), f(None, None, w_hi)
+
+    K = Box([0.0], [1.0])
+    part = ContinuousTimeSystem(f, K, NONE, WIDE, initial=Box([1.0], [1.0]))
+    net = ring([part], [[1.0]])
+    c = InvarianceContract(K, disturbances=K, margin=0.5, lipschitz="state", bounds=bounds)
+    r = check_network_contracts(net, [c])
+    assert r.rule.theorem == 2 and not r and "outside the assumption" in r.failures[0]
+    with pytest.raises(ValueError, match="does not contain its guarantee"):
+        small = InvarianceContract(K, margin=0.5, lipschitz="state", signal_set=Box([0], [0.5]))
+        check_network_contracts(net, [small])
+
+
+def test_initial_set_of_the_wrong_size():
+    net = ring([scalar(-1.0, 0.5)] * 2, [[0, 1], [1, 0]], initial=Box([0.0], [0.1]))
+    with pytest.raises(ValueError, match="initial set"):
+        check_network_contracts(net, [InvarianceContract(Box([-1.0], [1.0]))] * 2)
+
+
+def test_output_map_is_recognised_by_its_class():
+    class _LinearOutput:  # same name as the core's class, another map
+        def __call__(self, x):
+            return 5 * np.asarray(x)
+
+    part = LinearSystem(
+        A=[[-1.0]], E=[[1.0]], state_space=WIDE, input_space=NONE, disturbance=WIDE,
+        time=ContinuousTime(), output_map=_LinearOutput(),
+    )  # fmt: skip
+    net = ring([part], [[1.0]])
+    c = InvarianceContract(Box([-1.0], [1.0]), lipschitz="all")
+    assert not check_network_contracts(net, [c], initial="invariant")
+
+
+def test_very_large_numbers_do_not_raise():
+    s = scalar(-1e308, 1.0)
+    r = check_invariant_box(s, Box([-10.0], [10.0]), disturbances=Box([0.0], [0.0]))
+    assert r.proven and r.slack >= 1e308
+    r = check_invariant_box(s, Box([10.0], [20.0]), disturbances=Box([0.0], [0.0]))
+    assert not r.holds and r.slack == -math.inf

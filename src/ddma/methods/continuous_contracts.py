@@ -17,14 +17,15 @@ continuous time there is no next step, and weak contracts around a loop can fail
 is needed, and :func:`check_network_contracts` looks for one:
 
 - **Theorem 1**: no loop in the wiring; weak contracts suffice.
-- **Theorem 3**: vector fields, outputs and couplings are Lipschitz; weak contracts suffice, also
-  in loops.
+- **Theorem 3**: vector fields, outputs and couplings are Lipschitz; invariant sets :math:`K_i`
+  suffice, also in loops.
 - **Theorem 2**: every loop contains a part with a strong contract, and the guarantees are closed.
   A weak contract becomes strong when its guarantee is enlarged by a **margin**
   :math:`\\varepsilon > 0` (Prop. 2).
 
 Weak satisfaction is certified by the box :math:`K_i` itself (Prop. 4, "if"): the vector field
-points into :math:`K_i` on each of its faces, for every received value in :math:`A_i`. For a
+points into :math:`K_i` on each of its faces, for every received value in :math:`A_i`, and is
+Lipschitz in the state. For a
 :class:`~ddma.core.LinearSystem` this is decided in exact arithmetic, two numbers per coordinate,
 so the cost grows with the size of the parts and not with the product of their state sets.
 
@@ -46,7 +47,6 @@ import numpy as np
 from ..core import Assumption, Citation, Guarantee
 from ..core.contracts import (
     _external,
-    _linear_output,
     _network_initial_parts,
     _sample_box,
     _signal_dims,
@@ -54,9 +54,10 @@ from ..core.contracts import (
 )
 from ..core.interconnection import LinearCoupling
 from ..core.sets import Box
-from ..core.statespace import LinearSystem, rk4_step
+from ..core.statespace import LinearSystem, _LinearOutput, rk4_step
+from ..core.systems import identity_output
 from ..core.timedomain import ContinuousTime
-from ..numerics.polynomials import round_down, round_up
+from ..numerics.polynomials import round_up
 
 __all__ = [
     "CompositionRule",
@@ -72,6 +73,7 @@ __all__ = [
 
 SOURCE = "saoud2021assume"
 LIPSCHITZ = ("all", "state", "none")
+_MAX = Fraction(np.finfo(float).max)
 
 
 # ------------------------------------------------------------------- exact intervals
@@ -92,9 +94,18 @@ def _exact_box(B: Box) -> tuple[list, list]:
 
 def _float_box(iv) -> tuple[np.ndarray, np.ndarray]:
     """Floats that contain the interval vector (rounded outwards)."""
-    lo = [v if isinstance(v, float) else round_down(v) for v in iv[0]]
-    hi = [v if isinstance(v, float) else round_up(v) for v in iv[1]]
+    lo = [-_up(-v) for v in iv[0]]
+    hi = [_up(v) for v in iv[1]]
     return np.array(lo, dtype=float), np.array(hi, dtype=float)
+
+
+def _up(v) -> float:
+    """The smallest float (or ``inf``) that is at least ``v``."""
+    if isinstance(v, float):
+        return v
+    if abs(v) > _MAX:
+        return math.inf if v > 0 else -float(_MAX)
+    return round_up(v)
 
 
 def _least(row, lo, hi, start=Fraction(0)):
@@ -120,7 +131,10 @@ def _image(M, lo, hi) -> tuple[list, list]:
 
 
 def _within(a, b) -> bool:
-    return all(x >= y for x, y in zip(a[0], b[0])) and all(x <= y for x, y in zip(a[1], b[1]))
+    """Whether the interval vector ``a`` lies in ``b`` (the lengths must agree)."""
+    return all(x >= y for x, y in zip(a[0], b[0], strict=True)) and all(
+        x <= y for x, y in zip(a[1], b[1], strict=True)
+    )
 
 
 # ------------------------------------------------------------------------- records
@@ -140,11 +154,16 @@ class InvarianceContract:
     - ``margin`` :math:`\\varepsilon \\ge 0`: with a positive margin the part has a strong contract
       for the guarantee :math:`G_i` enlarged by :math:`\\varepsilon` on every side (Prop. 2). Only
       used when Theorem 2 is needed; the state still stays in :math:`K_i`.
+    - ``signal_set``: a closed box that the read signal cannot leave for reasons that have
+      nothing to do with the contract, for example :math:`[0, \\infty)` for a
+      quantity that is never negative. Only used to cut the enlarged guarantee, and it becomes an
+      assumption of the guarantee. The state set of the system is not used for this: a run may leave it.
     - ``lipschitz``: ``"all"`` if near :math:`K_i \\times A_i` the vector field is Lipschitz in
       :math:`(x, u, w)` and the output map is Lipschitz; ``"state"`` if the vector field is
       Lipschitz in :math:`x` only, with one constant for all received values in :math:`A_i`, and
       the output map is continuous; ``"none"``. Known for a :class:`~ddma.core.LinearSystem`; for
-      any other system it is the user's statement and becomes an assumption of the guarantee.
+      any other system it is the user's statement and becomes an assumption of the guarantee. "Near"
+      means within some fixed distance.
     - ``bounds``: for a nonlinear part, a function ``(x_lo, x_hi, u_lo, u_hi, w_lo, w_hi) -> (lo,
       hi)`` that bounds :math:`f_i` over boxes, for example a
       :class:`~ddma.methods.embedding.InclusionFunction`. Without it the faces are only sampled.
@@ -155,12 +174,13 @@ class InvarianceContract:
     disturbances: Any = None
     guarantee: Any = None
     margin: float = 0.0
+    signal_set: Any = None
     lipschitz: str | None = None
     bounds: Callable | None = None
     note: str = ""
 
     def __post_init__(self):
-        for k in ("invariant", "inputs", "disturbances", "guarantee"):
+        for k in ("invariant", "inputs", "disturbances", "guarantee", "signal_set"):
             v = getattr(self, k)
             if v is None and k != "invariant":
                 continue
@@ -176,12 +196,12 @@ class InvarianceContract:
 class FaceCheck:
     """Whether the vector field points into a box on all of its faces.
 
-    - ``holds``: no face was found where it points outwards; ``proven``: this holds on the whole
-      of every face.
+    - ``holds``: no point was found where it points outwards; ``proven``: there is none on any
+      face. Bounds that are too coarse give ``holds`` without ``proven``.
     - ``how``: ``"exact"`` (linear part, exact arithmetic), ``"bounds"`` (the given bounds of the
       vector field, evaluated in floating point) or ``"samples"``.
-    - ``slack``: the smallest inward speed found over all faces (negative: outwards; ``inf``: the
-      box has no finite face).
+    - ``slack``: the smallest inward speed over all faces, for ``"bounds"`` a lower bound of it
+      (negative: outwards; ``inf``: the box has no finite face).
     - ``worst``: ``(coordinate, side, x, u, w)`` where the slack was found (``u``, ``w``, ``x``
       are None for ``"bounds"``), None without faces.
     """
@@ -296,14 +316,15 @@ def _check_faces(comp, K: Box, U, W, bounds, samples: int, seed: int) -> FaceChe
             hi = k_hi[:j] + [v] + k_hi[j + 1 :] + U[1] + W[1]
             inward, at = _least(s * M[j], lo, hi, s * Fraction(float(comp.c[j])))
             if worst is None or inward < best:
-                pt = np.array([float(a) for a in at])
+                pt = _float_box((at, at))[1]
                 best = inward
                 worst = (j, side(s), pt[:n], pt[n : n + n_u], pt[n + n_u :])
         ok = best >= 0
-        return FaceCheck(ok, ok, "exact", float(best), worst)
+        return FaceCheck(ok, ok, "exact", 0.0 - _up(-best), worst)
 
     (u_lo, u_hi), (w_lo, w_hi) = _float_box(U), _float_box(W)
     if bounds is not None:
+        outwards = False
         for j, s, v in sides:
             lo, hi = np.array(K.lo), np.array(K.hi)
             lo[j] = hi[j] = float(v)
@@ -311,11 +332,14 @@ def _check_faces(comp, K: Box, U, W, bounds, samples: int, seed: int) -> FaceChe
             f_lo, f_hi = np.asarray(f_lo, float).reshape(-1), np.asarray(f_hi, float).reshape(-1)
             if f_lo.size != n or f_hi.size != n:
                 raise ValueError(f"bounds must return two vectors of length {n}")
-            inward = float(f_lo[j] if s > 0 else -f_hi[j])
-            if not inward >= best:  # also catches nan
+            if f_lo[j] > f_hi[j]:
+                raise ValueError("bounds returned a lower bound above the upper bound")
+            unknown = np.isnan(f_lo[j]) or np.isnan(f_hi[j])  # nan: nothing is known
+            inward = -math.inf if unknown else float(f_lo[j] if s > 0 else -f_hi[j])
+            outwards |= bool((f_hi[j] if s > 0 else -f_lo[j]) < 0)
+            if worst is None or inward < best:
                 best, worst = inward, (j, side(s), None, None, None)
-        ok = best >= 0
-        return FaceCheck(ok, ok, "bounds", best, worst)
+        return FaceCheck(not outwards, best >= 0, "bounds", best, worst)
 
     rng = np.random.default_rng(seed)
     x = _sample_box(K, rng, samples)
@@ -324,8 +348,9 @@ def _check_faces(comp, K: Box, U, W, bounds, samples: int, seed: int) -> FaceChe
     for j, s, v in sides:
         xj = _face_points(K, j, float(v), x)
         inward = s * np.asarray(comp.rhs(xj, u, w), dtype=float).reshape(samples, n)[:, j]
-        r = int(np.argmin(inward))  # a nan counts as the minimum
-        if not inward[r] >= best:
+        inward = np.where(np.isnan(inward), -math.inf, inward)
+        r = int(np.argmin(inward))
+        if worst is None or inward[r] < best:
             best, worst = float(inward[r]), (j, side(s), xj[r], u[r], w[r])
     return FaceCheck(best >= 0, False, "samples", best, worst)
 
@@ -477,6 +502,15 @@ def _contract_list(net, contracts) -> tuple:
     return out
 
 
+def _linear_output(comp) -> bool:
+    """The output is :math:`C x` with the matrix of the linear system."""
+    return isinstance(comp, LinearSystem) and (
+        comp.output_map is None
+        or comp.output_map is identity_output
+        or isinstance(comp.output_map, _LinearOutput)
+    )
+
+
 def _level(comp, c: InvarianceContract) -> str:
     """What is Lipschitz: for a linear part known, otherwise as stated."""
     known = isinstance(comp, LinearSystem) and _linear_output(comp)
@@ -492,8 +526,6 @@ def _signal_of(net, comp, c: InvarianceContract):
         return K, True
     if _linear_output(comp):
         return _image(np.asarray(comp.C, dtype=float), *K), True
-    from ..core.systems import identity_output
-
     if comp.output_map is None or comp.output_map is identity_output:
         return K, True
     y = np.asarray(comp.output(_sample_box(c.invariant, np.random.default_rng(0), 2000)), float)
@@ -526,6 +558,8 @@ def check_network_contracts(
     :math:`A_i`, that the initial states lie in :math:`K_i`, and the faces of :math:`K_i`
     (:func:`check_invariant_box`). Linear couplings and linear parts are decided exactly. A
     nonlinear coupling is refused: move it into the vector field of the part that reads it.
+    The range of a nonlinear output map is only sampled, which gives no guarantee: let the couplings
+    read the states and put the output map into the vector fields that use it.
     """
     if not isinstance(net.system.time, ContinuousTime):
         raise TypeError("a continuous-time network is needed; ddma.core.check_contracts covers DT")
@@ -576,18 +610,21 @@ def check_network_contracts(
                 failures.append(f"component {names[i]!r}: its output can leave the guarantee")
             Y = G
         if rule.theorem == 2 and c.margin > 0:
-            eps = Fraction(float(c.margin))
+            G, eps = Y, Fraction(float(c.margin))
             Y = [v - eps for v in Y[0]], [v + eps for v in Y[1]]
-            space = comp.state_space if net.reads == "state" else comp.output_space
-            if isinstance(space, Box) and space.dim == n:  # B_eps(G_Y) within M(Y)
-                S = _exact_box(space)
-                cut = (
-                    [max(a, b) for a, b in zip(Y[0], S[0])],
-                    [min(a, b) for a, b in zip(Y[1], S[1])],
+            if c.signal_set is not None:
+                if c.signal_set.dim != n:
+                    raise ValueError(f"the signal set of {names[i]!r} must have dimension {n}")
+                S = _exact_box(c.signal_set)
+                if not _within(G, S):
+                    raise ValueError(
+                        f"the signal set of {names[i]!r} does not contain its guarantee"
+                    )
+                Y = (
+                    [max(a, b) for a, b in zip(Y[0], S[0], strict=True)],
+                    [min(a, b) for a, b in zip(Y[1], S[1], strict=True)],
                 )
-                if cut != Y:
-                    clipped.append(names[i])
-                Y = cut
+                clipped.append(names[i])
         G_lo += Y[0]
         G_hi += Y[1]
 
@@ -625,18 +662,24 @@ def check_network_contracts(
                 r = a
             A.append(r)
         used.append(tuple(Box(*_float_box(a)) for a in A))
+        if parts[i].dim != c.invariant.dim:
+            raise ValueError(
+                f"the network's initial set gives {names[i]!r} {parts[i].dim} coordinates, its "
+                f"state has {c.invariant.dim}"
+            )
         if not _within(_exact_box(parts[i]), _exact_box(c.invariant)):
             failures.append(f"component {names[i]!r}: it can start outside its invariant")
         f = _check_faces(comp, c.invariant, A[0], A[1], c.bounds, samples, seed + i)
         faces.append(f)
         if not f.proven:
             where = f"coordinate {f.worst[0]}, {f.worst[1]} face"
-            failures.append(
-                f"component {names[i]!r}: the vector field points outwards on a face ({where}, "
-                f"speed {-f.slack:.6g})"
-                if not f.holds
-                else f"component {names[i]!r}: the faces were only sampled"
-            )
+            if not f.holds:
+                why = f"the vector field points outwards on a face ({where}, speed {-f.slack:.6g})"
+            elif f.how == "bounds":
+                why = f"the given bounds do not exclude an outward speed ({where}, {-f.slack:.6g})"
+            else:
+                why = "the faces were only sampled"
+            failures.append(f"component {names[i]!r}: {why}")
 
     g = None
     if not failures:
@@ -688,7 +731,9 @@ def _guarantee(net, cs, levels, rule, Ue, We, initial, clipped) -> Guarantee:
         out.append(
             Assumption(
                 "signal_set",
-                f"the signals of {', '.join(clipped)} have no values outside their own set",
+                f"the signals of {', '.join(clipped)} cannot leave their signal sets, whatever the "
+                "other parts do, as stated by the user",
+                parameters={nm: c.signal_set for nm, c in zip(names, cs) if nm in clipped},
             )
         )
     where = {

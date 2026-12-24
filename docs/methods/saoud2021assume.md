@@ -1,7 +1,7 @@
 # Contracts between the parts of a network in continuous time (Saoud, Girard and Fribourg 2021)
 
 **Source:** `saoud2021assume` (Automatica 134:109910, 2021; read as the preprint HAL hal-02196511v2, whose
-numbering is used here), Defs. 5 to 9, Thms. 1 to 3, Props. 2 to 4, Examples 5 to 11. Theory register
+numbering is used here), Defs. 5 to 9, Thms. 1 to 3, Props. 2 and 4, Examples 5 to 11. Theory register
 [R-0159](../theory/R-0159.md).
 **Code:** {mod}`ddma.methods.continuous_contracts` ({func}`~ddma.methods.continuous_contracts.check_network_contracts`,
 {func}`~ddma.methods.continuous_contracts.check_invariant_box`,
@@ -45,11 +45,11 @@ every run keeps every part in its box. It rests on one of three theorems:
 | 3 | allowed | each part keeps its box, everything Lipschitz |
 | 2 | allowed | each part keeps its box, and in every loop one part has a margin $\varepsilon > 0$: its neighbours accept its box enlarged by $\varepsilon$ |
 
-A part keeps its box $K_i$ when its vector field points inwards on every face. For a linear part these are $2 n_i$ numbers, computed without
+A part keeps its box $K_i$ when its vector field is Lipschitz in the state and does not point outwards on any face. For a linear part these are $2 n_i$ numbers, computed without
 rounding.
 
 ddma differs from the source in one premise. The source's Theorem 3 asks for contracts that hold; ddma asks for the boxes
-that prove them. With state sets that runs could leave, the printed version is not enough (R-0159, item 6, with a
+that prove them. With state sets that have a boundary, the printed version is not enough (R-0159, item 6, with a
 counterexample; the journal version could not be compared).
 
 ## Use
@@ -97,6 +97,9 @@ loads in $[-1, 13]$ A and for no larger interval. The voltage for equal loads of
 
 ## Limits
 
+- Outputs that are not linear give no guarantee (their range is only sampled); let the couplings read the states instead.
+- A margin is never cut at the edge of the state set, since runs may leave it. If a signal cannot leave a set for another reason, the user states that
+  (`signal_set`), and it becomes an assumption of the guarantee.
 - The boxes $K_i$ are given by the user; ddma does not search for them.
 - No contracts on whole signals (time windows, temporal logic), no controllers that enforce a contract.
 - Components with a sampled or delayed output (Examples 7 and 8) can be declared strong in

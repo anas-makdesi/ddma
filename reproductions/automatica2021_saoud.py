@@ -102,6 +102,7 @@ def example_10():
             Box([0.0], [a]),
             disturbances=Box([0.0], [a**2]),
             margin=eps,
+            signal_set=HALF_LINE,
             lipschitz="state",
             bounds=root_bounds(True),
         )

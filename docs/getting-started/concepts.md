@@ -524,7 +524,7 @@ simulation from $Z$ to $Y$ with equal outputs and the same input. The converse f
 
 **Contracts in continuous time** (Saoud, Girard and Fribourg 2021, Def. 5 and 7, `saoud2021assume`). Part $i$ of a network receives $r_i = (u_i, w_i)$ and is read
 through $z_i = H_i(x_i)$. Its contract assumes $r_i(t) \in A_i$ and guarantees $x_i(t) \in K_i$, $z_i(t) \in G_i$. It holds **weakly** if the guarantee lasts as long
-as the assumption, **strongly** if the guarantee on $z_i$ lasts a little longer, for some $\delta > 0$ that may depend on the run and the time (here $\delta$ is a time,
+as the assumption, **strongly** if the guarantee on $z_i$ holds at time 0 and always lasts a little longer than the assumption, for some $\delta > 0$ that may depend on the run and the time (here $\delta$ is a time,
 not a probability error). The margin $\varepsilon$ enlarges $G_i$ (R-0159, item 4). The source writes $S_{W_1}, S_{W_2}$ for $A_i$, $S_X$, $S_Y$ for the guarantees.
 
 **Steps of different length** (Janssens, Banse, Calbert and Jungers 2025, eq. (6),
