@@ -380,7 +380,7 @@ def paper_b():
         print(
             f"  ddma, recorded with inputs up to {amp:.0f}: |Q1| {mod.info['norms']['Q1']:.2f}, "
             f"bound {mod.output_bound():.2f}, simulated error {e:.2f}, "
-            f"proven |x10| <= {max(-box.lo[9], box.hi[9]):.2f} (|N| <= 4 needs 6.37)"
+            f"proven |x10| <= {max(-box.lo[9], box.hi[9]):.1f} (|N| <= 4 needs 6.37)"
         )
         assert e <= mod.output_bound()
 

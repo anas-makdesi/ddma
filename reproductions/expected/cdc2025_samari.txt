@@ -42,8 +42,8 @@ B. Samari, Sandberg, Johansson, Lavaei 2026 (nonlinear, noisy derivatives)
  academic system: 12 states -> 2
   printed norms in the formulas: rho 0.0202, eta 0.7500, bound 1.6312
   printed:                       rho 0.0202, eta 0.7502, bound 1.6314
-  ddma, recorded with inputs up to 10: |Q1| 6.62, bound 2.52, simulated error 0.33, proven |x10| <= 9.28 (|N| <= 4 needs 6.37)
-  ddma, recorded with inputs up to 60: |Q1| 1.09, bound 0.79, simulated error 0.34, proven |x10| <= 5.36 (|N| <= 4 needs 6.37)
+  ddma, recorded with inputs up to 10: |Q1| 6.62, bound 2.52, simulated error 0.33, proven |x10| <= 9.3 (|N| <= 4 needs 6.37)
+  ddma, recorded with inputs up to 60: |Q1| 1.09, bound 0.79, simulated error 0.34, proven |x10| <= 5.4 (|N| <= 4 needs 6.37)
 C. Samari, Sandberg, Johansson, Lavaei 2026 (discrete time, disturbance)
  six states -> 2
   printed norms in the formulas: rho 7.2662e-07, psi 2.4737e-04, bound 0.0436
