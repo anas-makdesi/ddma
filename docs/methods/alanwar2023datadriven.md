@@ -60,7 +60,8 @@ every state the true system can reach at step $k$ (Def. 4).
    keeps the sets small.
 
 ddma's own choices, all keeping the guarantee (R-0088 steps 5-8): the vectorised constraints
-are compressed to their rank by an SVD; data that no noise in $\mathcal{Z}_w$ explains are
+are compressed to their rank by an SVD (in a basis that only their row space fixes, so that
+the reduced sets are the same on every processor); data that no noise in $\mathcal{Z}_w$ explains are
 refused (a linear program checks that the constrained noise set is not empty), and so are side
 information that no model meets and almost rank-deficient data; side
 information entries with $\bar R_{ij} = 0$ get no factor; the reduction (Girard's by

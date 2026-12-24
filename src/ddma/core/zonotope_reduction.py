@@ -77,6 +77,8 @@ FIXED_TOL = 1e-11
 MAX_ROW_ERROR = 1e-7
 #: a constraint that depends on the others up to this (relative) counts as a repetition
 DEPENDENT_TOL = 1e-10
+#: pivots that differ by less than this (relative) count as equal, and the first one is taken
+TIE_TOL = 1e-9
 
 
 def register_zonotope_reduction(name: str, fn: Callable, source: str) -> None:
@@ -265,8 +267,9 @@ def _rref(A: np.ndarray, b: np.ndarray, base: np.ndarray, T: np.ndarray | None =
                 continue
             cand = np.abs(A[i]) / rn
             cand[used_cols] = -1.0
-            j = int(np.argmax(cand))
-            if err[i] <= MAX_ROW_ERROR * np.abs(A[i, j]) and cand[j] > best:
+            # the first of (nearly) equal entries: rounding must not choose the pivot
+            j = int(np.argmax(cand >= (1 - TIE_TOL) * cand.max()))
+            if err[i] <= MAX_ROW_ERROR * np.abs(A[i, j]) and cand[j] * (1 - TIE_TOL) > best:
                 best, bi, bj = cand[j], i, j
         if bi < 0:
             break
