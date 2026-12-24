@@ -22,8 +22,8 @@ What is here (theory register R-0165)
   \\varepsilon`, that uses the decay :math:`\\lambda` (item 3).
 - :class:`SpaceReduction`: a coarse and a fine space grid. Theorem 3 of the source, the error
   bound of this step, is **false as stated** (item 4); this class has a corrected bound (item 5).
-- :func:`certify_plan`: what a plan achieves on a system of any size, for a whole ball of initial
-  states, from one simulation (item 6).
+- :func:`certify_plan`: what a plan achieves on a system of any size, for all initial
+  states of the cube in a ball, from one simulation (item 6).
 
 Scope: the guarantees are about the space-discretised equation, as in the source. The distance to
 the partial differential equation itself is not bounded, here or there.
@@ -167,8 +167,7 @@ class DiffusionSystem:
     def one_sided_lipschitz(self) -> float:
         """:math:`\\lambda = \\lambda_{\\max}(A) + \\sup f'` (proof of Prop. 2 of the source): two
         solutions in the cube with the same input satisfy :math:`\\|y(t) - y'(t)\\| \\le
-        e^{\\lambda t} \\|y(0) -
-        y'(0)\\|` in the Euclidean norm."""
+        e^{\\lambda t} \\|y(0) - y'(0)\\|` in the Euclidean norm."""
         return self._osl
 
     @property
@@ -219,8 +218,8 @@ class DiffusionSystem:
         dt = float(tau) / n
         if dt > self.max_step() * (1 + 1e-9):  # the margin is for the rounding of the quotient
             raise ValueError(
-                f"Euler step {dt:.3g} above {self.max_step():.3g}: the scheme may leave the cube; "
-                f"use at least {int(np.ceil(tau / self.max_step()))} substeps"
+                f"step {dt:.3g} above {self.max_step():.3g}, where the Euler scheme may leave "
+                f"the cube; use at least {int(np.ceil(tau / self.max_step()))} substeps"
             )
         return dt
 
@@ -301,8 +300,8 @@ class PlanCertificate:
 
     ``states`` (k + 1, M): the simulated states at the switching times; ``radius`` (k + 1,): every
     solution that starts in the cube within ``radius[0]`` of ``states[0]`` is within ``radius[j]``
-    of
-    ``states[j]`` after ``j`` periods; ``distance``: from the last simulated state to the goal."""
+    of ``states[j]`` after ``j`` periods; ``distance``: from the last simulated state to the
+    goal."""
 
     states: np.ndarray
     radius: np.ndarray
@@ -439,9 +438,9 @@ class HorizonPlanner:
 
     def precision(self, stages: int, e0: float | None = None) -> np.ndarray:
         """:math:`e_0, \\dots, e_k` with :math:`e_{j+1} = e^{\\lambda p \\tau} e_j + \\rho +
-        \\varepsilon`: a solution and the grid model that start within ``e0`` (default
-        :math:`\\varepsilon`) and use the same words of ``word`` :math:`= p` modes are within
-        :math:`e_j` after ``j`` words (R-0165, item 3)."""
+        \\varepsilon`: a solution in the cube and the grid model that start within ``e0``
+        (default :math:`\\varepsilon`) and use the same words of ``word`` :math:`= p` modes are
+        within :math:`e_j` after ``j`` words (R-0165, item 3)."""
         c = np.exp(self.diffusion.one_sided_lipschitz * self.tau * int(self.word))
         e = [self.rounding if e0 is None else float(e0)]
         for _ in range(int(stages)):

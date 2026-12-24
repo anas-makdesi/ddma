@@ -206,6 +206,20 @@ def test_theorem_3_of_the_source_is_false():
     assert np.allclose(SpaceReduction(fine, coarse, pair_average(1)).residual(rest, 0), 0)
 
 
+def test_theorem_3_is_false_with_means_for_nonlinear_reactions():
+    # with weak diffusion the pair mean of two solutions of y' = f(y) is not a solution
+    f = Reaction(lambda y: 1 - y / 2 - y**2 / 2, slope=(-1.5, -0.5), curvature=1.0)
+    fine, coarse = (reaction_diffusion(n, f, [0.0], sigma=0.01, length=3) for n in (2, 1))
+    P, y2 = pair_average(1), np.array([0.0, 1.0])
+    K2 = np.abs(P @ fine.A - coarse.A @ P).sum()  # the entries have one sign: largest at (1, 1)
+    bound = K2 / abs(coarse.one_sided_lipschitz)
+    assert bound == pytest.approx(0.01 / 9 / (0.5 + 0.08 / 9))
+    error = P @ fine.euler(y2[None], 0, 0.56, 5000)[0] - coarse.euler([P @ y2], 0, 0.56, 5000)[0]
+    assert abs(error[0]) == pytest.approx(0.0277, abs=2e-4)
+    assert abs(error[0]) > 10 * bound
+    assert abs(error[0]) <= SpaceReduction(fine, coarse, P).error_bound
+
+
 @pytest.mark.parametrize("projection", [None, pair_average(3)])
 def test_reduction_bound(projection):
     fine, coarse = equation(6), equation(3)

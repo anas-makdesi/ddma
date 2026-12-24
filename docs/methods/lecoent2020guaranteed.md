@@ -84,8 +84,9 @@ The Euler step must shrink like $h^2$ for the scheme to be stable.
 - **Theorem 3 is false as stated** (MAJOR). It bounds the error between $2 M_1$ and $M_1$ space points, compared through $\tfrac{1}{\sqrt 2}$ times the sum of neighbouring pairs. This map does not keep a
   constant profile: 0.3 everywhere becomes 0.42, while the coarse equation stays at 0.3. Counterexample with 2 and 1 points: error 0.124, bound 0.083. The proof also drops the
   mismatch of the boundary terms. With true averages a bound holds that has the missing terms.
-  For true averages, equal values at both ends and affine $f$ the source's bound is right; for other $f$ its proof has a gap and no counterexample is known.
-- The printed bound of Example 2, 17.9, is not what the paper's formula gives (33.1, from the corners of the cube). Both are larger than any possible distance ($\sqrt{10}$ with the source's map), so the theorem gives no information there.
+  True averages alone do not repair the theorem: for $f(y) = 1 - \tfrac12 y - \tfrac12 y^2$ and weak diffusion ($\sigma = 0.01$) the error reaches 0.028 and the bound is 0.002. Only for true averages, equal values at both ends
+  and affine $f$ is the source's bound right.
+- The printed bound of Example 2, 17.9, is not what the paper's formula gives (33.1, from the corners of the cube with $\lambda = -0.340$; 34.9 with the printed $\lambda$). Both are larger than any possible distance ($\sqrt{10}$ with the source's map), so the theorem gives no information there.
 - $\lambda$ is printed as $-0.322$; $\lambda_{\max}(A) + \sup f' = -0.340$. The printed value is on the safe side.
 - Table 2 measures the projected profile against 0.3, but the projected goal is 0.42 in every entry. A perfect profile would get 0.278 in this table.
 - The constant $C$ of Example 1 is printed as 10.33 to 11.85. Its definition, $\sup L \|F\|$, gives 91.5; $\sup \|F\|$ alone is 10.06. With 91.5 the condition of Theorem 1 asks for steps below
@@ -113,7 +114,7 @@ Not in the paper: the plan for $\sigma = 1$ and words of 4 modes, made on 5 poin
 | points | 5 | 10 | 20 | 40 |
 |---|---|---|---|---|
 | simulated | 0.047 | 0.056 | 0.071 | 0.081 |
-| proven for the whole ball | 0.074 | 0.082 | 0.097 | 0.107 |
+| proven for all these starts | 0.074 | 0.082 | 0.097 | 0.107 |
 
 On the 5-point grid the symbolic model of Girard, Pola and Tabuada 2010 has the precision 2.30 for all times, more than the cube is wide ($\sqrt 5$). The error after 20 periods is at most 1.17, and the certificate
 of the plan found is 0.002 above its simulated distance.
