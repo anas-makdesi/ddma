@@ -1,0 +1,22 @@
+1. bound on the second derivative 993.87 (printed 993.8845)
+   (A.7.3): 0.4522 <= 0.5
+   delay lattice: 1.430e-04 (printed 1.4e-4)
+   state lattice 0.04: spline error 0.0924 (printed 0.02), left side of (5.4) 0.198, violates <= 0.12
+   state lattice 0.004: spline error 0.0204 (printed 0.02), left side of (5.4) 0.108, meets <= 0.12
+2. lattice step 0.04, input 0 + 0.0005 k: largest difference to the printed states 34.24 steps, 0 of 14 within 0.6
+2. lattice step 0.004, input 0 + 0.0005 k: largest difference to the printed states 28.10 steps, 0 of 14 within 0.6
+2. lattice step 0.004, input 1 + 0.0005 k: largest difference to the printed states 1.21 steps, 13 of 14 within 0.6
+   Fig. 1 shows another run: x2 at the end of a period differs by up to 0.044 from the printed strategy's; the figure fits the system (x1 = tanh(x2) / 8 within 0.0001)
+3. simulated run: smallest coordinate 0.0000, X1 first reached <t> after the input arrives, longest stay in X1 <t> (from <t>)
+   longest stay in X2 = [0.08, 0.15] x [0.08, 0.15]: <t>
+   longest stay in X2 = [0.008, 0.015] x [0.08, 0.15]: <t> (from <t>)
+   from <t> on: x1 in [0.0101, 0.0176], x2 in [0.0809, 0.1418]
+4. ddma's stability bounds: beta(1, 2) = 1.03e-06 (authors 0.496), gamma(1) = 0.1356 (authors 13.5647), rate 6.928
+   delay 0.01, theta 0.004: 11 states, 1200 inputs, precision 0.00471 (authors 0.12)
+   delay 0.01, theta 0.0005: 76 states, 1200 inputs, precision 0.00120 (authors 0.12)
+   delay in [0.001, 0.01], theta 0.004: 11 states, 1200 inputs, precision 0.00798 (authors 0.12)
+   delay in [0.001, 0.01], theta 0.0005: 76 states, 1200 inputs, precision 0.00445 (authors 0.12)
+5. delay known  : precision 0.00067, 7 of 31 states surely in X1 and X2, 7 of them can stay for ever
+   from rest the goal is certified after 1 period(s); simulated x(2) = (0.0127, 0.1020)
+5. delay unknown: precision 0.00391, 0 of 31 states surely in X1 and X2, 0 of them can stay for ever
+6. x' = -x + u: successor of the oscillating state lies in [-0.0407, -0.0368]; its distance to that state is 0.1407, to every other state more than 0.1368 (allowed 0.1)

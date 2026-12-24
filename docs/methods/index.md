@@ -27,14 +27,17 @@ intervalmdp
 grid-free-verification
 tran2017order
 reduced-control
+aitsi2026specification
 girard2007constrained
 girard2009hierarchical
 pola2008approximately
 pola2009symbolic
+pola2010symbolic
 girard2010approximately
 girard2012controller
 zamani2012symbolic
 zamani2018compositional
+zamani2018symbolic
 hsu2018multilayered
 ivanova2022lazy
 saoud2026complete
@@ -50,6 +53,7 @@ nazeri2025formal
 gracia2025efficient
 schoen2024bayesian
 rickard2023formal
+calbert2024memoryless
 mathiesen2025scalable
 nazeri2026factored
 soudjani2015dynamic
