@@ -218,5 +218,7 @@ def test_linear_successor_box_degenerate_and_per_row():
     batch = L.successor_box(
         np.vstack([xl, xl]), np.vstack([xl + 1, [[inf, 1, 1]]]), [[0], [0]], [[1], [1]]
     )
-    np.testing.assert_array_equal(alone[0][0], batch[0][0])  # finite row unchanged
-    np.testing.assert_array_equal(alone[1][0], batch[1][0])
+    # finite row unchanged, up to the last bit: BLAS multiplies one row with other kernels than
+    # two (Linux ARM)
+    np.testing.assert_allclose(alone[0][0], batch[0][0], rtol=1e-14, atol=1e-14)
+    np.testing.assert_allclose(alone[1][0], batch[1][0], rtol=1e-14, atol=1e-14)
