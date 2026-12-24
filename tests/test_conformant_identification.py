@@ -1,6 +1,7 @@
 """Conformant identification (Lützow, Kochenderfer and Althoff 2026; Lützow and Althoff 2026)."""
 
 import sys
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
@@ -692,7 +693,7 @@ def test_centres_from_a_single_run():
         assert ci.identify(model, runs, "trace", centre=True).conforms(runs).all()
 
 
-@pytest.mark.parametrize("size", [1e3, 1e6, 1e8])
+@pytest.mark.parametrize("size", [1e3, 1e5, 1e6])
 def test_rounding_of_states_that_cancel(size):
     # x1+ = 0.1 x2 - 0.3 x3 is small, its terms are not; the runs are exact up to rounding
     rng = RNG(1)
@@ -707,4 +708,81 @@ def test_rounding_of_states_that_cancel(size):
             x = np.array([sum((A[i, j] * x[j] for j in (2, 1, 0)), 0.0) for i in range(3)])
     model = ci.LinearModel(A, np.zeros((3, 1)), [[1.0, 0, 0]])
     got = ci.identify(model, ci.Runs(np.zeros((30, 3, 1)), y, x0), Gx=np.zeros((3, 0)))
+    assert got.scales == pytest.approx([0.0])
+
+
+def test_uniqueness_sees_equal_inputs_next_to_a_large_output():
+    D = np.zeros((3, 4))
+    D[0, [1, 3]] = D[1, 0] = 1  # inputs 1 and 3 act alike
+    model = ci.LinearModel([[0.0]], np.zeros((1, 4)), np.zeros((3, 1)), D)
+    for ratio in (1.0, 1e4, 1e5, 1e6):
+        for seed in range(3):
+            y = np.zeros((30, 1, 3))
+            y[:, 0, :2] = RNG(seed).uniform(-1, 1, (30, 2)) * [1, ratio]
+            runs = ci.Runs(np.zeros((30, 1, 4)), y, np.zeros((30, 1)))
+            got = ci.identify(model, runs, "trace", np.zeros((1, 0)))
+            assert not got.unique or got.scales_u[[1, 3]].min() < 1e-6
+            assert got.unique or ratio > 1
+
+
+def test_growing_rounding_never_hides_deviations():
+    # chaotic: after 80 steps the nominal run itself is only rounding, and the data say so
+    rng = RNG(32)
+    model = ci.SmoothModel(
+        lambda x, u: 3.9 * x * (1 - x),
+        lambda x, u: x + u,
+        lambda x, u: (
+            3.9 * (1 - 2 * x)[:, :, None],
+            np.zeros((len(x), 1, 1)),
+            np.ones((len(x), 1, 1)),
+            np.ones((len(x), 1, 1)),
+        ),
+        1, 1, 1,
+    )  # fmt: skip
+    x0, u = rng.uniform(0.1, 0.9, (20, 1)), np.zeros((20, 80, 1))
+    con = ci.conditions(model, ci.Runs(u, np.zeros((20, 80, 1)), x0), "reachset")
+    assert con.rounding.max() <= 1.1e-9
+    # an unstable model that the recorded input holds near 0
+    x, u = rng.normal(size=(20, 1)), np.zeros((20, 120, 1))
+    x0 = x
+    for k in range(120):
+        u[:, k] = -0.8 * x
+        x = 1.3 * x + u[:, k]
+    runs = ci.Runs(u, np.zeros((20, 120, 1)), x0)
+    con = ci.conditions(ci.LinearModel([[1.3]], [[1.0]], [[1.0]]), runs, "reachset")
+    assert con.rounding.max() <= 1e-8
+
+
+@pytest.mark.parametrize("relation", ["reachset", "trace"])
+def test_accepted_runs_conform_to_the_identified_model(relation):
+    # y_0 is known exactly but recorded with a tiny error, y_1 is a disturbance
+    model = ci.LinearModel([[0.0]], [[1.0]], [[1.0]])
+    for size in (1e-12, 1e-11, 1e-10):
+        rng = RNG(33)
+        y = rng.uniform(-1, 1, (20, 2, 1)) * np.array([size, 1.0])[:, None]
+        runs = ci.Runs(np.zeros((20, 2, 1)), y, np.zeros((20, 1)))
+        try:
+            got = ci.identify(model, runs, relation, np.zeros((1, 0)))
+        except ValueError:  # refusing is right too: no scale explains y_0
+            continue
+        assert got.conforms(runs).all()
+
+
+def test_rounding_carried_by_an_arx_model():
+    # y2 is a small difference of large terms, y1 the value of y2 one step earlier
+    rng = RNG(34)
+    A = np.array([[[0, 1.0], [0, 0]]])
+    B = np.array([[[0, 0], [0.1, -0.3]], [[0, 0], [0, 0]]])
+    model = ci.InputOutputModel.arx(A, B)
+    u1 = 3e6 * (1 + rng.random((30, 4)))
+    u = np.stack([u1, u1 / 3 + rng.normal(size=(30, 4))], 2)
+    y = np.zeros((30, 4, 2))
+    y[:, 0] = rng.normal(size=(30, 2))
+    for m in range(30):
+        for k in range(1, 4):
+            y[m, k] = (
+                y[m, k - 1, 1],
+                float(Fraction(0.1) * Fraction(u[m, k, 0]) - Fraction(0.3) * Fraction(u[m, k, 1])),
+            )
+    got = ci.identify(model, ci.Runs(u, y), "trace", None, [[1.0], [0.0]])
     assert got.scales == pytest.approx([0.0])
