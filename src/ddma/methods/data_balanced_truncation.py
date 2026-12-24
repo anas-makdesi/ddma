@@ -136,18 +136,20 @@ class ConsistentLinearSystems:
         n = self.n
         return S[:n, :n], S[:n, n:], S[n:, :n], S[n:, n:]
 
-    def contains(self, S, tol: float = 1e-9) -> bool:
+    def contains(self, S, tol: float = 1e-6) -> bool:
         """True when :math:`S` explains the data, up to the relative tolerance ``tol``: of the
         noise budget of each row of :math:`S`, and of the row itself."""
         d = np.asarray(S, float) - self.center
-        if self.matrices.exact:
-            return bool(np.max(np.abs(d)) <= tol * np.max(np.abs(self.center)))
-        gap = d @ np.linalg.solve(self.F, d.T) - self.G
-        row = np.einsum("ij,ji->i", self.center, np.linalg.solve(self.F, self.center.T))
-        room = tol * np.diag(self.G) + tol**2 * row
-        s = np.sqrt(np.diag(self.G) + room)
-        s = np.where(s > 0, s, 1e-300)
-        return _top((gap - np.diag(room)) / np.outer(s, s)) <= 0
+        G, F = self.G * (not self.matrices.exact), self.matrices.gram_inv
+        gap = d @ np.linalg.solve(F, d.T) - G
+        row = np.einsum("ij,ji->i", self.center, np.linalg.solve(F, self.center.T))
+        room = tol * np.diag(G) + tol**2 * row
+        s = np.sqrt(np.diag(G) + room)
+        live = s > 0  # the other rows are 0 without noise: nothing may differ there
+        if np.any(d[~live]):
+            return False
+        gap = (gap - np.diag(room)) / np.where(live, s, 1.0)[:, None] / np.where(live, s, 1.0)
+        return not live.any() or _top(gap[np.ix_(live, live)]) <= 0
 
     def member(self, Delta) -> np.ndarray:
         """The member :math:`\\hat S + G^{1/2} \\Delta F^{1/2}` (needs
@@ -278,6 +280,21 @@ def _gramian_margin(P, S, G, F, q: int) -> float:
     return -_golden(f, -25.0, 25.0, 80)[1]
 
 
+def _state_units(S, G, F, sizes) -> np.ndarray:
+    """Units of the states in which the centre's Gramian has ones on its diagonal (``sizes``
+    when the centre is not stable)."""
+    import scipy.linalg as la
+
+    n = S.shape[0]
+    S, G = S / sizes[:, None], G / np.outer(sizes, sizes)
+    A, B = S[:, :n] * sizes, S[:, n:]
+    if np.max(np.abs(np.linalg.eigvals(A))) >= 1:
+        return sizes
+    P = la.solve_discrete_lyapunov(A, B @ B.T + G * max(_top(F[n:, n:]), 0.0))
+    d = np.sqrt(np.maximum(np.diag(P), 0.0))
+    return sizes * np.maximum(d, 1e-3 * np.max(d)) if np.max(d) > 0 else sizes
+
+
 def _propose_gramian(S, G, F, q: int, sizes):
     """The matrix P of least trace from the semidefinite program (LMI (14) of the source, with a
     little room, so that P stays regular when a state cannot be reached)."""
@@ -285,6 +302,7 @@ def _propose_gramian(S, G, F, q: int, sizes):
 
     n = S.shape[0]
     k = n + q
+    sizes = _state_units(S, G, F, sizes)
     scale = np.concatenate([sizes, np.ones(q)])
     S, F = S * scale / sizes[:, None], F * np.outer(scale, scale)
     G = G / np.outer(sizes, sizes)
@@ -331,6 +349,11 @@ def _common(S, G, F, q, sizes, what: str) -> np.ndarray:
                 return (1 + grow) * P
     n = S.shape[0]
     size = _loop_size(S[:, :n], G, F[:n, :n])
+    if np.isinf(size):
+        raise CertificateError(
+            f"no common {what} Gramian exists: the system that fits the data best is not stable. "
+            "The method needs a stable system"
+        )
     if size >= 1:
         raise CertificateError(
             f"no common {what} Gramian exists, the data are not informative for balancing "
@@ -376,11 +399,23 @@ class _GainProgram:
 
     ``weights`` :math:`(a, b) = (1, 1)`: the bounded real lemma. :math:`(\\lambda, 1 - \\lambda)`: a
     bound at all times for :math:`|v| \\le 1`. The input is ``u = scale v``; ``push`` (columns)
-    adds a known way in for a disturbance; ``starts``: a matrix that :math:`K` must exceed."""
+    adds a known way in for a disturbance; ``starts``: a matrix that :math:`K` must exceed.
+    ``units``: rough sizes ``(k, g)`` of :math:`K` and :math:`\\gamma`; :meth:`propose` and
+    :meth:`gain` work with ``K / k`` and ``gamma / g``."""
 
     def __init__(
-        self, data, red, reduced_set=None, weights=(1.0, 1.0), scale=None, push=None, starts=None
+        self,
+        data,
+        red,
+        reduced_set=None,
+        weights=(1.0, 1.0),
+        scale=None,
+        push=None,
+        starts=None,
+        units=(1.0, 1.0),
     ):
+        self.units = k_size, g_size = units
+        starts = None if starts is None else starts / k_size
         n, m, p, r = data.n, data.m, data.p, red.shape[1] - data.m
         self.n, self.p, self.r, self.weights, self.starts = n, p, r, weights, starts
         parts = red[:r, :r], red[:r, r:], red[r:, :r], red[r:, r:]
@@ -402,6 +437,11 @@ class _GainProgram:
             self.M = np.hstack([self.M, np.vstack([push, np.zeros((r + p, q))])])
             self.cols = [np.vstack([c, np.zeros((q, c.shape[1]))]) for c in self.cols]
         self.m = self.M.shape[1] - n - r  # all inputs, disturbances included
+        left = np.r_[np.full(n + r, k_size**-0.5), np.full(p, 1.0 / g_size)]
+        right = np.r_[np.full(n + r, k_size**0.5), np.ones(self.m)]
+        self.M = left[:, None] * self.M * right
+        self.rows = [np.outer(left, left) * a for a in self.rows]
+        self.cols = [right[:, None] * b for b in self.cols]
         live = [i for i, (a, b) in enumerate(zip(self.rows, self.cols)) if a.any() and b.any()]
         self.rows, self.cols = [self.rows[i] for i in live], [self.cols[i] for i in live]
 
@@ -473,7 +513,7 @@ class _GainProgram:
                 best = min(best, (g, (1 + grow) * K), key=lambda a: a[0])
         if not np.isfinite(best[0]):
             raise CertificateError("no storage matrix confirms an error bound")
-        return best
+        return self.units[1] * best[0], self.units[0] * best[1]
 
 
 # ------------------------------------------------------------------------------- the reduced model
@@ -551,13 +591,15 @@ class DataBalancedTruncation:
         Proposition 3 and eq. (20) of the source). ``model``: matrices ``(A, B, C, D)``
         of a stable reduced model, default ``reduced``."""
         red = self._reduced_matrix(model)
-        return _GainProgram(self._balanced, red).bound()[0]
+        return _GainProgram(self._balanced, red, units=self.hsv[[0, 0]]).bound()[0]
 
     def uniform_error_bound(self) -> float:
         """:math:`\\gamma` with :math:`\\|\\hat\\Sigma - \\Sigma\\|_{H_\\infty} \\le \\gamma` for
         every :math:`\\Sigma` of the set and every :math:`\\hat\\Sigma` of ``reduced_set`` (a priori
         bound, Theorem 3 and eq. (19) of the source)."""
-        return _GainProgram(self._balanced, self.reduced_set.center, self.reduced_set).bound()[0]
+        small = self.reduced_set
+        program = _GainProgram(self._balanced, small.center, small, units=self.hsv[[0, 0]])
+        return program.bound()[0]
 
     # -- output errors at single times (R-0170, item 6)
 
@@ -640,11 +682,21 @@ class DataBalancedTruncation:
         if pieces.shape[1]:
             options.append(_sym(pieces.shape[1] * pieces @ pieces.T))
         best = np.inf
-        for decay in (0.8, 0.9, 0.95, 0.975, 0.9875, 0.995):
+        decays = (0.8, 0.9, 0.95, 0.975, 0.9875, 0.995)
+        slow = _rates(self.data.center[: self.data.n, : self.data.n])[-3:]
+        if slow[-1] > 0.995:
+            decays += tuple(r**2 for r in slow)
+        for decay in decays:
             for starts in options:
+                parts = [self.hsv[0] * np.max(share * size) ** 2]
+                parts += [
+                    _top(a) for a in (starts, push @ push.T if noisy else None) if a is not None
+                ]
+                k_size = max(parts) or 1.0
+                units = k_size, np.sqrt(self.hsv[0] * k_size)
                 program = _GainProgram(
                     self._balanced, self.reduced_set.center, weights=(decay, 1 - decay),
-                    scale=share * size, push=push, starts=starts,
+                    scale=share * size, push=push, starts=starts, units=units,
                 )  # fmt: skip
                 try:
                     g, K = program.bound()
@@ -685,6 +737,9 @@ class DataBalancedTruncation:
                     "one more input that is always 1"
                 )
             _check_plain(system)
+            allowed = system.input_space
+            if isinstance(allowed, Box) and not np.all(allowed.contains([bound.U.lo, bound.U.hi])):
+                raise ValueError("U must lie in the input space of the system")
             if np.shape(system.C)[0] != p:
                 raise ValueError(f"system must have {p} outputs")
             ss = system.state_space
@@ -893,7 +948,7 @@ def _tube(data: ConsistentLinearSystems, D, gramian) -> _Tube:
     push = G * load2 + D
     C = data.center[n:, :n]
     best = None
-    for rate in (0.5, 0.65, 0.8, 0.88, 0.93, 0.96, 0.98, 0.99, 0.995, None):
+    for rate in (*_rates(A), None):
         Pi = gramian if rate is None else _propose_shape(A, G, F, push, C, rate, d)
         if Pi is None:
             continue
@@ -908,6 +963,15 @@ def _tube(data: ConsistentLinearSystems, D, gramian) -> _Tube:
         if best is None or cost < best[0]:
             best = (cost, _Tube(Pi, r, a_G, a_w))
     return best[1]
+
+
+def _rates(A) -> tuple:
+    """Rates to try: a fixed grid, and for slow systems some between that of ``A`` and 1."""
+    grid = (0.5, 0.65, 0.8, 0.88, 0.93, 0.96, 0.98, 0.99, 0.995)
+    rho = float(np.max(np.abs(np.linalg.eigvals(A))))
+    if not 0.96 < rho < 1:
+        return grid
+    return tuple(r for r in grid if r > rho) + tuple(1 - c * (1 - rho) for c in (0.85, 0.6, 0.3))
 
 
 def _stable_shape(A) -> np.ndarray:

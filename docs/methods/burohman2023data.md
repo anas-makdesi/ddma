@@ -66,12 +66,12 @@ inequalities by eigenvalues, for all possible systems at once. Rounding is not c
 
 Cart with a double pendulum, 6 to 3 states, 200 samples. The authors' recordings are not published. ddma: median and range over eight recordings, only those with common Gramians.
 All recordings use the input in seconds, as in Fig. 3. The paper does not say which input its 200 samples have. With the printed formula in steps
-the medians of the a priori bound are 0.37, 0.96 and 2.15 for the first three noise levels, 58.7 (2 of 8) for the fourth, and no recording has Gramians for the fifth. That is further from the printed numbers.
+the medians of the a priori bound are 0.37, 0.96 and 2.15 for the first three noise levels, 58.7 (2 of 8) for the fourth, and no recording has Gramians for the fifth. For the first level that is a little closer to the printed numbers, for the others further away.
 
 | noise $\sigma$ | a priori bound (printed) | ddma | a posteriori bound (printed) | ddma | error (printed) | ddma | recordings with Gramians |
 |---|---|---|---|---|---|---|---|
 | 0.002 | 0.32 | 0.40 [0.16, 0.99] | 0.16 | 0.22 [0.11, 0.67] | 0.04 | 0.05 | 8 of 8 |
-| 0.005 | 0.75 | 0.91 [0.39, 5.44] | 0.37 | 0.52 [0.27, 4.20] | 0.05 | 0.06 | 8 of 8 |
+| 0.005 | 0.75 | 0.91 [0.39, 5.43] | 0.37 | 0.52 [0.27, 4.20] | 0.05 | 0.06 | 8 of 8 |
 | 0.01 | 1.13 | 1.34 [0.80, 3.98] | 0.56 | 0.73 [0.55, 2.02] | 0.05 | 0.06 | 6 of 8 |
 | 0.03 | 2.44 | 3.27 [2.43, 4.15] | 1.30 | 2.27 [1.53, 3.45] | 0.05 | 0.56 | 4 of 8 |
 | 0.05 | 4.47 | 3.53 (one) | 4.02 | 3.03 (one) | 1.23 | 0.28 (one) | 1 of 8 |

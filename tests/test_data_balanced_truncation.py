@@ -214,6 +214,34 @@ def test_membership_with_rows_of_different_size():
         off[row, 0] += step
         assert not data.contains(off, 1e-6)
 
+    small = np.array([[1.0, 1.0], [1e-6, 0.0], [0.0, 0.0]])  # small and empty rows, exact data
+    exact = consistent_linear_systems(X, U, X @ A2.T + U @ B2.T, X @ small.T, noise_energy=0)
+    S = np.block([[A2, B2], [small, np.zeros((3, 1))]])
+    assert exact.contains(S)
+    for row in (3, 4):
+        off = S.copy()
+        off[row, 0] += 1e-6
+        assert not exact.contains(off)
+
+
+def test_units_of_inputs_and_outputs():
+    rng = np.random.default_rng(4)
+    X, U, Xn, Y = _record(rng)
+    noise = T * EPS**2 * np.eye(4)
+    ref = data_balanced_truncation(consistent_linear_systems(X, U, Xn, Y, noise_energy=noise), 1)
+    s = np.diag([1.0, 1.0, 1.0, 1e-5])
+    scaled = data_balanced_truncation(
+        consistent_linear_systems(X, U * 1e5, Xn, Y * 1e-5, noise_energy=s @ noise @ s), 1
+    )
+    box = Box([-1.0] * 3, [1.0] * 3)
+    peaks = [
+        m.peak_error_bound(box, Box([-s] * 2, [s] * 2)).by_storage[0] * s
+        for m, s in ((ref, 1.0), (scaled, 1e5))
+    ]
+    assert peaks[1] == pytest.approx(peaks[0], rel=0.02)
+    np.testing.assert_allclose(scaled.hsv * 1e10, ref.hsv, rtol=1e-3)
+    assert scaled.error_bound() * 1e10 == pytest.approx(ref.error_bound(), rel=1e-2)
+
 
 def test_slow_systems_have_output_bounds():
     rng = np.random.default_rng(3)
@@ -227,7 +255,8 @@ def test_slow_systems_have_output_bounds():
     model = data_balanced_truncation(data, 1)
     X0, box = Box([-1.0] * 2, [1.0] * 2), Box([-1.0], [1.0])
     lo, hi = model.output_error_range(X0, box, 30)
-    assert np.all(hi < 1) and np.all(np.isfinite(model.peak_error_bound(X0, box).by_parts))
+    peak = model.peak_error_bound(X0, box)
+    assert np.all(hi < 1) and peak.by_parts[0] < 5 and np.isfinite(peak.by_storage[0])
 
 
 def test_a_state_that_no_output_sees():
@@ -421,6 +450,8 @@ def test_abstraction_record(data, model):
     )  # fmt: skip
     with pytest.raises(ValueError, match="constant term"):
         model.as_abstraction(X0, U, system=replace(real, c=np.ones(3)))
+    with pytest.raises(ValueError, match="input space"):
+        model.as_abstraction(X0, Box([-2.0] * 2, [1.0] * 2), system=real)
     with pytest.raises(ValueError, match="discrete time"):
         model.as_abstraction(X0, U, system=replace(real, time=ContinuousTime()))
     with pytest.raises(ValueError, match="all of R"):
