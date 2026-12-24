@@ -1,0 +1,22 @@
+1. Example 5: x' = x^2, x(0) = 1 has x = 1/(1 - t): 1 2 10 100
+2. Example 6: the part alone keeps x = 0: True; loop: no guarantee: no theorem composes the contracts: in the loop '0' -> '0' no part has a strong contract (a positive margin), and not every part is Lipschitz
+   x = t^2/4 solves the loop (True), up to 4
+3. Example 7 (sampled every 0.5): Theorem 2; largest |x| up to t = 10: 0
+3. Example 8 (delayed by 0.5): Theorem 2; largest |x| up to t = 10: 0
+4. Example 9: theorem None, the guarantees are not closed (Assumption 1); x = w = y = t is a run, |x| < 1 fails
+5. Example 10, a = 2, margin 0.0: no guarantee: no theorem composes the contracts: in the loop '0' -> '0' no part has a strong contract (a positive margin), and not every part is Lipschitz
+5. Example 10, a = 2, margin 0.5: Theorem 2
+5. Example 10, a = 2, margin 2.0: Theorem 2
+5. Example 10, a = 2, margin 2.5: no guarantee: component '0': the couplings can send disturbances outside the assumption
+   x = (1 - exp(-t/2))^2 solves the loop (True), up to 0.9999
+6. Example 11, a = (1.0, 2.0), b = (1.0, 3.0): Theorem 3, K = [0, 3]^2, smallest inward speeds [0.0, 0.0]
+   simulated runs that leave K: None
+   with [0, b_i] in place of [0, b]: no guarantee: component '0': the vector field points outwards on a face (coordinate 0, upper face, speed 2)
+7. Microgrid, 100 units, loads in [0, 12] A: Theorem 3, 200 faces, smallest inward current {1.0} A
+   loads in [-0.99, 12.99] A: True
+   loads in [-1.01, 12.0] A: False
+   loads in [0.0, 13.01] A: False
+   simulated up to t = 20: all voltages in [47.20, 48.60] V, mean at the end of each step 48.34 47.44 48.34 47.43 V
+   equal loads 1.5 A: 48.35 V (printed 48.35), 10.5 A: 47.45 V (printed 47.35)
+8. State set b <= 0. A part alone, w <= 0: b >= 0.00 0.03 0.12 0.28 0.50: it has no run past t = 0, so its contract holds
+   the loop: b = 0.00 -0.03 -0.12 -0.28 -0.50, a = 0.00 0.25 0.50 0.75 1.00: a <= 0 fails

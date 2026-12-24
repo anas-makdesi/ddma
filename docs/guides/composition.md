@@ -202,8 +202,9 @@ simulates the network with external signals in $E$ and returns the first violati
 of the conclusion. Floating-point rounding is not directed, as in ddma's other box
 computations.
 
-Not covered: continuous time (the circular argument needs extra conditions, Saoud, Girard
-and Fribourg 2021, `saoud2021assume`; refused), contracts on whole signals (time windows,
+Not covered: continuous time (refused here; the circular argument needs extra conditions, which
+{mod}`ddma.methods.continuous_contracts` checks, see
+{doc}`../methods/saoud2021assume`), contracts on whole signals (time windows,
 temporal logic), probabilistic contracts (wave 6), and synthesis of controllers that enforce
 a contract on a network (the method of `saoud2021contract`, not built).
 
@@ -215,7 +216,7 @@ a contract on a network (the method of `saoud2021contract`, not built).
 | discrete-time step semantics of a hybrid automaton (jump then flow, or flow then jump) | a semantics choice on that record, to be agreed with Anas before code | |
 | dwell-time switching (mode and time since the last switch in the state) | the hybrid record above with a counter; today inside `ddma.methods.switched_symbolic` | `girard2010approximately`, Thm. 4.2 |
 | timed automata | the hybrid record with clocks as continuous coordinates of slope 1 and box guards | Alur and Dill 1994 (`alur1994theory`) |
-| assume-guarantee contracts on whole signals, in continuous time, probabilistic; contract-based controller synthesis | discrete-time invariance contracts are built (section above); the rest is room left in `ddma.core.contracts` | `saoud2021assume`; `saoud2021contract`; Benveniste et al. 2018 (`benveniste2018contracts`) |
+| assume-guarantee contracts on whole signals, probabilistic; contract-based controller synthesis | invariance contracts are built, in discrete time (section above) and in continuous time ({doc}`../methods/saoud2021assume`); the rest is room left | `saoud2021assume`; `saoud2021contract`; Benveniste et al. 2018 (`benveniste2018contracts`) |
 | controllers that see only noisy outputs (requirement 1) | a coupling that adds an external disturbance to an output (the couplings read $y$ and $w_e$), or a static measurement component; the serial composition $Q \circ S$ of a quantiser or measurement map with a system | `reissig2017feedback`, Def. III.2 and the measurement map after it |
 | coordinate frames per component (cones study) | each component keeps its own frame in its builder's `Scope`; the product of frames is the frame of the network | ddma-private R-0050 (new, reviewed) |
 | families of abstractions, symmetries (requirements 9, 11) | unaffected: a family is a tuple of records, a symmetry is a change of coordinates of one component | |
