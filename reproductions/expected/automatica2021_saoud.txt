@@ -16,7 +16,7 @@
    loads in [-0.99, 12.99] A: True
    loads in [-1.01, 12.0] A: False
    loads in [0.0, 13.01] A: False
-   simulated up to t = 20: all voltages in [47.20, 48.60] V, mean at the end of each step 48.34 47.44 48.34 47.43 V
+   simulated up to t = 20: voltages in [47.20, 48.60] V, mean at the end of each step 48.34 47.44 48.34 47.43 V
    equal loads 1.5 A: 48.35 V (printed 48.35), 10.5 A: 47.45 V (printed 47.35)
 8. State set b <= 0. A part alone, w <= 0: b >= 0.00 0.03 0.12 0.28 0.50: it has no run past t = 0, so its contract holds
    the loop: b = 0.00 -0.03 -0.12 -0.28 -0.50, a = 0.00 0.25 0.50 0.75 1.00: a <= 0 fails

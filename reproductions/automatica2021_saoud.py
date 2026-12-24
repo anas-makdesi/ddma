@@ -192,7 +192,7 @@ def example_microgrid(n: int = 100):
         lo, hi = min(lo, x.min()), max(hi, x.max())
         if (k + 1) % 500 == 0:
             ends.append(x.mean())
-    print(f"   simulated up to t = 20: all voltages in [{lo:.2f}, {hi:.2f}] V, mean at the end of each "
+    print(f"   simulated up to t = 20: voltages in [{lo:.2f}, {hi:.2f}] V, mean at the end of each "
           f"step {' '.join(f'{v:.2f}' for v in ends)} V")  # fmt: skip
     print(f"   equal loads 1.5 A: {48 + 0.1 * (5 - 1.5):.2f} V (printed 48.35), "
           f"10.5 A: {48 + 0.1 * (5 - 10.5):.2f} V (printed 47.35)")  # fmt: skip
