@@ -595,6 +595,10 @@ def test_uniqueness_with_centres_zero_costs_and_small_ties():
     assert not static(twice, e * [1, 1e-7] + [0, 1], centre=True)
     assert static([[1, 1, 0], [0, 0, 1]], e)
     assert not static([[1, 1, 0], [0, 0, 1]], e, tie=1e-10)
+    many = np.zeros((2, 13))  # twelve equal generators
+    many[0, 12] = many[1, :12] = 1
+    assert static(many, e)
+    assert not static(many, e * [1, 1e-5])
     # a state that no output sees, in simulation conformance
     for size, sure in ((1.0, True), (1e-7, False)):
         w, x = rng.uniform(-1, 1, (50, 4, 2)) * [1, size], np.zeros((50, 5, 2))
@@ -613,3 +617,11 @@ def test_step_refuses_inputs_that_follow_the_state(offset):
         U = X @ rng.uniform(-1, 1, (2, 1))
         with pytest.raises(ValueError, match="do not determine"):
             ci.identify_step(X, U, 0.5 * X + U + 0.01 * rng.uniform(-1, 1, (200, 2)))
+
+
+@pytest.mark.parametrize("value", [0.0, 0.1, 0.3, 100.1])
+def test_step_refuses_a_constant_input(value):
+    for seed in range(20):
+        X = RNG(seed).uniform(-1, 1, (50, 2))
+        with pytest.raises(ValueError, match="do not determine"):
+            ci.identify_step(X, np.full((50, 1), value), 0.5 * X)

@@ -702,8 +702,8 @@ def smallest_scales(con: Conditions, cost, shifts=None, tie: float = 1e-4):
     return _smallest_scales(con, cost, shifts, tie)[:2]
 
 
-#: smallest addition to a cost that the solver tells apart for certain (its tolerance is 1e-10)
-RESOLVED = 1e-8
+#: smallest difference of two costs that the solver tells apart for certain (tolerance 1e-10)
+RESOLVED = 2e-10
 
 
 def _smallest_scales(con: Conditions, cost, shifts=None, tie: float = 1e-4):
@@ -717,7 +717,11 @@ def _smallest_scales(con: Conditions, cost, shifts=None, tie: float = 1e-4):
     shifts = np.zeros(nc, bool) if shifts is None else np.asarray(shifts, bool).reshape(nc)
     low = cost[cost > 0].min(initial=np.inf)
     low = low if np.isfinite(low) else 1.0
-    noise = np.random.default_rng(0).uniform(0.5, 1.0, nf + nc) * tie
+    # random shares between 1/2 and 1, no two of them close together
+    rng, count = np.random.default_rng(0), nf + nc
+    share = 0.5 + 0.5 * (rng.permutation(count) + 0.5 * rng.uniform(size=count)) / count
+    gap = min(0.02, np.diff(np.sort(share)).min(initial=1.0))
+    noise = share * tie
     a = np.where(cost > 0, cost * (1 + noise[:nf]), low * noise[:nf])
     # a centre pays for its effect as the cheapest scale does
     effect = _by_factor(np.abs(con.G).sum(axis=(0, 1)), con.factor, nf)
@@ -751,7 +755,8 @@ def _smallest_scales(con: Conditions, cost, shifts=None, tie: float = 1e-4):
     top = a.max(initial=0.0) or 1.0
     # the additions as the solver sees them (a scale or centre without effect stays at 0)
     added = np.where(cost > 0, tie * cost, a * gs) / gs / top
-    unique = min(added[acts].min(initial=1.0), (b / top)[moves].min(initial=1.0)) >= RESOLVED / 2
+    least = min(added[acts].min(initial=1.0), (b / top)[moves].min(initial=1.0))
+    unique = gap * least >= RESOLVED
     # far from 0 only the sign of a centre matters for its cost (the solver needs moderate numbers)
     start = np.clip(c0 * qs, -1e6, 1e6)
     if not d.any():
@@ -930,7 +935,8 @@ class ConformantModel:
       (:func:`identify_step`);
     - ``units``: for linear models, the size of the recorded deviations per condition, below 1e-9
       of which :meth:`conforms` ignores a distance (None: the size of the set there);
-    - ``unique``: whether ddma made sure that the solution is unique (additions above ``RESOLVED``).
+    - ``unique``: whether ddma made sure that the solution is
+      unique (differences above ``RESOLVED``).
     """
 
     model: Any
@@ -1234,8 +1240,8 @@ def identify_step(X, U, Xn, beta: float = 0.01) -> StepOracle:
     n, q = X.shape[1], Z.shape[1]
     # rounding of the data itself: a direction with less spread than this is not measured
     noise = np.finfo(float).eps * max(Z.shape) * max(1.0, np.max(np.abs(V) / spread, initial=0.0))
-    start, _, rank, _ = np.linalg.lstsq(Z, Xn, rcond=noise)
-    if rank < q:
+    start, _, rank, _ = np.linalg.lstsq(Z, Xn, rcond=min(noise, 0.5))
+    if rank < q or noise >= 0.5:
         raise ValueError("the transitions do not determine a linear model")
     rest = Xn - Z @ start
     theta, s = start.copy(), np.abs(rest).max(axis=0)
