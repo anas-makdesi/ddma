@@ -54,6 +54,9 @@ Methods (model track):
   the plant and the matching condition holds with :math:`Q = 0`
   (:func:`ddma.methods.hierarchical_control.invariant_reduction`); same interface and exact ranges
   (R-0038).
+- ``ddma.data_reduced_models.free_run``: reduced model, interface and error bound from recorded
+  trajectories, no model identified ([samari2026hierarchical]; R-0155); needs only the bound and
+  the direction of the disturbance (:mod:`ddma.methods.data_reduced_models_recipe`).
 - ``ddma.reduced_control.measured_plan``: the measured reference without reduction (R-0038,
   Proposition 4 (b)): an input plan from one LP per initial state, plus the feedback
   :math:`K (x_k - \\hat x_k)` on the measured deviation from the nominal run; output and input
@@ -160,6 +163,17 @@ PRESETS["full"][_THERMAL_READ] = Budget(
 #: input points: eight evenly spaced values of U, as in the source (abate2025archcomp,
 #: Sec. 5.3.2: "eight evenly spaced input values from the input space [15, 22]")
 N_INPUTS = 8
+
+#: the six-state system of Samari et al. 2026 (two inputs, two outputs)
+_SIX = "six_state_samari"
+PRESETS["quick"][_SIX] = Budget(
+    n_test=500,
+    options={"cells_k2": 40, "cells_k3": 12, "input_points": 7, "n_sim": 50, "lqr_weight": 1.0},
+)
+PRESETS["full"][_SIX] = Budget(
+    n_test=2_000,
+    options={"cells_k2": 100, "cells_k3": 30, "input_points": 9, "n_sim": 200, "lqr_weight": 1.0},
+)
 
 
 for _m in (
