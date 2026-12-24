@@ -561,7 +561,7 @@ def fit_lifted_system(
     - ``digits``: the entries of the other rows are rounded to multiples of ``2**-digits``, in
       units of the size of the row's target over the size of the basis function (powers of 2)
       (``"auto"``: 36 for ``"cutting"``, 24 for ``"sos"``, whose solver is less accurate; None:
-      not rounded). Rounding makes equal rows of two models equal numbers and removes solver
+      not rounded). Rounding mostly makes equal rows of two models equal numbers and removes solver
       noise where the best entry is 0; both decide comparisons, because (8d) is an equality;
     - ``tol``: accepted distance to the optimum in ``"cutting"``, relative to the largest absolute
       value of the row's target.
@@ -724,7 +724,8 @@ class Refinement:
         if len(rest) and np.any(self.R[:, rest] != 0):
             return False
         W = [] if self.W_rho is None else _box(self.W_rho)
-        return _refines(Y, Z, self.Y, self.R[:, Z.index], W, self.selection)
+        R, selection = _exact(self.R), tuple(_exact(a) for a in self.selection)
+        return _refines(Y, Z, self.Y, R[:, Z.index], W, selection)
 
 
 def _inverse_lifting_margin(Y, Z, full: AffineLiftedSystem) -> float | None:
