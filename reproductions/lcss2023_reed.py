@@ -18,15 +18,20 @@ from it). Networks and data are our own, so the numbers can only agree roughly. 
 Theorem 2 of the source is false (R-0133, item 3; example in tests/test_deep_kernel.py), so the
 percentages of the rule of the source are no guarantees for the real system.
 
+The networks of parts 1 to 5 are stored in data/lcss2023_reed_networks.npz (see `network`);
+--train, with or without --table, trains them again and stores them.
+
 Run:  python reproductions/lcss2023_reed.py            (about 2 min)
       (set OPENBLAS_NUM_THREADS=1 when other work runs beside it)
 """
 
 from __future__ import annotations
 
+import json
 import sys
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 from scipy.linalg.lapack import dpotrf, dpotri
@@ -42,6 +47,8 @@ from ddma.methods.deep_kernel import (
 )
 from ddma.methods.neural_network import NeuralNetwork, fit_network
 from ddma.methods.sparse_traces import sparse_trace_bounds
+
+NETWORKS = Path(__file__).resolve().parent / "data" / "lcss2023_reed_networks.npz"
 
 
 # ------------------------------------------------------------------ the three systems
@@ -122,15 +129,29 @@ def draws(case: Case, a: int, n: int, rng):
     return x, case.step(x, a) + case.std * rng.normal(size=x.shape)
 
 
-def network(case: Case, x, y, rng, iterations: int = 6000) -> NeuralNetwork:
-    """A network for the next state, trained on the transitions."""
+def network(case: Case, x, y, rng, iterations: int = 6000, key: str | None = None):
+    """A network for the next state, trained on the transitions. With a ``key`` the network and the
+    state of the random generator after the training are read from ``NETWORKS``: training amplifies
+    rounding, and on another processor it ends at a network that differs in the fourth digit, which
+    moved one share of Table II from 8 % to 51 %. With --train it is trained again and stored."""
+    stored = dict(np.load(NETWORKS)) if key and NETWORKS.exists() else {}
+    if key and "--train" not in sys.argv:
+        layers = range(len(case.hidden) + 1)
+        rng.bit_generator.state = json.loads(str(stored[f"{key}_rng"]))
+        return NeuralNetwork(*([stored[f"{key}_{part}{k}"] for k in layers] for part in "Wb"))
 
     def pick(r, k):
         i = r.integers(0, len(x), k)
         return x[i], y[i]
 
-    return fit_network(None, case.X.lo, case.X.hi, case.hidden, rng=rng, draw=pick,
-                       iterations=iterations, batch=256)  # fmt: skip
+    net = fit_network(None, case.X.lo, case.X.hi, case.hidden, rng=rng, draw=pick,
+                      iterations=iterations, batch=256)  # fmt: skip
+    if key:
+        for k, (W, b) in enumerate(zip(net.weights, net.biases)):
+            stored[f"{key}_W{k}"], stored[f"{key}_b{k}"] = W, b
+        stored[f"{key}_rng"] = np.array(json.dumps(rng.bit_generator.state))
+        np.savez_compressed(NETWORKS, **stored)
+    return net
 
 
 def scaled(case: Case, net: NeuralNetwork, y) -> NeuralNetwork:
@@ -215,20 +236,22 @@ TABLE2 = {
 }  # fmt: skip
 
 
-def data_and_networks(case: Case, rng, actions=None) -> list:
+def data_and_networks(case: Case, rng, actions=None, key=None) -> list:
     """Per input ``(x, y, network)``: the first ``n_cond`` transitions are for the process, the
-    others train the network."""
+    others train the network (``key``: see :func:`network`)."""
     out = []
     for a in range(case.actions if actions is None else actions):
         x, y = draws(case, a, case.n_data, rng)
-        out.append((x, y, network(case, x[case.n_cond :], y[case.n_cond :], rng)))
+        out.append(
+            (x, y, network(case, x[case.n_cond :], y[case.n_cond :], rng, key=key and f"{key}_{a}"))
+        )
     return out
 
 
 def table_2(name: str) -> None:
     """Parts 1 and 2 for the first input."""
     case, rng, n = CASES[name], np.random.default_rng(1), CASES[name].n_cond
-    ((x, y, net),) = data_and_networks(case, rng, 1)
+    ((x, y, net),) = data_and_networks(case, rng, 1, key=f"table_{name}")
     T = draws(case, 0, 100_000, rng)[0]
     print(f"Table II, {name}: largest error of the mean, largest deviation (100,000 points); share")
     print("  of the coordinates within two standard deviations")
@@ -237,8 +260,8 @@ def table_2(name: str) -> None:
     best = best_models(case, x[:n], y[:n], net)
     for k in KINDS:
         p, a, b = TABLE2[name][k], errors(case, 0, short[k], T), errors(case, 0, best[k], T)
-        print(f"  {k:6s} {p[0]:.3f} {p[1]:.3f}   {a[0]:.2f} {a[1]:.2f} {a[2]:4.0%}   "
-              f"{b[0]:.3f} {b[1]:.3f} {b[2]:4.0%}")  # fmt: skip
+        print(f"  {k:6s} {p[0]:.3f} {p[1]:.3f}   {a[0]:.2f} {a[1]:.2f} {a[2]:6.1%}   "
+              f"{b[0]:.3f} {b[1]:.3f} {b[2]:6.1%}")  # fmt: skip
     cover = first_cells(case)
     q = cover.index_of(T[:50_000])
     lo, hi = cover.cell_boxes(np.unique(q))
@@ -264,7 +287,7 @@ def first_cells(case: Case) -> RectangularPartition:
 def control(name: str, runs, rounds: int = 2) -> None:
     """The percentages of the volume that are yes, no and undecided at 0.95."""
     case, rng, n = CASES[name], np.random.default_rng(1), CASES[name].n_cond
-    learned = data_and_networks(case, rng)
+    learned = data_and_networks(case, rng, key="control_2D" if name == "2D" else None)
     grid, noise = first_cells(case), core.GaussianNoise(0.0, std=case.std)
     sets = {"b": case.b, "a": case.a, "c": C} if name == "2D" else {"b": case.b, "a": case.a}
     goal = "G !b & F a & F c" if name == "2D" else "G !b & F a"
@@ -338,7 +361,7 @@ def figure_1() -> None:
                 ((600, 1e-3), (400, 1e-3)), None)  # fmt: skip
     x = -2 + 4 * rng.random((1000, 2))
     y = field(x) + 0.1 * rng.normal(size=(1000, 2))
-    net = network(case, x[100:], y[100:], rng)
+    net = network(case, x[100:], y[100:], rng, key="figure_1")
     g = np.stack(np.meshgrid(*[np.arange(-2.0, 3.0)] * 2), -1).reshape(-1, 2)
     print("Fig. 1, noise of variance 0.01: largest error, largest 95 % radius at 25 points")
     short = models_of_the_source(case, x[:100], y[:100], net, ("GP", "DKL^F"))

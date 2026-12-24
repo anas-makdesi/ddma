@@ -33,7 +33,8 @@ non-empty :math:`U^{X_l \\to X_{l'}} \\cap \\Sigma^l` in turn, however thin (pie
 interior are dropped), instead of
 enumerating the subsets :math:`C` of Alg. 17 line 5; both give the same non-empty sets.
 An input region enters the abstraction when the largest Chebyshev ball of one of its pieces
-has radius :math:`r > \\varepsilon` (Alg. 17 line 7; Def. A.9); its abstract input is that
+has radius :math:`r > \\varepsilon` (Alg. 17 line 7; Def. A.9; a radius equal to
+:math:`\\varepsilon` up to rounding is not larger); its abstract input is that
 ball's centre :math:`c(U_l^C)`, and any concrete input within distance :math:`\\varepsilon`
 of it leads only into regions of :math:`C` ((9.4)). Regions without inputs are removed
 recursively with the inputs that may lead into them (line 13), and an input whose successor
@@ -794,6 +795,9 @@ def control_abstraction(
     L = sysm.n_regions
     rmin = max(1e-9 * max(1.0, float(np.abs(sysm.U.vertices()).max())), 0.0)
     stats = {"nonempty": 0, "large": 0, "stuttering_regions": 0, "subsets": 0}
+    # The text asks for a radius above eps. Regular thresholds give many radii equal to eps, and
+    # rounding would decide about each of them; leaving them all out only removes inputs (sound).
+    limit = eps * (1 + 1e-9)
     cand: list[ControlInput] = []
     boxes = [R.box_hull() for R in sysm.regions]
     neg_post = {}
@@ -831,7 +835,7 @@ def control_abstraction(
             balls = [_radius(p) for p in pieces]
             i = int(np.argmax([r for _, r in balls]))
             center, r = balls[i]
-            if r <= eps:
+            if r <= limit:  # equal to eps up to rounding: not larger
                 continue
             stats["large"] += 1
             q = ControlInput(l, C, pieces, np.asarray(center, float), float(r))
@@ -856,7 +860,7 @@ def control_abstraction(
                 cut, cc, rr = _stutter_subset(sysm, l, pieces, np.asarray(a, float), delta)
                 if rr is None:  # the direction does not depend on u and always separates
                     cut, cc, rr = pieces, q.center, q.radius
-                if rr > eps and (best is None or rr > best[2]):
+                if rr > limit and (best is None or rr > best[2]):
                     best = (cut, cc, rr, np.asarray(a, float))
             if best is not None:
                 stats["subsets"] += 1

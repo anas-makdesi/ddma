@@ -37,7 +37,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import resource
 import subprocess
 import sys
 import threading
@@ -255,11 +254,16 @@ class Sampler(threading.Thread):
 
 
 def _rss() -> int:
-    """Current resident set size in bytes (Linux /proc; elsewhere the peak so far)."""
+    """Current resident set size in bytes (Linux /proc; macOS: the peak so far;
+    Windows: not measured, 0)."""
     try:
         with open("/proc/self/statm") as fh:
             return int(fh.read().split()[1]) * os.sysconf("SC_PAGE_SIZE")
     except OSError:
+        try:
+            import resource  # Unix only
+        except ImportError:
+            return 0
         r = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
         return r if sys.platform == "darwin" else r * 1024
 

@@ -17,9 +17,9 @@ Example 9.2, two tanks, eps = 5e-6, G(phi1 -> F phi2)  [abstraction <t>]
   into it, and 47, 46, 45 follow recursively (Alg. 17 line 13): see literature errata
 
 Toggle switch (Examples 9.3, 9.4), eps = 0.05  [abstraction <t>]
-  input regions: 887 non-empty, 601 with radius > eps, 249 kept (35 deterministic, 110 stuttering; 224 stuttering subsets added); regions kept 36
+  input regions: 887 non-empty, 560 with radius > eps, 259 kept (23 deterministic, 110 stuttering; 212 stuttering subsets added); regions kept 36
   book: 949 non-empty, 684 with radius > eps, 222 kept (42 deterministic, 109 stuttering)
-  one-step check: 12450 sampled (state, perturbed input) pairs, 0 outside C
+  one-step check: 12950 sampled (state, perturbed input) pairs, 0 outside C
 Example 9.3: F G phi1 & G !phi2 (phi1 = region 10, phi2 = regions 17-20)
   regions without a strategy, with stuttering: 17-20
     book: 13-20

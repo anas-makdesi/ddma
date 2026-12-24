@@ -1,10 +1,10 @@
 Table II, 2D: largest error of the mean, largest deviation (100,000 points); share
   of the coordinates within two standard deviations
           printed        short training       likelihood maximised
-  GP     0.678 0.347   0.92 0.51 100%   0.053 0.042  95%
-  NN-GP  0.059 0.322   0.04 0.46 100%   0.041 0.000   4%
-  DKL^F  0.258 0.182   0.46 0.27 100%   0.051 0.008  56%
-  DKL^S  0.172 0.128   0.21 0.10 100%   0.052 0.007  50%
+  GP     0.678 0.347   0.92 0.51 100.0%   0.053 0.042  94.6%
+  NN-GP  0.059 0.322   0.04 0.46 100.0%   0.041 0.000   3.7%
+  DKL^F  0.258 0.182   0.46 0.27 100.0%   0.051 0.008  56.7%
+  DKL^S  0.172 0.128   0.21 0.10 100.0%   0.052 0.007  49.9%
   outside the bound that holds everywhere with probability 0.99, per coordinate
   GP       0.0%   0.0%
   DKL^F    3.3%  10.0%

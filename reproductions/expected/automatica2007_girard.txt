@@ -7,5 +7,5 @@ Example 8.1 (TAC): paper 1 (non-quadratic V); ddma truncated quadratic: lyapunov
 Sec. 6.2 heat rod (alpha = 0.01 inferred): k = 10: 1.279 (paper 1.27), k = 20: 0.322 (paper 0.32)
 Sec. 6.1 dimension 5: best subspace (Lyapunov) 17.859, sdp_trace 11.531, sdp_precision 8.598 (paper 2.016 (SDP) / 4.636 (Lyapunov); paper's H not printed)
   modes kept: -0.1+1i, -0.1-1i, -0.1+0.316i, -0.1-0.316i, -0.1+0i
-Sec. 6.1 dimension 7: best subspace (Lyapunov) 0.413, sdp_trace 0.109, sdp_precision 0.088 (paper 0.359 (SDP) / 4.072 (Lyapunov); paper's H not printed)
+Sec. 6.1 dimension 7: best subspace (Lyapunov) 0.413, sdp_trace 0.035, sdp_precision 0.034 (paper 0.359 (SDP) / 4.072 (Lyapunov); paper's H not printed)
   modes kept: -0.6+1i, -0.6-1i, -0.3+0i, -0.1+1i, -0.1-1i, -0.1+0.316i, -0.1-0.316i

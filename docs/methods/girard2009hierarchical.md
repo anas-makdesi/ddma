@@ -78,7 +78,9 @@ $\|\sqrt M(BR - PG)\|^2$, minimised at each rate; optionally a bound on Prop. 2'
 $\|K\sqrt{M^{-1}}\|$ (without it the optimum drives $K$ to very high gains: by (4),
 $\gamma \ge \|C(BR - PG)\|/\lambda$, which is $\|CPG\|/\lambda$ when $CB = 0$, so only
 $\lambda$ limits it). Every result is re-checked by
-eigenvalues after Prop. 1 sets $R$: the design never enters the guarantee (R-0041).
+eigenvalues after Prop. 1 sets $R$: the design never enters the guarantee (R-0041). When $K$ and
+$R$ are given and `input_gain` is not, a matrix that misses the LMIs by a rounding-sized amount is
+repaired first (R-0041).
 
 ## Choosing the abstraction (Sec. 4, Thm. 4)
 

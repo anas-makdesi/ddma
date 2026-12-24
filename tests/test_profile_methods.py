@@ -2,6 +2,7 @@
 
 import importlib.util
 import pathlib
+import sys
 
 import pytest
 
@@ -42,6 +43,17 @@ _spec.loader.exec_module(pm)
 )
 def test_classify(stack, stage):
     assert pm.classify(stack) == stage
+
+
+def test_memory_without_the_unix_module(monkeypatch):
+    """Windows has neither /proc nor ``resource``: the memory is 0, not an error."""
+
+    def no_file(*args, **kwargs):
+        raise FileNotFoundError
+
+    monkeypatch.setattr(pm, "open", no_file, raising=False)
+    monkeypatch.setitem(sys.modules, "resource", None)
+    assert pm._rss() == 0
 
 
 def test_profile_one_run():

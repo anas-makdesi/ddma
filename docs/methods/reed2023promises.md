@@ -84,13 +84,13 @@ of the source's own examples it does not (see below), and the data at hand do no
 
 ## Reproduction
 
-The networks and data are our own (sizes of Table I), and the dynamics and the settings of the training are those of the authors' program. Run times are not compared.
+The networks and data are our own (sizes of Table I; the trained networks are stored in `reproductions/data/lcss2023_reed_networks.npz`, because training ends at slightly different networks on different processors), and the dynamics and the settings of the training are those of the authors' program. Run times are not compared.
 
 **Accuracy (Table II).** Largest error of the mean / largest standard deviation, first input, 100,000 points. "Short training" uses the training settings of the authors' program, "maximised" the maximum of the likelihood on the same data.
 
 | | 2 states: printed | short | maximised | 3 states: printed | short | maximised | 5 states: printed | short | maximised |
 |---|---|---|---|---|---|---|---|---|---|
-| plain process | 0.678 / 0.347 | 0.92 / 0.51 | **0.053** / 0.042 | 1.852 / 0.526 | 1.09 / 0.36 | **0.011** / 0.007 | 0.748 / 0.782 | 0.63 / 0.80 | **0.073** / 0.038 |
+| plain process | 0.678 / 0.347 | 0.92 / 0.51 | **0.053** / 0.042 | 1.852 / 0.526 | 1.09 / 0.36 | **0.011** / 0.008 | 0.748 / 0.782 | 0.63 / 0.80 | **0.073** / 0.038 |
 | network + process on its error | 0.059 / 0.322 | 0.04 / 0.46 | 0.041 / 0.000 | 0.116 / 0.521 | 0.09 / 0.32 | 0.073 / 0.001 | 0.286 / 0.780 | 0.25 / 0.80 | 0.101 / 0.001 |
 | deep kernel, all features | 0.258 / 0.182 | 0.46 / 0.27 | 0.051 / 0.008 | 0.214 / 0.164 | 0.64 / 0.16 | 0.072 / 0.005 | 0.191 / 0.263 | 0.29 / 0.28 | 0.105 / 0.026 |
 | deep kernel, own feature | 0.172 / 0.128 | 0.21 / 0.10 | 0.052 / 0.007 | 0.086 / 0.154 | 0.11 / 0.05 | 0.072 / 0.004 | 0.129 / 0.178 | 0.11 / 0.05 | 0.108 / 0.016 |

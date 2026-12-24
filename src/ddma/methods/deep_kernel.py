@@ -54,6 +54,8 @@ __all__ = [
 ]
 
 FEATURES = ("all", "own")
+#: added to the noise variance in the likelihood, times the signal variance
+_JITTER = 1e-10
 _SOURCE = "reed2023promises"
 _RESULT = "R-0133"
 
@@ -62,7 +64,8 @@ def fit_hyperparameters(Z, y, *, noise=None, start=None) -> tuple:
     """``(lengthscale, signal, noise)`` of a squared-exponential kernel with one length scale that
     make the marginal likelihood of the data large (one output ``y``). ``noise``: a known standard
     deviation of the errors in ``y``; None: fitted too. A local search from ``start`` and from two
-    other points; no guarantee that it is the best."""
+    other points; no guarantee that it is the best. A fitted noise is at least 1e-5 times the
+    signal."""
     from scipy.linalg import cho_solve, cholesky
     from scipy.optimize import minimize
     from scipy.spatial.distance import cdist
@@ -81,7 +84,7 @@ def fit_hyperparameters(Z, y, *, noise=None, start=None) -> tuple:
         sn = np.exp(p[2]) if noise is None else float(noise)
         E = s**2 * np.exp(-0.5 * sq / ell**2)
         try:
-            L = cholesky(E + (sn**2 + 1e-10 * s**2) * np.eye(N), lower=True)
+            L = cholesky(E + (sn**2 + _JITTER * s**2) * np.eye(N), lower=True)
         except np.linalg.LinAlgError:
             return 1e25, np.zeros(p.size)
         inv = cho_solve((L, True), np.eye(N))
@@ -101,8 +104,12 @@ def fit_hyperparameters(Z, y, *, noise=None, start=None) -> tuple:
         (minimize(loss, p[:n], jac=True, method="L-BFGS-B", bounds=near) for p in first),
         key=lambda r: r.fun,
     )
-    out = np.exp(best.x)
-    return float(out[0]), float(out[1]), float(out[2]) if noise is None else float(noise)
+    ell, s = (float(v) for v in np.exp(best.x[:2]))
+    if noise is not None:
+        return ell, s, float(noise)
+    # the likelihood was that of this noise; without the added part the matrix of the process can
+    # fail to be positive definite in floating point, and the deviations depend on rounding
+    return ell, s, float(np.sqrt(np.exp(2 * best.x[2]) + _JITTER * s**2))
 
 
 def _cut(lo, hi, cuts) -> tuple:

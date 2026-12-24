@@ -102,6 +102,7 @@ from ..numerics.certificates import (
     CertificateError,
     QuadraticCertificate,
     _stability_margin,
+    check_quadratic_decay,
     quadratic_decay_certificate,
 )
 
@@ -279,7 +280,7 @@ class BisimulationFunction:
     def value(self, x1, x2) -> float:
         """:math:`V(x_1, x_2)`."""
         z = np.concatenate([np.ravel(x1), np.ravel(x2)])
-        return float(max(self.certificate.norm(z), self.alpha))
+        return float(max(np.sqrt(max(_squares(self.certificate, z[None])[0], 0.0)), self.alpha))
 
     def to_dict(self) -> dict:
         """Plain-data form."""
@@ -303,6 +304,19 @@ def _joint(sys1, sys2):
     return A, C, P1, P2
 
 
+def _squares(cert, Z) -> np.ndarray:
+    """z^T M z for the rows z of ``Z``. A certificate found on the pairs (x, H x) keeps its parts
+    ``(N, P, H)``, z^T M z = x_1^T N x_1 + e^T P e with e = x_2 - H x_1: near the pairs the entries
+    of M cancel, the parts do not."""
+    parts = cert.info.get("pair_parts")
+    if parts is None:
+        return np.einsum("ij,jk,ik->i", Z, cert.M, Z)
+    N, P, H = parts
+    x = Z[:, : len(N)]
+    e = Z[:, len(N) :] - x @ H.T
+    return np.einsum("ij,jk,ik->i", x, N, x) + np.einsum("ij,jk,ik->i", e, P, e)
+
+
 def _alpha(cert, P1, P2, U1, U2, matching, time):
     L = cert.factor()
     if matching == "same_input":
@@ -310,12 +324,13 @@ def _alpha(cert, P1, P2, U1, U2, matching, time):
         if V is None:
             raise ValueError("too many input vertices to enumerate")
         W = (P1 + P2) @ V.T
-        a = float(np.sqrt(max(np.max(np.einsum("ij,ik,kj->j", W, cert.M, W)), 0.0)))
+        a = float(np.sqrt(max(np.max(_squares(cert, W.T)), 0.0)))
         parts = (a, a)
     else:
         M = cert.M
         parts = (_sup_inf(M, L, P1, P2, U1, U2), _sup_inf(M, L, P2, P1, U2, U1))
     div = cert.rate if time == "continuous" else 1.0 - cert.rate
+    div *= 1.0 - cert.info.get("pair_coupling", 0.0)
     if time == "continuous" and cert.rate == 0:
         # rate 0 (continuous time): a pure quadratic V needs both input terms to vanish,
         # i.e. ker(M) + B_1 U_1 = ker(M) - B_2 U_2 (girard2007constrained Thm. 4.2, (4.7))
@@ -427,7 +442,12 @@ def initial_precision(bf: BisimulationFunction, X1, X2=None, pairing=None) -> tu
     if pairing is not None:
         H = np.atleast_2d(np.asarray(pairing, float))
         G = np.vstack([np.eye(bf.n1), H])
-        val, exact = max_quadratic_on_box(G.T @ M @ G, X1)
+        parts = bf.certificate.info.get("pair_parts")
+        if parts is None:
+            Q = G.T @ M @ G
+        else:  # without the cancellation in M, see _squares
+            Q = parts[0] + (H - parts[2]).T @ parts[1] @ (H - parts[2])
+        val, exact = max_quadratic_on_box(Q, X1)
         return float(np.sqrt(max(val, 0.0))), exact
     X2 = _box(X2, "X2")
     L = bf.certificate.factor()
@@ -622,12 +642,13 @@ def _rates(A, time):
 
 def _precision_objective(P, U, X1, pairing, time, rate):
     """SDP objective: minimise t with every input-vertex term <= (rate or 1 - rate)^2 t and
-    every initial-vertex term <= t (the squared delta), when the vertices are few."""
+    every initial-vertex term <= t (the squared delta), when the vertices are few. ``pairing``:
+    H for a joint M on (x_1, x_2), None for an M on x_1 alone."""
     VU = _vertices(U)
-    VX = _vertices(X1, 4096) if pairing is not None else None
+    VX = _vertices(X1, 4096)
     if VU is None or VX is None:
         return None
-    G = np.vstack([np.eye(X1.dim), np.atleast_2d(pairing)])
+    G = np.eye(X1.dim) if pairing is None else np.vstack([np.eye(X1.dim), np.atleast_2d(pairing)])
     k = rate if time == "continuous" else 1.0 - rate
 
     def objective(M, cp):
@@ -639,6 +660,96 @@ def _precision_objective(P, U, X1, pairing, time, rate):
         return t, cons
 
     return objective
+
+
+#: share of the precision (squared) given away so that the function is defined for all pairs
+_LIFT = 1e-4
+#: largest share of the decay that a coupling H A_1 != A_2 H may use up
+_MAX_COUPLING = 1e-3
+#: largest relative error of the squared precision when it is computed from the entries of M
+_MAX_ROUNDING = 1e-2
+
+
+def _pairs_invariant(sys1, sys2, H, rtol=1e-10) -> bool:
+    """True when the pairs (x, H x) are invariant under a shared input: H A_1 = A_2 H and
+    H B_1 = B_2 (relative tolerance; a spectral projection satisfies both)."""
+
+    def close(a, b):
+        return np.abs(a - b).max(initial=0) <= rtol * max(
+            np.linalg.norm(H, 2) * max(np.linalg.norm(sys1.A, 2), np.linalg.norm(sys1.B, 2)), 1e-300
+        )
+
+    return close(H @ sys1.A, sys2.A @ H) and close(H @ sys1.B, sys2.B)
+
+
+def _pair_certificate(sys1, sys2, H, X1, U, rate, time, precision, **options):
+    """An SDP certificate found on the pairs (x, H x) only, extended to all pairs (R-0040,
+    "Semidefinite program on the pairs"). With e = x_2 - H x_1 and E = C_1 - C_2 H:
+
+    1. N on x_1 alone: N >= E^T E and the decay LMI of A_1 (E scaled to norm 1, so that the
+       solver's strict margin is relative to the error, not to 1);
+    2. P >= C_2^T C_2 with the decay LMI of A_2 (Lyapunov equation);
+    3. z^T M z = (1 + s) x_1^T N x_1 + (1 + 1/s) e^T P e with s = ``_LIFT``.
+
+    Each block is checked by itself: in the joint check the large second block would hide an
+    error of the first. ``info`` holds what the precision needs (same item of R-0040):
+
+    - ``pair_parts``: ((1 + s) N, (1 + 1/s) P, H), to evaluate the function (:func:`_squares`);
+    - ``pair_coupling``: the share of the decay (rate, or 1 - rate) that a small
+      F = A_2 H - H A_1 != 0 can use up.
+
+    None when E = 0 up to rounding or the coupling is too large (use the joint program)."""
+    A1, C1, C2 = np.asarray(sys1.A, float), np.atleast_2d(sys1.C), np.atleast_2d(sys2.C)
+    E = C1 - C2 @ H
+    size = np.linalg.norm(E, 2)
+    if size <= 1e-9 * max(np.linalg.norm(C1, 2), 1e-300):
+        return None
+    obj = None
+    if precision:
+        obj = _precision_objective(np.asarray(sys1.B, float), U, X1, None, time, rate)
+    on_pairs = quadratic_decay_certificate(
+        A1, E / size, rate, time=time, method="sdp", objective=obj, **options
+    )
+    rest = quadratic_decay_certificate(sys2.A, C2, rate, time=time, method="lyapunov")
+    n1, n2 = A1.shape[0], sys2.A.shape[0]
+    first = np.hstack([np.eye(n1), np.zeros((n1, n2))])
+    e = np.hstack([-H, np.eye(n2)])
+    N, P = (1 + _LIFT) * size**2 * on_pairs.M, (1 + 1 / _LIFT) * rest.M
+    M = first.T @ N @ first + e.T @ P @ e
+    low = np.linalg.eigvalsh(N)[0] - n1 * np.finfo(float).eps * np.linalg.norm(N)
+    if low <= 0:
+        return None
+    F = np.linalg.norm(sys2.A @ H - H @ A1, 2)
+    coupling = np.sqrt(np.linalg.norm(P, 2) / low) * F
+    coupling /= rate if time == "continuous" else 1.0 - rate
+    if coupling > _MAX_COUPLING:
+        return None
+    A, C, _, _ = _joint(sys1, sys2)
+    M = (M + M.T) / 2
+    ok, margins = check_quadratic_decay(M, A, C, rate, time)
+    if not ok:
+        raise CertificateError(f"the extended certificate fails the check (margins {margins})")
+    info = {
+        **on_pairs.info,
+        "pair_margins": tuple(size**2 * m for m in on_pairs.margins),
+        "pair_parts": (N, P, H),
+        "pair_coupling": float(coupling),
+    }
+    return QuadraticCertificate(M, rate, time, "sdp", margins, info)
+
+
+def _function_on_pairs(sys1, sys2, U, X1, pairing, cert):
+    """The function of a certificate of :func:`_pair_certificate`, or None when the entries of
+    M give another precision than its parts: then M, which is what a reader of the certificate
+    gets, does not hold its small part accurately enough."""
+
+    def precision(c):
+        bf = bisimulation_function(sys1, sys2, U, U, matching="same_input", certificate=c)
+        return bf, max(bf.alpha, initial_precision(bf, X1, pairing=pairing)[0])
+
+    bf, d = precision(cert)
+    _, bare = precision(replace(cert, info={}))
+    return bf if abs(d**2 - bare**2) <= _MAX_ROUNDING * d**2 else None
 
 
 def approximate_bisimulation(
@@ -670,7 +781,11 @@ def approximate_bisimulation(
       the input and initial vertices are few and the inputs are shared; a matrix :math:`G`
       minimises :math:`\\operatorname{tr} G^\\top M G`; default: with a pairing the trace of
       :math:`Q_s = [I\\ H^\\top] M [I; H]`, as the paper suggests (Sec. 5), else the trace of
-      :math:`M`.
+      :math:`M`. With ``objective`` None or ``"precision"``, a shared input and a pairing with
+      :math:`H A_1 = A_2 H`, :math:`H B_1 = B_2`, the SDP is solved on the pairs
+      :math:`(x, H x)`, the only ones that occur, and extended to all pairs (R-0040): on all
+      pairs the best value need not be attained, and solvers can stop short of it. When
+      :math:`C_1 - C_2 H` is so small that rounding would count, all pairs are used.
     """
     U1b = _box(sys1.input_space if U1 is None else U1, "U1")
     U2b = _box(sys2.input_space if U2 is None else U2, "U2")
@@ -695,6 +810,14 @@ def approximate_bisimulation(
         if not candidates:
             raise ValueError("rates is empty")
     best, tried = None, []
+    on_pairs = (
+        method == "sdp"
+        and matching == "same_input"
+        and pairing is not None
+        and options.get("certificate") is None
+        and (objective is None or (isinstance(objective, str) and objective == "precision"))
+        and _pairs_invariant(sys1, sys2, np.atleast_2d(np.asarray(pairing, float)))
+    )
     for r in candidates:
         obj = objective
         if isinstance(objective, str) and objective == "precision":
@@ -706,10 +829,20 @@ def approximate_bisimulation(
             # not depend on the basis of the reduced state
             obj = np.vstack([np.eye(X1.dim), np.atleast_2d(np.asarray(pairing, float))])
         try:
-            bf = bisimulation_function(
-                sys1, sys2, U1b, U2b, rate=r, method=method, matching=matching, objective=obj,
-                **options,
-            )  # fmt: skip
+            given = None
+            if on_pairs:
+                given = _pair_certificate(
+                    sys1, sys2, np.atleast_2d(np.asarray(pairing, float)), X1, U1b, float(r), time,
+                    objective is not None, **options,
+                )  # fmt: skip
+            if given is not None:
+                bf = _function_on_pairs(sys1, sys2, U1b, X1, pairing, given)
+                given = None if bf is None else given
+            if given is None:
+                bf = bisimulation_function(
+                    sys1, sys2, U1b, U2b, rate=r, method=method, matching=matching, objective=obj,
+                    **options,
+                )  # fmt: skip
         except CertificateError:
             tried.append((float(r), float("inf")))
             continue
