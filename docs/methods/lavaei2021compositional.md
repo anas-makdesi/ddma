@@ -25,7 +25,7 @@ r_1 = 0.5\, r_1 + 0.2\, r_2 + 0.05, \qquad r_2 = 0.4\, r_1 + 0.5\, r_2 + 0.05 .
 $$
 
 The first number is how much of its own error a part keeps, the second what it takes over from its neighbour, the third the rounding to the centre of a cell of width 0.1. Here $r_1 = 0.206$ and $r_2 = 0.265$. If the parts pass on more than they
-forget, these equations have no solution and ddma finds no errors. A sharper bound may still confirm errors that the user gives (`radii=`).
+forget, these equations have no solution with $r_1, r_2 \ge 0$ and ddma finds no errors. A sharper bound may still confirm errors that the user gives (`radii=`).
 
 The failure probabilities per step multiply: four parts that each fail with probability at most 0.001 fail together with at most $1 - 0.999^4 = 0.004$.
 
@@ -65,7 +65,7 @@ bounds.at(np.zeros(6))  # at least 0.924
 
 From a related start, a controller found on the network of small models meets a goal over $N$ steps on the real network with at least its probability there, for the goal shrunk by $\varepsilon$, minus $1 - (1 - \delta)^N$
 ({func}`~ddma.methods.lifted_network.failure_probability`), or with $\delta$ subtracted only until the goal is decided ({func}`~ddma.methods.coupling_compensator.robust_bounds`).
-A finite model needs a grid for every part; without grids there is the relation but no probability yet. {func}`~ddma.core.probability_bounds` is not for these finite models, because it counts leaving the grid as a failure also in its upper bound.
+A finite model needs a grid for every part; without grids there is the relation but no probability yet. {func}`~ddma.core.probability_bounds` is not for these finite models, because it refuses goals given as sets, and for goals given as masks it counts leaving the grid as a failure also in its upper bound.
 It needs exactly known matrices, slopes within the given bounds, independent Gaussian noise and an exact measurement of the state, and holds up to rounding in double precision.
 
 ## Results in ddma

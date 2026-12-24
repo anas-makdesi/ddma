@@ -114,6 +114,12 @@ def test_a_hidden_mismatch_is_refused():
         reduce_part(part, np.eye(2), A=A + [[0, 0], [0, 5e-5]])
     with pytest.raises(ValueError, match="A P"):
         reduce_part(part, np.eye(2), A=A * (1 + 5e-10))
+    with pytest.raises(ValueError, match="A P"):  # in the row of the large entry
+        reduce_part(part, np.eye(2), A=A + [[1e-9, 0], [0, 0]])
+    # and a feedback that cancels a large entry does not hide a small one beside it
+    part = SlopeSystem([[1e-4, 1e10], [0, 0]], [[1.0], [0.0]], np.eye(2))
+    p = reduce_part(part, np.eye(2), A=np.zeros((2, 2)), B=np.zeros((2, 1)), K=[[0, -1e10]])
+    assert p._contractions()[0][0, 0] == pytest.approx(1e-4)
 
 
 def test_exact_cancellation_is_seen():

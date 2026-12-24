@@ -23,8 +23,9 @@ computed on the network of small models carry over.
 2. :func:`relate_network` finds or checks the radii, and returns a :class:`NetworkRelation`;
 3. :meth:`NetworkRelation.as_abstraction` gives the core record. With a grid for every part,
    :func:`ddma.methods.coupling_compensator.robust_bounds` finds a controller and bounds its
-   probability of success. :func:`ddma.core.probability_bounds` is not for these models: it takes
-   the state for the outside of the grids for a failure, which makes its upper bound too low.
+   probability of success. :func:`ddma.core.probability_bounds` is not for these models: it refuses
+   goals given as sets, and for goals given as masks it takes the outside of the grids for a
+   failure, which makes its upper bound too low.
 
 What ddma does differently is listed on the method page. The inputs of the concrete parts must be
 unlimited, as in the source.
@@ -70,7 +71,7 @@ _RESULT = "R-0162"
 MEMBER_TOL = 1e-9
 #: entries of a difference below this share of their own terms count as rounding
 SAME_TOL = 1e-13
-#: so do entries below this share of the norms of the row and the column that they come from
+#: for a factor found by least squares also those below this share of the norms of its row and column
 FLOOR_TOL = 64 * np.finfo(float).eps
 #: rounding allowed in a distance, relative to the size of its terms
 ROUND_TOL = 1e-12
@@ -283,28 +284,34 @@ class _LinearOutput:
 # ------------------------------------------------------------------ the smaller model of a part
 
 
-def _difference(*products) -> np.ndarray:
+def _difference(*products, fitted=None) -> np.ndarray:
     """The sum of the matrix products ``(sign, X, Y)``, with entries that are rounding set to zero:
-    below ``SAME_TOL`` of their own terms, or below ``FLOOR_TOL`` of the norms of the rows of ``X``
-    and the columns of ``Y`` (an exact zero computed from larger numbers)."""
+    below ``SAME_TOL`` of their own terms. ``fitted``: the number of a product with a factor found
+    by least squares. Its error does not follow the size of the entries, so entries below
+    ``FLOOR_TOL`` of the norms of the rows of that ``X`` and the columns of that ``Y`` are zero
+    too."""
     out = sum(s * (X @ Y) for s, X, Y in products)
-    size = sum(np.abs(X) @ np.abs(Y) for _, X, Y in products)
-    norms = sum(
-        np.outer(np.linalg.norm(X, axis=1), np.linalg.norm(Y, axis=0)) for _, X, Y in products
-    )
-    return np.where(np.abs(out) <= SAME_TOL * size + FLOOR_TOL * norms, 0.0, out)
+    limit = SAME_TOL * sum(np.abs(X) @ np.abs(Y) for _, X, Y in products)
+    if fitted is not None:
+        _, X, Y = products[fitted]
+        norms = np.outer(np.linalg.norm(X, axis=1), np.linalg.norm(Y, axis=0))
+        limit = limit + FLOOR_TOL * norms
+    return np.where(np.abs(out) <= limit, 0.0, out)
+
+
+def _fit(left, right) -> np.ndarray:
+    """``Z`` with ``left @ Z`` closest to ``right``, with a second step against rounding."""
+    if left.shape[1] == 0:
+        return np.zeros((0, right.shape[1]))
+    Z = np.linalg.lstsq(left, right, rcond=None)[0]
+    return Z + np.linalg.lstsq(left, right - left @ Z, rcond=None)[0]
 
 
 def _solve(left, what: str, *products) -> np.ndarray:
     """``Z`` with ``left @ Z`` equal to the sum of the ``products`` (see :func:`_difference`) up to
     rounding in every entry, or ValueError."""
-    right = sum(s * (X @ Y) for s, X, Y in products)
-    if left.shape[1] == 0:
-        Z = np.zeros((0, right.shape[1]))
-    else:
-        Z = np.linalg.lstsq(left, right, rcond=None)[0]
-        Z = Z + np.linalg.lstsq(left, right - left @ Z, rcond=None)[0]
-    if np.any(_difference((-1, left, Z), *products)):
+    Z = _fit(left, sum(s * (X @ Y) for s, X, Y in products))
+    if np.any(_difference((-1, left, Z), *products, fitted=0)):
         raise ValueError(f"no solution of {what} for this smaller model")
     return Z
 
@@ -379,11 +386,15 @@ class PartReduction:
         return out
 
     def _input_term(self) -> np.ndarray:
-        return self._L @ _difference((1, self.concrete.B, self.R), (-1, self.P, self.abstract.B))
+        return self._L @ _difference(
+            (1, self.concrete.B, self.R), (-1, self.P, self.abstract.B), fitted=0
+        )
 
     def _noise_term(self) -> np.ndarray:
         G = self.concrete.G
-        return self._L @ _difference((1, G, np.eye(G.shape[1])), (-1, self.P, self.abstract.G))
+        return self._L @ _difference(
+            (1, G, np.eye(G.shape[1])), (-1, self.P, self.abstract.G), fitted=1
+        )
 
     def _grid_terms(self) -> list:
         """:math:`L P b` at the corners :math:`b` of half a cell, one of each pair b, -b."""
@@ -410,7 +421,7 @@ def reduce_part(
               E = P \\hat E - B (L_1 - L_2),
 
     with :math:`\\hat C = C P`, :math:`\\hat F = F P`. ValueError when they have no solution (to a
-    relative 1e-13; matrices rounded for print do not solve them, so give the small model and let
+    relative 1e-13 per entry; matrices rounded for print do not solve them, so give the small model and let
     ddma compute :math:`Q, S, L_2`).
 
     - ``M``: positive definite, default the identity. Only its shape matters: a multiple of it gives
@@ -446,25 +457,25 @@ def reduce_part(
     A_a, Q = pair(s.A, P, A, r, "A P = P A_a - B Q")
     D_a, S = pair(s.D, P_w, D, P_w.shape[1], "D P_w = P D_a - B S")
     if E is None and k:  # what the input cannot cancel goes to the smaller model
-        E = np.linalg.lstsq(L @ P, L @ s.E, rcond=None)[0]
-        if np.any(_difference((1, P, E), (-1, s.E, np.eye(k)))):
+        E = _fit(L @ P, L @ s.E)
+        if np.any(_difference((1, P, E), (-1, s.E, np.eye(k)), fitted=0)):
             E = None
     E_a, gap = pair(s.E, np.eye(k), E, k, "E = P E_a - B (L1 - L2)")
     if L1 is None:
-        L1 = -np.linalg.lstsq(L @ s.B, L @ s.E, rcond=None)[0]
+        L1 = -_fit(L @ s.B, L @ s.E)
     L1 = np.asarray(L1, float)
     L1 = _matrix(L1 if L1.ndim == 2 else L1.reshape(s.n_u, k), s.n_u, k, "L1")
     if K is None:
-        K = -np.linalg.lstsq(L @ s.B, L @ s.A, rcond=None)[0]
+        K = -_fit(L @ s.B, L @ s.A)
     K = _matrix(K, s.n_u, n, "K")
     B_a = np.eye(r)[:, : r * (s.n_u > 0)] if B is None else np.asarray(B, float).reshape(r, -1)
-    G_a = np.linalg.lstsq(L @ P, L @ s.G, rcond=None)[0] if G is None else np.asarray(G, float)
+    G_a = _fit(L @ P, L @ s.G) if G is None else np.asarray(G, float)
     G_a = _matrix(G_a.reshape(r, -1), r, s.G.shape[1], "G")
     abstract = SlopeSystem(
         A_a, B_a, G_a, C=s.C @ P, D=D_a, E=E_a if k else None, F=s.F @ P if k else None,
         phi=s.phi, slope=s.slope if k else None,
     )  # fmt: skip
-    R = np.linalg.lstsq(L @ s.B, L @ P @ B_a, rcond=None)[0]
+    R = _fit(L @ s.B, L @ P @ B_a)
     if cells is not None:
         if not isinstance(cells, RectangularPartition) or cells.ndim != r:
             raise ValueError(f"cells must be a RectangularPartition with {r} axes")
