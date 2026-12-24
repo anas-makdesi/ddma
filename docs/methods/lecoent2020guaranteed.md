@@ -38,7 +38,7 @@ So the plan is made for a coarse space grid and applied to a finer one.
 2. **Error of the plan.** After $j$ words the equation and the grid model are at most $e_j$ apart, $e_{j+1} = e^{\lambda p \tau} e_j + \rho + \varepsilon$ ($\rho$: Euler scheme, $\varepsilon$:
    rounding).
 3. **Finer space grid** ({func}`~ddma.methods.reaction_diffusion.certify_plan`). Simulate the plan once on the fine grid. A proven radius around the simulation covers the error of
-   the scheme and a ball of initial profiles.
+   the scheme and all initial profiles in a ball, as long as their values lie in $[0, 1]$.
 
 The source does step 3 with an error bound between the two space grids, known before any simulation. That bound is false (below). ddma has a corrected one
 ({class}`~ddma.methods.reaction_diffusion.SpaceReduction`), an approximate bisimulation between the two systems, but it is far too large to be useful in the source's example.
@@ -84,11 +84,13 @@ The Euler step must shrink like $h^2$ for the scheme to be stable.
 - **Theorem 3 is false as stated** (MAJOR). It bounds the error between $2 M_1$ and $M_1$ space points, compared through $\tfrac{1}{\sqrt 2}$ times the sum of neighbouring pairs. This map does not keep a
   constant profile: 0.3 everywhere becomes 0.42, while the coarse equation stays at 0.3. Counterexample with 2 and 1 points: error 0.124, bound 0.083. The proof also drops the
   mismatch of the boundary terms. With true averages a bound holds that has the missing terms.
-- The printed bound of Example 2, 17.9, is larger than any possible distance ($\sqrt{10}$ with the source's map), so the theorem gives no information there.
+  For true averages, equal values at both ends and affine $f$ the source's bound is right; for other $f$ its proof has a gap and no counterexample is known.
+- The printed bound of Example 2, 17.9, is not what the paper's formula gives (33.1, from the corners of the cube). Both are larger than any possible distance ($\sqrt{10}$ with the source's map), so the theorem gives no information there.
+- $\lambda$ is printed as $-0.322$; $\lambda_{\max}(A) + \sup f' = -0.340$. The printed value is on the safe side.
 - Table 2 measures the projected profile against 0.3, but the projected goal is 0.42 in every entry. A perfect profile would get 0.278 in this table.
 - The constant $C$ of Example 1 is printed as 10.33 to 11.85. Its definition, $\sup L \|F\|$, gives 91.5; $\sup \|F\|$ alone is 10.06. With 91.5 the condition of Theorem 1 asks for steps below
   0.00048, and the paper uses 0.001. With 200 steps per period ddma proves the same conclusion.
-- Minor: the proof of Prop. 3 uses that the Euler scheme brings two of its own runs closer, which Theorem 1 does not say; true here (R-0165, item 3).
+- Minor: two gaps in the proof of Prop. 3; the statement is true here (R-0165, item 3).
 
 ## Reproduction
 
@@ -106,7 +108,7 @@ The Euler step must shrink like $h^2$ for the scheme to be stable.
 The strategies differ, because many plans tie on such a coarse grid and the paper does not say how it breaks ties or prints its strategies. Example 1 gives 0.164 in the text and 0.153 in the table for the
 same run. The step lengths 0.00155 to 0.00178 follow from the printed constants within 2 %, with the initial error $1/30$, not $\sqrt 5 / 30$ as the text says.
 
-Not in the paper: the plan for $\sigma = 1$ and words of 4 modes, made on 5 points, certified on finer grids for all starts within 0.05 (distances divided by $\sqrt M$):
+Not in the paper: the plan for $\sigma = 1$ and words of 4 modes, made on 5 points, certified on finer grids for all starts in $[0, 1]^M$ within 0.05 (all distances divided by $\sqrt M$):
 
 | points | 5 | 10 | 20 | 40 |
 |---|---|---|---|---|

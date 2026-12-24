@@ -163,6 +163,12 @@ def test_plan_arguments():
         P.symbolic_model()
 
 
+def test_step_at_the_limit_works_for_longer_words():
+    D = equation(2, [0, 1])
+    P = HorizonPlanner(D, 17 * D.max_step(), cells=10, substeps=17, word=3)
+    assert P.plan([0.5, 0.5], 3, 0.3).upper > 0
+
+
 def test_symbolic_model_is_the_same_grid():
     P = HorizonPlanner(equation(2), 0.1, cells=20, substeps=50)
     model = P.symbolic_model()
@@ -188,6 +194,12 @@ def test_theorem_3_of_the_source_is_false():
     assert bound == pytest.approx(np.sqrt(2) / 17)
     assert abs((P @ rest)[0] - y1[0, 0]) == pytest.approx(0.3 * (np.sqrt(2) - 1), abs=1e-9)
     assert 0.3 * (np.sqrt(2) - 1) > 1.4 * bound
+    # the same with f in [0, 1] and boundary values 0, as the source's Sec. 2 asks
+    g = Reaction(lambda y: 1 - y, (-1, -1), 0)
+    a, b = (reaction_diffusion(n, g, [0.0], length=3) for n in (2, 1))
+    y2, y1 = a.euler(np.zeros(2), 0, 20.0, 1000), b.euler(np.zeros(1), 0, 20.0, 1000)
+    assert (P @ y2[0])[0] - y1[0, 0] == pytest.approx(np.sqrt(2) / 2 - 9 / 17, abs=1e-9)
+    assert np.sqrt(2) / 2 - 9 / 17 > 2 * bound
     with pytest.raises(ValueError, match="weights"):
         SpaceReduction(fine, coarse, P)
     # with the mean the two systems agree here
@@ -224,6 +236,14 @@ def test_reduction_relation_is_kept_when_the_bound_is_small():
         assert rel.witness.contains(n2, n1)
         out = A.concrete.output_map(n2)
         assert rel.output_match.matches(out, n1, rel.precision)
+
+
+def test_reduction_record_refuses_unstable_steps_and_names_the_integration():
+    R = SpaceReduction(equation(40), equation(20), pair_average(20))
+    with pytest.raises(ValueError, match="substeps"):
+        R.as_abstraction(0.1, 10)
+    names = {a.name for a in R.as_abstraction(0.1, 100).guarantees[0].assumptions}
+    assert {"integration", "initial_state", "space_grid"} <= names
 
 
 def test_interpolation():

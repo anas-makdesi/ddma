@@ -120,11 +120,19 @@ def theorem_3():
     bound = K2 / -coarse.one_sided_lipschitz
     print(f"3. f(y) = 0.3 - y, 2 and 1 points: error {error:.4f}, bound of Theorem 3 {bound:.4f}")
     a, b = equation(10), equation(5)
+    corners = np.array(np.meshgrid(*[[0.0, 1.0]] * 10)).reshape(10, -1)
+    for name, factor in (("as printed", np.sqrt(2)), ("with means", 1)):
+        P = factor * pair_average(5)
+        K2 = np.linalg.norm((P @ a.A - b.A @ P) @ corners, axis=0).max()
+        print(
+            f"   Example 2, the paper's formula, projection {name}: "
+            f"{K2 / -b.one_sided_lipschitz:.1f} (printed 17.9)"
+        )
     for name, projection in (("pair means", pair_average(5)), ("interpolation", None)):
         R = SpaceReduction(a, b, projection)
         print(
             f"   Example 2, {name}: corrected bound {R.error_bound:.1f}; largest possible distance "
-            f"{np.sqrt(5):.2f} (printed bound 17.9)"
+            f"{np.sqrt(5):.2f}"
         )
 
 
@@ -139,7 +147,7 @@ def fine_grids(plans):
         s = np.sqrt(points)
         print(
             f"   {points:2d} points: simulated {c.distance / s:.4f}, proven <= {c.upper / s:.4f} "
-            f"for all starts within 0.05 (at the end within {c.radius[-1] / s:.4f})"
+            f"for all starts in the cube within 0.05 (at the end within {c.radius[-1] / s:.4f})"
         )
 
 

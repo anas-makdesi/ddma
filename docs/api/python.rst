@@ -1058,7 +1058,7 @@ them (Aspeel and Ozay 2024; R-0156); see :doc:`../methods/aspeel2024simulation`.
    :members: contains, to_dict
 
 Reaction-diffusion equations (``ddma.methods.reaction_diffusion``)
-----------------------------------------------------------
+------------------------------------------------------------------
 
 Plans for equations such as heat along a rod, on a space grid (Le Coënt and Fribourg 2020; R-0165); see
 :doc:`../methods/lecoent2020guaranteed`.

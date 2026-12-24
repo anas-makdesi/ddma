@@ -18,8 +18,8 @@ What is here (theory register R-0165)
 - :class:`DiffusionSystem`, :func:`reaction_diffusion`: the space-discretised system, its
   constants and proven bounds of the error of the Euler scheme (items 1, 2).
 - :class:`HorizonPlanner`: the source's procedure :math:`PROC_k^\\varepsilon` (Defs. 1-3), with
-  the error after :math:`j` periods :math:`e_{j+1} = e^{\\lambda \\tau} e_j + \\rho +
-  \\varepsilon` in place of the source's :math:`(j + 1) \\varepsilon` (item 3).
+  an error after :math:`j` periods, :math:`e_{j+1} = e^{\\lambda \\tau} e_j + \\rho +
+  \\varepsilon`, that uses the decay :math:`\\lambda` (item 3).
 - :class:`SpaceReduction`: a coarse and a fine space grid. Theorem 3 of the source, the error
   bound of this step, is **false as stated** (item 4); this class has a corrected bound (item 5).
 - :func:`certify_plan`: what a plan achieves on a system of any size, for a whole ball of initial
@@ -165,8 +165,9 @@ class DiffusionSystem:
 
     @property
     def one_sided_lipschitz(self) -> float:
-        """:math:`\\lambda = \\lambda_{\\max}(A) + \\sup f'` (Prop. 2 of the source): two solutions
-        with the same input satisfy :math:`\\|y(t) - y'(t)\\| \\le e^{\\lambda t} \\|y(0) -
+        """:math:`\\lambda = \\lambda_{\\max}(A) + \\sup f'` (proof of Prop. 2 of the source): two
+        solutions in the cube with the same input satisfy :math:`\\|y(t) - y'(t)\\| \\le
+        e^{\\lambda t} \\|y(0) -
         y'(0)\\|` in the Euclidean norm."""
         return self._osl
 
@@ -216,7 +217,7 @@ class DiffusionSystem:
         if n < 1 or not tau > 0:
             raise ValueError("tau must be positive and substeps >= 1")
         dt = float(tau) / n
-        if dt > self.max_step():
+        if dt > self.max_step() * (1 + 1e-9):  # the margin is for the rounding of the quotient
             raise ValueError(
                 f"Euler step {dt:.3g} above {self.max_step():.3g}: the scheme may leave the cube; "
                 f"use at least {int(np.ceil(tau / self.max_step()))} substeps"
@@ -299,7 +300,8 @@ class PlanCertificate:
     """What a plan does on one system (:func:`certify_plan`).
 
     ``states`` (k + 1, M): the simulated states at the switching times; ``radius`` (k + 1,): every
-    solution that starts within ``radius[0]`` of ``states[0]`` is within ``radius[j]`` of
+    solution that starts in the cube within ``radius[0]`` of ``states[0]`` is within ``radius[j]``
+    of
     ``states[j]`` after ``j`` periods; ``distance``: from the last simulated state to the goal."""
 
     states: np.ndarray
@@ -320,13 +322,15 @@ class PlanCertificate:
             sources=(Citation(SOURCE, "Sec. 2.2, 2.4 (Euler scheme, one-sided Lipschitz)"),),
             results=(RESULT,),
             status="new_unproven",
-            note="open-loop plan, a ball of initial states, the space-discretised equation",
+            note="open-loop plan, the starts of a ball that lie in the cube, the space-discretised "
+            "equation",
         )
 
 
 def _assumptions() -> tuple:
     return (
         Assumption("reaction", "the given bounds on f' and f'' hold", certified=False),
+        Assumption("initial_state", "the initial state lies in the cube", certified=False),
         Assumption("held_input", "the input is constant on each period, without disturbance"),
         Assumption(
             "space_grid", "the system is the space-discretised equation, not the partial "
@@ -340,7 +344,8 @@ def certify_plan(
     system: DiffusionSystem, y0, modes, goal, *, tau: float, substeps: int, radius: float = 0.0
 ) -> PlanCertificate:
     """One simulation of the plan ``modes`` (one mode per period ``tau``) from ``y0``, with a proven
-    radius around it (R-0165, item 6).
+    radius around it (R-0165, item 6). It covers every initial state in the cube within ``radius``
+    of ``y0``; the bounds on the reaction say nothing outside the cube.
 
     The radius grows by at most :math:`\\tfrac12 \\Delta t^2 L \\|F(\\tilde y_i)\\|` in the Euler
     step at :math:`\\tilde y_i` and shrinks by :math:`e^{\\lambda \\Delta t}`. No grid of the state
@@ -379,7 +384,8 @@ class HorizonPlan:
     ``modes``: one mode per period; ``grid_value``: the distance to the goal the plan reaches in
     the grid model; ``layers``: number of grid points met at each stage; ``certificate``: what the
     plan achieves (:func:`certify_plan`); ``lower``: no plan of the same form (words of the
-    planner's length) ends closer to the goal than this, from any initial state of the ball."""
+    planner's length) ends closer to the goal than this, from any initial state in the cube that
+    lies in the ball."""
 
     modes: np.ndarray
     grid_value: float
@@ -466,7 +472,7 @@ class HorizonPlanner:
     def plan(self, y0, periods: int, goal, radius: float = 0.0) -> HorizonPlan:
         """A plan of ``periods`` periods that brings the state from ``y0`` close to ``goal`` (a
         number or a vector); it is fixed in advance and does not measure the state. ``radius``:
-        the guarantee covers every initial state within this distance of ``y0``."""
+        the guarantee covers every initial state in the cube within this distance of ``y0``."""
         D, p = self.diffusion, int(self.word)
         k, rest = divmod(int(periods), p)
         if k < 1 or rest:
@@ -651,7 +657,11 @@ class SpaceReduction:
         approximate bisimulation, stored as a two-sided alternating simulation with the coarse
         system on the left, the same input and precision :attr:`error_bound`. The fine system's
         output is :math:`\\Pi y_2`. Every coarse state needs a fine one with that projection; ddma
-        checks the sufficient condition that no fine entry enters two coarse ones."""
+        checks the sufficient condition that no fine entry enters two coarse ones. The relation is
+        about the exact sampled systems; the two systems of the record integrate them numerically
+        with ``substeps`` steps per period."""
+        for part in (self.fine, self.coarse):
+            part._dt(tau, substeps)  # also keeps the Runge-Kutta scheme stable
         P, eps = self.projection, self.error_bound
         if np.any((P > 0).sum(axis=0) > 1):
             raise ValueError("a fine entry enters two coarse ones: the projection may not be onto")
@@ -672,7 +682,15 @@ class SpaceReduction:
         note = "bound not below the diameter of the coarse cube: vacuous" if self.vacuous else ""
         g = Guarantee(
             RelationHolds(relation),
-            assumptions=_assumptions(),
+            assumptions=(
+                *_assumptions(),
+                Assumption(
+                    "integration",
+                    f"the Runge-Kutta solution with {int(substeps)} steps per period equals the "
+                    "exact one; its error is not bounded",
+                    certified=False,
+                ),
+            ),
             sources=(Citation(SOURCE, "Sec. 2.5; Thm. 3 corrected"),),
             results=(RESULT,),
             status="new_unproven",
