@@ -32,7 +32,7 @@ The concrete system is seen from sample to sample: $x^+ = M_{\kappa(x)} x$, outp
 ## Guarantee
 
 The smallest average of a cycle of the model, times $h$, bounds the average time between samples from below for every nonzero initial state. Once that cycle is found in the real system, the bound is exact. If none is found, `sampling_performance` returns bounds from both sides. Status: published; the additions of ddma are elementary (R-0182, items 4 to 7).
-Not certified: rounding (angles and eigenvalues have error estimates, not verified ones), and that the matrices $M_k$, $N_k$ are exact.
+Not certified: rounding (angles, eigenvalues and invariant lines have error estimates, not verified ones), and that the matrices $M_k$, $N_k$ are exact.
 
 ## Use
 
@@ -61,10 +61,12 @@ Karp's algorithm costs the number of states times the number of transitions.
 ## Known issues
 
 - **The trigger of the L-CSS example is misprinted.** Sec. V prints $V(\zeta) > -\rho\, \zeta^\top Q_{\mathrm{Lyap}} \zeta$, which always holds since $V > 0$. With the derivative $\dot V(\zeta)$ in place of $V(\zeta)$ ddma gets the paper's 219 states, 2.3, 0.5 and 6.67.
-- **One count is not reproduced:** the model behind $b^*$ and $f^*$ has 84 states in ddma, 109 in the paper. All 84 strings occur in simulation, and $10^6$ simulated directions show no other. The numbers that the paper derives from this model agree.
+- **One count is not reproduced:** the model behind $b^*$ and $f^*$ has 84 states in ddma, 109 in the paper. The 84 were confirmed in exact arithmetic, and $10^6$ simulated directions show no other. The numbers that the paper derives from this model agree.
 - **Smaller errors in the sources** (R-0182, last section): an intersection that must be a union, the count of Lemma 1 ($8.5 \cdot 10^{32}$ should be $4.5 \cdot 10^{36}$), $b^*$ called an upper bound of the decay rate although it is a guaranteed rate, the origin, and a footnote that fails at the edge of a condition (corrected in the journal version). No result of the papers' tables changes.
 - **Several cycles can share the smallest average** and only some of them may be real. For $\sigma = 0.2$ ddma stopped only at $l = 24$ when it tried the one cycle that Karp's algorithm returned; trying all of them it stops at $l = 15$, as the paper.
-- The search need not end: a loop can have no periodic pattern at all (Remark 4 of the source, tested). Then the bounds get closer but never meet.
+- The search need not end: a loop can have no periodic pattern at all (Remark 4 of the source, tested). Then the bounds never meet. If the steps push the state away from the edge of a condition (for example $M_1 = M_2 = \mathrm{diag}(2, 1)$ with $N_1$ zero on both axes), rounding leaves more and more strings undecided; the search then stops early and returns the bounds it has.
+- The smallest average can belong to one unstable line of states. Runs from random states then show a larger average.
+- A pattern whose product has repeated or nearly repeated eigenvalues is not verified, and only the cycle itself is tried, not its powers: for a rotation by a quarter turn the lines come back after two rounds, and ddma does not see it.
 - With three or more state variables, strings can stay undecided. Bounds from below and verified cycles are still correct; `exact` of the model is then false.
 
 ## Reproduction

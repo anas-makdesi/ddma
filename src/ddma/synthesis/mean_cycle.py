@@ -103,7 +103,8 @@ def smallest_mean_cycles(
     \\mu)` of a walk that ends in :math:`q`, a cycle has the average :math:`\\mu` exactly when all
     its edges :math:`q \\to q'` have :math:`p(q) + w - \\mu = p(q')` (the numbers :math:`p(q) + w -
     \\mu - p(q')` are nonnegative and add up to its weight minus :math:`\\mu` times its length
-    [elementary])."""
+    [elementary]). Averages closer than rounding count as equal, and ``value`` is that of the first
+    cycle."""
     best = smallest_mean_cycle(source, target, weight, n_states)
     if best is None or limit <= 1:
         return [] if best is None else [best]

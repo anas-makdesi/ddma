@@ -89,6 +89,9 @@ def test_refused_input():
         traffic_model(three_states(0.5), 1, solver="planar")
     with pytest.raises(ValueError, match="singular"):
         traffic_model(PeriodicEventTriggering([np.diag([1.0, 0])], []), 1)
+    three = PeriodicEventTriggering([np.diag([0.0, 1, 1]), np.eye(3)], [np.diag([1.0, -1, -1])])
+    with pytest.raises(ValueError, match="singular"):
+        sampling_performance(three, 2, solver="z3")
     with pytest.raises(ValueError, match="ratio"):
         decay_model(loop, P, 1.0)
     with pytest.raises(ValueError, match="positive definite"):
@@ -134,8 +137,8 @@ def test_strings_that_occur_on_one_line_only_are_kept():
 
 
 def test_two_cuts_that_nearly_agree():
-    """Two conditions whose zeros differ by 1e-12 leave a cell too thin to see: it is kept."""
-    t = 0.7 + 1e-12
+    """Two conditions whose zeros differ by 1e-13 leave a cell too thin to see: it is kept."""
+    t = 0.7 + 1e-13
     first = np.outer([np.sin(0.7), -np.cos(0.7)], [1.0, 0.0])
     second = np.outer([np.sin(t), -np.cos(t)], [1.0, 0.0])
     N = [first + first.T, -(second + second.T)]
@@ -220,6 +223,32 @@ def test_three_state_variables():
     assert perf.exact and perf.cycle.average == 1 and perf.model.length == 1
 
 
+def test_bounds_survive_an_unstable_edge():
+    """The same system with the default length: too many strings stay undecided at some length."""
+    loop = PeriodicEventTriggering([np.diag([2.0, 1]), np.diag([2.0, 1])], [[[0, 1.0], [1, 0]]])
+    perf = sampling_performance(loop, max_states=300)
+    assert not perf.exact and (perf.lower, perf.upper) == (1.0, 2.0) and perf.model.length < 50
+
+
+def test_check_that_never_fires():
+    M = [np.diag([0.5, 0.4]), np.diag([0.4, 0.3])]
+    for N, solver in ((np.zeros((2, 2)), "auto"), (-np.eye(2), "auto"), (np.zeros((2, 2)), "z3")):
+        if solver == "z3":
+            pytest.importorskip("z3")
+        perf = sampling_performance(PeriodicEventTriggering(M, [N]), solver=solver)
+        assert perf.exact and perf.cycle.average == 2
+
+
+def test_nearly_double_eigenvalue_is_no_proof():
+    """The product has a complex pair, but only by 2e-15 (exact arithmetic): no invariant line."""
+    M = [
+        [[0.3012921765535601, -1.2609602800655342], [0.8328944493608352, 1.203258954116498]],
+        [[-1.3306447830665553, 0.08671404661592404], [-2.2165237951936443, -0.38749701314286966]],
+    ]
+    N = [[[-1.1459391337372122, 0.9385793903396006], [0.9385793903396006, -0.45581239746410207]]]
+    assert periodic_pattern(PeriodicEventTriggering(M, N), (1, 2)) is None
+
+
 # ------------------------------------------------------------------ Lyapunov function
 
 
@@ -234,6 +263,42 @@ def test_numbers_of_the_letter(letter):
     assert decay.frequency_bound == pytest.approx(20 / 3)
     assert (4, 1, 1, 1, 1, 1) in decay.strings
     assert 1 / (0.1 * decay.smallest_average_cycle().average) <= decay.frequency_bound
+
+
+def test_decay_with_slow_directions():
+    """One direction falls at once, the other needs 11 samples."""
+    loop = PeriodicEventTriggering([np.diag([0.3, 0.9])], [])
+    for solver in ("planar", "z3"):
+        if solver == "z3":
+            pytest.importorskip("z3")
+        model = decay_model(loop, np.eye(2), 0.1, solver=solver, samples=0)
+        assert model.exact and model.n_states == 11 and model.longest_time == 11
+        with pytest.raises(RuntimeError):
+            decay_model(loop, np.eye(2), 0.1, solver=solver, samples=0, max_steps=3)
+    assert mixed_traffic_model(loop, np.eye(2), 0.1, 1.0, 0.5 * np.eye(2)).n_states == 12
+
+
+def test_random_contracting_loops():
+    """Decay and mixed models of random loops hold every string seen from random states."""
+    rng, built = np.random.default_rng(3), 0
+    for _ in range(60):
+        k = int(rng.integers(1, 4))
+        M = rng.integers(-3, 4, (k, 2, 2)) / 4
+        N = rng.integers(-2, 3, (k - 1, 2, 2)).astype(float)
+        try:
+            loop = PeriodicEventTriggering(M, N + N.transpose(0, 2, 1))
+            model = decay_model(loop, np.eye(2), 0.2)
+        except ValueError:
+            continue  # singular, or V can grow
+        built += 1
+        mixed = mixed_traffic_model(loop, np.eye(2), 0.2, 1.0, np.zeros((2, 2)))
+        mixed.as_abstraction()
+        for x in directions(50):
+            assert model.state_of(x * 1e-170) >= 0
+            q = mixed.state_of(x * 0.999)
+            nxt = mixed.state_of(mixed.as_system().step(x * 0.999, [0.0]))
+            assert mixed.successors(q) == [nxt]
+    assert built >= 8
 
 
 def test_first_passages_are_those_of_z3(letter):

@@ -51,6 +51,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 
 import numpy as np
+import scipy.linalg
 
 from ..core import Citation, Guarantee
 from ..core.exponential import linear_flow
@@ -83,8 +84,16 @@ LETTER = "gleizer2021towards"
 JOURNAL = "gleizer2023computing"
 EPS = float(np.finfo(float).eps)
 #: directions closer than this (radians) are not told apart
-ANGLE_TOL = 1e-9
-MAX_ROWS = 2_000_000
+ANGLE_TOL = 1e-12
+MAX_ROWS = 200_000
+
+
+class _TooShort(RuntimeError):
+    """A direction needs more samples than were followed."""
+
+
+class _TooMany(RuntimeError):
+    """The directions cannot be told apart."""
 
 
 # ----------------------------------------------------------------------------- the system
@@ -101,8 +110,9 @@ def _symmetric(S, n: int, name: str) -> np.ndarray:
 
 def _positive(P, n: int) -> np.ndarray:
     P = _symmetric(P, n, "P")
-    if np.linalg.eigvalsh(P).min() <= 0:
-        raise ValueError("P must be positive definite")
+    values = np.linalg.eigvalsh(P)
+    if values[0] <= 1e-12 * values[-1]:
+        raise ValueError("P must be positive definite (and not singular up to rounding)")
     return P
 
 
@@ -342,14 +352,14 @@ def _follow(loop, x, err, steps: int, P=None, ratio: float = 0.0):
         value = np.einsum("pi,kij,pj->pk", cur, loop.N, cur)
         # a unit vector turned by e changes x'Nx by at most 2 |N| e
         slack = (2 * e[:, None] + 8 * n * EPS) * size
-        yes, no = value > slack, value < -slack
+        yes, no = value > slack, (value < -slack) | (size == 0)
         may = np.ones((len(cur), kbar), bool)
         may[:, :-1] = ~no
         before = np.cumsum(yes, axis=1) > 0
         may[:, 1:] &= ~before
         row, k = np.nonzero(may)
         if len(row) > MAX_ROWS:
-            raise RuntimeError("too many undecided strings: the directions cannot be told apart")
+            raise _TooMany("too many undecided strings: the directions cannot be told apart")
         count = may.sum(axis=1)
         y = np.einsum("pij,pj->pi", loop.M[k], cur[row])
         length = np.linalg.norm(y, axis=1)
@@ -377,9 +387,7 @@ def _follow(loop, x, err, steps: int, P=None, ratio: float = 0.0):
             break
     if P is not None:
         if len(owner):
-            raise RuntimeError(
-                f"the Lyapunov function did not fall by the factor in {steps} samples"
-            )
+            raise _TooShort(f"the Lyapunov function did not fall by the factor in {steps} samples")
         return done
     return owner.tolist(), list(map(tuple, strings.tolist())), sure.tolist()
 
@@ -427,6 +435,7 @@ class _Circle:
             raise ValueError('solver "planar" needs two state variables; use "z3" or "relaxation"')
         _needs_invertible(loop)
         self.loop = loop
+        self.models = {}
         cuts = [z for S in loop.N for z in _zeros(S)]
         self.layers = [np.array(sorted(cuts)).reshape(-1, 2)]
 
@@ -455,6 +464,8 @@ class _Circle:
         """``(sure, all)`` strings: those of an open cell between two cuts, decided beyond
         rounding, and those together with every string that may occur within ANGLE_TOL (or the
         error) of a cut."""
+        if P is None and length in self.models:
+            return self.models[length]
         cuts = np.vstack([self.cuts(length), np.array(list(extra)).reshape(-1, 2)])
         if len(cuts):
             cuts = cuts[np.argsort(cuts[:, 0])]
@@ -467,7 +478,14 @@ class _Circle:
             t, err, inner = np.zeros(1), np.full(1, 4 * EPS), 1
         owner, found, ok = _follow(self.loop, _unit(t), err, length, P, ratio)
         sure = {s for o, s, g in zip(owner, found, ok) if g and o < inner}
-        return sure, sure | set(found)
+        found = sure | set(found)
+        if P is None:
+            if length > 1 and len(found) > len(sure):
+                # both ends of a string that occurs are strings that occur
+                _, old = self.strings(length - 1)
+                found = sure | {s for s in found if s[1:] in old and s[:-1] in old}
+            self.models[length] = sure, found
+        return sure, found
 
 
 # ----------------------------------------------------------------------------- one string at a time
@@ -548,6 +566,8 @@ def _refuted(strict, weak) -> bool:
     from a semidefinite program; the answer rests only on the eigenvalues of the sum."""
     import cvxpy as cp
 
+    if any(not any(map(any, s)) for s in strict):
+        return True  # 0 > 0
     S = [np.array(s, float) for s in strict + weak]
     S = [s / size for s in S if (size := np.abs(s).max()) > 0]
     if not S:
@@ -611,8 +631,9 @@ class _Search:
         self.models[length] = sure, keep
         return sure, keep
 
-    def first_passages(self, P, ratio, steps):
-        """``(sure, all)`` strings that end when :math:`V` has fallen by ``ratio``."""
+    def first_passages(self, P, ratio, steps, enough: bool):
+        """``(sure, all)`` strings that end when :math:`V` has fallen by ``ratio``. ``enough``: no
+        string can be longer than ``steps``."""
         sure = self.sampled(steps, P, ratio)
         alive = {s[:i] for s in sure for i in range(1, len(s))}
         keep, layer = set(sure), [()]
@@ -633,6 +654,8 @@ class _Search:
             layer = grown
             if not layer:
                 break
+        if layer and not enough:
+            raise _TooShort(f"max_steps = {steps} is too small: V may need more samples to fall")
         return sure, keep
 
 
@@ -643,6 +666,7 @@ def _solver(loop, solver, samples, seed, timeout):
         return _Circle(loop)
     if solver not in ("z3", "relaxation"):
         raise ValueError('solver must be "auto", "planar", "z3" or "relaxation"')
+    _needs_invertible(loop)
     return _Search(loop, solver, samples, seed, timeout)
 
 
@@ -882,32 +906,57 @@ def periodic_pattern(loop: PeriodicEventTriggering, string, tol: float = 1e-9):
     orthonormal basis :math:`V` every condition :math:`x^\\top S x > 0` or :math:`\\ge 0` becomes
     :math:`V^\\top S V \\succ 0` or :math:`\\succeq 0` (first source, Prop. 5); ddma asks for more
     than ``tol`` times the size of :math:`S` in both cases, so a pattern on the edge of a condition
-    is not found. For repeated eigenvalues only the eigenvectors that the eigenvalue solver returns
-    are tried."""
+    is not found. The product is formed exactly and rounded once; the margins also cover the
+    estimated error of the subspace. Repeated and nearly repeated eigenvalues are not tried, because
+    rounding cannot tell them from a complex pair. Only ``string`` itself is tried, not its
+    powers."""
     string = tuple(int(k) for k in string)
     if not string or min(string) < 1 or max(string) > loop.max_checks:
         raise ValueError(f"a string has entries 1 to {loop.max_checks}")
-    values, vectors = np.linalg.eig(loop.product(string))
-    for lam, v in zip(values, vectors.T):
+    M = _exact_product(loop, string)
+    M = M / np.abs(M).max()
+    values, left, right = scipy.linalg.eig(M, left=True)
+    noise = 16 * loop.n * EPS * np.linalg.norm(M)
+    for i, lam in enumerate(values):
         if lam.imag < 0 or (loop.n == 2 and lam.imag > 0 and len(set(string)) > 1):
             continue  # the conjugate; and the whole plane has one symbol at most
-        columns = [v.real, v.imag] if lam.imag > 0 else [v.real]
-        V, start = np.linalg.qr(np.column_stack(columns))[0], None
+        # noise / angle bounds the error of the eigenvalue, noise / (angle * gap) that of its space
+        angle = abs(np.vdot(left[:, i], right[:, i]))
+        gap = np.abs(np.delete(values, i) - lam).min(initial=np.linalg.norm(M))
+        if angle * gap <= 1e4 * noise:
+            continue  # real or complex cannot be told apart
+        v, e = right[:, i], (noise / (angle * gap) if loop.n > 1 else 0.0)
+        V = np.linalg.qr(np.column_stack([v.real, v.imag] if lam.imag > 0 else [v.real]))[0]
+        start = V
         for k in string:
-            start = V if start is None else start
-            signs = [(-1.0, S) for S in loop.N[: k - 1]] + [(1.0, S) for S in loop.N[k - 1 : k]]
+            signs = [(-1.0, S) for S in loop.N[: k - 1] if S.any()]
+            signs += [(1.0, S) for S in loop.N[k - 1 : k]]
             if any(
-                np.linalg.eigvalsh(sign * V.T @ S @ V).min() <= tol * np.abs(S).max()
+                np.linalg.eigvalsh(sign * V.T @ S @ V).min() <= (tol + 4 * e) * np.linalg.norm(S)
                 for sign, S in signs
             ):
                 break
             V, R = np.linalg.qr(loop.M[k - 1] @ V)
-            if np.abs(np.diag(R)).min() <= 1e-12 * np.abs(loop.M[k - 1]).max():
-                break  # not invertible on the subspace
+            top = np.linalg.norm(loop.M[k - 1], 2)
+            least = np.linalg.svd(R, compute_uv=False).min() - top * e
+            if least <= 1e-9 * top:
+                break  # not known well enough to go on
+            e = (top * e + 8 * EPS * top) / least
         else:
-            if np.linalg.norm(V - start @ (start.T @ V)) <= 1e-6:
+            if np.linalg.norm(V - start @ (start.T @ V)) <= 1e-6 + 4 * e:
                 return PeriodicPattern(string, start)
     return None
+
+
+def _exact_product(loop, string) -> np.ndarray:
+    """:meth:`PeriodicEventTriggering.product` up to a common factor, rounded once at the end."""
+    P = [[Fraction(int(i == j)) for j in range(loop.n)] for i in range(loop.n)]
+    for k in string:
+        M = [[Fraction(v) for v in row] for row in loop.M[k - 1].tolist()]
+        cols = list(zip(*P))
+        P = [[sum(a * b for a, b in zip(row, c)) for c in cols] for row in M]
+    big = max(abs(v) for row in P for v in row)
+    return np.array([[float(v / big) for v in row] for row in P])
 
 
 @dataclass(frozen=True, eq=False)
@@ -940,24 +989,34 @@ class SamplingPerformance:
 
 
 def sampling_performance(loop: PeriodicEventTriggering, max_length: int = 50, *,
-                         solver: str = "auto", samples: int = 20_000, seed: int = 0,
+                         max_states: int = 5000, solver: str = "auto",
+                         samples: int = 20_000, seed: int = 0,
                          timeout: float = 60.0) -> SamplingPerformance:  # fmt: skip
     """The smallest long-run average time between samples (`gleizer2021computing`, Alg. 1).
 
     For :math:`l = 1, 2, \\dots` the smallest average cycle of :func:`traffic_model` bounds it from
     below; once :func:`periodic_pattern` finds such a cycle in the real system, the bound is exact
     (Prop. 2). Definition 6 of the source asks for *one* smallest average cycle that occurs, so all
-    of :meth:`TrafficModel.smallest_average_cycles` are tried (the
-    source's algorithm takes one). It need not happen: the real system may have no periodic
-    pattern (Remark 4). After ``max_length`` the bounds are returned, the upper one from the
-    largest average cycle (Sec. 5 of the source). The origin, where every interval is :math:`\\bar
+    of :meth:`TrafficModel.smallest_average_cycles` are tried (the source's algorithm takes one).
+    It need not happen: the real system may have no periodic pattern (Remark 4). The bounds so far
+    are returned after ``max_length``, when a model has more than ``max_states`` states, and when
+    rounding leaves too many strings undecided; the upper one comes from the largest average cycle
+    (Sec. 5 of the source). The origin, where every interval is :math:`\\bar
     k h`, is left out; it never matters for the smallest average. Other arguments:
     :func:`traffic_model`."""
     max_length = _length(max_length)
     engine = _solver(loop, solver, samples, seed, timeout)
-    history, best = [], Fraction(0)
+    history, best, model = [], Fraction(0), None
     for length in range(1, max_length + 1):
-        model = _traffic_model(loop, length, engine)
+        try:
+            longer = _traffic_model(loop, length, engine)
+        except _TooMany:
+            if model is None:
+                raise
+            break
+        if model is not None and longer.n_states > max_states:
+            break
+        model = longer
         cycles = model.smallest_average_cycles()
         cycle, pattern = cycles[0], None
         history.append((length, model.n_states, cycle.average))
@@ -1036,23 +1095,21 @@ def _first_passages(loop, P, ratio, solver, samples, seed, timeout, max_steps):
             f"the Lyapunov function may grow from one sample to the next (factor {a:.4g}); the "
             "model needs a factor below 1 (assumption 1 of the source)"
         )
-    steps = int(np.ceil(np.log(ratio) / np.log(a))) if a > 0 else 1
-    steps = max(1, min(steps + 1, int(max_steps)))
+    need = (int(np.ceil(np.log(ratio) / np.log(a))) if a > 0 else 1) + 1
+    steps = max(1, min(need, int(max_steps)))
     engine = _solver(loop, solver, samples, seed, timeout)
     if isinstance(engine, _Search):
-        return P, a, engine, *engine.first_passages(P, ratio, steps)
-    # strings of growing length until every direction has fallen far enough
-    length = 1
+        return P, a, engine, *engine.first_passages(P, ratio, steps, steps >= need)
+    # cut where V falls to the ratio along each string found, with strings as long as needed
+    length, seen, cuts = 1, set(), []
     while True:
         try:
-            _, found = engine.strings(length, P, ratio)
-            break
-        except RuntimeError:
+            sure, found = engine.strings(length, P, ratio, cuts)
+        except _TooShort:
             if length >= steps:
                 raise
             length = min(steps, 2 * length)
-    seen, cuts = set(), []
-    while True:  # cut where V falls to the ratio along each string found
+            continue
         new = {s[:i] for s in found for i in range(1, len(s) + 1)} - seen
         if not new:
             break
@@ -1061,7 +1118,6 @@ def _first_passages(loop, P, ratio, solver, samples, seed, timeout, max_steps):
             S = Phi.T @ P @ Phi
             cuts += _zeros(S - ratio * P, len(s) * np.abs(S).max() + np.abs(P).max())
         seen |= new
-        sure, found = engine.strings(length, P, ratio, cuts)
     return P, a, engine, sure, found
 
 
@@ -1080,6 +1136,7 @@ class DecayModel(_StringModel):
         x = np.asarray(x, float).reshape(-1)
         if not np.any(x):
             return -1
+        x = x / np.abs(x).max()
         return self.index_of(_passage(self.loop, x, self.P, self.ratio * (x @ self.P @ x)))
 
     @property
@@ -1107,7 +1164,7 @@ class DecayModel(_StringModel):
             RelationHolds(rel),
             assumptions=(*self._assumptions(),
                          Assumption("contraction", f"V falls by the factor {self.contraction:.6g} "
-                                    "from each sample to the next", certified=True)),
+                                    "from each sample to the next", certified=False)),
             sources=(Citation(LETTER, "Def. 6, Thm. 2"),), results=("R-0182",),
             note=f"strings until V has fallen by the factor {self.ratio:g}",
         )  # fmt: skip
@@ -1205,7 +1262,7 @@ class MixedTrafficModel(_StringModel):
             assumptions=(*self._assumptions(),
                          Assumption("contraction", f"V falls by the factor {self.contraction:.6g} "
                                     "from each sample to the next and does not grow over one "
-                                    "period", certified=True)),
+                                    "period", certified=False)),
             sources=(Citation(LETTER, "Defs. 4, 5, Thm. 1"),), results=("R-0182",),
             note="event-triggered until V has fallen to ratio * level, periodic afterwards",
         )  # fmt: skip
@@ -1220,7 +1277,7 @@ def mixed_traffic_model(loop: PeriodicEventTriggering, P, ratio: float, period: 
                         max_steps: int = 1000) -> MixedTrafficModel:  # fmt: skip
     """The bisimulation of a controller that samples by events while :math:`V(x) > r V_0` and every
     ``period`` time units afterwards, for runs from :math:`V(x) \\le V_0` (``level``;
-    `gleizer2021towards`, (6), Defs. 4 and 5, Thm. 1).
+    `gleizer2021towards`, (4), Defs. 4 and 5, Thm. 1).
 
     ``period_map``: the matrix that takes a sample to the state one period later; :math:`V` must
     not grow under it (Assumption 2). The states are the empty string and all nonempty beginnings
@@ -1238,7 +1295,9 @@ def mixed_traffic_model(loop: PeriodicEventTriggering, P, ratio: float, period: 
     P, a, engine, sure, found = _first_passages(
         loop, P, ratio, solver, samples, seed, timeout, max_steps
     )
-    all_, known = ({s[:i] for s in part for i in range(len(s) + 1)} for part in (found, sure))
+    known = {s[:i] for s in sure for i in range(len(s) + 1)}
+    # with every state its successor: the rest of its string
+    all_ = known | {s[i:j] for s in found for j in range(len(s) + 1) for i in range(j + 1)}
     return MixedTrafficModel(loop, tuple(sorted(all_)), tuple(sorted(all_ - known)),
                              _solver_name(engine), P, float(ratio), a, float(period), period_map,
                              float(level))  # fmt: skip
