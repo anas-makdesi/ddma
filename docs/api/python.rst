@@ -1838,6 +1838,7 @@ Reduced model, interface and simulation function from recorded trajectories (Sam
 .. autofunction:: ddma.methods.data_reduced_models.certified_reduced_model
 .. autoclass:: ddma.methods.data_reduced_models.DataReducedModel
    :members: predicted_state, nearest_start, output_bound, coordinate_bounds, input_box, state_box, stays_inside, rho_eta, as_abstraction
+   :exclude-members: P, R, value
 .. autoclass:: ddma.methods.data_reduced_models.DataInterface
    :members: concrete_inputs
 .. autoclass:: ddma.methods.data_reduced_models.FreeRunController

@@ -113,4 +113,4 @@ On `bas7_control` it certifies nothing: the disturbance of that building model l
   (about 1e-17 instead of 0) is refused: set these images to 0 or give a small noise bound.
 - States and derivatives must be measured. The basis must be known.
 - Semidefinite programs (CVXPY): about six seconds for 20 states and one rate.
-- The controllers of the papers, made with SCOTS, are not rebuilt (see {doc}`../REPRODUCTION`).
+- The controllers of the papers, made with SCOTS, are not rebuilt (see `docs/REPRODUCTION.md`).
