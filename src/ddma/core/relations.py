@@ -22,6 +22,7 @@ from typing import Any, Protocol, runtime_checkable
 import numpy as np
 
 from .coverage import MostStates
+from .energy import EnergyBound, EnergyDistance
 from .guarantees import Citation, _results
 from .metrics import ErrorRange, NormMetric, PerStep, _value, metric, value_exact, value_to_dict
 from .sets import BoxSubsets, IndexSet, same_set
@@ -88,7 +89,15 @@ _TRANSFERS: dict[str, str] = {
     "succeeds with a bounded probability, never for sure",
     "verification_with_probability": "a bound on the probability that the abstract system "
     "violates a property gives one for the concrete system",
+    "verification_in_energy": "what holds for the runs of the abstraction holds for the concrete "
+    "system up to an error of bounded energy over a whole run, not at every instant",
+    "control_in_energy": "an abstract controller refines to a concrete one whose outputs differ by "
+    "an error of bounded energy over a whole run, not at every instant",
 }
+
+#: the transfers that an energy bound can give; every other built-in one speaks of instants
+_IN_ENERGY = frozenset({"verification_in_energy", "control_in_energy"})
+_AT_INSTANTS = frozenset(_TRANSFERS) - _IN_ENERGY
 
 
 def register_transfer(name: str, meaning: str) -> str:
@@ -128,10 +137,12 @@ class Precision:
 
     ``epsilon`` is a scalar (with a distance, :class:`Distance`), a vector used componentwise
     (Tran et al. 2017, Def. 3), an :class:`~ddma.core.ErrorRange`
-    (the deviation of the outputs lies in a box, possibly one-sided; :class:`Deviation`), or a
+    (the deviation of the outputs lies in a box, possibly one-sided; :class:`Deviation`), a
     :class:`~ddma.core.PerStep` sequence of such values for systems with a step counter
-    (:class:`AtStep`); ``delta`` is the probability error of a stochastic relation (Haesaert et
-    al. 2017, Def. 9). An exact relation has both zero. ``delta`` is not the confidence
+    (:class:`AtStep`), or an :class:`~ddma.core.EnergyBound` (the gap of two whole runs measured
+    against the energy of their inputs; :class:`~ddma.core.EnergyDistance`);
+    ``delta`` is the probability error of a stochastic relation (Haesaert et al. 2017, Def. 9).
+    An exact relation has both zero. ``delta`` is not the confidence
     :math:`1 - \\beta` of a learned model (that belongs to a Guarantee).
 
     A precision value is read with the distance and the output maps of its relation: the
@@ -146,7 +157,7 @@ class Precision:
 
     def __post_init__(self):
         eps = self.epsilon
-        if not isinstance(eps, (ErrorRange, PerStep)):
+        if not isinstance(eps, (ErrorRange, PerStep, EnergyBound)):
             eps = _value(eps)  # a copy: the caller's array can change
         object.__setattr__(self, "epsilon", eps)
         if not 0.0 <= float(self.delta) <= 1.0:
@@ -156,6 +167,8 @@ class Precision:
     def exact(self) -> bool:
         """True when :math:`\\varepsilon = 0` (at every step) and :math:`\\delta = 0`."""
         e = self.epsilon
+        if isinstance(e, EnergyBound):
+            return False
         ok = e.exact if isinstance(e, PerStep) else value_exact(e)
         return bool(ok and self.delta == 0)
 
@@ -175,7 +188,7 @@ class Precision:
         e = self.epsilon
         return {
             "type": "precision",
-            "epsilon": e.to_dict() if isinstance(e, PerStep) else value_to_dict(e),
+            "epsilon": e.to_dict() if isinstance(e, (PerStep, EnergyBound)) else value_to_dict(e),
             "delta": float(self.delta),
         }
 
@@ -282,10 +295,10 @@ class Distance:
         """True when the two outputs are within ``precision.epsilon`` (per output for a vector
         epsilon, in the distance for a scalar)."""
         eps = 0.0 if precision is None else precision.epsilon
-        if isinstance(eps, (ErrorRange, PerStep)):
+        if isinstance(eps, (ErrorRange, PerStep, EnergyBound)):
             raise ValueError(
                 "a distance takes a scalar or vector epsilon; use Deviation for an error "
-                "range and AtStep for a per-step precision"
+                "range, AtStep for a per-step precision and EnergyDistance for an energy bound"
             )
         eps = np.asarray(eps, dtype=float)
         if eps.ndim:
@@ -1143,7 +1156,8 @@ class RelationKind:
     - ``transfers``: per value of ``left``, what goes from the abstract to the concrete
       system (subset of :data:`TRANSFERS`);
     - ``start``: form of condition (i): ``"initial_states"``, ``"strict"`` (every concrete
-      state related), ``"initial_distributions"`` or ``"none"``;
+      state related), ``"initial_distributions"``, ``"first_states_at_a_cost"`` (any pair, whose
+      storage is added to the bound; :class:`~ddma.core.EnergyBound`) or ``"none"``;
     - ``output_condition``: whether condition (ii) exists for this kind;
     - ``needs_interface``: whether a relation of this kind must carry an interface;
     - ``sources``: citations of the definition and of each transfer result;
@@ -1289,6 +1303,13 @@ def _generic_check(concrete, abstract, relation: Relation) -> None:
         )
     if k.partial and not isinstance(relation.coverage, MostStates):
         raise RelationError(f"{k.key} holds for most states only: give a coverage (MostStates)")
+    if isinstance(relation.precision.epsilon, EnergyBound):
+        wrong = sorted(set().union(*k.transfers.values()) & _AT_INSTANTS)
+        if wrong:
+            raise RelationError(
+                f"{k.key} transfers {wrong}, which speak of single instants; an energy bound "
+                "speaks of whole runs (kinds energy_similarity, energy_abstraction)"
+            )
     exact = Precision(relation.precision.epsilon).exact  # delta is about the moves
     if isinstance(relation.output_match, (Equal, OutputInclusion)) and not exact:
         raise RelationError(f"output match {relation.output_match.name!r} needs epsilon = 0")
@@ -1312,6 +1333,8 @@ def _generic_check(concrete, abstract, relation: Relation) -> None:
 
 def _value_fits(match, value) -> str:
     """Why ``value`` (one step's precision value) does not fit the output match, or ``""``."""
+    if isinstance(value, EnergyBound) != isinstance(match, EnergyDistance):
+        return "an EnergyBound and the output match EnergyDistance go together"
     if isinstance(match, Deviation):
         return "" if isinstance(value, ErrorRange) else "a deviation needs an error range"
     if isinstance(match, Distance):
@@ -1897,6 +1920,8 @@ _CHECKS = {
     "simulation_function": _check_simulation_function,
     "stochastic_simulation_function": _check_stochastic_simulation_function,
     "moment_simulation": _lazy(".moments", "_check_moment"),
+    "energy_similarity": _lazy(".energy", "_check_similarity"),
+    "energy_abstraction": _lazy(".energy", "_check_abstraction"),
 }
 _COMPOSE = {
     "alternating_simulation": _compose_alternating,
@@ -1904,6 +1929,7 @@ _COMPOSE = {
     "feedback_refinement": _compose_feedback_refinement,
     "behaviour_inclusion": _compose_behaviour_inclusion,
     "stochastic_simulation": _compose_stochastic,
+    "energy_similarity": _lazy(".energy", "_compose_similarity"),
 }
 
 
