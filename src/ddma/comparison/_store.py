@@ -118,7 +118,10 @@ def register_codec(codec: Codec, *, replace_existing: bool = False) -> Codec:
 
 
 def codecs() -> dict[str, Codec]:
-    """The registered codecs."""
+    """The registered codecs, those that the built-in methods bring included."""
+    from ..catalogue._registry import _load_builtin
+
+    _load_builtin()
     return dict(_CODECS)
 
 
@@ -669,7 +672,7 @@ class StoredRun:
         if r is not None:
             return r
         for name in self.info.get("portable") or {}:
-            c = _CODECS.get(name)
+            c = codecs().get(name)
             if c is not None and c.decode is not None:
                 arrays, meta = self.portable(name)
                 return c.decode(arrays, meta)

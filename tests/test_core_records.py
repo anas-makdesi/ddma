@@ -197,7 +197,13 @@ def test_registry_table_is_shared_with_matlab():
     ml = (ROOT / "matlab" / "+ddma" / "relation_kinds.json").read_text()
     assert py == ml
     keys = [e["key"] for e in json.loads(py)["kinds"]]
-    assert sorted(keys) == sorted(k for k in core.relation_kinds() if k != "tmp_kind")
+    # a method module may add its own kind (register_relation_kind): not in the core's table
+    own = {
+        k
+        for k, v in core.relation_kinds().items()
+        if not v.check.__module__.startswith("ddma.methods.")
+    }
+    assert sorted(keys) == sorted(own - {"tmp_kind"})
     bib = (ROOT / "docs" / "references.bib").read_text()
     for k in core.relation_kinds().values():
         for s in k.sources + k.compose_sources:
