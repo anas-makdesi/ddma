@@ -145,6 +145,10 @@ def test_the_record():
     assert A.guarantees[0].results == ("R-0164",)
     assert not A.all_assumptions()  # the stability of the abstraction is proved exactly
     assert _stable(a.A) and not _stable(np.diag([-1.0, 1e-3]))
+    # unstable; balancing loses the first entry to underflow, so it must not enter the proof
+    assert not _stable([[1.2392294127517818e-119, 2.598852441411225e-113, 3.3484643974570854e299],
+                        [-2.07908195312898e-112, -9.681479787123296e-122, 0],
+                        [0, 0, -6.196147063758909e-120]])  # fmt: skip
     D = np.diag([1.0, 1e3, 1e-3])  # units of the states
     assert _stable(D @ np.array([[-1.0, 1, 0], [-1, -1, 1], [0, 0, -2]]) @ np.linalg.inv(D))
     back = energy_similarity(a, c, gap_weight=1.1, input_weight=0.1)
@@ -184,6 +188,13 @@ def test_weights_without_a_best_value_are_named():
     )
     r = energy_similarity(linear(-1, 1, 1), c, gap_weight=1, input_weight=1)  # no answer needed
     assert "answer_weight" in r.info["unbounded"]
+
+
+def test_two_equal_systems():
+    g = linear(-1, 1, 2)  # squared gain 4
+    above, below = (energy_similarity(g, g, gap_weight=v) for v in (4.1, 3.0))
+    assert above.info["unbounded"] == ("input_weight",)
+    assert below.info["unbounded"] == () and below.bound.input_weight == pytest.approx(2, rel=0.03)
 
 
 def test_whole_numbers_and_changed_records():
@@ -229,6 +240,10 @@ def test_what_is_refused():
             r.simulate(**bad)
     pair, whole = (r.simulate(t, t, t, x0=x) for x in (([1.0], [2.0]), np.array([1.0, 2.0])))
     np.testing.assert_array_equal(pair["x"], whole["x"])
+    with pytest.raises(ValueError, match="evenly"):
+        r.simulate([0, 1, 1000, np.inf], np.ones(4), np.ones(4))
+    late = r.simulate(1.7e9 + np.arange(1001) * 1e-6, np.ones(1001), np.ones(1001))
+    assert late["x"][-1, 0] == pytest.approx(-np.expm1(-1e-3), rel=1e-3)
     with pytest.raises(ValueError, match="input_weight must be"):
         energy_similarity(c, a, gap_weight=1, input_weight=0)
     # x' = -x + u against x' = -x - u without a disturbance needs delta > 2

@@ -50,8 +50,9 @@ first states, at the cost $V(x(0))$, and {meth}`EnergyBound.peak <ddma.core.Ener
   $\eta (F + \eta^{-1} B^\top P)^\top (F + \eta^{-1} B^\top P) - \eta^{-1} P B B^\top P$, smallest at $F = -\eta^{-1} B^\top P$. What remains
   is a Riccati inequality in $P$. ddma solves the equation with a small negative right-hand side.
 - **Best numbers.** Lower $\delta$, $\mu$ and higher $\eta$ make the inequality harder, so each number that the user leaves open is found by
-  bisection: first $\delta$, then $\eta$, then $\mu$. The source fixes $\gamma, \delta$ and minimises $\mu$. A number without a best value (two
-  equal systems: $\delta$ as small as wanted), or with one too small to resolve, is reported as such in `info["unbounded"]`.
+  bisection: first $\delta$, then $\eta$, then $\mu$. The source fixes $\gamma, \delta$ and minimises $\mu$. A $\delta$ or $\eta$ without a best value (two
+  equal systems with $\gamma$ at least their squared gain: $\delta$ as small as wanted), or with one too small to resolve, is reported as such in `info["unbounded"]`; a $\mu$ that
+  ends at the level of rounding, because $d_c$ never reaches the output, may not be.
 - **Check.** The inequality is decided for the stored numbers in exact arithmetic (fractions), so neither the equation solver nor the
   bisection is trusted.
 
