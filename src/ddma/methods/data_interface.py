@@ -118,10 +118,11 @@ class Recording:
     ``gain`` :math:`= \\mathcal I\\bar G`, and :math:`\\mathcal G_1(x) = \\bar G \\Upsilon(x)`.
     ``fit`` (n, M + r): the coefficients on the monomials and on r combinations ``directions``
     (r, m) of the inputs, and ``error`` (same shape) an estimate of their largest error, from the
-    misfit and the rounding of the data.
+    misfit, the stated ``data_error`` and the rounding of the data.
     ``coefficients``: :math:`[A, B]` when ``complete`` (monomials and inputs have full row rank
     together), else None. ``residual``: largest relative misfit; ``spare``: transitions
-    beyond the rank (0: the misfit is always 0 and proves nothing)."""
+    beyond the rank (0: the misfit is always 0 and proves nothing); ``data_error``: the stated
+    bound on the errors of ``successors``."""
 
     basis: MonomialBasis
     center: np.ndarray
@@ -139,6 +140,7 @@ class Recording:
     coefficients: np.ndarray | None
     residual: float
     spare: int
+    data_error: float = 0.0
 
     @property
     def n_x(self) -> int:
@@ -188,7 +190,9 @@ def record(
     ``data_error``: a bound you know on the error of each entry of ``successors``. It enters the
     check of a model's domain (:meth:`InterfaceDesign.step_error`). Without it the check estimates
     the error from the misfit, which sees nothing if there are no spare transitions and little if
-    there are one or two: record at least three more than monomials and inputs.
+    there are one or two: record at least three more than monomials and inputs. An error that is
+    itself a combination of the monomials and inputs is never visible. ``data_error`` does not
+    change ``tol``: raise ``tol`` as well if the stated errors are larger.
 
     ``ValueError`` if the monomials do not have full row rank on the data (source, Remark 5), or if
     the transitions do not fit any :math:`A, B` within ``tol``, relative to their size (noise, or
@@ -196,6 +200,9 @@ def record(
     X, U, Xn = (a.T for a in data_columns(data, inputs, successors))
     if not all(np.all(np.isfinite(a)) for a in (X, U, Xn)):
         raise ValueError("the recording has entries that are not finite")
+    data_error = float(data_error)
+    if not (np.isfinite(data_error) and data_error >= 0):
+        raise ValueError("data_error must be finite and not negative")
     n, m = X.shape[1], U.shape[1]
     if m == 0:
         raise ValueError("the recording has no input")
@@ -250,7 +257,7 @@ def record(
     coeff = np.hstack([C[:, : len(basis)], C[:, len(basis) :] @ directions]) if r == m else None
     return Recording(
         basis, c, s, X, U, Xn, Xn.T @ Di, U.T @ Di, Xn.T @ Z, U.T @ Z, C, directions, error,
-        coeff, residual, spare,
+        coeff, residual, spare, data_error,
     )  # fmt: skip
 
 
@@ -671,8 +678,13 @@ class InterfaceModel(SymbolicModel):
                 ),
                 Assumption(
                     "exact_data",
-                    f"the {len(rec.states)} recorded transitions have no measurement error "
-                    f"(relative misfit {rec.residual:.2g}, {rec.spare} transitions to spare"
+                    f"the {len(rec.states)} recorded transitions have "
+                    + (
+                        f"errors of at most {rec.data_error:.2g} in each entry of the successors "
+                        if rec.data_error
+                        else "no measurement error "
+                    )
+                    + f"(relative misfit {rec.residual:.2g}, {rec.spare} transitions to spare"
                     + (")" if rec.spare >= 3 else ", too few to test this)"),
                     certified=False,
                 ),
@@ -683,7 +695,8 @@ class InterfaceModel(SymbolicModel):
                 ),
                 Assumption(
                     "identification_error",
-                    "rounding, the misfit and terms not cancelled exactly add at most "
+                    "rounding, the misfit, stated data errors and terms not cancelled exactly "
+                    "add at most "
                     f"{self.step_error:.2g} to a step on the domain (an estimate; "
                     f"{self.flow_error:.2g} is allowed for)",
                     certified=False,

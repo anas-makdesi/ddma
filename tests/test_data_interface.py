@@ -395,6 +395,19 @@ def test_few_spare_transitions_and_a_stated_data_error():
         else:
             with pytest.raises(ValueError, match="too small for this domain"):
                 build_interface_model(*args, eta=0.01)
+    # a stated error is part of the assumptions, and a senseless one is refused
+    x, u = rng.uniform(-1, 1, (9, 1)), rng.uniform(-1, 1, (9, 1))
+    y = 1.2 * x + 0.5 * x**2 + u
+    rec = record(x, u, y, basis, data_error=1e-9)
+    d = given_interface(rec, [[-0.9]], [[1.0]])
+    model = build_interface_model(
+        rec, d, np.linspace(-3, 3, 13)[:, None], Box([-1], [1]), Box([-3], [3]), eta=0.01
+    )
+    facts = {a.name: a for a in model.guarantee.assumptions}
+    assert "errors of at most 1e-09" in facts["exact_data"].statement
+    for bad in (-1e-9, np.nan, np.inf):
+        with pytest.raises(ValueError, match="data_error"):
+            record(x, u, y, basis, data_error=bad)
 
 
 def test_a_gain_outside_the_recording_is_refused_in_small_units():
