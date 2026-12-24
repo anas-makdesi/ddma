@@ -19,7 +19,7 @@ from ..comparison._reduced_control import TASK, exact_reading
 from ..comparison._verification import horizon_steps
 from ..core import Citation, Guarantee, NoRecord, SpecificationSatisfied
 from ..core.builders import Scope
-from ..numerics.certificates import CertificateError
+from ..numerics.certificates import CertificateError, sdp_available
 from .data_reduced_models import DISCRETE, FreeRunController, certified_reduced_model
 
 #: transitions recorded (options["reduced_data"])
@@ -66,6 +66,8 @@ def _applies(view):
     why = exact_reading(view)
     if why:
         return why
+    if not sdp_available():
+        return "needs CVXPY with an SDP solver (pip install ddma[sdp])"
     if view.n_u < view.system.C.shape[0]:
         return "needs at least one input per output (each output gets its own reduced state)"
     return None
@@ -76,7 +78,7 @@ def _applies(view):
     scope=Scope(time=("discrete",)),
     task=TASK,
     applies=_applies,
-    sources=(Citation(DISCRETE, "Thm. 1, Thm. 2"),),
+    sources=(Citation(DISCRETE, "Thm. 2.4, Thm. 3.3"),),
     parameters={
         "order": "one state per output",
         "reduced dynamics": f"A_hat = {A_HAT} I",
@@ -117,7 +119,7 @@ def _free_run(view, ctx):
         "the controller follows single runs of the reduced model; the pair of systems itself is "
         "DataReducedModel.as_abstraction",
     )
-    base = dict(sources=(Citation(DISCRETE, "Thm. 1, Thm. 2"),), results=("R-0155",))
+    base = dict(sources=(Citation(DISCRETE, "Thm. 2.4, Thm. 3.3"),), results=("R-0155",))
     try:
         model = certified_reduced_model(
             X, U, Xn, A_HAT * np.eye(p), 1e-6 * np.eye(p),

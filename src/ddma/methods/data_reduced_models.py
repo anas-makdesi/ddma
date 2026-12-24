@@ -22,16 +22,18 @@ states, inputs and derivatives (successors), without a model being identified fi
 
 Sources (theory register R-0155):
 
-- `samari2025model`: linear, continuous time, exact data (Thm. 2). Its error bound (Thm. 1) is
+- `samari2025model`: linear, continuous time, exact data (Thm. 3.4). Its error bound (Thm. 2.5) is
   false as printed, a square root is missing; the bound here is the corrected one.
 - `samari2026noisy`: a basis :math:`N`, noisy derivatives (Thm. 2), missing terms :math:`M`
   (Corollary).
-- `samari2026hierarchical`: linear, discrete time, unknown disturbance (Thm. 2).
+- `samari2026hierarchical`: linear, discrete time, unknown disturbance (Thm. 3.3).
+
+Theorem numbers are those of the arXiv versions.
 
 ddma's own steps are elementary and written out in R-0155:
 
-- the Young weights of the sources (up to six numbers set by hand) have a best value in closed
-  form, so only the rate :math:`\\kappa` (or :math:`r`) is searched;
+- the Young weights of the sources (set by hand, or found by the solver under a cap) have a
+  best value in closed form, so only the rate :math:`\\kappa` (or :math:`r`) is searched;
 - the equalities on the data matrices are solved exactly (null spaces) instead of up to a
   solver's tolerance, and the unknowns have at most :math:`2n + m + p + 1` rows instead of one per
   sample;
@@ -309,9 +311,20 @@ class DataReducedModel:
         C = np.eye(self.Pi.shape[0]) if C is None else np.atleast_2d(np.asarray(C, float))
         return self._size(v0) * np.sqrt(np.einsum("ij,jk,ik->i", C, self.Pi, C))
 
+    @staticmethod
+    def _covered(box: Box, size: float, name: str) -> None:
+        far = float(np.linalg.norm(np.maximum(np.abs(box.lo), np.abs(box.hi))))
+        if not far <= size * (1 + 1e-9):
+            raise ValueError(
+                f"the box of {name} reaches |{name}| = {far:g}, the bounds hold up to {size:g}"
+            )
+
     def input_box(self, x_hat: Box, u_hat: Box, v0: float = 0.0, basis_abs=None) -> Box:
         """A box that contains every real input while :math:`\\hat x, \\hat u` stay in the given
-        boxes. ``basis_abs``: bounds of :math:`|N_i(x)|` (default ``basis_max`` for the norm)."""
+        boxes (ValueError if these are not within ``x_hat_max``, ``u_hat_max``).
+        ``basis_abs``: bounds of :math:`|N_i(x)|` (default ``basis_max`` for the norm)."""
+        self._covered(x_hat, self.x_hat_max, "x_hat")
+        self._covered(u_hat, self.u_hat_max, "u_hat")
         f = self.interface
         c, r = f.u_s.copy(), self.coordinate_bounds(v0, f.K)
         for M, S in ((f.Xi, x_hat), (f.Psi, u_hat)):
@@ -325,14 +338,17 @@ class DataReducedModel:
         return Box(c - r, c + r)
 
     def state_box(self, x_hat: Box, v0: float = 0.0) -> Box:
-        """A box that contains every real state while :math:`\\hat x` stays in ``x_hat``."""
+        """A box that contains every real state while :math:`\\hat x` stays in ``x_hat``
+        (ValueError if that box is not within ``x_hat_max``)."""
+        self._covered(x_hat, self.x_hat_max, "x_hat")
         c = self.predicted_state(0.5 * (x_hat.lo + x_hat.hi))
         r = np.abs(self.R) @ (0.5 * (x_hat.hi - x_hat.lo)) + self.coordinate_bounds(v0)
         return Box(c - r, c + r)
 
     def stays_inside(self, domain: Box, x_hat: Box, v0: float = 0.0) -> bool:
         """True when :meth:`state_box` lies in the interior of ``domain``. If :math:`N` (and
-        :math:`M`) are bounded only on ``domain``, the bounds need this (R-0155, item 6)."""
+        :math:`M`) are bounded only on ``domain``, the bounds need this, and the recorded states
+        must lie in ``domain`` too (not checked here; R-0155, item 6)."""
         S = self.state_box(x_hat, v0)
         return bool(np.all(S.lo > domain.lo) and np.all(S.hi < domain.hi))
 
@@ -343,6 +359,8 @@ class DataReducedModel:
         total = sum(self.parts.values())
         c = self.level**2 * (self.rate if self.time == "continuous" else 1.0 - self.rate)
         share = self.parts["input"] / total if total else 0.0
+        if self.time == "discrete":
+            c = self.info["cover"] ** 2 / (1.0 - self.rate)
         rho = c * share / self.u_hat_max**2 if self.u_hat_max else 0.0
         return rho, c * (1.0 - share)
 
@@ -394,12 +412,12 @@ class DataReducedModel:
                 )
             )
         src = {
-            "discrete": Citation(DISCRETE, "Thm. 1, Thm. 2"),
+            "discrete": Citation(DISCRETE, "Thm. 2.4, Thm. 3.3"),
             "continuous": Citation(NOISY, "Thm. 1, Thm. 2, Corollary 1"),
         }[self.time]
         sources = (src,)
         if self.time == "continuous" and self.systems.exact:
-            sources = (Citation(EXACT, "Thm. 2 (Thm. 1 corrected, R-0155)"), src)
+            sources = (Citation(EXACT, "Thm. 3.4 (Thm. 2.5 corrected, R-0155)"), src)
         g_rel = Guarantee(
             RelationHolds(relation),
             assumptions=tuple(assumptions),
@@ -423,7 +441,8 @@ class DataReducedModel:
         """The :class:`ddma.core.Abstraction` between the real system and the reduced one:
         relation kind ``simulation_function`` with the abstract system on the left, Euclidean
         output distance and precision :meth:`output_bound`. ``system``: the real system, if a
-        record of it exists (default an :class:`~ddma.core.UnknownSystem`). Outputs are the full
+        record of it exists (default an :class:`~ddma.core.UnknownSystem`); its outputs must be its
+        states, and it is refused when :math:`x_s \\ne 0`. Outputs are the full
         states, measured from the operating point :math:`x_s`."""
         n, m = self.interface.K.shape[1], self.interface.K.shape[0]
         whole = Box(np.full(n, -np.inf), np.full(n, np.inf))
@@ -452,6 +471,14 @@ class DataReducedModel:
         )
         s_a = self.abstract
         if hasattr(system, "C"):
+            x_s, C = self.interface.x_s, np.atleast_2d(system.C)
+            if C.shape != (n, n) or not np.array_equal(C, np.eye(n)):
+                raise ValueError("the outputs of system must be its states (C = I)")
+            if np.any(x_s != 0):
+                raise ValueError(
+                    "the relation is about x - x_s, not the output x of this system: shift its "
+                    "state by the operating point, or leave system out"
+                )
             s_a, system = _common_output_space(s_a, system)
         else:
             s_a = replace(s_a, output_space=system.output_space)
@@ -477,7 +504,9 @@ def _solve(prob) -> bool:
     import cvxpy as cp
 
     # SCS is the second choice, for solver failures only: it can run for minutes, hence the limit
-    for s, opts in (("CLARABEL", {}), ("SCS", {"max_iters": 5000})):
+    # tight tolerances: the bound is checked afterwards and loses what the solver leaves open
+    tight = {"tol_feas": 1e-10, "tol_gap_abs": 1e-9, "tol_gap_rel": 1e-9}
+    for s, opts in (("CLARABEL", tight), ("SCS", {"max_iters": 5000})):
         if s not in cp.installed_solvers():
             continue
         try:
@@ -559,7 +588,7 @@ def _steer(d: _Data, A_hat, B_hat, anchor, weight, noise_w, x_max, u_max):
         rows / scale[:, None],
         (rhs / scale)[:, None],
         "no reduced model with this A_hat and anchor: A R - R A_hat = -B Xi has no solution "
-        "with C R = M (Lemma 2 of samari2025model)",
+        "with C R = M (Lemma 3.7 of samari2025model)",
     )
     q3, Z3 = _affine(np.vstack([d.X, free]), np.zeros((n + free.shape[0], q)), "")
     import cvxpy as cp
@@ -596,7 +625,7 @@ def _operating_point(d: _Data, discrete: bool, target):
 # ------------------------------------------------------------------------ the simulation function
 
 
-def _propose(cs: ConsistentSystems, m: int, W, rate, discrete, outputs, feedback_max):
+def _propose(cs: ConsistentSystems, m: int, W, rate, discrete, outputs, feedback_max, sizes):
     """``(K, Pi)`` from the semidefinite program at one rate, or None (R-0155, item 4)."""
     import cvxpy as cp
 
@@ -628,8 +657,10 @@ def _propose(cs: ConsistentSystems, m: int, W, rate, discrete, outputs, feedback
             cons.append(cp.bmat(big) >> 0)
         scale = 1.0 - rate
     else:
-        # a floor: without it the best Pi is often singular and the gain K grows without limit
-        cons.append(Pi >> 1e-5 * np.trace(W) * np.eye(n))
+        # a floor: without it the best Pi is often singular and the gain K grows without limit;
+        # in units of the recorded states, so that it does not depend on the units chosen
+        floor = 1e-5 * np.sum(np.diag(W) / sizes**2) * np.diag(sizes**2)
+        cons.append(Pi >> floor)
         top = SL + SL.T + rate * Pi + W
         if cs.exact:
             cons.append(top << 0)
@@ -649,12 +680,13 @@ def _propose(cs: ConsistentSystems, m: int, W, rate, discrete, outputs, feedback
     return Y.value @ np.linalg.inv(Pv), unit * Pv
 
 
-def _cover(channels) -> np.ndarray:
+def _cover(channels, state_sizes) -> np.ndarray:
     """``W`` with :math:`b b^\\top \\preceq W` for every :math:`b = \\sum_j b_j`,
     :math:`b_j b_j^\\top \\preceq M_j` (Cauchy-Schwarz, R-0155, item 3)."""
     sizes = [np.sqrt(max(_top(M), 0.0)) for M in channels]
     W = sum(M / a for M, a in zip(channels, sizes) if a > 0) * sum(sizes)
-    return _sym(W) + 1e-9 * _top(W) * np.eye(W.shape[0])
+    unit = np.diag(state_sizes**2)  # a small definite part, in units of the recorded states
+    return _sym(W) + 1e-9 * np.sum(np.diag(W) / state_sizes**2) * unit
 
 
 def _level(cs, K, Pi, rate, discrete, W, channels):
@@ -730,11 +762,15 @@ def certified_reduced_model(
     outputs : (k, n) matrix :math:`C`: minimise the bound of :math:`|C (x - x_s - R \\hat x)|`
         instead of that of the full state.
     feedback_max : (m,) bounds of the feedback part :math:`|K_i (x - x_s - R \\hat x)|` for
-        starts with :math:`\\sqrt V \\le` ``level``. Without it the gain :math:`K` can be very
-        large: the best bound then trades error for input.
+        starts with :math:`\\sqrt V \\le` ``level`` (checked). Without it the gain :math:`K` can be
+        very large: the best bound then trades error for input.
     rates : rates to try, :math:`\\kappa` or :math:`r \\in (0, 1)`; default: a coarse search
         refined twice.
     period : sampling period of the reduced model's time domain (discrete time).
+
+    With exact data the function refuses an :math:`\\hat A` that the inputs cannot produce. With
+    noisy data such a choice can pass, with a very large ``info["norms"]["Q2"]`` and a bound that is
+    right but useless: look at ``parts["reduction"]``.
 
     Raises ValueError when the data or the choice of :math:`\\hat A` admit no model, and
     :class:`~ddma.numerics.certificates.CertificateError` when no rate gives a checked bound."""
@@ -829,16 +865,27 @@ def certified_reduced_model(
         return ch, parts
 
     def attempt(cols, W, ch, rate):
-        got = _propose(cs, m, W, rate, discrete, out, feedback_max)
-        if got is None:
-            return None
-        K, Pi = got
-        res = _level(cs, K, Pi, rate, discrete, W, ch)
-        if res is None:
+        limit = feedback_max
+        for _ in range(4):  # the checked level can exceed the solver's: tighten and repeat
+            got = _propose(cs, m, W, rate, discrete, out, limit, sizes)
+            if got is None:
+                return None
+            K, Pi = got
+            res = _level(cs, K, Pi, rate, discrete, W, ch)
+            if res is None:
+                return None
+            if feedback_max is None:
+                break
+            size = res[1] * np.sqrt(np.einsum("ij,jk,ik->i", K, Pi, K))
+            if np.all(size <= feedback_max * (1 + 1e-9)):
+                break
+            limit = limit * np.minimum(1.0, 0.98 * feedback_max / np.maximum(size, 1e-300))
+        else:
             return None
         bound = res[1] * float(np.sqrt(_top(out @ Pi @ out.T)))
         return bound, K, Pi, *res
 
+    sizes = np.sqrt(np.mean(X**2, axis=0))  # not 0: X has full rank
     tried: list = []
 
     def search(cols, W, ch, grid):
@@ -859,9 +906,10 @@ def certified_reduced_model(
     else:
         size = np.abs(np.linalg.eigvals(cs.center[:, m : m + n])).max()
         grid = (size if size > 0 else 1.0) * np.geomspace(0.01, 3.0, 8)
-    cols = columns(np.eye(n))
+    # first guess of the norm: the one of the objective, or else the units of the recorded states
+    cols = columns(np.eye(n) if outputs is None else np.diag(sizes.min() / sizes))
     ch, parts = channels_of(*cols)
-    W = _cover(ch)
+    W = _cover(ch, sizes)
     best = search(cols, W, ch, grid)
     if best is None:
         raise CertificateError("no rate gave a checked simulation function")
@@ -882,10 +930,12 @@ def certified_reduced_model(
     weight = (V * np.sqrt(w[0] / w)) @ V.T
     cols2 = columns(weight)
     ch2, parts2 = channels_of(*cols2)
-    new = search(cols2, _cover(ch2), ch2, [best[0]])
+    new = search(cols2, _cover(ch2, sizes), ch2, [best[0]])
     if new is not None and new[1][0] < best[1][0]:
         state = (new, cols2, ch2, parts2)
     (_, (bound, K, Pi, rate, level)), (Q1, Q2, Q3), ch, parts = state
+    w, V = np.linalg.eigh(Pi)
+    T_ = V / np.sqrt(w)
     x_s, u_s = d.X @ q_s, d.U @ q_s
     itf = DataInterface(K, d.U @ Q1, d.U @ Q2, d.U @ Q3, d.X @ Q2, x_s, u_s, basis)
 
@@ -907,6 +957,7 @@ def certified_reduced_model(
         "tried": tuple(tried),
         "norms": {"Q1": _norm(Q1), "Q2": _norm(Q2), "Q3": _norm(Q3)},
         "bound": bound,
+        "cover": float(np.sqrt(_top(T_.T @ _cover(ch, sizes) @ T_))),  # sup |b| in the norm of Pi
     }
     return DataReducedModel(
         abstract, itf, Pi, rate, level, parts, x_max, u_max, n_max, time, cs, info

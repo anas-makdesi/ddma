@@ -205,7 +205,7 @@ def paper_a():
         X, U = rng.uniform(-1, 1, (T, n)), rng.uniform(-1, 1, (T, m))
         mod = certified_reduced_model(
             X, U, X @ A.T + U @ B.T, Ah, Bh,
-            anchor=(np.eye(n)[rows], Th[rows]), x_hat_max=1.0, u_hat_max=u_max, rates=[k_hat / 2],
+            anchor=(np.eye(n)[rows], Th[rows]), x_hat_max=6.0, u_hat_max=u_max, rates=[k_hat / 2],
         )  # fmt: skip
         print(
             f"  ddma, {T} samples: R within {max(np.abs(mod.R - Th).max(), 1e-7):.1g} of the "
@@ -219,28 +219,28 @@ def paper_a():
         e = follow(
             lambda x, u, A=A, B=B: A @ x + B @ u, mod, u_max, rng, 3, steps * h, h, steps // 6
         )[0]
-        print(f"  largest simulated error {e:.2g}")
         assert e <= mod.output_bound() * (1 + 1e-6)
+        print("  simulated runs stay within the bound")
         if name == "motor":
             mod = certified_reduced_model(
                 X, U, X @ A.T + U @ B.T, Ah, Bh,
-                anchor=(np.eye(n)[rows], Th[rows]), x_hat_max=1.0, u_hat_max=u_max,
+                anchor=(np.eye(n)[rows], Th[rows]), x_hat_max=6.0, u_hat_max=u_max,
             )  # fmt: skip
             print(f"  with a rate of ddma's choice: proven bound {mod.output_bound():.3f}")
             c = mod.coordinate_bounds()[:3]
             lo, hi = np.array([1, 1, 0.3]) + c, np.array([1.5, 1.5, 0.7]) - c
             R = mod.R[:3, 0]
             a, b = np.max(lo / R), np.min(hi / R)
+            a, b = np.ceil(100 * a) / 100, np.floor(100 * b) / 100
             print(
-                f"  safe set [1, 1.5]^2 x [0.3, 0.7]: proven while the reduced state is in "
-                f"[{a:.2f}, {b:.2f}]; with the corrected printed bound that range is empty"
+                "  safe set [1, 1.5]^2 x [0.3, 0.7]: proven while the reduced state is in "
+                f"[{a:.2f}, {b:.2f}]; with the printed bound, "
+                "corrected or not, that range is empty"
             )
     # the printed bound against one scalar system
     c, k_hat, eps = 0.1, 2.0, 1.0
     gain = c**2 / eps / (k_hat - eps)
-    print(
-        " counterexample to the printed bound: e' = -e + 0.1 u_hat, V = e^2, kappa_hat = 2, eps = 1"
-    )
+    print(" counterexample to the printed bound: x' = -x, x_hat' = -x_hat - 0.1 u_hat")
     print(
         f"  u_hat = 1: error {c * (1 - np.exp(-20.0)):.4f} at t = 20; printed bound {gain:.4f}, "
         f"corrected {gain**0.5:.4f}"
@@ -342,14 +342,15 @@ def paper_b():
             f"  ddma, bound for {label} minimised: {mod.output_bound():.3f} for the state, "
             f"{c[0]:.3f} for x1; Xi {mod.interface.Xi[0, 0]:.2f}, Psi {mod.interface.Psi[0, 0]:.4f}"
         )
+    a, b = np.ceil(100 * (c[0] - 1)) / 100, np.floor(100 * (2 - c[0])) / 100
     print(
-        f"  safety -1 <= x1 <= 2: proven if the reduced state is kept in [{-1 + c[0]:.2f}, "
-        f"{2 - c[0]:.2f}]; with the printed bound that range is empty"
+        f"  safety -1 <= x1 <= 2: proven if the reduced state is kept in [{a:.2f}, {b:.2f}]; with "
+        "the printed bound that range is empty"
     )
     e, each, lo, hi = follow(chain, mod, 1.0, rng, 3, 20.0, 0.02, 25, x_box=1.5)
     B = mod.input_box(Box([-2], [2]), Box([-1], [1]))
     print(
-        f"  simulated: error {e:.3f}, of x1 {each[0]:.1e}, input in [{lo[0]:.2f}, {hi[0]:.2f}] "
+        f"  simulated: error {e:.2f}, input in [{lo[0]:.2f}, {hi[0]:.2f}] "
         f"(proven [{B.lo[0]:.2f}, {B.hi[0]:.2f}])"
     )
     assert e <= mod.output_bound() and np.all(each <= c)
@@ -378,7 +379,7 @@ def paper_b():
         print(
             f"  ddma, recorded with inputs up to {amp:.0f}: |Q1| {mod.info['norms']['Q1']:.2f}, "
             f"bound {mod.output_bound():.2f}, simulated error {e:.2f}, "
-            f"proven |x10| <= {max(-box.lo[9], box.hi[9]):.2f} (|N| <= 4 needs 6.38)"
+            f"proven |x10| <= {max(-box.lo[9], box.hi[9]):.2f} (|N| <= 4 needs 6.37)"
         )
         assert e <= mod.output_bound()
 

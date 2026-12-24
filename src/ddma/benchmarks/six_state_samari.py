@@ -66,7 +66,7 @@ def benchmark() -> Benchmark:
             horizon=float(STEPS),
         ),
         tags={"linear", "control", "stable", "disturbance", "python_only"},
-        source=Source("samari2026hierarchical", "Section V (matrices, disturbance)"),
+        source=Source("samari2026hierarchical", "Section V (matrices, disturbance; unnumbered)"),
         setup={"steps": STEPS, "measured": "the state at every step", "X0_source": "ddma's choice"},
         reported={},
         status="verified",

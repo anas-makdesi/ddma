@@ -42,7 +42,8 @@ model = certified_reduced_model(
     feedback_max=5.0,
 )
 model.output_bound()  # distance to the real state, at all times
-model.interface.concrete_inputs(X[0], [0.3], [0.1])  # the input for the real system
+x = model.predicted_state([0.3]) + 0.01
+model.interface.concrete_inputs(x, [0.3], [0.1])  # the input for the real system
 ```
 
 ## Guarantee
@@ -54,39 +55,40 @@ model respects the bounds of $\hat x$ and $\hat u$. The noise bound, the form of
 
 ## What ddma changes or found
 
-1. **The error bound of the first paper is false as printed.** A square root is missing in Theorem 1. For the motor the
-   printed bound is 0.7282, with the root it is 2.70. The safe set is 0.5 wide, so the paper's numbers do not prove the example. The later papers have the
+1. **The error bound of the first paper is false as printed.** A square root is missing in Theorem 2.5. For the motor the
+   printed bound is 0.7282, with the root it is 2.70. The safe set is 0.5 wide, so neither number proves the example. The later papers have the
    right formula. ddma uses it.
-2. **The free weights have a best value.** The papers set up to six numbers by hand. ddma computes them, and searches only the decay
-   rate. With the paper's rate the motor's bound becomes 0.22, with a better rate 0.027. That is small enough to prove the
+2. **The free weights have a best value.** The papers fix them by hand (six in the discrete-time paper, one in the first) or let the solver
+   choose them below a cap (TAC). ddma computes the best ones, and searches only the decay rate. With the paper's rate the motor's bound becomes 0.22, with a better rate 0.027. That is small enough to prove the
    example's safety as long as the reduced state stays in a certain interval.
 3. **Bounds for chosen outputs.** For the chain of 20 inverters the paper proves 2.51 for all states together, but the
-   specification (the first state in $[-1, 2]$) allows at most 1.5. ddma's bound for the first state alone is 0.52. So safety follows from the
-   data if the reduced state stays in $[-0.49, 1.49]$.
+   specification (the first state in $[-1, 2]$) allows at most 1.5. A design for the first state alone gives 0.52 (and 2.65 for all). So
+   safety follows from the data if the reduced state stays in $[-0.48, 1.48]$.
 4. **Rich data matter more than tuning.** In the example with 12 states the bound falls from 2.5 to 0.79 when the recording inputs are six
    times larger, with the same noise. In the example with six states, eight data sets recorded in the same way give
    bounds from 0.038 to 0.31. The paper prints one, 0.0436.
 5. **Two checks the papers leave out:** the size of the real input, and whether the state stays where the basis terms are
    bounded. In the example with 12 states the second one fails for the data with small inputs.
 6. **A constant term** $d$ is allowed. The operating point is then found from the data.
-7. **High gains.** The best bound often belongs to a very large gain $K$. `feedback_max` limits the feedback part of the input, not the
+7. **High gains.** The best bound often belongs to a very large gain $K$. `feedback_max` limits the feedback part of the input (checked), not the
    gain itself: a stiff closed loop is possible, and needs a fast implementation.
 
 ## Results
 
 Bounds of $|x - R \hat x|$. The authors' data are not published, so ddma records its own.
 
-| example | states | printed | corrected | ddma, same rate |
+| example | states | printed | corrected | ddma, the paper's rate |
 |---|---|---|---|---|
 | motor (2025) | 5 to 1 | 0.7282 | 2.70 | 0.221 (best rate 0.027) |
 | spacecraft (2025) | 4 to 2 | 0.3603 | 2.08 | 0.906 |
 | blood glucose (2025) | 7 to 1 | not printed | | 0.525 |
-| cart (2025) | 6 to 1 | not printed | | 0.082 |
-| inverter chain (TAC 2026) | 20 to 1 | 2.5084 | | 2.39 (first state alone 0.52) |
+| cart (2025) | 6 to 1 | not printed | | 0.072 |
+| inverter chain (TAC 2026) | 20 to 1 | 2.5084 | | 2.39 |
 | academic system (TAC 2026) | 12 to 2 | 1.6314 | | 2.52; 0.79 with larger recording inputs |
-| six states, discrete time (2026) | 6 to 2 | 0.0436 | | 0.038 to 0.31 over eight data sets |
+| six states, discrete time (2026) | 6 to 2 | 0.0436 | | 0.038 to 0.31 over eight data sets (rate 0.81 for $\sqrt V$, the paper's 0.81 is for $V$) |
 
-The matrices $R$ and $\Xi$ agree with the printed ones. The printed norms put into the printed formulas give the printed bounds of the
+The matrices $R$ and $\Xi$ agree with the printed ones, to 0.002 for paper A and 0.02 for the six states (the paper prints none for the 12 states).
+The CDC paper also has a system with 25 states (bound 0.8609) without its matrices, so it is not reproduced. The printed norms put into the printed formulas give the printed bounds of the
 last three rows up to rounding.
 
 **Shared benchmark** `six_state_samari` (the 2026 system, keep the position near (1, 1) for 20 steps; the specification is ddma's
@@ -103,8 +105,8 @@ On `bas7_control` it certifies nothing: the disturbance of that building model l
 
 ## Limits
 
-- The number of inputs must allow the reduced dynamics that are asked for: $A R - R \hat A = -B \Xi$ needs a solution. Otherwise
-  the function refuses.
+- The number of inputs must allow the reduced dynamics that are asked for: $A R - R \hat A = -B \Xi$ needs a solution. With exact data
+  the function refuses otherwise. With noisy data it can return a model with a bound that is right but useless; `parts["reduction"]` is then large.
 - States and derivatives must be measured. The basis must be known.
-- Semidefinite programs (CVXPY): about a second for 20 states and one rate.
+- Semidefinite programs (CVXPY): about six seconds for 20 states and one rate.
 - The controllers of the papers, made with SCOTS, are not rebuilt (see {doc}`../REPRODUCTION`).

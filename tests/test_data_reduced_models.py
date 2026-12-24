@@ -98,7 +98,8 @@ def test_exact_data_give_the_equalities_and_the_decrease_of_the_simulation_funct
 
 
 def test_the_printed_bound_of_the_first_source_is_false_and_the_corrected_one_is_attained():
-    """R-0155, item 1: e' = -e + c u_hat, V = e^2, kappa_hat = 2, eps = 1."""
+    """R-0155, item 1: x' = -x (no input), x_hat' = -x_hat - c u_hat, V = (x - x_hat)^2, so
+    e' = -e + c u_hat; kappa_hat = 2, eps = 1."""
     c, kappa_hat, eps = 0.1, 2.0, 1.0
     alpha, rho, kappa = 1.0, c**2 / eps, kappa_hat - eps  # the source's constants
     e = c * (1 - np.exp(-20.0))  # solution at t = 20 with u_hat = 1
@@ -187,6 +188,10 @@ def test_sets_of_states_and_the_domain_check(nonlinear):
     np.testing.assert_allclose(box.hi, np.abs(m.R[:, 0]) + m.coordinate_bounds())
     assert m.stays_inside(Box([-9] * 3, [9] * 3), Box([-1], [1]))
     assert not m.stays_inside(box, Box([-1], [1]))
+    with pytest.raises(ValueError, match="bounds hold up to"):
+        m.state_box(Box([-3], [3]))
+    with pytest.raises(ValueError, match="bounds hold up to"):
+        m.input_box(Box([-1], [1]), Box([-2], [2]))
     rho, eta = m.rho_eta()
     assert rho >= 0 and eta >= 0
     assert (rho * m.u_hat_max**2 + eta) / m.rate == pytest.approx(m.level**2)
@@ -285,6 +290,42 @@ def test_the_relation_between_the_systems(discrete):
     assert m.to_dict()["interface"]["basis"] is None
 
 
+def test_the_relation_with_a_given_system_needs_matching_outputs(discrete):
+    from ddma.core.statespace import LinearSystem
+
+    whole = {"state_space": Box([-9] * 3, [9] * 3), "input_space": Box([-9] * 2, [9] * 2)}
+    with pytest.raises(ValueError, match="operating point"):
+        discrete[0].as_abstraction(system=LinearSystem(A=AD, B=BD, C=np.eye(3), **whole))
+    m = _exact()
+    with pytest.raises(ValueError, match="C = I"):
+        m.as_abstraction(system=LinearSystem(A=A3, B=B3, C=FIRST, **whole))
+
+
+def test_the_bound_does_not_depend_much_on_the_units():
+    rng = np.random.default_rng(21)
+    X, U = rng.uniform(-1, 1, (40, 3)), rng.uniform(-1, 1, (40, 2))
+    X1 = X @ A3.T + U @ B3.T
+    got = []
+    for unit in (1.0, 1e3):
+        S = np.array([1.0, unit, 1.0])
+        m = certified_reduced_model(
+            X * S, U, X1 * S, [[-0.1]], [[1.0]], anchor=(FIRST, [[1.0]]), x_hat_max=2.0,
+            u_hat_max=1.0, noise=np.diag((1e-3 * S) ** 2), outputs=FIRST, rates=[1.0, 3.0],
+        )  # fmt: skip
+        got.append(m.output_bound(C=FIRST))
+    assert got[1] < 2 * got[0]
+
+
+def test_the_comparison_skips_the_method_without_a_solver(monkeypatch):
+    from ddma.comparison import compare
+    from ddma.methods import data_reduced_models_recipe as recipe
+
+    monkeypatch.setattr(recipe, "sdp_available", lambda: False)
+    name = "ddma.data_reduced_models.free_run"
+    run = compare(benchmarks=["six_state_samari"], methods=[name], preset="quick").runs[0]
+    assert run.status == "not_applicable" and "CVXPY" in run.message
+
+
 def test_wrong_arguments_are_refused():
     ok = dict(anchor=(FIRST, [[1.0]]))
     with pytest.raises(ValueError, match="rank r"):
@@ -301,6 +342,36 @@ def test_wrong_arguments_are_refused():
         _exact(noise=-1.0)
     with pytest.raises(ValueError, match="independent"):
         _exact(T=4)
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_the_feedback_stays_below_its_limit(seed):
+    rng = np.random.default_rng(seed)
+    A, B = rng.normal(size=(3, 3)), rng.normal(size=(3, 2))
+    X, U = rng.uniform(-1, 1, (40, 3)), rng.uniform(-1, 1, (40, 2))
+    C = np.linalg.svd(B)[0][:, :1].T  # a direction the inputs reach
+    try:
+        m = certified_reduced_model(
+            X, U, X @ A.T + U @ B.T, [[-0.1]], [[1.0]], anchor=(C, [[1.0]]),
+            x_hat_max=1.0, u_hat_max=1.0, noise=1e-3, feedback_max=[2.0, 3.0],
+        )  # fmt: skip
+    except CertificateError:
+        return  # refusing is allowed, a wrong promise is not
+    assert np.all(m.coordinate_bounds(C=m.interface.K) <= np.array([2.0, 3.0]) * (1 + 1e-6))
+
+
+def test_an_impossible_reduced_model_is_refused_or_gets_an_honest_bound():
+    A, B = np.diag([-1.0, -2.0]), np.array([[0.0], [1.0]])  # x1 cannot be slowed down
+    rng = np.random.default_rng(0)
+    X, U = rng.uniform(-1, 1, (40, 2)), rng.uniform(-1, 1, (40, 1))
+    args = dict(anchor=([[1.0, 0.0]], [[1.0]]), x_hat_max=1.0, u_hat_max=0.01, rates=[0.5])
+    X1 = X @ A.T + U @ B.T
+    with pytest.raises(ValueError, match="no reduced model"):
+        certified_reduced_model(X, U, X1, [[-0.1]], [[1.0]], **args)
+    X1 = X1 + rng.uniform(-7e-4, 7e-4, X1.shape)
+    m = certified_reduced_model(X, U, X1, [[-0.1]], [[1.0]], noise=1e-3, **args)
+    # x_hat = 1 for long (u_hat = 0.1 is not allowed, but t = 2 is enough): exp(-0.2) - exp(-2)
+    assert m.output_bound() > np.exp(-0.2) - np.exp(-2.0)
 
 
 def test_too_much_noise_gives_no_certificate():
