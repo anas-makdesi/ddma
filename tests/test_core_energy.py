@@ -341,9 +341,9 @@ def test_two_steps_without_the_weights_they_need():
 def test_two_steps_need_one_free_middle_system():
     e = EnergyBound(1.0, 0.1, 4.0, 1.0)
     mid, other = linear(-1.2, E=[1.0]), linear(-7.0, E=[1.0])
-    with pytest.raises(core.ChainError, match="different matrices"):
+    with pytest.raises(core.ChainError, match="differ in: [AE]"):
         core.compose(step(C1, mid, e), step(other, A1, e))
-    with pytest.raises(core.ChainError, match="different matrices"):
+    with pytest.raises(core.ChainError, match="differ in: [AE]"):
         core.compose(step(C1, linear(-1.2), e), step(mid, A1, e))
     core.compose(step(C1, mid, e), step(linear(-1.2, E=[1.0]), A1, e))  # equal matrices
     small = linear(-1.2, E=[1.0], input_space=Box([-1], [1]))

@@ -10,7 +10,7 @@ interface spec, 6 Dec 2026; provisional decision 1, awaiting Anas).
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, is_dataclass
 from typing import Any
 
 import numpy as np
@@ -18,6 +18,7 @@ import numpy as np
 from .guarantees import ChainTransfer, Citation, Guarantee, RelationHolds, _plain
 from .relations import Relation, RelationError, chain_rule, refused_chain_reason
 from .sets import same_set
+from .systems import UnknownSystem
 
 __all__ = ["Method", "Abstraction", "ChainError", "compose"]
 
@@ -53,55 +54,72 @@ def _same_uncertainty(a, b) -> bool:
     ) is getattr(b, "distribution", None)
 
 
-def _same_numbers(a, b) -> bool:
-    """Equal numbers or matrices (same shape, every entry equal; NaN equals nothing), or two
-    tuples or two records of matrices (``matrix_names``) that agree in every part."""
-    if isinstance(a, tuple) and isinstance(b, tuple):
-        return len(a) == len(b) and all(_same_numbers(u, v) for u, v in zip(a, b))
-    if hasattr(a, "matrix_names"):
-        return type(a) is type(b) and not _different_matrices(a, b)
-    return np.array_equal(a, b)
+#: labels: they name coordinates and do not change how a system moves
+_LABELS = frozenset(
+    f"{part}_names" for part in ("state", "input", "disturbance", "constant", "algebraic", "value")
+)
+#: compared as objects only: equal content of these is not looked for
+_BY_OBJECT = frozenset({"model", "abstraction", "output_map"})
+_UNCERTAINTIES = frozenset({"disturbance", "measurement_noise", "noise"})
 
 
-def _different_matrices(a, b) -> tuple:
-    """The names of the matrices in which two linear systems of one class differ. A class says
-    in ``matrix_names`` which of its fields give its dynamics and outputs; a class without
-    that attribute has no matrices to compare, and the answer is empty."""
-    if a is b or type(a) is not type(b):
+def _same_part(a, b) -> bool:
+    """Two parts of system records that are provably the same: the same object, equal arrays
+    (same shape, every entry equal), equal sets, numbers and names, or containers and records
+    that agree part by part. Two functions are the same only as one object, because equality of
+    formulas cannot be decided; when in doubt the answer is False."""
+    if a is b:
+        return True
+    if isinstance(a, np.ndarray) or isinstance(b, np.ndarray):
+        return type(a) is type(b) and np.array_equal(a, b)
+    if isinstance(a, (tuple, list)):
+        return type(a) is type(b) and len(a) == len(b) and all(map(_same_part, a, b))
+    if isinstance(a, Mapping):
+        return (
+            type(a) is type(b)
+            and a.keys() == b.keys()
+            and all(_same_part(v, b[k]) for k, v in a.items())
+        )
+    return same_set(a, b) or (is_dataclass(a) and not _differences(a, b))
+
+
+def _differences(a, b) -> tuple:
+    """The names of the parts in which two records are not provably the same; empty when they
+    are one system. Every field counts, so a new class of systems is covered without doing
+    anything, except labels, private attributes (caches) and the names a class lists in
+    ``derived_fields`` (built from its other fields). A record that says nothing about its
+    dynamics is known by its name only, so without a name it is the same as itself only."""
+    if a is b:
         return ()
-    names = getattr(a, "matrix_names", ())
-    return tuple(n for n in names if not _same_numbers(getattr(a, n), getattr(b, n)))
+    if type(a) is not type(b):
+        return ("class",)
+    if not is_dataclass(a):
+        return () if same_set(a, b) else ("record",)
+    skip = _LABELS | set(getattr(a, "derived_fields", ()))
+    names = [f.name for f in fields(a)]
+    names += [n for n in {**getattr(a, "__dict__", {}), **getattr(b, "__dict__", {})}
+              if n not in names and not n.startswith("_")]  # fmt: skip
+    out = []
+    for n in names:
+        if n in skip:
+            continue
+        u, v = getattr(a, n, None), getattr(b, n, None)
+        if n in _BY_OBJECT:
+            same = u is v
+        else:
+            same = (_same_uncertainty if n in _UNCERTAINTIES else _same_part)(u, v)
+        if not same:
+            out.append(n)
+    unknown = isinstance(a, UnknownSystem) or getattr(a, "model", a) is None
+    if unknown and not getattr(a, "name", "") and "name" not in out:
+        out.append("name")
+    return tuple(out)
 
 
 def _same_signature(a, b) -> bool:
-    """The abstract system of one step is the concrete system of the next: the same object,
-    or two records of the same class and name with the same state, input, initial and output
-    sets, time domain, disturbance, measurement noise, random noise, model and output map, and
-    for linear systems the same matrices (``matrix_names``).
-
-    Dynamics given as functions, or inside another record (the modes of a switched system, the
-    system under a step counter), are not compared: such records can agree here and still move
-    differently (finding F-613)."""
-    if a is b:
-        return True
-    return (
-        type(a) is type(b)
-        and not _different_matrices(a, b)
-        and getattr(a, "name", None) == getattr(b, "name", None)
-        and same_set(a.state_space, b.state_space)
-        and same_set(getattr(a, "input_space", None), getattr(b, "input_space", None))
-        and same_set(getattr(a, "initial", None), getattr(b, "initial", None))
-        and same_set(getattr(a, "time", None), getattr(b, "time", None))
-        and _same_uncertainty(getattr(a, "disturbance", None), getattr(b, "disturbance", None))
-        and _same_uncertainty(
-            getattr(a, "measurement_noise", None), getattr(b, "measurement_noise", None)
-        )
-        and _same_uncertainty(getattr(a, "noise", None), getattr(b, "noise", None))
-        and getattr(a, "model", None) is getattr(b, "model", None)
-        and getattr(a, "abstraction", None) is getattr(b, "abstraction", None)
-        and getattr(a, "output_map", None) is getattr(b, "output_map", None)
-        and same_set(a.output_space, b.output_space)
-    )
+    """The abstract system of one step is the concrete system of the next: the same object, or
+    two records of one class whose parts are all provably the same (:func:`_differences`)."""
+    return not _differences(a, b)
 
 
 @dataclass(frozen=True, eq=False)
@@ -276,10 +294,12 @@ class ChainError(RelationError):
 def compose(inner: Abstraction, outer: Abstraction, *, strict: bool = True) -> Abstraction:
     """The abstraction from ``inner.concrete`` to ``outer.abstract``.
 
-    Requires ``inner.abstract`` to be ``outer.concrete``: the same object, or two records with
-    the same signature, the same outputs and, for linear systems, the same matrices. When they
-    differ no record is built, also with ``strict=False``. Records whose dynamics are functions
-    are not told apart by them, so use one record for both steps.
+    Requires ``inner.abstract`` to be ``outer.concrete``: the same object, or two records of
+    one class with equal sets, matrices, noise and name and the same functions and models. Two
+    functions count as the same only when they are one object, also when their formulas agree,
+    so use one record for both steps. When the two differ no record is built, also with
+    ``strict=False``; the :class:`ChainError` names the parts that differ. A system whose
+    dynamics are unknown is known by its name.
     Three outcomes (``docs/getting-started/chaining.md``):
 
     - **One relation.** Both steps have the same kind and that kind's composition rule
@@ -298,14 +318,13 @@ def compose(inner: Abstraction, outer: Abstraction, *, strict: bool = True) -> A
 
     The guarantee of the chain depends on the guarantees of both steps; ``steps`` keeps both.
     """
-    different = _different_matrices(inner.abstract, outer.concrete)
+    different = _differences(inner.abstract, outer.concrete)
     if different:
         raise ChainError(
             "compose needs inner.abstract to be outer.concrete, but the middle systems of the two "
-            f"steps have different matrices ({', '.join(different)})"
+            f"steps differ in: {', '.join(different)} (functions and models are compared as "
+            "objects: use one record for both steps)"
         )
-    if not _same_signature(inner.abstract, outer.concrete):
-        raise ValueError("compose needs inner.abstract to be outer.concrete")
     deps = tuple(inner.guarantees) + tuple(outer.guarantees)
     r1, r2 = inner.relation, outer.relation
     method = Method(

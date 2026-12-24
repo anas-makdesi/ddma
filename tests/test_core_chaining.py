@@ -6,9 +6,10 @@ everything else with the reason.
 """
 
 import json
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from ddma import core
@@ -286,7 +287,7 @@ def test_two_different_linear_middle_systems_are_refused(kind, time):
     move = "step" if isinstance(time, core.DiscreteTime) else "rhs"
     assert getattr(slow, move)([1.0], [0.0]) == 0.5 and getattr(fast, move)([1.0], [0.0]) == 2.0
     for strict in (True, False):
-        with pytest.raises(core.ChainError, match=r"different matrices \(A\)"):
+        with pytest.raises(core.ChainError, match=r"differ in: A\b"):
             core.compose(_self_step(slow, kind), _self_step(fast, kind), strict=strict)
     # the same system written down twice is one system
     ch = core.compose(_self_step(slow, kind), _self_step(_linear(time=time), kind))
@@ -299,14 +300,14 @@ def test_every_matrix_of_a_linear_system_counts(name):
     own = {"output_map": abs, "output_space": XL} if name in "CD" else {}
     a = _linear(**own)
     b = _linear(**own, **{name: [3.0] if name == "c" else [[3.0]]})
-    with pytest.raises(core.ChainError, match=rf"different matrices \({name}\)"):
+    with pytest.raises(core.ChainError, match=rf"differ in: {name}\b"):
         core.compose(_step(a, a, _sim(), "one"), _step(b, b, _sim(), "two"))
     assert core.compose(_step(a, a, _sim(), "one"), _step(replace(a), a, _sim(), "two")).relation
 
 
 def test_a_matrix_of_another_shape_counts():
     a, b = _linear(E=None), _linear()
-    with pytest.raises(core.ChainError, match=r"different matrices \(E\)"):
+    with pytest.raises(core.ChainError, match=r"differ in: E\b"):
         core.compose(_self_step(a), _self_step(b))
 
 
@@ -316,7 +317,7 @@ def test_implicit_linear_middle_systems(name):
         args = dict(M=[[1.0]], A=[[0.5]], B=[[1.0]], E=[[1.0]], state_space=XL, input_space=UL)
         return core.LinearDescriptorSystem(**{**args, **kw})
 
-    with pytest.raises(core.ChainError, match=rf"different matrices \({name}\)"):
+    with pytest.raises(core.ChainError, match=rf"differ in: {name}\b"):
         core.compose(_self_step(system()), _self_step(system(**{name: [[3.0]]})), strict=False)
     core.compose(_self_step(system()), _self_step(system()), strict=False)
 
@@ -325,7 +326,7 @@ def test_implicit_linear_middle_systems(name):
 def test_random_linear_middle_systems(name):
     """Continuous time with Brownian noise and jumps; compared by the signature itself, as no
     rule chains these systems with an exact simulation."""
-    from ddma.core.abstractions import _different_matrices, _same_signature
+    from ddma.core.abstractions import _differences
 
     def system(**kw):
         args = dict(A=[[0.5]], B=[[1.0]], E=[[1.0]], F=[[[0.1]]], G=[[0.1]], state_space=XL,
@@ -337,5 +338,101 @@ def test_random_linear_middle_systems(name):
     if name == "more jumps":
         name, other = "jumps", system().jumps * 2
     a, b = system(), system(**{name: other})
-    assert _different_matrices(a, b) == (name,) and not _same_signature(a, b)
-    assert _same_signature(a, system())
+    assert _differences(a, b) == (name,) and _differences(a, system()) == ()
+
+
+def _map(a):
+    """x+ = a sin(x) + u, a new function on every call."""
+    return lambda x, u, w=None: a * np.sin(x) + u
+
+
+def _nonlinear(f, **kw):
+    return core.DiscreteTimeSystem(f, XL, UL, **kw)
+
+
+NOISE = core.StochasticSystem(lambda x, u, w, s: x + s, XL, UL, noise=core.GaussianNoise(0, std=1))
+NO_INPUT = core.Box(np.zeros(0), np.zeros(0))
+MODEL = object()
+
+
+def _mode(a):
+    return core.LinearSystem([[a]], None, XL, NO_INPUT)
+
+
+#: per kind of system: a builder of the system with the number a in its dynamics, and whether two
+#: calls with the same a are recognised as one system (only without functions)
+KINDS = {
+    "nonlinear": (lambda a: _nonlinear(_map(a)), False),
+    "known part": (lambda a: _nonlinear(np.sin, known_part=_map(a)), False),
+    "nonlinear, continuous time": (lambda a: core.ContinuousTimeSystem(_map(a), XL, UL), False),
+    "random": (
+        lambda a: core.StochasticSystem.from_nominal(_nonlinear(_map(a)), NOISE.noise), False),
+    "random, continuous time": (
+        lambda a: core.JumpDiffusionSystem(_map(a), XL, UL, jumps=(core.LinearJump(1, [[1]]),)),
+        False),
+    "implicit": (
+        lambda a: core.SemiExplicitSystem(_map(a), lambda x, z, u, w: z - u, XL, UL, XL), False),
+    "step counter": (lambda a: core.with_step_counter(_linear(A=[[a]]), 3), True),
+    "step counter, nonlinear": (
+        lambda a: core.with_step_counter(_nonlinear(_map(a)), 3), False),
+    "switched": (
+        lambda a: core.SwitchedSystem(2, (_mode(a), _mode(1.0)), state_space=XL), True),
+    "piecewise": (
+        lambda a: core.PiecewiseSystem(1, (XL,), (_linear(A=[[a]]),), state_space=XL), True),
+    "data, known part": (
+        lambda a: core.DataDrivenSystem(XL, UL, model=MODEL, g_bounds=_map(a)), False),
+    "data, features": (
+        lambda a: core.DataDrivenSystem(XL, UL, model=MODEL, features=[int(2 * a)]), True),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_two_different_middle_systems_of_every_kind_are_refused(kind):
+    from ddma.core.abstractions import _differences
+
+    build, recognised = KINDS[kind]
+    a, b = build(0.5), build(2.0)
+    assert _differences(a, a) == () and _differences(a, b)
+    assert (_differences(a, build(0.5)) == ()) is recognised
+
+
+def test_a_nonlinear_middle_system_is_one_record():
+    """The false chain "x+ = sin(x) + u is simulated by x+ = 2 sin(x) + u" is refused; two records
+    with one function are one system."""
+    f = _map(1.0)
+    slow, fast = _nonlinear(f), _nonlinear(_map(2.0))
+    for strict in (True, False):
+        with pytest.raises(core.ChainError, match="differ in: dynamics"):
+            core.compose(_self_step(slow), _self_step(fast), strict=strict)
+    assert core.compose(_self_step(slow), _self_step(slow)).relation is not None
+    assert core.compose(_self_step(slow), _self_step(_nonlinear(f))).relation is not None
+    labelled = _nonlinear(f, state_names=("speed",))
+    assert core.compose(_self_step(slow), _self_step(labelled)).relation is not None
+
+
+def test_a_new_class_of_systems_is_compared_without_declaring_anything():
+    @dataclass(frozen=True, eq=False)
+    class Delayed(core.DiscreteTimeSystem):
+        delay: int = 0
+
+    f = _map(1.0)
+    one, two = (Delayed(f, XL, UL, delay=d) for d in (1, 2))
+    with pytest.raises(core.ChainError, match="differ in: delay"):
+        core.compose(_self_step(one), _self_step(two))
+    core.compose(_self_step(one), _self_step(Delayed(f, XL, UL, delay=1)))
+    # an attribute set outside the fields counts too
+    other = Delayed(f, XL, UL, delay=1)
+    object.__setattr__(other, "gain", 3.0)
+    with pytest.raises(core.ChainError, match="differ in: gain"):
+        core.compose(_self_step(one), _self_step(other))
+    with pytest.raises(core.ChainError, match="differ in: class"):
+        core.compose(_self_step(one), _self_step(_nonlinear(f)))
+
+
+def test_unknown_systems_are_known_by_their_name():
+    nameless = _sys("")
+    core.compose(_self_step(nameless), _self_step(nameless))
+    core.compose(_self_step(_sys("plant")), _self_step(_sys("plant")))
+    for a, b in ((nameless, _sys("")), (_sys("plant"), _sys("model"))):
+        with pytest.raises(core.ChainError, match="differ in: name"):
+            core.compose(_self_step(a), _self_step(b))

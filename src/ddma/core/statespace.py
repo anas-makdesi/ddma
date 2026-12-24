@@ -583,9 +583,6 @@ class LinearSystem(_PointSystem):
     input_names: tuple = ()
     disturbance_names: tuple = ()
 
-    #: the fields that give the dynamics and outputs; :func:`~ddma.core.compose` compares them
-    matrix_names = ("A", "B", "E", "c", "C", "D")
-
     def __post_init__(self):
         A = _matrix(self.A, None, "A")
         n = A.shape[0]

@@ -242,8 +242,6 @@ class LinearDescriptorSystem(_PointSystem):
 
     #: marks a system given by implicit equations (read by :class:`~ddma.core.Scope`)
     implicit = True
-    #: the fields that give the dynamics and outputs; :func:`~ddma.core.compose` compares them
-    matrix_names = ("M", "A", "B", "E", "C", "D")
 
     def __post_init__(self):
         if self.M is None or self.A is None:

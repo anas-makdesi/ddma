@@ -115,10 +115,20 @@ gs = ddma.guarantee(ddma.claim('relation_holds', 'relation', 'alternating_simula
     'left', 'abstract'), 'sources', {ddma.citation('tabuada2009verification')});
 self = @(T) ddma.abstraction_record(T, T, same_in, {gs}, ddma.method_record('m'));
 nfail = nfail + check(raises_msg(@() ddma.compose(self(lin(0.5)), self(lin(2))), ...
-    'different matrices'), 'compose refuses two linear middle systems with other matrices');
+    'differ in: A'), 'compose refuses two linear middle systems with other matrices');
 ch = ddma.compose(self(lin(0.5)), self(lin(0.5)));
 nfail = nfail + check(strcmp(ch.relation.kind, 'alternating_simulation'), ...
     'compose accepts a linear middle system built twice');
+nonlin = @(f) ddma.discrete_time_system(f, ddma.box(-9, 9), ddma.box(-1, 1));
+f1 = @(x, u, w) sin(x) + u; f2 = @(x, u, w) 2 * sin(x) + u;
+nfail = nfail + check(raises_msg(@() ddma.compose(self(nonlin(f1)), self(nonlin(f2))), ...
+    'differ in: dynamics'), 'compose refuses two nonlinear middle systems');
+ch = ddma.compose(self(nonlin(f1)), self(nonlin(f1)));
+nfail = nfail + check(strcmp(ch.relation.kind, 'alternating_simulation'), ...
+    'compose accepts a nonlinear middle system with one function');
+ctsys = @(f) ddma.continuous_time_system(f, ddma.box(-9, 9), ddma.box(-1, 1));
+nfail = nfail + check(raises_msg(@() ddma.compose(self(ctsys(f1)), self(ctsys(f2))), ...
+    'differ in: vector_field'), 'compose refuses two continuous-time middle systems');
 Bx = ddma.box([0 0], [1 1]);
 nfail = nfail + check(raises(@() Bx.contains(0.5)) && raises(@() Bx.contains([0.5 0.5 9 9])) ...
     && isequal(Bx.contains([0.5 0.5; 2 0]), [true; false]), 'box contains checks the dimension');

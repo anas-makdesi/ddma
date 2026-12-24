@@ -181,9 +181,6 @@ class LinearJump:
     R: Any
     r: Any = None
 
-    #: the fields that give the dynamics and outputs; :func:`~ddma.core.compose` compares them
-    matrix_names = ("rate", "R", "r")
-
     def __post_init__(self):
         R = _matrix(self.R, None, "R")
         n = R.shape[0]
@@ -465,8 +462,8 @@ class LinearJumpDiffusion(JumpDiffusionSystem):
     c: Any = None
     C: Any = None
 
-    #: the fields that give the dynamics and outputs; :func:`~ddma.core.compose` compares them
-    matrix_names = ("A", "B", "E", "c", "C", "F", "G", "jumps")
+    #: built from the matrices, so :func:`~ddma.core.compose` does not compare them
+    derived_fields = ("drift", "diffusion", "n_brownian")
 
     def __post_init__(self):
         derived = (self.drift, self.diffusion)  # dataclasses.replace passes them back in
