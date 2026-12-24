@@ -239,6 +239,8 @@ own symbol is given in the last column.
 | $(G, V)$, $X_G$, $U_V$ | progress fact: no concrete run stays for ever in $X_G = \bigcup_{q \in G} X_q$ with inputs in $U_V = \bigcup_{p \in V} U_p$ | Sun et al. 2014, Def. 1 (progress group $G \in \mathcal{G}(a)$ for one action, on executions of the abstraction; the concrete reading is ddma's, R-0061) | {class}`~ddma.core.ProgressFact` |
 | $T_c$, $T_a$ | concrete system, abstraction | | |
 | $\mathcal{F} = (T_a^{(1)}, \dots, T_a^{(K)})$ | family of abstractions of one concrete system, each with its own cells, relation and period; the first one applies where several do | Hsu et al. 2018 (layers); Saoud et al. 2026, Thm. 2 and the text after it (upper and lower pair) | {class}`~ddma.core.AbstractionFamily`, {class}`~ddma.core.FamilyMember` |
+| $n_q(k)$, $r_{q,p}(k)$ | number of identical subsystems in state $q$ at step $k$, and of those that use input $p$ [$w_q(s)$, $r_q^\mu(s)$] | Nilsson and Ozay 2020, Sec. V-A | {class}`~ddma.methods.counting_control.CountingProblem` |
+| $(M_l, b_l)$ | counting constraint: $\sum_{(q,p) \in M_l} r_{q,p}(k) \le b_l$ for every $k$ [$(X_l, R_l)$] | Nilsson and Ozay 2020, Sec. III | {class}`~ddma.methods.counting_control.CountingConstraint` |
 | $\alpha(x_0) \in \{\text{yes}, \text{no}, \text{undecided}\}$ | answer at a start state: a controller is proven / proven impossible / neither; "no" only from a relation that transfers the negative answer (Anas, 2026-12-15) | Tabuada 2009, Prop. 6.5, Thms. 6.6, 6.10, Prop. 6.3, Prop. 8.7 (roles swapped); Grädel et al. 2002, Ch. 2 | {class}`~ddma.core.Answers` (`YES`, `NO`, `UNDECIDED`) |
 | $\mathcal{C}$ | controller (state $\mapsto$ set of allowed inputs); $C$ is the output matrix of $(A, B, C, D)$ | | {class}`~ddma.Controller` (`domain`, `allowed`) |
 | $X_{\text{safe}}$, $X_{\text{goal}}$, $X_{\text{avoid}}$, $X_{\text{inv}}$ | safe set, target, obstacles, controlled invariant set | | `safe`, `target`, `avoid`, `ctrl.domain` |
@@ -277,6 +279,7 @@ simulation with the abstraction on the left (thesis, Def. 10, 11).
 | $\varepsilon(k)$, $[e^-(k), e^+(k)]$ | step-indexed precision for $k = 0, \dots, N$, between systems that carry a step counter $T^N$ and stop at the horizon $N$ (`PerStep`, `AtStep`, `with_step_counter`) | R-0036, R-0038 |
 | $V(x_c, x_a)$ | simulation function (the source writes $V(z, x)$, abstract state first) | Girard and Pappas 2009, Def. 1; hierarchical manuscript, Def. 1 |
 | $\hat x^\bullet = \hat A \hat x + \hat B \hat u$, $x_s + R \hat x$ | reduced model found from data and the concrete state it predicts; $R$ is a matrix here (the sources write $\Theta$ in 2025, $R$ later) | Samari et al. 2025, 2026 (`samari2025model`, `samari2026noisy`) |
+| $\mathcal S = \{\hat S + G^{1/2} \Delta (F^{1/2})^\top : \|\Delta\| \le 1\}$ | linear systems $S = [A\ B; C\ D]$ that explain noisy data; the source writes $\Sigma$ for the set and $N$ for the matrix of its quadratic inequality | Burohman et al. 2023 (`burohman2023data`), eqs. (8), (9) |
 | $\mathcal{K}(x_c, x_a, u_a)$ | interface: concrete input from the abstract one | Girard and Pappas 2009, Def. 1 ($u_V(v, z, x)$: abstract input, abstract state, concrete state) |
 | $\mathcal{B}(T)$, $\mathcal{B}^\omega(T)$ | finite and infinite output behaviours of $T$ (output sequences $H(x_0) H(x_1) \dots$ of runs from $X_0$); where only infinite behaviours occur (specifications, Definitions below, after Saoud et al. 2026) $\mathcal{B}(T)$ also names the infinite ones | Tabuada 2009, Def. 1.3, 1.4 |
 | $y = y_0 y_1 \dots y_K$, $t_0 < \dots < t_K$ | signal: outputs with time stamps (and optionally the inputs $u_k$ between them) (`Signal`) | Tabuada 2009, Def. 1.3 (finite external behaviour) |
@@ -328,6 +331,7 @@ models ({doc}`../guides/stochastic`) are in ddma, and so are the relations betwe
 | $\mathcal{W}(\cdot \mid x_c, x_a, u_a)$ | joint law of the two next states behind a stochastic relation ({class}`~ddma.core.CoupledWitness`) | Haesaert et al. 2017, Def. 9 ($\mathbb{W}_T$) |
 | $x^+ = A x + B u + G w$, $w \sim N(0, I)$ | linear system with Gaussian noise that two systems share ({class}`~ddma.methods.linear_gaussian_reduction.LinearGaussianSystem`); here $w$ is random | Haesaert et al. 2017, Sec. 5.3 ($B_w$ for $G$) |
 | $\gamma = F (x - P x_a)$ | compensator: wanted difference $w - w_a$ of the noises of two systems ({class}`~ddma.methods.coupling_compensator.CompensatedRelation`); not the failure probability over a horizon, also written $\gamma$ | van Huijgevoort and Haesaert 2022, Sec. 3 |
+| $r_i$, $H_{ij}$ | network of random parts: how far part $i$ may be from its smaller model, $\lVert L_i (x_i - P_i \hat x_i) \rVert \le r_i$, and what it gets from the others, $w_i = \sum_j H_{ij} x_j$ ({class}`~ddma.methods.lifted_network.NetworkRelation`) | Lavaei, Soudjani and Zamani 2021, (5.4a) ($\epsilon_i$ for $r_i$), (4.4) |
 | $N$ | horizon of a finite-horizon guarantee | Haesaert et al. 2017 |
 | $dx = f\,dt + g\,dB + \sum_j r_j(x)\,dp_j$ | random system in continuous time: drift, Brownian noise, jumps $x \to x + r_j(x)$ at rate $\lambda_j(x)$ | Julius and Pappas 2009, Sec. II-A; {class}`~ddma.core.JumpDiffusionSystem` |
 | $\mathcal L V$ | generator: average rate of change of $V$ along the runs | Julius and Pappas 2009, eq. (23) |
@@ -516,6 +520,16 @@ $x^+ = A \mathcal{M}(x) + B u$, with $\mathcal{M}(x)$ a known list of monomials 
 $x$ and the model's state $\hat x$, and the interface $u = \hat u + k(x) - k(\hat x)$ keeps it small. The input $u$ must lie in
 $U$ as well, which the source leaves out (R-0154).
 
+**Agents of an unknown network** (Samari, Nejati and Lavaei 2026, Defs. 1 to 5, `samari2026smallgain`). Agent $i$ is
+$x_i^+ = f_i(x_i, u_i, w_i)$, where the **coupling signal** $w_i \in W_i$ stands for the influence of all other agents. An
+**alternating sub-bisimulation function** $\mathcal V_i(x_i, \hat x_i)$ measures the distance of an agent to its own symbolic model, for
+every $w_i$ in $W_i$. ddma keeps the relations agent by agent, so the precision of one agent does not depend on their number (R-0161).
+
+**Linear system with a nonlinear part in the loop** (Besselink, van de Wouw and Nijmeijer 2012, `besselink2012model`).
+$\dot x = A x + B_u u + B_v v$, $y = C_y x$, $w = C_w x$ with $v = \varphi(w)$ (Lur'e-type system) or $v$ the output of a small nonlinear system
+driven by $w$. $\Gamma_{wv}$ is a bound of the largest $|w|$ per unit $|v|$ (peak gain), and the **loop gain** is $\Gamma_{wv}$ times the
+slope bound of the nonlinear part (R-0171).
+
 **System with time delays** (Pola, Pepe, Di Benedetto and Tabuada 2010, Sec. 2,
 `pola2010symbolic`). For $\dot x(t) = f(x(t), x(t - d_1), \dots, x(t - d_p), u)$ with
 $0 < d_i \le \Delta$ the state is not the point $x(t)$ but the **history**
@@ -527,6 +541,40 @@ transition map.)
 the output $x$ by functions of it: $y(0) = \psi(x(0))$ with the **lifting** $\psi(x) = (x, \bar\psi(x))$, $y^+ \in A y + B u \oplus W$, $x = y_x$ (the first
 $n_x$ coordinates of $y$; the source writes $C y$). Later states need not lie on the graph of $\psi$. The relation $Y \preceq Z$ between lifted systems (Def. 9) implies an alternating
 simulation from $Z$ to $Y$ with equal outputs and the same input. The converse fails: $\preceq$ also constrains moves that leave the output set (R-0156, item 3).
+
+**Counting constraint** (Nilsson and Ozay 2020, Sec. III, `nilsson2020control`). For $N$ subsystems with the same finite model and no influence on each other: at every step
+$k$ at most $b_l$ of them use a pair $(q, p)$ of the set $M_l$. Dynamics and constraints stay the same when two subsystems are exchanged (permutation symmetry), so the numbers $n_q(k)$ describe the joint state,
+and $n(k + 1)$ is linear in $r(k)$ ([R-0163](../theory/R-0163.md)).
+
+**Internal inputs and approximate composition** (Swikir and Zamani 2019, Def. 1.1, 2.1, `swikir2019compositional`; Saoud et al. 2021, Def. 3.1,
+`saoud2021compositional`). A part $i$ of a network has, besides its input $u_i$, an **internal input** $w_i$: the outputs of its neighbours. ddma keeps the letter $w$, because for the part alone they act
+like a disturbance (the sources write $\omega_i$ and $u_i^{int}$). In an $M$-approximate composition part $i$ moves with every $w_i$ within the tolerance $M_i$ of the neighbours' outputs. In ddma an input is enabled only when it
+is enabled for all of them (R-0157, item 7).
+
+**Overlapping subsystems** (Meyer, Girard and Witrant 2018, Sec. III, `meyer2018compositional`). Subsystem $\sigma$ **controls** the states with
+indices $I^c_\sigma$ through the inputs $J_\sigma$ and **models** the states $I_\sigma \supseteq I^c_\sigma$. The $I^c_\sigma$ partition the states and the
+$J_\sigma$ the inputs, while the $I_\sigma$ may overlap. $\pi_I$ keeps the coordinates in $I$. $S_\sigma$ is the finite system of subsystem $\sigma$ and $S_c$
+their composition, on all cells of $X$ (R-0158).
+
+**Contracts with weights** (Ghasemi, Sadraddini and Belta 2020, Sec. 5, `ghasemi2020compositional`). Part $i$ of a linear network guarantees $x_i \in \mathcal X_i(\alpha) = \langle c, C\,\mathrm{Diag}(\alpha) \rangle$ and
+$u_i \in \mathcal U_i(\alpha)$, zonotopes with fixed directions and **weights** $\alpha \ge 0$, inside its constraints $X_i$, $U_i$. It assumes that all it receives lies in $W_i(\alpha)$, the set that the
+guarantees of the others and $D_i$ produce. $\Omega_i = \langle \bar x_i, T_i \rangle$ is the set its controller keeps and $\Theta_i = \langle \bar u_i, M_i \rangle$ the inputs it uses. The
+**potential** $V(\alpha)$ is zero when all $\Omega_i$, $\Theta_i$ fit into the guarantees (the source writes $Z(c, G)$ for $\langle c, G \rangle$ and $D^{aug}_i$ for what is received, a subset of $W_i$; here $\alpha$ is not a confidence and $V$ not a noise box, R-0167).
+
+**Contracts in continuous time** (Saoud, Girard and Fribourg 2021, Def. 5 and 7, `saoud2021assume`). Part $i$ of a network receives $r_i = (u_i, w_i)$ and is read
+through $z_i = H_i(x_i)$. Its contract assumes $r_i(t) \in A_i$ and guarantees $x_i(t) \in K_i$, $z_i(t) \in G_i$. It holds **weakly** if the guarantee lasts as long
+as the assumption, **strongly** if the guarantee on $z_i$ holds at time 0 and always lasts a little longer than the assumption, for some $\delta > 0$ that may depend on the run and the time (here $\delta$ is a time,
+not a probability error). The margin $\varepsilon$ enlarges $G_i$ (R-0159, item 4). The source writes $S_{W_1}, S_{W_2}$ for $A_i$, $S_X$, $S_Y$ for the guarantees.
+
+**Nonlinear dc gain** (Kawano, Besselink, Scherpen and Cao 2020, Def. 3.1, `kawano2020datadriven`). For a monotone system with $x, u \ge 0$ and $f(0, 0) = 0$, the **steady state** $w(a)$
+is the limit of the run from 0 with the constant input $a \mathbf 1$, and $h(w(a)) / a$ is the gain. In clustered models $\Gamma$ sums the states of each cluster and $\Pi$ maps the sums back to states
+(the source's letters; elsewhere $\Pi$ is not used for this).
+
+**Smaller nonlinear system and invariance equation** (Niu, Girard and Scarciotti 2026, (12), (14), (15),
+`niu2026approximate`). The abstract system $\dot{\hat x} = \bar\phi(\hat x) + \delta(\hat x) \hat u$, $\hat y = C p(\hat x)$ has fewer
+states than $\dot x = f(x, u)$. The maps $p$ (abstract state to concrete state) and $l$ (abstract state to concrete input) solve
+$Dp(\hat x)\, \bar\phi(\hat x) = f(p(\hat x), l(\hat x))$, so that $x = p(\hat x)$ stays true while $\hat u = 0$. The source writes $\xi, v, \psi$ for
+$\hat x, \hat u, \hat y$. In R-0172 $\delta$ is this scaling and not a probability.
 
 **Steps of different length** (Janssens, Banse, Calbert and Jungers 2025, eq. (6),
 `janssens2025agile`). When the controller also chooses how long to hold each input, from a

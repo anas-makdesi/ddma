@@ -928,8 +928,9 @@ def feedback_abstraction(
     margins for rounding (a relative 1e-12, enough when ``f`` is evaluated at least that
     accurately) and there is no tolerance at the border of ``X``:
     a state outside ``X`` lies in no cell, so a step that could leave ``X`` by the last digit
-    is not enabled. The other grids of ddma accept a relative 2e-12 there, so they can enable
-    a pair whose image ends exactly on the border where this one does not."""
+    is not enabled. The grids of :func:`ddma.core.build_oracle_abstraction`
+    compare the box before it is widened, so they enable
+    a pair whose image is computed to end exactly on the border where this one does not."""
     A_lo, A_hi, B_lo, B_hi = (np.atleast_2d(np.asarray(J, float)) for J in jacobian)
     X = Box(X.lo, X.hi)
     n, m = B_lo.shape
