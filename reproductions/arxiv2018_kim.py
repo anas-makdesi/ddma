@@ -97,6 +97,8 @@ def six_states(quick):
     clock = Clock()
     readings = (
         ("cells around 0..31, logistic range [0, 31], half-open cells", {}),
+        ("cells [i, i + 1], logistic range [0, 31], half-open cells",
+         dict(first=0.0, middle=16.0, height=31.0)),
         ("cells [i, i + 1], logistic range [0, 32], half-open cells",
          dict(first=0.0, middle=16.0, height=32.0)),
         ("cells [i, i + 1], logistic range [0, 32], touching cells count",

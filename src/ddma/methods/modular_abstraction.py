@@ -141,7 +141,8 @@ class Wire:
         whether each interval lies in the range of the wire. ``rule="closed"`` counts closed
         cells (a common end point is enough); ``"half_open"`` counts cells that own their lower
         end only (the last one both). For a list of values: the interval must be one of the
-        values, since numbers between them would be lost. Intervals are first made longer by
+        values, up to ``rounding`` relative to that value (0 only by 0), since the modules that
+        read the wire see the listed value instead. Intervals are first made longer by
         the relative ``rounding``, for images computed in floating point, and one that ends
         outside the range by no more than this still fits, as in ddma's other grids; with 0 they
         are taken as exact. Around a circle the relative length is at least 1e-14, because
@@ -157,6 +158,7 @@ class Wire:
         size = np.maximum(np.maximum(np.abs(lo), np.abs(hi)), np.abs(ends).max())
         pad = rounding * size
         if self.edges is None:
+            pad = rounding * np.abs(self.values)
             hit = (np.abs(lo - self.values) <= pad) & (np.abs(hi - self.values) <= pad)
             return hit & ok[:, None], ok & hit.any(axis=1)
         lo, hi = lo - pad, hi + pad
@@ -184,14 +186,14 @@ class Wire:
     def index(self, x) -> np.ndarray:
         """The cell of each number of ``x`` (half-open cells, the last one closed); -1 outside
         the range. A number outside by rounding only (relative 1e-9) counts as the end point.
-        For a list of values: the value equal to ``x`` up to 1e-9."""
+        For a list of values: the value equal to ``x`` up to a relative 1e-9."""
         x = np.asarray(x, float).ravel()
         if self.edges is None:
             near = np.abs(x[:, None] - self.values).argmin(axis=1)
-            return np.where(np.isclose(x, self.values[near], rtol=1e-9, atol=1e-9), near, -1)
+            return np.where(np.isclose(x, self.values[near], rtol=_TOL, atol=0), near, -1)
         a, b = self.edges[0], self.edges[-1]
         if self.periodic:
-            x = a + np.mod(x - a, b - a)
+            x = np.where((x >= a) & (x <= b), x, a + np.mod(x - a, b - a))
         i = np.searchsorted(self.edges, x, side="right") - 1
         tol = _TOL * max(abs(a), abs(b))
         return np.where((x >= a - tol) & (x <= b + tol), np.clip(i, 0, self.n - 1), -1)
@@ -445,8 +447,14 @@ def abstract_module(
             [np.asarray(y, float) for y in module.image(lo[a : a + _ROWS], hi[a : a + _ROWS])]
             for a in range(0, k, _ROWS)
         ]
-        y_lo, y_hi = (np.concatenate([p[s] for p in pieces], axis=-2) for s in (0, 1))
-        if y_lo.shape != y_hi.shape or y_lo.shape[-2:] != (k, len(module.outputs)):
+        y_lo, y_hi = (
+            np.concatenate([np.atleast_2d(p[s]) for p in pieces], axis=-2) for s in (0, 1)
+        )
+        if (
+            y_lo.shape != y_hi.shape
+            or y_lo.ndim not in (2, 3)
+            or y_lo.shape[-2:] != (k, len(module.outputs))
+        ):
             raise ValueError(
                 f"the image of {module.outputs} must have shape {(k, len(module.outputs))}"
             )

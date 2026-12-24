@@ -223,7 +223,7 @@ def test_cells_hit_by_an_interval():
     hit, _ = w.hit([1.0, 4.0], [2.0, 4.0], "half_open", rounding=0)
     assert np.array_equal(hit, [[0, 1, 1, 0], [0, 0, 0, 1]])
     v = Wire(values=[-1, 0, 2])  # an interval would lose the numbers between the values
-    hit, fits = v.hit([-0.5, 0.5, 2, 0], [2, 0.5, 2, 1e-13])
+    hit, fits = v.hit([-0.5, 0.5, 2, 0], [2, 0.5, 2 + 1e-13, 0])
     assert np.array_equal(hit, [[0] * 3, [0] * 3, [0, 0, 1], [0, 1, 0]])
     assert np.array_equal(fits, [0, 0, 1, 1])
     with pytest.raises(ValueError, match="no safety margin"):
@@ -555,6 +555,24 @@ def test_angles_next_to_the_seam():
     for x in (np.nextafter(-np.pi, -10), np.nextafter(np.pi, 0), 3 * np.pi, -np.pi, 1e4 * np.pi):
         for rule in ("closed", "half_open"):
             assert w.hit([x], [x], rule, rounding=0)[0][0, w.index([x])[0]]
+
+
+def test_a_listed_value_stands_for_itself_only():
+    w = Wire(values=[0.0, 1000.0])
+    assert not w.hit([5e-7], [5e-7], rounding=1e-9)[1][0] and w.index([5e-7])[0] == -1
+    assert w.hit([0.0, 1000 + 1e-7], [0.0, 1000 + 1e-7], rounding=1e-9)[1].all()
+    modules = [
+        Module.monotone("y", "l", lambda z: 0 * z + 5e-7),
+        Module.monotone("l", "y'", lambda z: 1e6 * z),
+    ]
+    wires = {"y": Wire.grid(-1, 1, 20), "l": Wire(values=[0.0, 1e6])}
+    A = modular_abstraction(modules, wires, ["y"], [])
+    assert not A.safety(Box([-0.1], [0.1])).contains([[0.05]])[0]  # the next state is 0.5
+
+
+def test_states_next_to_a_grid_line_of_a_circle_keep_their_cell():
+    t = Wire.grid(-1, 1, 2, periodic=True)
+    assert t.index([-1e-17, 0.0, 2 - 1e-9]).tolist() == [0, 1, 0]
 
 
 def test_functions_with_a_wrong_layout_are_refused():

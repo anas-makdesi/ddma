@@ -1,5 +1,6 @@
 """Decision diagrams against plain Boolean arrays."""
 
+import copy
 import itertools
 import pickle
 
@@ -156,5 +157,6 @@ def test_pickled_predicates_share_one_store(backend):
     f2, g2, again = pickle.loads(pickle.dumps((f, g, f)))
     assert f2.store is g2.store is not store and f2 == again
     assert np.array_equal((f2 & g2).to_table(("a", "b", "c")), F[:, :, None] & G[None])
+    assert copy.copy(f2) == f2 and copy.copy(g2) == g2 and copy.copy(f) == f
     assert (f2 | ~f2).is_true() and pickle.loads(pickle.dumps(store.false)).is_false()
     assert np.array_equal(f.to_table(("a", "b")), F)  # the original still works

@@ -15,7 +15,8 @@ assignments. A relation with :math:`10^{15}` elements can take a few thousand no
 When the size of a domain is no power of two, some bit patterns stand for no value. Quantifiers,
 counts and comparisons ignore them, so they never change a result.
 
-Stores and predicates can be pickled; predicates pickled together share one store afterwards.
+Stores and predicates can be pickled; predicates pickled together, in one
+call of ``pickle.dump``, share one store afterwards.
 
 The graphs are built by the compiled kernel (``cpp/ddma_diagrams.hpp``) or, without it, by a
 plain Python version with the same results (about a hundred times slower).
@@ -366,6 +367,9 @@ class Diagram:
     def __init__(self, store: DecisionDiagrams, node: int):
         self.store, self.node = store, int(node)
         store._kernel.ref(self.node)
+
+    def __copy__(self) -> Diagram:
+        return Diagram(self.store, self.node)
 
     def __reduce__(self):
         return _held, (self.store, self.node)
