@@ -56,6 +56,7 @@ from ..core import (
     RelationHolds,
 )
 from ..core.relations import Equal, Identity, SameInput
+from ..core.sets import widen
 from ..core.statespace import identity_output
 from ..numerics.taylor import EnclosureError, taylor_variables
 from .neural_network import LinearBounds, NeuralNetwork, _boxes
@@ -459,6 +460,8 @@ class NeuralAbstraction:
         self.network, self.certificate = network, certificate
         self.epsilon = certificate.epsilon
         self.continuous = bool(continuous)
+        #: relative margin against rounding of :meth:`box_bounds`
+        self.margin = _MARGIN
         self.w_lo = np.broadcast_to(np.asarray(w_lo, float), (n,)).copy()
         self.w_hi = np.broadcast_to(np.asarray(w_hi, float), (n,)).copy()
         if np.any(self.w_lo > self.w_hi):
@@ -487,7 +490,7 @@ class NeuralAbstraction:
         lo, hi = self.network.box_bounds(z_lo, z_hi)
         D = self.disturbance
         lo, hi = lo + D.lo, hi + D.hi
-        return lo - _MARGIN * (1 + np.abs(lo)), hi + _MARGIN * (1 + np.abs(hi))
+        return widen(lo, hi, _MARGIN)
 
     def linear_bounds(self, lo, hi) -> LinearBounds:
         """Affine functions below and above every value of :math:`f(z) + w`, z in the box and w

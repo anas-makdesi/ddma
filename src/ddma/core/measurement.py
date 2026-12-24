@@ -66,6 +66,7 @@ from typing import Any, Protocol, runtime_checkable
 import numpy as np
 
 from .guarantees import Citation
+from .sets import boxes_inside
 
 __all__ = [
     "Measurement",
@@ -287,6 +288,7 @@ class MeasuredOracle:
             dict.fromkeys(tuple(getattr(oracle, "sources", ())) + MEASUREMENT_SOURCES)
         )
         self.reading_space = measurement.reading_space(X)
+        self.oracle_margin = getattr(oracle, "margin", 0.0)
 
     def assumption(self):
         """The assumption of the oracle on states."""
@@ -301,12 +303,13 @@ class MeasuredOracle:
         if single:
             ylo, yhi = ylo[None], yhi[None]
         Xlo, Xhi = _box_arrays(self.X)
-        slack_lo, slack_hi = 2e-12 * (1 + np.abs(Xlo)), 2e-12 * (1 + np.abs(Xhi))
-        inside = np.all((ylo >= Xlo - slack_lo) & (yhi <= Xhi + slack_hi), axis=-1).all(axis=0)
+        inside = boxes_inside(ylo, yhi, Xlo, Xhi, self.oracle_margin).all(axis=0)
         rlo, rhi = m.reading_box(ylo, yhi)
         bad = ~(ok & inside)
+        R = self.reading_space
+        # the successors of the other rows lie in X, so their readings lie in X_I + V
+        rlo, rhi = np.maximum(rlo, R.lo), np.minimum(rhi, R.hi)
         if bad.any():
-            R = self.reading_space
             out = np.asarray(R.lo, float) - (np.asarray(R.hi, float) - np.asarray(R.lo, float)) - 1
             rlo[:, bad], rhi[:, bad] = out, out
         return (rlo[0], rhi[0]) if single else (rlo, rhi)
