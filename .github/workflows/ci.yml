@@ -69,9 +69,20 @@ jobs:
   numbers:
     # the examples and paper reproductions must still print the same numbers
     # (reproductions/expected/); the slow reproductions run nightly and on manual runs
+    # in parallel parts, because together they take hours and GitHub stops a job after 6
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    name: numbers (${{ matrix.part }})
     runs-on: ubuntu-latest
+    timeout-minutes: 120  # about 30 are normal: see SECONDS in check_numbers.py
+    strategy:
+      fail-fast: false  # a failing part must not hide what the others find
+      matrix:
+        part: >-
+          ${{ fromJSON(
+          (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+          && '["1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"]'
+          || '["1/2", "2/2"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -82,10 +93,10 @@ jobs:
       - run: pip install -e ".[dev]"
       - name: examples and quick reproductions
         if: github.event_name != 'workflow_dispatch' && github.event_name != 'schedule'
-        run: python reproductions/check_numbers.py
+        run: python reproductions/check_numbers.py --part ${{ matrix.part }}
       - name: examples and all reproductions
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
-        run: python reproductions/check_numbers.py --full
+        run: python reproductions/check_numbers.py --full --part ${{ matrix.part }}
 
   docs:
     # API reference + tutorials; the notebooks are executed, so a stale tutorial fails CI

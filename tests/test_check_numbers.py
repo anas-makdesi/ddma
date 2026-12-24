@@ -1,6 +1,9 @@
 """The comparison of printed reproduction numbers with their references."""
 
+import argparse
 import importlib.util
+import json
+import re
 from pathlib import Path
 
 import pytest
@@ -51,3 +54,33 @@ def test_percentages_have_their_own_slack():
 
 def test_every_tolerance_belongs_to_a_check():
     assert set(check_numbers.TOLERANCE) <= set(check_numbers.CHECKS)
+
+
+def test_the_slow_checks_of_the_table_exist():
+    assert set(check_numbers.SECONDS) <= set(check_numbers.CHECKS)
+
+
+@pytest.mark.parametrize("n", [1, 2, 8, 500])
+def test_the_parts_hold_every_check_once(n):
+    names = [name for name, (_, tier) in check_numbers.CHECKS.items() if tier != "matlab"]
+    parts = [check_numbers.part_of(names, i, n) for i in range(1, n + 1)]
+    assert sorted(sum(parts, [])) == sorted(names)
+    if n == 8:
+        load = [sum(check_numbers.SECONDS.get(c, 20) for c in part) for part in parts]
+        longest = max(check_numbers.SECONDS.values())
+        assert max(load) - min(load) <= 60 or max(load) == longest
+
+
+@pytest.mark.parametrize("text", ["0/8", "9/8", "3", "a/b", "1/0", "-1/8"])
+def test_a_part_that_does_not_exist_is_refused(text):
+    with pytest.raises(argparse.ArgumentTypeError):
+        check_numbers._part(text)
+
+
+def test_ci_runs_every_part():
+    """The job "numbers" of ci.yml asks for parts 1 to n of n, on pull requests and nightly."""
+    ci = (PATH.parents[1] / ".github" / "workflows" / "ci.yml").read_text()
+    lists = [json.loads(m) for m in re.findall(r"'(\[\"1/\d+\".*?\])'", ci)]
+    assert len(lists) == 2
+    for parts in lists:
+        assert parts == [f"{i}/{len(parts)}" for i in range(1, len(parts) + 1)]

@@ -10,10 +10,16 @@
 #                  the MATLAB test suites run against the Python reference results
 #   mltbx          the toolbox packaged from the three sets of MEX files, then installed in a
 #                  fresh MATLAB and used once
+#
+# Runs every night on main, on version tags, by hand, and on pushes to main that change how the
+# packages are built. Not on every push that changes src/: a run takes hours on ten machines, and
+# on a busy day each merge cancelled the run before it, so that none finished.
 name: packages
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "47 2 * * *"  # nightly (UTC)
   push:
     branches: [main]
     tags: ["v*"]
@@ -22,13 +28,16 @@ on:
       - pyproject.toml
       - MANIFEST.in
       - "cpp/**"
-      - "src/**"
-      - "matlab/**"
+      - "matlab/*.cpp"
+      - "matlab/*.hpp"
+      - "matlab/build_mex.m"
+      - "matlab/package_toolbox.m"
       - ".github/workflows/packages.yml"
-      - ".github/scripts/**"
+      - ".github/scripts/check_wheel.py"
 
 concurrency:
-  group: packages-${{ github.ref }}
+  # a newer push cancels the run of the older one, never a nightly run or one started by hand
+  group: packages-${{ github.event_name == 'push' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
