@@ -118,7 +118,13 @@ def _nullspace(E, n, tol=1e-10):
 def _hull_rep(V):
     """H-representation (H, k, H_eq, k_eq) and the vertices of the convex hull of the rows
     of ``V`` (m, n), m >= 1. Lower-dimensional hulls get equality rows for their affine
-    hull; the hull inside it comes from Qhull (or an interval in one dimension)."""
+    hull; the hull inside it comes from Qhull (or an interval in one dimension).
+
+    Qhull repeats a facet it cut into simplices. Of the rows (h, k), with ``h`` of unit length,
+    that agree to 10 digits, ``k`` measured by the largest coordinate ``s`` of ``V`` (at least
+    1), one is kept: a point x of the kept rows violates a dropped one by at most
+    ``1e-10 * (|x|_1 + s)`` [elementary]. This bounds each row, not the distance to the hull:
+    the tip of a needle about 1e-10 times as thick as long can move by more."""
     V = np.asarray(V, float)
     m, n = V.shape
     c = V.mean(axis=0)
@@ -145,7 +151,8 @@ def _hull_rep(V):
     H = a @ U.T
     H[np.abs(H) < 1e-15] = 0.0  # round-off of the change of coordinates
     k = -d + H @ c
-    Hk = np.round(np.hstack([H, k[:, None]]) / scale, 10)
+    # only k grows with the set: dividing the directions too would make all of them equal
+    Hk = np.round(np.hstack([H, k[:, None] / scale]), 10)
     _, keep = np.unique(Hk, axis=0, return_index=True)
     keep = np.sort(keep)
     return H[keep], k[keep], H_eq, k_eq, V[np.sort(hull.vertices)]
