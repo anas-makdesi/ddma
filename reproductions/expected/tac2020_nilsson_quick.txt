@@ -1,0 +1,25 @@
+== Sec. VIII-A: many copies of a nonlinear switched system ==
+states: 4941 (paper 4,941); precision 0.1 holds: True
+N = 10^2: yes, all four counts at most 55 % for ever: True
+   solved in <t>
+   200 steps with real states: counts within 55: True, distance to the model at most 0.1: True, all visit both halves: True
+N = 10^3: yes, all four counts at most 55 % for ever: True
+   solved in <t>
+   200 steps with real states: counts within 550: True, distance to the model at most 0.1: True, all visit both halves: True
+N = 10^9: yes, all four counts at most 55 % for ever: True
+   solved in <t>
+
+== Sec. VIII-B: 20,000 air conditioners ==
+states: 1,201 and 1,601 (paper: 1,600 and 1,200, the other way round)
+class 1: left side of the condition for the precision 0.19977 <= 0.2
+class 2: left side of the condition for the precision 0.19995 <= 0.2
+limits with fast switching: 5,595.1 and 7,045.8 (paper 5,595 and 7,045)
+no plan on these models when at most 5,765 may run
+no plan on these models when at least 6,872 must run
+no controller of the real rooms when at most 5,498 may run
+no controller of the real rooms when at least 7,164 must run
+
+== Small examples ==
+cycles of lengths 1 to 20: 232,792,560 rows, or 5,100 with the lengths 11, 13, 17 and 19 counted on their own (paper 232,792,560 and 5,100)
+scaled problems: 4 subsystems with bounds 2: yes; 2 subsystems with bounds 1: no
+Lemma 1, a = (4, 0, 0, 0), two counted places: largest count 4, average 2

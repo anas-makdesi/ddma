@@ -313,6 +313,9 @@ start a new memory then, which helps in practice and is not part of the guarante
 price of a larger $\delta$, and puts the system or a smaller one on a grid in one step. Its
 {func}`~ddma.methods.coupling_compensator.robust_bounds` subtracts $\delta$ only until the goal is decided.
 
+For a network of random systems, {doc}`../methods/lavaei2021compositional` gives every part its own smaller or finite model and
+bounds the error of the whole network from the errors of the parts.
+
 ## Testing a relation
 
 `core.check_relation(model, rng=rng)` computes the law of the next cell at random states and tests
