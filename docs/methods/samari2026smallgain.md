@@ -85,8 +85,8 @@ scalar agent with 200 cells takes about 0.02 s; one with two states and slow dyn
   minimum as printed; with bounds on the coefficients (its Remark 15) the bounds decide. Example: for the rooms, $\mathcal V = 1.1$ works, whatever the rooms do.
 - **The three printed certificates are of this kind** (MAJOR). The level of the relation is at least 3.5, 78 and 0.43, and the functions never exceed 1.05, 2.14 and 0.27. The precision is not reported in the source. With $\alpha = 1$ it is at least 1.87 °C for rooms that
   must stay in a range of 1 °C.
-- **The printed Lipschitz constants (15) are too small**, if the printed $\mu$ is a minimum of (14): at least 1.237, 1.920 and 0.453 instead of 0.968, 1.575 and 0.175. With the right one condition (16) fails for the rooms. For the
-  vehicles it still holds, and for the third case study the printed digits cannot decide.
+- **The printed Lipschitz constants (15) are too small**, if the printed $\mu$ is the least one for the $\alpha$ that was used: at least 1.237, 1.920 and 0.453 instead of 0.968, 1.575 and 0.175. With the right one condition (16) fails for the rooms. For the
+  third case study it fails if $\alpha = 1$, which the source does not print. For the vehicles the bounds do not refute it.
 - The assumption $f_i(X_i, U_i, W_i) \subseteq X_i$ fails in all three case studies, so the symbolic model is not defined there.
 - The source does not say that the safe set is shrunk by the precision before the controllers are computed, and reports no precision.
 - The vehicles of the second case study do not forget their initial state: two of them, 0.05 apart in the second state and with the same inputs, are 0.45 apart in the first after 9 steps. So no model with one successor per input is useful there under the same inputs. A feedback refinement relation
@@ -101,7 +101,7 @@ scalar agent with 200 cells takes about 0.02 s; one with two states and slow dyn
 | rooms: function (21), $\mu$, $\mathscr L$ | $\mu = -0.0496$, $\mathscr L = 0.9675$ | $\mu$ equal with $\alpha = 1$; $\mathscr L \ge 1.237$; relation is everything |
 | vehicles: function (22) | $\mu = -0.7717$, $\mathscr L = 1.5753$ | $\mathscr L \ge 1.920$; relation is everything |
 | nonlinear: function (23) | $\mu = -0.0233$, $\mathscr L = 0.3133$ (0.1754 for (15)) | $\mu$ equal with $\alpha = 1$; $\mathscr L \ge 0.453$; relation is everything |
-| nonlinear: precision of one agent | not reported (at least 0.66) | 0.0206 with 200 cells; at least 0.0168 for any model with one successor per input |
+| nonlinear: precision of one agent | not reported (at least 0.66 if $\alpha = 1$) | 0.0206 with 200 cells; at least 0.0168 for any model with one successor per input |
 | nonlinear: with sets of successors | | all 100 cells win |
 | nonlinear: 1000 agents stay in $[-0.25, 0.25]$ | 4 of them shown | certified and simulated |
 | vehicles: 5000 agents stay in $[0, 1] \times [-0.15, 0.55]$ | 10 of them shown | certified with {func}`ddma.methods.symbolic.build_abstraction` (known model, neighbours as a disturbance) and simulated |

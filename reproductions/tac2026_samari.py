@@ -3,7 +3,7 @@ small-gain-free approach", IEEE TAC 71(8), 2026 (read as arXiv:2411.06743v2), Se
 with ``ddma.methods.sampled_network``.
 
 1. The printed functions (21)-(23): which level of the relation they allow, and what it says.
-2. The printed Lipschitz constants against the exact ones, and condition (16) with those.
+2. The printed Lipschitz constants against lower bounds of the exact ones, and condition (16) with those.
 3. The condition of Theorem 2 is met by a constant function for every agent.
 4. The sampled program (14) on the third case study.
 5. The assumption f(X, U, W) in X on the three case studies.
@@ -110,7 +110,7 @@ def item_2():
     ):
         _, _, _, _, mu, sigma = PRINTED[name]
         d = d[np.linalg.norm(d, axis=1) > 1e-6]
-        # psi is free, so at a minimum (14a) or (14b) is active: if not (14a), then (14b)
+        # psi is free, so the least mu for a given alpha makes (14a) or (14b) active: here (14b)
         first_slack = float(-V(d).min() - mu)
         alpha = float(np.min((V(d) + mu) / np.sum(d**2, axis=1)))
         L = [float(np.linalg.norm(2 * a * d - dV(d), axis=1).max()) for a in (alpha, 1.0)]
