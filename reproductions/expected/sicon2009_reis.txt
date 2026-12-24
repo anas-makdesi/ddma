@@ -1,0 +1,27 @@
+1. and 3. reservoirs: kept states [1, 2, 3, 4, 5], positive: True
+   largest relative distance to the printed A, B, C
+   balanced, x = T z (eq. (3.2))  0.73 3.89 0.88
+   the other way, z = T x         0.00 0.01 0.00
+   |G| at both ends of the figure: 2.00, 1.14
+   2 sum sigma: 0.0161
+   singular perturbation  largest error 0.00187, bound from gains 0.00664, at every time for 0 <= u <= 1: 0.00332
+   truncation             largest error 0.00332, bound from gains 0.00332, at every time for 0 <= u <= 1: 0.00332
+   ordinary balanced truncation, order 4: largest error below 1e-5: True, positive for some signs of its states: False
+   with conductance 0.0001 as in the text: 2 sum sigma = 0.00026
+2. and 3. squirrels: kept states [1, 2, 3, 4, 5], positive: True
+   largest relative distance to the printed A, B, C
+   balanced, x = T z (eq. (3.2))  5.79 3.54 1.00
+   the other way, z = T x         0.04 0.02 0.04
+   |G| at both ends of the figure: 1.96, 0.72
+   2 sum sigma: 0.0347
+   singular perturbation  largest error 0.00237, bound from gains 0.01496, at every time for 0 <= u <= 1: 0.00748
+   truncation             largest error 0.00748, bound from gains 0.00748, at every time for 0 <= u <= 1: 0.00748
+   ordinary balanced truncation, order 5: largest error below 1e-5: True, positive for some signs of its states: False
+4. algebraic copy, continuous time
+   A_f = [[-1.0, 0.0], [-2.0, 0.0]], B_f = [1.0, 2.0]
+   entry (2, 2) of (4.1a) for every diagonal X: 4 > 0
+   ddma's finite part: order 1, C = 2
+algebraic copy, discrete time, state x2 removed
+   true output for u = 1 in the long run:   2.353
+   (4.16): states [2.0, -0.2], output 1.800
+   ddma, order 1: output 2.000, proven gap 0.353

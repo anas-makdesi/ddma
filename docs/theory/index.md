@@ -140,6 +140,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0155](R-0155.md) | reduced models from data: all systems consistent with noisy data, interface and simulation function that hold for each of them, best free weights, checks of the input and of the domain, free runs [elementary]; the error bound of Theorem 2.5 of the first source is false as printed (missing square root) | Samari, Nejati and Lavaei 2025 (`samari2025model`), Thm. 3.4 (corrects Thm. 2.5); Samari, Sandberg, Johansson and Lavaei 2026 (`samari2026noisy`, Thms. 1, 2, Cor. 1; `samari2026hierarchical`, Thms. 2.4, 3.3); Girard and Pappas 2009 (`girard2009hierarchical`), Sec. 4 | {mod}`ddma.methods.data_reduced_models` |
 | [R-0156](R-0156.md) | affine models with extra states (Koopman-like): when one simulates another, as an alternating simulation; a linear program that suffices, coordinates that influence no output, a proof of "no" by one run, when no affine map exists [elementary]; Theorem 7 of the source needs a bounded error set for its "only if" | published, with a correction; additions elementary | `aspeel2024simulation` |
 | [R-0164](R-0164.md) | the output gap of two linear systems bounded by the energy of their inputs: definitions, what transfers, numbers for two steps in a row, a bound at single times, and why $\gamma$ and $\delta$ alone do not measure how good a model with a free disturbance is [elementary] | Pirastehzad, van der Schaft and Besselink 2024, Def. 1, Props. 1, 3, Cor. 1, Lemma 4; 2026, Def. 1, Remark 2 | relation kinds `energy_similarity`, `energy_abstraction`; {class}`~ddma.core.EnergyBound` |
+| [R-0168](R-0168.md) | reducing a positive system so that it stays positive: error bounds for any removed states, an error interval at every time from the gains for constant inputs, descriptor systems through an ordinary positive system [elementary]; Theorem 4.1 of the source is false and its discrete-time descriptor form can be wrong [counterexamples] | Reis and Virnik 2009, Thms. 2.2, 2.3, 3.1-3.3, with corrections; Leiter and Zelazo 2026, Thm. 3 | {mod}`ddma.methods.positive_reduction` |
 
 ## New results (statements kept private until published)
 
@@ -297,4 +298,5 @@ R-0154
 R-0155
 R-0156
 R-0164
+R-0168
 ```
