@@ -239,6 +239,8 @@ own symbol is given in the last column.
 | $(G, V)$, $X_G$, $U_V$ | progress fact: no concrete run stays for ever in $X_G = \bigcup_{q \in G} X_q$ with inputs in $U_V = \bigcup_{p \in V} U_p$ | Sun et al. 2014, Def. 1 (progress group $G \in \mathcal{G}(a)$ for one action, on executions of the abstraction; the concrete reading is ddma's, R-0061) | {class}`~ddma.core.ProgressFact` |
 | $T_c$, $T_a$ | concrete system, abstraction | | |
 | $\mathcal{F} = (T_a^{(1)}, \dots, T_a^{(K)})$ | family of abstractions of one concrete system, each with its own cells, relation and period; the first one applies where several do | Hsu et al. 2018 (layers); Saoud et al. 2026, Thm. 2 and the text after it (upper and lower pair) | {class}`~ddma.core.AbstractionFamily`, {class}`~ddma.core.FamilyMember` |
+| $n_q(k)$, $r_{q,p}(k)$ | number of identical subsystems in state $q$ at step $k$, and of those that use input $p$ [$w_q(s)$, $r_q^\mu(s)$] | Nilsson and Ozay 2020, Sec. V-A | {class}`~ddma.methods.counting_control.CountingProblem` |
+| $(M_l, b_l)$ | counting constraint: $\sum_{(q,p) \in M_l} r_{q,p}(k) \le b_l$ for every $k$ [$(X_l, R_l)$] | Nilsson and Ozay 2020, Sec. III | {class}`~ddma.methods.counting_control.CountingConstraint` |
 | $\alpha(x_0) \in \{\text{yes}, \text{no}, \text{undecided}\}$ | answer at a start state: a controller is proven / proven impossible / neither; "no" only from a relation that transfers the negative answer (Anas, 2026-12-15) | Tabuada 2009, Prop. 6.5, Thms. 6.6, 6.10, Prop. 6.3, Prop. 8.7 (roles swapped); Grädel et al. 2002, Ch. 2 | {class}`~ddma.core.Answers` (`YES`, `NO`, `UNDECIDED`) |
 | $\mathcal{C}$ | controller (state $\mapsto$ set of allowed inputs); $C$ is the output matrix of $(A, B, C, D)$ | | {class}`~ddma.Controller` (`domain`, `allowed`) |
 | $X_{\text{safe}}$, $X_{\text{goal}}$, $X_{\text{avoid}}$, $X_{\text{inv}}$ | safe set, target, obstacles, controlled invariant set | | `safe`, `target`, `avoid`, `ctrl.domain` |
@@ -539,6 +541,10 @@ transition map.)
 the output $x$ by functions of it: $y(0) = \psi(x(0))$ with the **lifting** $\psi(x) = (x, \bar\psi(x))$, $y^+ \in A y + B u \oplus W$, $x = y_x$ (the first
 $n_x$ coordinates of $y$; the source writes $C y$). Later states need not lie on the graph of $\psi$. The relation $Y \preceq Z$ between lifted systems (Def. 9) implies an alternating
 simulation from $Z$ to $Y$ with equal outputs and the same input. The converse fails: $\preceq$ also constrains moves that leave the output set (R-0156, item 3).
+
+**Counting constraint** (Nilsson and Ozay 2020, Sec. III, `nilsson2020control`). For $N$ subsystems with the same finite model and no influence on each other: at every step
+$k$ at most $b_l$ of them use a pair $(q, p)$ of the set $M_l$. Dynamics and constraints stay the same when two subsystems are exchanged (permutation symmetry), so the numbers $n_q(k)$ describe the joint state,
+and $n(k + 1)$ is linear in $r(k)$ ([R-0163](../theory/R-0163.md)).
 
 **Internal inputs and approximate composition** (Swikir and Zamani 2019, Def. 1.1, 2.1, `swikir2019compositional`; Saoud et al. 2021, Def. 3.1,
 `saoud2021compositional`). A part $i$ of a network has, besides its input $u_i$, an **internal input** $w_i$: the outputs of its neighbours. ddma keeps the letter $w$, because for the part alone they act

@@ -1312,6 +1312,40 @@ Ranges over boxes that hold for sure.
 .. autofunction:: ddma.numerics.polynomials.round_down
 .. autofunction:: ddma.numerics.polynomials.round_up
 
+Many identical systems under counting constraints (``ddma.methods.counting_control``)
+-------------------------------------------------------------------------------------
+
+Plans for thousands of systems with a joint count, and proofs that none exists (Nilsson and Ozay
+2020; R-0163); see :doc:`../methods/nilsson2020control`.
+
+.. automodule:: ddma.methods.counting_control
+   :no-members:
+
+.. autofunction:: ddma.methods.counting_control.build_population_model
+.. autofunction:: ddma.methods.counting_control.deviation_bound
+.. autoclass:: ddma.methods.counting_control.PopulationModel
+   :members: n_states, n_inputs, finite_transitions, index_of, counts, counting_set, relation, guarantee, as_abstraction
+.. autoclass:: ddma.methods.counting_control.CountingConstraint
+   :members: at_least
+.. autoclass:: ddma.methods.counting_control.CountingProblem
+   :members: n_classes, sizes, total, lost
+.. autoclass:: ddma.methods.counting_control.Cycle
+   :members: on, canonical
+.. autofunction:: ddma.methods.counting_control.sample_cycles
+.. autofunction:: ddma.methods.counting_control.simple_cycles
+.. autofunction:: ddma.methods.counting_control.count_on_cycle
+.. autofunction:: ddma.methods.counting_control.solve_counting
+.. autoclass:: ddma.methods.counting_control.CountingResult
+.. autoclass:: ddma.methods.counting_control.CountingPlan
+   :members: horizon, pair_counts, counts, largest_suffix_counts, violations, inputs_at, schedules, input_at, guarantee
+.. autofunction:: ddma.methods.counting_control.round_totals
+.. autofunction:: ddma.methods.counting_control.round_assignment
+.. autofunction:: ddma.methods.counting_control.rounding_excess
+.. autofunction:: ddma.methods.counting_control.prove_no_plan
+.. autoclass:: ddma.methods.counting_control.NoPlanProof
+   :members: average, bound_for, check, reason
+.. autofunction:: ddma.methods.counting_control.least_bound
+
 Random systems that must stay safe at all times (``ddma.methods.switched_diffusion``)
 --------------------------------------------------------------------------------------
 
