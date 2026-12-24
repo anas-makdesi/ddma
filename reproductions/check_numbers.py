@@ -225,6 +225,7 @@ CHECKS = {
         ["reproductions/automatica2022_vanhuijgevoort.py", "--full"],
         "full",
     ),
+    "nahs2021_lavaei": (["reproductions/nahs2021_lavaei.py"], "quick"),
     "tac2024_schoen_quick": (["reproductions/tac2024_schoen.py"], "quick"),
     "tac2024_schoen": (["reproductions/tac2024_schoen.py", "--full"], "full"),
     "arxiv2025_coppola_quick": (["reproductions/arxiv2025_coppola.py"], "quick"),

@@ -94,6 +94,7 @@ skovbekk2023formal
 riccardi2026temporal
 haesaert2017verification
 vanhuijgevoort2020similarity
+lavaei2021compositional
 julius2009approximations
 yordanov2012temporal
 tabuada2006linear

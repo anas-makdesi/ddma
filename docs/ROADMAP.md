@@ -43,7 +43,7 @@ from #40 on with its item.
 | M2 External methods, deterministic | 52 of 53 items done (M2.1, M2.3 to M2.31, M2.33 to M2.39, M2.41 to M2.49, M2.51, M2.55, M2.57 to M2.60); open: sampling interface in the core (M2.2), errors measured against the input energy (M2.53, core part done) | waves 1 to 4, 7 to 13 |
 | MS Specifications and synthesis | MS.1 done; games for any automaton acceptance in Python ([#109](https://github.com/anas-makdesi/ddma/pull/109)); next: the patrol problem of Reissig et al. (MS.6) | — |
 | M3 Sets beyond boxes | in progress: zonotopes ([#88](https://github.com/anas-makdesi/ddma/pull/88)) the partition core ([#97](https://github.com/anas-makdesi/ddma/pull/97)) and polytopes ([#120](https://github.com/anas-makdesi/ddma/pull/120)); next: wave 5 | wave 4 (partition core), wave 5 |
-| M4 Stochastic systems | in progress: M4.2, M4.4 to M4.11, M4.13 to M4.32 done | waves 6 and 9 |
+| M4 Stochastic systems | in progress: M4.2, M4.4 to M4.11, M4.13 to M4.33 done | waves 6, 9 and 12 |
 | M5 Relations without a partition | 5 of 11 items done (M5.1, M5.6 to M5.9) | waves 2, 3, 5 |
 | M6 Breadth | switched systems ([#94](https://github.com/anas-makdesi/ddma/pull/94)) and compositional networks ([#98](https://github.com/anas-makdesi/ddma/pull/98)) arrived through wave 3 | — |
 | Long-term targets | not started; kept open by every design choice | — |
@@ -182,6 +182,7 @@ join the wave whose machinery they need.
 | 12 Networks of systems | 72, first part (methods catalogue) | Saoud, Girard, Fribourg 2021 | M2.49 | done [#303](https://github.com/anas-makdesi/ddma/pull/303) |
 | 12 Networks of systems | 72, second part (methods catalogue) | Ghasemi, Sadraddini, Belta 2020 | M2.55 | done [#313](https://github.com/anas-makdesi/ddma/pull/313) |
 | 12 Networks of systems | 178 (methods catalogue) | Samari, Nejati, Lavaei 2026 | M2.51 | done [#307](https://github.com/anas-makdesi/ddma/pull/307) |
+| 12 Networks of systems | 225 (methods catalogue) | Lavaei, Soudjani, Zamani 2021 | M4.33 | done [#305](https://github.com/anas-makdesi/ddma/pull/305) |
 | 13 Reduction beyond linear systems | 158 (methods catalogue) | Pirastehzad, van der Schaft, Besselink 2024, 2026 | M2.53 | core part done [#304](https://github.com/anas-makdesi/ddma/pull/304); methods next |
 | 13 Reduction beyond linear systems | 266 (methods catalogue) | Kawano, Besselink, Scherpen, Cao 2020 | M2.57 | done [#318](https://github.com/anas-makdesi/ddma/pull/318) |
 | 13 Reduction beyond linear systems | 259 (methods catalogue) | Burohman, Besselink, Scherpen, Camlibel 2023 | M2.58 | done [#316](https://github.com/anas-makdesi/ddma/pull/316) |
@@ -472,6 +473,7 @@ time, when a reproduction needs them.
 | M4.30 | **Laurenti, Lahijanian, Abate, Cardelli, Kwiatkowska (TAC 2021)**: linear random systems in continuous time with switched modes that must stay in a set at all times. Wave 9, methods catalogue #108. | Paper results reproduced; the bound for the time between two sampling instants proven. | done: Python [#285](https://github.com/anas-makdesi/ddma/pull/285) (`ddma.methods.switched_diffusion`, R-0143): the three case studies rerun with sharper, proven bounds; Theorem 3 and the upper bound for other durations corrected; not reproduced: the constants, maps cell by cell, smallest upper bounds, numbers of refined cells, run times; MATLAB planned |
 | M4.31 | **Mathiesen, Haesaert, Laurenti (HSCC 2025)**: one probability interval per coordinate instead of one per cell, with Nazeri et al. 2026 (the same from recorded transitions) and Esmaeil Zadeh Soudjani et al. 2015 (dynamic Bayesian networks). Wave 9, methods catalogue #175, #133, #193. | Paper results reproduced; bounds never worse than those of the interval model on the same grid. | done: Python [#286](https://github.com/anas-makdesi/ddma/pull/286) (`ddma.methods.product_form`, `ddma.methods.sampled_product`, `ddma.methods.bayesian_network`, R-0144), no core change. Four of ten benchmarks match every printed digit, the linear systems and Van der Pol are close, the switched system differs, two need the authors' models; the numbers of Nazeri et al. 2026 are not reproduced; MATLAB planned |
 | M4.32 | **Schön, van Huijgevoort, Haesaert, Soudjani (TAC 2024)**: systems learned by Bayesian linear regression, one finite model for a credible set of parameters. Wave 9, methods catalogue #130. | Paper results reproduced; the credible set has the stated probability. | done: Python [#288](https://github.com/anas-makdesi/ddma/pull/288) (`ddma.numerics.bayesian_regression`, `ddma.methods.credible_set_abstraction`, R-0145), no core change; package delivery and Van der Pol reproduced in part, the building not; not in the comparison harness yet (needs a task whose answer is a probability); MATLAB planned |
+| M4.33 | **Lavaei, Soudjani, Zamani (NAHS 2021)**: networks of random systems, one smaller model per part. Wave 12, methods catalogue #225. | How far every part can drift from its model, all parts together, with the failure probability per step; both examples of the paper checked. | done: Python [#305](https://github.com/anas-makdesi/ddma/pull/305) (`ddma.methods.lifted_network`, R-0162), no core change; the error bounds of both examples confirmed with another proof, two probabilities and one matrix corrected; the finite model of a network is written out in full, so only a few parts; not reproduced: three numbers of two older methods (87.94, 0.0117, 0.8911); not in the comparison harness yet (needs a task whose answer is a probability); MATLAB planned |
 
 ## M5: Relations without a partition, and ddma's own unpackaged results
 
@@ -654,3 +656,4 @@ linked in the M0 and M1 tables.
 | [#311](https://github.com/anas-makdesi/ddma/pull/311) | M2.47 |
 | [#308](https://github.com/anas-makdesi/ddma/pull/308) | M2.48 |
 | [#307](https://github.com/anas-makdesi/ddma/pull/307) | M2.51 |
+| [#305](https://github.com/anas-makdesi/ddma/pull/305) | M4.33 |
