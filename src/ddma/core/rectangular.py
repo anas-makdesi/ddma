@@ -369,9 +369,9 @@ class UnboundedGrid(RectangularPartition):
 
     A timer or counter that matters only up to a value then needs one last cell instead of an
     end at which its flow stops (the idea of the clock regions "greater than the largest
-    constant" of Alur and Dill 1994, Def. 4.3). An unbounded cell has no centre and no width,
-    so grids built on cell sizes or centres refuse it: :meth:`cell_centers` and
-    :meth:`lattice` raise ValueError."""
+    constant" of Alur and Dill 1994, Def. 4.3, which are open below: :math:`x > c`).
+    An unbounded cell has no centre and no width, so grids built on cell sizes or centres
+    refuse it: :meth:`cell_centers` and :meth:`lattice` raise ValueError."""
 
     def __init__(self, edges):
         given = [np.asarray(e, dtype=float).copy() for e in edges]
@@ -383,9 +383,11 @@ class UnboundedGrid(RectangularPartition):
             f = e.copy()
             if e.ndim == 1 and e.size >= 2 and not np.all(np.isfinite(e)):
                 if e[0] == -np.inf:
-                    f[0] = min(np.where(np.isfinite(e), e, 0.0)[1:].min() - 1.0, -1.0)
+                    low = np.where(np.isfinite(e), e, 0.0)[1:].min()
+                    f[0] = low - 1.0 - abs(low)
                 if e[-1] == np.inf:
-                    f[-1] = max(np.where(np.isfinite(e), e, 0.0)[:-1].max() + 1.0, 1.0)
+                    top = np.where(np.isfinite(e), e, 0.0)[:-1].max()
+                    f[-1] = top + 1.0 + abs(top)
             inner.append(f)
         super().__init__(inner)
         self.edges = given

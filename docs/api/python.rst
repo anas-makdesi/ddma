@@ -3137,7 +3137,7 @@ Hybrid systems: modes in the state, guards, resets, steps of fixed length (see
 .. automodule:: ddma.core.hybrid_finite
    :no-members:
 .. autoclass:: ddma.core.ModeFlowBounds
-   :members: flow_box, assumption
+   :members: flow_box, assumptions
 .. autoclass:: ddma.core.ModeFlowBox
 .. autoclass:: ddma.core.HybridAbstraction
    :members: relation, offsets, n_states, n_inputs, finite_transitions, state_of, cell_of, states_inside, restrict, as_abstraction
@@ -3146,9 +3146,9 @@ Hybrid systems: modes in the state, guards, resets, steps of fixed length (see
 .. autoclass:: ddma.core.ModeCellMembership
    :members: abstract_state, contains, to_dict
 .. autoclass:: ddma.core.OracleFlow
-   :members: flow_box, assumption
+   :members: flow_box, period, assumptions
 .. autoclass:: ddma.core.RateFlow
-   :members: flow_box, system, flow, assumption
+   :members: flow_box, system, flow, assumptions
 .. autofunction:: ddma.core.build_hybrid_abstraction
 
 Static set-valued maps (roadmap M1.5):

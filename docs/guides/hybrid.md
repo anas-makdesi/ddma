@@ -3,8 +3,8 @@
 A hybrid system has *modes* (heater on, heater off). In each mode its state flows by that mode's
 dynamics, and now and then it jumps to another mode. This page says how ddma stores such a
 system, how flow and jump make one step of a sampled controller, and what a guarantee is
-worth. The system is that of Tabuada 2009 (`tabuada2009verification`), Def. 7.3 and 7.5; the
-steps of fixed length and their finite model are new, unproven (R-0181 in the
+worth. The system follows Tabuada 2009 (`tabuada2009verification`), Def. 7.3 and 7.5; the
+steps of fixed length and their finite model are new and unpublished (R-0181 in the
 {doc}`theory register <../theory/index>`).
 
 ## The system
@@ -84,17 +84,19 @@ So:
   computed instead (in the example the model then has the true end among its successors);
 - a pair is refused when the controller's jump and one of the surroundings could fall into
   the same step;
-- a system whose surroundings could jump twice in one step is refused with an error.
+- where the jump of the surroundings is computed, a system in which a second one could follow in
+  the same step is refused with an error.
 
 The limit of one jump has a precedent: Zutshi, Sankaranarayanan and Tiwari 2012 (*Timed relational
 abstractions for sampled data control systems*, CAV) verify sampled hybrid systems with at most one
 jump of the plant per period, which they get from a least time between two jumps.
 
 **When the surroundings jump.** By default at any time of the step (`environment="anytime"`).
-`"step_instants"` says that they switch only at $t = k\tau$, at most once each, as in Girard,
-Pola and Tabuada 2010, Sec. 4. ddma cannot check that, so the guarantee lists it as an
-assumption and is conditional. Discrete-time modes have no times between, so nothing is
-assumed there.
+`"step_instants"` says that they jump only at $t = k\tau$, at most once at each. ddma cannot check
+that, so the guarantee lists it as an assumption and is conditional. (Girard, Pola and Tabuada
+2010, Sec. 4, assume the same instants for a switching done by a controller; asking it of the
+surroundings is ddma's reading.) Discrete-time modes have step instants only; by default the
+builder checks that no second jump could follow at the same instant.
 
 ## Bounds on the flow
 
@@ -102,12 +104,14 @@ The builder needs one object per mode that bounds its flow ({class}`~ddma.core.M
 {class}`~ddma.core.RateFlow` for constant rates or rates between two bounds, and
 {class}`~ddma.core.OracleFlow` for any successor oracle of ddma together with a *tube*, a function
 that returns boxes holding the state at every time of the step. Without a tube a
-continuous-time mode is refused. Discrete-time linear modes need nothing.
+continuous-time mode is refused. ddma does not check a tube: unless you say why it is right
+(`tube_assumption=`), the guarantee lists it as an assumption and is conditional. Discrete-time linear modes need nothing.
 
 ## When the guarantee holds
 
 A controller found on the model keeps its goal at the step instants. The regions hold at all
-times of every enabled step. For another set, {meth}`~ddma.core.HybridAbstraction.restrict`
+times of every enabled step (discrete-time modes: a step may end outside its region where the
+system must then jump into another one). For another set, {meth}`~ddma.core.HybridAbstraction.restrict`
 disables the steps that could leave it on the way and returns the matching
 {class}`~ddma.core.TimeScope`:
 

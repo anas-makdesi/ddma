@@ -449,7 +449,7 @@ def test_step_instants_are_an_assumption_in_continuous_time():
     step = HybridStep(H, StepRule(period=1.0, environment="step_instants"))
     A = build_hybrid_abstraction(step, X[0], flows=flows)
     names = {a.name: a for a in A.guarantee.assumptions}
-    assert not names["synchronous_switching"].certified and A.guarantee.conditional
+    assert not names["synchronous_switching"].certified and A.guarantee.conditional()
     q = A.state_of("on", [21.7])
     assert {A.cell_of(s)[0] for s in A.transitions.successors(q, 0)} == {OFF, ON}
     _check_random(A, 200, lambda rng: [(0, 0.0)])
@@ -561,3 +561,137 @@ def test_refusals():
             T.hybrid.flows,
         )
         HybridStep(G, T.rule).step((0, np.array([19.0])), [2], event=(0, 0.1))
+
+
+# ------------------------------------------------- cases found by the reviews (PR 330)
+def _discrete(c, X, U=None, A=1.0):
+    U = Box(np.zeros(0), np.zeros(0)) if U is None else U
+    n_u = U.lo.size
+    return LinearSystem([[A]], np.ones((1, n_u)) * 0.1, X, U, c=[c])
+
+
+def test_two_jumps_at_one_instant_of_discrete_modes():
+    X = Box([0.0], [3.0])
+    s = _discrete(0.0, X)
+    jumps = (ModeJump(0, 1, chosen_by="environment"), ModeJump(1, 2, chosen_by="environment"))
+    H = HybridSystem(3, (s, s, s), jumps=jumps)
+    grid = RectangularPartition([[0, 1, 2, 3]])
+    for order in ("jump_first", "flow_first"):
+        with pytest.raises(ValueError, match="twice in one step"):
+            build_hybrid_abstraction(HybridStep(H, StepRule(order)), grid)
+        rule = StepRule(order, environment="step_instants")
+        A = build_hybrid_abstraction(HybridStep(H, rule), grid)
+        assert A.guarantee.conditional()
+    sw = SwitchedSystem(2, (s, s), chosen_by="environment")
+    A = build_hybrid_abstraction(HybridStep(HybridSystem.from_switched(sw)), grid)
+    assert not A.guarantee.conditional()  # it picks one mode per step by definition
+
+
+def test_declared_inputs_and_disturbance_of_a_switched_system_are_kept():
+    from ddma.core import Uncertainty
+
+    X, U = Box([0.0], [3.0]), Box([-1.0], [1.0])
+    s = _discrete(0.0, X, U)
+    H = HybridSystem.from_switched(SwitchedSystem(2, (s, s), control_space=Box([-0.1], [0.1])))
+    step = HybridStep(H)
+    with pytest.raises(ValueError, match="not an input of any mode"):
+        build_hybrid_abstraction(step, RectangularPartition([[0, 1, 2, 3]]), [[0.0], [1.0]])
+    A = build_hybrid_abstraction(step, RectangularPartition([[0, 1, 2, 3]]), [[0.0], [0.1]])
+    assert A.transitions.enabled_mask.any()
+    assert not step.input_space.contains([0, 1.0])
+    A.as_abstraction()
+
+    def noisy(w):
+        return LinearSystem([[1.0]], np.zeros((1, 0)), X, Box(np.zeros(0), np.zeros(0)),
+                            E=[[1.0]], disturbance=Box([-w], [w]))  # fmt: skip
+
+    s = noisy(0.01)
+    wide = Uncertainty(support=Box([-1.5], [1.5]))
+    H = HybridSystem.from_switched(SwitchedSystem(2, (s, s), mode_disturbance=wide))
+    A = build_hybrid_abstraction(HybridStep(H), RectangularPartition([[0, 1, 2, 3]]))
+    assert not A.transitions.enabled_mask.any()
+
+
+def test_simulation_refuses_inputs_of_another_mode():
+    X = Box([0.0], [3.0])
+    s = (_discrete(0, X, Box([-1.0], [1.0])), _discrete(0, X, Box([5.0], [6.0])))
+    S = HybridStep(HybridSystem(2, s, jumps=(ModeJump(0, 1),)))
+    with pytest.raises(ValueError, match="not an input of mode 0"):
+        S.step((0, [0.0]), [0, 5.5])
+    assert S.step((0, [0.0]), [1, 5.5])[0] == 1
+
+
+def test_oracle_period_and_tube_are_accounted_for():
+    from ddma.core import DiscreteTime
+
+    region = Box([0.0], [1.0])
+    H = HybridSystem(1, (RateFlow([0.0]).system(region),))
+    S = HybridStep(H, StepRule(period=1.0))
+    grid = RectangularPartition.uniform([0], [1], [4])
+    half = LinearSystem([[1.0]], np.zeros((1, 0)), region, Box(np.zeros(0), np.zeros(0)),
+                        time=DiscreteTime(0.5))  # fmt: skip
+    with pytest.raises(ValueError, match="step of 0.5"):
+        build_hybrid_abstraction(S, grid, flows=OracleFlow(half, lambda lo, hi, u: (lo, hi)))
+
+    class Wide:
+        margin = 1e-2
+
+        def box_image(self, lo, hi, u):
+            return ddma.core.sets.widen(lo, hi, self.margin)
+
+    A = build_hybrid_abstraction(S, grid, flows=OracleFlow(Wide(), lambda lo, hi, u: (lo, hi)))
+    assert A.transitions.enabled_mask.all() and A.guarantee.conditional()
+    names = {a.name for a in A.guarantee.assumptions}
+    assert {"mode_tube", "oracle_period"} <= names
+    # the margin of the end box is not taken off the tube
+    B = build_hybrid_abstraction(
+        S, grid, flows=OracleFlow(Wide(), lambda lo, hi, u: (lo, hi + 0.015))
+    )
+    assert B.transitions.enabled_mask[:, 0].tolist() == [True, True, True, False]
+
+
+def test_bounds_are_asked_only_where_the_state_can_be():
+    X = Box([0.0], [2.0])
+
+    class Square:
+        """x+ = x^2 / 2, valid on [0, 2] only."""
+
+        def box_image(self, lo, hi, u):
+            if np.any(lo < 0):
+                raise ValueError("not valid here")
+            return lo**2 / 2, hi**2 / 2
+
+    s = DiscreteTimeSystem(lambda x, u, w: x**2 / 2, X, Box(np.zeros(0), np.zeros(0)))
+    H = HybridSystem(2, (s, s), jumps=(ModeJump(0, 1, Box([1], [2]), AffineReset([[1]], [-1])),))
+    A = build_hybrid_abstraction(
+        HybridStep(H), RectangularPartition([[0, 1, 2]]), flows=OracleFlow(Square())
+    )
+    assert A.transitions.enabled_mask.astype(int).tolist() == [[1, 0], [1, 1], [1, 0], [1, 0]]
+
+
+def test_dimensions_are_checked():
+    X = Box([0, 0], [1, 1])
+    f = RateFlow([1.0, 0.0])
+    s = (f.system(X), f.system(X))
+    with pytest.raises(ValueError, match="guard of jump 0"):
+        HybridSystem(2, s, jumps=(ModeJump(0, 1, Box([0], [1])),))
+    with pytest.raises(ValueError, match="reset of jump 0"):
+        HybridSystem(2, s, jumps=(ModeJump(0, 1, None, AffineReset([[1.0]])),))
+
+
+def test_old_grid_builder_refuses_unbounded_cells():
+    from ddma.core.oracles import build_oracle_abstraction
+
+    class One:
+        name, sources = "one", ()
+
+        def box_image(self, lo, hi, u):
+            return lo + 1, hi + 1
+
+        def assumption(self):
+            return ddma.core.Assumption("one")
+
+    X = Box([0, 0], [5, INF])
+    with pytest.raises(ValueError, match="bounded cells"):
+        build_oracle_abstraction(One(), X, [[0.0]], UnboundedGrid([[0, 1, INF], [0, 1, INF]]))
+    assert UnboundedGrid([[0, 2.0**60, INF]]).shape == (2,)

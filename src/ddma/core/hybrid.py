@@ -10,9 +10,14 @@ ways, kept apart here as in the source:
 - *jump*: an edge :math:`e : m \\to m'` may be taken when :math:`x` lies in its guard
   :math:`G_e`; the state becomes :math:`(m', R_e(x))` with the reset :math:`R_e`.
 
+ddma's additions to the source: who decides about a jump, inputs and disturbances in the flow,
+closed regions, a reset that has to land in the region only where the jump is taken, and flows
+of any duration (Def. 7.5 ties a flow to a partition of the states).
+
 A jump *may* happen in its guard and *must* happen only when the flow cannot go on in the
-region (Tabuada 2009, Ex. 7.4). Each jump says who decides about it (:attr:`ModeJump.chosen_by`):
-the controller or the surroundings (``"environment"``).
+region (the reading of Tabuada 2009, Ex. 7.4, a remark there). Each jump says who decides
+about it (:attr:`ModeJump.chosen_by`): the controller or the surroundings
+(``"environment"``).
 
 **One step** (ddma's reading, new; accepted by Anas 2026-12-24). A sampled controller sees the
 system once per period :math:`\\tau`, so flow and jump must be put together into one step.
@@ -20,16 +25,17 @@ system once per period :math:`\\tau`, so flow and jump must be put together into
 
 - ``"jump_first"`` (default): the controller may order a jump, then the flow runs for one
   period (a switched system works like this: pick the mode, hold it);
-- ``"flow_first"``: the flow runs, then the controller's jump is taken at the end (the runs of
-  timed automata, Alur and Dill 1994, Def. 3.8);
+- ``"flow_first"``: the flow runs, then the controller's jump is taken at the end (the order in
+  the runs of timed automata, Alur and Dill 1994, Def. 3.8, whose steps have free length and
+  always end with a jump);
 - ``"until_event"``: no fixed length, the step ends when something happens. It is registered,
   and methods bring their own construction; the general builder refuses it.
 
 At most one jump may happen in a step of fixed length. The surroundings may jump at any time
 of the step (``environment="anytime"``), or only at the step instants, at most once per
-instant (``"step_instants"``): then the switching is assumed to be synchronous with the
-controller, as in Girard, Pola and Tabuada 2010, Sec. 4, and every guarantee names that
-assumption.
+instant (``"step_instants"``). The latter is an assumption about them, which every guarantee
+names. Girard, Pola and Tabuada 2010, Sec. 4, assume the same instants for a switching that a
+*controller* does; asking it of the surroundings is ddma's reading.
 
 :class:`HybridStep` is the resulting discrete-time system. Its finite model is built by
 :func:`ddma.core.build_hybrid_abstraction` (:mod:`ddma.core.hybrid_finite`).
@@ -136,12 +142,26 @@ def _d(v):
     return v.to_dict() if hasattr(v, "to_dict") else None
 
 
+def _sum_out(a, c_lo, c_hi):
+    """Outward-rounded ``[a + c_lo, a + c_hi]``; exact sums are kept as they are."""
+
+    def add(x, c, way):
+        s = x + c
+        with np.errstate(invalid="ignore"):
+            b = s - x
+            err = (x - (s - b)) + (c - b)  # TwoSum: s + err = x + c exactly
+        bad = np.isfinite(s) & ((err < 0) if way < 0 else (err > 0))
+        return np.where(bad, np.nextafter(s, way * np.inf), s)
+
+    return add(a, c_lo, -1), add(a, c_hi, 1)
+
+
 class AffineReset:
     """The reset :math:`R(x) = A x + b`.
 
     :meth:`assign` gives the common case "set some coordinates to a value, keep the others"
-    (a timer set back to 0). On boxes, a coordinate that is kept or set to a constant is
-    exact; any other is widened by a few units in the last place against rounding.
+    (a timer set back to 0). On boxes, a coordinate that is kept, shifted or set to a constant is
+    exact up to outward rounding; any other is widened by a few units in the last place.
     """
 
     def __init__(self, A, b=None):
@@ -153,7 +173,7 @@ class AffineReset:
             raise ValueError("A and b must be finite")
         ones = (self.A == 1).sum(axis=1) == 1
         zeros = (self.A != 0).sum(axis=1)
-        self._kept = ones & (zeros == 1) & (self.b == 0)
+        self._kept = ones & (zeros == 1)  # x_j + b
         self._exact = self._kept | (zeros == 0)
 
     @classmethod
@@ -179,8 +199,8 @@ class AffineReset:
                 t = M[None] * z[:, None, :]
             return np.where(M[None] == 0, 0.0, t).sum(axis=2)
 
-        out_lo = terms(P, lo) + terms(N, hi) + self.b
-        out_hi = terms(P, hi) + terms(N, lo) + self.b
+        out_lo = _sum_out(terms(P, lo) + terms(N, hi), self.b, self.b)[0]
+        out_hi = _sum_out(terms(P, hi) + terms(N, lo), self.b, self.b)[1]
         big = np.maximum(np.abs(np.where(np.isfinite(lo), lo, 0)), np.abs(
             np.where(np.isfinite(hi), hi, 0)))  # fmt: skip
         err = (big @ np.abs(self.A).T + np.abs(self.b)) * (4 + self.A.shape[1]) * 2.0**-52
@@ -190,7 +210,7 @@ class AffineReset:
     def open_image(self, open_hi) -> np.ndarray:
         """For boxes whose upper end on axis ``j`` is not part of the box where
         ``open_hi[:, j]``: the same flags of the images (True only for coordinates that are
-        kept as they are)."""
+        kept or shifted)."""
         op = np.atleast_2d(np.asarray(open_hi, bool))
         out = np.zeros((op.shape[0], self.A.shape[0]), bool)
         for i in np.flatnonzero(self._kept):
@@ -311,6 +331,9 @@ class HybridSystem(_SignatureMixin):
     flows : optional exact solutions, one callable ``flow(x, u, t, w)`` on rows per mode (None
         entries allowed); used by :meth:`flow` instead of numerical integration. The caller
         vouches for them.
+    input_space : optional set that every input must lie in, beside the mode's own.
+    one_jump_per_instant : a fact about the system: its surroundings make at most one jump at
+        an instant (a switched system picks one mode). Only read for discrete-time modes.
 
     The moves are :meth:`flow` and :meth:`jump`, never one step: that is what
     :class:`HybridStep` adds.
@@ -321,6 +344,7 @@ class HybridSystem(_SignatureMixin):
     regions: tuple | None = None
     jumps: tuple = ()
     flows: tuple | None = None
+    one_jump_per_instant: bool = False
     state_space: Any = field(default=None, init=False)
     input_space: Any = None
     output_space: Any = None
@@ -365,9 +389,26 @@ class HybridSystem(_SignatureMixin):
             put(self, "flows", tuple(self.flows))
             if len(self.flows) != modes.n:
                 raise ValueError("give one flow (or None) per mode")
-        if self.input_space is None:
-            put(self, "input_space", systems[0].input_space)
+        self._check_dims()
         super().__post_init__()
+
+    def _check_dims(self):
+        n = [int(s.n_x) for s in self.systems]
+
+        def need(what, S, k):
+            d = getattr(S, "dim", None)
+            if d is not None and int(d) != k:
+                raise ValueError(f"{what} has {int(d)} coordinates, the mode has {k}")
+
+        for m, R in enumerate(self.regions):
+            need(f"the region of mode {self.modes.name(m)}", R, n[m])
+        for i, e in enumerate(self.jumps):
+            need(f"the guard of jump {i}", e.guard, n[e.source])
+            shape = (n[e.target], n[e.source])
+            if isinstance(e.reset, AffineReset) and e.reset.A.shape != shape:
+                raise ValueError(f"the reset of jump {i} needs a matrix of shape {shape}")
+            if e.reset is None and shape[0] != shape[1]:
+                raise ValueError(f"jump {i} needs a reset: the modes differ in dimension")
 
     # -- moves --------------------------------------------------------------------------
     def can_jump(self, z, e: int):
@@ -448,12 +489,17 @@ class HybridSystem(_SignatureMixin):
             for b in range(S.modes.n)
             if a != b
         )
+        systems = S.systems
+        if S.n_w:  # the switched system draws w from one set for all modes
+            W = S.mode_disturbance
+            systems = tuple(s if s.disturbance is W else replace(s, disturbance=W) for s in systems)
         return cls(
             modes=S.modes,
-            systems=S.systems,
+            systems=systems,
             regions=(S.state_space,) * S.modes.n,
             jumps=jumps,
             input_space=S.control_space,
+            one_jump_per_instant=True,
             name=name or S.name,
         )
 
@@ -483,6 +529,7 @@ class HybridSystem(_SignatureMixin):
             regions=P.regions,
             jumps=jumps,
             input_space=P.input_space,
+            one_jump_per_instant=True,
             name=name or P.name,
         )
 
@@ -511,9 +558,10 @@ class StepRule:
     - ``max_jumps``: most jumps in one step. Only 1 is built; the field is there so that the
       limit can be raised later;
     - ``environment``: when the surroundings may jump, ``"anytime"`` during the step or only
-      at the ``"step_instants"``. The latter is an assumption about them, listed by
-      :meth:`assumptions`. Discrete-time modes have step instants only, so nothing is
-      assumed there.
+      at the ``"step_instants"``, at most once at each. The latter is an assumption about them,
+      listed by :meth:`assumptions`. Discrete-time modes have step instants only; there
+      ``"anytime"`` means that the builder checks that no second jump could follow at the same
+      instant.
     """
 
     order: str = "jump_first"
@@ -533,8 +581,9 @@ class StepRule:
 
     def assumptions(self, system: HybridSystem) -> tuple:
         """What the rule assumes about the real system beyond its record: that the
-        surroundings switch at the step instants only (``environment="step_instants"`` with
-        continuous-time modes and a jump they decide), or, for ``"until_event"``, that time
+        surroundings jump at the step instants only, at most once at each
+        (``environment="step_instants"`` and a jump they decide; not listed for discrete-time
+        modes with ``one_jump_per_instant``), or, for ``"until_event"``, that time
         advances (no infinitely many jumps in finite time). Neither is checked, so a
         guarantee with one of them is conditional."""
         out = []
@@ -547,14 +596,17 @@ class StepRule:
                     certified=False,
                 )
             )
-        elif env and not system.discrete and self.environment == "step_instants":
+        elif (
+            env
+            and self.environment == "step_instants"
+            and not (system.discrete and system.one_jump_per_instant)
+        ):
             out.append(
                 Assumption(
                     "synchronous_switching",
                     "the surroundings jump only at the step instants t = k tau, at most once "
                     "at each",
                     certified=False,
-                    source=Citation("girard2010approximately", "Sec. 4"),
                 )
             )
         return tuple(out)
@@ -581,6 +633,7 @@ class HybridInputs:
             i + 1 for i, e in enumerate(system.jumps) if e.chosen_by == "control"
         )
         self.input_spaces = tuple(s.input_space for s in system.systems)
+        self.common = system.input_space
         self.n_u = system.n_u
 
     def contains(self, v):
@@ -595,6 +648,8 @@ class HybridInputs:
             inside = np.zeros(len(V), bool)
             for U in self.input_spaces:
                 inside |= np.asarray(U.contains(V[:, 1:]), bool).reshape(-1)
+            if self.common is not None:
+                inside &= np.asarray(self.common.contains(V[:, 1:]), bool).reshape(-1)
             ok &= inside
         return bool(ok[0]) if single else ok
 
@@ -604,6 +659,7 @@ class HybridInputs:
             "type": "hybrid_inputs",
             "orders": list(self.orders),
             "input_spaces": [_d(U) for U in self.input_spaces],
+            "common": _d(self.common),
         }
 
 
@@ -614,9 +670,10 @@ class HybridStep(_SignatureMixin):
 
     An input :math:`(a, u)` is *possible* in :math:`(m, x)` when every run of the hybrid
     system over the step, whatever the surroundings and the disturbance do, makes at most
-    ``max_jumps`` jumps, stays in the regions, and reaches the end of the step; the
-    successors are the ends of these runs. A run that reaches the edge of its region with no
-    jump of the surroundings open to it cannot go on, so the input is then not possible.
+    ``max_jumps`` jumps, stays in the regions (a discrete-time flow may end outside its region
+    where it must then jump), and reaches the end of the step; the successors are the ends of
+    these runs. A run that reaches the edge of its region with no jump of the surroundings
+    open to it cannot go on, so the input is then not possible.
 
     The time domain is that of the modes for discrete-time modes, and
     :class:`~ddma.core.DiscreteTime` with period :math:`\\tau`, sampled exactly, for
@@ -703,6 +760,11 @@ class HybridStep(_SignatureMixin):
             raise ValueError("two jumps in one step")
         if event is not None and H.jumps[int(event[0])].chosen_by != "environment":
             raise ValueError("that jump is the controller's: order it with the input")
+        flows_in = H.jumps[a - 1].target if a and rule.order == "jump_first" else z[0]
+        if event is not None and (rule.order == "jump_first" or not self.instants_only):
+            self._need_input(H.jumps[int(event[0])].target, u)
+        if event is None or not (rule.order == "jump_first" and self.instants_only):
+            self._need_input(flows_in, u)
         tau = None if H.discrete else float(rule.period)
         first = rule.order == "jump_first"
         if event is not None and not self.instants_only:
@@ -723,6 +785,11 @@ class HybridStep(_SignatureMixin):
         if a or not H.discrete:
             self._need_region(z)
         return H._land(z[1], j)
+
+    def _need_input(self, m, u):
+        U = self.hybrid.systems[m].input_space
+        if len(u) and not np.all(U.contains(np.atleast_2d(u))):
+            raise ValueError(f"{u.tolist()} is not an input of mode {m}")
 
     def _need_region(self, z):
         if not self.state_space.contains(z):

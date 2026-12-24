@@ -1050,7 +1050,7 @@ def build_box_abstraction(
     ``"hull"``) is stored as :attr:`GridAbstraction.successor_sets`, how synthesis reads
     such a union.
     """
-    from .. import ClippedGrid, FinitePointPartition, RectangularPartition
+    from .. import ClippedGrid, FinitePointPartition, RectangularPartition, UnboundedGrid
     from ..core.relations import CellInputs, Relation
 
     _check_system(system)
@@ -1058,6 +1058,8 @@ def build_box_abstraction(
         raise ValueError("successor_sets must be 'union' or 'hull'")
     n = int(np.asarray(X.lo).size)
     X_lo, X_hi = np.asarray(X.lo, float), np.asarray(X.hi, float)
+    if isinstance(cells, UnboundedGrid) and not np.all(np.isfinite([cells.lo, cells.hi])):
+        raise ValueError("this builder needs bounded cells (UnboundedGrid is for hybrid models)")
     if cells_may_leave_X and assume_invariant:
         raise ValueError("cells_may_leave_X and assume_invariant exclude each other")
     if isinstance(cells, RectangularPartition) and cells_may_leave_X:
