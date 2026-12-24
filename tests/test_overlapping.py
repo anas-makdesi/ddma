@@ -1,6 +1,7 @@
 """Overlapping subsystems (Meyer, Girard and Witrant 2018): definitions by enumeration, the
 theorems of the source on random systems, the reproduction, and the comparison entry."""
 
+import dataclasses
 import importlib
 import itertools
 import sys
@@ -385,6 +386,14 @@ def test_comparison_entry():
     assert mine.metrics["n_abstract_states"] == 4000 and whole.metrics["n_abstract_states"] == 10000
     a, b = mine.metrics["safe_set_fraction"], whole.metrics["safe_set_fraction"]
     assert 0.85 < a <= b < 0.91 and mine.metrics["invariance_violation_rate"] == 0
+    # a state set larger than the safe set: the record is about the system on the safe set
+    S = rooms.sets["X"]
+    larger = circular_rooms.rooms(4, safe=Box(S.lo - 1, S.hi + 1))
+    wide = dataclasses.replace(
+        rooms, system=larger, sets={"X": larger.state_space, "U": larger.input_space}
+    )
+    (run,) = cmp.compare([wide], names[:1]).runs
+    assert run.record.full
     # ten states and ten inputs: no method on the whole grid can run
     chain = cmp.compare(["nonlinear_chain_10d"], names).runs
     assert [r.status for r in chain] == ["ok", "not_applicable"]

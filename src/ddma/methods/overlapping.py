@@ -48,7 +48,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..core import Assumption, Citation, Guarantee, RelationHolds, SpecificationSatisfied
+from ..core import Assumption, Box, Citation, Guarantee, RelationHolds, SpecificationSatisfied
 from ..core.finite import IndexBoxTransitions, SafetyResult
 from .interval_reachability import DT_MM, POINTS, decomposition_points
 
@@ -484,6 +484,7 @@ class OverlappingAbstraction:
         )  # fmt: skip
         out.method_name = "ddma.overlapping"
         out.input_set = self.U
+        out.domain = Box(self.cells.lo, self.cells.hi)
         if system is not None:
             out.concrete, out.time = system, system.time
         return out
