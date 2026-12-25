@@ -760,7 +760,8 @@ class Polytope:
         its own lowest vertex). Facets and incidences in floating point (Qhull), tolerance
         :math:`10^{-9}` of the polytope's size (more far from the origin, where vertices are
         known less well; the volumes of the simplices are checked to add up), in every
-        direction when its sides differ a lot (a triangulation keeps its properties under an invertible affine map [elementary])."""
+        direction when its sides differ a lot (a triangulation keeps its properties under an
+        invertible affine map [elementary])."""
         X = np.asarray(self.vertices(), float)
         V, S, _ = _principal(X)
         n = self.dim
