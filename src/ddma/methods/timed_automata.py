@@ -30,9 +30,10 @@ of the system is rejected by it. For a nondeterministic specification the questi
 undecidable (Thm. 5.2), and it is refused.
 
 ``strict=True`` (default) is the source's Def. 3.1: two letters never have the same time. With
-``strict=False`` they may, which the source allows in a remark after that definition. Then
+``strict=False`` they may, which the source allows in a remark after that definition (ddma also
+allows an event at time 0, which the source's Def. 3.1 excludes in both cases). Then
 Def. 4.11 needs one more condition, that time moves again and again (elementary; known in another
-form, `herbreteau2012efficient`, Sec. 3; R-0184, item 5).
+form, `herbreteau2012efficient`, Sec. 2.2; R-0184, item 5).
 """
 
 from __future__ import annotations
@@ -629,6 +630,8 @@ class TimedAutomaton:
         for out in self._out.values():
             for i, j in itertools.combinations(out, 2):
                 a, b = self.edges[i], self.edges[j]
+                if (a.target, a.guard, a.resets, a.acc) == (b.target, b.guard, b.resets, b.acc):
+                    continue  # the same move, listed twice
                 if _common_letter(a, b, self.events) and (a.guard & b.guard).satisfiable():
                     return False
         return True
@@ -957,11 +960,13 @@ class RegionAutomaton:
         """Whether the timed automaton accepts no timed word (Thm. 4.16)."""
         return self.lasso() is None
 
-    def live(self) -> np.ndarray:
+    def live(self, accepted: bool = False) -> np.ndarray:
         """(states,) bool: the states from which some run goes on for ever while time grows
-        without bound, accepted or not. A reachable state outside has nowhere to go: the system
-        is stuck, or can only go on with infinitely many events in finite time."""
-        return accepting_states(self.n_states, self.src, self.dst, self.colours, self.progress)
+        without bound; with ``accepted``, some accepted run (for a system from :func:`parallel`
+        one in which every part takes part for ever). A reachable state outside has nowhere to
+        go: the system is stuck, or can only go on with infinitely many events in finite time."""
+        cond = _all([self.automaton.condition, self.progress]) if accepted else self.progress
+        return accepting_states(self.n_states, self.src, self.dst, self.colours, cond)
 
     def timed_run(self, lasso: Lasso | None = None, letters: int | None = None) -> TimedRun | None:
         """A timed word behind a lasso (default: an accepted one; None when there is none), its
@@ -1009,9 +1014,11 @@ class RegionAutomaton:
         return out
 
     def progress_facts(self) -> tuple:
-        """One fact per clock (Def. 4.11): a clock that is neither 0 nor above :math:`c_x` from
-        some event on is never set back, so less than :math:`c_x` time passes, which Def. 3.1
-        excludes."""
+        """One fact for each clock that is ever seen strictly above 0 and at most :math:`c_x`
+        (Def. 4.11): a clock that stays there from some event on is never set back, so less than
+        :math:`c_x` time passes, which Def. 3.1 excludes. With equal times allowed (``strict`` is
+        False) a run may obey all facts while time stands still; the condition "time moves" is about
+        edges and not among the facts (:attr:`colours` has it)."""
         facts = []
         for i, x in enumerate(self.automaton.clocks):
             inside = ~self._free[:, i]
@@ -1064,16 +1071,10 @@ class RegionAutomaton:
             "time_abstract_simulation", "concrete", Equal(), witness=RegionMembership(self),
             two_sided=True,
         )  # fmt: skip
-        steps = Assumption(
-            "positive_delays" if A.strict else "delays",
-            f"time passes between two events ({SOURCE}, Def. 3.1)" if A.strict
-            else "events may have the same time",
-            origin="given", certified=True,
-        )  # fmt: skip
         sources = (Citation(SOURCE, "Def. 4.3, 4.6, 4.8, Lemma 4.13"),)
         g = Guarantee(
-            RelationHolds(relation), assumptions=(steps,), sources=sources, results=(THEORY,),
-            time_scope=TimeScope("event_order"),
+            RelationHolds(relation), assumptions=(_delays(A.strict),), sources=sources,
+            results=(THEORY,), time_scope=TimeScope("event_order"),
             note="about the order of events; an endless run of the region automaton has times "
             "that grow without bound only if it obeys the progress facts",
         )  # fmt: skip
@@ -1081,6 +1082,15 @@ class RegionAutomaton:
                       "strict": A.strict}  # fmt: skip
         method = Method("ddma.methods.timed_automata", sources, parameters)
         return Abstraction(concrete, abstract, relation, (g,), method)
+
+
+def _delays(strict: bool) -> Assumption:
+    """What the model takes for granted about the times of two events, for the guarantees."""
+    if strict:
+        text = f"events that are not in one set never have the same time ({SOURCE}, Def. 3.1)"
+        return Assumption("positive_delays", text, origin="given", certified=True)
+    text = "events may have the same time"
+    return Assumption("delays", text, origin="given", certified=True)
 
 
 def _exactly(letter, aps) -> Formula:
@@ -1267,7 +1277,9 @@ class TimedCheck:
         return self.holds
 
 
-def check(system: TimedAutomaton, specification: TimedAutomaton) -> TimedCheck:
+def check(
+    system: TimedAutomaton, specification: TimedAutomaton, max_states: int = 200_000
+) -> TimedCheck:
     """Whether every timed word of ``system`` is accepted by the deterministic timed automaton
     ``specification`` (Thm. 6.6; Thm. 7.8 for a system from :func:`parallel`).
 
@@ -1276,7 +1288,13 @@ def check(system: TimedAutomaton, specification: TimedAutomaton) -> TimedCheck:
     specification may know fewer events than the system: it then does not see the others and waits
     where it is, and the location in which it waits for ever counts as visited infinitely often.
     An event that it knows and has no edge for is a violation, so list only the events it is
-    about."""
+    about.
+
+    A specification from :func:`parallel` accepts only timed words in which each of its parts sees
+    infinitely many events, so it can reject a system that meets every part by itself. To ask for
+    several properties, check them one by one. If such a specification knows fewer events than the
+    system, it is refused, because waiting for ever would have no clear meaning.
+    ``max_states``: as in :meth:`TimedAutomaton.region_automaton`."""
     S, P = _own_clocks([system.explicit(), specification])
     if S.strict != P.strict:
         raise ValueError("system and specification must agree on strict")
@@ -1287,6 +1305,11 @@ def check(system: TimedAutomaton, specification: TimedAutomaton) -> TimedCheck:
         )
     if not P.events <= S.events:
         raise ValueError(f"the system never does {sorted(P.events - S.events)}")
+    if P.events != S.events and any(e.acc for e in P.edges):
+        raise ValueError(
+            "a specification with acceptance sets on its edges (from parallel) must know all "
+            "events of the system: check its parts one by one"
+        )
     base, sink = S.n_sets, S.n_sets + P.n_sets
     first = [(s, P.initial[0]) for s in S.initial]
     locations, seen, edges = list(first), set(first), []
@@ -1324,12 +1347,13 @@ def check(system: TimedAutomaton, specification: TimedAutomaton) -> TimedCheck:
         strict=S.strict, condition=_all([S.condition, rejected]), marks={},
         name=f"{S.name or 'system'} against {P.name or 'specification'}",
     )  # fmt: skip
-    regions = pair.region_automaton()
+    regions = pair.region_automaton(max_states)
     bad = regions.timed_run()
     guarantee = None
     if bad is None:
         guarantee = Guarantee(
             SpecificationSatisfied(P.name or "timed automaton"),
+            assumptions=(_delays(S.strict),),
             sources=(Citation(SOURCE, "Thm. 6.6, Thm. 7.8"),), results=(THEORY,),
             time_scope=TimeScope("all_times"),
             note="no controller: every run of the given system in which time grows without bound",

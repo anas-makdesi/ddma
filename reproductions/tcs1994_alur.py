@@ -136,7 +136,8 @@ def channels(timed: bool) -> tuple:
 
 
 def crossing(timed: bool = True) -> TimedAutomaton:
-    """TRAIN, GATE and CONTROLLER (Figs. 17 to 19) side by side."""
+    """TRAIN, GATE and CONTROLLER (Figs. 17 to 19) side by side. The figures mark accepting
+    states; as the text says, every run is accepted anyway, so they are left out."""
 
     def part(name, clock, *rows):
         rows = [r if timed or len(r) < 4 else (*r[:3], None, *r[4:]) for r in rows]
@@ -209,7 +210,7 @@ def main() -> None:
     print(f"  Ex. 3.14, Fig. 6: a at 3: {bool(fig6().run(timed('b 1, a 3, b 4')))}, "
           f"no event at 3: {bool(fig6().run(timed('b 1, b 4')))}")  # fmt: skip
     sample = "a 1, b 1.5, a 2, b 2.25, a 3, b 3.125"
-    print(f"  Ex. 3.16, Fig. 7: sample word: {bool(fig7().run(timed(sample)))}, "
+    print(f"  Ex. 3.16, Fig. 7: sample word, first letters: {bool(fig7().run(timed(sample)))}, "
           f"equal delays: {bool(fig7().run(timed('a 1, b 1.5, a 2, b 2.5')))}")  # fmt: skip
     run = fig8().region_automaton().timed_run()
     print(f"  Ex. 3.19, Fig. 8: an accepted word: {run}")
@@ -273,7 +274,8 @@ def main() -> None:
     R = S.region_automaton()
     print(f"  {len(S.locations)} joint locations, {len(S.edges)} joint edges; region automaton "
           f"{R.n_states} states, {R.n_edges} edges")  # fmt: skip
-    print(f"  states in which the parts block each other for ever: {int((~R.live()).sum())}")
+    print(f"  states from which not all parts can go on for ever: "
+          f"{int((~R.live(accepted=True)).sum())}, none can: {int((~R.live()).sum())}")  # fmt: skip
     print(f"  safety, Fig. 20 about in, out, up, down: {check(S, safety()).holds}")
     r = check(S, safety(S.events))
     print(f"  safety, Fig. 20 about all events, as drawn: {r.holds}")

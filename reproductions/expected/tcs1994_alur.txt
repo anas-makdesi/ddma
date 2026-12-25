@@ -2,7 +2,7 @@ Sec. 3: timed automata
   Ex. 3.9, Fig. 4: s0 [0, 0] s1 [0, 2] s2 [0.7, 0] s3 [0.8, 0.1] s0 [3, 2.3]
   Ex. 3.4, Fig. 3: b after 1.9: True, after 2: False
   Ex. 3.14, Fig. 6: a at 3: True, no event at 3: False
-  Ex. 3.16, Fig. 7: sample word: True, equal delays: False
+  Ex. 3.16, Fig. 7: sample word, first letters: True, equal delays: False
   Ex. 3.19, Fig. 8: an accepted word: a@0.5 c@0.75 a@1.25 c@1.5 ... (repeats after 0, period 2)
   Fig. 3: accepts some timed word: True
   Fig. 4: accepts some timed word: True
@@ -41,7 +41,7 @@ Sec. 7: channels
   Ex. 7.5: the example trace is possible: True
 Sec. 7.5: railroad crossing
   16 joint locations, 63 joint edges; region automaton 233 states, 4682 edges
-  states in which the parts block each other for ever: 20
+  states from which not all parts can go on for ever: 106, none can: 20
   safety, Fig. 20 about in, out, up, down: True
   safety, Fig. 20 about all events, as drawn: False
     rejects approach@0.5 lower@1.5 down@2 in@3 idG@3.25

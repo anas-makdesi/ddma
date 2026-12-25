@@ -743,7 +743,7 @@ without an output condition, and give examples where an alternating simulation d
 a controller that sees only the abstract state (Example IV.1) or a static controller
 (Example IV.2), so the converse fails.
 
-**Time-abstract simulation** $T_c \preceq_{ta} T_a$ (kind `time_abstract_simulation`; Alur and Dill 1994, Defs. 4.8 and 4.10, `alur1994theory`, without a name; Tabuada 2009, Thm. 7.8; Guha et al. 2013, Sec. 3, `guha2013unifying`, with the delay as a move of its own). A move is a delay followed by an event. $R \subseteq X_c \times X_a$ relates states with equal
+**Time-abstract simulation** $T_c \preceq_{ta} T_a$ (kind `time_abstract_simulation`; Alur and Dill 1994, Defs. 4.8 and 4.10, `alur1994theory`, without a name; Tabuada 2009, Thm. 7.8, and Guha et al. 2013, Sec. 3, `guha2013unifying`, both with the delay as a move of its own). A move is a delay followed by an event. $R \subseteq X_c \times X_a$ relates states with equal
 outputs, and every move of $T_c$ is answered by a move of $T_a$ with the same event into related states; the lengths of the delays are not compared. What holds for the order of events in every run of $T_a$ holds for $T_c$; nothing is said about times, and an endless run of $T_a$ may need infinitely many events in finite time (progress facts, [R-0184](../theory/R-0184.md)). Two-sided: also the other way round. The time scope is `event_order`.
 
 ### Ordered relations for monotone systems

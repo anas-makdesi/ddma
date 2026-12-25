@@ -475,10 +475,46 @@ def test_check_against_direct_runs():
     assert min(kinds.values()) >= 5
 
 
+def test_check_with_a_specification_from_parallel():
+    """Each part of a parallel specification must see infinitely many events, so parts are to be
+    checked one by one; with fewer events than the system it is refused."""
+    S = TimedAutomaton((0, 1), 0, (), (TimedEdge(0, 1, "a"), TimedEdge(1, 1, "b")))
+    P1, P2 = loop("a", clocks=()), loop("b", clocks=())
+    assert check(S, P1).holds and check(S, P2).holds
+    assert not check(S, parallel([P1, P2])).holds
+    with pytest.raises(ValueError, match="one by one"):
+        check(S, parallel([P1]))
+
+
+def test_guarantee_names_the_model_of_time():
+    """b directly after a is impossible only because two events never have the same time."""
+
+    def system(strict):
+        return TimedAutomaton((0, 1), 0, "x", (
+            TimedEdge(0, 1, "a", None, "x"), TimedEdge(1, 1, "b", "x = 0"),
+            TimedEdge(1, 1, "c", "x > 0")), strict=strict)  # fmt: skip
+
+    def no_b(strict):
+        return TimedAutomaton((0,), 0, (), (TimedEdge(0, 0, "a"), TimedEdge(0, 0, "c")),
+                              events="abc", strict=strict)  # fmt: skip
+
+    r = check(system(True), no_b(True))
+    assert r.holds and [a.name for a in r.guarantee.assumptions] == ["positive_delays"]
+    assert not check(system(False), no_b(False)).holds
+    with pytest.raises(MemoryError):
+        check(system(True), no_b(True), max_states=1)
+
+
+def test_edge_listed_twice_is_deterministic():
+    A = paper.fig14()
+    assert A._with(edges=A.edges + A.edges[:1]).is_deterministic()
+
+
 def test_railroad_crossing():
     S = paper.crossing()
     R = S.region_automaton()
     assert (R.n_states, R.n_edges) == (233, 4682)
+    assert (~R.live()).sum() == 20 and (~R.live(accepted=True)).sum() == 106
     assert check(S, paper.safety()).holds
     assert check(S, paper.closing_time()).holds
     assert check(S, paper.closing_time(7)).holds and not check(S, paper.closing_time("6.5")).holds
@@ -538,8 +574,8 @@ def test_refusals():
 def test_formula_labels():
     A = loop(parse_ltl("a & !b"), events=("a", "b", "c"), clocks=())
     assert {e.event for e in A.explicit().edges} == {frozenset("a"), frozenset("ac")}
-    two = TimedAutomaton(("s",), "s", (), (TimedEdge("s", "s", parse_ltl("!a")),
-                                           TimedEdge("s", "s", parse_ltl("!b"))),
+    two = TimedAutomaton(("s", "t"), "s", (), (TimedEdge("s", "s", parse_ltl("!a")),
+                                               TimedEdge("s", "t", parse_ltl("!b"))),
                          events=("a", "b"))  # fmt: skip
     assert two.is_deterministic()  # no nonempty set of a, b avoids both
     assert not two._with(events=("a", "b", "c")).is_deterministic()
