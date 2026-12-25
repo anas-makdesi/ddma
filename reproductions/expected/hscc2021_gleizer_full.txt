@@ -1,0 +1,22 @@
+1. HSCC 2021, smallest average number of checks between samples (h = 0.05)
+   sigma = 0.1: 1.5714 to 1.5952, l = 50*, 137 states, 0 undecided (paper 1.572, l = 50*)
+      in time units: 0.0786 to 0.0798 (paper 0.0786 to 0.0798)
+   sigma = 0.2: 2.7407, l = 15, 51 states, 0 undecided (paper 2.74, l = 15)
+   sigma = 0.3: 3.4286, l = 26, 166 states, 0 undecided (paper 3.42, l = 26)
+   sigma = 0.4: 5.0000, l = 12, 95 states, 0 undecided (paper 5, l = 12)
+   sigma = 0.5: 6.0000, l = 10, 129 states, 0 undecided (paper 6, l = 10)
+2. L-CSS 2021 (h = 0.1, at most 6 checks, r = 0.1)
+   factor a = 0.952 (paper 0.952), largest period 0.4 (0.4)
+   bisimulation: 219 strings and the empty one, exact: True (paper 219)
+   bound on their number: 6 (6^47 - 1) / 5 + 1 = 4.5e+36 (paper 8.5e+32; its formula 6 (5^47 - 1) / 5 = 8.5e+32)
+   T* = 2.3 (2.3), decay rate b* = 0.50 (0.5)
+   frequency at most f* = 6.67 (6.67), from (4, 1, 1, 1, 1, 1) (paper 4, 1, 1, 1, 1, 1)
+   states of the model behind b* and f*: 84, exact: True (paper 109, not reproduced)
+   ddma: frequency at most 5.00 from the smallest average cycle of the same model
+   ddma: smallest average 0.394737 (cycle of 19 samples, strings of 13), so the largest average frequency is 2.53
+3. NAHS 2023
+   jet engine, l = 100: 8.882 to 8.892 checks (paper 8.882 to 8.892)
+   three states, sigma = 0.1: 1, exact: True, l = 1 (paper 1, l = 1)
+   three states, sigma = 0.4: 3, exact: True, l = 8 (paper 3, l = 8)
+   three states, sigma = 0.5: 3, exact: True, l = 6 (paper 3, l = 6)
+   three states, sigma = 0.8: 4, exact: True, l = 5 (paper 4, l = 5)
