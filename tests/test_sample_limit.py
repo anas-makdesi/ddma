@@ -11,7 +11,7 @@ import ddma.comparison as cmp
 from ddma.benchmarks import get
 from ddma.comparison._core import MethodContext, MethodView, _run_method
 from ddma.comparison._store import _run_from_state, _run_state, key_components
-from ddma.core import SampleLimitExceeded, SampleMeter
+from ddma.core import SampleLimitExceeded, SampleMeter, TooFewSamples
 from ddma.methods.pac_abstraction import pac_sample_size, pac_violation_level
 from ddma.methods.scenario_growth import (
     pair_failure_bound,
@@ -214,7 +214,7 @@ CASES = [
     ("ddma.sampled_bisimulation.iid.safety", "dc_motor_lavaei", 20_000),
     ("ddma.sampled_network.safety", "dc_motor_lavaei", 5_000),
     ("ddma.random_exploration.reach", "mountain_car", 100_000),
-    ("ddma.pac_abstraction.reach", "mountain_car", 20_000),
+    ("ddma.pac_abstraction.reach", "mountain_car", 60_000),
 ]
 
 
@@ -343,3 +343,45 @@ def test_the_message_names_a_limit_that_works(method):
     assert cmp.compare([entry], methods=[method], max_samples=need).runs[0].status == "ok"
     below = cmp.compare([entry], methods=[method], max_samples=need - 1).runs[0]
     assert below.status == "not_applicable"
+
+
+def test_a_limit_that_the_usual_design_fits_changes_nothing():
+    entry, method = "polynomial_samari_reach", "ddma.symbolic.bounded_derivatives.estimated.reach"
+    budget = cmp.default_budget(entry, "quick")
+    free = cmp.compare([entry], methods=[method], budgets=budget).runs[0]
+    n = free.metrics["n_samples"]
+    exact = cmp.compare([entry], methods=[method], budgets=replace(budget, max_samples=n)).runs[0]
+    assert exact.metrics["n_samples"] == exact.metrics["samples_drawn"] == n
+    assert exact.metrics["winning_fraction"] == free.metrics["winning_fraction"]
+
+
+def test_bad_data_stay_an_error_when_the_limit_is_not_the_cause(register):
+    def run(view, ctx):
+        ctx.data(100)
+        raise TooFewSamples("the inputs do not excite the system")
+
+    m = register("test.bad_data", run)
+    b = cmp.Budget(n_data=200, max_samples=150)
+    assert cmp.run_method(m, "acc2d_l4dc", b).status == "error"
+    r = cmp.run_method(m, "acc2d_l4dc", replace(b, max_samples=100))
+    assert r.status == "not_applicable" and r.message.startswith("sample limit 100: the inputs")
+
+
+def test_stored_runs_with_different_limits_are_not_mixed(tmp_path):
+    store = cmp.ResultStore(tmp_path)
+    for limit in (None, 300):
+        cmp.compare(["acc2d_l4dc"], ["ddma.symbolic.monotone"], store=store, max_samples=limit)
+    with pytest.raises(ValueError, match="300, None"):
+        store.results()
+    assert [r.budget.max_samples for r in store.results(max_samples=None).runs] == [None]
+    assert [r.budget.max_samples for r in store.results(max_samples=300).runs] == [300]
+    from ddma.comparison.store import main
+
+    assert main(["table", str(tmp_path), "--max-samples", "none"]) == 0
+
+
+def test_sampled_successors_stay_right_for_most_states():
+    run = cmp.compare(
+        ["mountain_car"], methods=["ddma.pac_abstraction.reach"], max_samples=5_040
+    ).runs[0]
+    assert run.status == "not_applicable" and "needs at least" in run.message

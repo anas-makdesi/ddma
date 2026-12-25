@@ -43,6 +43,11 @@ def _applies(view):
     return _reach(view) or _no_disturbance(view)
 
 
+#: Under a sample limit the violation level is raised up to this at most: above 1/2 the
+#: abstraction would no longer be right for most states of a cell (a choice of ddma).
+LARGEST_LEVEL = 0.5
+
+
 @register(
     "ddma.pac_abstraction.reach",
     scope=Scope(time=("discrete",)),
@@ -93,8 +98,9 @@ def _pac_reach(view, ctx):
         visited = min(Xp.n_cells, 3**view.n_x) if bound == "visited" else None
         rule = dict(bound=bound, max_visited=visited)
         if pac_sample_size(Xp.n_cells, pairs, zeta, beta, **rule) > most:
-            least = pairs * pac_sample_size(Xp.n_cells, pairs, 1.0 - 1e-12, beta, **rule)
-            if least > ctx.samples_left:  # no violation level below 1 for so few samples
+            largest = max(zeta, LARGEST_LEVEL)
+            least = pairs * pac_sample_size(Xp.n_cells, pairs, largest, beta, **rule)
+            if least > ctx.samples_left:
                 raise NotApplicable(f"sample limit: needs at least {least:,} samples")
             zeta = pac_violation_level(Xp.n_cells, pairs, most, beta, **rule)
     abst = build_pac_abstraction(

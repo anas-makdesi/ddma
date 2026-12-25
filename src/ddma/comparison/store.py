@@ -46,6 +46,13 @@ def main(argv=None):
     s = sub.add_parser("table", help="score tables of the stored runs")
     s.add_argument("store")
     s.add_argument("--benchmark")
+    s.add_argument(
+        "--max-samples",
+        type=lambda v: {"none": None, "any": "any"}[v] if v in ("none", "any") else int(v),
+        default="any",
+        metavar="N|none",
+        help="only runs with this sample limit (none: without one)",
+    )
     a = p.parse_args(argv)
     store = ResultStore(a.store)
     if a.cmd == "list":
@@ -62,7 +69,7 @@ def main(argv=None):
         added = store.unpack(a.archive)
         print(f"{len(added)} runs added to {store.root}")
     elif a.cmd == "table":
-        print(store.results(a.benchmark).to_markdown())
+        print(store.results(a.benchmark, max_samples=a.max_samples).to_markdown())
     return 0
 
 

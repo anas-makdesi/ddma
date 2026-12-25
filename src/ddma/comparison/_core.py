@@ -1153,7 +1153,8 @@ def _run_method_body(method: MethodEntry, context: Context, raise_errors: bool):
         reason = f"sample limit: {exc}"
         return Run(**base, status="not_applicable", message=reason, budget=budget), None
     except Exception as exc:  # reported, so that one failing method does not stop the rest
-        if isinstance(exc, TooFewSamples) and budget.max_samples is not None:
+        # too little data because of the limit: the method had used all of it
+        if isinstance(exc, TooFewSamples) and meter.left == 0:
             reason = f"sample limit {budget.max_samples:,}: {exc}"
             return Run(**base, status="not_applicable", message=reason, budget=budget), None
         if raise_errors:

@@ -498,8 +498,8 @@ A method that chooses its own samples picks fewer of them. The grid of the entry
 | method | under the limit |
 |---|---|
 | growth bounds (Ajeleye et al. 2023), bounded derivatives on their data | fewer sub-cells per axis, at least one |
-| bounded derivatives with estimated bounds | at most half of the limit for the grid data, the rest recorded data for the bounds (a choice of ddma) |
-| scenario growth bounds (Kazemi et al. 2024), sampled successors (Devonport et al. 2021) | fewer samples per pair, with the smallest violation level $\zeta$ that this number supports for the same $\beta$ |
+| bounded derivatives with estimated bounds | if the usual numbers do not fit: at most half of the limit for the grid data, the rest recorded data for the bounds (a choice of ddma) |
+| scenario growth bounds (Kazemi et al. 2024), sampled successors (Devonport et al. 2021) | fewer samples per pair, with the smallest violation level $\zeta$ that this number supports for the same $\beta$ (sampled successors: at most 1/2, so that the result stays right for most states of a cell) |
 | sampled bisimulation (Lavaei and Frazzoli 2023), agents of a network (Samari et al. 2026) | fewer samples; the precision $\varepsilon$ is computed for that number and is usually larger |
 | random exploration (Coppola et al. 2026) | fewer runs |
 | methods that record runs of a linear system (matrix zonotopes, reduced models, balanced truncation) | fewer transitions |
@@ -508,6 +508,9 @@ The number of samples behind a guarantee with a probability is fixed before they
 each such guarantee holds as before, with its new numbers [elementary]. When even the
 smallest design is too large, the run is "not applicable" and the message says why. The grid is
 not made coarser: choose `cells` or `cells_per_axis` for that.
+
+Runs with and without a limit have different keys in the result store, and one table shows one
+limit: `store.results(max_samples=20_000)`, or `max_samples=None` for the runs without one.
 
 Not counted: evaluations of the known equations on the model track (`view.system`; such a
 method shows `samples_drawn` 0 unless it records data), the harness's own test points, given
@@ -548,7 +551,8 @@ black-box simulator or an experiment, as the data-driven growth bounds of
 draws from the entry's noise, and its runs form the simulator track. It should pick its number
 of samples with `ctx.fit_design(cost, designs)`, which returns the first design that the sample
 limit allows (without a limit, the first). A method that needs more data than it was
-given raises {class}`ddma.core.TooFewSamples`, which reads as "not applicable" under a limit. A benchmark or
+given raises {class}`ddma.core.TooFewSamples`, which reads as "not applicable" when the sample limit
+is used up. A benchmark or
 comparison may use only one track when that compares its methods better. `applies` returns `None` or the reason the method
 cannot run on an entry. The result only needs the capabilities of its task: here, a
 disc-shaped "invariant set" with a constant input, and a probabilistic guarantee.

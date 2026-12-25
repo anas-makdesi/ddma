@@ -330,14 +330,17 @@ BD_COMPLEXITY = Complexity(
 
 def data_and_subcells(view, ctx):
     """``(n, k)``: rows of the recorded data for the estimated bounds and sub-cells per axis of
-    the grid data. Without a sample limit both are the budget's. Under a limit the grid data
-    take at most half of it, and the recorded data what is left (a choice of ddma)."""
+    the grid data. Both are the budget's when the sample limit allows it. Otherwise the grid
+    data take at most half of the limit, and the recorded data what is left (a choice of
+    ddma)."""
     k = int(ctx.budget.options.get("subcells", SUBCELLS))
     n = ctx.budget.n_data
     if ctx.samples_left is None:
         return n, k
     _X, Xp, inputs = _setup(view, ctx)
     pairs = Xp.n_cells * len(inputs)
+    if n + pairs * (k**view.n_x + 1) <= ctx.samples_left:
+        return n, k
     if ctx.samples_left < 4 * pairs:
         raise NotApplicable(
             f"sample limit: needs at least {4 * pairs:,} samples, half of them for one sub-cell "

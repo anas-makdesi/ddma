@@ -661,7 +661,7 @@ class SampleLimitExceeded(RuntimeError):
 
 class TooFewSamples(ValueError):
     """The data are too few, or excite the system too little, for the method. The comparison
-    reports it as "not applicable" when a sample limit is set."""
+    reports it as "not applicable" when the method had used up its sample limit."""
 
 
 class SampleMeter:
