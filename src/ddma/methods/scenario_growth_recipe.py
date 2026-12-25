@@ -73,10 +73,10 @@ def _kazemi_reach(view, ctx):
         pairs = Xp.n_cells * len(inputs)
         most = ctx.samples_left // pairs - 1  # one more per pair: the nominal successor
         if pair_sample_size(zeta, beta / pairs, view.n_x) > most:
-            try:
-                zeta = pair_violation_level(max(most, 0), beta / pairs, view.n_x)
-            except ValueError as e:
-                raise NotApplicable(f"sample limit: {e}") from None
+            least = pairs * (pair_sample_size(1.0 - 1e-12, beta / pairs, view.n_x) + 1)
+            if least > ctx.samples_left:  # no violation level below 1 for so few samples
+                raise NotApplicable(f"sample limit: needs at least {least:,} samples")
+            zeta = pair_violation_level(most, beta / pairs, view.n_x)
     abst = build_scenario_abstraction(
         view.simulate, Xp, inputs, F.w_bar, F.tau, L,
         zeta, beta,

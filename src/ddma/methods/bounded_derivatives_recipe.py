@@ -12,6 +12,7 @@ import numpy as np
 from ..catalogue import (
     Complexity,
     ComplexityStep,
+    NotApplicable,
     Outcome,
 )
 from ..catalogue._helpers import (
@@ -337,6 +338,11 @@ def data_and_subcells(view, ctx):
         return n, k
     _X, Xp, inputs = _setup(view, ctx)
     pairs = Xp.n_cells * len(inputs)
+    if ctx.samples_left < 4 * pairs:
+        raise NotApplicable(
+            f"sample limit: needs at least {4 * pairs:,} samples, half of them for one sub-cell "
+            "and the centre of every (cell, input) pair"
+        )
     k = fit_subcells(ctx, pairs, view.n_x, k, limit=ctx.samples_left // 2)
     return min(n, ctx.samples_left - pairs * (k**view.n_x + 1)), k
 

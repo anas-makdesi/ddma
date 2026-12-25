@@ -93,10 +93,10 @@ def _pac_reach(view, ctx):
         visited = min(Xp.n_cells, 3**view.n_x) if bound == "visited" else None
         rule = dict(bound=bound, max_visited=visited)
         if pac_sample_size(Xp.n_cells, pairs, zeta, beta, **rule) > most:
-            try:
-                zeta = pac_violation_level(Xp.n_cells, pairs, most, beta, **rule)
-            except ValueError as e:
-                raise NotApplicable(f"sample limit: {e}") from None
+            least = pairs * pac_sample_size(Xp.n_cells, pairs, 1.0 - 1e-12, beta, **rule)
+            if least > ctx.samples_left:  # no violation level below 1 for so few samples
+                raise NotApplicable(f"sample limit: needs at least {least:,} samples")
+            zeta = pac_violation_level(Xp.n_cells, pairs, most, beta, **rule)
     abst = build_pac_abstraction(
         view.simulate, Xp, inputs, zeta, beta,
         bound=bound, rng=ctx.rng("pac-samples"), time=view.time,

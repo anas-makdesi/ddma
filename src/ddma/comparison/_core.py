@@ -50,7 +50,7 @@ from ..catalogue._entry import (  # noqa: F401 (re-exported by ddma.comparison)
     ValueSet,
 )
 from ..catalogue._registry import get_method, methods, unregister
-from ..core.sampling import SampleLimitExceeded, SampleMeter
+from ..core.sampling import SampleLimitExceeded, SampleMeter, TooFewSamples
 
 
 # The records keep their mappings read-only (MappingProxyType), which pickle cannot copy by
@@ -1153,6 +1153,9 @@ def _run_method_body(method: MethodEntry, context: Context, raise_errors: bool):
         reason = f"sample limit: {exc}"
         return Run(**base, status="not_applicable", message=reason, budget=budget), None
     except Exception as exc:  # reported, so that one failing method does not stop the rest
+        if isinstance(exc, TooFewSamples) and budget.max_samples is not None:
+            reason = f"sample limit {budget.max_samples:,}: {exc}"
+            return Run(**base, status="not_applicable", message=reason, budget=budget), None
         if raise_errors:
             raise
         msg = f"{type(exc).__name__}: {exc}"

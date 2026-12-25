@@ -63,7 +63,7 @@ def test_meter_fit_takes_the_first_design_that_fits():
     m.charge(10)
     assert m.fit(lambda k: k**2, range(20, 0, -1)) == 9
     assert m.fit(lambda k: k**2, range(20, 0, -1), limit=30) == 5
-    with pytest.raises(SampleLimitExceeded, match="at least 121 samples where 90 may be used"):
+    with pytest.raises(SampleLimitExceeded, match="at least 121 more samples where 90 may be used"):
         m.fit(lambda k: k**2, [12, 11])
 
 
@@ -289,3 +289,57 @@ def test_recorded_runs_of_the_reduced_models_are_whole_runs():
 def test_the_count_is_a_cost_that_is_not_ranked():
     assert cmp.metrics()["samples_drawn"].family == "cost"
     assert "samples_drawn" not in cmp.criteria() and "n_samples" in cmp.criteria()
+
+
+@pytest.mark.parametrize("kind, cap", [("corrected", 0.0), ("corrected", 2.0), ("paper", 0.0)])
+@pytest.mark.parametrize("n", [1, 2, 3, 30, 3_000])
+def test_pair_level_is_the_inverse_for_every_variant(kind, cap, n):
+    from ddma.methods.scenario_growth import (
+        pair_failure_bound,
+        pair_sample_size,
+        pair_violation_level,
+    )
+
+    try:
+        zeta = pair_violation_level(n, 0.05, 2, kind, cap)
+    except ValueError:  # no level below 1: the smallest design needs more
+        assert pair_failure_bound(n, 1 - 1e-12, 2, kind, cap) > 0.05
+        return
+    assert pair_sample_size(zeta, 0.05, 2, kind, cap) <= n
+    assert pair_failure_bound(n, zeta * (1 - 1e-6), 2, kind, cap) > 0.05
+
+
+@pytest.mark.parametrize(
+    "method, entry",
+    [
+        ("ddma.matrix_zonotope.lti.safety", "dc_motor_lavaei"),
+        ("ddma.matrix_zonotope.polynomial.safety", "acc2d_l4dc"),
+        ("ddma.conformance.lti.safety", "dc_motor_lavaei"),
+        ("ddma.symbolic.bounded_derivatives.estimated", "acc2d_l4dc"),
+    ],
+)
+def test_too_few_samples_is_not_applicable_only_under_a_limit(method, entry):
+    run = cmp.compare([entry], methods=[method], max_samples=2).runs[0]
+    assert run.status == "not_applicable" and run.message.startswith("sample limit 2:")
+    # recorded data that are too short without a limit are still an error, as before
+    budget = replace(cmp.default_budget(entry, "quick"), n_data=2)
+    assert cmp.compare([entry], methods=[method], budgets=budget).runs[0].status == "error"
+
+
+@pytest.mark.parametrize(
+    "method",
+    [
+        "ddma.pac_abstraction.reach",
+        "ddma.symbolic.bounded_derivatives.estimated.reach",
+    ],
+)
+def test_the_message_names_a_limit_that_works(method):
+    import re
+
+    entry = "polynomial_samari_reach"
+    run = cmp.compare([entry], methods=[method], max_samples=20).runs[0]
+    assert run.status == "not_applicable"
+    need = int(re.search(r"at least ([\d,]+) samples", run.message)[1].replace(",", ""))
+    assert cmp.compare([entry], methods=[method], max_samples=need).runs[0].status == "ok"
+    below = cmp.compare([entry], methods=[method], max_samples=need - 1).runs[0]
+    assert below.status == "not_applicable"

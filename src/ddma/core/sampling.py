@@ -57,6 +57,7 @@ __all__ = [
     "register_sampling_scheme",
     "sampling_schemes",
     "SampleLimitExceeded",
+    "TooFewSamples",
     "SampleMeter",
     "SetLaw",
     "ProductLaw",
@@ -658,6 +659,11 @@ class SampleLimitExceeded(RuntimeError):
     nothing is counted, so the caller may ask again for fewer."""
 
 
+class TooFewSamples(ValueError):
+    """The data are too few, or excite the system too little, for the method. The comparison
+    reports it as "not applicable" when a sample limit is set."""
+
+
 class SampleMeter:
     """Counts the samples taken from one system and refuses any beyond ``limit``.
 
@@ -732,6 +738,6 @@ class SampleMeter:
                 return d
         least = min(int(cost(d)) for d in designs)
         raise SampleLimitExceeded(
-            f"needs at least {least:,} samples where {most:,} may be used; the limit is "
-            f"{self.limit:,}"
+            f"needs at least {least:,} {'more ' if self.used else ''}samples where {most:,} may "
+            f"be used; the limit is {self.limit:,}" + (f", {self.used:,} used" if self.used else "")
         )
