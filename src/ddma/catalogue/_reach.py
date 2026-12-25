@@ -37,6 +37,17 @@ def _check_pairs(Xp, inputs, ctx, which):
         )
 
 
+def fit_subcells(ctx, pairs: int, n_x: int, k: int, *, extra=None, limit=None) -> int:
+    """Sub-cells per axis of a run that samples every (cell, input) pair at k^n_x points and at
+    the cell centre: ``k``, or under a sample limit the largest smaller number whose
+    ``pairs (k^n_x + 1)`` samples (plus ``extra(k)``) fit."""
+
+    def cost(j):
+        return pairs * (j**n_x + 1) + (0 if extra is None else extra(j))
+
+    return ctx.fit_design(cost, range(int(k), 0, -1), limit=limit)
+
+
 def _workers(ctx):
     import os
 

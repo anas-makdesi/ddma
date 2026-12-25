@@ -33,7 +33,6 @@ from ..catalogue import NotApplicable, Outcome
 from ..catalogue._helpers import TAC, THESIS, CellSet, _summary
 from ..catalogue._knowledge import knowledge
 from ..catalogue._reach import (
-    SUBCELLS,
     _check_pairs,
     _metrics,
     _needs_reach,
@@ -46,7 +45,7 @@ from ..catalogue._records import grid_record
 from ..comparison._core import register
 from ..core import INDEPENDENT_DRAWS, Citation, Guarantee, ModelContainment
 from ..core.builders import Scope
-from .bounded_derivatives_recipe import BD_COMPLEXITY, _bd_run
+from .bounded_derivatives_recipe import BD_COMPLEXITY, _bd_run, data_and_subcells
 from .grid_reach import FRR_SOURCE, REACH_SOURCE, GridReachController, ModelGridAbstraction
 
 PREFIX = "ddma.symbolic.bounded_derivatives.estimated"
@@ -59,11 +58,12 @@ def _records(est, m, beta):
     return (est.as_assumption(beta),)
 
 
-def _estimate(name, view, ctx):
+def _estimate(name, view, ctx, n):
+    """The bounds estimated from the first ``n`` recorded transitions, and ``n``."""
     from .. import estimate_derivative_bounds
     from . import bound_estimators as be
 
-    Xd, Ud, Xn = ctx.data()
+    Xd, Ud, Xn = ctx.data(n)
     Z = np.hstack([Xd, Ud])
     opts = ctx.budget.options
     rng = ctx.rng("estimate-bounds")
@@ -243,7 +243,8 @@ def cell_cone_abstraction(X, Xp, inputs, samples, J_lo, J_hi, w):
 def _run(name, cells, view, ctx):
     from .growth_bound import growth_bound_samples, growth_bound_sampling
 
-    est, n_iid = _estimate(name, view, ctx)
+    n, k = data_and_subcells(view, ctx)
+    est, n_iid = _estimate(name, view, ctx, n)
     beta = float(ctx.budget.options.get("beta", BETA))
     if cells:
         # the fresh-pair statement says nothing about the cell-local model (a fresh pair is
@@ -254,7 +255,6 @@ def _run(name, cells, view, ctx):
     if cells:
         X, Xp, inputs = _setup(view, ctx)
         _check_pairs(Xp, inputs, ctx, "bounded_derivatives")
-        k = int(ctx.budget.options.get("subcells", SUBCELLS))
         samples = growth_bound_samples(view.simulate, Xp, inputs, k, _samples_rng(ctx))
         abst = cell_cone_abstraction(X, Xp, inputs, samples, est.J_lo, est.J_hi, est.w)
         abst.model.assumption_records = records
@@ -265,7 +265,7 @@ def _run(name, cells, view, ctx):
         ctrl = GridReachController(_solve(view, abst), abst.guarantee, time=view.time)
         n_sim = abst.n_states * abst.n_inputs * (k**view.n_x + 1)
     else:
-        abst, ctrl, n_sim = _bd_run(view, ctx, est.J_lo, est.J_hi, -est.w, est.w, records)
+        abst, ctrl, n_sim = _bd_run(view, ctx, est.J_lo, est.J_hi, -est.w, est.w, records, k)
     eps = est.violation(beta)
     notes = (
         f"bounds: {est.method} estimate from {n_iid} i.i.d. transitions"

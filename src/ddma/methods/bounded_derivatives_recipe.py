@@ -12,6 +12,7 @@ import numpy as np
 from ..catalogue import (
     Complexity,
     ComplexityStep,
+    NotApplicable,
     Outcome,
 )
 from ..catalogue._helpers import (
@@ -39,6 +40,7 @@ from ..catalogue._reach import (
     _samples_rng,
     _setup,
     _solve,
+    fit_subcells,
 )
 from ..catalogue._records import grid_record, map_record
 from ..comparison._core import register
@@ -326,8 +328,31 @@ BD_COMPLEXITY = Complexity(
 )
 
 
-def _bd_run(view, ctx, J_lo, J_hi, w_lo, w_hi, records=None):
-    """Bounded-derivative reach run. ``records``: assumption records of estimated bounds;
+def data_and_subcells(view, ctx):
+    """``(n, k)``: rows of the recorded data for the estimated bounds and sub-cells per axis of
+    the grid data. Both are the budget's when the sample limit allows it. Otherwise the grid
+    data take at most half of the limit, and the recorded data what is left (a choice of
+    ddma)."""
+    k = int(ctx.budget.options.get("subcells", SUBCELLS))
+    n = ctx.budget.n_data
+    if ctx.samples_left is None:
+        return n, k
+    _X, Xp, inputs = _setup(view, ctx)
+    pairs = Xp.n_cells * len(inputs)
+    if n + pairs * (k**view.n_x + 1) <= ctx.samples_left:
+        return n, k
+    if ctx.samples_left < 4 * pairs:
+        raise NotApplicable(
+            f"sample limit: needs at least {4 * pairs:,} samples, half of them for one sub-cell "
+            "and the centre of every (cell, input) pair"
+        )
+    k = fit_subcells(ctx, pairs, view.n_x, k, limit=ctx.samples_left // 2)
+    return min(n, ctx.samples_left - pairs * (k**view.n_x + 1)), k
+
+
+def _bd_run(view, ctx, J_lo, J_hi, w_lo, w_hi, records=None, k=None):
+    """Bounded-derivative reach run. ``k``: sub-cells per axis (default: the budget's, fewer
+    under a sample limit). ``records``: assumption records of estimated bounds;
     they replace the given Jacobian and disturbance bounds in the model's guarantee *before*
     the controller takes it (else a run on estimated bounds would read as deterministic)."""
     # the entry's sparsity (which coordinates each output depends on) is used by both
@@ -339,7 +364,9 @@ def _bd_run(view, ctx, J_lo, J_hi, w_lo, w_hi, records=None):
     X, Xp, inputs = _setup(view, ctx)
     opts = ctx.budget.options
     _check_pairs(Xp, inputs, ctx, "bounded_derivatives")
-    k = int(opts.get("subcells", SUBCELLS))
+    if k is None:
+        k = int(opts.get("subcells", SUBCELLS))
+        k = fit_subcells(ctx, Xp.n_cells * len(inputs), view.n_x, k)
     samples = growth_bound_samples(view.simulate, Xp, inputs, k, _samples_rng(ctx))
     abst = bounded_derivative_abstraction(
         X, view.sets["U"], Xp, inputs, samples, J_lo, J_hi, w_lo, w_hi,
@@ -427,7 +454,8 @@ def _bd_est_reach(view, ctx):
     from .. import estimate_derivative_bounds
     from ..core import estimated_bounds_assumptions
 
-    Xd, Ud, Xn = ctx.data()
+    n_iid, k = data_and_subcells(view, ctx)
+    Xd, Ud, Xn = ctx.data(n_iid)
     opts = ctx.budget.options
     J_lo, J_hi, w, info = estimate_derivative_bounds(
         np.hstack([Xd, Ud]), Xn, int(opts.get("n_lp_pairs", 5_000)),
@@ -437,7 +465,7 @@ def _bd_est_reach(view, ctx):
     records = estimated_bounds_assumptions(
         info["n_scenarios"], float(opts.get("beta", 1e-3)), view.n_x, J_lo, J_hi, w
     )
-    abst, ctrl, n_sim = _bd_run(view, ctx, J_lo, J_hi, -w, w, records)
+    abst, ctrl, n_sim = _bd_run(view, ctx, J_lo, J_hi, -w, w, records, k)
     notes = (
         f"bounds estimated from {len(Xd)} i.i.d. transitions (Prop. 9 with N = "
         f"{info['n_scenarios']} independent pairs); the model is then learned from the "
