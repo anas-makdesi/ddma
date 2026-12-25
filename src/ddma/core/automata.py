@@ -83,6 +83,18 @@ class Acceptance:
         x, y = self.args[0].accepts(s), self.args[1].accepts(s)
         return (x and y) if self.op == "and" else (x or y)
 
+    def negation(self) -> Acceptance:
+        """The condition that holds for exactly the runs this one rejects: ``Inf`` and ``Fin``,
+        ``and`` and ``or``, ``t`` and ``f`` change places [elementary: ``Fin(x)`` is the
+        negation of ``Inf(x)``, and De Morgan's laws]."""
+        op = {"t": "f", "f": "t", "Inf": "Fin", "Fin": "Inf", "and": "or", "or": "and"}[self.op]
+        return Acceptance(op, tuple(a.negation() for a in self.args), self.set, self.negated)
+
+    def shifted(self, by: int) -> Acceptance:
+        """The same condition with ``by`` added to the number of every acceptance set."""
+        number = None if self.set is None else self.set + int(by)
+        return Acceptance(self.op, tuple(a.shifted(by) for a in self.args), number, self.negated)
+
     def __str__(self) -> str:
         return _acc_text(self, top=True)
 

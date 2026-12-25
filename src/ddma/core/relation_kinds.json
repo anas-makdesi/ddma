@@ -477,6 +477,40 @@
         "R-0164"
       ],
       "stochastic": false
+    },
+    {
+      "key": "time_abstract_simulation",
+      "symbol": "T_c \\preceq_{ta} T_a",
+      "usual_left": "concrete",
+      "transfers": {
+        "concrete": [
+          "verification"
+        ],
+        "abstract": []
+      },
+      "start": "initial_states",
+      "output_condition": true,
+      "needs_interface": false,
+      "compose": null,
+      "sources": [
+        {
+          "key": "alur1994theory",
+          "location": "Def. 4.8, 4.10, 4.11, Lemma 4.13 (a timed automaton and its region automaton; the paper has no name for the relation)"
+        },
+        {
+          "key": "guha2013unifying",
+          "location": "Sec. 3, clauses 3 and 6 (time abstracted delay bisimulation, where a delay is a move of its own)"
+        },
+        {
+          "key": "tabuada2009verification",
+          "location": "Def. 7.5, 7.6, Thm. 7.8 (finite bisimilar model of a timed automaton)"
+        }
+      ],
+      "transfer_conditions": "A move is a delay followed by an event. Related states have the same output, and every move of the concrete system is answered by a move of the abstraction with the same event into related states; the lengths of the delays are not compared. So what holds for the order of the events and outputs of every run of the abstraction holds for every run of the concrete system, and nothing is said about the times. The abstraction may have infinite runs that the concrete system can only follow with infinitely many events in finite time; for a property of the runs in which time grows without bound, only runs of the abstraction that obey its progress facts need to be looked at (Alur and Dill 1994, Def. 4.11, Lemma 4.13). Two-sided: the moves of the abstraction are answered as well, and the two systems have the same orders of events.",
+      "results": [
+        "R-0184"
+      ],
+      "stochastic": false
     }
   ],
   "chains": [

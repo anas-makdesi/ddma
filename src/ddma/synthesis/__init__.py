@@ -7,6 +7,7 @@
 - :mod:`ddma.synthesis.games`: two-player games with Emerson-Lei (Muller) conditions;
 - :mod:`ddma.synthesis.omega`: omega-regular specifications through automaton products;
 - :mod:`ddma.synthesis.ctl_star`: formulas of CTL* on finite graphs (some run, every run);
+- :mod:`ddma.synthesis.emptiness`: is there a run that meets an Emerson-Lei condition;
 - :mod:`ddma.synthesis.mean_cycle`: the cycle of smallest or largest average weight of a graph;
 - :mod:`ddma.synthesis.stochastic`: the same goals on finite stochastic models: the best guaranteed
   probability;

@@ -1498,6 +1498,45 @@ R-0183); see :doc:`../methods/girard2012synthesis`.
 .. autofunction:: ddma.methods.simplex_control.simplex_feedback
 .. autofunction:: ddma.methods.simplex_control.invariance_feedback
 
+Timed automata (``ddma.methods.timed_automata``)
+------------------------------------------------
+
+Finite automata with clocks, checked on the finite automaton of clock regions (Alur and Dill 1994;
+R-0184); see :doc:`../methods/alur1994theory`.
+
+.. automodule:: ddma.methods.timed_automata
+   :no-members:
+
+.. autofunction:: ddma.methods.timed_automata.check
+.. autoclass:: ddma.methods.timed_automata.TimedCheck
+.. autofunction:: ddma.methods.timed_automata.parallel
+.. autoclass:: ddma.methods.timed_automata.TimedAutomaton
+   :members: scale, largest, is_deterministic, explicit, run, possible, region_automaton, is_empty, hybrid
+.. autoclass:: ddma.methods.timed_automata.TimedEdge
+   :members: names, reads
+.. autoclass:: ddma.methods.timed_automata.ClockConstraint
+   :members: parse, evaluate, constants, rename, satisfiable
+.. autoclass:: ddma.methods.timed_automata.RegionAutomaton
+   :members: n_states, n_edges, time_successors, locate, lasso, is_empty, live, timed_run, letters, finite_transitions, progress_facts, untimed, as_abstraction
+.. autoclass:: ddma.methods.timed_automata.TimedRun
+.. autoclass:: ddma.methods.timed_automata.Region
+   :members: is_open, point, describe
+.. autofunction:: ddma.methods.timed_automata.region_of
+.. autofunction:: ddma.methods.timed_automata.next_region
+.. autofunction:: ddma.methods.timed_automata.clock_regions
+.. autofunction:: ddma.methods.timed_automata.region_bound
+
+Is there an accepting run? (``ddma.synthesis.emptiness``)
+---------------------------------------------------------
+
+.. automodule:: ddma.synthesis.emptiness
+   :no-members:
+
+.. autofunction:: ddma.synthesis.emptiness.accepting_lasso
+.. autofunction:: ddma.synthesis.emptiness.accepting_states
+.. autoclass:: ddma.synthesis.emptiness.Lasso
+   :members: edges
+
 Reaction-diffusion equations (``ddma.methods.reaction_diffusion``)
 ------------------------------------------------------------------
 
