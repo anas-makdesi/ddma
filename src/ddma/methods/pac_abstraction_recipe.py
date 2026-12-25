@@ -14,7 +14,13 @@ from ..comparison._core import register
 from ..core import Citation
 from ..core.builders import Scope
 from .grid_reach import REACH_SOURCE
-from .pac_abstraction import PAC, PacReachController, build_pac_abstraction
+from .pac_abstraction import (
+    PAC,
+    PacReachController,
+    build_pac_abstraction,
+    pac_sample_size,
+    pac_violation_level,
+)
 
 _reach = _needs_reach()
 
@@ -35,6 +41,11 @@ def _no_disturbance(view):
 
 def _applies(view):
     return _reach(view) or _no_disturbance(view)
+
+
+#: Under a sample limit the violation level is raised up to this at most: above 1/2 the
+#: abstraction would no longer be right for most states of a cell (a choice of ddma).
+LARGEST_LEVEL = 0.5
 
 
 @register(
@@ -79,9 +90,22 @@ def _pac_reach(view, ctx):
         raise NotApplicable("the uniform law on a cell needs a grid that tiles X exactly")
     _check_pairs(Xp, inputs, ctx, "pac")
     opts = ctx.budget.options
+    zeta, beta = float(opts.get("zeta", 0.1)), float(opts.get("beta", 0.01))
+    bound = str(opts.get("pac_bound", "visited"))
+    if ctx.samples_left is not None:
+        pairs = Xp.n_cells * len(inputs)
+        most = ctx.samples_left // pairs
+        visited = min(Xp.n_cells, 3**view.n_x) if bound == "visited" else None
+        rule = dict(bound=bound, max_visited=visited)
+        if pac_sample_size(Xp.n_cells, pairs, zeta, beta, **rule) > most:
+            largest = max(zeta, LARGEST_LEVEL)
+            least = pairs * pac_sample_size(Xp.n_cells, pairs, largest, beta, **rule)
+            if least > ctx.samples_left:
+                raise NotApplicable(f"sample limit: needs at least {least:,} samples")
+            zeta = pac_violation_level(Xp.n_cells, pairs, most, beta, **rule)
     abst = build_pac_abstraction(
-        view.simulate, Xp, inputs, float(opts.get("zeta", 0.1)), float(opts.get("beta", 0.01)),
-        bound=str(opts.get("pac_bound", "visited")), rng=ctx.rng("pac-samples"), time=view.time,
+        view.simulate, Xp, inputs, zeta, beta,
+        bound=bound, rng=ctx.rng("pac-samples"), time=view.time,
     )  # fmt: skip
     ctrl = PacReachController(_solve(view, abst), abst, time=view.time)
     g = ctrl.guarantee

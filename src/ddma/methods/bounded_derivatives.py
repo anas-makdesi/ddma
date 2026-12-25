@@ -49,6 +49,7 @@ from .._deprecation import (
 )
 from ..core.data import as_transition_arrays
 from ..core.rectangular import RectangularPartition
+from ..core.sampling import TooFewSamples
 from ._bd_components import GrowthComponent, SignMatrixComponent
 from .data_abstraction import affine_bounds
 from .partitioned import PartitionedSimulatingMap
@@ -492,7 +493,9 @@ def estimate_derivative_bounds(
         raise ValueError(f"Z has {K} rows but R has {R.shape[0]}")
     n_lp = min(K // 2, 2 * n_lp_pairs) if n_lp_points is None else int(n_lp_points)
     if n_lp < 2 or K - n_lp < 2:
-        raise ValueError(f"need at least 2 points for each step; got K = {K}, n_lp_points = {n_lp}")
+        raise TooFewSamples(
+            f"need at least 2 points for each step; got K = {K}, n_lp_points = {n_lp}"
+        )
     perm = rng.permutation(K)
     D1, D2 = perm[:n_lp], perm[n_lp:]
     N = len(D2) // 2

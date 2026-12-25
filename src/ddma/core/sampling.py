@@ -56,6 +56,9 @@ __all__ = [
     "SamplingScheme",
     "register_sampling_scheme",
     "sampling_schemes",
+    "SampleLimitExceeded",
+    "TooFewSamples",
+    "SampleMeter",
     "SetLaw",
     "ProductLaw",
     "ImageLaw",
@@ -646,3 +649,95 @@ def require(data, needs: DataNeeds) -> None:
     if reasons:
         why = f" ({needs.why})" if needs.why else ""
         raise ValueError("; ".join(reasons) + why)
+
+
+# ----------------------------------------------------------------------------- sample limit
+
+
+class SampleLimitExceeded(RuntimeError):
+    """More samples were asked for than a :class:`SampleMeter` allows. Nothing is delivered and
+    nothing is counted, so the caller may ask again for fewer."""
+
+
+class TooFewSamples(ValueError):
+    """The data are too few, or excite the system too little, for the method. The comparison
+    reports it as "not applicable" when the method had used up its sample limit."""
+
+
+class SampleMeter:
+    """Counts the samples taken from one system and refuses any beyond ``limit``.
+
+    One sample is one observed transition :math:`(x, u, x^+)`, whether it was recorded
+    beforehand or asked from a simulator. ``limit=None`` only counts. The design is new (no
+    source).
+
+    - :meth:`charge`: count ``n`` new samples, or raise :class:`SampleLimitExceeded`;
+    - :meth:`charge_recorded`: the same for the first ``n`` rows of a recorded data set, where
+      rows that were handed out before are not counted again;
+    - :meth:`query`: a step map that charges one sample per row;
+    - :meth:`fit`: the first of several designs that the samples left can pay for.
+    """
+
+    def __init__(self, limit: int | None = None):
+        if limit is not None:
+            if isinstance(limit, bool) or int(limit) != limit or limit < 1:
+                raise ValueError(f"the sample limit must be a whole number >= 1, got {limit!r}")
+            limit = int(limit)
+        self.limit = limit
+        self.used = 0
+        self._recorded: dict[Any, int] = {}
+
+    @property
+    def left(self) -> int | None:
+        """Samples that may still be taken (``None``: no limit)."""
+        return None if self.limit is None else self.limit - self.used
+
+    def charge(self, n: int) -> None:
+        """Count ``n`` new samples; raise :class:`SampleLimitExceeded`, counting nothing, when
+        fewer are left."""
+        n = int(n)
+        if n < 0:
+            raise ValueError("cannot charge a negative number of samples")
+        if self.limit is not None and n > self.limit - self.used:
+            raise SampleLimitExceeded(
+                f"asks for {n:,} more samples after {self.used:,}; the limit is {self.limit:,}"
+            )
+        self.used += n
+
+    def charge_recorded(self, source, n: int) -> None:
+        """Count the first ``n`` rows of the recorded data set named ``source`` (hashable);
+        only rows beyond those already counted are new."""
+        new = max(0, int(n) - self._recorded.get(source, 0))
+        self.charge(new)
+        if new:
+            self._recorded[source] = int(n)
+
+    def query(self, step: Callable) -> Callable:
+        """``step(x, u, ...)`` behind this meter: each call is charged one sample per row (the
+        largest number of rows among its array arguments) before the system is asked."""
+
+        def metered(*args, **kwargs):
+            values = [np.asarray(a) for a in (*args, *kwargs.values()) if a is not None]
+            self.charge(max((a.shape[0] for a in values if a.ndim > 1), default=1))
+            return step(*args, **kwargs)
+
+        return metered
+
+    def fit(self, cost: Callable[[Any], int], designs, *, limit: int | None = None):
+        """The first of ``designs`` (in order of preference) whose ``cost(design)`` in samples
+        is at most what is left, and at most ``limit`` if given. Without a sample limit the
+        first design, whatever it costs. Raises :class:`SampleLimitExceeded` when none fits."""
+        designs = list(designs)
+        if not designs:
+            raise ValueError("fit needs at least one design")
+        if self.limit is None:
+            return designs[0]
+        most = self.left if limit is None else min(self.left, int(limit))
+        for d in designs:
+            if cost(d) <= most:
+                return d
+        least = min(int(cost(d)) for d in designs)
+        raise SampleLimitExceeded(
+            f"needs at least {least:,} {'more ' if self.used else ''}samples where {most:,} may "
+            f"be used; the limit is {self.limit:,}" + (f", {self.used:,} used" if self.used else "")
+        )
