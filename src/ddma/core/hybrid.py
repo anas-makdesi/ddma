@@ -800,6 +800,9 @@ class HybridStep(_SignatureMixin):
                 z = H.jump(z, e)
             return z
         tau, now = float(rule.period), 0.0
+        if any(t is None for _, t in events):
+            raise ValueError("give the time of each jump of the surroundings: (e, t)")
+        events = [(e, float(t)) for e, t in events]
         times = [t for _, t in events]
         if any(not 0 <= t <= tau for t in times) or times != sorted(times):
             raise ValueError("the events must lie in the step, in the order of their times")
@@ -841,13 +844,14 @@ class HybridStep(_SignatureMixin):
 
 
 def _events(event) -> list:
-    """The jumps of the surroundings of :meth:`HybridStep.step` as a list of ``(e, t)``."""
+    """The jumps of the surroundings of :meth:`HybridStep.step` as a list of ``(e, t)``; ``t``
+    is None where none is given (it is read only where they can jump at any time)."""
     if event is None:
         return []
     event = list(event)
     if event and np.ndim(event[0]) == 0:
         event = [event]
-    return [(int(e), float(t)) for e, t in event]
+    return [(int(e[0]), e[1] if len(e) > 1 else None) for e in event]
 
 
 class _Surroundings:

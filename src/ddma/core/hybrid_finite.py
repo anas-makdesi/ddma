@@ -702,8 +702,8 @@ def build_hybrid_abstraction(
     keep_visits : keep the boxes passed on the way, for :meth:`HybridAbstraction.restrict`.
 
     Raises ``ValueError`` when, in a step the model would allow, the surroundings could make
-    more than ``max_jumps`` jumps. (With ``"refuse"`` in continuous time no pair allows even
-    one, so it does not arise.) Where the controller orders a jump in the same step, the pair is
+    more than ``max_jumps`` jumps. (With ``"refuse"`` and jumps at any time it does not arise:
+    such pairs are disabled.) Where the controller orders a jump in the same step, the pair is
     disabled instead. The work grows like (jumps out of a mode) to the power ``max_jumps``.
     """
     return _Builder(step, partitions, inputs, flows, inside, keep_visits).build()

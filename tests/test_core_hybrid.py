@@ -741,6 +741,8 @@ def test_thermostat_off_and_on_again_in_one_step():
     assert scope.all_times and np.array_equal(C.domain, A.states_inside(goal))
     # at 21.5 degrees the switch falls on the start, the middle and the end of the step
     assert S.step((ON, np.array([21.5])), [0], event=[(0, 0), (1, 1), (0, 2)])[0] == OFF
+    with pytest.raises(ValueError, match="give the time"):
+        S.step((ON, np.array([21.0])), [0], event=(0, None))
     for K, many in ((1, "twice"), (2, "more than 2 times")):
         S, flows, X = thermostat(K)
         with pytest.raises(ValueError, match=f"could jump {many} in one step.*Raise max_jumps"):
@@ -797,6 +799,8 @@ def test_several_jumps_at_one_instant_of_discrete_modes():
         assert {A.cell_of(q)[0] for q in succ} == {0, 1, 2}
         z = A.step.step((0, [0.5]), [0], event=[(0, 0), (1, 0)])
         assert z[0] == 2 and z[1].tolist() == [2.5]
+        assert A.step.step((0, [0.5]), [0], event=(0, None))[0] == 1  # no time is needed here
+        assert A.step.disturbance.contains(((0,), None))
         once = StepRule(order, max_jumps=2, environment="step_instants")
         B = build_hybrid_abstraction(HybridStep(H, once), grid)
         succ = B.transitions.successors(B.state_of(0, [0.5]), 0)

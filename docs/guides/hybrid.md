@@ -131,7 +131,8 @@ print(A.transitions.enabled_mask.all())  # True
 - **What counts.** All jumps of the step count, the controller's (one at most, since it acts once
   per step) and those of the surroundings, also at the very start and end. From exactly 21.5 °C the
   thermostat jumps after 0, 1 and 2 minutes, so this example needs `max_jumps=3`. With at least
-  $T_D$ between two jumps, $\lfloor \tau / T_D \rfloor + 1$ is always enough.
+  $T_D$ between any two jumps, a step has at most $\lfloor \tau / T_D \rfloor + 1$ of them; the
+  builder may ask for more, because it works with boxes that are larger than the true sets.
 - **How they are found.** After each jump the builder keeps the box where the state landed and the
   earliest and latest time at which that can happen, and looks for the next jump only in the time that
   is left. From a start between 21 and 21.25 °C: off between 0.25 and 0.5 minutes, on again one minute
