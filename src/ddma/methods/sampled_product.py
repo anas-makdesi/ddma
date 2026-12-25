@@ -42,6 +42,7 @@ import numpy as np
 from ..core.abstractions import Abstraction, Method
 from ..core.capability import has
 from ..core.guarantees import Citation, Guarantee, RelationHolds
+from ..core.noise import beta_quantile_above
 from ..core.partitions import FinitePointPartition
 from ..core.random_abstraction import KIND, _check_inputs, _record
 from ..core.rectangular import RectangularPartition
@@ -78,7 +79,7 @@ def _bounds(low, high, n, beta: float) -> tuple:
     from scipy.special import betaincinv
 
     lower = np.where(low > 0, betaincinv(np.maximum(low, 1), n - low + 1, beta), 0.0)
-    upper = np.where(high < n, betaincinv(high + 1, np.maximum(n - high, 1), 1 - beta), 1.0)
+    upper = np.where(high < n, beta_quantile_above(high + 1, np.maximum(n - high, 1), beta), 1.0)
     return lower, np.maximum(lower, upper)
 
 

@@ -327,3 +327,76 @@ def test_pontryagin_difference_errors_and_read_only_cache():
         S.pontryagin_difference(Box([0, -np.inf], [0, np.inf]))
     assert not S.vertices().flags.writeable
     assert not Polytope.empty(2).vertices().flags.writeable
+
+
+# ------------------------------------------------------------------ sides of very different length
+def _same_points(A, B, size):
+    """The same points up to order, each coordinate compared with the size of the set in it."""
+    A, B, size = np.asarray(A, float), np.asarray(B, float), np.asarray(size, float)
+    assert A.shape == B.shape
+    d = np.abs(A[:, None] - B[None]) / size
+    assert np.all(d.max(axis=2).min(axis=1) < 1e-6) and np.all(d.max(axis=2).min(axis=0) < 1e-6)
+
+
+@pytest.mark.parametrize("long", [1e3, 1e6, 1e9, 1e11])
+def test_a_box_keeps_its_corners_whatever_its_sides(long):
+    P = Polytope([[1, 0], [-1, 0], [0, 1], [0, -1]], [1, 0, long, 0])
+    want = [[0, 0], [1, 0], [0, long], [1, long]]
+    _same_points(P.vertices(), want, [1, long])
+    _same_points(Polytope.from_vertices(want).vertices(), want, [1, long])
+    assert P.volume() == pytest.approx(long)
+    assert len(P.facets()) == 4 and all(len(V) == 2 for _, _, V in P.facets())
+    assert P.triangulation().shape == (2, 3)
+    assert P.minimal().n_rows == 4
+    assert P.chebyshev_ball()[1] == pytest.approx(0.5)
+
+
+def test_a_long_triangle_keeps_its_short_side():
+    V = [[0, 0], [1e10, 0], [0, 1]]
+    P = Polytope.from_vertices(V)
+    _same_points(P.vertices(), V, [1e10, 1])
+    assert P.H.shape[0] == 3 and not P.H_eq.shape[0]
+    assert P.contains(V).all() and not P.contains([0, 1.001]) and not P.contains([-0.001, 0.5])
+    _same_points(Polytope(P.H, P.k).vertices(), V, [1e10, 1])
+
+
+@pytest.mark.parametrize("s", [1e-12, 1e-9, 1e9, 1e12])
+def test_a_scaled_square_keeps_its_corners(s):
+    """Scaled by 1e9 the rows have length 1e-9, which the solver took for zero rows."""
+    V = np.array([[1.0, 0], [-1, 0], [0, 1], [0, -1]])
+    P = Polytope.from_vertices(V).affine_preimage(np.eye(2) / s)
+    _same_points(P.vertices(), s * V, [s, s])
+    assert P.volume() == pytest.approx(2 * s**2)
+
+
+def test_small_sets_far_from_the_origin_are_not_flat():
+    rng = np.random.default_rng(0)
+    for _ in range(100):
+        angle = rng.uniform(0, 2 * np.pi)
+        c = 10 ** rng.uniform(7, 9) * np.array([np.cos(angle), np.sin(angle)])
+        V = c + rng.uniform(-0.5, 0.5, (5, 2))
+        P = Polytope.from_vertices(V)
+        assert P.H_eq.shape[0] == 0 and P.contains(V).all()
+    line = np.array([[1e8, 1e8], [1e8 + 1, 1e8 + 1], [1e8 + 3, 1e8 + 3]])
+    assert Polytope.from_vertices(line).H_eq.shape[0] == 1  # points on a line stay flat
+
+
+def test_contains_set_sees_the_short_side_of_a_long_set():
+    P = Polytope.from_box(Box([0, 0], [1, 1e9]))
+    assert P.contains_set(Box([0, 0], [1, 1e9])) and P.contains_set(Box([0.2, 5], [0.9, 1e8]))
+    assert not P.contains_set(Box([0, 0], [1.9, 1]))
+    assert not P.contains_set(Box([0, 0], [1.001, 1e9]))
+
+
+def test_random_long_sets_keep_corners_from_both_descriptions():
+    """The corners of a hull scaled per coordinate are the scaled corners [elementary]."""
+    rng = np.random.default_rng(3)
+    for _ in range(40):
+        n = int(rng.integers(2, 4))
+        size = 10 ** rng.uniform(-4, 5, n)
+        V = rng.normal(size=(n + 4, n))
+        V /= np.linalg.norm(V, axis=1, keepdims=True)  # on a sphere: every point is a corner
+        P = Polytope.from_vertices(V * size)
+        _same_points(P.vertices(), V * size, size)
+        _same_points(Polytope(P.H, P.k).vertices(), V * size, size)
+        assert P.volume() == pytest.approx(Polytope.from_vertices(V).volume() * np.prod(size))

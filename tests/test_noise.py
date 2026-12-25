@@ -355,6 +355,16 @@ def test_clopper_pearson_matches_its_definition_and_covers():
         assert scipy_stats.binom.pmf(np.arange(n + 1), n, p)[inside].sum() >= 1 - beta
 
 
+def test_clopper_pearson_with_a_tiny_error_probability():
+    """No success in n trials: the upper limit p has (1 - p)^n = beta / 2. With 1 - beta / 2,
+    which is 1 in floating point, it came out as 1 whatever the data."""
+    n, beta = 100, 1e-20
+    lo, hi = clopper_pearson(np.array([0, 50, n]), n, beta)
+    assert hi[0] == pytest.approx(-np.expm1(np.log(beta / 2) / n), rel=1e-12)
+    assert lo[2] == pytest.approx((beta / 2) ** (1 / n), rel=1e-12)
+    assert lo[1] == pytest.approx(1 - hi[1], rel=1e-9) and 0.5 < hi[1] < 0.95
+
+
 def test_sampled_noise_bounds_hold_with_the_confidence():
     rng = np.random.default_rng(7)
     true = GaussianNoise(0.0, std=[0.5, 0.3])

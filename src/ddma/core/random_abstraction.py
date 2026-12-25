@@ -798,14 +798,21 @@ def _inside_box(A, lo, hi) -> bool:
 def _masks(abstraction, A) -> tuple:
     """``(inside, meeting)`` per abstract state: whether every (some) concrete state related to
     it lies in ``A``; False (True) in doubt. A mask over the abstract states is taken as it
-    is."""
+    is, except in a state for the outside of a grid that is related to every concrete state (the
+    witness has a number ``outside`` and is no :class:`CellOrOutside`): some of these states may
+    lie in ``A`` and others not, whatever the mask says, so it is in doubt (R-0127, items 5, 6)."""
     r, abst = abstraction.relation, abstraction.abstract
     n = abst.stochastic_transitions().n_states
     if isinstance(A, np.ndarray):
         mask = np.asarray(A)
         if mask.dtype != bool or mask.shape != (n,):
             raise ValueError(f"a mask must hold {n} booleans, one per abstract state")
-        return mask, mask
+        outside = getattr(r.witness, "outside", None)
+        if outside is None or isinstance(r.witness, CellOrOutside):
+            return mask, mask
+        inside, meeting = mask.copy(), mask.copy()
+        inside[outside], meeting[outside] = False, True
+        return inside, meeting
     if isinstance(r.output_match, Distance):
         eps = np.asarray(r.precision.epsilon, float)
         if getattr(r.output_match.metric, "name", "") != "norm":

@@ -114,6 +114,22 @@ def _upper_tail(t):
     return ndtr(-t)
 
 
+def beta_quantile_above(a, b, tail):
+    """The number that a beta(``a``, ``b``) variable exceeds with probability ``tail``.
+
+    Computed from ``tail`` itself: the quantile at ``1 - tail`` is the same number, but
+    ``1 - tail`` is 1 in floating point for ``tail`` below about 1e-16, which gives 1 whatever
+    the data. Needs SciPy."""
+    try:
+        from scipy.special import betainccinv
+    except ImportError:  # SciPy before 1.11
+        from scipy.special import betaincinv
+
+        # 1 minus a beta(a, b) variable has the law beta(b, a) [elementary]
+        return 1.0 - betaincinv(b, a, tail)
+    return betainccinv(a, b, tail)
+
+
 def clopper_pearson(k, n: int, beta: float):
     """Two-sided confidence interval for a success probability from ``k`` successes in ``n``
     independent trials: with probability at least :math:`1 - \\beta` over the trials it
@@ -130,7 +146,7 @@ def clopper_pearson(k, n: int, beta: float):
         raise ValueError("needs n >= 1 trials and 0 <= k <= n successes")
     a = 0.5 * float(beta)
     lo = np.where(k > 0, betaincinv(np.maximum(k, 1), n - k + 1, a), 0.0)
-    hi = np.where(k < n, betaincinv(k + 1, np.maximum(n - k, 1), 1 - a), 1.0)
+    hi = np.where(k < n, beta_quantile_above(k + 1, np.maximum(n - k, 1), a), 1.0)
     return lo, hi
 
 

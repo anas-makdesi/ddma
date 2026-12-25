@@ -291,6 +291,28 @@ def test_bounds_pay_delta_only_until_the_goal_is_decided():
     assert 1 - 5 * r.delta - 1e-3 < safe.at([0.0])[0] <= 1 - 5 * r.delta + 1e-9
 
 
+def test_masks_never_decide_the_state_for_the_outside():
+    """A mask says nothing about the outside, which is related to every concrete state: the
+    lower bound does not count it and the upper one does."""
+    r = dataclasses.replace(_hand(F=-0.6, n=[40]), delta_coupling=0.0)  # only the masks count
+    a = r.as_abstraction([-1, 0, 1])
+    centers = np.linspace(-9.75, 9.75, 40)
+    target = np.append(np.abs(centers) < 1, False)
+    safe = np.append(np.abs(centers) < 10, False)  # the whole grid
+    out = []
+    for t, s in ((False, False), (False, True), (True, False), (True, True)):
+        target[40], safe[40] = t, s
+        out.append(core.probability_bounds(a, 10, target=target.copy(), safe=safe.copy()))
+    for b in out[1:]:  # whatever the mask says about it
+        np.testing.assert_array_equal(b.lower, out[0].lower)
+        np.testing.assert_array_equal(b.upper, out[0].upper)
+    assert out[0].upper[40] == 1 and out[0].lower[40] == 0
+    model = a.abstract.stochastic_transitions()
+    target[40] = safe[40] = False
+    before = model.reach_avoid_probability(target, ~safe, 10).upper  # leaving = failing
+    assert np.any(out[0].upper[:40] > before[:40] + 0.01)
+
+
 def test_known_first_states():
     a = _hand(F=-0.6, n=[100]).as_abstraction([-1, 0, 1])
     b = robust_bounds(a, 10, target=CAR.spec.sets["target"], avoid=CAR.spec.sets["avoid"])

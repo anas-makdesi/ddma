@@ -36,10 +36,11 @@ are checked in exact arithmetic (:mod:`ddma.core._lp_bounds`).
 from __future__ import annotations
 
 import itertools
+from fractions import Fraction
 
 import numpy as np
 
-from ._lp_bounds import largest_on_points, proven_empty, upper_bounds
+from ._lp_bounds import _up, largest_on_points, proven_empty, upper_bounds
 from .sets import Box, Euclidean, Sampleable, SupportFunction
 from .zonotope import MeetsBoxes
 
@@ -49,6 +50,11 @@ __all__ = ["Polytope", "as_polytope", "arrangement_cells"]
 TOL = 1e-9
 #: most generators a zonotope may have to be turned into a polytope (2**p vertex candidates)
 MAX_ZONOTOPE_GENERATORS = 16
+#: a hull thinner than this times its largest coordinate is taken for flat: the coordinates of
+#: computed points carry rounding errors of that kind (about 500 times the machine precision)
+FLAT = 1e-13
+#: hulls and rows whose sizes differ by more than this are computed on scaled data
+UNEVEN = 1e4
 
 
 def _scipy():
@@ -120,18 +126,28 @@ def _hull_rep(V):
     of ``V`` (m, n), m >= 1. Lower-dimensional hulls get equality rows for their affine
     hull; the hull inside it comes from Qhull (or an interval in one dimension).
 
+    A direction in which the points spread by less than ``FLAT`` times their largest coordinate
+    counts as flat: no more is known about computed points. Where the spreads in the remaining
+    directions differ by more than ``UNEVEN``, Qhull gets the points divided by their spread in
+    each direction. An invertible affine map keeps which points are vertices and which of them lie
+    on a common facet [elementary], and Qhull, whose tolerances are relative to the largest
+    coordinate, would drop vertices of a long thin set. The right side of each row is then the
+    largest value over the points, so every point given satisfies the rows up to the rounding of
+    one scalar product.
+
     Qhull repeats a facet it cut into simplices. Of the rows (h, k), with ``h`` of unit length,
-    that agree to 10 digits, ``k`` measured by the largest coordinate ``s`` of ``V`` (at least
-    1), one is kept: a point x of the kept rows violates a dropped one by at most
+    that agree to 10 digits, ``k`` measured by the largest coordinate ``s`` of ``V``, one is
+    kept: a point x of the kept rows violates a dropped one by at most
     ``1e-10 * (|x|_1 + s)`` [elementary]. This bounds each row, not the distance to the hull:
-    the tip of a needle about 1e-10 times as thick as long can move by more."""
+    the tip of a needle can move by more. On divided points the rows are compared there, where
+    no set is a needle."""
     V = np.asarray(V, float)
     m, n = V.shape
     c = V.mean(axis=0)
     W = V - c
-    scale = max(1.0, float(np.abs(V).max(initial=0.0)))
+    scale = float(np.abs(V).max(initial=0.0))
     _, s, Vt = np.linalg.svd(W, full_matrices=True) if m > 0 else (None, np.zeros(0), np.eye(n))
-    r = int(np.sum(s > 1e-10 * scale * max(1.0, np.sqrt(m))))
+    r = int(np.sum(s > FLAT * scale * np.sqrt(m)))
     U = Vt[:r].T  # (n, r) directions of the affine hull
     N = Vt[r:].T  # (n, n - r) normals of the affine hull
     H_eq, k_eq = N.T.copy(), N.T @ c
@@ -146,16 +162,33 @@ def _hull_rep(V):
         verts = V[[int(np.argmin(t)), int(np.argmax(t))]]
         return H, k, H_eq, k_eq, verts
     sp = _scipy()
-    hull = sp.spatial.ConvexHull(T)
+    uneven = s[0] > UNEVEN * s[r - 1]
+    hull = sp.spatial.ConvexHull(T / s[:r] if uneven else T)
     a, d = hull.equations[:, :-1], hull.equations[:, -1]  # a t + d <= 0 inside
-    H = a @ U.T
-    H[np.abs(H) < 1e-15] = 0.0  # round-off of the change of coordinates
-    k = -d + H @ c
-    # only k grows with the set: dividing the directions too would make all of them equal
-    Hk = np.round(np.hstack([H, k[:, None] / scale]), 10)
+    if uneven:
+        H = (a / s[:r]) @ U.T
+        H /= np.linalg.norm(H, axis=1, keepdims=True)
+        k = (H @ V.T).max(axis=1)
+        Hk = np.round(hull.equations, 10)
+    else:
+        H = a @ U.T
+        H[np.abs(H) < 1e-15] = 0.0  # round-off of the change of coordinates
+        k = -d + H @ c
+        # only k grows with the set: dividing the directions too would make all of them equal
+        Hk = np.round(np.hstack([H, k[:, None] / scale]), 10)
     _, keep = np.unique(Hk, axis=0, return_index=True)
     keep = np.sort(keep)
     return H[keep], k[keep], H_eq, k_eq, V[np.sort(hull.vertices)]
+
+
+def _evened(V):
+    """``(Z, size)`` with the points ``V`` (rows) equal to ``Z * size`` up to a translation, and
+    every coordinate of ``Z`` in [0, 1], when their spreads differ a lot from each other or from
+    the size of the numbers; else ``V`` itself and ones. For Qhull and absolute tolerances."""
+    lo, size = V.min(axis=0), np.ptp(V, axis=0)
+    if size.min() <= 0 or size.min() * UNEVEN >= max(1.0, float(np.abs(V).max())):
+        return V, np.ones(V.shape[1])
+    return (V - lo) / size, size
 
 
 class Polytope:
@@ -291,6 +324,24 @@ class Polytope:
         return max(
             1.0, float(np.abs(self.k).max(initial=0.0)), float(np.abs(self.k_eq).max(initial=0.0))
         )
+
+    def _row_tolerance(self, k, H, reach) -> np.ndarray:
+        """What counts as rounding, per row ``(h, k)``: 1e-9 of the largest right side of the
+        set. If that is large (above ``UNEVEN``) it would swallow the short sides of a set, so
+        then each row has its own: 1e-9 of :math:`\\max(1, |k|, |h|^\\top |x|)` as in
+        :meth:`contains`, with ``reach()`` the largest :math:`|x_j|` per coordinate (infinite
+        ones do not count)."""
+        scale = self._scale()
+        if scale <= UNEVEN:
+            return np.full(len(k), scale)
+        far = np.asarray(reach(), float)
+        far = np.where(np.isfinite(far), far, 0.0)
+        return np.minimum(scale, np.maximum(np.maximum(1.0, np.abs(k)), np.abs(H) @ far))
+
+    def _reach(self) -> np.ndarray:
+        """The largest :math:`|x_j|` per coordinate, from :meth:`box_hull`."""
+        b = self.box_hull()
+        return np.maximum(np.abs(b.lo), np.abs(b.hi))
 
     def _lp_rows(self):
         return self.H, self.k, self.H_eq, self.k_eq
@@ -481,6 +532,68 @@ class Polytope:
             self._vertices.setflags(write=False)
             return self._vertices
         self._need_bounded("vertices()")
+        even = self._even()
+        if even is None:
+            X = self._corners()
+        else:
+            Q, c, w = even
+            X = c + w * Q._corners()
+        self._vertices = X.copy()
+        self._vertices.setflags(write=False)
+        return self._vertices
+
+    def _even(self):
+        """``(Q, c, w)`` with the set equal to :math:`\\{c + w z : z \\in Q\\}`, :math:`Q`
+        inside the cube :math:`[-1, 1]^n` and with rows of length near 1; ``None`` when the data
+        are of one size already. The set must be non-empty and bounded.
+
+        The linear programs and Qhull have absolute tolerances: next to a side of length 1e9 a
+        side of length 1 looks flat, and rows of length 1e-9 look like zero rows. The proven box
+        of the set (:meth:`box_hull`) gives ``c`` and the widths ``w`` (powers of two); a width
+        below ``FLAT`` times the largest coordinate is rounding and is not enlarged further.
+        A row that holds on a cube of twice that size is dropped. The right sides are computed in
+        exact arithmetic and rounded upwards, so no point is lost."""
+        b = self.box_hull()
+        size = b.hi - b.lo
+        far = float(max(np.abs(b.lo).max(), np.abs(b.hi).max()))
+        noise = FLAT * far
+        some = size[size > noise]
+        if not some.size:
+            return None  # a point, up to rounding
+        norms = np.r_[np.linalg.norm(self.H, axis=1), np.linalg.norm(self.H_eq, axis=1)]
+        norms = norms[norms > 0]
+        if (
+            some.min() * UNEVEN >= max(self._scale(), far)
+            and norms.min(initial=1.0) * UNEVEN >= 1.0
+            and norms.max(initial=1.0) <= UNEVEN
+        ):
+            return None
+        w = np.exp2(np.ceil(np.log2(np.maximum(size, noise)) - 1))
+        c = b.lo + 0.5 * size
+        exact_c = [Fraction(float(v)) for v in c]
+
+        def rows(M, v, round_):
+            A = M * w
+            big = np.abs(A).max(axis=1, initial=0.0)
+            unit = np.exp2(-np.round(np.log2(np.where(big > 0, big, 1.0))))
+            q = [
+                (Fraction(float(vi)) - sum(Fraction(float(h)) * x for h, x in zip(row, exact_c)))
+                * Fraction(float(t))
+                for row, vi, t in zip(M, v, unit)
+            ]
+            return A * unit[:, None], np.array([round_(x) for x in q], float)
+
+        H, k = rows(self.H, self.k, _up)
+        # rows that hold on the cube of twice the size are not needed: the others bound the
+        # set there, and a convex set cannot continue beyond a cube around it that it never meets
+        cut = 2 * np.abs(H).sum(axis=1) > k
+        H_eq, k_eq = rows(self.H_eq, self.k_eq, float)
+        Q = Polytope(H[cut], k[cut], H_eq, k_eq)
+        Q._empty, Q._bounded = False, True
+        return Q, c, w
+
+    def _corners(self) -> np.ndarray:
+        """:meth:`vertices` of a non-empty bounded set, computed from its rows as they are."""
         x0, N, Hr, kr = self._affine_hull()
         d = N.shape[1]
         if d == 0:
@@ -499,14 +612,13 @@ class Polytope:
             c = np.zeros(d + 1)
             c[-1] = -1.0
             _, sol, _ = _lp(c, np.hstack([Hr, norms[:, None]]), kr)
+            if sol is None:
+                raise RuntimeError("the linear program for a point inside this polytope failed")
             hs = sp.spatial.HalfspaceIntersection(np.hstack([Hr, -kr[:, None]]), sol[:-1])
             Z = hs.intersections
         X = x0 + Z @ N.T
         # keep extreme points only (Qhull repeats degenerate vertices)
-        X = _hull_rep(X)[4] if X.shape[0] > 1 else X
-        self._vertices = X.copy()
-        self._vertices.setflags(write=False)
-        return self._vertices
+        return _hull_rep(X)[4] if X.shape[0] > 1 else X
 
     def minimal(self) -> Polytope:
         """The same set with redundant inequality rows removed (one linear program per row:
@@ -532,17 +644,17 @@ class Polytope:
         nrm = np.linalg.norm(self.H, axis=1)
         some = nrm > 0
         H, k, nrm = self.H[some] / nrm[some, None], self.k[some] / nrm[some], nrm[some]
-        tol = 1e-9 * self._scale()
+        tol = 1e-9 * self._row_tolerance(k, H, self._reach)
         keep = nrm > 1e-14  # smaller rows are mostly rounding; the proof below decides
         for i in np.flatnonzero(keep):
             keep[i] = False
             st, val = _largest(H[i], H[keep], k[keep], E, f)
-            keep[i] = st not in (0, 2) or (st == 0 and val > k[i] + tol)
+            keep[i] = st not in (0, 2) or (st == 0 and val > k[i] + tol[i])
         # the solver can miss the use of a row: what it dropped needs a proof
         gone = np.flatnonzero(~keep)
         if gone.size:
             up = upper_bounds(H[gone], H[keep], k[keep], E, f, rounded=True)
-            keep[gone[up > k[gone] + tol]] = True
+            keep[gone[up > k[gone] + tol[gone]]] = True
         P = Polytope(H[keep], k[keep], E, f)
         P._empty, P._bounded, P._vertices = False, self._bounded, self._vertices
         P._points = self._points
@@ -556,8 +668,12 @@ class Polytope:
         if P.H_eq.shape[0] or self.chebyshev_ball()[1] <= 0:
             raise ValueError("facets() needs a full-dimensional polytope")
         V = self.vertices()
-        tol = 1e-9 * max(self._scale(), float(np.abs(V).max(initial=0.0)))
-        return [(h, float(kk), V[np.abs(V @ h - kk) <= tol]) for h, kk in zip(P.H, P.k)]
+        Z, size = _evened(V)
+        if Z is V:
+            tol = np.full(P.n_rows, 1e-9 * max(self._scale(), float(np.abs(V).max(initial=0.0))))
+        else:  # relative to the width of the set in the direction of the facet
+            tol = 1e-9 * (np.abs(P.H) @ size) + FLAT * (np.abs(P.H) @ np.abs(V).max(axis=0))
+        return [(h, float(kk), V[np.abs(V @ h - kk) <= t]) for h, kk, t in zip(P.H, P.k, tol)]
 
     def triangulation(self) -> np.ndarray:
         """A triangulation of a bounded, full-dimensional polytope on its own vertices:
@@ -571,8 +687,9 @@ class Polytope:
         containing it, recursively down to simplices. Any two simplices then meet in a common
         face (the facet triangulations agree on shared faces because every face is pulled at
         its own lowest vertex). Facets and incidences in floating point (Qhull), tolerance
-        :math:`10^{-9}` of the polytope's size."""
-        V = np.asarray(self.vertices(), float)
+        :math:`10^{-9}` of the polytope's size, per coordinate when its sides differ a lot (a
+        triangulation keeps its properties under an invertible affine map [elementary])."""
+        V, _ = _evened(np.asarray(self.vertices(), float))
         n = self.dim
         if V.shape[0] < n + 1 or self.chebyshev_ball()[1] <= 0:
             raise ValueError("triangulation() needs a full-dimensional polytope")
@@ -592,6 +709,11 @@ class Polytope:
             raise ValueError("the empty set has no Chebyshev ball")
         n = self.dim
         norms = np.linalg.norm(self.H, axis=1)
+        some = norms[norms > 0]
+        if some.size and (some.min() * UNEVEN < 1.0 or some.max() > UNEVEN):
+            U = self._unit_rows()  # the solver takes small coefficients for zero
+            if U is not None:
+                return U.chebyshev_ball()
         A = np.hstack([self.H, norms[:, None]])
         A = np.vstack([A, np.append(np.zeros(n), -1.0)])  # r >= 0
         b = np.append(self.k, 0.0)
@@ -629,7 +751,8 @@ class Polytope:
             return 0.0
         if self.dim == 1:
             return float(V.max() - V.min())
-        return float(_scipy().spatial.ConvexHull(V).volume)
+        Z, size = _evened(V)
+        return float(_scipy().spatial.ConvexHull(Z).volume * np.prod(size))
 
     def sample(self, rng, n: int):
         """``n`` random convex combinations of the vertices (Dirichlet weights): points of
@@ -764,9 +887,10 @@ class Polytope:
     def contains_set(self, other, tol: float = TOL) -> bool:
         """Whether ``other`` (any set with a support function) is a subset: every row
         satisfies :math:`h_{Y}(h_i) \\le k_i` and every equality row holds on all of
-        ``other`` [elementary]. Each comparison allows ``tol`` times the size of the data, so
-        rounding errs towards True by that much; the support values of a polytope ``other``
-        are proven bounds (:meth:`support`), never too small, except that in a direction
+        ``other`` [elementary]. Each comparison allows ``tol`` times the size of the data
+        (of the row's own data where that size is above 1e4, so that the short side of a long set
+        counts), so rounding errs towards True by that much; the support values of a polytope
+        ``other`` are proven bounds (:meth:`support`), never too small, except that in a direction
         without a bound two rows that are parallel up to rounding count as parallel. A
         negative ``tol`` asks for a margin: then a set with equality rows contains
         nothing but sets on which those rows hold exactly (in practice: no inclusion is
@@ -776,23 +900,29 @@ class Polytope:
         if getattr(other, "is_empty", None) is not None and callable(other.is_empty):
             if other.is_empty():
                 return True
-        eps = tol * self._scale()
         support = other.support
         if isinstance(other, Polytope) and tol >= 0:
 
             def support(D):
                 return other._upper_bounds(D, rounded=True)
 
+        def reach():
+            eye = np.eye(self.dim)
+            ends = np.abs(np.asarray(support(np.vstack([eye, -eye])), float))
+            return np.maximum(ends[: self.dim], ends[self.dim :])
+
         if self.H.shape[0]:
             h = np.asarray(support(self.H), float)
             if np.all(h == -np.inf):
                 return True
-            if np.any(h > self.k + eps):
+            if np.any(h > self.k + tol * self._row_tolerance(self.k, self.H, reach)):
                 return False
         if self.H_eq.shape[0]:
             up = np.asarray(support(self.H_eq), float)
             dn = -np.asarray(support(-self.H_eq), float)
-            e = max(eps, 0.0)  # a negative tol asks equality rows to hold exactly
+            e = max(tol, 0.0) * self._row_tolerance(
+                self.k_eq, self.H_eq, reach
+            )  # a negative tol asks equality rows to hold exactly
             if np.any(up > self.k_eq + e) or np.any(dn < self.k_eq - e):
                 return False
         return True
