@@ -25,7 +25,9 @@ old = NeuralNetwork([[[1, 0], [0, 1]], [[-0.5, -0.4]]], [[2, 2], [1.8]])  # -0.5
 new = NeuralNetwork([[[1, 0], [0, 1]], [[-0.49, -0.41]]], [[2, 2], [1.8]])  # retrained
 A, B = np.array([[0.9, 0.1], [0.0, 0.8]]), np.array([[0.0], [0.2]])
 
-r = compare_closed_loops(A, B, old, new, Box([-0.5, -0.5], [0.5, 0.5]), Box([-2, -2], [2, 2]), 20, cells=4)
+r = compare_closed_loops(
+    A, B, old, new, Box([-0.5, -0.5], [0.5, 0.5]), Box([-2, -2], [2, 2]), 20, cells=4
+)
 print(r.valid, r.delta[-1])  # proven for all 20 steps
 low, high = r.second_loop()  # boxes around every run with the new controller
 ```
