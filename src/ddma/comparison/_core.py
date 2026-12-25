@@ -50,6 +50,7 @@ from ..catalogue._entry import (  # noqa: F401 (re-exported by ddma.comparison)
     ValueSet,
 )
 from ..catalogue._registry import get_method, methods, unregister
+from ..core.sampling import SampleLimitExceeded, SampleMeter
 
 
 # The records keep their mappings read-only (MappingProxyType), which pickle cannot copy by
@@ -193,6 +194,15 @@ class Budget:
       R-0065). Off by default. When set, :func:`compare` runs each continuous-time entry
       twice: as usual (without the option) and on the entry strengthened so that its
       result holds at all times, reported under ``"<id>.all_times"``.
+    - ``max_samples``: the most samples of the system one method may use (``None``: no
+      limit), the same number for every method. One sample is one observed transition:
+      a row of the recorded data or one answer of ``view.simulate``. The harness counts them
+      (:class:`ddma.core.SampleMeter`) and refuses more, so a method that cannot work
+      within the limit is reported as not applicable. A limit below ``n_data`` also cuts the
+      recorded data to its first ``max_samples`` rows. Not counted: a model-track method's
+      evaluations of ``view.system`` (it knows the equations), the harness's test points,
+      declared prior knowledge, and what a learning controller observes while it runs in
+      the ``online_control`` task.
     """
 
     n_data: int = 10_000
@@ -200,14 +210,19 @@ class Budget:
     n_test: int = 20_000
     seed: int = 0
     options: Mapping[str, Any] = field(default_factory=dict)
+    max_samples: int | None = None
 
     def __post_init__(self):
         object.__setattr__(self, "options", MappingProxyType(dict(self.options)))
+        # the meter checks the number
+        object.__setattr__(self, "max_samples", SampleMeter(self.max_samples).limit)
 
     def __hash__(self):
         # options is a mapping (unhashable); equal budgets need equal hashes, so leave it
         # out rather than normalise arbitrary option values
-        return hash((self.n_data, self.cells, self.n_test, self.seed, len(self.options)))
+        return hash(
+            (self.n_data, self.cells, self.n_test, self.seed, len(self.options), self.max_samples)
+        )
 
 
 class Context:
@@ -342,7 +357,13 @@ class MethodView:
     __slots__ = ("id", "catalogue_id", "title", "source", "tags", "sets", "spec", "time",
                  "n_x", "n_u", "knowledge", "access", "system", "simulate")  # fmt: skip
 
-    def __init__(self, benchmark, access: str = "data", rng: np.random.Generator | None = None):
+    def __init__(
+        self,
+        benchmark,
+        access: str = "data",
+        rng: np.random.Generator | None = None,
+        meter: SampleMeter | None = None,
+    ):
         from ..catalogue._knowledge import knowledge
 
         sys_ = benchmark.system
@@ -363,7 +384,10 @@ class MethodView:
         if access == "model":
             object.__setattr__(self, "system", sys_)
         if access in ("simulator", "model") and hasattr(sys_, "step"):
-            object.__setattr__(self, "simulate", _simulator(benchmark, rng))
+            simulate = _simulator(benchmark, rng)
+            object.__setattr__(
+                self, "simulate", simulate if meter is None else meter.query(simulate)
+            )
 
     def __getattr__(self, name):
         if name == "system":
@@ -539,28 +563,52 @@ class MethodContext:
     - ``budget``: the run's :class:`Budget` with ``seed=None`` (the seed also fixes the
       test points);
     - :meth:`rng`: as :meth:`Context.rng`, but the purposes of the tasks' test points
-      (:data:`EVALUATION_PURPOSES`) are refused.
+      (:data:`EVALUATION_PURPOSES`) are refused;
+    - with a sample limit (:attr:`Budget.max_samples`): :attr:`samples_left` and
+      :meth:`fit_design`, with which a method picks a design it can pay for. The budget's
+      ``n_data`` is then at most the limit.
     """
 
-    __slots__ = ("_ctx", "budget")
+    __slots__ = ("_ctx", "budget", "meter")
 
-    def __init__(self, context: Context):
+    def __init__(self, context: Context, meter: SampleMeter | None = None):
         from dataclasses import replace
 
+        b = context.budget
+        n = b.n_data if b.max_samples is None else min(b.n_data, b.max_samples)
         object.__setattr__(self, "_ctx", context)
-        object.__setattr__(self, "budget", replace(context.budget, seed=None))
+        object.__setattr__(self, "budget", replace(b, seed=None, n_data=n))
+        object.__setattr__(self, "meter", SampleMeter(b.max_samples) if meter is None else meter)
 
     def __setattr__(self, name, value):
         raise AttributeError("MethodContext is read-only")
 
     def data(self, n: int | None = None):
-        """``(X, U, Xnext)``: see :meth:`Context.data`."""
-        return self._ctx.data(n)
+        """``(X, U, Xnext)``: see :meth:`Context.data`. The rows count towards the sample
+        limit (once, however often they are asked for)."""
+        return self._ctx.data(self._charged(n))
+
+    def _charged(self, n: int | None) -> int:
+        """The number of rows asked for, charged to the meter."""
+        n = self.budget.n_data if n is None else int(n)
+        # Context.data makes a separate draw for each n above the shared draw's size
+        self.meter.charge_recorded(max(n, self._ctx.budget.n_data), n)
+        return n
+
+    @property
+    def samples_left(self) -> int | None:
+        """Samples the method may still use (``None``: no limit)."""
+        return self.meter.left
+
+    def fit_design(self, cost, designs, *, limit: int | None = None):
+        """The first of ``designs`` (in order of preference) whose ``cost(design)`` in samples
+        fits the limit (:meth:`ddma.core.SampleMeter.fit`); without a limit the first."""
+        return self.meter.fit(cost, designs, limit=limit)
 
     def transitions(self, n: int | None = None):
         """The same data as a :class:`ddma.core.TransitionData` with the record of how they
         were drawn (:meth:`Context.transitions`)."""
-        return self._ctx.transitions(n)
+        return self._ctx.transitions(self._charged(n))
 
     @property
     def sampling(self):
@@ -729,6 +777,12 @@ class Run:
                 "n_test": self.budget.n_test,
                 "seed": self.budget.seed,
                 "options": {k: _plain(v) for k, v in self.budget.options.items()},
+                # only when set, so that runs without a limit read as before
+                **(
+                    {}
+                    if self.budget.max_samples is None
+                    else {"max_samples": self.budget.max_samples}
+                ),
             },
         }
 
@@ -1016,8 +1070,9 @@ def _run_method_body(method: MethodEntry, context: Context, raise_errors: bool):
             reason = _out_of_scope(method, benchmark)
         if reason is None and context.between_samples_reason is not None:
             reason = f"between sampling instants: {context.between_samples_reason}"
+        meter = SampleMeter(budget.max_samples)
         if reason is None:
-            view = MethodView(benchmark, method.access, context.rng("simulator-disturbance"))
+            view = MethodView(benchmark, method.access, context.rng("simulator-disturbance"), meter)
             reason = method.applies(view)
             if reason is None and method.data_needs is not None and context.sampling:
                 # entries without a data record fail in ctx.data() as before
@@ -1027,15 +1082,19 @@ def _run_method_body(method: MethodEntry, context: Context, raise_errors: bool):
         if reason is not None:
             return Run(**base, status="not_applicable", message=reason, budget=budget), None
         t0 = time.perf_counter()
-        out = method.run(view, MethodContext(context))
+        out = method.run(view, MethodContext(context, meter))
         dt = time.perf_counter() - t0
         repeats = int(budget.options.get("timing_repeats", 1))
         if repeats > 1:
             # wall time is noisy: run again on the same data and keep the mean (the
             # result of the first run is the one evaluated)
             for _ in range(repeats - 1):
+                fresh = SampleMeter(budget.max_samples)  # every repeat may use the whole limit
+                again = MethodView(
+                    benchmark, method.access, context.rng("simulator-disturbance"), fresh
+                )
                 t0 = time.perf_counter()
-                method.run(view, MethodContext(context))
+                method.run(again, MethodContext(context, fresh))
                 dt += time.perf_counter() - t0
             dt /= repeats
         if not isinstance(out, Outcome):
@@ -1048,6 +1107,8 @@ def _run_method_body(method: MethodEntry, context: Context, raise_errors: bool):
                 if callable(out.record):
                     out.record = out.record()
                 record = summarize_record(out.record)
+            except SampleLimitExceeded:
+                raise
             except Exception as exc:
                 if raise_errors:
                     raise
@@ -1064,6 +1125,12 @@ def _run_method_body(method: MethodEntry, context: Context, raise_errors: bool):
         else:
             values.update(task.evaluate(benchmark, out, context))
             pointwise = dict(values.pop(POINTWISE, None) or {})
+        if budget.max_samples is not None:
+            values["samples_drawn"] = meter.used
+            note = f"sample limit {budget.max_samples:,}: {meter.used:,} used"
+            if method.access == "model":
+                note += " (evaluations of the known equations are not counted)"
+            notes.append(note)
         if task.notes is not None:
             notes.extend(task.notes(benchmark))
         sampled = benchmark.setup.get("sampled")
@@ -1082,6 +1149,9 @@ def _run_method_body(method: MethodEntry, context: Context, raise_errors: bool):
             )
     except NotApplicable as exc:  # applicability that depends on the budget
         return Run(**base, status="not_applicable", message=str(exc), budget=budget), None
+    except SampleLimitExceeded as exc:
+        reason = f"sample limit: {exc}"
+        return Run(**base, status="not_applicable", message=reason, budget=budget), None
     except Exception as exc:  # reported, so that one failing method does not stop the rest
         if raise_errors:
             raise
@@ -1126,6 +1196,7 @@ def compare(
     store=None,
     refresh: bool | Sequence[str] = False,
     workers: int | None = None,
+    max_samples: int | str | None = None,
 ) -> Results:
     """Run every method on every benchmark entry (all against all).
 
@@ -1135,6 +1206,12 @@ def compare(
     mapping from ID to budget; entries not in the mapping use the preset (``"quick"``, the CI
     size, or ``"full"``) from :func:`default_budget`. All methods on one entry share one data
     draw.
+
+    ``max_samples``: one sample limit for every method (:attr:`Budget.max_samples`). A
+    number is used on every entry, and the recorded data get that many rows too, so methods
+    on recorded data and methods that ask a simulator may use the same number.
+    ``"n_data"`` keeps each entry's recorded data and takes its size as the limit. By default
+    the budgets decide (the presets set no limit).
 
     ``seeds``: run everything once per seed (the budget's ``seed`` replaced), so that the
     tables show the spread over data draws and test points: :meth:`Results.table` then
@@ -1184,8 +1261,10 @@ def compare(
 
     def budget_of(b):
         if isinstance(budgets, Budget):
-            return budgets
-        return (budgets or {}).get(b.id) or default_budget(b.id, preset)
+            budget = budgets
+        else:
+            budget = (budgets or {}).get(b.id) or default_budget(b.id, preset)
+        return with_sample_limit(budget, max_samples)
 
     if workers is not None and workers != 1:
         return _compare_in_processes(
@@ -1213,6 +1292,20 @@ def compare(
                 if progress is not None:
                     progress(r)
     return Results(tuple(runs))
+
+
+def with_sample_limit(budget: Budget, max_samples: int | str | None) -> Budget:
+    """``budget`` with one sample limit for every method: a number sets both the limit and
+    the size of the recorded data, ``"n_data"`` takes the budget's own data size as the limit,
+    ``None`` changes nothing."""
+    if max_samples is None:
+        return budget
+    if isinstance(max_samples, str):
+        if max_samples != "n_data":
+            raise ValueError(f"max_samples must be a number or 'n_data', got {max_samples!r}")
+        return replace(budget, max_samples=budget.n_data)
+    limited = replace(budget, max_samples=max_samples)
+    return replace(limited, n_data=limited.max_samples)
 
 
 def run_label(context) -> str:
@@ -2010,4 +2103,5 @@ __all__ = [
     "run_method",
     "tasks",
     "unregister",
+    "with_sample_limit",
 ]

@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from ..catalogue import Complexity, ComplexityStep, Outcome
+from ..catalogue import Complexity, ComplexityStep, NotApplicable, Outcome
 from ..catalogue._helpers import KAZEMI, CellSet, _summary
 from ..catalogue._knowledge import knowledge
 from ..catalogue._reach import _check_pairs, _metrics, _needs_reach, _radius_note, _setup, _solve
@@ -56,16 +56,30 @@ from .grid_reach import FRR_SOURCE, REACH_SOURCE, GridReachController
     ),
 )
 def _kazemi_reach(view, ctx):
-    from .scenario_growth import FlowLipschitz, build_scenario_abstraction
+    from .scenario_growth import (
+        FlowLipschitz,
+        build_scenario_abstraction,
+        pair_sample_size,
+        pair_violation_level,
+    )
 
     F = knowledge(view).flow
     X, Xp, inputs = _setup(view, ctx)
     opts = ctx.budget.options
     _check_pairs(Xp, inputs, ctx, "kazemi")
     L = FlowLipschitz(F.L_x + F.L_w, origin="given", certified=bool(F.certified))
+    zeta, beta = float(opts.get("zeta", 0.01)), float(opts.get("beta", 0.01))
+    if ctx.samples_left is not None:
+        pairs = Xp.n_cells * len(inputs)
+        most = ctx.samples_left // pairs - 1  # one more per pair: the nominal successor
+        if pair_sample_size(zeta, beta / pairs, view.n_x) > most:
+            try:
+                zeta = pair_violation_level(max(most, 0), beta / pairs, view.n_x)
+            except ValueError as e:
+                raise NotApplicable(f"sample limit: {e}") from None
     abst = build_scenario_abstraction(
         view.simulate, Xp, inputs, F.w_bar, F.tau, L,
-        float(opts.get("zeta", 0.01)), float(opts.get("beta", 0.01)),
+        zeta, beta,
         rng=ctx.rng("scenario-growth-samples"), domain=(X.lo, X.hi),
     )  # fmt: skip
     ctrl = GridReachController(_solve(view, abst), abst.guarantee, time=view.time)
@@ -76,6 +90,8 @@ def _kazemi_reach(view, ctx):
         f"confidence 1 - beta, beta = {abst.beta:.3g}; " + _radius_note(abst.reach, abst.enabled),
         f"Lipschitz constant of the flow in (x, w): L_x + L_w from {F.origin}",
     )
+    if ctx.samples_left is not None:
+        notes += (f"violation level zeta = {abst.zeta:.3g}",)
     return Outcome(
         _summary(ctrl.guarantee), CellSet(ctrl), _metrics(abst, ctrl, n_sim), "winning cells",
         notes,

@@ -480,6 +480,8 @@ def key_components(method, context, *, method_version: str | None = None) -> dic
         "seed": budget.seed,
         "options": _plain_options(budget.options),
         "data": data_digest(context),
+        # only when set, so that the keys of runs stored without a limit stay valid
+        **({} if budget.max_samples is None else {"max_samples": budget.max_samples}),
     }
 
 
@@ -558,6 +560,7 @@ def _run_state(run) -> dict[str, Any]:
             "n_test": b.n_test,
             "seed": b.seed,
             "options": dict(b.options),
+            "max_samples": b.max_samples,
         },
         "missing": tuple(run.missing),
         "access": run.access,
@@ -968,6 +971,7 @@ class ResultStore:
                 n_test=b.get("n_test", 20_000),
                 seed=b.get("seed", 0),
                 options=b.get("options") or {},
+                max_samples=b.get("max_samples"),
             )
             ctx = Context(bench, budget)
             components = key_components(method, ctx, method_version=version)

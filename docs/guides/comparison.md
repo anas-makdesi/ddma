@@ -472,6 +472,47 @@ Across all entries, how often each method is on the front, dominates or is domin
 Markdown(res.dominance_counts())
 ```
 
+## One sample limit for every method
+
+Some methods learn from recorded data, others ask a simulator for as many samples as they
+like. A larger safe set then may only show that a method used more samples. `max_samples`
+gives every method the same limit (design of ddma, no source):
+
+```python
+cmp.compare(["polynomial_samari_reach"], max_samples=20_000)  # or max_samples="n_data"
+```
+
+On the command line: `--max-samples 20000` or `--max-samples n_data`.
+
+- **One sample** is one observed transition $(x, u, x^+)$: a row of the recorded data or one
+  answer of `view.simulate`. The harness counts them ({class}`ddma.core.SampleMeter`) and
+  reports the count as `samples_drawn`; rows that a method reads twice count once.
+- A **number** is the limit on every entry, and the recorded data get that many rows too, so
+  both kinds of methods may use the same number. `"n_data"` keeps the recorded data of each
+  entry and takes its size as the limit. `Budget(max_samples=...)` sets a limit alone; it cuts
+  recorded data that are longer.
+- **No limit** is the default, and then every result is what it was before.
+
+A method that chooses its own samples picks fewer of them, on the same grid:
+
+| method | under the limit |
+|---|---|
+| growth bounds (Ajeleye et al. 2023), bounded derivatives on their data | fewer sub-cells per axis, at least one |
+| bounded derivatives with estimated bounds | at most half of the limit for the grid data, the rest recorded data for the bounds (a choice of ddma) |
+| scenario growth bounds (Kazemi et al. 2024), sampled successors (Devonport et al. 2021) | fewer samples per pair, with the smallest violation level $\zeta$ that this number supports for the same $\beta$ |
+| sampled bisimulation (Lavaei and Frazzoli 2023), agents of a network (Samari et al. 2026) | fewer samples, hence a larger precision $\varepsilon$ |
+| random exploration (Coppola et al. 2026) | fewer runs |
+
+The new design depends on the limit only, never on the samples drawn, so each guarantee holds
+as before, with its new numbers [elementary]. When even the smallest design is too
+large, the run is "not applicable" and the message says how many samples it needs. The grid
+is not made coarser: choose `cells` or `cells_per_axis` for that.
+
+Not counted: evaluations of the known equations on the model track (`view.system`; such a
+method shows `samples_drawn` 0 unless it records data), the harness's own test points, given
+bounds such as Jacobian bounds, and what a learning controller observes while it runs in the
+`online_control` task.
+
 ## Adding a method
 
 The result object is read only through optional capabilities, each a protocol:
@@ -503,7 +544,9 @@ and model-based methods are not mixed up. A method that chooses where to sample 
 black-box simulator or an experiment, as the data-driven growth bounds of
 [ajeleye2023datadriven]) registers with `access="simulator"`: its view has
 `view.simulate(x, u)`, one observed successor per state row with a disturbance the harness
-draws from the entry's noise, and its runs form the simulator track. A benchmark or
+draws from the entry's noise, and its runs form the simulator track. It should pick its number
+of samples with `ctx.fit_design(cost, designs)`, which returns the first design that the sample
+limit allows (without a limit, the first). A benchmark or
 comparison may use only one track when that compares its methods better. `applies` returns `None` or the reason the method
 cannot run on an entry. The result only needs the capabilities of its task: here, a
 disc-shaped "invariant set" with a constant input, and a probabilistic guarantee.
@@ -611,7 +654,7 @@ python -m ddma.comparison.store table runs/store      # score tables, nothing re
 A run is found again by its *key*: the method's name, its `version` (raise it in
 `register(..., version="2")` whenever a change can change the method's results), its fixed
 parameters, the entry (ID and a fingerprint of its sets, specification and setup), the
-budget (sizes, seed, the options that change results; `workers` and `timing_repeats` are
+budget (sizes, seed, the sample limit if set, the options that change results; `workers` and `timing_repeats` are
 left out) and a digest of the shared data draw. The code version (git commit, ddma
 version) and the machine are recorded with each run but are not part of the key, so an
 unrelated change does not throw away an overnight run. `refresh=True` (or

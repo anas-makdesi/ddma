@@ -88,14 +88,14 @@ def _trajectories(view, ctx, T: int):
     xs, us, xn = [], [], []
     while len(xs) < T:
         x = X0.sample(rng, 1)
-        for _ in range(TRAJECTORY_LENGTH):
+        for _ in range(min(TRAJECTORY_LENGTH, T - len(xs))):  # no sample beyond T
             u = U.sample(rng, 1)
             x1 = np.asarray(view.simulate(x, u), float).reshape(1, -1)
             xs.append(x[0])
             us.append(u[0])
             xn.append(x1[0])
             x = x1
-    return np.array(xs[:T]), np.array(us[:T]), np.array(xn[:T])
+    return np.array(xs), np.array(us), np.array(xn)
 
 
 def _models(view, ctx, simulate: bool = False, constrained: bool = False):
@@ -107,7 +107,9 @@ def _models(view, ctx, simulate: bool = False, constrained: bool = False):
 
     k = knowledge(view)
     if simulate:
-        X, U, Xn = _trajectories(view, ctx, _n_data(view, ctx, 8))
+        T = _n_data(view, ctx, 8)
+        T = T if ctx.samples_left is None else min(T, ctx.samples_left)
+        X, U, Xn = _trajectories(view, ctx, T)
     else:
         T = _n_data(view, ctx, default=MZ_DATA_CONSTRAINED if constrained else MZ_DATA)
         X, U, Xn = ctx.data(min(T, ctx.budget.n_data))
