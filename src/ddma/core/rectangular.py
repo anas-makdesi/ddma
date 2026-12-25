@@ -17,7 +17,7 @@ from collections.abc import Iterable, Sequence
 
 import numpy as np
 
-__all__ = ["ClippedGrid", "RectangularPartition"]
+__all__ = ["ClippedGrid", "RectangularPartition", "UnboundedGrid"]
 
 
 class RectangularPartition:
@@ -361,3 +361,54 @@ class ClippedGrid(RectangularPartition):
 
     def __repr__(self) -> str:
         return f"ClippedGrid(shape={self.shape}, lo={self.lo}, hi={self.hi})"
+
+
+class UnboundedGrid(RectangularPartition):
+    """A rectangular partition whose outermost edges may be infinite, for example the timer
+    cells :math:`[0, 1), [1, 2), [2, \\infty)` of ``UnboundedGrid([[0, 1, 2, np.inf]])``.
+
+    A timer or counter that matters only up to a value then needs one last cell instead of an
+    end at which its flow stops (the idea of the clock regions "greater than the largest
+    constant" of Alur and Dill 1994, Def. 4.3, which are open below: :math:`x > c`).
+    An unbounded cell has no centre and no width, so grids built on cell sizes or centres
+    refuse it: :meth:`cell_centers` and :meth:`lattice` raise ValueError."""
+
+    def __init__(self, edges):
+        given = [np.asarray(e, dtype=float).copy() for e in edges]
+        for i, e in enumerate(given):
+            if e.ndim == 1 and np.any(np.isnan(e)):
+                raise ValueError(f"edges[{i}] must be numbers")
+        inner = []  # the checks of the base class, with the infinite ends set aside
+        for e in given:
+            f = e.copy()
+            if e.ndim == 1 and e.size >= 2 and not np.all(np.isfinite(e)):
+                if e[0] == -np.inf:
+                    low = np.where(np.isfinite(e), e, 0.0)[1:].min()
+                    f[0] = low - 1.0 - abs(low)
+                if e[-1] == np.inf:
+                    top = np.where(np.isfinite(e), e, 0.0)[:-1].max()
+                    f[-1] = top + 1.0 + abs(top)
+            inner.append(f)
+        super().__init__(inner)
+        self.edges = given
+        self._uniform = [u and bool(np.all(np.isfinite(e))) for u, e in zip(self._uniform, given)]
+
+    def project(self, dims) -> UnboundedGrid:
+        """The grid of the coordinates ``dims``."""
+        return UnboundedGrid([self.edges[d] for d in dims])
+
+    def cell_centers(self, idx) -> np.ndarray:
+        """Centres of bounded cells; ValueError when a cell is unbounded."""
+        lo, hi = self.cell_bounds(idx)
+        if not (np.all(np.isfinite(lo)) and np.all(np.isfinite(hi))):
+            raise ValueError("an unbounded cell has no centre")
+        return 0.5 * (lo + hi)
+
+    def lattice(self) -> tuple[np.ndarray, np.ndarray]:
+        """As the base class; ValueError when an edge is infinite."""
+        if not all(np.all(np.isfinite(e)) for e in self.edges):
+            raise ValueError("a partition with infinite edges has no lattice")
+        return super().lattice()
+
+    def __repr__(self) -> str:
+        return f"UnboundedGrid(shape={self.shape}, lo={self.lo}, hi={self.hi})"

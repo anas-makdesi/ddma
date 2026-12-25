@@ -92,6 +92,7 @@ guides/behaviours
 guides/benchmarks
 guides/comparison
 guides/composition
+guides/hybrid
 guides/constants
 guides/implicit
 guides/data

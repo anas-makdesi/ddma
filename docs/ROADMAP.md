@@ -536,7 +536,11 @@ names what the core must not rule out.
 - **Hybrid automata.** A state is a discrete mode together with a continuous state; guards
   restrict transitions and resets map states between modes. The core must allow product
   state spaces with a mode index, mode-dependent dynamics, and transitions that are enabled
-  only on a set.
+  only on a set. **The general part is built** (24 Dec 2026, R-0181,
+  [#330](https://github.com/anas-makdesi/ddma/pull/330)): modes, guards, resets, jumps chosen
+  by the controller or by the surroundings, and steps of fixed length with both orders of jump
+  and flow. Next, one pull request each: Girard and Martin 2012 (#66), then Alur and Dill 1994
+  (#43), which also needs a relation without time. Not covered yet: several jumps in one step.
 - **Timed automata.** Clocks as continuous states with rate one, clock constraints as guards,
   zone abstractions as a further abstract system type. The core must not assume a single
   sampling period for every system, and the abstract-system type must stay open beyond

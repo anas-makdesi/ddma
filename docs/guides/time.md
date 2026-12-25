@@ -47,6 +47,8 @@ the comparison harness for every continuous-time entry it samples (the scheme gi
 | `one_time` | a probability bound at one time fixed in advance, on a continuous-time random system ({mod}`ddma.methods.stochastic_deviation`) | says nothing about other times or several times together |
 | `steps` | discrete time with no link, or an `approximation` link | at every step (of the discretised model, not of the continuous-time system) |
 | `none` | a static map | no time |
+| `jump_sides` | a hybrid system whose steps were restricted so ({doc}`hybrid`) | at sampling instants (tau = ...) and on both sides of every jump |
+| `event_order` | methods on hybrid systems without fixed steps | in the order of events, whatever their times |
 
 Where it appears:
 

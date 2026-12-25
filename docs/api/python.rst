@@ -9,6 +9,7 @@ Data and partitions
 -------------------
 
 .. autoclass:: RectangularPartition
+.. autoclass:: UnboundedGrid
 
 ``ddma.FinitePointPartition`` is :class:`ddma.core.FinitePointPartition`, the partition of a
 finite input set into its points (roadmap M1.3; see the core records below).
@@ -3152,6 +3153,48 @@ Modes, switched systems and networks (core change 3; see :doc:`../guides/composi
    :members: part, component_inputs, to_dict
 .. autoclass:: ddma.core.LinearCoupling
    :members: bind, to_dict
+
+Hybrid systems: modes in the state, guards, resets, steps of fixed length (see
+:doc:`../guides/hybrid`):
+
+.. automodule:: ddma.core.hybrid
+   :no-members:
+.. autoclass:: ddma.core.AffineReset
+   :members: assign, box_image, open_image, to_dict
+.. autoclass:: ddma.core.HybridInputs
+   :members: contains, to_dict
+.. autoclass:: ddma.core.HybridStep
+   :members: instants_only, capabilities, step, to_dict
+.. autoclass:: ddma.core.HybridSystem
+   :members: can_jump, jump, flow, capabilities, from_switched, from_piecewise, to_dict
+.. autoclass:: ddma.core.HybridTime
+   :members: to_dict
+.. autoclass:: ddma.core.ModeJump
+   :members: in_guard, apply, to_dict
+.. autoclass:: ddma.core.ModeRegions
+   :members: contains, to_dict
+.. autoclass:: ddma.core.StepRule
+   :members: assumptions, to_dict
+.. autofunction:: ddma.core.jump_choosers
+.. autofunction:: ddma.core.register_jump_chooser
+.. autofunction:: ddma.core.register_step_rule
+.. autofunction:: ddma.core.step_rules
+.. automodule:: ddma.core.hybrid_finite
+   :no-members:
+.. autoclass:: ddma.core.ModeFlowBounds
+   :members: flow_box, assumptions
+.. autoclass:: ddma.core.ModeFlowBox
+.. autoclass:: ddma.core.HybridAbstraction
+   :members: relation, offsets, n_states, n_inputs, finite_transitions, state_of, cell_of, states_inside, restrict, as_abstraction
+.. autoclass:: ddma.core.JumpInputPoints
+   :members: concrete_inputs, to_dict
+.. autoclass:: ddma.core.ModeCellMembership
+   :members: abstract_state, contains, to_dict
+.. autoclass:: ddma.core.OracleFlow
+   :members: flow_box, period, assumptions
+.. autoclass:: ddma.core.RateFlow
+   :members: flow_box, system, flow, assumptions
+.. autofunction:: ddma.core.build_hybrid_abstraction
 
 Static set-valued maps (roadmap M1.5):
 
