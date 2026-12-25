@@ -321,6 +321,8 @@ def test_staying_safe_outside_of_the_grid_is_possible(steps):
     b = core.probability_bounds(r.as_abstraction([-1, 0, 1]), steps, safe=np.ones(41, bool))
     np.testing.assert_allclose(b.upper, 1, atol=1e-12)
     assert b.lower[40] == 0
+    assert "success in upper" in b.guarantee.claim.conditions
+    assert "has failed" not in b.guarantee.claim.conditions
     none = core.probability_bounds(r.as_abstraction([-1, 0, 1]), steps, safe=np.zeros(41, bool))
     np.testing.assert_allclose(none.upper[40], 1)  # some of its states may be safe
     assert not none.upper[:40].any() and not none.lower.any()

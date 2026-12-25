@@ -1006,7 +1006,11 @@ def probability_bounds(
             else "controllers whose input at each step answers an abstract input enabled in the "
             "cell"
         )
-    if not transitions.enabled_mask.any(axis=1).all():
+    acts = transitions.enabled_mask.any(axis=1)
+    if (outside := _doubtful(finite)) is not None:
+        acts = np.delete(acts, outside)
+        conditions += "; leaving the grid counts as a failure in lower and a success in upper"
+    if not acts.all():
         conditions += "; a run that reaches a state without an enabled abstract input has failed"
     item = "R-0100, items 1, 2" if memory else "R-0096, item 6"
     sources = (

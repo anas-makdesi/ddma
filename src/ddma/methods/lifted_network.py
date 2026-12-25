@@ -23,9 +23,8 @@ computed on the network of small models carry over.
 2. :func:`relate_network` finds or checks the radii, and returns a :class:`NetworkRelation`;
 3. :meth:`NetworkRelation.as_abstraction` gives the core record. With a grid for every part,
    :func:`ddma.methods.coupling_compensator.robust_bounds` finds a controller and bounds its
-   probability of success. :func:`ddma.core.probability_bounds` is not for these models: it refuses
-   goals given as sets, and for goals given as masks it takes the outside of the grids for a
-   failure, which makes its upper bound too low.
+   probability of success. :func:`ddma.core.probability_bounds` refuses goals given as sets for
+   these models; with goals given as masks its bounds hold but are looser.
 
 What ddma does differently is listed on the method page. The inputs of the concrete parts must be
 unlimited, as in the source.

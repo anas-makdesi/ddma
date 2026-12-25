@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import itertools
 from fractions import Fraction
+from math import factorial
 
 import numpy as np
 
@@ -123,13 +124,13 @@ def _nullspace(E, n, tol=1e-10):
     return Vt[rank:].T.copy()
 
 
-def _widths(size, far):
+def _widths(size, far, always=False):
     """Per coordinate the number to divide by before Qhull or the solver sees the data, or ``None``
-    when they can take it as it is. ``size``: the widths of a set, ``far``: its largest coordinate.
+    when they can take it as it is (never with ``always``). ``size``: the widths of a set, ``far``: its largest coordinate.
     Coordinates that are flat (``FLAT``) are not enlarged: they get a width next to which the
     rounding of ``far`` stays below 1e-10."""
     wide = size > FLAT * far
-    if not wide.any() or size[wide].min() * UNEVEN >= far:
+    if not always and (not wide.any() or size[wide].min() * UNEVEN >= far):
         return None
     return np.where(wide, size, max(size.max(), 1e-5 * far))
 
@@ -164,8 +165,10 @@ def _hull_rep(V):
         M = M / w
         return M / np.linalg.norm(M, axis=1, keepdims=True)
 
-    H, H_eq = unit(H), unit(H_eq)
+    H = unit(H)
     k = (H @ V.T).max(axis=1)
+    if len(H_eq):  # the division can make the normals nearly parallel
+        H_eq = np.linalg.qr(unit(H_eq).T)[0].T
     return H, k, H_eq, H_eq @ lo + H_eq @ (V - lo).mean(axis=0), V[corners]
 
 
@@ -181,7 +184,11 @@ def _hull_rows(V, flat, numbers=False):
     kept: a point x of the kept rows violates a dropped one by at most
     ``1e-10 * (|x|_1 + s)`` [elementary]. This bounds each row, not the distance to the hull:
     the tip of a needle can move by more. On divided points the rows are compared there, where
-    no set is a needle, and up to the rounding of the points, which the division enlarges."""
+    no set is a needle, and up to 1e-9 or the rounding of the points, which the division enlarges:
+    a corner cut off by less than that is not cut off in the rows. All points still satisfy them.
+
+    There is no absolute smallest size: points that should all be 0 and differ by rounding give a
+    tiny full-dimensional set."""
     m, n = V.shape
     c = V.mean(axis=0)
     W = V - c
@@ -210,7 +217,7 @@ def _hull_rows(V, flat, numbers=False):
         H = (a / s[:r]) @ U.T
         H /= np.linalg.norm(H, axis=1, keepdims=True)
         k = (H @ V.T).max(axis=1)
-        keep = _distinct(hull.equations, max(1e-9, 1e-14 * scale / s[r - 1]))
+        keep = _distinct(hull.equations, max(1e-9, 2e-15 * scale / s[r - 1]))
     else:
         H = a @ U.T
         H[np.abs(H) < 1e-15] = 0.0  # round-off of the change of coordinates
@@ -594,7 +601,10 @@ class Polytope:
         even = self._even()
         try:
             X = self._corners() if even is None else even[1] + even[2] * even[0]._corners()
-        except RuntimeError:  # numerically degenerate: the rows as they are may still do
+        except (
+            RuntimeError,
+            np.linalg.LinAlgError,
+        ):  # numerically degenerate: the rows as they are may still do
             if even is None:
                 raise
             X = self._corners()
@@ -629,8 +639,7 @@ class Polytope:
             and norms.max(initial=1.0) <= UNEVEN
         ):
             return None
-        w = _widths(size, far)
-        w = np.exp2(np.ceil(np.log2(size if w is None else w) - 1))
+        w = np.exp2(np.ceil(np.log2(_widths(size, far, always=True)) - 1))
         c = b.lo + 0.5 * size
         exact_c = [Fraction(float(v)) for v in c]
 
@@ -750,15 +759,23 @@ class Polytope:
         containing it, recursively down to simplices. Any two simplices then meet in a common
         face (the facet triangulations agree on shared faces because every face is pulled at
         its own lowest vertex). Facets and incidences in floating point (Qhull), tolerance
-        :math:`10^{-9}` of the polytope's size, in every direction when its sides differ a lot (a
+        :math:`10^{-9}` of the polytope's size (more far from the origin, where vertices are
+        known less well; the volumes of the simplices are checked to add up), in every direction when its sides differ a lot (a
         triangulation keeps its properties under an invertible affine map [elementary])."""
-        V = _principal(np.asarray(self.vertices(), float))[0]
+        X = np.asarray(self.vertices(), float)
+        V, S, _ = _principal(X)
         n = self.dim
         if V.shape[0] < n + 1 or self.chebyshev_ball()[1] <= 0:
             raise ValueError("triangulation() needs a full-dimensional polytope")
         tol = 1e-9 * max(1.0, float(np.abs(V).max()))
-        out = _pull(V, tuple(range(V.shape[0])), n, tol)
-        return np.array(sorted(out), int).reshape(-1, n + 1)
+        if S is not None:  # the rounding of the vertices, enlarged by S
+            tol = max(tol, 1e-12 * float((np.abs(S) @ np.abs(X).max(axis=0)).max()))
+        out = np.array(sorted(_pull(V, tuple(range(V.shape[0])), n, tol)), int).reshape(-1, n + 1)
+        parts = np.abs(np.linalg.det(V[out[:, 1:]] - V[out[:, :1]])).sum() / factorial(n)
+        whole = np.ptp(V) if n == 1 else _scipy().spatial.ConvexHull(V).volume
+        if abs(parts - whole) > 1e-6 * whole:
+            raise RuntimeError("the triangulation failed: its simplices do not fill the polytope")
+        return out
 
     def chebyshev_ball(self) -> tuple[np.ndarray, float]:
         """Centre and radius of the largest Euclidean ball inside the set

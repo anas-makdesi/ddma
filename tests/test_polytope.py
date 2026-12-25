@@ -9,6 +9,7 @@ hull are among the points; (X - W) + W lies in X.
 
 from __future__ import annotations
 
+import math
 import pickle
 
 import numpy as np
@@ -449,3 +450,32 @@ def test_long_boxes_in_space_have_six_facets():
 def test_facets_with_a_row_of_another_length():
     P = Polytope([[1e9, 0], [-1, 0], [0, 1], [0, -1]], [1e9, 0, 1, 0])
     assert [len(V) for _, _, V in P.facets()] == [2] * 4
+
+
+@pytest.mark.parametrize("factor", [1e5, 1e-5, 1e9])
+@pytest.mark.parametrize("k", [[0.1 + 0.2, -0.3], [1.0, -1.0], [np.nextafter(1, 2), -1.0]])
+def test_a_side_of_a_cell_with_a_row_of_another_length(factor, k):
+    """The second coordinate is constant, or one rounding error wide."""
+    P = Polytope([[factor, 0], [-1, 0], [0, 1], [0, -1]], [factor, 0, *k])
+    _same_points(P.vertices(), [[0, k[0]], [1, k[0]]], [1, 1])
+
+
+@pytest.mark.parametrize("n, at", [(3, 1e7), (4, 1e6)])
+def test_triangulations_far_from_the_origin_fill_the_set(n, at):
+    rng = np.random.default_rng(0)
+    for _ in range(10):
+        c = at * rng.normal(size=n)
+        A = rng.normal(size=(3, n))
+        A /= np.linalg.norm(A, axis=1, keepdims=True)
+        E = np.eye(n)
+        P = Polytope(np.vstack([E, -E, A]), np.r_[c + 1, 1 - c, A @ c + 0.8])
+        V, S = P.vertices(), P.triangulation()
+        parts = np.abs(np.linalg.det(V[S[:, 1:]] - V[S[:, :1]])).sum() / math.factorial(n)
+        assert parts == pytest.approx(P.volume(), rel=1e-5)
+
+
+def test_equality_rows_of_a_long_segment_are_orthonormal():
+    V = np.array([[0, 0, 0], [1, 3e9, 7e9]])
+    P = Polytope.from_vertices(V)
+    np.testing.assert_allclose(P.H_eq @ P.H_eq.T, np.eye(2), atol=1e-12)
+    assert np.all(np.abs(P.H_eq @ V.T - P.k_eq[:, None]) < 1e-5)
