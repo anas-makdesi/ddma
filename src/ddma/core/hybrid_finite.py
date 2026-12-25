@@ -12,20 +12,30 @@ of the step, and a *tube*, a box that holds the states at all times of the step.
 what makes the answer honest inside the step:
 
 - a pair is refused when its tube leaves the mode's region, or when the surroundings could
-  jump on the way, unless that jump is computed (``inside="tubes"``: the part of the tube in the
-  guard, reset, and flowed on in the new mode for any remaining time);
-- a pair is refused when the controller's jump and one of the surroundings could fall into the
-  same step;
-- where the jump of the surroundings is computed, a system in which a second one could follow
-  in the same step is refused with an error.
+  jump on the way, unless their jumps are computed (``inside="tubes"``: the part of the tube in
+  the guard, reset, and flowed on in the new mode for the time that is left);
+- a pair is refused when the controller's jump and those of the surroundings could be more than
+  ``max_jumps`` in one step;
+- where the jumps of the surroundings are computed, a system in which more than ``max_jumps``
+  could follow each other in one step is refused with an error.
+
+**Several jumps in one step** (register R-0230, new). After each jump the builder keeps the box
+the state landed in and the earliest and latest time of the step at which that can happen. The
+next jump is looked for only in the time that is left, so the search ends when the time is used
+up. For this the bounds must say where the state is between two times
+(:meth:`RateFlow.tube_between`, :meth:`RateFlow.times_in`; ``between`` of :class:`OracleFlow`);
+bounds that know only the whole step stay correct, but then a jump may follow at once.
+Enclosing the times at which a guard can be crossed is known from reachability analysis
+(Ramdani and Nedialkov 2011).
 
 :class:`RateFlow` bounds flows with constant rates (timers, tanks, integrators), exactly up to
 outward rounding. :class:`OracleFlow` wraps any successor oracle of ddma.
 
 Closest published work found: Zutshi, Sankaranarayanan and Tiwari 2012 (CAV, p. 350) over-
 approximate a sampled hybrid system for *verification*, also with at most one jump of the plant
-per sampling period (there from a least time between jumps). The version for controllers, with the
-two kinds of choosers and the refusals above, was not found and is marked new.
+per sampling period (there from a least time between jumps, which also bounds the number of
+jumps in general, Sec. 3.1). The version for controllers, with the two kinds of choosers, several
+jumps per step and the refusals above, was not found and is marked new.
 """
 
 from __future__ import annotations
@@ -57,6 +67,8 @@ __all__ = [
 
 #: theory-register ID: the finite model of a hybrid step is related to it (new)
 HYBRID_RESULT = "R-0181"
+#: theory-register ID: several jumps in one step, with the times at which they can happen (new)
+SEVERAL_RESULT = "R-0230"
 FRR_SOURCE = Citation("reissig2017feedback", "Def. V.2 (feedback refinement relation)")
 
 
@@ -78,7 +90,18 @@ class ModeFlowBox(NamedTuple):
 
 @runtime_checkable
 class ModeFlowBounds(Protocol):
-    """Bounds on the flow of one mode over one step."""
+    """Bounds on the flow of one mode over one step.
+
+    Two optional methods make the jumps inside a step sharper; without them the tube of the whole
+    step is used for every part of it:
+
+    - ``tube_between(lo, hi, u, t0, t1) -> (lo, hi)``: boxes that hold the states at all times
+      from ``t0`` to ``t1`` after the start in the boxes ``[lo, hi]`` (rows; ``t0 <= t1`` one
+      number per row);
+    - ``times_in(lo, hi, u, S_lo, S_hi, t1) -> (hit, first, last)``: per row an interval that
+      holds every time in ``[0, t1]`` at which a state can lie in the box ``[S_lo, S_hi]``;
+      ``hit`` is False where there is none. Without it the time is cut into pieces.
+    """
 
     def flow_box(self, lo, hi, open_hi, u, duration) -> ModeFlowBox:
         """The :class:`ModeFlowBox` of the boxes ``[lo, hi]`` (k, n) under the input point ``u``
@@ -97,6 +120,36 @@ def _product_out(t: float, r: float) -> tuple[float, float]:
     lo = p if Fraction(p) <= exact else float(np.nextafter(p, -np.inf))
     hi = p if Fraction(p) >= exact else float(np.nextafter(p, np.inf))
     return lo, hi
+
+
+def _times_out(a, b) -> tuple[np.ndarray, np.ndarray]:
+    """Arrays next below and above the products ``a * b`` (equal to them where they are
+    numbers). The error of a product is computed exactly (Dekker's splitting)."""
+    a, b = np.broadcast_arrays(np.asarray(a, float), np.asarray(b, float))
+    p = a * b
+
+    def split(x):
+        c = 134217729.0 * x
+        h = c - (c - x)
+        return h, x - h
+
+    with np.errstate(over="ignore", invalid="ignore"):
+        (ah, al), (bh, bl) = split(a), split(b)
+        err = al * bl - (((p - ah * bh) - al * bh) - ah * bl)  # a * b = p + err
+    # outside this range the splitting itself is not exact: one step outward is always enough
+    sure = (p == 0) & ((a == 0) | (b == 0))
+    odd = ~sure & ~((np.abs(p) > 1e-250) & (np.abs(p) < 1e290) & np.isfinite(err))
+    lo = np.where((err < 0) & ~sure | odd, np.nextafter(p, -np.inf), p)
+    hi = np.where((err > 0) & ~sure | odd, np.nextafter(p, np.inf), p)
+    return lo, hi
+
+
+def _ratio(a, b, way: int) -> np.ndarray:
+    """``a / b`` for ``a >= 0, b > 0``, rounded down (``way=-1``) or up (``way=1``)."""
+    q = a / b
+    lo, hi = _times_out(q, b)
+    wrong = (hi > a) if way < 0 else (lo < a)
+    return np.maximum(np.where(wrong, np.nextafter(q, way * np.inf), q), 0.0)
 
 
 class RateFlow:
@@ -141,6 +194,44 @@ class RateFlow:
             end_lo, end_hi, np.asarray(open_hi, bool).copy(),
             np.minimum(lo, end_lo), np.maximum(hi, end_hi),
         )  # fmt: skip
+
+    def tube_between(self, lo, hi, u, t0, t1) -> tuple[np.ndarray, np.ndarray]:
+        """Boxes that hold the states at all times from ``t0`` to ``t1`` (one per row), see
+        :class:`ModeFlowBounds`; exact up to outward rounding."""
+        r_lo, r_hi = self._bounds(u)
+        t0, t1 = (np.asarray(t, float).reshape(-1, 1) for t in (t0, t1))
+        a = np.minimum(_times_out(t0, r_lo)[0], _times_out(t1, r_lo)[0])
+        b = np.maximum(_times_out(t0, r_hi)[1], _times_out(t1, r_hi)[1])
+        return _sum_out(lo, a, a)[0], _sum_out(hi, b, b)[1]
+
+    def times_in(self, lo, hi, u, S_lo, S_hi, t1) -> tuple:
+        """The times in ``[0, t1]`` at which a state can lie in the box ``[S_lo, S_hi]``, see
+        :class:`ModeFlowBounds`. Per coordinate :math:`l_i + r^{lo}_i t \\le S^{hi}_i` and
+        :math:`h_i + r^{hi}_i t \\ge S^{lo}_i`: linear in :math:`t`, so the times form an
+        interval, exact up to outward rounding [elementary]."""
+        r_lo, r_hi = self._bounds(u)
+        first, last = np.zeros(len(lo)), np.array(np.broadcast_to(t1, len(lo)), float)
+        hit = np.ones(len(lo), bool)
+        for i in range(lo.shape[1]):
+            # gap + rate * t >= 0, with the gap rounded up
+            for g, r in (
+                (_sum_out(np.full(len(lo), S_hi[i]), -lo[:, i], -lo[:, i])[1], -r_lo[i]),
+                (_sum_out(hi[:, i], np.full(len(lo), -S_lo[i]), np.full(len(lo), -S_lo[i]))[1],
+                 r_hi[i]),
+            ):  # fmt: skip
+                if r == 0:
+                    hit &= g >= 0
+                elif r > 0:  # from -g / r on
+                    late = g < 0
+                    hit &= g > -np.inf
+                    t = _ratio(np.where(late & np.isfinite(g), -g, 0.0), r, -1)
+                    first = np.maximum(first, t)
+                else:  # until g / -r
+                    hit &= g >= 0
+                    fin = np.isfinite(g) & (g >= 0)
+                    t = _ratio(np.where(fin, g, 0.0), -r, 1)
+                    last = np.where(fin, np.minimum(last, t), last)
+        return hit & (first <= last), first, last
 
     def system(self, state_space, input_space=None):
         """The continuous-time system :math:`\\dot x = r(u)` with these rates (exact rates
@@ -203,6 +294,9 @@ class OracleFlow:
     the step, the start and the end included; needed for continuous-time modes. ddma does not
     check a tube, so without a ``tube_assumption`` that says why it is right, the guarantee
     lists it as an assumption that is not certified. ``assumption``: replaces the oracle's own.
+    ``between(lo, hi, u, t0, t1) -> (lo, hi)``, optional beside the tube: boxes that hold the
+    states at the times from ``t0`` to ``t1`` (one per row). It lets the builder follow several
+    jumps in one step (:class:`ModeFlowBounds`) and rests on the same assumption as the tube.
 
     The oracle must be about the period of the step. A period it states (``tau``, or the
     ``period`` of its time domain) is compared; for one that states none, the agreement is
@@ -215,11 +309,17 @@ class OracleFlow:
         tube: Callable | None = None,
         assumption: Assumption | None = None,
         tube_assumption: Assumption | None = None,
+        between: Callable | None = None,
     ):
         if not (hasattr(oracle, "box_image") or hasattr(oracle, "successor_box")):
             raise TypeError("OracleFlow needs box_image(lo, hi, u) or successor_box")
         self.oracle, self.tube, self._assumption = oracle, tube, assumption
         self._tube_assumption = tube_assumption
+        if between is not None:
+            if tube is None:
+                raise ValueError("between comes beside a tube of the whole step")
+            self.tube_between = self._between
+        self.between = between
         self.margin = float(getattr(oracle, "margin", 0.0) or 0.0)
         self.sources = tuple(getattr(oracle, "sources", ()) or ())
 
@@ -240,6 +340,11 @@ class OracleFlow:
         if self.tube is not None:
             t_lo, t_hi = (np.asarray(t, float) for t in self.tube(lo, hi, U))
         return ModeFlowBox(a, b, np.zeros(a.shape, bool), t_lo, t_hi)
+
+    def _between(self, lo, hi, u, t0, t1):
+        U = np.tile(np.asarray(u, float).reshape(1, -1), (len(lo), 1))
+        a, b = self.between(lo, hi, U, t0, t1)
+        return np.asarray(a, float), np.asarray(b, float)
 
     @property
     def period(self) -> float | None:
@@ -413,6 +518,7 @@ REASONS = (
     "the surroundings could jump during the step",
     "the surroundings could jump in the same step as the controller",
     "disabled by restrict",
+    "more than max_jumps jumps could happen in the step",
 )
 
 
@@ -580,7 +686,7 @@ def build_hybrid_abstraction(
 
     Parameters
     ----------
-    step : the :class:`~ddma.core.HybridStep` (a rule of fixed length with one jump at most).
+    step : the :class:`~ddma.core.HybridStep` (a rule of fixed length).
     partitions : a :class:`~ddma.RectangularPartition` per mode, or one for all modes; each
         must cover the region of its mode (:class:`~ddma.UnboundedGrid` covers a region
         without end). Cells are cut to a region that is a box.
@@ -589,16 +695,92 @@ def build_hybrid_abstraction(
     flows : a :class:`ModeFlowBounds` per mode, or one for all modes. Default for discrete-time
         modes with ``successor_box``: :class:`OracleFlow` of each mode.
     inside : what to do when a region could be left, or the surroundings could jump, inside a
-        step: ``"refuse"`` disables the pair, ``"tubes"`` computes the jump of the
-        surroundings (continuous-time modes). Even then a pair is disabled when a region can
-        be left at a point where no single jump of the surroundings is open.
+        step: ``"refuse"`` disables the pair, ``"tubes"`` computes the jumps of the
+        surroundings, up to ``max_jumps`` per step (continuous-time modes). Even then a pair is
+        disabled when a region can be left at a point where no single jump of the surroundings
+        is open.
     keep_visits : keep the boxes passed on the way, for :meth:`HybridAbstraction.restrict`.
 
-    Raises ``ValueError`` when, in a step the model would allow, a jump of the surroundings
-    could be followed by another one: at most one jump per step is covered. (With
-    ``"refuse"`` in continuous time no pair allows even one, so it does not arise.)
+    Raises ``ValueError`` when, in a step the model would allow, the surroundings could make
+    more than ``max_jumps`` jumps. (With ``"refuse"`` in continuous time no pair allows even
+    one, so it does not arise.) Where the controller orders a jump in the same step, the pair is
+    disabled instead. The work grows like (jumps out of a mode) to the power ``max_jumps``.
     """
     return _Builder(step, partitions, inputs, flows, inside, keep_visits).build()
+
+
+class _Course:
+    """Where the state is at which time, from the boxes ``B`` of mode ``m`` under one input."""
+
+    #: pieces of time for bounds without ``times_in``
+    PIECES = 32
+
+    def __init__(self, builder, m, B, j):
+        self.builder, self.m, self.B, self.j = builder, m, B, j
+        self.bounds, self.u = builder.flows[m], builder.pts[j]
+        self._whole = None
+
+    def whole(self) -> ModeFlowBox:
+        """The bounds of the whole step."""
+        if self._whole is None:
+            self._whole = self.builder._flow(self.m, self.B, self.j)
+        return self._whole
+
+    def between(self, t0, t1):
+        """Boxes with the states at the times ``t0`` to ``t1`` (per row); the tube of the whole
+        step when the bounds know no more."""
+        if not hasattr(self.bounds, "tube_between"):
+            return self.whole().tube_lo, self.whole().tube_hi
+        T = self.bounds.tube_between(self.B[0], self.B[1], self.u, t0, t1)
+        if any(np.any(np.isnan(a)) for a in T):
+            raise ValueError("a bound on the flow is not a number")
+        return T
+
+    def times(self, S, region, t1) -> tuple:
+        """``(hit, first, last, W)``: per row whether a state can lie in ``S`` and in the region
+        at a time in ``[0, t1]``, the first and the last such time, and boxes ``W`` with the
+        states at these times, cut to the region when it is a box (flags of open ends as in
+        :class:`ModeFlowBox`; all False)."""
+        n = self.B[0].shape[1]
+        lo, hi = np.full(n, -np.inf), np.full(n, np.inf)
+        for A in (S, region):
+            if A is None:
+                continue
+            if not (hasattr(A, "lo") and hasattr(A, "hi")):
+                try:
+                    A = A.box_hull()
+                except (AttributeError, TypeError, ValueError):  # no hull: no bound on the times
+                    continue
+            lo, hi = np.maximum(lo, A.lo), np.minimum(hi, A.hi)
+        k = len(t1)
+        first, last = np.zeros(k), np.array(t1, float)
+        if np.any(lo > hi):
+            hit = np.zeros(k, bool)
+        elif hasattr(self.bounds, "times_in"):
+            hit, first, last = self.bounds.times_in(self.B[0], self.B[1], self.u, lo, hi, t1)
+        elif hasattr(self.bounds, "tube_between"):
+            hit, first, last = self._search(lo, hi, last)
+        else:
+            hit = np.ones(k, bool)
+        first, last = np.where(hit, first, 0.0), np.where(hit, last, 0.0)
+        a, b = self.between(first, last)
+        no = np.zeros(a.shape, bool)
+        hit = hit & _meets(a, b, no, S) & _meets(a, b, no, region)
+        if hasattr(region, "lo") and hasattr(region, "hi"):
+            a, b, no = _clip(a, b, no, region)
+        return hit, first, last, (a, b, no)
+
+    def _search(self, lo, hi, t1):
+        """The times by pieces: the first and the last piece whose tube meets the box."""
+        hit, first, last = np.zeros(len(t1), bool), t1.copy(), 0.0 * t1
+        cuts = [t1 * (i / self.PIECES) for i in range(self.PIECES)] + [t1]
+        S = Box(lo, hi)
+        for a, b in zip(cuts[:-1], cuts[1:]):
+            T = self.between(a, b)
+            h = _meets(*T, np.zeros(T[0].shape, bool), S)
+            first, last = np.where(h & ~hit, a, first), np.where(h, b, last)
+            hit |= h
+        return hit, first, last
 
 
 class _Builder:
@@ -610,8 +792,6 @@ class _Builder:
             raise NotImplementedError(
                 f"the general builder has no steps {rule.order!r}: {_RULES[rule.order][1]}"
             )
-        if int(rule.max_jumps) != 1:
-            raise NotImplementedError("only one jump per step is built (max_jumps=1)")
         for e in H.jumps:
             if e.chosen_by not in ("control", "environment"):
                 raise NotImplementedError(
@@ -668,12 +848,9 @@ class _Builder:
         self.n_p = len(self.orders) * len(pts)
         self.reason = np.zeros((int(self.offsets[-1]), self.n_p), np.int8)
         self.succ = []  # (pairs, target mode, first, last)
-        self.twice = []  # (pairs, jump after which another one could follow)
+        self.excess = []  # (pairs, jump after which one too many could follow)
         self.keep_visits = keep_visits
-        # discrete-time modes: two jumps of the surroundings at one instant, unless excluded
-        self.count_twice = (
-            H.discrete and rule.environment == "anytime" and not H.one_jump_per_instant
-        )
+        self.most = 1 if step.once_per_instant else np.inf  # jumps of theirs at one instant
         self.seen = [[] for _ in range(n)]
 
     # -- small helpers --
@@ -771,15 +948,17 @@ class _Builder:
         at the end for the disabled ones."""
         why = np.zeros(len(pair), np.int8)
 
-        def refuse(ok, code):
-            why[(why == 0) & ~ok] = code
+        def refuse(ok, code, at=None):
+            """Disable the rows ``at`` (all) that are not ``ok``, if they still are possible."""
+            bad = ~ok if at is None else self._spread(at, ok, len(why)) == 0
+            why[(why == 0) & bad] = code
 
         if a == 0:
             refuse(np.full(len(pair), self.point_ok[m, j]), 2)
             if why.all():
                 return why
             if not self.step.instants_only:
-                self._stay_anytime(m, j, B, pair, refuse)
+                self._stay_anytime(m, j, B, pair, refuse, why)
             elif self.first:
                 self._stay_event_first(m, j, B, pair, refuse)
             else:
@@ -797,88 +976,128 @@ class _Builder:
         (self._ordered_first if self.first else self._ordered_last)(m, e, j, B, pair, refuse, why)
         return why
 
+    # What happens when one jump more than max_jumps is open: with an order of the controller in
+    # the step the pair is disabled, without one the build stops (at the end, and only if the
+    # pair is still enabled then).
+    def _over_order(self, pair, refuse):
+        code = 5 if self.step.rule.max_jumps == 1 or self.inside == "refuse" else 7
+        return lambda at, via: refuse(np.zeros(len(at), bool), code, at)
+
+    def _over_alone(self, pair, refuse):
+        return lambda at, via: self.excess.append((pair[at], via))
+
     def _ordered_first(self, m, e, j, B, pair, refuse, why):
         """The controller's jump, then flow in the target mode."""
         t = self.H.jumps[e].target
         refuse(_inside(B[0], B[1], self.H.jumps[e].guard), 1)
         refuse(~self._env_meets(m, *B), 5)
-        live = why == 0  # bounds are asked only for boxes the state can be in
+        live = np.flatnonzero(why == 0)  # bounds are asked only for boxes the state can be in
         r, ok = self._reset(e, tuple(b[live] for b in B))
-        refuse(self._spread(live, ok), 3)
-        r, live = tuple(b[ok] for b in r), why == 0
-        F = self._flow(t, r, j)
-        refuse(self._spread(live, self._path_ok(t, F)), 3)
-        if self.step.instants_only:
-            meets = self._env_meets(t, *r)
-        else:
-            meets = self._env_meets(t, F.tube_lo, F.tube_hi)
-        refuse(self._spread(live, ~meets), 5)
+        refuse(ok, 3, live)
+        r, live = tuple(b[ok] for b in r), live[ok]
         self._see(pair[live], m, B[0][live], B[1][live], False)
         self._see(pair[live], t, r[0], r[1], False)
-        self._see_tube(pair[live], t, F)
-        self._add(pair[live], t, F.lo, F.hi, F.open_hi)
+        over = self._over_order(pair, refuse)
+        if self.step.instants_only:
+            self._chain(t, r, live, pair, refuse, over, self._flow_out(j, pair, refuse), used=1)
+        elif self.inside == "tubes":
+            for at, k, E, _, _ in self._runs(t, j, r, live, pair, refuse, over, why, used=1):
+                self._add(pair[at], k, *E)
+        else:
+            F = self._flow(t, r, j)
+            refuse(self._path_ok(t, F), 3, live)
+            refuse(~self._env_meets(t, F.tube_lo, F.tube_hi), 5, live)
+            self._see_tube(pair[live], t, F)
+            self._add(pair[live], t, F.lo, F.hi, F.open_hi)
 
     def _ordered_last(self, m, e, j, B, pair, refuse, why):
         """Flow, then the controller's jump."""
-        t = self.H.jumps[e].target
-        F = self._flow(m, B, j)
-        refuse(self._path_ok(m, F), 3)
-        refuse(_inside(F.lo, F.hi, self.H.jumps[e].guard, self._margin(m)), 1)
-        if self.step.instants_only:
-            refuse(~self._env_meets(m, F.lo, F.hi, F.open_hi), 5)
+        if not self.step.instants_only and self.inside == "tubes":
+            over, rows = self._over_order(pair, refuse), np.arange(len(pair))
+            ends = self._runs(m, j, B, rows, pair, refuse, over, why, used=0, spare=1)
+            for at, k, _, _, _ in ends:  # the order needs the state in its own mode
+                refuse(np.full(len(at), k == m), 5, at)
         else:
-            refuse(~self._env_meets(m, F.tube_lo, F.tube_hi), 5)
-        self._see_tube(pair, m, F)
-        live = why == 0
-        E = tuple(b[live] for b in F[:3])
-        r, ok = self._reset(e, E, self._margin(m))
-        refuse(self._spread(live, ok), 3)
-        refuse(self._spread(live, ~self._env_meets(t, *r)), 5)
-        self._see(pair[live], m, E[0], E[1], False)
-        self._see(pair[live], t, r[0], r[1], False)
-        self._add(pair[live], t, *r)
+            F = self._flow(m, B, j)
+            refuse(self._path_ok(m, F), 3)
+            refuse(_inside(F.lo, F.hi, self.H.jumps[e].guard, self._margin(m)), 1)
+            if self.step.instants_only:
+                refuse(~self._env_meets(m, F.lo, F.hi, F.open_hi), 5)
+            else:
+                refuse(~self._env_meets(m, F.tube_lo, F.tube_hi), 5)
+            self._see_tube(pair, m, F)
+            ends = [(np.arange(len(pair)), m, F[:3], 0, self._margin(m))]
+        t = self.H.jumps[e].target
+        for at, k, E, used, margin in ends:
+            if k != m:
+                continue
+            refuse(_inside(E[0], E[1], self.H.jumps[e].guard, margin), 1, at)
+            live = why[at] == 0
+            at, E = at[live], tuple(b[live] for b in E)
+            r, ok = self._reset(e, E, margin)
+            refuse(ok, 3, at)
+            at, E, r = at[ok], tuple(b[ok] for b in E), tuple(b[ok] for b in r)
+            self._see(pair[at], m, E[0], E[1], False)
+            self._see(pair[at], t, r[0], r[1], False)
+            self._chain(
+                t, r, at, pair, refuse, self._over_order(pair, refuse),
+                lambda q, k, b: self._add(pair[q], k, *b), used=used + 1,
+            )  # fmt: skip
 
-    def _event(self, m, e, B, pair, refuse, margin=0.0):
-        """Jump ``e`` of the surroundings from the boxes ``B``: ``(pairs, boxes after it)`` for
-        the rows where it is open and lands in the target's region (the others are refused)."""
+    def _event(self, m, e, B, at, pair, refuse, margin=0.0):
+        """Jump ``e`` of the surroundings from the boxes ``B`` of the rows ``at``: ``(which of
+        them, boxes after it)`` where it is open and lands in the target's region (the others
+        are refused)."""
         jump = self.H.jumps[e]
-        hit = _meets(*B, jump.guard)
+        hit = np.flatnonzero(_meets(*B, jump.guard))
         E = _clip(*(b[hit] for b in B), jump.guard)
         r, ok = self._reset(e, E, margin)
-        refuse(self._spread(hit, ok), 3)
-        at = np.flatnonzero(hit)[ok]
-        r = tuple(b[ok] for b in r)
-        self._see(pair[at], m, E[0][ok], E[1][ok], False)
-        self._see(pair[at], jump.target, r[0], r[1], False)
-        if self.count_twice:  # at the same instant
-            self.twice.append((pair[at][self._env_meets(jump.target, *r)], e))
-        return at, r
+        refuse(ok, 3, at[hit])
+        r, hit = tuple(b[ok] for b in r), hit[ok]
+        self._see(pair[at[hit]], m, E[0][ok], E[1][ok], False)
+        self._see(pair[at[hit]], jump.target, r[0], r[1], False)
+        return hit, r
 
-    def _event_flow(self, e, at, r, j, n, refuse):
-        """The flow after jump ``e`` of the surroundings, from the boxes ``r`` of rows ``at``."""
-        t = self.H.jumps[e].target
-        rows = np.zeros(n, bool)
-        rows[at] = True
-        refuse(~rows | self.point_ok[t, j], 2)
-        if not self.point_ok[t, j]:
-            return None
-        G = self._flow(t, r, j)
-        refuse(self._spread(rows, self._path_ok(t, G)), 3)
-        return G
+    # -- jumps of the surroundings at one instant --
+    def _chain(self, m, B, at, pair, refuse, over, reach, used, done=0, via=None):
+        """The surroundings may jump at this instant, again and again, from the boxes ``B`` of
+        mode ``m`` (rows ``at``), where ``used`` jumps of the step are spent already, ``done``
+        of them here by the surroundings. ``reach(rows, mode, boxes)`` is called for every place
+        in which they may stop, ``over(rows, last jump)`` where one jump too many is open."""
+        if not len(at):
+            return
+        reach(at, m, B)
+        if done >= self.most:
+            return
+        if used >= self.step.rule.max_jumps:
+            hit = self._env_meets(m, *B)
+            if hit.any():
+                over(at[hit], via)
+            return
+        for e in self.env[m]:
+            hit, r = self._event(m, e, B, at, pair, refuse)
+            self._chain(
+                self.H.jumps[e].target, r, at[hit], pair, refuse, over, reach, used + 1, done + 1, e
+            )
+
+    def _flow_out(self, j, pair, refuse):
+        """For :meth:`_chain`: flow for the whole step from where the jumps stop."""
+
+        def reach(at, m, B):
+            if not self.point_ok[m, j]:
+                refuse(np.zeros(len(at), bool), 2, at)
+                return
+            F = self._flow(m, B, j)
+            refuse(self._path_ok(m, F), 3, at)
+            self._see_tube(pair[at], m, F)
+            self._add(pair[at], m, F.lo, F.hi, F.open_hi)
+
+        return reach
 
     def _stay_event_first(self, m, j, B, pair, refuse):
         """No order; the surroundings may jump at the start of the step; then flow."""
-        F = self._flow(m, B, j)
-        refuse(self._path_ok(m, F), 3)
-        self._see_tube(pair, m, F)
-        self._add(pair, m, F.lo, F.hi, F.open_hi)
-        for e in self.env[m]:
-            t = self.H.jumps[e].target
-            at, r = self._event(m, e, B, pair, refuse)
-            G = self._event_flow(e, at, r, j, len(pair), refuse) if len(at) else None
-            if G is not None:
-                self._see_tube(pair[at], t, G)
-                self._add(pair[at], t, G.lo, G.hi, G.open_hi)
+        over, reach = self._over_alone(pair, refuse), self._flow_out(j, pair, refuse)
+        self._chain(m, B, np.arange(len(pair)), pair, refuse, over, reach, used=0)
 
     def _stay_event_last(self, m, j, B, pair, refuse):
         """No order; flow; then the surroundings may jump. A discrete-time flow may end outside
@@ -895,78 +1114,132 @@ class _Builder:
         here = _meets(*E, self.H.regions[m])
         if here.any():
             self._add(pair[here], m, *_clip(*(b[here] for b in E), self.H.regions[m]))
+        rows, over = np.arange(len(pair)), self._over_alone(pair, refuse)
         for e in self.env[m]:
-            at, r = self._event(m, e, E, pair, refuse, self._margin(m))
-            if len(at):
-                self._add(pair[at], self.H.jumps[e].target, *r)
+            hit, r = self._event(m, e, E, rows, pair, refuse, self._margin(m))
+            self._chain(
+                self.H.jumps[e].target, r, rows[hit], pair, refuse, over,
+                lambda q, k, b: self._add(pair[q], k, *b), used=1, done=1, via=e,
+            )  # fmt: skip
 
-    def _stay_anytime(self, m, j, B, pair, refuse):
+    # -- jumps of the surroundings at any time --
+    def _stay_anytime(self, m, j, B, pair, refuse, why):
         """No order; the surroundings may jump at any time of the step."""
-        F = self._flow(m, B, j)
-        path = self._path_ok(m, F)
-        T = (F.tube_lo, F.tube_hi, np.zeros(F.lo.shape, bool))
         if self.inside == "refuse":
-            refuse(path, 3)
-            refuse(~self._env_meets(m, *T), 4)
+            F = self._flow(m, B, j)
+            refuse(self._path_ok(m, F), 3)
+            refuse(~self._env_meets(m, F.tube_lo, F.tube_hi), 4)
             self._see_tube(pair, m, F)
             self._add(pair, m, F.lo, F.hi, F.open_hi)
             return
+        over, rows = self._over_alone(pair, refuse), np.arange(len(pair))
+        for at, k, E, _, _ in self._runs(m, j, B, rows, pair, refuse, over, why, used=0):
+            self._add(pair[at], k, *E)
+
+    def _runs(self, m, j, B, at, pair, refuse, over, why, used, spare=0, since=None, via=None):
+        """All runs from the boxes ``B`` of mode ``m`` (rows ``at``) to the end of the step, in
+        which the surroundings may jump at any time (R-0230).
+
+        ``since = (s0, s1)``: the state is in ``B`` at some time of the step between ``s0`` and
+        ``s1`` (None: at its start). ``used``: jumps made so far; ``spare``: jumps to keep back
+        for the controller. Returns the ends ``(rows, mode, boxes, jumps used, margin)``."""
+        if not len(at):
+            return []
+        if not self.point_ok[m, j]:
+            refuse(np.zeros(len(at), bool), 2, at)
+            return []
         region = self.H.regions[m]
         boxy = hasattr(region, "lo") and hasattr(region, "hi")
-        if boxy:  # where the region is left, a jump of the surroundings must be open
-            T = _clip(*T, region)
-            for i in range(F.lo.shape[1]):
-                for wall, out in ((region.lo[i], F.tube_lo[:, i] < region.lo[i]),
-                                  (region.hi[i], F.tube_hi[:, i] > region.hi[i])):  # fmt: skip
-                    if not (out & ~path).any():
-                        continue
-                    a, b = T[0].copy(), T[1].copy()
-                    a[:, i] = b[:, i] = wall
-                    open_ = np.zeros(len(a), bool)
-                    for e in self.env[m]:
-                        open_ |= _inside(a, b, self.H.jumps[e].guard)
-                    refuse(path | ~out | open_, 3)
+        C = _Course(self, m, B, j)
+        tau = np.full(len(at), self.tau)
+        if since is None:  # the whole step
+            left, F = tau, C.whole()
+            T, path = (F.tube_lo, F.tube_hi), self._path_ok(m, F)
+        else:  # at least tau - s1 and at most tau - s0 are left
+            least = np.maximum(_sum_out(tau, -since[1], -since[1])[0], 0.0)
+            left = np.minimum(_sum_out(tau, -since[0], -since[0])[1], self.tau)
+            T = C.between(0.0 * left, left)
+            path = self._in_region(m, *T)
+        no = np.zeros(T[0].shape, bool)
+        cut = _clip(*T, no, region) if boxy else (*T, no)
+        self._see(pair[at], m, cut[0], cut[1], True)
+
+        # the ends without a further jump
+        ends = []
+        if since is None:
+            E, margin = F[:3], self._margin(m)
         else:
-            refuse(path, 3)
-        self._see(pair, m, T[0], T[1], True)
-        E = (F.lo, F.hi, F.open_hi)
-        here = _meets(*E, region)
-        if here.any():
-            self._add(pair[here], m, *_clip(*(b[here] for b in E), region))
-        for e in self.env[m]:
-            t = self.H.jumps[e].target
-            at, r = self._event(m, e, T, pair, refuse)
-            G = self._event_flow(e, at, r, j, len(pair), refuse) if len(at) else None
-            if G is not None:
-                self.twice.append((pair[at][self._env_meets(t, G.tube_lo, G.tube_hi)], e))
-                self._see_tube(pair[at], t, G)
-                self._add(pair[at], t, G.tube_lo, G.tube_hi, np.zeros(G.lo.shape, bool))
+            E, margin = (*C.between(least, left), no), 0.0
+        ends.append((at[path], m, tuple(b[path] for b in E), used, margin))
+        out = ~path & _meets(*E, region)  # cut to the region
+        ends.append((at[out], m, _clip(*(b[out] for b in E), region), used, 0.0))
+
+        jumps = [(e, *C.times(self.H.jumps[e].guard, region, left)) for e in self.env[m]]
+        if used + spare >= self.step.rule.max_jumps:  # no further jump is allowed
+            hit = np.zeros(len(at), bool)
+            for _, h, *_ in jumps:
+                hit |= h
+            refuse(path | ~hit, 7 if via is not None or self.step.rule.max_jumps > 1 else 5, at)
+            refuse(path, 3, at)
+            if hit.any():
+                over(at[hit], via)
+            return ends
+        if boxy:  # where the region is left, a jump of the surroundings must be open
+            for i in range(len(region.lo)):
+                for side, past in ((region.lo, T[0][:, i] < region.lo[i]),
+                                   (region.hi, T[1][:, i] > region.hi[i])):  # fmt: skip
+                    if not (past & ~path).any():
+                        continue
+                    a, b = region.lo.copy(), region.hi.copy()
+                    a[i] = b[i] = side[i]
+                    h, _, _, W = C.times(None, Box(a, b), left)
+                    open_ = np.zeros(len(at), bool)
+                    for e in self.env[m]:
+                        open_ |= _inside(W[0], W[1], self.H.jumps[e].guard)
+                    refuse(path | ~past | ~h | open_, 3, at)
+        else:
+            refuse(path, 3, at)
+        for e, hit, t0, t1, W in jumps:
+            go = np.flatnonzero(hit & (why[at] == 0))
+            if not len(go):
+                continue
+            sub, r = self._event(m, e, tuple(b[go] for b in W), at[go], pair, refuse)
+            go = go[sub]
+            s0, s1 = (0.0 * left, 0.0 * left) if since is None else since
+            s0 = _sum_out(s0[go], t0[go], t0[go])[0]
+            s1 = np.minimum(_sum_out(s1[go], t1[go], t1[go])[1], self.tau)
+            ends += self._runs(
+                self.H.jumps[e].target, j, r, at[go], pair, refuse, over, why, used + 1, spare,
+                (np.minimum(s0, s1), s1), e,
+            )  # fmt: skip
+        return ends
 
     @staticmethod
-    def _spread(hit, ok):
-        """``ok`` of the rows ``hit``, True elsewhere."""
-        out = np.ones(len(hit), bool)
-        out[hit] = ok
+    def _spread(at, ok, n):
+        """``ok`` of the rows ``at``, True elsewhere (``n`` rows)."""
+        out = np.ones(n, bool)
+        out[at] = ok
         return out
 
     def _finish(self) -> HybridAbstraction:
         enabled = self.reason == 0
         on = enabled.reshape(-1)
         names = self.H.modes.name
-        for pairs, e in self.twice:
+        K = int(self.step.rule.max_jumps)
+        for pairs, e in self.excess:
             bad = pairs[on[pairs]]
             if len(bad):
                 q, p = divmod(int(bad[0]), self.n_p)
                 j = self.H.jumps[e]
                 m = int(np.searchsorted(self.offsets, q, side="right") - 1)
                 lo, hi = self.parts[m].cell_boxes([q - self.offsets[m]])
+                many = "twice" if K == 1 else f"more than {K} times"
                 raise ValueError(
-                    "the surroundings could jump twice in one step, and at most one jump per "
-                    f"step is covered: from mode {names(m)}, cell [{lo[0].tolist()}, "
-                    f"{hi[0].tolist()}], input {p}, the jump to mode {names(j.target)} can be "
-                    "followed by another one in the same step. Use a shorter period, or "
-                    "environment='step_instants' if they jump at the step instants only and "
-                    "at most once at each"
+                    f"the surroundings could jump {many} in one step, and max_jumps is {K}: "
+                    f"from mode {names(m)}, cell [{lo[0].tolist()}, {hi[0].tolist()}], input "
+                    f"{p}, the jump to mode {names(j.target)} can be followed by one too many. "
+                    "Raise max_jumps, use a shorter period, or environment='step_instants' if "
+                    "they jump at the step instants only and at most once at each"
                 )
         ptr, idx = self._rows(on)
         T = ExplicitTransitions(enabled, ptr, idx)
@@ -1022,12 +1295,15 @@ class _Builder:
             assumptions += f.assumptions()
             sources += [c for c in getattr(f, "sources", ()) if c not in sources]
         assumptions += self.step.rule.assumptions(self.H)
+        K = int(self.step.rule.max_jumps)
+        several = K > 1 or (self.inside == "tubes" and not self.step.instants_only)
+        many = "one jump" if K == 1 else f"{K} jumps"
         return Guarantee(
             RelationHolds(relation),
             tuple(assumptions),
             sources=tuple(sources),
-            results=(HYBRID_RESULT,),
+            results=(HYBRID_RESULT, SEVERAL_RESULT) if several else (HYBRID_RESULT,),
             note="finite model of a hybrid system with steps of fixed length: a pair is enabled "
-            "only if every run over the step makes at most one jump and stays in the regions (a "
+            f"only if every run over the step makes at most {many} and stays in the regions (a "
             "discrete-time flow may end outside its region where it must then jump)",
         )
