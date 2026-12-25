@@ -36,12 +36,14 @@ from __future__ import annotations
 import itertools
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from math import prod
 from typing import Any
 
 import numpy as np
 from scipy.linalg import block_diag
 
 from ..core.abstractions import Abstraction, Method
+from ..core.factored import FactoredTransitions
 from ..core.finite_stochastic import MarkovTransitions
 from ..core.guarantees import Assumption, Citation, Guarantee, RelationHolds
 from ..core.interconnection import LinearCoupling, Network, interconnect
@@ -691,7 +693,7 @@ class NetworkRelation:
         return float(np.linalg.norm(self.errors))
 
     def as_abstraction(
-        self, inputs=None, *, drop: float = 0.0, max_entries: int = 50_000_000
+        self, inputs=None, *, drop: float = 0.0, max_entries: int = 50_000_000, form: str = "auto"
     ) -> Abstraction:
         """The :class:`~ddma.core.Abstraction` with relation kind ``"stochastic_simulation"``, the
         Euclidean distance of the stacked outputs, and :class:`NetworkWitness`.
@@ -700,14 +702,21 @@ class NetworkRelation:
           numbers for one input. Without: a :class:`~ddma.core.Box` per part (default: unlimited).
           They must respect ``input_bound``. Probabilities need grids;
         - ``drop``: with grids, landing probabilities below this are moved to the state for the
-          outside (lower bounds stay valid);
-        - ``max_entries``: ValueError when the finite network would need more numbers. It has the
-          product of the numbers of cells as states and one row per state and joint input."""
+          outside (lower bounds stay valid). In the form ``"product"`` this is done for each part,
+          so it moves less;
+        - ``form``: how the finite network is kept. ``"full"``: a table with one row per state and
+          joint input. ``"product"``: one small table per part (:mod:`ddma.core.factored`,
+          ``R-0227``), the same probabilities, for networks of about four or five parts; goals
+          need a time limit. ``"auto"``: the full table if it respects ``max_entries``;
+        - ``max_entries``: ValueError when the form would need more numbers. Both have the
+          product of the numbers of cells as states, and a goal needs one number per state."""
+        if form not in ("auto", "full", "product"):
+            raise ValueError("form must be 'auto', 'full' or 'product'")
         grid = self.pairs[0].cells is not None
         small = [p.abstract for p in self.pairs]
         if grid:
             points = _input_points(inputs, self.pairs)
-            model, centers = self._model(points, float(drop), int(max_entries))
+            model, centers = self._model(points, float(drop), int(max_entries), form)
             C = block_diag(*(s.C for s in small))
             abstract = FiniteStochasticSystem(
                 model, output_space=_whole(C.shape[0]), output_map=_CenterOutput(C, centers)
@@ -773,42 +782,49 @@ class NetworkRelation:
             out.append(w)
         return out
 
-    def _model(self, points, drop: float, max_entries: int) -> tuple:
+    def _model(self, points, drop: float, max_entries: int, form: str) -> tuple:
         """The finite network, and the centres of its states."""
         if not 0.0 <= drop < 1.0:
             raise ValueError("drop must lie in [0, 1)")
         shape = [p.cells.n_cells for p in self.pairs]
-        n_in = [len(u) for u in points]
-        n, n_p = int(np.prod(shape, dtype=float)), int(np.prod(n_in, dtype=float))
-        if float(n) * n * n_p > max_entries:
+        n = prod(shape)
+        full = n * n * prod(len(u) for u in points)
+        parents = [
+            [j for j in range(len(shape)) if j == i or (i, j) in self.abstract_wiring]
+            for i in range(len(shape))
+        ]
+        small = sum(
+            len(u) * k * prod(shape[j] for j in D) for u, k, D in zip(points, shape, parents)
+        )
+        if form == "auto":
+            form = "full" if full <= max_entries else "product"
+        needed = full if form == "full" else max(n, small)
+        if needed > max_entries:
             raise ValueError(
-                f"the finite network has {n} states and {n_p} inputs, more than max_entries "
-                "numbers: use coarser grids, or the relation without a finite network"
+                f"the finite network has {n} states and {full // n**2} inputs. In the form "
+                f"{form!r} it needs {needed:.3g} numbers, more than max_entries: use coarser "
+                "grids, or the relation without a finite network"
             )
         centers = []
-        for p, q in zip(self.pairs, np.unravel_index(np.arange(n), shape)):
-            lo, hi = p.cells.cell_boxes(q)
+        for p in self.pairs:
+            lo, hi = p.cells.cell_boxes(np.arange(p.cells.n_cells))
             centers.append(0.5 * (lo + hi))
-        signals = self._signals(self.abstract_wiring, centers)
-        rows = []  # per part: (states, inputs of the part, cells of the part)
-        for p, x, w, U in zip(self.pairs, centers, signals, points):
-            rows.append(np.stack([_landing(p, x, w, u) for u in U], axis=1))
-        count, idx, prob = [], [], []
-        joint = np.stack(np.unravel_index(np.arange(n_p), n_in), axis=1)
-        for q in range(n):
-            row = np.ones((n_p, 1))
-            for i, r in enumerate(rows):
-                row = (row[:, :, None] * r[q, joint[:, i]][:, None, :]).reshape(n_p, -1)
-            row = np.where(row <= drop, 0.0, row)
-            row = np.column_stack([row, np.maximum(1.0 - row.sum(axis=1), 0.0)])
-            k, col = np.nonzero(row)
-            count.append(np.bincount(k, minlength=n_p))
-            idx.append(col)
-            prob.append(row[k, col])
-        count.append(np.zeros(n_p, np.int64))  # the outside has no inputs
-        ptr = np.append(0, np.cumsum(np.concatenate(count)))
-        model = MarkovTransitions(n_p, ptr, np.concatenate(idx), np.concatenate(prob))
-        return model, np.hstack(centers)
+        tables = []
+        for i, (p, D, U) in enumerate(zip(self.pairs, parents, points)):
+            # the cells of the part and of those it listens to; the others do not matter
+            size = [shape[j] for j in D]
+            cells = dict(zip(D, np.unravel_index(np.arange(prod(size)), size)))
+            states = [c[cells.get(j, np.zeros(prod(size), int))] for j, c in enumerate(centers)]
+            w = self._signals(self.abstract_wiring, states)[i]
+            T = np.stack([_landing(p, states[i], w, u) for u in U], axis=1)
+            if form == "product":
+                T = np.where(T <= drop, 0.0, T)
+            tables.append(T.reshape(*size, len(U), -1))
+        model = FactoredTransitions(tables, parents)
+        if form == "full":
+            model = model.to_markov(drop, max_entries)
+        cells = np.unravel_index(np.arange(n), shape)
+        return model, np.hstack([c[q] for c, q in zip(centers, cells)])
 
 
 def _landing(p: PartReduction, x, w, u) -> np.ndarray:
@@ -862,6 +878,10 @@ class _CenterOutput:
         q = q.reshape(q.shape[:-1]) if q.ndim and q.shape[-1] == 1 else q
         return self.centers[q] @ self.C.T
 
+    def rows(self, q) -> np.ndarray:
+        """The outputs of many states, one per row."""
+        return self.centers[q] @ self.C.T
+
 
 @dataclass(frozen=True, eq=False)
 class NetworkWitness:
@@ -876,7 +896,7 @@ class NetworkWitness:
 
     network: NetworkRelation
     inputs: list | None = None
-    model: MarkovTransitions | None = None
+    model: MarkovTransitions | FactoredTransitions | None = None
     name: str = field(default="network_shared_noise", init=False)
 
     def __post_init__(self):
@@ -984,10 +1004,7 @@ class NetworkWitness:
         q = self._join(out)
         # a cell whose probability was dropped, or is 0 in double precision, counts as outside
         k = int(np.ravel(x_a)[0]) * self.model.n_inputs + int(np.ravel(u_a)[0])
-        ptr, idx, _ = self.model.table()
-        row = idx[ptr[k] : ptr[k + 1]]
-        at = int(np.searchsorted(row, q))
-        return q if at < row.size and row[at] == q else self.outside
+        return q if self.model.probability(k, q) > 0 else self.outside
 
     def sample_related(self, rng, x_c):
         """A random abstract state related to ``x_c``, often near the edge of the relation; None

@@ -227,6 +227,8 @@ CHECKS = {
         "full",
     ),
     "nahs2021_lavaei": (["reproductions/nahs2021_lavaei.py"], "quick"),
+    "nahs2021_lavaei_full": (["reproductions/nahs2021_lavaei.py", "--full"], "full"),
+    "five_rooms": (["examples/five_rooms.py"], "quick"),
     "tac2024_schoen_quick": (["reproductions/tac2024_schoen.py"], "quick"),
     "tac2024_schoen": (["reproductions/tac2024_schoen.py", "--full"], "full"),
     "arxiv2025_coppola_quick": (["reproductions/arxiv2025_coppola.py"], "quick"),

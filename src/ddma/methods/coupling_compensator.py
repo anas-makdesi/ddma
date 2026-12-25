@@ -932,10 +932,15 @@ def robust_bounds(
         raise ValueError("horizon must be a non-negative integer")
     N, delta = int(horizon), float(r.precision.delta)
     model = abstraction.abstract.stochastic_transitions()
-    n, n_p = model.n_states, model.n_inputs
-    enabled = np.asarray(model.enabled_mask, bool)
+    n, acts = model.n_states, np.asarray(model.can_act, bool)
     known = np.arange(n) != getattr(r.witness, "outside", None)  # the outside has no output
-    y = np.array([np.ravel(abstraction.abstract.output(q)) for q in np.flatnonzero(known)], float)
+    rows = getattr(abstraction.abstract.output_map, "rows", None)  # many states at once
+    y = np.flatnonzero(known)
+    y = (
+        np.array([np.ravel(abstraction.abstract.output(q)) for q in y], float)
+        if rows is None
+        else rows(y)
+    )
     eps = np.asarray(r.precision.epsilon, float)
 
     def tests(A, default, radius):
@@ -951,21 +956,18 @@ def robust_bounds(
     (T_in, _), (_, T_out) = tests(target, False, ties), tests(target, False, large)
     (_, A_out), (A_in, _) = tests(avoid, False, ties), tests(avoid, False, large)
     lost, surely_lost = A_out | ~S_in | ~known, A_in | ~S_out
-    pairs = np.flatnonzero(enabled)
+    asked = np.flatnonzero(acts)
     last = float(target is None)  # staying safe is done after the last step
     policy = np.full((N, n), -1, np.int32)
     low, high = np.full(n, last), np.full(n, last)
     for k in range(N):
         V = np.where(lost, 0.0, np.where(T_in, 1.0, low))
-        table = np.full((n, n_p), -np.inf)
-        table.ravel()[pairs] = model.mean(V, False, pairs)
-        best = table.argmax(axis=1)
-        value = table[np.arange(n), best]
-        policy[N - 1 - k] = np.where(enabled.any(axis=1), best, -1)
+        best, value = model.best_input(V, asked), np.full(n, -np.inf)
+        policy[N - 1 - k, asked], value[asked] = best.inputs, best.mean
         low = np.clip(value - delta, 0.0, 1.0)
         V = np.where(surely_lost, 0.0, np.where(T_out | ~known, 1.0, high))
-        table.ravel()[pairs] = model.mean(V, True, pairs)
-        value = np.where(enabled.any(axis=1), table.max(axis=1), 1.0)
+        value = np.ones(n)
+        value[asked] = model.highest_mean(V, asked)
         high = np.clip(value + delta, 0.0, 1.0)
     low, high = np.where(known, low, 0.0), np.where(known, high, 1.0)
     lower = np.where(lost, 0.0, np.where(T_in, 1.0, low))

@@ -102,7 +102,7 @@ def smallest_delta(abstract: MarkovTransitions, concrete: MarkovTransitions, rel
     is taken. ``delta`` is 1 when some pair has no concrete input at all. Outputs are not
     compared: ``related`` must already contain only pairs with close enough outputs."""
     for m in (abstract, concrete):
-        if not isinstance(m, MarkovTransitions):
+        if not getattr(m, "one_law", False):
             raise TypeError("smallest_delta needs one distribution per pair (MarkovTransitions)")
     na, nc = abstract.n_states, concrete.n_states
     if related is None:
@@ -136,8 +136,8 @@ def _check_stochastic(concrete, abstract, relation: Relation) -> None:
 
     - The abstraction is on the left, and the relation is one-sided.
     - Both systems have one law per state and input (gMDPs, Def. 2 of the source): no
-      worst-case disturbance, and a finite model is a :class:`MarkovTransitions`. The abstraction
-      may be finite, random or without noise.
+      worst-case disturbance, and a finite model has one distribution per pair. The
+      abstraction may be finite, random or without noise.
     - Outputs are compared by a distance, or are equal with :math:`\\varepsilon = 0`.
 
     That the next states can be kept related with probability at least :math:`1 - \\delta` is
@@ -152,9 +152,7 @@ def _check_stochastic(concrete, abstract, relation: Relation) -> None:
             "et al. 2017, Def. 2); use a probabilistic_alternating_simulation"
         )
     for system in (concrete, abstract):
-        if has(system, FiniteStochasticDynamics) and not isinstance(
-            system.stochastic_transitions(), MarkovTransitions
-        ):
+        if has(system, FiniteStochasticDynamics) and not system.stochastic_transitions().one_law:
             raise RelationError(
                 f"a {APPROXIMATE} needs one distribution per state and input (Haesaert et al. "
                 "2017, Def. 2), not a set of them"

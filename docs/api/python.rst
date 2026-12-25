@@ -2756,6 +2756,8 @@ Finite stochastic models (wave 6; see :doc:`../guides/stochastic`):
    :members: n_states, n_inputs, enabled_mask, support, mean, contains, to_intervals, safety_probability, reach_avoid_probability, extreme, confined, embedded
 .. autoclass:: ddma.core.MarkovTransitions
    :members: from_dense, table, row, support, mean, to_intervals
+.. autoclass:: ddma.core.FactoredTransitions
+   :members: n_parts, n_numbers, best_input, highest_mean, mean, row, probability, to_markov
 .. autoclass:: ddma.core.IntervalTransitions
    :members: from_dense, table, support, mean, to_intervals
 .. autoclass:: ddma.core.SetValuedTransitions
