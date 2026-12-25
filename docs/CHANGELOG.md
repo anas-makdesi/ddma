@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- **Small faults repaired (go of Anas 2026-12-25; no recorded result changes).**
+- **Small faults repaired (go of Anas 2026-12-25; one recorded result changes in the last digits).**
   (1) {class}`~ddma.core.Polytope` with sides of very different length, or far from the origin: corners were lost (of the box $[0, 1] \times [0, 10^9]$ two were left, at $x_1 = 0.5$), small sets were taken for flat, a square scaled by $10^9$ raised an error, and `contains_set` said that $[0, 1] \times [0, 10^9]$ contains $[0, 1.9] \times [0, 1]$. Such sets are now scaled per coordinate first; a set given by rows that is thin in a slanted direction, below about $10^{-9}$ of its length, is still taken for flat (findings F-414, F-518, F-609, F-610).
-  (2) Confidence limits from counts (`clopper_pearson`, `ddma.methods.sampled_product`): with an error probability below about $10^{-16}$ the upper limit was 1 whatever the data; now, for 0 successes in 100 trials and $10^{-20}$, it is 0.373 (F-474).
+  (2) Confidence limits from counts (`clopper_pearson`, `ddma.methods.sampled_product`): with an error probability below about $10^{-16}$ the upper limit was 1 whatever the data; now, for 0 successes in 100 trials and $10^{-20}$, it is 0.373 (F-474). Upper limits with an error probability near $10^{-12}$ were off by about $4 \cdot 10^{-8}$. In the drone example of Badings et al. 2023 this changes the choice between inputs of almost equal value, and with it the simulated share at two of 44 points by one start cell of 480: 92.5 % to 92.7 % and 86.9 % to 87.1 %.
   (3) Goals without a time limit for interval models: the upper value could lie below the exact one, by up to 1.3 % in tests, when a state is left with a probability of $10^{-15}$ to $10^{-6}$ (R-0095; F-492). The search for the controller is also faster, about twice on average (F-484).
   (4) {func}`~ddma.core.probability_bounds` with masks and a relation whose finite model has a state for the outside: leaving the grid counted as a sure failure in the upper number too, for masks and for "stay safe" goals (R-0127; F-419).
   (5) The guarantee of Kloetzer and Belta 2008 (`ddma.methods.facet_control`) is now reported as conditional, because its strict inequalities are checked in floating point.
