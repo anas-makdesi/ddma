@@ -800,7 +800,7 @@ def test_several_jumps_at_one_instant_of_discrete_modes():
         z = A.step.step((0, [0.5]), [0], event=[(0, 0), (1, 0)])
         assert z[0] == 2 and z[1].tolist() == [2.5]
         assert A.step.step((0, [0.5]), [0], event=(0, None))[0] == 1  # no time is needed here
-        assert A.step.disturbance.contains(((0,), None))
+        assert A.step.disturbance.support.contains(((0,), None))
         once = StepRule(order, max_jumps=2, environment="step_instants")
         B = build_hybrid_abstraction(HybridStep(H, once), grid)
         succ = B.transitions.successors(B.state_of(0, [0.5]), 0)
