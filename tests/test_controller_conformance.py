@@ -193,6 +193,29 @@ def test_bound_is_false_outside_the_domain_and_is_not_given_there():
     assert np.all(np.isnan(r.delta[3:])) and np.abs(x1 - x2)[2, 0] <= r.delta[2] + 1e-12
 
 
+def test_boxes_that_shrink_to_a_point():
+    # lower and upper edges are computed apart and may cross by rounding
+    A, B = np.array([[0.3, 0.1], [-0.1, 0.4]]), np.array([[0.02], [0.03]])
+    X0, dom = Box([-0.5, -0.5], [0.5, 0.5]), Box([-2, -2], [2, 2])
+    for seed in range(40):
+        N1 = _net(np.random.default_rng(seed), (2, 6, 1), activation="tanh")
+        N2 = NeuralNetwork(N1.weights, [N1.biases[0], N1.biases[1] + 0.01], activation="tanh")
+        r = compare_closed_loops(A, B, N1, N2, X0, dom, 100, L=[1.0], tol=0.1)
+        assert np.all(r.lo <= r.hi)
+
+
+def test_many_outputs_against_an_affine_controller():
+    # the affine controller has no gap of its own, but its box must be split as well
+    x = np.linspace(-1, 1, 400)[:, None]
+    for seed in range(3):
+        N = _net(np.random.default_rng(seed), (1, 5, 4), activation="tanh")
+        c = np.linalg.lstsq(np.hstack([x, np.ones_like(x)]), N(x), rcond=None)[0]
+        K = NeuralNetwork([c[:1].T], [c[1]])
+        g = conformance_gap(N, K, 30, ([-1], [1]), tol=1e-2, max_pairs=50_000)
+        assert g.upper - g.lower <= 0.01 + 1e-9
+        assert np.abs(N(x) - K(x)).sum(1).max() <= g.upper + 1e-9
+
+
 def test_best_bound_beats_a_single_L():
     # R-0223, item 3: the smallest L is not the best one, against the remark in the source
     K1, K2 = NeuralNetwork([[[1.0]]], [[0.0]]), NeuralNetwork([[[1.0]]], [[0.001]])
@@ -202,8 +225,11 @@ def test_best_bound_beats_a_single_L():
     assert small == pytest.approx(0.1 * 20.001 / 0.5) and large == pytest.approx(0.0001 / 0.4)
     assert r.delta[-1] == pytest.approx(large) and r.L[-1] == 1
     # and with a plant that amplifies, a small L wins in the long run
-    r = best_bound([[0.95]], B, K1, K2, Box([-0.001], [0.001]), 200, L=[0, 1], tol=1e-12)
-    assert r.L[1] == 1 and r.L[-1] == 0
+    clip = [[1.0], [1.0]], [[1.0, -1.0]]
+    K1, K2 = (NeuralNetwork(clip, [[0.001, -0.001], [b]]) for b in (-0.001, 0.0))
+    r = compare_closed_loops([[0.95]], B, K1, K2, [0.0], Box([-1], [1]), 200, L=[0, 1], tol=1e-9)
+    assert r.valid == 200 and r.delta[-1] == pytest.approx(0.006, rel=1e-3)
+    assert r.bound.L[1] == 1 and r.bound.L[-1] == 0
 
 
 def test_record():

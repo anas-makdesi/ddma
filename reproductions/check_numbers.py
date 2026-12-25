@@ -345,6 +345,7 @@ SECONDS = {
     "adhs2024_online_mpc": 180,
     "hscc2025_mathiesen_full": 177,
     "qest2023_edwards_full": 173,
+    "tcad2024_habeeb_full": 172,
     "hscc2020_ghasemi_full": 169,
     "lcss2023_reed_table": 168,
     "cav2025_abate_full": 167,

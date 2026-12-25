@@ -287,6 +287,9 @@ def conformance_gap(
         # split the box whose network is known less well
         g1 = (T1.b_hi[a] - T1.b_lo[a]).sum(1) + np.abs(T1.A_hi[a] - T1.A_lo[a]).sum((1, 2))
         g2 = (T2.b_hi[b] - T2.b_lo[b]).sum(1) + np.abs(T2.A_hi[b] - T2.A_lo[b]).sum((1, 2))
+        if N1.n_out > ENUMERATED:  # the chord is as loose as the outputs vary over both boxes
+            g1 += 0.5 * (np.abs(T1.A_hi[a]) + np.abs(T1.A_lo[a])).sum((1, 2))
+            g2 += 0.5 * (np.abs(T2.A_hi[b]) + np.abs(T2.A_lo[b])).sum((1, 2))
         w1 = ((T1.hi[a] - T1.lo[a]) / T1.width).max(1)
         w2 = ((T2.hi[b] - T2.lo[b]) / T2.width).max(1)
         first = np.where(np.isclose(g1, g2, rtol=1e-9, atol=1e-12), w1 >= w2, g1 > g2)
@@ -356,8 +359,8 @@ def merge_networks(
 
     ``relu_outputs=True`` is the source's construction. It puts a ReLU on the output nodes of both
     networks and so compares :math:`\\max(N_1, 0)` with :math:`\\max(N_2, 0)`: right for networks
-    that end in a ReLU, as assumed there, and wrong for negative outputs of networks that end in a
-    linear layer. The default subtracts the linear outputs first, which needs one layer less
+    without negative outputs, and wrong for negative outputs of networks that end in a linear
+    layer. The default subtracts the linear outputs first, which needs one layer less
     [elementary]. The shallower network is brought to equal depth by :func:`append_layers`."""
     _check_pair(N1, N2)
     _relu_only(N1)
@@ -395,7 +398,7 @@ def merge_networks(
 
 def _plant(A, B):
     A, B = np.atleast_2d(np.asarray(A, float)), np.asarray(B, float)
-    B = B.reshape(-1, 1) if B.ndim == 1 else B
+    B = B.reshape(-1, 1) if B.ndim < 2 else B
     if A.shape[0] != A.shape[1] or B.shape[0] != A.shape[0]:
         raise ValueError(f"A {A.shape} and B {B.shape} do not fit")
     return A, B
@@ -560,7 +563,8 @@ def _advance(A, B, N, lo, hi):
     a_hi, a_lo = slope + P @ f.A_hi + Q @ f.A_lo, slope + P @ f.A_lo + Q @ f.A_hi
     b_hi = c @ A.T + f.b_hi @ P.T + f.b_lo @ Q.T
     b_lo = c @ A.T + f.b_lo @ P.T + f.b_hi @ Q.T
-    return b_lo - np.abs(a_lo).sum(-1), b_hi + np.abs(a_hi).sum(-1)
+    lo, hi = b_lo - np.abs(a_lo).sum(-1), b_hi + np.abs(a_hi).sum(-1)
+    return np.minimum(lo, hi), np.maximum(lo, hi)  # boxes of rounding size may come out crossed
 
 
 def compare_closed_loops(

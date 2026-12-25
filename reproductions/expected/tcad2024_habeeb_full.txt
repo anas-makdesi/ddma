@@ -38,7 +38,7 @@ N_2/N_3     4.09 to  4.29    0.08 to  0.28    0.08 to  0.28
 N_2/N_4     4.08 to  4.28    0.08 to  0.28    0.08 to  0.28
 N_2/N_5     4.09 to  4.29    0.09 to  0.29    0.09 to  0.29
 N_3/N_4     4.04 to  4.24    0.03 to  0.23    0.03 to  0.23
-N_3/N_5     4.04 to  4.24    0.03 to  0.23    0.03 to  0.23
+N_3/N_5     4.03 to  4.23    0.03 to  0.22    0.03 to  0.22
 N_4/N_5     4.04 to  4.24    0.03 to  0.23    0.03 to  0.23
 
 == Table VI: distance of the closed loops ==
@@ -48,7 +48,7 @@ So a run is outside the box on which epsilon was found: True
 own networks, start (50, 30), up to 600 steps:
   N_1/N_2: a bound is proven up to step 39: 11.4, measured below 0.1: True
            after 600 steps: measured below 1: True, Theorem 1 with L = 1 says 3.2e+24
-  N_1/N_5: a bound is proven up to step 41: 11.4, measured below 0.1: True
+  N_1/N_5: a bound is proven up to step 41: 11.6, measured below 0.1: True
            after 600 steps: measured below 1: True, Theorem 1 with L = 1 says 2.7e+24
 
 == Table V: a small network and a changed copy, box [0, 10]^2 ==

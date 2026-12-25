@@ -57,17 +57,17 @@ The networks of the source are not published, so its measured values cannot be r
 | Table I, do the five controllers conform? | $\varepsilon = 0.5$ no, $\varepsilon = 2$ yes, the same for $L = 1$ and $10$ | own networks of these sizes: the smallest $\varepsilon$ is at most 0.3, the same for $L = 1$ and $10$, and above 4 for $L = 0$ |
 | Table V, effect of changed weights at $L = 1$ | $\varepsilon$ between 1000 and 1100 for a change of 0.0001 | own network: 1940; above the slope of the network 0.14 |
 
-Own networks of the source's rocket sizes (up to five hidden layers, 1400 nodes) take seconds per pair. The source reports 3 to 10 hours for a proof with nnenum on its networks; the two are not the same networks, so this is no measured speed-up.
+Own networks of the source's rocket sizes (up to six hidden layers, 1600 nodes) take seconds per pair. The source reports 3 to 10 hours for a proof with nnenum on its networks; the two are not the same networks, so this is no measured speed-up.
 
 ## Remarks on the source
 
-- **Theorem 1 is used outside the set for which its assumption was checked.** $\varepsilon$ was found for heights in $[0, 60]$ and speeds in $[0, 40]$. After 600 steps two runs are 69.46 apart (Table VI), which is impossible inside this box: there the difference is at most 64. The theorem itself is right on a set that both runs stay in.
+- **Theorem 1 needs runs that stay where its assumption was checked, and the source does not check this.** $\varepsilon$ was found for heights in $[0, 60]$ and speeds in $[0, 40]$. After 600 steps two runs from the same start are 69.46 apart (Table VI). Runs that stay in the box can be at most 64 apart by then, so one of them has left it ([R-0222](../theory/R-0222.md) says what this proves and what not). The theorem itself is right on a set that both runs stay in.
 - **Table III**, rows $L = 1$ and $L = 2$: with the printed $\varepsilon = 2.80$ the formula gives $4.2 \cdot 10^4$ and $1.3 \cdot 10^8$ for plant (4), not 50.557, and 2.83 and 29.4 for plant (5), not 1.481.
 - **Table VIII**, row $L = 1000$, $\varepsilon = 400$: $4.81 \cdot 10^{16}$ and $2.25 \cdot 10^{161}$ belong to $L = 100$; $L = 1000$ gives $4.3 \cdot 10^{25}$ and $7.3 \cdot 10^{259}$.
 - **Fig. 2**: no order of the printed weights at each node gives 8 and 24.
 - **Which $L$ is best**, **linear outputs in the merged network** and **strict or weak inequality**: see [R-0223](../theory/R-0223.md).
 
-The conclusion of the source that the bound is far above the measured distance stays true, more strongly so for the corrected rows.
+The conclusion of the source that the bound is far above the measured distance stays true, more strongly so for the corrected row of Table VIII.
 
 ## Limits
 

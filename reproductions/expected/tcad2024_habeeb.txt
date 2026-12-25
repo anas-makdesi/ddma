@@ -40,7 +40,7 @@ So a run is outside the box on which epsilon was found: True
 own networks, start (50, 30), up to 600 steps:
   N_1/N_2: a bound is proven up to step 39: 11.4, measured below 0.1: True
            after 600 steps: measured below 1: True, Theorem 1 with L = 1 says 3.2e+24
-  N_1/N_5: a bound is proven up to step 41: 11.4, measured below 0.1: True
+  N_1/N_5: a bound is proven up to step 41: 11.6, measured below 0.1: True
            after 600 steps: measured below 1: True, Theorem 1 with L = 1 says 2.7e+24
 
 == Table V: a small network and a changed copy, box [0, 10]^2 ==
