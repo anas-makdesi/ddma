@@ -126,7 +126,8 @@ def _nullspace(E, n, tol=1e-10):
 
 def _widths(size, far, always=False):
     """Per coordinate the number to divide by before Qhull or the solver sees the data, or ``None``
-    when they can take it as it is (never with ``always``). ``size``: the widths of a set, ``far``: its largest coordinate.
+    when they can take it as it is (never with ``always``). ``size``: the widths of a set, ``far``:
+    its largest coordinate.
     Coordinates that are flat (``FLAT``) are not enlarged: they get a width next to which the
     rounding of ``far`` stays below 1e-10."""
     wide = size > FLAT * far
@@ -601,10 +602,8 @@ class Polytope:
         even = self._even()
         try:
             X = self._corners() if even is None else even[1] + even[2] * even[0]._corners()
-        except (
-            RuntimeError,
-            np.linalg.LinAlgError,
-        ):  # numerically degenerate: the rows as they are may still do
+        except (RuntimeError, np.linalg.LinAlgError):
+            # numerically degenerate: the rows as they are may still do
             if even is None:
                 raise
             X = self._corners()
@@ -760,8 +759,8 @@ class Polytope:
         face (the facet triangulations agree on shared faces because every face is pulled at
         its own lowest vertex). Facets and incidences in floating point (Qhull), tolerance
         :math:`10^{-9}` of the polytope's size (more far from the origin, where vertices are
-        known less well; the volumes of the simplices are checked to add up), in every direction when its sides differ a lot (a
-        triangulation keeps its properties under an invertible affine map [elementary])."""
+        known less well; the volumes of the simplices are checked to add up), in every
+        direction when its sides differ a lot (a triangulation keeps its properties under an invertible affine map [elementary])."""
         X = np.asarray(self.vertices(), float)
         V, S, _ = _principal(X)
         n = self.dim
