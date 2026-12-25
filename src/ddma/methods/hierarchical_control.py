@@ -711,7 +711,8 @@ def simulation_function(
       ``lqr_weight``); :math:`M` by one Lyapunov equation at each rate of ``rates`` (default:
       10 rates spread in the admissible interval of :math:`A + BK`);
     - ``method="sdp"`` (CVXPY): the joint SDP of the module docstring at each rate; ``K``
-      free or given; optional ``input_gain`` bound on :math:`\\|K\\sqrt{M^{-1}}\\|`.
+      free or given; optional ``input_gain`` bound on :math:`\\|K\\sqrt{M^{-1}}\\|`. Without this
+      bound the gain is never above the one of the Lyapunov equation with the same ``K``.
 
     The smallest gain over the rates is kept; every candidate is re-checked by
     :func:`ddma.numerics.certificates.check_quadratic_decay` (eigenvalues) after Prop. 1 sets
@@ -798,14 +799,21 @@ def simulation_function(
             f = build(Kc, cert.M, lam, "lyapunov")
         else:
             out = _design_sdp(A, B, C, P, G, lam, K=K, input_gain=input_gain, R=R_given)
-            if out is None:
-                continue
-            f = build(out[1], out[0], lam, "sdp")
-            if f is None and input_gain is None:
-                # missed by a little, which depends on the machine: repair, then check again
-                # (the repair could break a bound on the input gain)
-                Mc = _with_margins(out[0], A + B @ out[1], C, lam)
-                f = build(out[1], Mc, lam, "sdp")
+            Kv = K if out is None else out[1]
+            f = None if out is None else build(Kv, out[0], lam, "sdp")
+            if input_gain is None and Kv is not None:  # what follows could break that bound
+                if f is None and out is not None:
+                    # missed by a little, which depends on the machine: repair, then check again
+                    f = build(Kv, _with_margins(out[0], A + B @ Kv, C, lam), lam, "sdp")
+                # the Lyapunov equation solves the same constraints, so the solver should not end
+                # above it. Near the stability margin it can, or fail, on some machines
+                try:
+                    cert = quadratic_decay_certificate(A + B @ Kv, C, lam, "continuous", "lyapunov")
+                    simple = build(Kv, cert.M, lam, "lyapunov")
+                except CertificateError:
+                    simple = None
+                if simple is not None and (f is None or simple.gain < f.gain):
+                    f = simple
         if f is None:
             continue
         tried.append((lam, f.gain))

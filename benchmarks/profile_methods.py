@@ -288,7 +288,9 @@ def profile_one(method: str, benchmark: str, preset: str, interval: float, top: 
     s.stop.set()
     s.join()
     peak = max(s.peak_rss, _rss())
-    sampled = sum(s.stages.values()) or 1.0
+    if not any(s.stages.values()):  # over before the first sample (30 ms on a busy machine)
+        s.stages["other"] = wall
+    sampled = sum(s.stages.values())
     scale = wall / sampled  # spread the last partial interval proportionally
     return {
         "method": method,

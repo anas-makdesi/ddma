@@ -56,8 +56,9 @@ def test_memory_without_the_unix_module(monkeypatch):
     assert pm._rss() == 0
 
 
-def test_profile_one_run():
-    r = pm.profile_one("ddma.symbolic.monotone", "acc2d_l4dc", "quick", interval=0.001)
+@pytest.mark.parametrize("interval", [0.001, 60.0])  # 60 s: no sample at all
+def test_profile_one_run(interval):
+    r = pm.profile_one("ddma.symbolic.monotone", "acc2d_l4dc", "quick", interval=interval)
     assert r["status"] == "ok"
     assert set(r["stages_s"]) == set(pm.STAGES)
     assert sum(r["stages_s"].values()) == pytest.approx(r["wall_s"], rel=1e-6)

@@ -66,6 +66,11 @@ _SOURCE = "riccardi2026temporal"
 _RESULT = "R-0140"
 #: most rounds in which boxes are exchanged for better ones
 MAX_ROUNDS = 50
+#: inputs whose values differ by less than this (relative) count as equally good; well above the
+#: rounding of the values (about 1e-13), which differs between processors
+TIE_TOL = 1e-8
+#: relative gain of one step below which it is taken for rounding
+ROUNDING = 1e-12
 #: most steps of the recursion that evaluates a choice of boxes without the exact solver
 MAX_STEPS = 5000
 #: most cells for which the exact solver is the default (it factorises a matrix of this size)
@@ -373,6 +378,14 @@ def _proven(model, rows, chosen, goal, exact: bool, tol: float) -> np.ndarray:
     return V
 
 
+def _first_best(table, gap: float = TIE_TOL) -> tuple:
+    """Per row the first column whose value is the largest up to ``gap``, and that value.
+    Equally good inputs are common, and rounding, which differs between processors, must not
+    choose among them."""
+    best = np.argmax(table >= (1 - gap) * table.max(axis=1, keepdims=True), axis=1)
+    return best, table[np.arange(best.size), best]
+
+
 def _choose_boxes(model, goal, rows, sweeps: int, tol: float, exact: bool) -> tuple:
     """``(lower, policy)``: a proven lower bound per state for the boxes ``policy``, found by
     iterating the one-step recursion and then improving the choice while its bound grows."""
@@ -385,8 +398,7 @@ def _choose_boxes(model, goal, rows, sweeps: int, tol: float, exact: bool) -> tu
     each = np.arange(rows.size)
     for _ in range(sweeps):
         table = model.mean(V, False, pairs).reshape(-1, P)
-        best = table.argmax(axis=1)
-        value = table[each, best]
+        best, value = _first_best(table)
         # replaced only for a real gain: a tie could be a box that never arrives. The gain is
         # relative, as from far away the first values are tiny
         better = value > V[rows] * (1 + 1e-6)
@@ -397,21 +409,35 @@ def _choose_boxes(model, goal, rows, sweeps: int, tol: float, exact: bool) -> tu
         if done:
             break
     V = _proven(model, rows, policy[rows], goal, exact, tol)
+    fine = False
     for _ in range(MAX_ROUNDS):
         table = model.mean(V, False, pairs).reshape(-1, P)
-        best = table.argmax(axis=1)
-        # not tol: a gain of 1e-8 in one step can be one of 0.5 in the end
-        better = table[each, best] > V[rows] + 1e-12
-        if not better.any():
+        # against the box in use, as V is lowered by its rounding error
+        gap = ROUNDING if fine else TIE_TOL
+        best, value = _first_best(table, gap)
+        better = value > table[each, policy[rows]] * (1 + gap)
+        gain = 0.0
+        if better.any():
+            new = policy.copy()
+            new[rows[better]] = best[better]
+            W = _proven(model, rows, new[rows], goal, exact, tol)
+            if fine and np.max(W - V) > 100 * tol:
+                # only the states with a gain of their own: the others are ties
+                small = rows[W[rows] - V[rows] <= 100 * tol]
+                new[small] = policy[small]
+                W = _proven(model, rows, new[rows], goal, exact, tol)
+            # rounding can make a choice worse: keep the one whose bound is better
+            gain = -np.inf if np.any(W < V - tol) else np.max(W - V)
+            if gain > 100 * tol or (gain >= 0 and not fine):
+                policy, V = new, W
+        if gain > 100 * tol:
+            fine = False
+            continue
+        # too little to be worth another round. But a gain of 1e-9 in one step, hidden among the
+        # ties, can be one of 0.5 in the end: look for one, and else keep the choice as it is
+        if fine:
             break
-        new = policy.copy()
-        new[rows[better]] = best[better]
-        W = _proven(model, rows, new[rows], goal, exact, tol)
-        if np.any(W < V - tol):
-            break  # rounding: keep the choice whose bound is better
-        gain, policy, V = np.max(W - V), new, W
-        if gain <= 100 * tol:
-            break  # too little to be worth another round
+        fine = True
     return V, policy
 
 

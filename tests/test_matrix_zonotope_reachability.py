@@ -560,3 +560,30 @@ def test_constrained_safety_with_a_finite_input_set():
         mp.setattr(recipe, "_safety_outcome", outcome)
         recipe._lti_constrained_safety(view, ctx)
     assert seen["box"] == ([-1, -1, -1], [1, 1, 1])
+
+
+@pytest.mark.parametrize("ties", [False, True])
+def test_constraints_do_not_depend_on_the_basis_of_the_svd(monkeypatch, ties):
+    """Equal singular values leave the basis open; every choice gives the same constraints."""
+    from ddma.methods.matrix_zonotope_reachability import _compress
+
+    rng = np.random.default_rng(3)
+    rows = np.linalg.qr(rng.normal(size=(12, 4)))[0].T
+    if ties:  # as with two states and equal noise: all pivots come in pairs
+        rows = np.kron(np.linalg.qr(rng.normal(size=(6, 2)))[0].T, np.eye(2))
+    A, b = 0.01 * rows, 0.01 * rows @ rng.uniform(-1, 1, 12)
+    A0, b0, residual = _compress(A, b)
+    assert residual < 1e-15
+    np.testing.assert_allclose(A0 @ A0.T, np.eye(4), atol=1e-13)
+    np.testing.assert_allclose(A0.T @ A0, rows.T @ rows, atol=1e-13)  # the same row space
+    svd, turn = np.linalg.svd, np.linalg.qr(rng.normal(size=(4, 4)))[0]
+
+    def turned(M, **kw):
+        U, s, Vt = svd(M, **kw)
+        np.testing.assert_allclose(s, s[0])
+        return U @ turn.T, s, turn @ Vt
+
+    monkeypatch.setattr(np.linalg, "svd", turned)
+    A1, b1, _ = _compress(A, b)
+    np.testing.assert_allclose(A1, A0, atol=1e-13)
+    np.testing.assert_allclose(b1, b0, atol=1e-13)

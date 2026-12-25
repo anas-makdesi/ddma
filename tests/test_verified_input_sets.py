@@ -468,16 +468,19 @@ class TestSelector:
         assert not run.reached
 
     def test_three_points_are_refined(self, sets):
-        x = np.array([-4.3, 0.7])
         rough, fine = (self.selector(sets, points=3, rounds=k) for k in (1, 8))
-        box = sets.input_set(x)
-        cost = []
-        for pick in (rough, fine):
-            t = (pick.choose(x) - box.lo) / (box.hi - box.lo)
-            plans = np.array([[t, [v]] for v in np.linspace(0, 1, 101)])
-            cost.append(pick.predict(x, plans)[0].min())
-        assert cost[1] <= cost[0] + 1e-9
-        assert not np.allclose(rough.choose(x), fine.choose(x))
+        moved = 0
+        for x in ([-4.3, 0.7], [2.1, 1.4], [-4.3, 1.1]):
+            x = np.array(x)
+            box = sets.input_set(x)
+            cost = []
+            for pick in (rough, fine):
+                t = (pick.choose(x) - box.lo) / (box.hi - box.lo)
+                plans = np.array([[t, [v]] for v in np.linspace(0, 1, 101)])
+                cost.append(pick.predict(x, plans)[0].min())
+            assert cost[1] <= cost[0] + 1e-9
+            moved += not np.allclose(rough.choose(x), fine.choose(x))
+        assert moved > 0
 
     def test_cost_of_an_angle_takes_the_short_way(self):
         cost = vis.quadratic_cost([[1.0]], [[0.0]], periods={0: 2 * np.pi})
@@ -558,3 +561,40 @@ class TestReproduction:
             u = rng.uniform(box[2], box[3])
             y = ex["step"](x, u)
             assert np.all((y >= lo - 1e-12) & (y <= hi + 1e-12))
+
+
+def test_rounding_does_not_choose_among_equally_good_boxes():
+    table = np.array([[0.2, 0.9, 0.9, 0.1], [0.0, 0.0, 0.0, 0.0], [0.5, 0.5 + 1e-6, 0.3, 0.5]])
+    for noise in (0.0, 1e-13, -1e-13):
+        best, value = vis._first_best(table * (1 + noise * np.array([0, 1, -1, 0])))
+        assert best.tolist() == [1, 0, 1]
+        np.testing.assert_allclose(value, [0.9, 0.0, 0.5 + 1e-6], rtol=1e-12)
+
+
+@pytest.mark.parametrize("exact", [True, False])
+@pytest.mark.parametrize("c", [1e-9, 1e-7, 1e-3])
+def test_a_gain_hidden_among_ties_is_found(c, exact):
+    """R-0140, item 4: per step the second box gains less than the tolerance of a tie when ``c`` is
+    small, but it reaches the goal with probability 0.9 and not 0.5."""
+    p = np.array([c, 1 - 2 * c, c, 0.9 * c, 1 - c, 0.1 * c])  # goal, stay, lost for each box
+    goal = np.array([True, False, False])
+    model = vis.IntervalTransitions(
+        2, np.array([0, 0, 0, 3, 6, 6, 6]), np.tile([0, 1, 2], 2), p, p.copy()
+    )
+    V, policy = vis._choose_boxes(model, goal, np.array([1]), 200, 1e-7, exact)
+    if exact:
+        assert policy[1] == 1 and V[1] == pytest.approx(0.9, abs=3e-3)
+    else:  # a finite number of steps
+        assert 0 < V[1] <= 0.9
+
+
+def test_a_hidden_gain_leaves_the_ties_elsewhere_alone():
+    c, d = 1e-9, 1e-11
+    p = [c, 1 - 2 * c, 0, c, 0.9 * c, 1 - c, 0, 0.1 * c]  # state 1: goal, itself, state 2, lost
+    p += [0.5, 0, 0, 0.5, 0.5 + d, 0, 0, 0.5 - d]  # state 2: a tie
+    ptr = np.array([0, 0, 0, 4, 8, 12, 16, 16, 16])
+    p = np.array(p)
+    model = vis.IntervalTransitions(2, ptr, np.tile([0, 1, 2, 3], 4), p, p.copy())
+    goal = np.array([True, False, False, False])
+    _, policy = vis._choose_boxes(model, goal, np.array([1, 2]), 200, 1e-7, True)
+    assert policy.tolist() == [-1, 1, 0, -1]
