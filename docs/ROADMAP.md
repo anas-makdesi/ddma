@@ -152,6 +152,7 @@ join the wave whose machinery they need.
 | 8 Neural networks | 240 (methods catalogue) | Delgrange, Nowé, Pérez 2022 | M2.34 | done [#250](https://github.com/anas-makdesi/ddma/pull/250) |
 | 8 Neural networks | 115 (methods catalogue) | Abate, Giacobbe, Micheletti, Schnitzer 2025 | M2.35 | done [#256](https://github.com/anas-makdesi/ddma/pull/256) |
 | 8 Neural networks | 240 (methods catalogue), follow-up | Delgrange, Nowé, Pérez 2023 | M2.36 | done [#268](https://github.com/anas-makdesi/ddma/pull/268) |
+| 8 Neural networks | 199 (methods catalogue) | Habeeb, Gupta, Prabhakar 2024 | M2.67 | done [#343](https://github.com/anas-makdesi/ddma/pull/343) |
 | before waves | 35 | Ajeleye, Lavaei, Zamani 2023 | M2.1 | done |
 | before waves | 36 | Kazemi et al. 2024 | M2.3 | done |
 | 9 Models learned from noisy data | 37 | Hashimoto, Saoud, Kishida, Ushio, Dimarogonas 2022 | M2.5 (with M2.4) | done [#253](https://github.com/anas-makdesi/ddma/pull/253) |
@@ -402,6 +403,7 @@ in wave order. MATLAB parity of each method is tracked on the [parity](guides/pa
 | M2.62 | **Gleizer, Mazo (HSCC 2021 and IEEE L-CSS 2021)**: when an event-triggered controller samples, and how often on average. Wave 14, methods catalogue #76. | Finite models of sampling times, where the length of a step is decided by the state. | done: Python [#329](https://github.com/anas-makdesi/ddma/pull/329) (`ddma.methods.event_triggered_traffic`, `ddma.synthesis.mean_cycle`, R-0182), no core change; small errors in the sources corrected; not reproduced: one count of states (84, printed 109), five of the nine columns with three states of the journal version; not in the comparison (computes no controller); MATLAB planned |
 | M2.63 | **Girard, Martin (IEEE TAC 2012)**: reach a target and stay in it with a controller that changes at cell borders. Wave 14, methods catalogue #66. | The first controller built on the hybrid part of the core, with steps that end at an event. | done: Python [#333](https://github.com/anas-makdesi/ddma/pull/333) (`ddma.methods.simplex_control`, R-0183), no core change; the pendulum's table reproduced with another choice of one matrix than printed; not in the comparison yet (needs a closed loop in continuous time); MATLAB planned |
 | M2.64 | **Alur, Dill (TCS 1994)**: timed automata, checked on the finite automaton of clock regions. Wave 14, methods catalogue #43. | The first finite model that keeps the order of events and forgets the times. | done: Python [#335](https://github.com/anas-makdesi/ddma/pull/335) (`ddma.methods.timed_automata`, `ddma.synthesis.emptiness`, R-0184); core: relation kind `time_abstract_simulation`; two figures of the source corrected; not in the comparison (computes no controller); zones not built; MATLAB planned |
+| M2.67 | **Habeeb, Gupta, Prabhakar (IEEE TCAD 2024)**: do two neural controllers of one plant behave almost the same? Wave 8, methods catalogue #199. | A checked controller can be retrained or made smaller without a new analysis of the loop. | done: Python [#343](https://github.com/anas-makdesi/ddma/pull/343) (`ddma.methods.controller_conformance`, R-0222, R-0223); the condition that both runs stay where the controllers were compared is checked; six printed bounds of the source corrected; not in the comparison (compares two given controllers); MATLAB planned |
 
 Before each method's pull request, a short reading thread checks the suspected errors noted in
 the method notes against the published version.
@@ -681,6 +683,7 @@ linked in the M0 and M1 tables.
 | [#329](https://github.com/anas-makdesi/ddma/pull/329) | M2.62 |
 | [#333](https://github.com/anas-makdesi/ddma/pull/333) | M2.63 |
 | [#335](https://github.com/anas-makdesi/ddma/pull/335) | M2.64 |
+| [#343](https://github.com/anas-makdesi/ddma/pull/343) | M2.67 |
 | [#322](https://github.com/anas-makdesi/ddma/pull/322) | M2.61 |
 | [#316](https://github.com/anas-makdesi/ddma/pull/316) | M2.58 |
 | [#314](https://github.com/anas-makdesi/ddma/pull/314) | M2.59 |
