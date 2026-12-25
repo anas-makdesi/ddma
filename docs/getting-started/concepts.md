@@ -1047,32 +1047,42 @@ none.
 |---|---|---|
 | `order` | visit $A$ and $B$ again and again; close the gate before the train arrives | all kinds except those that compare energies |
 | `steps` | reach $A$ within 3 moves; $X a$ | the same |
-| `time` | reach $A$ within 5 minutes | simulation functions; any kind that keeps `steps`, when both systems take one move per sampling period $\tau$ of the same known length: "within $T$" is then "within $\lfloor T/\tau \rfloor$ moves" **[elementary]** |
+| `time` | reach $A$ within 5 minutes | simulation functions between systems in continuous time; any kind that keeps `steps`, when both systems take one move per sampling period $\tau$ of the same known length: "within $T$" is then "within $\lfloor T/\tau \rfloor$ moves" **[elementary]** |
 | `between` | never leave the lane, also between two samples | simulation functions between systems in continuous time |
 | `inputs` | never brake twice in a row | feedback refinement; alternating simulation, unless its interface ignores the abstract input; time-abstract simulation (the events) |
-| `any_direction` | stay above 2 (not lower-closed) | all kinds except the order-based ones |
+| `any_direction` | stay above 2 (not lower-closed) | all kinds except the order-based ones, and only when outputs are not compared by an order |
 | `every_run` | for certain, not with a probability | the kinds that transfer control, verification or the negative answer |
 | `all_branches` | on every run, a state is reached from which every run avoids $B$ | simulation |
-| `some_run` | from everywhere, some run gets back to the start | exact bisimulation, no state without a move |
-| `margin` | (any goal, when outputs are only $\varepsilon$-close) | approximate relations: the abstraction has to meet the goal tightened by $\varepsilon$; no negative answer |
+| `some_run` | from everywhere, some run gets back to the start | exact bisimulation, related outputs equal, no state without a move |
+| `margin` | (any goal, when outputs are only $\varepsilon$-close) | approximate relations: the abstraction has to meet the goal tightened by $\varepsilon$ |
+
+The answer also names what it takes for granted: which first states are covered, what holds on
+runs that stop, and that no name in the goal stands for an input unless `inputs=` says so.
+
+*The negative answer* is another question: if no controller of the abstraction meets the goal,
+does none of the real system? It has to be asked for (`transfer="negative"`). With an approximate
+order-based relation the abstraction must then fail even the goal **relaxed** by $\varepsilon$
+(Saoud et al. 2026, Thm. 1 with the roles swapped).
 
 *Sources.* If every run of $T_c$ has a run of $T_a$ with the same outputs, every goal about single
 runs goes from $T_a$ to $T_c$ (Baier and Katoen 2008, Thm. 3.15); a simulation gives such runs
 (Tabuada 2009, Prop. 4.9). For a run on which $T_c$ stops, only what must never happen carries
-over (Baier and Katoen 2008, Cor. 7.68, Thm. 7.70), which the answer states as a condition.
-Simulation keeps $\forall\mathrm{CTL}^*$ (Thm. 7.76), bisimulation $\mathrm{CTL}^*$ (Thm. 7.20).
+over (Baier and Katoen 2008, Thm. 7.67), which the answer states as a condition.
+Simulation keeps $\forall\mathrm{CTL}^*$ (Thm. 7.76), bisimulation $\mathrm{CTL}^*$ (Lemma 7.26, Thm. 7.20).
 Controllers for a goal go through an alternating simulation (Tabuada 2009, Prop. 8.7, with
 Prop. 4.9 for the closed loop) and, for every specification with an associated abstract one, also
 on inputs, through a feedback refinement relation (Reissig et al. 2017, Def. VI.2, Thm. VI.3).
 Order-based relations: Saoud et al. 2026, Thm. 1, Prop. 4. Clock regions: Alur and Dill 1994,
-Lemma 4.13. The split into features is ddma's way to write these results in one table.
+Def. 4.10, Lemma 4.13. The split into features is ddma's way to write these results in one table.
 
 ```python
 from ddma.core import Goal, carry_over
 
 model = crossing.region_automaton().as_abstraction()
-bool(carry_over("G (approach -> (!in U down))", model))  # True
-answer = carry_over(Goal("G (approach -> F down)", within=5), model)
+order = "G (approach -> (!in U down))"  # the names are events
+bool(carry_over(order, model, inputs=("approach", "in", "down")))  # True
+minutes = Goal("G (approach -> F down)", within=5)
+answer = carry_over(minutes, model, inputs=("approach", "down"))
 bool(answer), answer.reasons  # False, and why
 ```
 

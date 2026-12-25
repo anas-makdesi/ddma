@@ -365,7 +365,7 @@ def test_train_gate_order_carries_over_and_minutes_do_not():
     out = carry_over(minutes, model)
     assert not out and "how long the moves take" in out.reasons[0]
     # the same goals as formulas
-    assert carry_over("G (approach -> (!in U down))", model)
+    assert carry_over("G (approach -> (!in U down))", model, inputs=("approach", "in", "down"))
     assert not carry_over(Goal("G (approach -> F down)", within=5), model)
 
 

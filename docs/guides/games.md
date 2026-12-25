@@ -172,7 +172,8 @@ states, inputs, memories = runner.closed_loop(x0, plant, 100)  # plant(x, u, rng
 The claim above uses only (i) and (ii), so it also holds for the cells of
 {class}`ddma.SymbolicAbstraction`, where an abstract input is a whole cell of inputs and any
 input of the cell may be applied (theory register R-0029, new, reviewed: (i) and (ii) hold for
-every input of the cell). {func}`~ddma.synthesis.controllers.generalized_buchi` works the same way.
+every input of the cell; not with an assumption or projection box, which clips
+successors). {func}`~ddma.synthesis.controllers.generalized_buchi` works the same way.
 Where a controller has to follow an abstract state instead of reading the cell (lattice models),
 `guarantee` is empty and {func}`ddma.core.tracking_controller` gives the controller.
 
