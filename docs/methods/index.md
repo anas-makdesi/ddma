@@ -44,6 +44,7 @@ aspeel2024simulation
 lecoent2020guaranteed
 gleizer2021computing
 girard2012synthesis
+asarin2007hybridization
 alur1994theory
 girard2010approximately
 girard2012controller

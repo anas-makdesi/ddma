@@ -38,6 +38,7 @@ BUILTIN_RECIPES: tuple[str, ...] = (
     "ddma.methods.gp_verification_recipe",
     "ddma.methods.growth_bound_recipe",
     "ddma.methods.growth_recipe",
+    "ddma.methods.hybridization_recipe",
     "ddma.methods.incremental_stability_recipe",
     "ddma.methods.interval_reachability_recipe",
     "ddma.methods.invariance_recipe",

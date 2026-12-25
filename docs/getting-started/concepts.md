@@ -589,6 +589,9 @@ two samples is $h \kappa(x)$, and its long-run average is what the method bounds
 **Affine system on a simplex** (Girard and Martin 2012, Defs. 3.1 and 3.2, `girard2012synthesis`). On the simplex $S_p$ the system $\dot x = f(x) + g(x) u$ is replaced by $\dot x = A_p x + B_p u + a_p + w$, $w \in W_p$,
 where $W_p$ holds the error for all $x \in S_p$, $u \in U$. $m_j$ is the outward unit normal of the facet opposite the vertex $v_j$, and $u_i$ is the input at $v_i$. A facet is **blocked** when no trajectory can cross it outward. $w$ is an error here, not a disturbance of the plant.
 
+**Hybridization on a mesh** (Asarin, Dang and Girard 2007, Defs. 5 to 7, `asarin2007hybridization`). On the cell $M_l$ of a mesh the system $\dot x = f(x)$ is replaced by $\dot x = f_l(x) + u$, $u \in U_l$, where $f_l$ interpolates $f$ at the corners and $U_l$ holds the error; $u$ is this error and not a control input. The **precision**
+$\pi$ is the largest distance between a speed of the hybridization and $f$ at the same state, at most twice the largest error $\bar\varepsilon$.
+
 **Timed automaton, clock regions** (Alur and Dill 1994, Defs. 3.6 to 3.10, 4.3 to 4.11, `alur1994theory`). A finite automaton with clocks that run at rate 1, guards that compare one clock with one number, and resets to 0. Two readings $\nu, \nu'$ of the clocks lie in the same **region** when no guard can tell them apart, now or later. A run of the finite
 **region automaton** is **progressive** when every clock is 0 or above its largest constant again and again; only these runs have times that grow without bound.
 

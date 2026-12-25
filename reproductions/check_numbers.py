@@ -271,6 +271,8 @@ CHECKS = {
     "hscc2021_gleizer_full": (["reproductions/hscc2021_gleizer.py", "--full"], "full"),
     "tac2012_girard": (["reproductions/tac2012_girard.py"], "quick"),
     "tac2012_girard_full": (["reproductions/tac2012_girard.py", "--full"], "full"),
+    "acta2007_asarin": (["reproductions/acta2007_asarin.py"], "quick"),
+    "acta2007_asarin_full": (["reproductions/acta2007_asarin.py", "--full"], "full"),
     "tcs1994_alur": (["reproductions/tcs1994_alur.py"], "quick"),
     "hscc2018_hsu": (["reproductions/hscc2018_hsu.py"], "full"),
     "automatica2022_ivanova": (["reproductions/automatica2022_ivanova.py"], "quick"),
