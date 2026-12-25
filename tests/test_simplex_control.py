@@ -245,6 +245,78 @@ def test_drift_stronger_than_the_input():
         synthesize(_integrator(2, drift=[1.5, 0]), T, Box([2, 0], [3, 3]), _exact)
 
 
+def _linear_inputs(b, d, umax, X=3.0):
+    b, d, umax = (np.atleast_1d(np.asarray(a, float)) for a in (b, d, umax))
+    return ContinuousTimeSystem(
+        vector_field=lambda x, u, w=None: u * b + d,
+        state_space=Box(np.zeros(len(b)), np.full(len(b), X)),
+        input_space=Box(-umax, umax),
+    )
+
+
+@pytest.mark.parametrize(
+    "b, d, umax",
+    [
+        ([1, 1e-5], [0, 0], [1e8, 1e8]),
+        ([1, 5e-13], [0, 0], [1, 1e4]),
+        ([1e-9, 1e-9], [0, 0], [1, 1]),
+        ([1e9, 1e3], [0, 0], [1, 1e-3]),
+    ],
+)
+def test_badly_scaled_systems_get_valid_controllers(b, d, umax):
+    """Rows of B that are tiny next to others still count (found by the maths review)."""
+    S, T = _linear_inputs(b, d, umax), grid_triangulation([[0, 1, 2, 3]] * 2)
+    C = synthesize(S, T, Box([1, 1], [2, 2]), _exact)
+    speed = np.abs(np.array(b) * umax)
+    for s in np.flatnonzero(C.level > 0):
+        assert np.all(np.abs(C.inputs[s]) <= np.array(umax) * (1 + 1e-10))
+        for j in set(range(3)) - set(C.exits[s]):
+            v = np.delete(C.inputs[s], j, axis=0) * b @ T.normals[s, j]
+            assert v.max() <= 1e-10 * speed.max()
+    u = C.target_inputs[~np.isnan(C.target_inputs[:, 0])] * b
+    p = T.points[~np.isnan(C.target_inputs[:, 0])]
+    assert np.all(np.where(p == 1, u, -u) >= -1e-10 * speed.max())
+
+
+@pytest.mark.parametrize(
+    "b, d, umax",
+    [
+        ([1, 1e-5], [0, 5e-5], [1e8, 1]),  # a small drift, but five times what its input can do
+        ([1.0], [1 + 5e-8], [1.0]),
+        ([1e-9], [1.5e-9], [1.0]),
+        ([1e6], [1e6 + 1], [1.0]),
+    ],
+)
+def test_a_drift_slightly_too_strong_is_refused(b, d, umax):
+    T = grid_triangulation([[0, 1, 2, 3]] * len(b))
+    with pytest.raises(ValueError, match="invariant"):
+        synthesize(_linear_inputs(b, d, umax), T, Box([1.0] * len(b), [2.0] * len(b)), _exact)
+
+
+def test_one_simplex_with_a_drift_slightly_too_strong():
+    T = Triangulation([[0, 0], [1, 0], [0, 1]], [[0, 1, 2]])
+    for m, b, d in [(1, 1e6, 1 + 1e-6), (1, 1e10, 1.005), (2, 1e10, 1.005)]:
+        B = np.array([[0.0], [b]]) if m == 1 else np.diag([1.0, b])
+        c = AffineCell(np.zeros((2, 2)), B, np.array([1.0, -b * d]), np.zeros((1, 2)))
+        U = Polytope.from_box(Box([-1.0] * m, [1.0] * m))
+        assert simplex_feedback(T.vertices(0), T.normals[0], c, U, [0]) is None
+
+
+def test_targets_and_domains_that_are_refused():
+    S = _linear_inputs([0, 1], [1, 0], [1, 1], X=4.0)
+    T = grid_triangulation([[0, 1, 2, 3, 4], [0, 1, 2, 3]], periodic=(0,))
+    with pytest.raises(ValueError, match="glued to itself"):
+        synthesize(S, T, Box([0, 1], [4, 2]), _exact)
+    with pytest.raises(ValueError, match="state space"):
+        synthesize(_integrator(1), grid_triangulation([[-1, 0, 1, 2]]), Box([0.0], [1.0]), _exact)
+    small = grid_triangulation([np.arange(4) * 1e-5] * 2)
+    for lo, hi in [(0.5, 2.5), (1.1, 1.9)]:
+        with pytest.raises(ValueError, match="not a union"):
+            small.inside(Polytope.from_box(Box([lo * 1e-5] * 2, [hi * 1e-5] * 2)))
+    with pytest.raises(ValueError, match="same side"):
+        Triangulation([[0.0], [1.0], [2.0]], [[0, 1], [0, 2]])
+
+
 def test_table_1_of_the_source():
     """The four entries at N = 10 and 20 that tell the two choices of B_p apart."""
     origin = [[0.0, 0.0]]
@@ -334,7 +406,7 @@ def test_closed_loop_as_a_hybrid_system():
 def test_guarantee(swing_up):
     g = swing_up.guarantee
     assert g.status == "published" and g.results == ("R-0183",)
-    assert g.time_scope.all_times
+    assert g.time_scope.all_times and g.conditional()  # floating point
     assert {a.name for a in g.assumptions} == {
         "disturbance_bounds", "floating_point", "glued_facets"}  # fmt: skip
     plain = synthesize(_integrator(2), grid_triangulation([[0, 1, 2, 3]] * 2),

@@ -81,13 +81,13 @@ Not compared: the run times (6 to 1263 s on a Pentium 4), and the inputs and the
 ## Remarks on the source
 
 - **The printed $B_p$ does not give Table 1.** Sec. 3 takes the mean of $g$ over the vertices. A triangle has two corners on one side, so the mean lies off the middle and the error box is up to a third larger than with the middle. With the mean, two of the twelve entries come out as "No" where the table says "Yes"
-  ($\alpha = 4$, $N = 10$ and $\alpha = 2$, $N = 20$). With the middle between the smallest and the largest value, which the method allows as well (Def. 3.2), all twelve agree. That the authors used the middle is a guess. The theorems are not affected.
+  ($\alpha = 4$, $N = 10$ and $\alpha = 2$, $N = 20$). With the middle between the smallest and the largest value, which the method allows as well (Def. 3.2), all twelve agree. The open choice of diagonals does not explain it: an independent program that may use both diagonals of a square at once still finds "No" for these two entries. That the authors used the middle is a guess. The theorems are not affected.
 - In Sec. 4 the disturbance set is called $W$ in the text and $D$ in some inequalities (a slip).
 
 ## Limits
 
 - Few dimensions: a grid box has $n!$ simplices, and the number of boxes grows exponentially.
 - Conservative: "not in the domain" does not mean that no controller exists. The error box covers all inputs of $U$, so a larger $U$ can even make the domain smaller.
-- The target must be a convex polytope made of whole simplices, and all of it must be made invariant (the source mentions that a part would do).
+- The target must be a convex polytope made of whole simplices, it may not go all round a glued axis, and all of it must be made invariant (the source mentions that a part would do).
 - No outside disturbance, although adding one to $W_p$ would be a small step.
 - Not built: temporal logic goals and general $f(x, u)$, both named as extensions in Sec. 7.

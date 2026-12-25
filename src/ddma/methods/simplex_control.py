@@ -44,6 +44,7 @@ import numpy as np
 from ..core import (
     AffineReset,
     Assumption,
+    Box,
     Citation,
     ContinuousTime,
     ContinuousTimeSystem,
@@ -73,10 +74,14 @@ __all__ = [
 
 SOURCE = "girard2012synthesis"
 
-#: Inequalities may be missed by this much of the size of the vector field (rounding); the exit
-#: condition, which is strict, needs a margin of ``EXIT_TOL`` of it.
-TOL = 1e-12
+#: Every feedback returned is checked against the inequalities it must satisfy: they may be missed
+#: by this much of the size of the vector field on the simplex, and an input may leave :math:`U` by
+#: this much of its largest value (rounding). The strict exit condition needs a margin of
+#: ``EXIT_TOL``.
+TOL = 1e-11
 EXIT_TOL = 1e-9
+#: used while solving, so that the final check has room
+_FINE = 1e-12
 
 
 # ------------------------------------------------------------------------- triangulations
@@ -94,7 +99,8 @@ class Triangulation:
 
     That the simplices of one choice of options cover :math:`X` without overlap is the caller's
     to ensure; :func:`grid_triangulation` does. Checked here: every simplex has positive volume,
-    a facet belongs to at most two simplices of one option, and glued facets are shifted copies.
+    a facet belongs to at most two simplices of one option, these lie on its two sides, and glued
+    facets are shifted copies.
     """
 
     def __init__(self, points, simplices, glue=None, block=None, option=None):
@@ -143,6 +149,8 @@ class Triangulation:
                     raise ValueError("a facet belongs to more than two simplices")
                 for t, i in mates:
                     self._shift((s, j), (t, i))
+                    if self.normals[s, j] @ self.normals[t, i] > -1 + 1e-9:
+                        raise ValueError("two simplices lie on the same side of a facet")
 
     @property
     def n(self) -> int:
@@ -196,7 +204,7 @@ class Triangulation:
                 for b, d in best.items()}  # fmt: skip
         out = [s for s in np.flatnonzero(ok) if pick[int(self.block[s])] == self.option[s]]
         fact = float(np.prod(np.arange(1, self.n + 1)))
-        if not np.isclose(vol[out].sum() / fact, P.volume(), rtol=1e-9):
+        if not out or not np.isclose(vol[out].sum() / fact, P.volume(), rtol=1e-9, atol=0):
             raise ValueError("the target is not a union of simplices of the triangulation")
         return np.array(out, int)
 
@@ -271,7 +279,8 @@ class DerivativeBounds:
 
     ``hessian(V)``: for each component :math:`l`, a bound on the spectral radius of the Hessian
     of :math:`f_l` on the simplex with vertices ``V`` (:math:`2\\alpha_l`); ``jacobian(V)``: a
-    bound :math:`\\beta_l` on the norm of the Jacobian of row :math:`l` of :math:`g`. Needs
+    bound :math:`\\beta_l` on the norm of the Jacobian of row :math:`l` of :math:`g`
+    (:math:`f` twice, :math:`g` once continuously differentiable). Needs
     ``input_matrix="mean"``."""
 
     hessian: object
@@ -291,7 +300,8 @@ class Hybridization:
     (`girard2012synthesis`, Def. 3.2), computed when first asked for.
 
     - ``system``: a continuous-time system without disturbance whose right side is affine in
-      the input (checked at random points only), with a polytope or box as input set;
+      the input (checked at random points only), with a polytope or box as input set and a convex
+      state space that contains the triangulation;
     - ``bounds(V, A, B, a, U_vertices) -> (lo, hi)``: a box that contains
       :math:`f(x) + g(x)u - A x - B u - a` for all :math:`x` in the simplex with vertices ``V``
       and :math:`u \\in U`. ddma does not check it: every guarantee names it. Use
@@ -306,6 +316,10 @@ class Hybridization:
             raise ValueError("the source's system has no disturbance input")
         if system.n_x != triangulation.n:
             raise ValueError("the system and the triangulation differ in dimension")
+        X, used = system.state_space, triangulation.points[np.unique(triangulation.simplices)]
+        X = Polytope.from_box(X) if isinstance(X, Box) else X
+        if not np.all(X.contains(used)):
+            raise ValueError("the triangulation leaves the state space of the system")
         if input_matrix not in ("midrange", "mean"):
             raise ValueError("input_matrix must be 'midrange' or 'mean'")
         if isinstance(bounds, DerivativeBounds) and input_matrix != "mean":
@@ -369,45 +383,74 @@ class Hybridization:
 # --------------------------------------------------------------- feedback on one simplex
 
 
-def _exit_direction(Y, scale):
-    """``xi`` of length 1 with ``Y @ xi > EXIT_TOL * scale`` for all rows, or None: the direction
-    of the point of the hull of the rows of ``Y`` that is nearest to 0 (R-0183, item 2)."""
+def _exit_direction(Y):
+    """``xi`` of length 1 with ``Y @ xi > EXIT_TOL`` for all rows, or None: the direction of the
+    point of the hull of the rows of ``Y`` (of size 1) that is nearest to 0 (R-0183, item 7)."""
     from scipy.optimize import nnls
 
     k, n = Y.shape
-    lam, _ = nnls(np.vstack([Y.T / scale, np.ones(k)]), np.append(np.zeros(n), 1.0))
+    lam, _ = nnls(np.vstack([Y.T, np.ones(k)]), np.append(np.zeros(n), 1.0))
     xi = lam @ Y
     size = np.linalg.norm(xi)
     if size == 0:
         return None
     xi = xi / size
-    return xi if (Y @ xi).min() > EXIT_TOL * scale else None
+    return xi if (Y @ xi).min() > EXIT_TOL else None
 
 
-def _input_polytope(U: Polytope, rows, rhs, tol):
-    """``{u in U : rows u <= rhs}`` as (H, k), or None when a row without ``u`` fails."""
-    keep = np.abs(rows).max(axis=1) > tol
-    if np.any(rhs[~keep] < -tol):
+def _unit_inputs(U: Polytope):
+    """``(c, H, k)``: the largest absolute value ``c`` of each input on ``U`` (1 for an input that
+    is always 0), and ``U`` as unit rows ``H v <= k`` in ``v = u / c``."""
+    c = np.abs(np.asarray(U.vertices(), float)).max(axis=0)
+    c = np.where(c > 0, c, 1.0)
+    H = U.H * c
+    size = np.linalg.norm(H, axis=1)
+    keep = size > 0
+    return c, H[keep] / size[keep, None], U.k[keep] / size[keep]
+
+
+def _unit_cell(V, cell: AffineCell, c):
+    """``(drift, B, W)`` at the vertices ``V`` for the inputs ``v = u / c``, divided by the size of
+    the vector field, so that one tolerance serves every system of units."""
+    drift, B = V @ cell.A.T + cell.a, cell.B * c
+    scale = np.abs(drift).max() + np.abs(B).sum(axis=1).max() + np.abs(cell.W).max()
+    scale = scale if scale > 0 else 1.0
+    return drift / scale, B / scale, cell.W / scale
+
+
+def _facet_rows(normals, drift, B, W):
+    """The inequalities ``rows[j] @ v <= rhs[j, i]`` that block facet ``j`` at vertex ``i``, each
+    facet divided by the size of the speed across it (at least 1e-4 of the whole field, below which
+    rounding decides)."""
+    rows, at, push = normals @ B, normals @ drift.T, normals @ W.T
+    size = np.abs(rows).sum(axis=1) + np.abs(at).max(axis=1) + np.abs(push).max(axis=1)
+    size = np.maximum(size, 1e-4)[:, None]
+    return rows / size, -(at + push.max(axis=1)[:, None]) / size
+
+
+def _input_polytope(H, k, rows, rhs):
+    """``{v : H v <= k, rows v <= rhs}`` as (H, k), or None when a row without ``v`` fails."""
+    keep = np.abs(rows).sum(axis=1) > _FINE  # else at most _FINE, since |v| <= 1
+    if np.any(rhs[~keep] < -_FINE):
         return None
-    return np.vstack([U.H, rows[keep]]), np.concatenate([U.k, rhs[keep]])
+    return np.vstack([H, rows[keep]]), np.concatenate([k, rhs[keep]])
 
 
-def _vertices(H, k, tol):
-    """The vertices of ``{u : H u <= k}`` (bounded), or None when it is empty."""
-    if H.shape[1] == 1:
-        h = H[:, 0]
-        up, dn = h > 0, h < 0
-        hi, lo = (k[up] / h[up]).min(), (k[dn] / h[dn]).max()
-        if np.any(k[h == 0] < 0) or lo > hi + tol:
-            return None
-        return np.array([[min(lo, hi)], [hi]]) if lo < hi else np.array([[hi]])
+def _vertices(H, k):
+    """The vertices of ``{v : H v <= k}`` (inside the unit box), or None when it is empty."""
     m = H.shape[1]
+    if m == 1:
+        h = H[:, 0]
+        hi, lo = (k[h > 0] / h[h > 0]).min(), (k[h < 0] / h[h < 0]).max()
+        if lo > hi + _FINE:
+            return None
+        return np.array([[lo], [hi]]) if lo < hi else np.array([[(lo + hi) / 2]])
     pick = np.array(list(itertools.combinations(range(len(H)), m)))
     M = H[pick]  # every vertex solves m of the rows with equality
     size = np.linalg.norm(H, axis=1)
     regular = np.abs(np.linalg.det(M)) > 1e-12 * size[pick].prod(axis=1)
     V = np.linalg.solve(M[regular], k[pick[regular]][..., None])[..., 0]
-    V = V[np.all(V @ H.T <= k + tol + 1e-12 * np.abs(k).max(), axis=1)]
+    V = V[np.all(V @ H.T <= k + _FINE, axis=1)]
     return np.unique(np.round(V, 13), axis=0) if len(V) else None
 
 
@@ -422,48 +465,48 @@ def simplex_feedback(V, normals, cell: AffineCell, U: Polytope, exits) -> np.nda
     allows, keeping half of its margin."""
     V, normals = np.asarray(V, float), np.asarray(normals, float)
     n1 = len(V)
-    drift = V @ cell.A.T + cell.a
-    Uv = np.asarray(U.vertices(), float)
-    scale = max(np.abs(drift).max() + np.abs(Uv @ cell.B.T).max() + np.abs(cell.W).max(), 1e-300)
-    tol = TOL * scale
-    push = (normals @ cell.W.T).max(axis=1)
-    sets, corners = [], []
+    c, HU, kU = _unit_inputs(U)
+    drift, B, W = _unit_cell(V, cell, c)
+    block, rhs = _facet_rows(normals, drift, B, W)
+    sets, corners, must = [], [], []
     for i in range(n1):
         j = [q for q in range(n1) if q != i and q not in exits]
-        Hk = _input_polytope(U, normals[j] @ cell.B, -(normals[j] @ drift[i] + push[j]), tol) \
-            if j else (U.H, U.k)  # fmt: skip
-        verts = None if Hk is None else _vertices(*Hk, tol)
+        Hk = _input_polytope(HU, kU, block[j], rhs[j, i])
+        verts = None if Hk is None else _vertices(*Hk)
         if verts is None:
             return None
         sets.append(Hk)
         corners.append(verts)
+        must.append((np.vstack([HU, block[j]]), np.concatenate([kU, rhs[j, i]])))
 
-    def direction(us):
-        Y = drift + us @ cell.B.T
-        return _exit_direction((Y[:, None, :] + cell.W[None]).reshape(-1, V.shape[1]), scale)
+    def valid(vs):  # all conditions of Prop. 4.6, with every row
+        if not all(np.all(H @ v <= k + TOL) for (H, k), v in zip(must, vs)):
+            return None
+        Y = drift + vs @ B.T
+        return _exit_direction((Y[:, None, :] + W[None]).reshape(-1, V.shape[1]))
 
     # a constant input: the exit condition holds for some u iff it holds at a vertex
-    common = _vertices(np.vstack([H for H, _ in sets]), np.concatenate([k for _, k in sets]), tol)
+    common = _vertices(np.vstack([H for H, _ in sets]), np.concatenate([k for _, k in sets]))
     if common is not None:
-        for u in np.vstack([common.mean(axis=0), common]):
-            if direction(np.tile(u, (n1, 1))) is not None:
-                return np.tile(u, (n1, 1))
-    for us in itertools.product(*corners):  # Prop. 4.7
-        us = np.array(us)
-        xi = direction(us)
+        for v in np.vstack([common.mean(axis=0), common]):
+            if valid(np.tile(v, (n1, 1))) is not None:
+                return np.tile(v, (n1, 1)) * c
+    for vs in itertools.product(*corners):  # Prop. 4.7
+        vs = np.array(vs)
+        xi = valid(vs)
         if xi is not None:
-            closer = _closer(us, sets, drift, cell, xi)
-            return us if closer is None or direction(closer) is None else closer
+            closer = _closer(vs, sets, drift, B, W, xi)
+            return (vs if closer is None or valid(closer) is None else closer) * c
     return None
 
 
-def _closer(us, sets, drift, cell, xi):
+def _closer(us, sets, drift, B, W, xi):
     """The inputs of least spread in ``sets`` that keep half the margin of ``xi``."""
     from scipy.optimize import linprog
 
     n1, m = us.shape
-    b = -xi @ cell.B
-    base = drift @ xi + (cell.W @ xi).min()
+    b = -xi @ B
+    base = drift @ xi + (W @ xi).min()
     margin = (base - us @ b).min() / 2
     nv = n1 * m + 2 * m  # inputs, then per input its lowest and highest value
     A, k = [], []
@@ -478,15 +521,16 @@ def _closer(us, sets, drift, cell, xi):
         A.append(R)
         k.append(np.concatenate([ki, [base[i] - margin], np.zeros(2 * m)]))
     c = np.concatenate([np.zeros(n1 * m), -np.ones(m), np.ones(m)])
-    res = linprog(c, A_ub=np.vstack(A), b_ub=np.concatenate(k), bounds=(None, None))
+    A, k = np.vstack(A), np.concatenate(k)
+    size = np.maximum(np.abs(A).max(axis=1), 1e-300)  # the solver ignores tiny coefficients
+    res = linprog(c, A_ub=A / size[:, None], b_ub=k / size, bounds=(None, None))
     if res.status != 0:
         return None
     out = res.x[: n1 * m].reshape(n1, m)
     # the solver may miss a row by its own tolerance: step back towards the exact point
     for t in (0.0, 1e-6, 1e-3, 0.5):
         cand = (1 - t) * out + t * us
-        size = 1.0 + max(np.abs(ki).max() for _, ki in sets)
-        if all(np.all(Hi @ c_i <= ki + TOL * size) for (Hi, ki), c_i in zip(sets, cand)):
+        if all(np.all(Hi @ c_i <= ki + _FINE) for (Hi, ki), c_i in zip(sets, cand)):
             return cand
     return None
 
@@ -505,47 +549,56 @@ def invariance_feedback(H: Hybridization, target) -> np.ndarray:
     pos = {int(g): k for k, g in enumerate(names)}
     nu = len(names) * m
     nv = nu + 2 * m * len(target)
-    A, k, scale = [], [], 1e-300
+    c, HU, kU = _unit_inputs(H.U)
+    A, k, spread = [], [], []  # inequalities to satisfy; rows that only measure the spread
     for q, s in enumerate(target):
-        cell, V = H.cell(s), T.vertices(s)
-        drift = V @ cell.A.T + cell.a
-        scale = max(scale, np.abs(drift).max() + np.abs(H.U_vertices @ cell.B.T).max())
+        V = T.vertices(s)
+        block, rhs = _facet_rows(T.normals[s], *_unit_cell(V, H.cell(s), c))
         at = [pos[int(g)] * m for g in T.glue[T.simplices[s]]]
         for j in range(T.n + 1):
-            if any(t in members for t, _ in T.neighbours(s, j)):
+            inside = [t for t, i in T.neighbours(s, j) if t in members]
+            if any(np.any(T._shift((s, j), ti)) for ti in T.neighbours(s, j) if ti[0] in members):
+                raise ValueError("a target glued to itself (all round a circle) is not supported")
+            if inside:
                 continue
-            nrm = T.normals[s, j]
             for i in range(T.n + 1):
                 if i != j:
-                    r = np.zeros(nv)
-                    r[at[i] : at[i] + m] = nrm @ cell.B
-                    A.append(r)
-                    k.append(-(nrm @ drift[i] + (cell.W @ nrm).max()))
+                    row = np.zeros(nv)
+                    row[at[i] : at[i] + m] = block[j]
+                    A.append(row)
+                    k.append(rhs[j, i])
         for i in range(T.n + 1):
-            for c in range(m):
+            for p in range(m):
                 lo, hi = np.zeros(nv), np.zeros(nv)
-                lo[[at[i] + c, nu + 2 * m * q + c]] = -1.0, 1.0
-                hi[[at[i] + c, nu + 2 * m * q + m + c]] = 1.0, -1.0
-                A += [lo, hi]
-                k += [0.0, 0.0]
+                lo[[at[i] + p, nu + 2 * m * q + p]] = -1.0, 1.0
+                hi[[at[i] + p, nu + 2 * m * q + m + p]] = 1.0, -1.0
+                spread += [lo, hi]
     for p in range(len(names)):
-        for h, b in zip(H.U.H, H.U.k):
-            r = np.zeros(nv)
-            r[p * m : (p + 1) * m] = h
-            A.append(r)
+        for h, b in zip(HU, kU):
+            row = np.zeros(nv)
+            row[p * m : (p + 1) * m] = h
+            A.append(row)
             k.append(b)
-    A, k = np.array(A), np.array(k)
+    A, k, spread = np.array(A), np.array(k), np.array(spread)
     cost = np.concatenate([np.zeros(nu), np.tile(np.repeat([-1.0, 1.0], m), len(target))])
-    # rows without an unknown decide themselves (up to rounding); the solver need not see them
-    empty = np.abs(A).max(axis=1) <= TOL * scale
-    ok = not np.any(k[empty] < -TOL * scale)
-    res = linprog(cost, A_ub=A[~empty], b_ub=k[~empty], bounds=(None, None)) if ok else None
-    if res is None or res.status != 0:
+    # rows without an unknown decide themselves; the final check looks at them
+    solve = np.abs(A).sum(axis=1) > _FINE
+    # the solver misses a row by up to about 1e-7: ask for more first, then without room; it also
+    # ignores tiny coefficients, so it gets rows of size 1
+    size = np.abs(A[solve]).max(axis=1)
+    A1, k1 = A[solve] / size[:, None], k[solve] / size
+    for room in (1e-6, 0.0):
+        res = linprog(cost, A_ub=np.vstack([A1, spread]), bounds=(None, None),
+                      b_ub=np.concatenate([k1 - room, np.zeros(len(spread))]))  # fmt: skip
+        if res.status == 0 and np.all(A @ res.x <= k + TOL):
+            break
+    else:
         raise ValueError("no feedback of this form keeps the target invariant (Prop. 5.3)")
+    v = res.x[:nu].reshape(-1, m) * c
     out = np.full((len(T.points), m), np.nan)
     for p, g in enumerate(T.glue):
         if int(g) in pos:
-            out[p] = res.x[pos[int(g)] * m : (pos[int(g)] + 1) * m]
+            out[p] = v[pos[int(g)]]
     return out
 
 
@@ -556,7 +609,8 @@ def synthesize(system, triangulation: Triangulation, target, bounds, input_matri
     """Algorithm 5.4 of `girard2012synthesis`: a :class:`SimplexController` that brings every
     state of its domain into the polytope ``target`` in finite time and keeps it there.
 
-    ``target`` must be a convex union of simplices of ``triangulation``; ``bounds`` and
+    ``target`` must be a convex union of simplices of ``triangulation``, not glued to itself;
+    ``bounds`` and
     ``input_matrix`` are those of :class:`Hybridization`. In each round, a block whose cut is
     still open gets the option with the most simplices that can be added in this round (the
     lowest number at a tie). Raises ``ValueError`` when the target cannot be made invariant."""
@@ -716,8 +770,6 @@ class SimplexController:
         and ``"target"``. A jump is possible on the whole shared facet; whoever takes it, Thm. 5.5
         holds, so it is given to the surroundings. ``x`` stays, but for the shift at a glued
         facet."""
-        from ..core import Box
-
         T, sysm = self.triangulation, self.hybridization.system
         cells = [int(s) for s in self._order if self.level[s] > 0]
         none = Box(np.zeros(0), np.zeros(0))
@@ -762,9 +814,10 @@ class SimplexController:
             ),
             Assumption(
                 "floating_point",
-                "the inequalities at the vertices are decided in floating point: a facet counts "
-                f"as blocked when they are missed by at most {TOL:g} of the size of the vector "
-                "field; not certified",
+                "the inequalities at the vertices are decided in floating point: they may be "
+                f"missed by {TOL:g} of the size of the vector field on the simplex, and the "
+                f"inputs may leave U by {TOL:g} of their largest value; not certified",
+                certified=False,
             ),
         ]
         if len(np.unique(T.glue)) < len(T.points):
