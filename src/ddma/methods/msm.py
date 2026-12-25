@@ -64,7 +64,8 @@ class MinimalSimulatingMap(RecordsData):
     signs : optional (m, n) or (n,) monotonicity pattern (see ``ddma.numerics._signs``).
     z_error, r_error : optional error boxes of data read by a sensor with an error, as in
         :meth:`ddma.PartitionedSimulatingMap.from_data`. The map then contains the true
-        f + W (theory register R-0206); it is not claimed to be the smallest such map.
+        f + W (theory register R-0206); it is not claimed to be the smallest such map. With a
+        known part g subtracted from the values, ``r_error`` must also cover g(z) - g(z_read).
 
     Evaluation costs O(|K| n) per query point. For large data sets use
     :class:`ddma.PartitionedSimulatingMap`, which is computed once on a grid.
@@ -263,11 +264,13 @@ class MinimalSimulatingMap(RecordsData):
         whenever z_k <= z_l. A violation shows that the monotonicity assumption (or the
         sign pattern) or the disturbance bounds are wrong.
 
-        For data read with an error the test is only necessary: False still shows that an
-        assumption (or an error box) is wrong, True does not show that they are right.
+        For data read with an error the test is only necessary: False shows, up to rounding
+        (``tol`` is then relative to the largest value), that an assumption or an error box is
+        wrong; True does not show that they are right.
         """
         if self.z_error is not None or self.r_error is not None:
             top = self.R if self.r_error is None else self.R - self.r_error[0]
+            tol = tol * max(1.0, float(np.max(np.abs(self.R), initial=0.0)))
             ok = [
                 self.bounds(self._sided_places(i)[0])[0][:, i] <= top[:, i] + tol
                 for i in range(self.m)

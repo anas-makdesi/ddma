@@ -100,7 +100,7 @@ class BoundedDerivativeModel:
     Thm. 1). Works with all five methods.
     """
 
-    #: error box (lo, hi) of the state readings the model learns from; None: exact states
+    #: error box ``(lo, hi)`` of the state readings the model learns from, None for exact states
     v_error = None
 
     # deprecated names (roadmap M1.6)

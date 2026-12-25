@@ -305,15 +305,22 @@ class TransitionData:
         successors; zeros for exact states. Raises ValueError when the record says that they
         were read with an error but holds no box for it."""
         self._need_states()
-        if self.sampling.exact_states:
-            return np.zeros(self.n_x), np.zeros(self.n_x)
-        box = self.sampling.error_box
+        box = self._error_box(self.sampling, self.n_x)
         if box is None:
             raise ValueError("the sampling record holds no box for the error of the readings")
+        return box
+
+    @staticmethod
+    def _error_box(sampling, n: int):
+        """:attr:`reading_error` of data with this record, None when it holds no box."""
+        if sampling.exact_states:
+            return np.zeros(n), np.zeros(n)
+        box = sampling.error_box
+        if box is None:
+            return None
         lo, hi = box
-        if not {"states", "successors"} <= set(self.sampling.measured):  # one side is exact
+        if not {"states", "successors"} <= set(sampling.measured):  # one side is exact
             lo, hi = np.minimum(lo, 0.0), np.maximum(hi, 0.0)
-        n = self.n_x
         return np.broadcast_to(lo, (n,)).copy(), np.broadcast_to(hi, (n,)).copy()
 
     def regression(self, g: Optional[Callable] = None):
@@ -379,27 +386,47 @@ class TransitionData:
         return TransitionData(**kw, sampling=self.sampling)
 
     def with_sampling(self, sampling) -> TransitionData:
-        """The same transitions with another :class:`~ddma.core.Sampling` record."""
-        if not self.sampling.exact_states and (sampling is None or sampling.exact_states):
-            raise ValueError(
-                "these states were read with an error; the new record must say so too "
-                "(measured and measurement_noise)"
-            )
+        """The same transitions with another :class:`~ddma.core.Sampling` record. For states
+        read with an error the new record must say so, with a box at least as large."""
+        self._check_reading_record((self,), sampling)
         return self._with(sampling=sampling)
 
     @staticmethod
     def _joint_reading(parts) -> dict:
         """``measured`` and ``measurement_noise`` of parts put together: the smallest box that
-        contains the reading errors of all parts; {} when every part has exact states."""
+        contains the reading errors of all parts (no box when a part records none); {} when
+        every part has exact states."""
         if all(p.sampling.exact_states for p in parts):
             return {}
         from .sets import Box
         from .timedomain import Uncertainty
 
-        boxes = [p.reading_error for p in parts]
+        measured = tuple(dict.fromkeys(f for p in parts for f in p.sampling.measured))
+        boxes = [p._error_box(p.sampling, p.n_x) for p in parts]
+        if any(b is None for b in boxes):
+            return {"measured": measured}
         lo, hi = np.min([b[0] for b in boxes], axis=0), np.max([b[1] for b in boxes], axis=0)
-        measured = dict.fromkeys(f for p in parts for f in p.sampling.measured)
-        return {"measured": tuple(measured), "measurement_noise": Uncertainty(Box(lo, hi))}
+        return {"measured": measured, "measurement_noise": Uncertainty(Box(lo, hi))}
+
+    @classmethod
+    def _check_reading_record(cls, parts, sampling) -> None:
+        """Refuse a record that states a smaller reading error than the parts have."""
+        for p in parts:
+            if p.sampling.exact_states:
+                continue
+            read = {"states", "successors"} & set(p.sampling.measured)
+            if sampling is None or not read <= set(sampling.measured):
+                raise ValueError(
+                    "some states were read with an error; the given record must say so too "
+                    "(measured and measurement_noise)"
+                )
+            old, new = (cls._error_box(s, p.n_x) for s in (p.sampling, sampling))
+            if old is None or new is None:  # no box: reading_error refuses, nothing is claimed
+                continue
+            if np.any(new[0] > old[0]) or np.any(new[1] < old[1]):
+                raise ValueError(
+                    "the given record states a smaller reading error than that of the data"
+                )
 
     @classmethod
     def concatenate(cls, *parts: TransitionData, sampling=None) -> TransitionData:
@@ -439,11 +466,10 @@ class TransitionData:
                 out[f] = np.concatenate(arrays)
             else:
                 out[f] = np.vstack(arrays)
-        reading = cls._joint_reading(parts)
         if sampling is None:
-            sampling = Sampling(note="concatenated parts", **reading)
-        elif reading and sampling.exact_states:
-            raise ValueError("some states were read with an error; the given record must say so")
+            sampling = Sampling(note="concatenated parts", **cls._joint_reading(parts))
+        else:
+            cls._check_reading_record(parts, sampling)
         return cls(**out, sampling=sampling)
 
     # ------------------------------------------------------------------ trajectories

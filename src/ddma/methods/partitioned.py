@@ -162,6 +162,8 @@ class PartitionedSimulatingMap(RecordsData):
         reading bounds the map from above only from its lowest possible true point down, and
         from below only from its highest one up, so the map contains the **true** f + W
         (theory register R-0206; the readings themselves may lie outside).
+        When a known part g was subtracted from the values, ``r_error`` must also cover the
+        change of g between a true point and its reading.
         """
         Z, R = _as_data(Z, R)
         if Z.shape[1] != partition.ndim:

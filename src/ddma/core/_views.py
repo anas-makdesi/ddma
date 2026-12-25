@@ -70,10 +70,16 @@ def _reading_assumption(model) -> tuple:
     if not boxes:
         return ()
     par = {f"{k}_{s}": _arr(b[i]) for k, b in boxes.items() for i, s in enumerate(("lo", "hi"))}
+    text = "every recorded value is the true one plus an error inside the given box"
+    if "v_error" in boxes:
+        text += (
+            "; the derivative bounds hold between the true points too, also where one lies "
+            "outside the partitioned box"
+        )
     return (
         Assumption(
             "reading_error",
-            "every recorded value is the true one plus an error inside the given box",
+            text,
             parameters=par,
         ),
     )
@@ -196,8 +202,10 @@ def model_guarantee(model) -> Guarantee:
     basis = getattr(model, "data_basis", None)
     ids = model_results(model) if recs is None else ()
     sources = (model_source(model),)
-    if _reading_errors(model):
-        sources += (READING_ERROR_SOURCE,)
+    errors = _reading_errors(model)
+    if errors:
+        if "v_error" in errors:  # the source needs slope bounds; monotone maps: R-0206 alone
+            sources += (READING_ERROR_SOURCE,)
         ids += ("R-0206",)
     if _flipped(getattr(model, "signs", None)):
         return Guarantee(

@@ -18,6 +18,7 @@ from ddma.core import (
     Uncertainty,
     build_measured_abstraction,
     cells_inside,
+    update_safety,
 )
 from ddma.methods.bounded_derivatives import METHODS
 from ddma.methods.matrix_zonotope_measurement_noise import measured_columns
@@ -63,6 +64,9 @@ def test_shift_special_cases():
     np.testing.assert_allclose(slope_shift([0.0], [7.0], [0.5]), [[-0.5], [0.0]])
     np.testing.assert_allclose(slope_shift([-7.0], [0.0], [0.5]), [[0.5], [0.0]])
     np.testing.assert_allclose(slope_shift([0.0], [0.0], [0.5]), [[0.0], [0.0]])
+    h, L = np.random.default_rng(0).uniform(0, 5, (2, 500))
+    np.testing.assert_array_equal(slope_shift(0 * L, L, h)[0], -h)  # one-sided: no rounding
+    np.testing.assert_array_equal(slope_shift(-L, 0 * L, h)[0], h)
     np.testing.assert_allclose(sign_shift([1, -1, 0], [0.5] * 3)[0], [-0.5, 0.5, 0.0])
 
 
@@ -76,6 +80,9 @@ def test_error_bounds():
     for bad in (-0.1, (0.2, 0.1), (0.0, np.inf), [0.1, 0.1, 0.1]):
         with pytest.raises(ValueError):
             error_bounds(bad, 2)
+    with pytest.raises(ValueError, match="one radius per coordinate"):
+        error_bounds((0.05, 0.1), 2)  # BoxMeasurement reads this as two radii
+    np.testing.assert_array_equal(error_bounds((-0.1, 0.2), 2), [[-0.1] * 2, [0.2] * 2])
 
 
 # ------------------------------------------------------------------ monotone maps
@@ -159,6 +166,7 @@ def test_monotone_map_updates_and_records():
     g = whole.guarantee
     assert "R-0206" in g.results and "R-0024" in g.results
     assert "reading_error" in [x.name for x in g.assumptions]
+    assert "jin2022datadriven" not in [c.key for c in g.sources]  # it needs slope bounds
     assert "reading_error" not in [x.name for x in plain.guarantee.assumptions]
 
 
@@ -177,6 +185,14 @@ def test_inconsistent_readings_are_noticed():
     assert not bad.is_consistent()
     ok = MinimalSimulatingMap([[0.0], [0.15]], [[1.0], [0.0]], z_error=0.1, r_error=0.1)
     assert ok.is_consistent()  # the order of the true points is unknown
+    large = [[1000000.42], [1000000.20]]  # exactly at the limit, up to rounding
+    assert MinimalSimulatingMap([[0.0], [0.0]], large, -0.01, 0.01, r_error=0.1).is_consistent()
+
+
+def test_monitor_refuses_models_of_readings():
+    for kw in ({"z_error": 0.1}, {"r_error": 0.1}):
+        with pytest.raises(ValueError, match="false alarms"):
+            ddma.AssumptionMonitor.for_model(MinimalSimulatingMap([[0.0]], [[1.0]], **kw))
 
 
 # ------------------------------------------------------------------ bounded slopes
@@ -340,12 +356,19 @@ def test_records_keep_the_error():
     for drop in (
         lambda: a.with_sampling(Sampling("iid")),
         lambda: a.extend(b, sampling=Sampling("iid")),
+        lambda: a.with_sampling(a.sampling.replace(measured=("states",))),
     ):
         with pytest.raises(ValueError, match="read with an error"):
             drop()
     back = TransitionData.from_dict(a.to_dict())  # the plain record holds no box
     with pytest.raises(ValueError, match="no box"):
         back.reading_error  # noqa: B018
+    whole = back.extend(a)  # still combinable, and still without a box
+    assert not whole.sampling.exact_states and whole.sampling.error_box is None
+    assert back.extend(a, sampling=a.sampling).sampling is a.sampling
+    for shrink in (lambda: a.extend(b, sampling=a.sampling), lambda: b.with_sampling(a.sampling)):
+        with pytest.raises(ValueError, match="smaller reading error"):
+            shrink()
     one_side = Sampling(measured=("successors",), measurement_noise=Uncertainty(Box([0.1], [0.3])))
     d = TransitionData([[0.0]], [[0.0]], [[1.0]], sampling=one_side)
     np.testing.assert_array_equal(d.reading_error, [[0.0], [0.3]])
@@ -366,9 +389,31 @@ def test_model_checks_the_error_of_a_record():
     with pytest.raises(ValueError, match="outside the model's error box"):
         model(0.05).update(noisy)
     with pytest.raises(ValueError, match="outside the model's error box"):
-        model((0.05, 0.1)).update(exact)  # a biased sensor: exact data do not fit
+        model(Box([0.05] * 2, [0.1] * 2)).update(exact)  # a biased sensor: exact data do not fit
     with pytest.raises(ValueError, match="exact states"):
         model(None).update(noisy)
+
+
+def test_update_step_refuses_readings_the_model_does_not_cover():
+    P = Grid.uniform([0, 0], [1, 1], 4)
+    one = Box([-0.1], [0.1])
+    X, U = Box([0.0], [1.0]), Box([0.0], [1.0])
+    sys_ = DiscreteTimeSystem(lambda x, u, w: 0.5 * x + 0.2 * u, X, U, measurement_noise=one)
+    data = sys_.sample_transitions(np.random.default_rng(0), 300)
+    new = sys_.sample_transitions(np.random.default_rng(1), 20)
+
+    def step(v):
+        m = BoundedDerivativeModel.from_data(
+            *data.readings(), P, [[0.5]], [[0.5]], [[0.2]], [[0.2]], v_error=v
+        )
+        abst = ddma.SymbolicAbstraction(Grid.uniform([0], [1], 4), Grid.uniform([0], [1], 4), m)
+        ctrl = ddma.safety(abst, np.ones(abst.n_states, bool))
+        return update_safety(abst, ctrl, np.ones(abst.n_states, bool), data, new, window=None)
+
+    assert len(step(0.1).data) == 320
+    for v in (None, 0.05):
+        with pytest.raises(ValueError, match="outside the model's error box"):
+            step(v)
 
 
 # ------------------------------------------------------------------ from data to controller

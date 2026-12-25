@@ -151,7 +151,8 @@ model = ddma.BoundedDerivativeModel.from_data(
 
 For monotone maps, {class}`ddma.PartitionedSimulatingMap` and {class}`ddma.MinimalSimulatingMap`
 take the error box of $z = (x, u)$ as `z_error` (0 on the inputs) and that of the values as
-`r_error`. Data that are combined keep an error box that covers all parts. The slope and
+`r_error`. If a known part $g$ was subtracted from the values, `r_error` must also cover the change
+of $g$ between the true state and its reading. Data that are combined keep an error box that covers all parts. The slope and
 disturbance bounds must be given: the estimates of ddma assume exact states.
 
 `examples/sensor_error_room.py` learns a heated room from 4,000 readings of a thermometer and

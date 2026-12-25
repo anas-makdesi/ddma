@@ -483,12 +483,20 @@ def _learn(abstraction, new: TransitionData, window) -> np.ndarray:
     return abstraction.refresh()
 
 
-def _check_new(data, new) -> None:
+def _check_new(data, new, model) -> None:
     """Refuse data the update step cannot learn, before anything changes."""
     if not isinstance(data, TransitionData) or not isinstance(new, TransitionData):
         raise TypeError("data and new must be TransitionData")
     if new.states is None and len(new):
         raise ValueError("the update step needs exact states")
+    if len(new) and not new.sampling.exact_states:
+        check = getattr(model, "_check_error", None)
+        if check is None:
+            raise ValueError(
+                "the new states were read by a sensor with an error, and "
+                f"{type(model).__name__} cannot account for it in an update step"
+            )
+        check(new)
 
 
 def _enabled(abstraction):
@@ -579,7 +587,7 @@ def update_safety(
     """
     from ..synthesis.controllers import safety
 
-    _check_new(data, new)
+    _check_new(data, new, abstraction.sim_map)
     guarantee = _guarantee_of(controller, abstraction, guarantee)
     whole, verdict = _verdict(guarantee, data, new)
     before = _enabled(abstraction)
@@ -640,7 +648,7 @@ def update_controller(
     transitions must have exact states; the verdict is taken before the
     model learns them. Returns an :class:`UpdateResult`.
     """
-    _check_new(data, new)
+    _check_new(data, new, abstraction.sim_map)
     if not callable(synthesize):
         raise TypeError("synthesize must be a callable abstraction -> controller")
     guarantee = _guarantee_of(controller, abstraction, guarantee)

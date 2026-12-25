@@ -34,7 +34,8 @@ def error_bounds(error, d: int, name: str = "error"):
     """``(lo, hi)`` arrays (d,) of an error box, or None when the error is zero.
 
     ``error``: None (exact), a number or an array ``e`` (the box :math:`[-e, e]`), a pair
-    ``(lo, hi)`` given as a **tuple**, or a box with ``lo`` and ``hi``.
+    ``(lo, hi)`` given as a **tuple**, or a box with ``lo`` and ``hi``. A tuple of two
+    numbers >= 0 for two coordinates is refused: it could also mean one radius per coordinate.
     """
     if error is None:
         return None
@@ -44,6 +45,11 @@ def error_bounds(error, d: int, name: str = "error"):
         if len(error) != 2:
             raise ValueError(f"{name}: a tuple must be the pair (lo, hi)")
         lo, hi = error
+        if d == 2 and np.ndim(lo) == 0 and np.ndim(hi) == 0 and lo >= 0:
+            raise ValueError(
+                f"{name}: {error} could be the pair (lo, hi) or one radius per coordinate; give "
+                "a Box, or an array of the two radii"
+            )
     else:
         r = np.asarray(error, float)
         if np.any(r < 0):
@@ -69,7 +75,8 @@ def slope_shift(J_lo, J_hi, h):
     h = np.asarray(h, float)
     total = a + b
     safe = np.where(total > 0, total, 1.0)
-    return h * (a - b) / safe, 2.0 * h * (a / safe) * b
+    s = np.where(a == 0, -h, np.where(b == 0, h, h * (a - b) / safe))  # one-sided: exact
+    return np.where(total > 0, s, 0.0), 2.0 * h * (a / safe) * b
 
 
 def sign_shift(signs, h):
