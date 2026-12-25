@@ -795,6 +795,13 @@ def _inside_box(A, lo, hi) -> bool:
     return False
 
 
+def _doubtful(abstraction) -> int | None:
+    """The number of the abstract state for the outside of a grid when it is related to every
+    concrete state, else ``None``."""
+    w = abstraction.relation.witness
+    return None if isinstance(w, CellOrOutside) else getattr(w, "outside", None)
+
+
 def _masks(abstraction, A) -> tuple:
     """``(inside, meeting)`` per abstract state: whether every (some) concrete state related to
     it lies in ``A``; False (True) in doubt. A mask over the abstract states is taken as it
@@ -807,8 +814,8 @@ def _masks(abstraction, A) -> tuple:
         mask = np.asarray(A)
         if mask.dtype != bool or mask.shape != (n,):
             raise ValueError(f"a mask must hold {n} booleans, one per abstract state")
-        outside = getattr(r.witness, "outside", None)
-        if outside is None or isinstance(r.witness, CellOrOutside):
+        outside = _doubtful(abstraction)
+        if outside is None:
             return mask, mask
         inside, meeting = mask.copy(), mask.copy()
         inside[outside], meeting[outside] = False, True
@@ -967,7 +974,14 @@ def probability_bounds(
 
     S_in, S_out = (~none, ~none) if safe is None else masks(safe)
     if target is None:
-        low, high = (transitions.safety_probability(S, N) for S in (S_in, S_out))
+        low = transitions.safety_probability(S_in, N)
+        outside = _doubtful(finite)
+        if outside is None:
+            high = transitions.safety_probability(S_out, N)
+        else:  # it has no input, and the run may still be safe there for ever
+            done = none.copy()
+            done[outside] = S_out[outside]
+            high = transitions._staying(S_out, done, N)
     else:
         T_in, T_out = masks(target)
         A_in, A_out = (none, none) if avoid is None else masks(avoid)

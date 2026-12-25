@@ -119,15 +119,27 @@ def beta_quantile_above(a, b, tail):
 
     Computed from ``tail`` itself: the quantile at ``1 - tail`` is the same number, but
     ``1 - tail`` is 1 in floating point for ``tail`` below about 1e-16, which gives 1 whatever
-    the data. Needs SciPy."""
+    the data. Where SciPy finds no value (tails below about 1e-100) it is 1, the safe side of an
+    upper limit. Needs SciPy."""
     try:
         from scipy.special import betainccinv
     except ImportError:  # SciPy before 1.11
         from scipy.special import betaincinv
 
         # 1 minus a beta(a, b) variable has the law beta(b, a) [elementary]
-        return 1.0 - betaincinv(b, a, tail)
-    return betainccinv(a, b, tail)
+        x = 1.0 - betaincinv(b, a, tail)
+    else:
+        x = betainccinv(a, b, tail)
+    return np.where(np.isnan(x), 1.0, x)
+
+
+def beta_quantile_below(a, b, tail):
+    """The number below which a beta(``a``, ``b``) variable lies with probability ``tail``; 0, the
+    safe side of a lower limit, where SciPy finds no value. Needs SciPy."""
+    from scipy.special import betaincinv
+
+    x = betaincinv(a, b, tail)
+    return np.where(np.isnan(x), 0.0, x)
 
 
 def clopper_pearson(k, n: int, beta: float):
@@ -136,7 +148,6 @@ def clopper_pearson(k, n: int, beta: float):
     contains the true value (`clopper1934use`, in the usual form with quantiles of
     the beta distribution; :math:`\\beta / 2` on each side). ``k`` may be an array. Needs
     SciPy. Returns ``(lo, hi)``."""
-    from scipy.special import betaincinv
 
     if not 0 < float(beta) < 1:
         raise ValueError("beta must lie strictly between 0 and 1")
@@ -145,7 +156,7 @@ def clopper_pearson(k, n: int, beta: float):
     if n < 1 or np.any((k < 0) | (k > n)):
         raise ValueError("needs n >= 1 trials and 0 <= k <= n successes")
     a = 0.5 * float(beta)
-    lo = np.where(k > 0, betaincinv(np.maximum(k, 1), n - k + 1, a), 0.0)
+    lo = np.where(k > 0, beta_quantile_below(np.maximum(k, 1), n - k + 1, a), 0.0)
     hi = np.where(k < n, beta_quantile_above(k + 1, np.maximum(n - k, 1), a), 1.0)
     return lo, hi
 

@@ -363,6 +363,9 @@ def test_clopper_pearson_with_a_tiny_error_probability():
     assert hi[0] == pytest.approx(-np.expm1(np.log(beta / 2) / n), rel=1e-12)
     assert lo[2] == pytest.approx((beta / 2) ** (1 / n), rel=1e-12)
     assert lo[1] == pytest.approx(1 - hi[1], rel=1e-9) and 0.5 < hi[1] < 0.95
+    # where SciPy finds no value the limits are 0 and 1
+    lo, hi = clopper_pearson(np.array([2, 98]), n, 1e-300)
+    assert np.all((0 <= lo) & (lo < [0.02, 0.98])) and np.all((hi > [0.02, 0.98]) & (hi <= 1))
 
 
 def test_sampled_noise_bounds_hold_with_the_confidence():

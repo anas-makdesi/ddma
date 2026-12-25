@@ -252,7 +252,9 @@ def _circles(model, pairs, free):
 def highest_reach(model, pairs, goal, deltas=None) -> np.ndarray:
     """A proven upper bound, per state, on the highest probability of reaching ``goal`` when the
     input among ``pairs`` (enabled pair numbers) and the distribution are both picked for it.
-    States without a pair in ``pairs`` count as stuck. ``deltas``: as in :func:`lowest_reach`."""
+    States without a pair in ``pairs`` count as stuck. ``deltas``: as in :func:`lowest_reach`.
+    For interval rows read as in :meth:`~ddma.core.IntervalTransitions.extreme`: a rest of up to
+    2e-15 that their lower bounds leave is not distributed (R-0095, Rounding)."""
     n = model.n_states
     goal = _mask(goal, n, "goal")
     pairs = pairs[~goal[pairs // model.n_inputs]]

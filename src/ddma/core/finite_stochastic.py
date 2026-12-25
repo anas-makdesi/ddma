@@ -402,10 +402,16 @@ class StochasticModel:
         ``horizon=None``: safe for ever, with proven bounds (:mod:`ddma.core.unlimited`,
         R-0095; for inputs that are not numbered :mod:`ddma.core.unlimited_inputs`, R-0142)."""
         S = _mask(safe, self.n_states, "safe")
+        return self._staying(S, np.zeros_like(S), horizon, policy, backend, upper)
+
+    def _staying(self, S, done, horizon, policy=None, backend="auto", upper=True):
+        """:meth:`safety_probability` for a run that has succeeded once it is in ``done``, a mask
+        inside ``S``: these states have the value 1 and need no input."""
+        free = S & ~done
         if horizon is None:
-            return self._unlimited(~S, S, policy, True, upper)
-        zero = np.zeros(self.n_states)
-        return self._probability(S.astype(float), zero, S, horizon, policy, backend, upper)
+            return self._unlimited(~S, free, policy, True, upper)
+        settled = done.astype(float)
+        return self._probability(S.astype(float), settled, free, horizon, policy, backend, upper)
 
     def reach_avoid_probability(
         self,
