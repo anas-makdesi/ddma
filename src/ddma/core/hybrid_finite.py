@@ -40,6 +40,8 @@ import numpy as np
 from .finite import ExplicitTransitions
 from .guarantees import Assumption, Citation, Guarantee, RelationHolds
 from .hybrid import _CHOOSERS, _RULES, HYBRID_SOURCE, HybridStep, _sum_out
+from .multiresolution import _check_fills, boxes_to_cells
+from .rectangular import RectangularPartition
 from .sets import Box, FiniteSet, UnionSet, boxes_inside, unwiden
 from .systems import FiniteTransitionSystem
 from .timedomain import TimeScope
@@ -583,7 +585,9 @@ def build_hybrid_abstraction(
     step : the :class:`~ddma.core.HybridStep` (a rule of fixed length with one jump at most).
     partitions : a :class:`~ddma.RectangularPartition` per mode, or one for all modes; each
         must cover the region of its mode (:class:`~ddma.UnboundedGrid` covers a region
-        without end). Cells are cut to a region that is a box.
+        without end). Cells are cut to a region that is a box. Cells of different sizes
+        (:class:`~ddma.AdaptiveBoxPartition`, :class:`~ddma.BoxPartition`) work too: the
+        relation "x lies in the cell, same mode" asks for a partition into boxes only.
     inputs : the input points (k, n_u), shared by the modes; a pair is enabled only where the
         point lies in the input set of the mode that flows. None when ``n_u = 0``.
     flows : a :class:`ModeFlowBounds` per mode, or one for all modes. Default for discrete-time
@@ -627,8 +631,9 @@ class _Builder:
         n = H.modes.n
         self.parts = _per_mode(partitions, n)
         for m, (X, R) in enumerate(zip(self.parts, H.regions)):
-            if not getattr(X, "cells_are_boxes", False) or not hasattr(X, "box_to_cells"):
-                raise TypeError("partitions must be RectangularPartition grids")
+            if not getattr(X, "cells_are_boxes", False) or not hasattr(X, "cell_boxes"):
+                raise TypeError("the cells of the partitions must be boxes (cells_are_boxes)")
+            _check_fills(X, f"mode {H.modes.name(m)}")
             h = R if hasattr(R, "lo") and hasattr(R, "hi") else R.box_hull()
             if np.any(np.asarray(h.lo) < X.lo) or np.any(np.asarray(h.hi) > X.hi):
                 raise ValueError(
@@ -667,7 +672,8 @@ class _Builder:
         self.orders = step.input_space.orders
         self.n_p = len(self.orders) * len(pts)
         self.reason = np.zeros((int(self.offsets[-1]), self.n_p), np.int8)
-        self.succ = []  # (pairs, target mode, first, last)
+        self.succ = []  # (pairs, target mode, first, last): index boxes on a grid
+        self.succ_cells = []  # (pairs, target states): cells that form no grid
         self.twice = []  # (pairs, jump after which another one could follow)
         self.keep_visits = keep_visits
         # discrete-time modes: two jumps of the surroundings at one instant, unless excluded
@@ -731,6 +737,11 @@ class _Builder:
     def _add(self, pair, m, lo, hi, op):
         """The cells of mode ``m`` that meet the boxes are successors of the pairs."""
         X = self.parts[m]
+        if not isinstance(X, RectangularPartition):
+            lo, hi = np.clip(lo, X.lo, X.hi), np.clip(hi, X.lo, X.hi)
+            ptr, idx = boxes_to_cells(X, lo, hi, open_hi=op)
+            self.succ_cells.append((np.repeat(pair, np.diff(ptr)), self.offsets[m] + idx))
+            return
         first, last = X.box_to_cells(lo, hi)
         for i in range(X.ndim):  # an upper end that is not reached opens no new cell
             up = X.search(i, hi[:, i], "left") - 1
@@ -749,8 +760,7 @@ class _Builder:
     def build(self) -> HybridAbstraction:
         for m, X in enumerate(self.parts):
             lo, hi = X.cell_boxes(np.arange(X.n_cells))
-            top = np.stack(np.unravel_index(np.arange(X.n_cells), X.shape), 1)
-            op = top < np.array(X.shape) - 1  # the uppermost cells are closed
+            op = hi < X.hi  # the uppermost cells are closed
             R = self.H.regions[m]
             exists = _meets(lo, hi, op, R)
             if hasattr(R, "lo") and hasattr(R, "hi"):  # only states of the region count
@@ -996,6 +1006,9 @@ class _Builder:
                 cell += (first[at, i] + r) * step
                 step *= self.parts[m].shape[i]
             keys.append(pair[at].astype(np.int64) * n_q + self.offsets[m] + cell)
+        for pair, state in self.succ_cells:
+            use = on[pair]
+            keys.append(pair[use].astype(np.int64) * n_q + state[use])
         key = np.unique(np.concatenate(keys))
         pair, idx = np.divmod(key, n_q)
         ptr = np.concatenate([[0], np.cumsum(np.bincount(pair, minlength=len(on)))])

@@ -298,7 +298,8 @@ def build_mixed_monotone_abstraction(
     """The interval finite state abstraction of [coogan2015efficient], Thm. 2, on a
     uniform grid of ``cells`` per axis of the box ``X`` (or a
     :class:`ddma.RectangularPartition` of exactly X with any edges, an interval partition in
-    the sense of Def. 5; the cells must not stick out of X, where ``d`` need not be a
+    the sense of Def. 5, or cells of any size and place: :class:`ddma.AdaptiveBoxPartition`,
+    :class:`ddma.BoxPartition`; the cells must not stick out of X, where ``d`` need not be a
     decomposition function), for the input points
     ``inputs`` (p, m) (the modes of the switched system (3); ``None`` for an autonomous
     system (2): one input point 0 of dimension 1, which ``d`` must ignore).
