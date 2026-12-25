@@ -463,6 +463,35 @@ class GeneralizedBuchiController:
             return np.flatnonzero(self.stay[q]), (mode + 1) % self.n_goals
         return np.flatnonzero(self.reach[mode].allowed[q]), mode
 
+    def transfer(self, record=None) -> tuple:
+        """``(answer, guarantee, reason)``: what the controller is worth on the real system of
+        ``record`` (a :class:`ddma.core.Abstraction` of the same model; default its own), see
+        :func:`ddma.core.cell_controller_guarantee`."""
+        from ..core.goals import cell_controller_guarantee
+        from ..core.guarantees import Assumption, Citation
+        from ..core.progress import progress_assumptions
+
+        return cell_controller_guarantee(
+            "generalized_buchi", "generalized_buchi", self.abstraction, record,
+            sources=(Citation("reissig2017feedback", "Sec. IX-A"),),
+            assumptions=(
+                Assumption(
+                    "conservative_labels",
+                    "the cells of the safe set and of the targets lie inside those sets",
+                ),
+                *progress_assumptions(self.progress),
+            ),
+            results=("R-0061",) if self.progress else (),
+            note="controller that remembers which target is next, from every state whose cell is "
+            "in the domain; it reads the cell of the state; the runs of the closed loop never end",
+        )  # fmt: skip
+
+    @property
+    def guarantee(self):
+        """What the controller is worth on the real system: a :class:`ddma.core.Guarantee`, or
+        None when nothing is known (:meth:`transfer` gives the reason)."""
+        return self.transfer()[1]
+
     def winning_fraction(self) -> float:
         """Fraction of the state cells in the domain."""
         return float(np.mean(self.domain))

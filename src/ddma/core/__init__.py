@@ -158,6 +158,19 @@ from .frames import (
     cell_set_tests,
     induced_norm,
 )
+from .goals import (
+    CarryOver,
+    Goal,
+    GoalFeature,
+    GoalRefused,
+    carry_over,
+    cell_controller_guarantee,
+    goal_features,
+    goal_needs,
+    register_goal_feature,
+    require_carry_over,
+    tree_goal_needs,
+)
 from .guarantees import (
     Assumption,
     ChainTransfer,
@@ -459,6 +472,17 @@ from .zonotope_reduction import (
 )
 
 __all__ = [
+    "CarryOver",
+    "Goal",
+    "GoalFeature",
+    "GoalRefused",
+    "carry_over",
+    "cell_controller_guarantee",
+    "goal_features",
+    "goal_needs",
+    "register_goal_feature",
+    "require_carry_over",
+    "tree_goal_needs",
     "BestInput",
     "Generator",
     "Jump",

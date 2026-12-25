@@ -155,8 +155,26 @@ that writes a strict inequality ("less than 30") is read as the closed set ($x \
 guarantee then covers that weaker reading, and a run that sits exactly on the boundary may
 satisfy ddma's specification but not the source's.
 
-This argument is not yet a ddma guarantee record: which relation kinds carry which
-specification classes, with guarantee records, is roadmap MS.3.
+**On the real system.** `synthesize_omega` first asks whether the goal carries over through the
+relation of the abstraction ([Which goals carry over](../getting-started/concepts.md)). If not, it
+raises {class}`~ddma.core.GoalRefused` with the reason, for example for an abstraction that is
+right for most states of a cell only; `model_only=True` solves the game for the model alone. If
+yes, the controller's `guarantee` states what holds on the real system, and
+{func}`ddma.core.refine` gives the controller to run there:
+
+```python
+c = synthesize_omega(abstraction, automaton, {"a": A, "b": B})
+c.guarantee.describe()
+runner = ddma.core.refine(c, abstraction.as_abstraction())
+states, inputs, memories = runner.closed_loop(x0, plant, 100)  # plant(x, u, rng) -> next state
+```
+
+The claim above uses only (i) and (ii), so it also holds for the cells of
+{class}`ddma.SymbolicAbstraction`, where an abstract input is a whole cell of inputs and any
+input of the cell may be applied (theory register R-0029, new, reviewed: (i) and (ii) hold for
+every input of the cell). {func}`~ddma.synthesis.controllers.generalized_buchi` works the same way.
+Where a controller has to follow an abstract state instead of reading the cell (lattice models),
+`guarantee` is empty and {func}`ddma.core.tracking_controller` gives the controller.
 
 ## Progress facts
 

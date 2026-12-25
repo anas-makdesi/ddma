@@ -37,6 +37,13 @@ answers :math:`p` [elementary step on published results, theory register R-0004]
 also why :class:`ddma.Controller` is correct. For any other functional witness, or a
 relation asserted by hand, the static case is new, unproven (R-0013), and its guarantee is
 marked ``new_unproven``.
+
+Through a feedback refinement relation (Reissig et al. 2017, Def. V.2) the controller reads one
+related abstract state of the measured state and applies its input unchanged; this is correct for
+every abstract controller (Thm. V.4, VI.3, R-0007). A controller with memory (an automaton state,
+or the target it drives to) keeps that memory beside the cell and is a
+:class:`TrackingController` whose abstract state is the cell itself; the same holds for ddma's
+own cells (R-0029). Which goals then hold on the real system: :mod:`ddma.core.goals`.
 """
 
 from __future__ import annotations
@@ -57,6 +64,7 @@ from .relations import (
     Equal,
     FunctionalWitness,
     RelationError,
+    SameInput,
     functional_image,
 )
 from .sets import Box, Enumerable, FiniteSet, Sampleable
@@ -74,7 +82,7 @@ THESIS = "makdesi2023thesis"
 
 #: built-in relation kinds with a refinement rule (this module); a registered kind adds its
 #: own through ``RelationKind.refine`` (:func:`refinable_kinds` lists all)
-REFINABLE_KINDS = ("alternating_simulation",)
+REFINABLE_KINDS = ("alternating_simulation", "feedback_refinement")
 
 
 def refinable_kinds() -> tuple:
@@ -203,7 +211,7 @@ class RefinedController:
         x_a = self.abstract_state(x_c, memory)
         if x_a is None:
             return []
-        iface = self.relation.interface
+        iface = self.relation.interface or SameInput()  # a feedback refinement: u_c = u_a
         return [(u_a, iface.concrete_inputs(x_c, x_a, u_a)) for u_a in self._allowed(x_a)]
 
     def choose(self, x_c, memory=None, pick: str = "center", rng=None):
@@ -379,10 +387,82 @@ def refine(controller, abstraction: Abstraction) -> RefinedController:
     return rule(controller, abstraction)
 
 
+class _CellOnly:
+    """A functional witness as :class:`TrackingController` reads it: one related state."""
+
+    def __init__(self, witness):
+        self.witness = witness
+
+    def contains(self, x_c, x_a) -> bool:
+        return self.witness.contains(x_c, x_a)
+
+    def related(self, x_c):
+        q = functional_image(self.witness, x_c)
+        return np.array([] if q is None else [q], np.int64)
+
+
+def _has_memory(controller) -> bool:
+    from ..synthesis.controllers import GeneralizedBuchiController
+    from ..synthesis.omega import OmegaController
+
+    return isinstance(controller, (GeneralizedBuchiController, OmegaController))
+
+
+def _refine_memory(controller, abstraction: Abstraction) -> TrackingController:
+    """A controller with memory, read through the cell of the measured state. Raises
+    :class:`ddma.core.GoalRefused` when its goal does not carry over."""
+    from .finite import as_finite
+    from .goals import GoalRefused
+
+    model = getattr(abstraction.abstract, "abstraction", abstraction.abstract)
+    if controller.abstraction is not model:
+        raise ValueError("the controller was synthesised on another abstraction")
+    answer, g, reason = controller.transfer(abstraction)
+    if answer is not None and not answer:
+        raise GoalRefused(answer)
+    if g is None:
+        raise NotImplementedError(reason)
+    r = abstraction.relation
+    interface = SameInput() if r.interface is None else r.interface
+    return TrackingController(as_finite(model), _CellOnly(r.witness), interface, controller, g)
+
+
+def _refine_feedback(controller, abstraction: Abstraction):
+    """The refinement rule of a feedback refinement relation with the concrete system on the
+    left (Reissig et al. 2017, Thm. V.4), called by :func:`refine`: read the related abstract
+    state of the measured state, apply the input the controller gives there. The relation must
+    give one related state (a grid of cells that do not overlap)."""
+    r = abstraction.relation
+    if not isinstance(r.witness, FunctionalWitness):
+        raise NotImplementedError(
+            "refinement through a feedback refinement relation needs a witness that gives one "
+            "related state (cells that do not overlap)"
+        )
+    if _has_memory(controller):
+        return _refine_memory(controller, abstraction)
+    ctrl = _as_abstract_controller(controller)
+    own = getattr(controller, "abstraction", None)
+    target = getattr(abstraction.abstract, "abstraction", None)
+    if own is not None and target is not None and own is not target:
+        raise ValueError("the controller was synthesised on another abstraction")
+    g = Guarantee(
+        ClosedLoopSimulated(),
+        sources=(Citation("reissig2017feedback", "Def. V.2, Thm. V.4, Thm. VI.3"),),
+        depends_on=abstraction.guarantees,
+        note="the controller reads the related abstract state of the measured state (a "
+        "quantizer) and its input is applied unchanged; every run of the closed loop, read "
+        "through the quantizer, is a run of the abstract closed loop",
+        results=("R-0007",),
+    )
+    return RefinedController(ctrl, abstraction, True, g)
+
+
 def _refine_alternating(controller, abstraction: Abstraction) -> RefinedController:
     """The refinement rule of alternating simulation with the abstraction on the left
     (module docstring; Tabuada 2009, Prop. 8.7, Sec. 8.2), called by :func:`refine`."""
     r = abstraction.relation
+    if _has_memory(controller) and _ddma_cells(abstraction, r):
+        return _refine_memory(controller, abstraction)
     if not r.precision.exact:
         raise NotImplementedError(
             "approximate refinement (Tabuada 2009, Sec. 11.3) is not implemented"
@@ -702,6 +782,7 @@ def tracking_controller(model, controller, *, sets=None) -> TrackingController:
     Jungers 2026, Cor. 3.20), and it depends on the model's relation guarantee.
     """
     from .finite import as_finite
+    from .goals import require_carry_over
     from .guarantees import Assumption, SpecificationSatisfied
 
     if getattr(controller, "progress", ()):
@@ -715,6 +796,8 @@ def tracking_controller(model, controller, *, sets=None) -> TrackingController:
     T = as_finite(model)
     ctrl = TrackingController(T, rel.witness, rel.interface, controller)
     spec = ctrl.specification
+    goal = controller.automaton if spec == "automaton" else spec
+    require_carry_over(goal, rel, "control", inputs=tuple(getattr(controller, "input_labels", ())))
     thm = "Theorem 1" if spec == "automaton" else "Corollary 2"
     note = (
         "controller that tracks a related abstract state (memory: abstract state and the "
