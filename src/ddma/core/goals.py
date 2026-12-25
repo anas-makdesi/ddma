@@ -18,20 +18,25 @@ over; it does not mean that the real system misses the goal.
 **Sources of the table.** If every run of one system has a run of the other with the same
 outputs, every goal about single runs goes from the second to the first ([baier2008principles],
 Thm. 3.15); a simulation gives such runs ([tabuada2009verification], Prop. 4.9; for runs that
-stop, only what must never happen carries over, [baier2008principles], Cor. 7.68, Thm. 7.70). A
+stop, only what must never happen carries over, [baier2008principles], Thm. 7.67). A
 simulation also keeps formulas over the tree of all runs with "for all runs" only (Thm. 7.76), and
 a bisimulation those with "for some run" (Thm. 7.20). Controllers go through an alternating
 simulation ([tabuada2009verification], Prop. 8.7) and, for every goal with an associated
 abstract goal, inputs included, through a feedback refinement relation
 ([reissig2017feedback], Def. VI.2, Thm. VI.3). Order-based relations carry over lower-closed goals
 ([saoud2026complete], Thm. 1, Prop. 4). Regions of clocks keep the order of events
-([alur1994theory], Lemma 4.13).
+([alur1994theory], Def. 4.10, Lemma 4.13).
 
 **Durations.** A relation compares moves. If both systems take one move per sampling period
 :math:`\tau`, the same for both, the :math:`k`-th states of two related runs belong to the same
 time :math:`k\tau`, so a goal "within :math:`T`" is the goal "within
-:math:`\lfloor T/\tau \rfloor` moves" [elementary]. Otherwise durations are kept only by a kind
-that says so.
+:math:`\lfloor T/\tau \rfloor` moves" [elementary]. Between two systems in
+continuous time that a kind compares at the same times (simulation functions), durations stay as
+they are.
+
+**The negative answer.** "No controller of the abstraction meets the goal, so none of the real
+system does" is another question than whether the goal carries over, and has to be asked for by
+name (``transfer="negative"``).
 """
 
 from __future__ import annotations
@@ -48,9 +53,18 @@ from .automata import Automaton
 from .guarantees import Assumption, ChainTransfer, Citation, Guarantee, SpecificationSatisfied
 from .ltl import Formula, parse_ltl
 from .metrics import PerStep
-from .relations import Relation, RelationError
+from .relations import (
+    AtStep,
+    Distance,
+    Equal,
+    OrderedOutputs,
+    OutputInclusion,
+    Precision,
+    Relation,
+    RelationError,
+)
 from .specifications import TemporalSpecification
-from .timedomain import DiscreteTime
+from .timedomain import ContinuousTime, DiscreteTime, TimeScope
 
 __all__ = [
     "CarryOver",
@@ -130,8 +144,24 @@ def _fixed_period(abstraction) -> float | None:
     return a if a is not None and a == b else None
 
 
+def _continuous(abstraction, how=all) -> bool:
+    """Whether both systems (``how=any``: one of them) are known to be in continuous time."""
+    if abstraction is None:
+        return False
+    systems = (abstraction.concrete, abstraction.abstract)
+    return how(isinstance(getattr(s, "time", None), ContinuousTime) for s in systems)
+
+
+def _steps_rule(features, relation, abstraction):
+    if "steps" in features and _continuous(abstraction, any):
+        return False, "is between systems in continuous time, where no move is the next one"
+    return "steps" in features, ""
+
+
 def _time_rule(features, relation, abstraction):
-    if "time" in features or ("steps" in features and _fixed_period(abstraction) is not None):
+    if ("time" in features and _continuous(abstraction)) or (
+        "steps" in features and _fixed_period(abstraction) is not None
+    ):
         return True, ""
     return False, (
         "does not compare how long the moves take, and the two systems are not known to take one "
@@ -164,8 +194,42 @@ def _inputs_rule(features, relation, abstraction):
     return kept, ""
 
 
+def _direction_rule(features, relation, abstraction):
+    return "any_direction" in features and not _outputs(relation).ordered, ""
+
+
 def _some_run_rule(features, relation, abstraction):
-    return "some_run" in features and relation.two_sided and relation.precision.exact, ""
+    out = _outputs(relation)
+    equal = not (out.close or out.ordered or out.sets)
+    return "some_run" in features and relation.two_sided and equal, ""
+
+
+@dataclass(frozen=True)
+class _Outputs:
+    """How the outputs of related states compare: ``close`` (not always equal), ``ordered``
+    (compared in one direction), ``sets`` (an abstract output is a set of real ones),
+    ``counted`` (as long as a step counter runs)."""
+
+    close: bool
+    ordered: bool
+    sets: bool
+    counted: bool
+
+
+def _outputs(relation) -> _Outputs:
+    m, eps = relation.output_match, relation.precision.epsilon
+    counted = isinstance(m, AtStep) or isinstance(eps, PerStep)
+    if isinstance(m, AtStep):
+        m = m.inner
+    exact = Precision(eps).exact
+    ordered, sets = isinstance(m, OrderedOutputs), isinstance(m, OutputInclusion)
+    if m is None or isinstance(m, Equal) or ordered or sets:
+        close = not exact
+    elif isinstance(m, Distance):  # distance 0 means equal only if the distance separates
+        close = not (exact and m.metric.separating)
+    else:
+        close = True
+    return _Outputs(close, ordered, sets, counted)
 
 
 for _f in (
@@ -179,6 +243,7 @@ for _f in (
         "steps",
         "the number of moves ('in the next step', 'within 3 steps')",
         "does not compare the number of moves",
+        _steps_rule,
     ),
     GoalFeature(
         "time",
@@ -203,6 +268,7 @@ for _f in (
         "sets that are not closed downwards in the order of the outputs ('stay above 2')",
         "compares outputs in one direction of an order, so it carries over only goals that stay "
         "true when outputs get smaller (lower-closed goals)",
+        _direction_rule,
     ),
     GoalFeature(
         "every_run",
@@ -246,7 +312,7 @@ class Goal:
     every time, not of the sampling instants only. ``lower_closed``: declares that a run stays in
     the goal when its outputs get smaller (Saoud et al. 2026, lower-closed specifications); it
     is not checked and becomes a condition of the answer. ``horizon``: the goal is decided by the
-    first ``horizon`` moves of a run."""
+    first ``horizon`` moves of a run (declared, not checked: also a condition)."""
 
     specification: Any
     within: float | None = None
@@ -314,28 +380,37 @@ def _needs_of(s) -> frozenset:
     raise TypeError(f"{type(s).__name__} is no goal: give a specification or a goal_needs() method")
 
 
+def _names(specification) -> set | None:
+    """The names a goal uses, None for a goal known by its name only."""
+    s = specification
+    if isinstance(s, str):
+        if s in NAMED_GOALS:
+            return None
+        s = parse_ltl(s)
+    names, found = set(), False
+    for attribute in ("atoms", "aps", "propositions", "events"):
+        v = getattr(s, attribute, None)
+        if v is not None:
+            names |= set(v() if callable(v) else v)
+            found = True
+    return names if found else None
+
+
 def goal_needs(goal, inputs=()) -> frozenset:
     """The features ``goal`` needs (a :class:`Goal` or anything it accepts as specification).
-    ``inputs``: names of the propositions that speak of inputs; if the goal uses one, it
-    needs ``"inputs"``.
+    ``inputs``: names of the propositions that speak of inputs; if there is one, the goal needs
+    ``"inputs"``. A name the goal does not use is an error. Every goal needs ``"every_run"``.
 
     An automaton reads one letter per move, so it needs ``"steps"``; an LTL formula needs it only
     with the next operator ``X``, since without it a formula does not count moves."""
     goal = goal if isinstance(goal, Goal) else Goal(goal)
-    out = goal.goal_needs()
-    inputs = set(inputs)
-    if inputs:
-        s = goal.specification
-        if isinstance(s, str):
-            s = None if s in NAMED_GOALS else parse_ltl(s)
-        names = set()
-        for attribute in ("atoms", "aps", "propositions"):
-            v = getattr(s, attribute, None)
-            if v is not None:
-                names |= set(v() if callable(v) else v)
-        if names & inputs:
-            out |= {"inputs"}
-    return out
+    if isinstance(inputs, str):
+        raise TypeError("inputs must be a collection of names, not one string")
+    inputs = set(inputs or ())
+    unknown = inputs - (_names(goal.specification) or set())
+    if unknown:
+        raise ValueError(f"the goal does not use the inputs {sorted(unknown)}")
+    return goal.goal_needs() | {"every_run"} | ({"inputs"} if inputs else set())
 
 
 def tree_goal_needs(formula, every, some, nexts) -> frozenset:
@@ -385,7 +460,8 @@ class CarryOver:
     - ``needs``: the features of the goal; ``reasons``: why not, empty when ``holds``;
     - ``conditions``: what has to be true besides the relation;
     - ``margin``: the :class:`~ddma.core.Precision` by which the sets of the goal have to be
-      tightened on the abstraction, None when related outputs are equal;
+      tightened on the abstraction, for ``"negative"`` relaxed; None when related outputs
+      are equal;
     - ``steps``: for a goal with a time bound, the number of moves in which the abstraction has
       to meet it, None when the bound is used as it is or there is none;
     - ``time_scope``: where in time the goal then holds; ``sources``, ``results``: citations
@@ -414,6 +490,11 @@ class CarryOver:
                 head + "is not known to carry over to the real system: " + "; ".join(self.reasons)
             )
         out = head + "carries over to the real system"
+        if self.transfer == "negative":
+            out = (
+                f"if no controller of the abstraction meets the goal ({self.goal.describe()}), "
+                "none of the real system does"
+            )
         if self.time_scope is not None:
             out += " " + self.time_scope.describe()
         if self.steps is not None:
@@ -452,6 +533,11 @@ class CarryOver:
             raise ValueError(f"the answer is about {self.transfer!r}, not about controllers")
         if self.goal.lower_closed:
             assumptions = (*assumptions, _LOWER_CLOSED)
+        if self.goal.horizon is not None:
+            text = f"the first {self.goal.horizon} moves of a run decide the goal"
+            assumptions = (*assumptions, Assumption("horizon", text, certified=False))
+        if self.steps is not None:
+            note = "; ".join(x for x in (note, f"met within {self.steps} moves") if x)
         return Guarantee(
             SpecificationSatisfied(name),
             assumptions=assumptions,
@@ -469,7 +555,7 @@ _LOWER_CLOSED = Assumption(
     certified=False,
 )
 
-#: transfers a goal about every run can use, in the order :func:`carry_over` tries them
+#: transfers a goal about every run can use; :func:`carry_over` tries the first two by itself
 _CERTAIN = ("control", "verification", "negative")
 
 
@@ -487,22 +573,22 @@ def _periods(within: float, period: float) -> int:
     return math.floor(Fraction(repr(float(within))) / Fraction(repr(float(period))))
 
 
-def _ask(goal, needs, relation, abstraction, transfer):
-    """``(reasons, conditions)`` for one relation."""
+def _ask(goal, needs, relation, abstraction, transfer, asked=None):
+    """``(reasons, conditions)`` for one relation: whether it keeps ``needs`` for ``transfer``.
+    ``asked``: the transfer the caller asked for, when the relation does not give it."""
     k = relation.kind_record
     who = f"the relation ({k.key})"
-    if transfer not in relation.transfers:
+    reasons = []
+    if asked is not None:
         given = ", ".join(sorted(relation.transfers)) or "nothing"
-        return [
-            f"{who} does not transfer {transfer!r} in this direction (it transfers {given})"
-        ], []
+        reasons.append(f"{who} does not transfer {asked} in this direction (it transfers {given})")
+        if transfer is None:
+            return reasons, []
     kept = _kept(relation, transfer)
     if kept is None:
-        return [f"{who} does not state which goals it keeps for {transfer!r}"], []
-    needs = set(needs)
-    if not relation.precision.exact:
-        needs.add("margin")
-    reasons = []
+        return [*reasons, f"{who} does not state which goals it keeps for {transfer!r}"], []
+    out = _outputs(relation)
+    needs = set(needs) | ({"margin"} if out.close else set())
     for name in [n for n in _FEATURES if n in needs]:
         f = _FEATURES[name]
         ok, why = name in kept, ""
@@ -510,19 +596,32 @@ def _ask(goal, needs, relation, abstraction, transfer):
             ok, why = f.rule(kept, relation, abstraction)
         if not ok:
             reasons.append(f"{who} {why or f.refusal}")
-    eps = relation.precision.epsilon
-    conditions = []
-    if isinstance(eps, PerStep):
-        if goal.horizon is None or goal.horizon > eps.horizon:
+    if out.counted:
+        moves = getattr(relation.precision.epsilon, "horizon", None)
+        if moves is None and abstraction is not None:
+            moves = getattr(abstraction.concrete, "horizon", None)
+        if moves is None or goal.horizon is None or goal.horizon > moves:
+            some = "a number of" if moves is None else str(moves)
             reasons.append(
-                f"{who} bounds the gap between the outputs for {eps.horizon} moves only, and the "
-                "goal is not known to be decided by then (Goal.horizon)"
+                f"{who} compares the outputs for {some} moves only, and the goal is not known to "
+                "be decided by then (Goal.horizon)"
             )
-    if "margin" in needs:
+    conditions = []
+    if out.close and transfer == "negative":
+        conditions.append(
+            "no controller of the abstraction meets even the goal relaxed by the precision of "
+            "the relation: an output counts as inside a set as soon as one within the precision is"
+        )
+    elif out.close:
         conditions.append(
             "the abstraction has to meet the goal with a margin: a state counts as inside "
             "(outside) a set of the goal only if every output within the precision of the "
             "relation is"
+        )
+    if out.sets:
+        conditions.append(
+            "an output of the abstraction is a set of real outputs: it counts as inside (outside) "
+            "a set of the goal only if all of them are"
         )
     if "inputs" in needs:
         conditions.append(
@@ -531,24 +630,26 @@ def _ask(goal, needs, relation, abstraction, transfer):
         )
     if "some_run" in needs:
         conditions.append("every state of both systems has a move")
-    if k.goal_conditions:
-        conditions.append(k.goal_conditions)
+    if transfer in k.goal_conditions:
+        conditions.append(k.goal_conditions[transfer])
     return reasons, conditions
 
 
-def carry_over(goal, abstraction, transfer: str | None = None, *, inputs=()) -> CarryOver:
+def carry_over(goal, abstraction, transfer: str | None = None, *, inputs=None) -> CarryOver:
     """Whether ``goal`` carries over from an abstraction to its real system.
 
     ``goal``: a :class:`Goal` or a specification it accepts. ``abstraction``: an
     :class:`~ddma.core.Abstraction`, or only its :class:`~ddma.core.Relation` (then nothing is
-    known about time). ``transfer``: ``"control"``, ``"verification"`` or ``"negative"``;
-    default the first of these that the relation transfers. ``inputs``: names of the
-    propositions of the goal that speak of inputs.
+    known about time). ``transfer``: ``"control"`` or ``"verification"``, default the one that
+    the relation gives; ``"negative"`` asks the other question, whether "no controller" carries
+    over. ``inputs``: names of the propositions of the goal that speak of inputs, ``()`` when none
+    does; when it is not given, that none does is a condition of the answer.
 
     For a chain of two steps without a relation of its own (:func:`~ddma.core.compose`) every step
-    must keep the goal and the rule of the chain must transfer."""
+    must keep the goal and the rule of the chain must transfer. The rules speak of outputs, so
+    goals about inputs are refused."""
     goal = goal if isinstance(goal, Goal) else Goal(goal)
-    needs = goal_needs(goal, inputs)
+    needs = goal_needs(goal, inputs or ())
     if isinstance(abstraction, Relation):
         relation, abstraction = abstraction, None
     elif isinstance(abstraction, Abstraction):
@@ -557,32 +658,42 @@ def carry_over(goal, abstraction, transfer: str | None = None, *, inputs=()) -> 
         raise TypeError("carry_over needs an Abstraction or a Relation")
     if transfer is not None and transfer not in _CERTAIN:
         raise ValueError(f"transfer must be one of {_CERTAIN}")
+    declared = []
+    if goal.lower_closed:
+        declared.append("the goal is lower-closed, as declared")
+    if goal.horizon is not None:
+        declared.append(f"the first {goal.horizon} moves of a run decide the goal, as declared")
+    if inputs is None and "inputs" not in needs and _names(goal.specification) is not None:
+        declared.append("no name in the goal stands for an input (inputs=)")
 
     def answer(reasons, conditions=(), use=None, **known):
         return CarryOver(
             not reasons, goal, use or transfer, needs, tuple(dict.fromkeys(reasons)),
-            tuple(dict.fromkeys(conditions)), **known,
+            () if reasons else tuple(dict.fromkeys((*conditions, *declared))), **known,
         )  # fmt: skip
 
     if relation is None:
-        return _chain(goal, abstraction, transfer, inputs, answer)
-    given = [t for t in _CERTAIN if t in relation.transfers]
-    if transfer is None and given:
-        transfer = given[0]
-    elif not given:  # name a transfer the relation has, so that its features explain the no
-        transfer = min(relation.transfers, default=transfer or "control")
-    reasons, conditions = _ask(goal, needs, relation, abstraction, transfer)
+        return _chain(goal, needs, abstraction, transfer, answer)
+    asked, given = None, relation.transfers
+    if transfer is None:
+        transfer = next((t for t in _CERTAIN[:2] if t in given), None)
+        asked = "'control' or 'verification'" if transfer is None else None
+    elif transfer not in given:
+        asked = repr(transfer)
+    # without the transfer, ask one that is weaker by nature, so that its features explain the no
+    weaker = min(given - set(_CERTAIN), default=None)
+    reasons, conditions = _ask(
+        goal, needs, relation, abstraction, transfer if asked is None else weaker, asked
+    )
     if reasons:
         return answer(reasons)
     k = relation.kind_record
-    if goal.lower_closed:
-        conditions.append("the goal is lower-closed, as declared")
     steps, period = None, _fixed_period(abstraction)
     if goal.within is not None and period is not None:
         steps = _periods(goal.within, period)
     return answer(
         (), conditions,
-        margin=None if relation.precision.exact else relation.precision,
+        margin=relation.precision if _outputs(relation).close else None,
         steps=steps,
         time_scope=None if abstraction is None else abstraction.time_scope,
         sources=k.goal_sources or k.sources,
@@ -602,8 +713,8 @@ def cell_controller_guarantee(
     None, with a ``reason``, when there is no record, when the goal does not carry over, or when
     reading the cell alone is not known to be enough: it is for a feedback refinement relation
     that relates a state to its cell ([reissig2017feedback], Thm. VI.3) and for the cells of
-    :class:`ddma.SymbolicAbstraction` without an assumption box (R-0029, new). The other
-    arguments add to the guarantee."""
+    :class:`ddma.SymbolicAbstraction` without an assumption or projection box (R-0029, new). A
+    ``record`` of another model is an error. The other arguments add to the guarantee."""
     from .refinement import THESIS, _ddma_cells
     from .relations import CellMembership, PeriodicCellMembership
 
@@ -615,10 +726,14 @@ def cell_controller_guarantee(
             record = make()
         except (TypeError, ValueError, NotImplementedError) as e:
             return None, None, f"the model gives no record of its relation: {e}"
+    elif getattr(record.abstract, "abstraction", record.abstract) is not model:
+        raise ValueError("the record is of another abstraction than the controller's")
     answer = carry_over(goal, record, "control", inputs=inputs)
     if not answer:
         return answer, None, answer.describe()
     r = record.relation
+    # the box of the thesis abstraction clips successors: the real state can then leave the cells
+    boxed = any(getattr(model, box, None) is not None for box in ("_assumption", "projection"))
     of_cells = (
         r is not None
         and type(r.witness) in (CellMembership, PeriodicCellMembership)
@@ -626,7 +741,7 @@ def cell_controller_guarantee(
     )
     if of_cells and r.kind == "feedback_refinement":
         pass
-    elif of_cells and _ddma_cells(record, r) and getattr(model, "assumption", None) is None:
+    elif of_cells and _ddma_cells(record, r) and not boxed:
         sources = (
             Citation(THESIS, "Thm. 3 and its proof"),
             Citation("reissig2017feedback", "Def. VI.2, Thm. VI.3"),
@@ -640,8 +755,8 @@ def cell_controller_guarantee(
             (
                 "a controller that only reads the cell of the state is known to be enough for a "
                 "feedback refinement relation between states and their cells and for ddma's own "
-                "cells, not for this relation (ddma.core.tracking_controller follows the abstract "
-                "state)"
+                "cells without an assumption or projection box, not for this abstraction "
+                "(ddma.core.tracking_controller follows the abstract state)"
             ),
         )
     if type(r.witness) is PeriodicCellMembership:
@@ -652,37 +767,63 @@ def cell_controller_guarantee(
     return answer, g, ""
 
 
-def _chain(goal, abstraction, transfer, inputs, answer) -> CarryOver:
+def _chain(goal, needs, abstraction, transfer, answer) -> CarryOver:
     claims = [g for g in abstraction.guarantees if isinstance(g.claim, ChainTransfer)]
     if not claims or len(abstraction.steps) != 2:
         return answer(["the abstraction states no relation, so nothing carries over"])
     g = claims[0]
-    given = [t for t in _CERTAIN if t in g.claim.transfers]
-    use = transfer or (given[0] if given else None)
-    if use not in given:
-        return answer([f"the chain rule {g.claim.rule} does not transfer {use or 'any goal'!r}"])
-    parts = [carry_over(goal, step, use, inputs=inputs) for step in abstraction.steps]
-    reasons = [r for p in parts for r in p.reasons]
+    rule = f"the chain rule {g.claim.rule}"
+    use = transfer or next((t for t in _CERTAIN[:2] if t in g.claim.transfers), None)
+    if use is None or use not in g.claim.transfers:
+        return answer([f"{rule} does not transfer {use or 'any goal'!r}"])
+    reasons, conditions = [], []
+    if "inputs" in needs:
+        reasons.append(f"{rule} is known for goals on outputs only, not on inputs")
+    steps = abstraction.steps
+    if any(step.relation is None for step in steps):
+        return answer([*reasons, f"{rule} joins a step that is a chain itself: ask each step"])
+    sampled = steps[0].relation.kind == "simulation_function"
+    for step in steps:
+        # a two-sided simulation gives controllers by the rule of the chain, not by itself: what
+        # it keeps is what it keeps of runs
+        own = use if use in step.relation.transfers else "verification"
+        # a simulation function compares all times, so also the instants of the next step
+        asks = needs - {"steps"} if sampled and step is steps[0] else needs
+        missing = None if own in step.relation.transfers else use
+        why, more = _ask(
+            goal, asks, step.relation, step, None if missing else own, missing and repr(missing)
+        )
+        reasons += why
+        conditions += more
+    close = any(_outputs(step.relation).close for step in steps)
+    if close and g.claim.tightening is None:
+        reasons.append(
+            f"{rule} joins precisions that do not add up to one number, so no margin is known"
+        )
     if reasons:
         return answer(reasons)
-    conditions = [c for p in parts for c in p.conditions] + [g.claim.conditions]
-    if sum(p.margin is not None for p in parts) == 2:
-        conditions.append("the margins of the two steps add up")
-    # what is stated at the instants of one step only is stated at those of the chain only
-    scopes = [
-        p.time_scope for p in parts if p.time_scope is not None and not p.time_scope.all_times
-    ]
+    kinds = [step.relation.kind_record for step in steps]
+    scope = abstraction.time_scope
+    if sampled:  # the rule speaks of the sampling instants of the second step
+        scope = TimeScope(
+            "sampling_instants", getattr(getattr(steps[1].abstract, "time", None), "period", None)
+        )
+    periods = [_fixed_period(step) for step in steps]
+    count = None
+    if goal.within is not None and periods[1] is not None:
+        count = _periods(goal.within, periods[1])
+    sources = [*g.sources, *(c for k in kinds for c in k.goal_sources or k.sources)]
     return answer(
-        (), conditions, use,
-        margin=next((p.margin for p in parts if p.margin is not None), None),
-        steps=next((p.steps for p in parts if p.steps is not None), None),
-        time_scope=scopes[0] if scopes else abstraction.time_scope,
-        sources=tuple(dict.fromkeys(s for x in (g, *parts) for s in x.sources)),
-        results=tuple(dict.fromkeys(r for x in (g, *parts) for r in x.results)),
+        (), [*conditions, g.claim.conditions], use,
+        margin=Precision(g.claim.tightening) if close else None,
+        steps=count,
+        time_scope=scope,
+        sources=tuple(dict.fromkeys(sources)),
+        results=tuple(dict.fromkeys([*g.results, *(r for k in kinds for r in k.goal_results)])),
     )  # fmt: skip
 
 
-def require_carry_over(goal, abstraction, transfer: str | None = None, *, inputs=()) -> CarryOver:
+def require_carry_over(goal, abstraction, transfer: str | None = None, *, inputs=None) -> CarryOver:
     """:func:`carry_over`, but a no raises :class:`GoalRefused` with the reasons."""
     out = carry_over(goal, abstraction, transfer, inputs=inputs)
     if not out:

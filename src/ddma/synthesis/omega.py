@@ -84,6 +84,7 @@ from typing import Any
 
 import numpy as np
 
+from ..core.abstractions import Abstraction
 from ..core.automata import Acceptance, Automaton
 from ..core.finite import _facts, as_finite
 from ..core.guarantees import Citation
@@ -326,6 +327,12 @@ def product_game(
     return ProductGame(arena, n_q, n_s, n_p, off_label, off_move, blocked, acc, facts, fact_colours)
 
 
+_OWN_LABELS = (
+    "labels given by the caller: the controller has to follow an abstract state "
+    "(ddma.core.tracking_controller gives it and its guarantee)"
+)
+
+
 @dataclass
 class OmegaController:
     """Controller with automaton memory from :func:`synthesize_omega`.
@@ -340,7 +347,8 @@ class OmegaController:
     ``abstraction``: the model the game was solved on. ``carries``: whether the goal holds on
     the real system (a :class:`ddma.core.CarryOver`; None when the model states no relation).
     ``guarantee``: the :class:`ddma.core.Guarantee` of the controller on the real system, or
-    None, then ``no_guarantee`` says why."""
+    None, then ``no_guarantee`` says why. ``own_labels``: the caller gave the labels of the
+    abstract states, so nothing is known about reading cells."""
 
     winning: np.ndarray
     input: np.ndarray
@@ -353,13 +361,22 @@ class OmegaController:
     carries: Any = None
     guarantee: Any = None
     no_guarantee: str = ""
+    own_labels: bool = False
 
     def transfer(self, record=None) -> tuple:
         """``(answer, guarantee, reason)``: what the controller is worth on the real system of
         ``record`` (a :class:`ddma.core.Abstraction` of the same model; default its own), see
         :func:`ddma.core.cell_controller_guarantee`."""
-        from ..core.goals import cell_controller_guarantee
+        from ..core.goals import carry_over, cell_controller_guarantee
 
+        if self.own_labels:
+            if record is None:
+                relation = getattr(self.abstraction, "relation", None)
+                record = relation() if callable(relation) else relation
+            if not isinstance(record, (Relation, Abstraction)):
+                return None, None, _OWN_LABELS
+            answer = carry_over(self.automaton, record, "control", inputs=self.goal_inputs())
+            return answer, None, _OWN_LABELS
         note = (
             "controller with the automaton's state as memory, from every state whose cell is won "
             "with the initial memory; it reads the cell of the state and the letter of the real "
@@ -368,12 +385,16 @@ class OmegaController:
         )
         return cell_controller_guarantee(
             self.automaton, "automaton", self.abstraction, record,
-            inputs=tuple(self.input_labels),
+            inputs=self.goal_inputs(),
             sources=(Citation("gradel2002automata", "Ch. 1-2 (product with the automaton)"),),
             assumptions=self.assumptions(),
             results=("R-0062",) if self.progress else (),
             note=note,
         )  # fmt: skip
+
+    def goal_inputs(self) -> tuple:
+        """The propositions of the goal that speak of inputs."""
+        return tuple(a for a in self.input_labels if a in self.automaton.aps)
 
     def assumptions(self) -> tuple:
         """The progress facts as :class:`ddma.core.Assumption` records (empty without
@@ -446,7 +467,7 @@ def synthesize_omega(
     reasons. ``model_only=True`` solves the game anyway, for the model only. The result's
     ``guarantee`` speaks of the real system; it is None, with the reason in ``no_guarantee``,
     when no relation is stated or more than the cell has to be known at run time."""
-    from ..core.goals import GoalRefused, carry_over
+    from ..core.goals import GoalRefused
     from ..core.labels import label_cells
 
     progress = _facts(progress)
@@ -467,19 +488,10 @@ def synthesize_omega(
             raise ValueError(f"labels and propositions must name {sorted(missing)}")
     out = OmegaController(
         None, None, automaton, input_labels, {a: propositions[a] for a in names}, None, progress,
-        abst,
+        abst, own_labels=own_labels,
     )  # fmt: skip
     if model_only:
         out.no_guarantee = "solved for the model only (model_only=True)"
-    elif own_labels:
-        relation = getattr(abst, "relation", None)
-        relation = relation() if callable(relation) else relation
-        if isinstance(relation, Relation):
-            out.carries = carry_over(automaton, relation, "control", inputs=tuple(input_labels))
-        out.no_guarantee = (
-            "labels given by the caller: the controller has to follow an abstract state "
-            "(ddma.core.tracking_controller gives it and its guarantee)"
-        )
     else:
         out.carries, out.guarantee, out.no_guarantee = out.transfer()
     if out.carries is not None and not out.carries:

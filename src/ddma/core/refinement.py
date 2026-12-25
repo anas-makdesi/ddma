@@ -796,9 +796,12 @@ def tracking_controller(model, controller, *, sets=None) -> TrackingController:
     T = as_finite(model)
     ctrl = TrackingController(T, rel.witness, rel.interface, controller)
     spec = ctrl.specification
-    goal = controller.automaton if spec == "automaton" else spec
-    require_carry_over(goal, rel, "control", inputs=tuple(getattr(controller, "input_labels", ())))
-    thm = "Theorem 1" if spec == "automaton" else "Corollary 2"
+    automaton = spec == "automaton"
+    require_carry_over(
+        controller.automaton if automaton else spec, rel, "control",
+        inputs=controller.goal_inputs() if automaton else (),
+    )  # fmt: skip
+    thm = "Theorem 1" if automaton else "Corollary 2"
     note = (
         "controller that tracks a related abstract state (memory: abstract state and the "
         "abstract controller's memory) through the model's alternating simulation; the "

@@ -1,5 +1,5 @@
 {
-  "comment": "Built-in relation kinds of ddma (roadmap M1.1). Read by Python (ddma.core) and MATLAB (ddma.relation_kind); matlab/+ddma/relation_kinds.json must be an identical copy (tests/test_core_records.py checks it). 'transfers' says, per value of 'left', what goes from the abstract to the concrete system: 'control' (an abstract controller refines to a concrete one), 'verification' (properties of all behaviours), 'negative' (no abstract controller means no concrete one), 'control_most_states' (an abstract controller works from most states of a cell or from most first states), 'control_with_probability' (an abstract controller refines to one that succeeds with a bounded probability), 'verification_in_energy' and 'control_in_energy' (up to an error of bounded energy over a whole run, not at single instants). Each entry is cited; see docs/getting-started/concepts.md, Definitions. 'stochastic' says whether a relation of the kind may have delta > 0. 'partial' (absent: false) says that the move condition is asked of most states of a cell only; a relation of such a kind states its coverage. 'transfer_conditions' states restrictions on what transfers (empty: none). 'results' (per kind and per composition rule) gives the IDs of the theory register, docs/theory/index.md. 'goals' says, per value of 'left' and per transfer, which features of a goal the kind keeps (names: ddma.core.goal_features; docs/getting-started/concepts.md, 'Which goals carry over'); a transfer without an entry carries no goal, 'some_run' counts only for a two-sided exact relation. 'goal_conditions' states what must be true besides, 'goal_sources' and 'goal_results' cite the transfer of goals (empty: 'sources' applies). 'chains' lists the cited rules for chaining two steps whose relations are of different kinds (or of one kind without a relation-level rule): what transfers from the abstract system of the outer step to the concrete system of the inner step, under which conditions (docs/getting-started/chaining.md; R-0054). 'requires' names side conditions a chain rule checks (ddma.core.relations.CHAIN_REQUIREMENTS). 'refused' lists chains for which no cited or proven rule is known, with the reason (open questions, not impossibility results). Any chain without a rule is refused by ddma.core.compose.",
+  "comment": "Built-in relation kinds of ddma (roadmap M1.1). Read by Python (ddma.core) and MATLAB (ddma.relation_kind); matlab/+ddma/relation_kinds.json must be an identical copy (tests/test_core_records.py checks it). 'transfers' says, per value of 'left', what goes from the abstract to the concrete system: 'control' (an abstract controller refines to a concrete one), 'verification' (properties of all behaviours), 'negative' (no abstract controller means no concrete one), 'control_most_states' (an abstract controller works from most states of a cell or from most first states), 'control_with_probability' (an abstract controller refines to one that succeeds with a bounded probability), 'verification_in_energy' and 'control_in_energy' (up to an error of bounded energy over a whole run, not at single instants). Each entry is cited; see docs/getting-started/concepts.md, Definitions. 'stochastic' says whether a relation of the kind may have delta > 0. 'partial' (absent: false) says that the move condition is asked of most states of a cell only; a relation of such a kind states its coverage. 'transfer_conditions' states restrictions on what transfers (empty: none). 'results' (per kind and per composition rule) gives the IDs of the theory register, docs/theory/index.md. 'goals' says, per value of 'left' and per transfer, which features of a goal the kind keeps (names: ddma.core.goal_features; docs/getting-started/concepts.md, 'Which goals carry over'); a transfer without an entry carries no goal, 'some_run' counts only for a two-sided relation with equal outputs. 'goal_conditions' states, per transfer, what must be true besides, 'goal_sources' and 'goal_results' cite the transfer of goals (empty: 'sources' applies). 'chains' lists the cited rules for chaining two steps whose relations are of different kinds (or of one kind without a relation-level rule): what transfers from the abstract system of the outer step to the concrete system of the inner step, under which conditions (docs/getting-started/chaining.md; R-0054). 'requires' names side conditions a chain rule checks (ddma.core.relations.CHAIN_REQUIREMENTS). 'refused' lists chains for which no cited or proven rule is known, with the reason (open questions, not impossibility results). Any chain without a rule is refused by ddma.core.compose.",
   "kinds": [
     {
       "key": "simulation",
@@ -53,7 +53,9 @@
         },
         "abstract": {}
       },
-      "goal_conditions": "goals that ask for something to happen are kept for runs that never end: for a run on which the real system stops, only what must never happen carries over",
+      "goal_conditions": {
+        "verification": "goals that ask for something to happen are kept for runs that never end: for a run on which the real system stops, only what must never happen carries over"
+      },
       "goal_sources": [
         {
           "key": "tabuada2009verification",
@@ -61,7 +63,7 @@
         },
         {
           "key": "baier2008principles",
-          "location": "Thm. 3.15 (goals about single runs), Cor. 7.68, Thm. 7.70 (runs that stop), Thm. 7.76 (all_branches), Thm. 7.20 (some_run, for a two-sided exact relation between systems without terminal states)"
+          "location": "Thm. 3.15 (goals about single runs), Thm. 7.67 (runs that stop), Thm. 7.76 (all_branches), Thm. 7.20 (some_run, for a two-sided relation with equal outputs between systems in which every state has a move); the book states 7.20 and 7.76 for finite systems, the direction used here needs no finiteness (its proof, Lemma 7.26 and Thm. 7.76 (a) to (b))"
         }
       ],
       "goal_results": []
@@ -128,7 +130,10 @@
           ]
         }
       },
-      "goal_conditions": "where the abstract controller stops, the refined one stops as well, so a goal that asks for something to happen has to be met by then",
+      "goal_conditions": {
+        "control": "from the first states of the real system that are related to a first state of the abstraction from which its controller meets the goal; where the abstract controller stops, so does the real one: a goal that asks for something to happen has to be met by then",
+        "negative": "for a first state of the real system: no controller of the abstraction meets the goal from any first state related to it"
+      },
       "goal_sources": [
         {
           "key": "tabuada2009verification",
@@ -191,7 +196,9 @@
         },
         "abstract": {}
       },
-      "goal_conditions": "the sets of the goal are put on the abstract states so that every state related to an abstract state agrees with it (Reissig et al. 2017, Def. VI.2)",
+      "goal_conditions": {
+        "control": "the sets of the goal are put on the abstract states so that every state related to an abstract state agrees with it (Reissig et al. 2017, Def. VI.2); where the abstract controller stops, so does the real one: a goal that asks for something to happen has to be met by then"
+      },
       "goal_sources": [
         {
           "key": "reissig2017feedback",
@@ -247,7 +254,10 @@
           ]
         }
       },
-      "goal_conditions": "with the conditions on the inputs of Saoud et al. 2026, Thm. 1 (see transfer_conditions)",
+      "goal_conditions": {
+        "control": "with the conditions on the inputs of Saoud et al. 2026, Thm. 1 (see transfer_conditions); from the first states of the real system that are related to a first state of the abstraction from which its controller meets the goal; for runs that never end",
+        "negative": "with the conditions on the inputs of Saoud et al. 2026, Thm. 1 (see transfer_conditions); for a first state of the real system: no controller of the abstraction meets the goal from any first state related to it; for runs that never end"
+      },
       "goal_sources": [
         {
           "key": "saoud2026complete",
@@ -292,7 +302,9 @@
         },
         "abstract": {}
       },
-      "goal_conditions": "",
+      "goal_conditions": {
+        "verification": "for runs that never end"
+      },
       "goal_sources": [
         {
           "key": "saoud2026complete",
@@ -336,7 +348,7 @@
         },
         "concrete": {}
       },
-      "goal_conditions": "",
+      "goal_conditions": {},
       "goal_sources": [],
       "goal_results": []
     },
@@ -387,7 +399,7 @@
         },
         "concrete": {}
       },
-      "goal_conditions": "",
+      "goal_conditions": {},
       "goal_sources": [],
       "goal_results": []
     },
@@ -428,7 +440,7 @@
         },
         "concrete": {}
       },
-      "goal_conditions": "",
+      "goal_conditions": {},
       "goal_sources": [],
       "goal_results": []
     },
@@ -469,7 +481,7 @@
         },
         "concrete": {}
       },
-      "goal_conditions": "",
+      "goal_conditions": {},
       "goal_sources": [],
       "goal_results": []
     },
@@ -525,7 +537,9 @@
         },
         "abstract": {}
       },
-      "goal_conditions": "only runs that never end are covered: nothing is said about a run on which the real system stops",
+      "goal_conditions": {
+        "verification": "only runs that never end are covered: nothing is said about a run on which the real system stops"
+      },
       "goal_sources": [
         {
           "key": "baier2008principles",
@@ -579,11 +593,13 @@
         },
         "concrete": {}
       },
-      "goal_conditions": "the abstract controller keeps its inputs within the bound nu and the first states satisfy V <= v0",
+      "goal_conditions": {
+        "control": "the abstract controller keeps its inputs within the bound nu and the first states satisfy V <= v0"
+      },
       "goal_sources": [
         {
           "key": "girard2009hierarchical",
-          "location": "Def. 2, Thm. 1"
+          "location": "Def. 1, Def. 2, Thm. 1"
         }
       ],
       "goal_results": [
@@ -642,7 +658,7 @@
           ]
         }
       },
-      "goal_conditions": "",
+      "goal_conditions": {},
       "goal_sources": [],
       "goal_results": []
     },
@@ -682,7 +698,7 @@
         },
         "concrete": {}
       },
-      "goal_conditions": "",
+      "goal_conditions": {},
       "goal_sources": [],
       "goal_results": []
     },
@@ -728,7 +744,7 @@
         },
         "abstract": {}
       },
-      "goal_conditions": "",
+      "goal_conditions": {},
       "goal_sources": [],
       "goal_results": []
     },
@@ -763,7 +779,7 @@
         },
         "concrete": {}
       },
-      "goal_conditions": "",
+      "goal_conditions": {},
       "goal_sources": [],
       "goal_results": []
     },
@@ -812,7 +828,9 @@
         },
         "abstract": {}
       },
-      "goal_conditions": "for a goal that asks for something to happen, only the runs of the abstraction that obey its progress facts have to meet it, and it is kept for the runs of the real system that never end and whose times grow without bound",
+      "goal_conditions": {
+        "verification": "for a goal that asks for something to happen, only the runs of the abstraction that obey its progress facts have to meet it, and it is kept for the runs of the real system that never end and whose times grow without bound"
+      },
       "goal_sources": [
         {
           "key": "alur1994theory",

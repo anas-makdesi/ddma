@@ -542,8 +542,11 @@ register_relation_kind(
         compose_results=(THEORY,),
         results=(THEORY,),
         goals={"concrete": {"control": {"order", "steps", "any_direction", "every_run"}}},
-        goal_conditions="the sets of the goal are put on the abstract states so that every state "
-        "related to an abstract state agrees with it",
+        goal_conditions={
+            "control": "the sets of the goal are put on the abstract states so that every state "
+            "related to an abstract state agrees with it; where the abstract controller stops, so "
+            "does the real one"
+        },
         goal_sources=(Citation(CALBERT, "Def. 7, Def. 8, Sec. IV"),),
         goal_results=(THEORY,),
         refine=_refine_memoryless,

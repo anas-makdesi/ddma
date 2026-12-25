@@ -73,7 +73,8 @@ CASES = [
     (("behaviour_inclusion",), parse_ctl("AG a"), None, None),
     (("behaviour_inclusion",), parse_ctl("AG (AF a)"), None, "tree of runs"),
     (("alternating_simulation",), "G F a", None, None),
-    (("alternating_simulation", "concrete"), "G F a", None, None),  # the negative answer
+    (("alternating_simulation", "concrete"), "G F a", "negative", None),
+    (("alternating_simulation", "concrete"), "G F a", None, "does not transfer 'control'"),
     (("feedback_refinement",), "G F a", None, None),
     (("upper_alternating_simulation",), SAFE, None, "lower-closed"),
     (("upper_alternating_simulation",), Goal(SAFE, lower_closed=True), None, None),
@@ -90,7 +91,14 @@ CASES = [
     (("energy_similarity",), SAFE, None, "single instants"),
     (("energy_abstraction",), SAFE, None, "single instants"),
     (("stochastic_simulation_function",), SAFE, None, "probability"),
-    (("simulation_function",), Goal("F c", within=5), None, None),
+    (("simulation_function",), "F c", None, None),
+    (("simulation_function",), Goal("F c", within=5), None, "how long the moves take"),
+    (
+        ("alternating_simulation", None, {"output_match": core.OrderedOutputs([1.0])}),
+        SAFE,
+        None,
+        "lower-closed",
+    ),
 ]
 
 
@@ -165,7 +173,10 @@ def test_what_a_goal_needs():
         == {"inputs"}
         == needs(parse_ctl("AG !brake"), inputs=("brake",))
     )
-    assert needs("G !a", inputs=("brake",)) == set()
+    with pytest.raises(ValueError, match="does not use the inputs"):
+        core.goal_needs("G !a", inputs=("brake",))
+    with pytest.raises(TypeError, match="collection"):
+        core.goal_needs("G !brake", inputs="brake")
     assert needs(read_hoa(COSAFE)) == {"steps"}
     # a negation swaps "for all runs" and "for some run"
     assert needs(parse_ctl("!(EF b)")) == needs(parse_ctl("AG !b")) == set()
@@ -208,10 +219,8 @@ def test_a_precision_becomes_a_margin():
     out = carry_over(SAFE, _relation("simulation", **eps))
     assert out and out.margin.epsilon == 0.2 and "margin" in out.conditions[0]
     # an approximate relation gives no negative answer and no run of the abstraction exactly
-    assert (
-        "equal"
-        in carry_over(SAFE, _relation("alternating_simulation", "concrete", **eps)).reasons[0]
-    )
+    negative = _relation("alternating_simulation", "concrete", **eps)
+    assert "equal" in carry_over(SAFE, negative, "negative").reasons[0]
     assert not carry_over(parse_ctl("EF a"), _relation("simulation", two_sided=True, **eps))
 
 
@@ -221,6 +230,57 @@ def test_a_precision_for_some_steps_carries_only_goals_decided_by_then():
     assert "for 2 moves only" in carry_over(SAFE, r).describe()
     assert not carry_over(Goal(SAFE, horizon=3), r)
     assert carry_over(Goal(SAFE, horizon=2), r)
+
+
+def test_equal_outputs_are_read_off_the_output_match():
+    # distance 0 in a direction that ignores the second output does not mean equal outputs
+    blind = core.Distance(metric=core.QuadraticNorm(np.diag([1.0, 0.0])))
+    out = carry_over(SAFE, _relation("simulation", output_match=blind, two_sided=True))
+    assert out.margin is not None and "margin" in out.conditions[0]
+    assert not carry_over(
+        parse_ctl("EF a"), _relation("simulation", output_match=blind, two_sided=True)
+    )
+    assert carry_over(SAFE, _relation("simulation", output_match=core.Distance())).margin is None
+    sets = carry_over(SAFE, _relation("simulation", output_match=core.OutputInclusion()))
+    assert sets and "set of real outputs" in sets.conditions[0]
+
+
+def test_the_negative_answer_relaxes_the_goal():
+    goal = Goal("G !b", lower_closed=True)
+    r = _relation("upper_alternating_simulation", "concrete", precision=core.Precision(0.5),
+                  output_match=core.OrderedOutputs([1.0]))  # fmt: skip
+    assert not carry_over(goal, r)  # never answered unless it is asked for
+    out = carry_over(goal, r, "negative")
+    assert out and "relaxed" in out.conditions[0]
+    assert out.describe().startswith("if no controller of the abstraction meets the goal")
+
+
+def test_what_is_only_declared_is_a_condition():
+    out = carry_over(Goal("F a", horizon=3), _relation("feedback_refinement"))
+    text = out.describe()
+    assert "as declared" in text and "no name in the goal stands for an input" in text
+    assert (
+        "stands for an input"
+        not in carry_over("F a", _relation("feedback_refinement"), inputs=()).describe()
+    )
+    assert (
+        "related to a first state"
+        in carry_over("F a", _relation("alternating_simulation")).describe()
+    )
+
+    class Loose:  # forgets to say that it is about every run
+        def goal_needs(self):
+            return {"order"}
+
+    assert not carry_over(Loose(), _relation("moment_simulation"), "control")
+
+
+def test_no_next_step_in_continuous_time():
+    f = _relation("simulation_function", output_match=core.Distance(),
+                  precision=core.Precision(0.5))  # fmt: skip
+    rec = _record(f, core.ContinuousTime())
+    assert carry_over(Goal("F a", within=5), rec).steps is None
+    assert "no move is the next one" in carry_over("X a", rec).describe()
 
 
 def test_an_interface_that_ignores_the_abstract_input_loses_goals_on_inputs():
@@ -253,9 +313,43 @@ def test_chains_need_every_step_to_keep_the_goal():
     out = carry_over("G F a", chain)
     assert out and out.transfer == "control" and "R-0054" in out.results
     assert "how long" in carry_over(Goal("F a", within=1), chain).describe()
+    assert "not on inputs" in carry_over("G !brake", chain, inputs=("brake",)).describe()
     assert not carry_over("G F a", chain, "negative")
     kept_apart = core.compose(first, step(b, c, _relation("simulation")), strict=False)
     assert "states no relation" in carry_over(SAFE, kept_apart).describe()
+
+
+def test_chains_report_the_whole_margin_and_the_sampling_instants():
+    near = dict(output_match=core.Distance())
+    a, b = (core.UnknownSystem(X, X, name=n, time=core.ContinuousTime()) for n in "ab")
+    c = core.UnknownSystem(X, X, name="c", time=core.DiscreteTime(0.5))
+
+    def step(s, t, r):
+        g = core.Guarantee(core.RelationHolds(r), sources=(core.Citation("makdesi2023thesis"),))
+        return core.Abstraction(s, t, r, (g,), core.Method("test"))
+
+    first = step(a, b, _relation("simulation_function", precision=core.Precision(0.1), **near))
+    second = step(b, c, _relation("alternating_simulation", precision=core.Precision(0.2), **near))
+    out = carry_over(SAFE, core.compose(first, second))
+    assert out and out.margin.epsilon == pytest.approx(0.3)
+    assert out.time_scope.kind == "sampling_instants" and out.time_scope.period == 0.5
+
+
+def test_a_chain_that_starts_with_a_bisimulation_carries_goals_of_controllers():
+    A = [[0.5]]
+    lin = [core.LinearSystem(A, [[1.0]], X, X, name=n) for n in ("a", "b")]
+    c = core.UnknownSystem(X, X, name="c")
+
+    def step(s, t, r):
+        g = core.Guarantee(core.RelationHolds(r), sources=(core.Citation("makdesi2023thesis"),))
+        return core.Abstraction(s, t, r, (g,), core.Method("test"))
+
+    chain = core.compose(
+        step(lin[0], lin[1], _relation("simulation", two_sided=True)),
+        step(lin[1], c, _relation("alternating_simulation")),
+    )
+    out = carry_over(SAFE, chain)
+    assert out and out.transfer == "control"
 
 
 # --------------------------------------------------------------------------------- train gate
@@ -395,6 +489,24 @@ def test_ddma_cells_carry_every_goal_as_a_new_result():
         x0, lambda x, u, r: f(x, u) + r.choice([-0.1, 0.1]), 80, pick="random", rng=rng
     )
     assert len(us) == 80 and mem[-1][1] == 2
+    # successors clipped to a box: the real state can leave the cells, so nothing is claimed
+    for box in ("assumption", "projection"):
+        clipped = ddma.SymbolicAbstraction(Px, Pu, m, **{box: ([0.0], [9.0])})
+        d = synthesize_omega(clipped, read_hoa(COSAFE), SETS)
+        assert d.guarantee is None and "box" in d.no_guarantee
+        with pytest.raises(NotImplementedError):
+            core.refine(d, clipped.as_abstraction())
+    # a record of another model with the same cells
+    twin = ddma.SymbolicAbstraction(Px, Pu, m)
+    with pytest.raises(ValueError, match="another abstraction"):
+        c.transfer(twin.as_abstraction())
+    # labels of the caller are not known to be right for the cells
+    names = ("a", "b")
+    every = np.ones((Px.n_cells, 2), bool)
+    given = synthesize_omega(
+        a, read_hoa(COSAFE), SETS, labels=core.CellLabels(names, every, ~every)
+    )
+    assert given.guarantee is None and given.transfer(a.as_abstraction())[1] is None
 
 
 # ------------------------------------------------------------------------- refusals of synthesis

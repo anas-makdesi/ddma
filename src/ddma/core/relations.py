@@ -1184,7 +1184,7 @@ class RelationKind:
     - ``goals``: per side and per transfer, the features of a goal the kind keeps (names in
       :func:`ddma.core.goal_features`), read by :func:`ddma.core.carry_over`. A transfer with no
       entry carries no goal: state one only with a citation in ``sources`` or ``goal_sources``;
-    - ``goal_conditions``: what must be true besides, as text; ``goal_sources``,
+    - ``goal_conditions``: per transfer, what must be true besides, as text; ``goal_sources``,
       ``goal_results``: citations and theory-register IDs of the transfer of goals (default
       ``sources`` and none).
     """
@@ -1208,7 +1208,7 @@ class RelationKind:
     play: Mapping = field(default_factory=dict)
     partial: bool = False
     goals: Mapping = field(default_factory=dict)
-    goal_conditions: str = ""
+    goal_conditions: Mapping = field(default_factory=dict)
     goal_sources: tuple = ()
     goal_results: tuple = ()
 
@@ -1238,7 +1238,7 @@ class RelationKind:
             "goals": {
                 side: {t: sorted(v) for t, v in kept.items()} for side, kept in self.goals.items()
             },
-            "goal_conditions": self.goal_conditions,
+            "goal_conditions": dict(self.goal_conditions),
             "goal_sources": [s.to_dict() for s in self.goal_sources],
             "goal_results": list(self.goal_results),
         }
@@ -2066,7 +2066,7 @@ def _load_builtin() -> None:
                 refine=_REFINE.get(e["key"]),
                 play=dict(_PLAY.get(e["key"], {})),
                 goals=e.get("goals", {}),
-                goal_conditions=e.get("goal_conditions", ""),
+                goal_conditions=dict(e.get("goal_conditions", {})),
                 goal_sources=tuple(
                     Citation(s["key"], s["location"]) for s in e.get("goal_sources", ())
                 ),
