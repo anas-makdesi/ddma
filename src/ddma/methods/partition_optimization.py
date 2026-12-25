@@ -54,6 +54,8 @@ __all__ = ["OptimizedPartition", "optimal_cuts", "optimize_partition", "partitio
 
 #: points tested at once against the current bounds in the sweep along a coordinate
 _CHUNK = 2048
+#: relative gain below which two volumes count as equal
+_ROUNDING = 1e-12
 
 
 @dataclass(frozen=True)
@@ -369,7 +371,7 @@ def optimize_partition(
         one over its range when the outputs have different units.
 
     Returns an :class:`OptimizedPartition`. A coordinate with fewer distinct data coordinates
-    inside the box than cuts keeps all of them as cuts and gets fewer cells.
+    inside the box than cuts gets all of them as cuts, so fewer cells, unless the start is as good.
 
     Example
     -------
@@ -419,7 +421,7 @@ def optimize_partition(
             else [_random_edges(p, k, rng) for p, k in zip(points, cells)]
         )
         volume = partition_volume(
-            Z, R, RectangularPartition(edges), w_lo, w_hi, signs, cap, weights
+            Z, R, RectangularPartition(edges), w_lo, w_hi, signs, value_range, weights
         )
         history, converged = [volume], False
         for _ in range(max_rounds):
@@ -428,7 +430,8 @@ def optimize_partition(
                 x = points[d] if max_points is None else np.union1d(points[d], edges[d])
                 right, left = _coordinate_problem(Z, order[d], *data, d, edges, x, cap, weights)
                 cost, index, _ = optimal_cuts(x, right, left, min(cells[d], len(x) - 1))
-                if cost < volume:  # never worse in exact arithmetic; guards rounding
+                # a gain of rounding size must not move cuts that make no difference
+                if cost < volume - _ROUNDING * abs(volume):
                     edges[d], volume = x[index], cost
                 history.append(volume)
             if before - volume <= tol * abs(before):

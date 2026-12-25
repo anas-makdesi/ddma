@@ -181,10 +181,24 @@ def test_value_range_narrower_than_the_data():
     assert min(volumes) > 0 and best.volume == pytest.approx(min(volumes))
 
 
+def test_constant_output_without_noise():
+    Z = np.random.default_rng(0).random((50, 2))
+    R = np.stack([Z.sum(axis=1), np.zeros(50)], axis=1)
+    best = optimize_partition(Z, R, 3, 0, 1)
+    assert best.volume == pytest.approx(optimize_partition(Z, R[:, 0], 3, 0, 1).volume)
+
+
+@pytest.mark.parametrize("seed", range(10))
+def test_cuts_that_make_no_difference_stay(seed):
+    Z = np.random.default_rng(seed).random((300, 2))
+    best = optimize_partition(Z, Z[:, 0] ** 2, 5, 0, 1, -0.03, 0.03, [[1, 0]])
+    assert np.array_equal(best.partition.edges[1], np.linspace(0, 1, 6))
+
+
 def test_fewer_data_coordinates_than_cuts():
-    Z = np.array([[0.2], [0.6], [0.6]])
+    Z = np.array([[0.25], [0.65], [0.65]])
     best = optimize_partition(Z, Z, 10, 0, 1)
-    assert np.array_equal(best.partition.edges[0], [0, 0.2, 0.6, 1])
+    assert np.array_equal(best.partition.edges[0], [0, 0.25, 0.65, 1])
     assert optimize_partition(Z, Z, 1, 0, 1).partition.shape == (1,)
 
 
