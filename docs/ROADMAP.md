@@ -48,7 +48,7 @@ then the comparison of all methods. What is left on finished methods is in
 |---|---|---|
 | M0 Foundations | done; follow-ups mostly done | — |
 | M1 Core records and contracts | done (MATLAB help-text names left) | — |
-| M2 External methods, deterministic | 61 of 62 items done (M2.1, M2.3 to M2.31, M2.33 to M2.63); open: sampling interface in the core (M2.2) | waves 1 to 4, 7 to 14 |
+| M2 External methods, deterministic | 62 of 63 items done (M2.1, M2.3 to M2.31, M2.33 to M2.64); open: sampling interface in the core (M2.2) | waves 1 to 4, 7 to 14 |
 | MS Specifications and synthesis | MS.1 done; games for any automaton acceptance in Python ([#109](https://github.com/anas-makdesi/ddma/pull/109)); next: the patrol problem of Reissig et al. (MS.6) | — |
 | M3 Sets beyond boxes | wave 5 done; left: grids over any partition into boxes and the CCTA reproduction (M3.2), MATLAB | wave 4 (partition core), wave 5 |
 | M4 Stochastic systems | M4.2, M4.4 to M4.11, M4.13 to M4.33 done, M4.3 done in Python; planned: measurement noise (M4.1) | waves 6, 9 and 12 |
@@ -204,6 +204,7 @@ join the wave whose machinery they need.
 | 13 Reduction beyond linear systems | 268 (methods catalogue) | Le Coënt, Fribourg 2020 | M2.54 | done [#306](https://github.com/anas-makdesi/ddma/pull/306) |
 | 14 Hybrid systems and timing | 76 (methods catalogue) | Gleizer, Mazo 2021 (HSCC and L-CSS) | M2.62 | done [#329](https://github.com/anas-makdesi/ddma/pull/329) |
 | 14 Hybrid systems and timing | 66 (methods catalogue) | Girard, Martin 2012 | M2.63 | done [#333](https://github.com/anas-makdesi/ddma/pull/333) |
+| 14 Hybrid systems and timing | 43 (methods catalogue) | Alur, Dill 1994 | M2.64 | done [#PRNUM](https://github.com/anas-makdesi/ddma/pull/PRNUM) |
 | before wave 5 | 28 | Saoud et al. 2026, complete abstractions | M5.3 | done but for the data-driven part [#178](https://github.com/anas-makdesi/ddma/pull/178), [#184](https://github.com/anas-makdesi/ddma/pull/184) |
 
 ## M0: Foundations
@@ -400,6 +401,7 @@ in wave order. MATLAB parity of each method is tracked on the [parity](guides/pa
 | M2.61 | **Pirastehzad, van der Schaft, Besselink (IEEE TAC 2026)**: a large linear system controlled through a small one, with the error measured against the energy of the signals. Wave 13, methods catalogue #158 (second part). | A controller for one or two states runs a circuit with 21, with a proven bound on the energy of the output error. | done: Python [#322](https://github.com/anas-makdesi/ddma/pull/322) (`ddma.methods.energy_abstraction`, R-0164), no core change; the source's definition also accepts useless small models, ddma's search avoids them by default; MATLAB planned |
 | M2.62 | **Gleizer, Mazo (HSCC 2021 and IEEE L-CSS 2021)**: when an event-triggered controller samples, and how often on average. Wave 14, methods catalogue #76. | Finite models of sampling times, where the length of a step is decided by the state. | done: Python [#329](https://github.com/anas-makdesi/ddma/pull/329) (`ddma.methods.event_triggered_traffic`, `ddma.synthesis.mean_cycle`, R-0182), no core change; small errors in the sources corrected; not reproduced: one count of states (84, printed 109), five of the nine columns with three states of the journal version; not in the comparison (computes no controller); MATLAB planned |
 | M2.63 | **Girard, Martin (IEEE TAC 2012)**: reach a target and stay in it with a controller that changes at cell borders. Wave 14, methods catalogue #66. | The first controller built on the hybrid part of the core, with steps that end at an event. | done: Python [#333](https://github.com/anas-makdesi/ddma/pull/333) (`ddma.methods.simplex_control`, R-0183), no core change; the pendulum's table reproduced with another choice of one matrix than printed; not in the comparison yet (needs a closed loop in continuous time); MATLAB planned |
+| M2.64 | **Alur, Dill (TCS 1994)**: timed automata, checked on the finite automaton of clock regions. Wave 14, methods catalogue #43. | The first finite model that keeps the order of events and forgets the times. | done: Python [#PRNUM](https://github.com/anas-makdesi/ddma/pull/PRNUM) (`ddma.methods.timed_automata`, `ddma.synthesis.emptiness`, R-0184); core: relation kind `time_abstract_simulation`; two figures of the source corrected; not in the comparison (computes no controller); zones not built; MATLAB planned |
 
 Before each method's pull request, a short reading thread checks the suspected errors noted in
 the method notes against the published version.
@@ -542,8 +544,8 @@ names what the core must not rule out.
   [#330](https://github.com/anas-makdesi/ddma/pull/330)): modes, guards, resets, jumps chosen
   by the controller or by the surroundings, and steps of fixed length with both orders of jump
   and flow. Girard and Martin 2012 (#66)
-  is the first method on it. Next: Alur and Dill 1994 (#43), which also needs a relation without time. Not covered yet: several jumps in one step.
-- **Timed automata.** Clocks as continuous states with rate one, clock constraints as guards,
+  is the first method on it, Alur and Dill 1994 (#43), with a relation without time, the second. Not covered yet: several jumps in one step.
+- **Timed automata.** Built with regions (M2.64, `ddma.methods.timed_automata`); zones are open. Clocks as continuous states with rate one, clock constraints as guards,
   zone abstractions as a further abstract system type. The core must not assume a single
   sampling period for every system, and the abstract-system type must stay open beyond
   finite transition systems and interval MDPs.
@@ -678,6 +680,7 @@ linked in the M0 and M1 tables.
 | [#319](https://github.com/anas-makdesi/ddma/pull/319) | M2.53 |
 | [#329](https://github.com/anas-makdesi/ddma/pull/329) | M2.62 |
 | [#333](https://github.com/anas-makdesi/ddma/pull/333) | M2.63 |
+| [#PRNUM](https://github.com/anas-makdesi/ddma/pull/PRNUM) | M2.64 |
 | [#322](https://github.com/anas-makdesi/ddma/pull/322) | M2.61 |
 | [#316](https://github.com/anas-makdesi/ddma/pull/316) | M2.58 |
 | [#314](https://github.com/anas-makdesi/ddma/pull/314) | M2.59 |

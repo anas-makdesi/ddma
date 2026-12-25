@@ -1,0 +1,51 @@
+Sec. 3: timed automata
+  Ex. 3.9, Fig. 4: s0 [0, 0] s1 [0, 2] s2 [0.7, 0] s3 [0.8, 0.1] s0 [3, 2.3]
+  Ex. 3.4, Fig. 3: b after 1.9: True, after 2: False
+  Ex. 3.14, Fig. 6: a at 3: True, no event at 3: False
+  Ex. 3.16, Fig. 7: sample word: True, equal delays: False
+  Ex. 3.19, Fig. 8: an accepted word: a@0.5 c@0.75 a@1.25 c@1.5 ... (repeats after 0, period 2)
+  Fig. 3: accepts some timed word: True
+  Fig. 4: accepts some timed word: True
+  Fig. 5: accepts some timed word: True
+  Fig. 6: accepts some timed word: True
+  Fig. 7: accepts some timed word: True
+  Fig. 8: accepts some timed word: True
+Sec. 4: regions
+  Fig. 9, c_x = 2, c_y = 1: 28 regions, 6 corner points, 14 line segments, 8 open regions (Lemma 4.5: at most 192)
+  Ex. 4.7, after 1 < x < 2, 0 < y < x - 1:
+    1 < x < 2, 0 < y < 1, y < x - 1
+    x = 2, 0 < y < 1
+    x > 2, 0 < y < 1
+    x > 2, y = 1
+    x > 2, y > 1
+  Ex. 4.9, Fig. 10: 9 states, 19 edges
+    0 s0 [x = 0, y = 0] a->1 a->2 a->3
+    1 s1 [0 < x < 1, y = 0] c->4 b->5
+    2 s1 [x = 1, y = 0] b->5
+    3 s1 [x > 1, y = 0] b->5
+    4 s3 [0 < x < 1, 0 < y < 1, y < x] a->1 a->2 a->3 d->6 d->7 d->8
+    5 s2 [x > 1, y = 1] no edges
+    6 s3 [x > 1, 0 < y < 1] a->3 d->6 d->7 d->8
+    7 s3 [x > 1, y = 1] d->8
+    8 s3 [x > 1, y > 1] d->8
+    the edge from s2 to s3 is taken: False
+  Ex. 4.12: a run with growing time ends in s3 [x > 1, y > 1]
+  Ex. 4.15: orders of 7 events: acacaca, acacacd, acacddd, acddddd
+Sec. 6: deterministic automata
+  Ex. 6.2: Fig. 14 deterministic: True, Fig. 5: False
+  every word of Fig. 5 is accepted by Fig. 14: True
+Sec. 7: channels
+  Exs. 7.3 and 7.7, without times: always a, b, c: False, not in a@1 b@2 a@3 c@4 b@5 a@6 c@7 b@8 a@9 ... (repeats after 3, period 3)
+  Exs. 7.3 and 7.7, with times: always a, b, c: True
+  Ex. 7.6: orders of 9 events with times: abcabcabc; without: 29
+  Ex. 7.5: the example trace is possible: True
+Sec. 7.5: railroad crossing
+  16 joint locations, 63 joint edges; region automaton 233 states, 4682 edges
+  states in which the parts block each other for ever: 20
+  safety, Fig. 20 about in, out, up, down: True
+  safety, Fig. 20 about all events, as drawn: False
+    rejects approach@0.5 lower@1.5 down@2 in@3 idG@3.25
+  safety without the times: False: approach in
+  Fig. 21 deterministic, as drawn: False, with 'not up' at the loop: True
+  opens within 10 minutes: True, read about all events: True
+  tighter bounds: 7 minutes True, 6.5 minutes False, 6 minutes False
