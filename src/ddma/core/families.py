@@ -57,6 +57,7 @@ import numpy as np
 
 from .answers import NO, UNDECIDED, YES, Answers, _is_held, answer_finite, held_system
 from .guarantees import Guarantee, SpecificationSatisfied
+from .multiresolution import adjacent_cells
 
 __all__ = [
     "FamilyMember",
@@ -67,6 +68,7 @@ __all__ = [
     "refine_until_decided",
     "split_cells",
     "split_grid",
+    "split_near_decided",
 ]
 
 
@@ -417,6 +419,24 @@ def split_cells(partition, cells, axes=None):
             "pass your own split= for other partitions"
         )
     return split(cells, axes=axes)
+
+
+def split_near_decided(partition, undecided, axes=None):
+    """Cut in half the undecided cells that touch a decided one (all undecided cells while
+    nothing is decided), for :func:`refine_until_decided`: ``split=split_near_decided``.
+
+    Small cells then appear only along the border of what is proven, and undecided cells far
+    from it stay coarse until the border reaches them. This choice decides how much work a
+    round is, never whether an answer is right. It can stop early where cutting the border
+    decides nothing new although cells further away, cut in the same round, would have helped;
+    :func:`split_cells` cuts them all. (Cutting only where the goal needs it is the idea of
+    [li2021robustly], who subdivide "only the region in the state space where necessary"
+    inside the fixed point; this rule itself is ddma's own, a heuristic.)"""
+    und = np.asarray(undecided)
+    if und.dtype != bool:
+        und = np.isin(np.arange(partition.n_cells), und)
+    near = und & adjacent_cells(partition, ~und)
+    return split_cells(partition, near if near.any() else und, axes=axes)
 
 
 def split_grid(partition, cells=None, axes=None, everywhere: bool = False):

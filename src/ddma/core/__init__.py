@@ -128,6 +128,7 @@ from .families import (
     refine_until_decided,
     split_cells,
     split_grid,
+    split_near_decided,
 )
 from .finite import (
     DeterministicTransitions,
@@ -241,7 +242,15 @@ from .metrics import (
 )
 from .modes import HeldInput, Modes, PiecewiseSystem, SwitchedSystem
 from .moments import MomentBall, MomentDistance, moment_tail
-from .multiresolution import AdaptiveBoxPartition, PartitionHierarchy, cell_overlaps, refinement_map
+from .multiresolution import (
+    AdaptiveBoxPartition,
+    BoxPartition,
+    PartitionHierarchy,
+    adjacent_cells,
+    boxes_to_cells,
+    cell_overlaps,
+    refinement_map,
+)
 from .noise import (
     BoxProbability,
     BoxProbabilityRange,
@@ -687,6 +696,9 @@ __all__ = [
     "FiniteSet",
     "FinitePointPartition",
     "AdaptiveBoxPartition",
+    "BoxPartition",
+    "adjacent_cells",
+    "boxes_to_cells",
     "PartitionHierarchy",
     "cell_overlaps",
     "refinement_map",
@@ -803,6 +815,7 @@ __all__ = [
     "RefinementRun",
     "refine_until_decided",
     "split_cells",
+    "split_near_decided",
     "split_grid",
     "StaticMap",
     "System",

@@ -460,7 +460,8 @@ def build_measured_abstraction(
     - ``measurement``: what the controller reads (:class:`BoxMeasurement`);
     - ``X``: the box of true states (pairs whose successors may leave it are disabled);
     - ``inputs``: input points (p, m); ``cells``: reading cells per read axis, uniform on the
-      reading space :math:`X_I + V` (or a :class:`ddma.RectangularPartition` of that box);
+      reading space :math:`X_I + V` (or a :class:`ddma.RectangularPartition`,
+      :class:`ddma.AdaptiveBoxPartition` or :class:`ddma.BoxPartition` of that box);
     - ``system``: the concrete discrete-time system record (for ``as_abstraction``).
 
     Returns a ``MeasuredAbstraction`` (a :class:`ddma.methods.symbolic.GridAbstraction` on the

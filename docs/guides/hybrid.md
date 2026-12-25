@@ -142,5 +142,6 @@ Both readings are tested against the old records; the old ones are unchanged.
   when the state reaches a cell border. {doc}`Timed automata
   <../methods/alur1994theory>` (Alur and Dill 1994) use both: their steps end with an event, and
   what is checked is the order of the events.
-- Partitions other than grids of boxes per mode.
+- Cells that are not boxes. Boxes of any size and place work in every mode
+  ({class}`~ddma.core.AdaptiveBoxPartition`, {class}`~ddma.core.BoxPartition`).
 - MATLAB has no hybrid systems yet.
