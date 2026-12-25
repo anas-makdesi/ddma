@@ -205,7 +205,7 @@ join the wave whose machinery they need.
 | 14 Hybrid systems and timing | 76 (methods catalogue) | Gleizer, Mazo 2021 (HSCC and L-CSS) | M2.62 | done [#329](https://github.com/anas-makdesi/ddma/pull/329) |
 | 14 Hybrid systems and timing | 66 (methods catalogue) | Girard, Martin 2012 | M2.63 | done [#333](https://github.com/anas-makdesi/ddma/pull/333) |
 | 14 Hybrid systems and timing | 43 (methods catalogue) | Alur, Dill 1994 | M2.64 | done [#335](https://github.com/anas-makdesi/ddma/pull/335) |
-| 14 Hybrid systems and timing | 44 (methods catalogue) | Behrmann, Bouyer, Larsen, Pelánek 2006 | M2.66 | done PRLINK |
+| 14 Hybrid systems and timing | 44 (methods catalogue) | Behrmann, Bouyer, Larsen, Pelánek 2006 | M2.66 | done [#338](https://github.com/anas-makdesi/ddma/pull/338) |
 | before wave 5 | 28 | Saoud et al. 2026, complete abstractions | M5.3 | done but for the data-driven part [#178](https://github.com/anas-makdesi/ddma/pull/178), [#184](https://github.com/anas-makdesi/ddma/pull/184) |
 
 ## M0: Foundations
@@ -403,7 +403,7 @@ in wave order. MATLAB parity of each method is tracked on the [parity](guides/pa
 | M2.62 | **Gleizer, Mazo (HSCC 2021 and IEEE L-CSS 2021)**: when an event-triggered controller samples, and how often on average. Wave 14, methods catalogue #76. | Finite models of sampling times, where the length of a step is decided by the state. | done: Python [#329](https://github.com/anas-makdesi/ddma/pull/329) (`ddma.methods.event_triggered_traffic`, `ddma.synthesis.mean_cycle`, R-0182), no core change; small errors in the sources corrected; not reproduced: one count of states (84, printed 109), five of the nine columns with three states of the journal version; not in the comparison (computes no controller); MATLAB planned |
 | M2.63 | **Girard, Martin (IEEE TAC 2012)**: reach a target and stay in it with a controller that changes at cell borders. Wave 14, methods catalogue #66. | The first controller built on the hybrid part of the core, with steps that end at an event. | done: Python [#333](https://github.com/anas-makdesi/ddma/pull/333) (`ddma.methods.simplex_control`, R-0183), no core change; the pendulum's table reproduced with another choice of one matrix than printed; not in the comparison yet (needs a closed loop in continuous time); MATLAB planned |
 | M2.64 | **Alur, Dill (TCS 1994)**: timed automata, checked on the finite automaton of clock regions. Wave 14, methods catalogue #43. | The first finite model that keeps the order of events and forgets the times. | done: Python [#335](https://github.com/anas-makdesi/ddma/pull/335) (`ddma.methods.timed_automata`, `ddma.synthesis.emptiness`, R-0184); core: relation kind `time_abstract_simulation`; two figures of the source corrected; not in the comparison (computes no controller); zones not built; MATLAB planned |
-| M2.66 | **Behrmann, Bouyer, Larsen, Pelánek (STTT 2006)**: which locations of a timed automaton can be reached, with sets of clock readings (zones). Wave 14, methods catalogue #44. | The same exact answer as with clock regions from far fewer states, whatever the size of the constants. | done: Python PRLINK (`ddma.methods.clock_zones`, R-0220), no core change; reachability only, endless runs stay with M2.64; one printed procedure of the source corrected (not used by ddma); Table 2 only in its order (its models are not printed); not in the comparison (computes no controller); MATLAB planned |
+| M2.66 | **Behrmann, Bouyer, Larsen, Pelánek (STTT 2006)**: which locations of a timed automaton can be reached, with sets of clock readings (zones). Wave 14, methods catalogue #44. | The same exact answer as with clock regions from far fewer states, whatever the size of the constants. | done: Python [#338](https://github.com/anas-makdesi/ddma/pull/338) (`ddma.methods.clock_zones`, R-0220), no core change; reachability only, endless runs stay with M2.64; one printed procedure of the source corrected (not used by ddma); Table 2 only in its order (its models are not printed); not in the comparison (computes no controller); MATLAB planned |
 
 Before each method's pull request, a short reading thread checks the suspected errors noted in
 the method notes against the published version.
@@ -683,7 +683,7 @@ linked in the M0 and M1 tables.
 | [#329](https://github.com/anas-makdesi/ddma/pull/329) | M2.62 |
 | [#333](https://github.com/anas-makdesi/ddma/pull/333) | M2.63 |
 | [#335](https://github.com/anas-makdesi/ddma/pull/335) | M2.64 |
-| PRLINK | M2.66 |
+| [#338](https://github.com/anas-makdesi/ddma/pull/338) | M2.66 |
 | [#322](https://github.com/anas-makdesi/ddma/pull/322) | M2.61 |
 | [#316](https://github.com/anas-makdesi/ddma/pull/316) | M2.58 |
 | [#314](https://github.com/anas-makdesi/ddma/pull/314) | M2.59 |
