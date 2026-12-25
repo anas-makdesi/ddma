@@ -585,6 +585,9 @@ $\hat x, \hat u, \hat y$. In R-0172 $\delta$ is this scaling and not a probabili
 $\kappa(x) \in \{1, \dots, \bar k\}$ is the number of checks after the sample $x$ until the next one, $x^+ = M_{\kappa(x)} x$, and $N_k$ is the condition at check $k$, written in $x$. The next $l$ values of $\kappa$ form the **string** of $x$, the abstract state. The time between
 two samples is $h \kappa(x)$, and its long-run average is what the method bounds. $V$ is a Lyapunov function in the models that use one; the smallest long-run average of a system $S$ is $\mu(S)$ (the source writes $V(S)$ for it).
 
+**Affine system on a simplex** (Girard and Martin 2012, Defs. 3.1 and 3.2, `girard2012synthesis`). On the simplex $S_p$ the system $\dot x = f(x) + g(x) u$ is replaced by $\dot x = A_p x + B_p u + a_p + w$, $w \in W_p$,
+where $W_p$ holds the error for all $x \in S_p$, $u \in U$. $m_j$ is the outward unit normal of the facet opposite the vertex $v_j$, and $u_i$ is the input at $v_i$. A facet is **blocked** when no trajectory can cross it outward. $w$ is an error here, not a disturbance of the plant.
+
 **Discretised reaction-diffusion equation** (Le Coënt and Fribourg 2020, Sec. 2.1, `lecoent2020guaranteed`). $\partial_t y = \sigma \partial_{xx} y + f(y)$
 with switched boundary values $u$, read at $M$ inner points of the interval: $\dot y = A y + B u + f(y)$, $y \in [a, b]^M$, an ordinary system with $n_x = M$ (written $y$ here because $x$ is the
 place). Its **one-sided Lipschitz constant** $\lambda$ is the smallest number with $\langle F(y, u) - F(y', u), y - y' \rangle \le \lambda \|y - y'\|^2$; ddma uses the upper bound $\lambda_{\max}(A) + \sup f'$.

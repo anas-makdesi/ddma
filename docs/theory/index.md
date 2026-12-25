@@ -156,6 +156,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0171](R-0171.md) | reducing a large linear system with a small nonlinear part in the loop: peak error bound per output from the loop inequality, slopes known on a range only, two-sided bounds of peak gains [elementary]; corrections to the thesis: Table 4.1, eq. (3.34), Theorem 4.9 (counterexample, and a bound that holds, new and unproven) | published, with corrections; additions elementary | `besselink2012model`, `besselink2009error`, `besselink2012thesis`, `guiver2013error` |
 | [R-0172](R-0172.md) | a nonlinear system that follows a smaller one: error bound for quadratic functions, steady states of bilinear systems as the smaller system, the bound along one planned motion, how fast the smaller system may move, a correction that respects input limits [elementary] | published, additions elementary; Niu, Girard, Scarciotti 2026 (`niu2026approximate`), Thms. 2, 4; Niu, Shakib, Scarciotti 2025 (`niu2025bridging`) | {mod}`ddma.methods.nonlinear_hierarchical_control` |
 | [R-0182](R-0182.md) | the sampling times of event-triggered control as strings: models of fixed length and their smallest average cycle; one set of strings for the two models with a Lyapunov function, a better frequency bound, the strings from angles for two state variables, a certificate that a string does not occur [elementary]; corrections to the sources (a union, a count, a footnote) | published, additions elementary; Gleizer and Mazo 2021 (`gleizer2021computing`), Props. 1 to 5, and 2021 (`gleizer2021towards`), Thms. 1, 2, Props. 4, 5 | {mod}`ddma.methods.event_triggered_traffic` |
+| [R-0183](R-0183.md) | reach a target and stay in it by control from simplex to simplex: the nonlinear system as an affine one with disturbances on each simplex, affine feedbacks that block facets or lead out; another choice of the input matrix, glued facets, cuts chosen on the way, the numerical exit test [elementary] | published, additions elementary; Girard and Martin 2012 (`girard2012synthesis`), Props. 3.3, 4.1 to 4.7, 5.3, Thm. 5.5, Alg. 5.4 | {mod}`ddma.methods.simplex_control` |
 
 ## New results (statements kept private until published)
 
@@ -201,6 +202,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0146 | success probability of a controller for a system learned by Bayesian regression, taken over the posterior | new, reviewed (2026-12-23) | not claimed in code |
 | R-0176 | partitions given by nearest codebook points with one straight-line extra coordinate: exactly the power diagrams, every grid is one | elementary (2026-12-24); known link to power diagrams, no novelty claimed | not claimed in code |
 | R-0177 | cell boxes of a scalar periodic map from samples with a slope, second-derivative or frequency limit | new, reviewed (2026-12-24); elementary | not claimed in code |
+| R-0180 | grids along two slanted directions: each is a codebook with one straight-line extra coordinate (R-0176), and a lower bound on the number of regions that two unstable states need | elementary (2026-12-24); no novelty claimed | not claimed in code |
 | R-0181 | finite model of a hybrid system (regions, guards, resets) with steps of fixed length: related by a feedback refinement when pairs that could leave a region or jump twice are refused | new, reviewed (2026-12-24) | {func}`~ddma.core.build_hybrid_abstraction` |
 
 ## Retired IDs
@@ -332,4 +334,5 @@ R-0170
 R-0171
 R-0172
 R-0182
+R-0183
 ```

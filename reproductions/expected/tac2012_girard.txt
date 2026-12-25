@@ -1,0 +1,16 @@
+Table 1: is (0, 0) in the domain? (triangles in the domain)
+B_p = midrange
+  U = [-2, 2]: N=10 No (98), N=20 Yes (2000)
+  U = [-3, 3]: N=10 No (94), N=20 Yes (2800)
+  U = [-4, 4]: N=10 Yes (768), N=20 Yes (3072)
+  equal to the source: 6 of 6
+B_p = mean (as printed in the source)
+  U = [-2, 2]: N=10 No (82), N=20 No (1180) DIFFERS
+  U = [-3, 3]: N=10 No (90), N=20 Yes (2800)
+  U = [-4, 4]: N=10 No (8) DIFFERS, N=20 Yes (3072)
+  equal to the source: 4 of 6
+Fig. 1: alpha = 4, N = 10, from (0, 0)
+  swings to 1.77 rad, then to -2.87 rad
+  in the target after 7.1 time units and 55 borders
+  still in the target up to t = 60: True
+  guarantee: published

@@ -137,7 +137,8 @@ Both readings are tested against the old records; the old ones are unchanged.
 
 - Jumps taken with a probability: the chooser `"chance"` is registered, no builder yet.
 - More than one jump per step.
-- Steps until an event: the rule and the time scope `event_order` are there; the methods of
-  Alur and Dill 1994 and of facet controllers bring their own construction.
+- Steps until an event: the rule and the time scope `event_order` are there. The controllers of
+  {doc}`Girard and Martin 2012 <../methods/girard2012synthesis>` use the rule: their mode changes
+  when the state reaches a cell border. The method of Alur and Dill 1994 is still to come.
 - Partitions other than grids of boxes per mode.
 - MATLAB has no hybrid systems yet.

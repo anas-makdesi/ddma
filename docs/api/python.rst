@@ -1462,6 +1462,28 @@ R-0182); see :doc:`../methods/gleizer2021computing`.
 .. autoclass:: ddma.methods.event_triggered_traffic.SublevelSet
    :members: dim, contains, to_dict
 
+Control from simplex to simplex (``ddma.methods.simplex_control``)
+------------------------------------------------------------------
+
+Reach a target and stay in it, with a controller that changes at cell borders (Girard and Martin 2012;
+R-0183); see :doc:`../methods/girard2012synthesis`.
+
+.. automodule:: ddma.methods.simplex_control
+   :no-members:
+
+.. autofunction:: ddma.methods.simplex_control.synthesize
+.. autoclass:: ddma.methods.simplex_control.SimplexController
+   :members: triangulation, locate, contains, input, simulate, closed_loop, guarantee
+.. autoclass:: ddma.methods.simplex_control.Triangulation
+   :members: n, n_simplices, vertices, compatible, neighbours, barycentric, inside
+.. autofunction:: ddma.methods.simplex_control.grid_triangulation
+.. autoclass:: ddma.methods.simplex_control.Hybridization
+   :members: cell, violation
+.. autoclass:: ddma.methods.simplex_control.AffineCell
+.. autoclass:: ddma.methods.simplex_control.DerivativeBounds
+.. autofunction:: ddma.methods.simplex_control.simplex_feedback
+.. autofunction:: ddma.methods.simplex_control.invariance_feedback
+
 Reaction-diffusion equations (``ddma.methods.reaction_diffusion``)
 ------------------------------------------------------------------
 
