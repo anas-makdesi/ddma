@@ -269,6 +269,8 @@ CHECKS = {
     "tcns2018_zamani_network": (["reproductions/tcns2018_zamani_network.py"], "quick"),
     "hscc2021_gleizer": (["reproductions/hscc2021_gleizer.py"], "quick"),
     "hscc2021_gleizer_full": (["reproductions/hscc2021_gleizer.py", "--full"], "full"),
+    "tac2012_girard": (["reproductions/tac2012_girard.py"], "quick"),
+    "tac2012_girard_full": (["reproductions/tac2012_girard.py", "--full"], "full"),
     "hscc2018_hsu": (["reproductions/hscc2018_hsu.py"], "full"),
     "automatica2022_ivanova": (["reproductions/automatica2022_ivanova.py"], "quick"),
     "arxiv2026_saoud": (["reproductions/arxiv2026_saoud.py"], "quick"),
