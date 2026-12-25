@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..catalogue import Complexity, ComplexityStep, Outcome
+from ..catalogue import Complexity, ComplexityStep, NotApplicable, Outcome
 from ..catalogue._helpers import _summary
 from ..comparison._core import register
 from ..comparison._reduced_control import TASK, exact_reading
@@ -28,6 +28,18 @@ SAMPLES = 400
 RUN_LENGTH = 10
 #: reduced dynamics :math:`\\hat A = a I`: nearly constant, as in the source
 A_HAT = 1.0 - 1e-6
+
+
+def _transitions(ctx) -> int:
+    """Transitions to record: options["reduced_data"]; under a sample limit at most the limit,
+    in whole runs."""
+    T = int(ctx.budget.options.get("reduced_data", SAMPLES))
+    left = ctx.samples_left
+    if left is None or -(-T // RUN_LENGTH) * RUN_LENGTH <= left:
+        return T
+    if left < RUN_LENGTH:
+        raise NotApplicable(f"sample limit: one run of {RUN_LENGTH} steps takes more")
+    return left // RUN_LENGTH * RUN_LENGTH
 
 
 def _record_runs(view, ctx, T: int):
@@ -104,7 +116,7 @@ def _applies(view):
 )
 def _free_run(view, ctx):
     s = view.system
-    T = int(ctx.budget.options.get("reduced_data", SAMPLES))
+    T = _transitions(ctx)
     X, U, Xn = _record_runs(view, ctx, T)
     W, safe, Ub = view.sets["W"], view.spec.sets["safe_output"], view.sets["U"]
     # w = E (centre + v), |v_i| <= h_i: E v v^T E^T <= n_w E diag(h^2) E^T (Cauchy-Schwarz);

@@ -69,6 +69,7 @@ __all__ = [
     "PacReachController",
     "build_pac_abstraction",
     "pac_sample_size",
+    "pac_violation_level",
     "visited_failure_bound",
 ]
 
@@ -150,6 +151,42 @@ def pac_sample_size(
             lo = mid
         else:
             hi = mid
+    return hi
+
+
+def pac_violation_level(
+    n_cells: int,
+    n_pairs: int,
+    n_samples: int,
+    beta: float,
+    *,
+    bound: str = "paper",
+    max_visited: int | None = None,
+) -> float:
+    """The smallest violation level (up to 1e-12 relative, from above) that ``n_samples``
+    samples per pair support: :func:`pac_sample_size` of it is at most ``n_samples``. The level
+    depends on the number of samples only, not on the draws, so the confidence statement is
+    the same. ``ValueError`` when no level below 1 is supported."""
+    M, k, b = int(n_samples), int(n_pairs), _level("beta", beta)
+
+    def enough(z):
+        if bound == "paper":
+            return pac_sample_size(n_cells, k, z, b) <= M
+        if bound != "visited":
+            raise ValueError(f"bound must be one of {BOUNDS}")
+        if max_visited is None or int(max_visited) < 1:
+            raise ValueError("bound='visited' needs max_visited, at least 1")
+        return visited_failure_bound(M, z, max_visited) <= b / k
+
+    lo, hi = 0.0, 1.0 - 1e-12
+    if M < 1 or not enough(hi):
+        raise ValueError(f"{M} samples per pair support no violation level below 1")
+    while hi - lo > 1e-12 * hi:
+        mid = (lo + hi) / 2
+        if enough(mid):
+            hi = mid
+        else:
+            lo = mid
     return hi
 
 

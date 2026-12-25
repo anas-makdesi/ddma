@@ -76,6 +76,7 @@ __all__ = [
     "scenario_violation_confidence",
     "pair_failure_bound",
     "pair_sample_size",
+    "pair_violation_level",
     "sample_dimension",
     "ball_radius_for_probability",
     "scenario_margin",
@@ -234,6 +235,27 @@ def pair_sample_size(
         else:
             lo = mid + 1
     return lo
+
+
+def pair_violation_level(
+    n_samples: int, beta: float, n: int, kind: str = "corrected", row_sum_cap: float | None = 0.0
+) -> float:
+    """The smallest zeta (up to 1e-12 relative, from above) that ``n_samples`` draws per pair
+    support: :func:`pair_failure_bound` (N, zeta) <= beta. The inverse of
+    :func:`pair_sample_size` in zeta, for a fixed number of samples; zeta depends on N only, not
+    on the draws, so the confidence statement is the same."""
+    if not 0.0 < beta < 1.0:
+        raise ValueError("beta must lie in (0, 1)")
+    lo, hi = 0.0, 1.0 - 1e-12
+    if pair_failure_bound(n_samples, hi, n, kind, row_sum_cap) > beta:
+        raise ValueError(f"{n_samples} samples per pair support no violation level below 1")
+    while hi - lo > 1e-12 * hi:
+        mid = (lo + hi) / 2
+        if pair_failure_bound(n_samples, mid, n, kind, row_sum_cap) <= beta:
+            hi = mid
+        else:
+            lo = mid
+    return hi
 
 
 def sample_dimension(n: int, w_bar) -> int:

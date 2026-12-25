@@ -149,11 +149,28 @@ def _safety(view, ctx):
     L = np.maximum(np.abs(k.J_lo), np.abs(k.J_hi))
     opts = ctx.budget.options
     models, groups = [], split_agents(k.J_lo, k.J_hi, n)
+    n_inputs = int(opts.get("input_cells", 5))
+
+    def cells_of(states):
+        return int(opts.get("agent_cells", ctx.budget.cells * (4 if len(states) == 1 else 1)))
+
+    def cost(design):
+        """Runs of all agents with ``design`` = samples per cell and per neighbouring state."""
+        m, c = design
+        return sum(
+            cells_of(s) ** len(s) * (m ** len(s) * c ** len(w) + 1) * n_inputs ** len(u)
+            for s, u, w in groups
+        )
+
+    wanted = int(opts.get("agent_samples", 3)), int(opts.get("coupling_samples", 5))
+    # under a sample limit: the design with the most samples that fits, not finer than wanted
+    designs = [(m, c) for m in range(wanted[0], 0, -1) for c in range(wanted[1], 0, -1)]
+    per_cell, per_neighbour = ctx.fit_design(cost, sorted(designs, key=cost, reverse=True))
     for states, inputs, near in groups:
-        cells = opts.get("agent_cells", ctx.budget.cells * (4 if len(states) == 1 else 1))
+        cells = cells_of(states)
         points = np.empty((1, 0))
         if len(inputs):
-            points = input_points(Box(ulo[inputs], uhi[inputs]), int(opts.get("input_cells", 5)))
+            points = input_points(Box(ulo[inputs], uhi[inputs]), n_inputs)
         try:
             models.append(
                 build_agent_model(
@@ -161,11 +178,11 @@ def _safety(view, ctx):
                     Box(lo[states], hi[states]),
                     Box(lo[near], hi[near]),
                     points,
-                    int(cells),
+                    cells,
                     L[np.ix_(states, states)],
                     L[np.ix_(states, near)],
-                    samples=int(opts.get("agent_samples", 3)),
-                    coupling_samples=int(opts.get("coupling_samples", 5)),
+                    samples=per_cell,
+                    coupling_samples=per_neighbour,
                 )  # fmt: skip
             )
         except ValueError as e:
