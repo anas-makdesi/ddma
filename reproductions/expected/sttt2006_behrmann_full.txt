@@ -18,16 +18,16 @@ Sec. 5: operations on the smaller matrices, wrong results in 400 random cases
 Sec. 6: the jobs of Fig. 6
   shortest time 9: start1@0 end1@4 start1@4 start2@4 end1@9 end2@9 done@9
   2 jobs: at most 3 bounds per zone (source: n + 1)
-Table 2: zones with -n1 / -n2 / -n3; in brackets the source, for its own models
-  f3: <t> / <t> / <t>
-  f4: 3,<t> / <t> / <t>
-  f5: 46,361 / 1,791 / 727 (82,685 / 16,980 / 2,870)
-  c3: <t> / <t> / <t>
-  c4: <t> / <t> / <t>
-  c5: 5,139 / 2,132 / 267 (27,174 / 10,569 / 2,027)
-  f6: - / 10,719 / 2,378 (1,489,230 / 158,220 / 11,484)
-  c6: 43,876 / 14,506 / 712 (287,109 / 87,977 / 6,296)
-  c7: - / - / 2,002 (- / 813,924 / 18,205)
+Table 2: zones with -n1; -n2; -n3; in brackets the source, for its own models
+  f3: 253; 79; 65
+  f4: 3,077; 351; 220
+  f5: 46,361; 1,791; 727 (82,685; 16,980; 2,870)
+  c3: 86; 62; 35
+  c4: 648; 348; 100
+  c5: 5,139; 2,132; 267 (27,174; 10,569; 2,027)
+  f6: -; 10,719; 2,378 (1,489,230; 158,220; 11,484)
+  c6: 43,876; 14,506; 712 (287,109; 87,977; 6,296)
+  c7: -; -; 2,002 (-; 813,924; 18,205)
   Fischer, 3 processes: two at once in the critical section: False
   Fischer, 5 processes: two at once in the critical section: False
   waiting only 1: request1@0 request2@0 wait1@0 critical1@1.33333 wait2@1.33333 critical2@2.66667

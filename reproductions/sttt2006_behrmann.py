@@ -477,12 +477,12 @@ def main(full: bool = False) -> None:
     G = ZoneGraph(job_shop(deadline=deadline))
     print(f"  {len(JOBS)} jobs: at most {numbers_kept(G)} bounds per zone (source: n + 1)")
 
-    print("Table 2: zones with -n1 / -n2 / -n3; in brackets the source, for its own models")
+    print("Table 2: zones with -n1; -n2; -n3; in brackets the source, for its own models")
     names = ["f3", "f4", "f5", "c3", "c4", "c5"] + ["f6", "c6", "c7"] * full
     for name in names:
         ours, theirs = table2(name), PRINTED.get(name)
-        text = f" ({' / '.join(map(shown, theirs))})" if theirs else ""
-        print(f"  {name}: {' / '.join(map(shown, ours))}{text}")
+        text = f" ({'; '.join(map(shown, theirs))})" if theirs else ""
+        print(f"  {name}: {'; '.join(map(shown, ours))}{text}")
     for n in (3, 5):
         A = fischer(n)
         print(f"  Fischer, {n} processes: two at once in the critical section: "

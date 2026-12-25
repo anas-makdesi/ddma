@@ -32,6 +32,7 @@ import itertools
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
+from functools import cached_property
 from typing import Any
 
 import numpy as np
@@ -42,6 +43,7 @@ from ..core import (
     Equal,
     ExplicitTransitions,
     FiniteTransitionSystem,
+    Formula,
     Guarantee,
     IndexSet,
     Method,
@@ -56,6 +58,7 @@ from .timed_automata import (
     _delays,
     _is_in,
     _letter_text,
+    _letters,
     _LocationOf,
     _mode_of,
 )
@@ -259,23 +262,45 @@ def _holds(value, bound) -> bool:
 # ---------------------------------------------------------------------- numbers per clock
 
 
-def _conjunctions(g: ClockConstraint, negate: bool = False) -> list:
-    """The constraint as a list of conjunctions, each a tuple of (clock, op, number)."""
+def _conjunctions(g: ClockConstraint, place: Mapping, scale: int, negate: bool = False) -> list:
+    """The constraint as a list of conjunctions that can be met, each a pair (bounds from above,
+    bounds from below) with one entry per clock. Repeated and unmeetable ones are left out at each
+    step, so a long row of ``!=`` stays short."""
+    n = len(place) + 1
+    free = (_ZERO,) + (INF,) * (n - 1)
     if g.op in ("true", "false"):
-        return [()] if (g.op == "true") != negate else []
+        return [(free, free)] if (g.op == "true") != negate else []
     if g.op == "not":
-        return _conjunctions(g.args[0], not negate)
+        return _conjunctions(g.args[0], place, scale, not negate)
     if g.op in ("and", "or"):
-        a, b = (_conjunctions(h, negate) for h in g.args)
+        a, b = (_conjunctions(h, place, scale, negate) for h in g.args)
         if (g.op == "or") != negate:
-            return a + b
-        return [p + q for p in a for q in b]
-    op = g.op
+            return list(dict.fromkeys(a + b))
+        both = dict.fromkeys(
+            (tuple(map(min, u, v)), tuple(map(min, w, z))) for u, w in a for v, z in b
+        )
+        return [c for c in both if _can_be_met(*c)]
+    op, i, c = g.op, place[g.clock], int(g.value * scale)
+    if c > _LARGEST:
+        raise ValueError("the numbers in the guards are too large")
     if negate:
         op = {"<": ">=", "<=": ">", ">": "<=", ">=": "<", "==": "!=", "!=": "=="}[op]
-    if op == "!=":
-        return [((g.clock, "<", g.value),), ((g.clock, ">", g.value),)]
-    return [((g.clock, op, g.value),)]
+
+    def one(op):
+        upper, lower = list(free), list(free)
+        if op in ("<", "<=", "=="):
+            upper[i] = 2 * c + (op != "<")
+        if op in (">", ">=", "=="):
+            lower[i] = -2 * c + (op != ">")
+        return tuple(upper), tuple(lower)
+
+    return [b for b in map(one, ("<", ">") if op == "!=" else (op,)) if _can_be_met(*b)]
+
+
+def _can_be_met(upper, lower) -> bool:
+    """Whether each clock by itself, never negative, can meet its bounds."""
+    return all(u >= INF or u + min(w, _ZERO) - ((u | min(w, _ZERO)) & 1) >= _ZERO
+               for u, w in zip(upper, lower))  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -290,25 +315,9 @@ class _Move:
 def _moves(A: TimedAutomaton) -> tuple:
     """The edges of ``A`` with their guards split into conjunctions that can be met."""
     place = {x: i + 1 for i, x in enumerate(A.clocks)}
-    n = len(place) + 1
     out = []
     for k, e in enumerate(A.edges):
-        found = {}
-        for conj in _conjunctions(e.guard):
-            upper, lower = [INF] * n, [INF] * n
-            upper[0] = lower[0] = _ZERO
-            for x, op, value in conj:
-                i, c = place[x], int(value * A.scale)
-                if c > _LARGEST:
-                    raise ValueError("the numbers in the guards are too large")
-                if op in ("<", "<=", "=="):
-                    upper[i] = min(upper[i], 2 * c + (op != "<"))
-                if op in (">", ">=", "=="):
-                    lower[i] = min(lower[i], -2 * c + (op != ">"))
-            # each clock by itself, clocks being >= 0
-            if all(u >= INF or _add(u, min(w, _ZERO)) >= _ZERO for u, w in zip(upper, lower)):
-                found[tuple(upper), tuple(lower)] = None
-        out += [_Move(k, u, w) for u, w in found]
+        out += [_Move(k, u, w) for u, w in _conjunctions(e.guard, place, A.scale)]
     return tuple(out)
 
 
@@ -517,7 +526,7 @@ class ZoneGraph:
     ):
         if extrapolation not in EXTRAPOLATIONS:
             raise ValueError(f"extrapolation is one of {EXTRAPOLATIONS}")
-        A = self.automaton = automaton.explicit()
+        A = self.automaton = automaton
         self.extrapolation, self.by_location = extrapolation, bool(by_location)
         self.subsumption = bool(subsumption)
         known = set(A.locations)
@@ -526,7 +535,7 @@ class ZoneGraph:
             raise ValueError("stop_at must name locations")
         self._moves = _moves(A)
         self.bounds = _bounds(A, self._moves, self.by_location)
-        self.n_initial = len(A.initial)
+        self.n_initial = len(set(A.initial))
         self._search({A.locations.index(s) for s in stop}, max_states)
 
     def _search(self, stop, max_states):
@@ -549,8 +558,8 @@ class ZoneGraph:
         L = np.hstack([zero, self.bounds.lower])
         U = np.hstack([zero, self.bounds.upper])
 
-        store = _Store(n, len(number), self.subsumption)
-        first = np.array([number[s] for s in A.initial], np.int64)
+        store = _Store(n, len(number), self.subsumption, self.n_initial)
+        first = np.array([number[s] for s in dict.fromkeys(A.initial)], np.int64)
         start = np.full((n, n), _ZERO, np.int64)
         start = np.broadcast_to(_later(start, A.strict), (len(first), n, n))
         for s, D in zip(first, _extrapolate(start, L[first], U[first], self.extrapolation)):
@@ -581,7 +590,7 @@ class ZoneGraph:
                 if s in stop:
                     found = {s}
                     break
-            if store.n > max_states:
+            if store.n - store.n_covered > max_states and not found:
                 raise MemoryError(f"more than {max_states} states (max_states)")
         self.complete = not found
         self._compress(store, rows, of_edge)
@@ -649,30 +658,41 @@ class ZoneGraph:
             path.append(self._moves[self._by[state]])
             state = int(self._parent[state])
         path.reverse()
-        k = len(path)
-        D = np.full((k + 1, k + 1), INF, np.int64)  # bounds on t_i - t_j, t_0 the start
-        np.fill_diagonal(D, _ZERO)
+        rows = []  # bounds (i, j, b) on t_i - t_j, t_0 being the start
         last = dict.fromkeys(range(1, len(A.clocks) + 1), 0)
         for i, m in enumerate(path, 1):
-            D[i - 1, i] = min(D[i - 1, i], 0 if A.strict else _ZERO)
+            rows.append((i - 1, i, 0 if A.strict else _ZERO))
             for x, j in last.items():
-                D[i, j] = min(D[i, j], m.upper[x])
-                D[j, i] = min(D[j, i], m.lower[x])
+                rows += [(i, j, m.upper[x])] if m.upper[x] < INF else []
+                rows += [(j, i, m.lower[x])] if m.lower[x] < INF else []
             resets = A.edges[m.edge].resets
             last = {x: i if A.clocks[x - 1] in resets else j for x, j in last.items()}
-        times = _solve(D)
+        times = _solve(len(path) + 1, rows)
         word = tuple(
-            (A.edges[m.edge].event, t / A.scale) for m, t in zip(path, times[1:])
-        )  # fmt: skip
+            (_witness(A.edges[m.edge].event, A.events), t / A.scale)
+            for m, t in zip(path, times[1:])
+        )
         first = A.edges[path[0].edge].source if path else A.locations[self.location[state]]
         return ZoneRun(word, (first, *(A.edges[m.edge].target for m in path)))
 
     # ------------------------------------------------------------------ core records
+    @cached_property
+    def _letters_of_edges(self) -> list:
+        """The sets of events that each edge reads, formulas listed."""
+        A = self.automaton
+        if not any(isinstance(e.event, Formula) for e in A.edges):
+            return [[e.event] for e in A.edges]
+        if len(A.events) > 12:
+            raise ValueError("labels over more than 12 events are not listed")
+        every = _letters(A.events)
+        return [[a for a in every if e.reads(a)] if isinstance(e.event, Formula) else [e.event]
+                for e in A.edges]  # fmt: skip
+
     @property
     def letters(self) -> tuple:
         """The sets of events on the edges, sorted: the inputs of :meth:`finite_transitions`."""
-        return tuple(sorted({e.event for e in self.automaton.edges},
-                            key=lambda a: (len(a), sorted(a))))  # fmt: skip
+        found = {a for row in self._letters_of_edges for a in row}
+        return tuple(sorted(found, key=lambda a: (len(a), sorted(a))))
 
     def finite_transitions(self) -> ExplicitTransitions:
         """The zone graph as a finite transition system whose inputs are :attr:`letters`."""
@@ -681,9 +701,12 @@ class ZoneGraph:
         n, letters = self.n_states, self.letters
         m = len(letters)
         number = {a: i for i, a in enumerate(letters)}
-        of_edge = np.array([number[e.event] for e in self.automaton.edges], np.int64)
-        letter = of_edge[self.edge] if len(self.edge) else self.edge
-        rows = np.unique(np.stack([self.src * m + letter, self.dst], axis=1), axis=0)
+        reads = [[number[a] for a in row] for row in self._letters_of_edges]
+        rows = np.array(
+            [(i * m + a, j) for i, j, k in zip(self.src.tolist(), self.dst.tolist(), self.edge)
+             for a in reads[k]], np.int64,
+        ).reshape(-1, 2)  # fmt: skip
+        rows = np.unique(rows, axis=0)
         count = np.bincount(rows[:, 0], minlength=n * m)
         ptr = np.concatenate([[0], np.cumsum(count)])
         return ExplicitTransitions((count > 0).reshape(n, m), ptr, rows[:, 1])
@@ -722,8 +745,9 @@ class ZoneGraph:
 class _Store:
     """The states found so far, in growing arrays."""
 
-    def __init__(self, n, locations, subsumption):
+    def __init__(self, n, locations, subsumption, n_initial):
         self.n, self.subsumption = 0, subsumption
+        self.n_initial, self.n_covered = n_initial, 0  # the initial states always stay
         self.location = np.empty(64, np.int64)
         self.matrix = np.empty((64, n, n), np.int64)
         self.parent, self.by = np.empty(64, np.int64), np.empty(64, np.int64)
@@ -764,9 +788,10 @@ class _Store:
         if self.subsumption:
             if inside.any():
                 # old zones inside the new one: those that still wait need no look of their own
-                gone = np.array([bool(h) and int(q) not in self.explored
+                gone = np.array([bool(h) and q >= self.n_initial and int(q) not in self.explored
                                  for h, q in zip(inside, numbers[:count])])  # fmt: skip
                 self.cover[numbers[:count][gone]] = j
+                self.n_covered += int(gone.sum())
                 left = int((~gone).sum())
                 rows[:left], numbers[:left] = rows[:count][~gone], numbers[:count][~gone]
                 count = left
@@ -778,15 +803,27 @@ class _Store:
         return j
 
 
-def _solve(D) -> list:
-    """Exact times t_0 = 0 <= t_i with t_i - t_j within the bounds ``D``, as early as possible up
-    to the strict bounds."""
-    n = len(D)
+def _witness(event, events) -> frozenset:
+    """A smallest set of events that the label reads."""
+    if not isinstance(event, Formula):
+        return event
+    names = sorted(event.atoms())
+    names += sorted(events - set(names))[:1]  # one that the formula does not speak of
+    return next(
+        frozenset(a)
+        for k in range(1, len(names) + 1)
+        for a in itertools.combinations(names, k)
+        if event.evaluate(frozenset(a))
+    )
+
+
+def _solve(n: int, rows) -> list:
+    """Exact times t_0 = 0 <= t_1 <= ... with t_i - t_j within the bounds of ``rows`` (i, j,
+    bound), as early as possible up to the strict bounds."""
     # potentials p_i = (whole number, number of strict steps): the largest solution of the
     # mirrored system, that is the earliest times
     low = [(0, 0)] + [None] * (n - 1)
-    pairs = [(i, j, int(b) >> 1, 0 if b & 1 else 1) for (i, j), b in np.ndenumerate(D)
-             if b < INF and i != j]  # fmt: skip
+    pairs = [(i, j, b >> 1, 0 if b & 1 else 1) for i, j, b in rows]
     for _ in range(n + 1):
         changed = False
         for i, j, c, strict in pairs:  # t_j >= t_i - c, with > when strict
@@ -861,11 +898,11 @@ def reach(
     :func:`ddma.methods.timed_automata.check`, which looks at endless runs. So "not reachable" is
     also true for endless runs, and "reachable" may be due to a run that cannot go on. The arguments
     are those of :class:`ZoneGraph`."""
-    G = ZoneGraph(automaton, extrapolation, by_location, stop_at=targets, max_states=max_states)
-    hit = G.find(targets)
+    names = (targets,) if _is_in(targets, set(automaton.locations)) else tuple(targets)
+    G = ZoneGraph(automaton, extrapolation, by_location, stop_at=names, max_states=max_states)
+    hit = G.find(names)
     if hit is not None:
         return ZoneReach(True, G.run(hit), G, None)
-    names = (targets,) if _is_in(targets, set(G.automaton.locations)) else tuple(targets)
     g = Guarantee(
         SpecificationSatisfied(f"never in {', '.join(map(str, names))}"),
         assumptions=(_delays(G.automaton.strict),),

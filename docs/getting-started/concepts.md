@@ -593,7 +593,7 @@ where $W_p$ holds the error for all $x \in S_p$, $u \in U$. $m_j$ is the outward
 **Timed automaton, clock regions** (Alur and Dill 1994, Defs. 3.6 to 3.10, 4.3 to 4.11, `alur1994theory`). A finite automaton with clocks that run at rate 1, guards that compare one clock with one number, and resets to 0. Two readings $\nu, \nu'$ of the clocks lie in the same **region** when no guard can tell them apart, now or later. A run of the finite
 **region automaton** is **progressive** when every clock is 0 or above its largest constant again and again; only these runs have times that grow without bound.
 
-**Zone, extrapolation** (Behrmann et al. 2006, Secs. 2 to 4, `behrmann2006lower`). A **zone** is a set of clock readings given by bounds on clocks and on differences of two clocks. **Extrapolation** makes it larger by dropping bounds that no guard can tell apart from none, so that only finitely many zones are left.
+**Zone, extrapolation** (Behrmann et al. 2006, Secs. 2 to 4, `behrmann2006lower`). A **zone** is a set of clock readings given by bounds on clocks and on differences of two clocks. **Extrapolation** makes it larger by dropping or loosening bounds, so that only finitely many zones are left and every added reading can do no more than one that was there.
 
 **Discretised reaction-diffusion equation** (Le Coënt and Fribourg 2020, Sec. 2.1, `lecoent2020guaranteed`). $\partial_t y = \sigma \partial_{xx} y + f(y)$
 with switched boundary values $u$, read at $M$ inner points of the interval: $\dot y = A y + B u + f(y)$, $y \in [a, b]^M$, an ordinary system with $n_x = M$ (written $y$ here because $x$ is the

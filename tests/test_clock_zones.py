@@ -284,6 +284,42 @@ def test_a_waiting_state_inside_a_later_zone_is_left_out():
         assert (K._parent[K.n_initial :] >= 0).all()
 
 
+def test_initial_states_stay_first_and_are_counted_once():
+    """More initial locations than are looked at in one go; each covered later by a larger zone."""
+    n = 600
+    edges = [TimedEdge(i, (i + 550) % n, "a", None, "y") for i in range(n)]
+    A = TimedAutomaton(tuple(range(n)), tuple(range(n)), ("x", "y"), tuple(edges), strict=False)
+    G = ZoneGraph(A)
+    assert G.n_initial == n and G.location[:n].tolist() == list(range(n))
+    twice = TimedAutomaton(("s", "t"), ("s", "s"), "x", (TimedEdge("s", "t", "a", "x > 1"),))
+    assert ZoneGraph(twice).n_initial == 1 and ZoneGraph(twice).n_states == 2
+
+
+def test_limit_counts_the_states_that_remain():
+    edges = [TimedEdge(0, 1, "a", f"x >= {c}") for c in range(60, 0, -1)]
+    A = TimedAutomaton((0, 1), 0, "x", (*edges, TimedEdge(1, 1, "b", "x = 100")))
+    assert ZoneGraph(A, max_states=10).n_states <= 10
+    many = tuple(TimedEdge(0, i, "a") for i in range(1, 200))
+    assert reach(TimedAutomaton(tuple(range(200)), 0, (), many), 199, max_states=100)
+
+
+def test_long_runs_long_guards_many_events_and_targets_from_a_generator():
+    E = TimedEdge
+    A = TimedAutomaton((0, 1), 0, ("x", "y"), (
+        E(0, 0, "a", "y = 1", "y"), E(0, 1, "b", "x = 3000 and y = 0")), strict=False)  # fmt: skip
+    assert reach(A, 1).run.word[-1][1] == 3000
+    holes = " and ".join(f"x != {c}" for c in range(1, 60))
+    B = TimedAutomaton((0, 1, 2), 0, "x", (E(0, 1, "a", holes, "x"),))
+    assert reach(B, (s for s in (1,)))
+    never = reach(B, (s for s in (2,)))
+    assert not never and "2" in never.guarantee.claim.specification
+    names = tuple(f"e{i}" for i in range(13))
+    C = TimedAutomaton((0, 1), 0, "x", (E(0, 1, parse_ltl("!e0"), "x > 1"),), events=names)
+    assert reach(C, 1).run.word[0][0] == {"e1"}
+    with pytest.raises(ValueError, match="12 events"):
+        ZoneGraph(C).finite_transitions()
+
+
 # ---------------------------------------------------------------------- the paper
 
 
