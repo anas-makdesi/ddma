@@ -1,0 +1,33 @@
+Fig. 1: zones at the first location, numbers for all locations together
+  M   constant 100, 1000, 10^6: 102, 1002, (1,000,002 expected)
+  M+  constant 100, 1000, 10^6: 102, 1002, (1,000,002 expected)
+  LU  constant 100, 1000, 10^6: 12, 12, 12
+  LU+ constant 100, 1000, 10^6: 12, 12, 12
+  a run to l1: a@10
+Fig. 2: from one reading v to the readings it can stand for (steps of 0.25 up to 9)
+  L < v < U, L = 2, U = 6, v = 4: with M 4 to 4 (1), with L and U 4 to 9 (21)
+  L < U < v, L = 2, U = 4, v = 6: with M 4.25 to 9 (20), with L and U 4.25 to 9 (20)
+  U < v < L, L = 6, U = 2, v = 4: with M 4 to 4 (1), with L and U 2.25 to 4 (8)
+  U < L < v, L = 4, U = 2, v = 6: with M 4.25 to 9 (20), with L and U 2.25 to 9 (28)
+Fig. 3 on 150 random zones: all arrows hold: True, all inside the set of Prop. 2: True
+  larger in: M to M+ 31, M to LU 69, M+ to LU+ 68, LU to LU+ 31
+  M+ and LU cannot be compared in 8; LU+ applied twice is larger than once in 0
+  the set of Def. 6 is not convex: holds (0.0, 0.0) and (2.5, 3.0), not (1.25, 1.5)
+Sec. 5: operations on the smaller matrices, wrong results in 400 random cases
+  Lemma 5: 0, guard: 0, guard as printed: 75, guard, conditions exchanged: 13, reset: 0, elapse: 0, canonize: 0
+Sec. 6: the jobs of Fig. 6
+  shortest time 9: start1@0 end1@4 start1@4 start2@4 end1@9 end2@9 done@9
+  2 jobs: at most 3 bounds per zone (source: n + 1)
+Table 2: zones with -n1 / -n2 / -n3; in brackets the source, for its own models
+  f3: <t> / <t> / <t>
+  f4: 3,<t> / <t> / <t>
+  f5: 46,361 / 1,791 / 727 (82,685 / 16,980 / 2,870)
+  c3: <t> / <t> / <t>
+  c4: <t> / <t> / <t>
+  c5: 5,139 / 2,132 / 267 (27,174 / 10,569 / 2,027)
+  f6: - / 10,719 / 2,378 (1,489,230 / 158,220 / 11,484)
+  c6: 43,876 / 14,506 / 712 (287,109 / 87,977 / 6,296)
+  c7: - / - / 2,002 (- / 813,924 / 18,205)
+  Fischer, 3 processes: two at once in the critical section: False
+  Fischer, 5 processes: two at once in the critical section: False
+  waiting only 1: request1@0 request2@0 wait1@0 critical1@1.33333 wait2@1.33333 critical2@2.66667
