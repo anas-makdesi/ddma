@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..catalogue import Complexity, ComplexityStep, Outcome
+from ..catalogue import Complexity, ComplexityStep, NotApplicable, Outcome
 from ..catalogue._helpers import _needs, _summary, input_points
 from ..catalogue._knowledge import knowledge
 from ..comparison._core import register
@@ -60,14 +60,25 @@ def _run(view, ctx, sampling):
         return view.simulate(x, np.tile(np.asarray(u, float), (len(x), 1)))
 
     iid = sampling == "iid"
-    model = build_sampled_model(
-        step, X, inputs, cells, L_f, sampling=sampling,
-        samples=per_axis**n if iid else per_axis,
-        beta=float(opts.get("beta", 0.01)),
-        gammas=opts.get("gammas", GAMMAS),
-        p_max=opts.get("p_max", P_MAX),
-        rng=ctx.rng("bisimulation-samples") if iid else None,
-    )  # fmt: skip
+    # under a sample limit: fewer samples, the same cells (their centres are run too)
+    samples = wanted = per_axis**n if iid else per_axis
+    if ctx.samples_left is not None and iid:
+        most = max(ctx.samples_left // len(inputs) - cells**n, 1)
+        samples = ctx.fit_design(lambda k: (k + cells**n) * len(inputs), (wanted, most))
+    elif ctx.samples_left is not None:
+        samples = ctx.fit_design(lambda k: (k**n + cells**n) * len(inputs), range(per_axis, 0, -1))
+    try:
+        model = build_sampled_model(
+            step, X, inputs, cells, L_f, sampling=sampling, samples=samples,
+            beta=float(opts.get("beta", 0.01)),
+            gammas=opts.get("gammas", GAMMAS),
+            p_max=opts.get("p_max", P_MAX),
+            rng=ctx.rng("bisimulation-samples") if iid else None,
+        )  # fmt: skip
+    except ValueError as e:
+        if samples == wanted:
+            raise
+        raise NotApplicable(f"sample limit: with {samples:,} samples: {e}") from None
     ctrl = safety_controller(model, view.spec.sets["safe"])
     diag = float(np.linalg.norm(np.asarray(X.hi, float) - np.asarray(X.lo, float)))
     notes = (
