@@ -1,11 +1,15 @@
-"""Partitions at several resolutions (roadmap M3.2): adaptive box partitions, relations
+"""Partitions at several resolutions (roadmap M3.2): boxes of any size and place, relations
 between two partitions, and hierarchies of partitions (layers).
 
-Three pieces, all on the partition protocol :class:`ddma.core.Partition`:
+The pieces, all on the partition protocol :class:`ddma.core.Partition`:
 
 - :class:`AdaptiveBoxPartition`: the leaves of a tree of boxes. It starts from a
   :class:`ddma.RectangularPartition` (the roots) and any leaf can be cut again, so cells of
   different sizes live side by side (a non-uniform, non-product partition).
+- :class:`BoxPartition`: any list of boxes that fills a box without overlap, also one that no
+  sequence of cuts gives (a pinwheel).
+- :func:`boxes_to_cells`: the cells that meet each of many boxes, for every partition whose
+  cells are boxes; :func:`adjacent_cells`: the cells next to given ones.
 - :func:`cell_overlaps` and :func:`refinement_map`: which cells of one partition meet which
   cells of another; when every cell of the first lies in one cell of the second, the first
   refines the second and :func:`refinement_map` gives the coarse cell of each fine cell.
@@ -34,6 +38,8 @@ they compute sets, they claim no relation between systems).
 
 from __future__ import annotations
 
+from fractions import Fraction
+
 import numpy as np
 
 from .rectangular import RectangularPartition
@@ -41,7 +47,10 @@ from .sets import Box
 
 __all__ = [
     "AdaptiveBoxPartition",
+    "BoxPartition",
     "PartitionHierarchy",
+    "adjacent_cells",
+    "boxes_to_cells",
     "cell_overlaps",
     "refinement_map",
 ]
@@ -84,16 +93,326 @@ def _meets(lo, hi, a, b, top) -> np.ndarray:
     return np.all((lo <= b) & upper, axis=-1)
 
 
+def _pair_meets(lo, hi, a, b, open_hi, top, closed) -> np.ndarray:
+    """Per row: whether the cell [lo, hi) (closed where hi == top; the closed cell when
+    ``closed``) meets the box [a, b] (without its upper end on the axes where ``open_hi``)."""
+    if closed:
+        return np.all((lo <= b) & (a <= hi), axis=1)
+    below = lo <= b if open_hi is None else np.where(open_hi, (lo < b) | (lo <= a), lo <= b)
+    return np.all(below & ((a < hi) | ((hi >= top) & (a <= hi))), axis=1)
+
+
+def _compress(row, cell, n_rows: int, n_cells: int) -> tuple[np.ndarray, np.ndarray]:
+    """Compressed rows ``(ptr, idx)``, sorted, of distinct pairs (row, cell)."""
+    key = np.sort(row.astype(np.int64) * n_cells + cell)
+    row, idx = np.divmod(key, max(n_cells, 1))
+    ptr = np.concatenate([[0], np.cumsum(np.bincount(row, minlength=n_rows))])
+    return ptr.astype(np.intp), idx.astype(np.intp)
+
+
+def _descend(tree, row, node, query) -> tuple[np.ndarray, np.ndarray]:
+    """``(row, leaf node)`` of the leaves below the nodes ``node`` that meet box ``row`` of
+    ``query`` = (a, b, open_hi, top, closed). ``tree`` = (lo, hi, left, right): the box of an
+    inner node contains those of its children; ``left`` is -1 at a leaf."""
+    lo, hi, left, right = tree
+    a, b, open_hi, top, closed = query
+    rows, leaves = [], []
+    while node.size:
+        o = None if open_hi is None else open_hi[row]
+        ok = _pair_meets(lo[node], hi[node], a[row], b[row], o, top, closed)
+        row, node = row[ok], node[ok]
+        leaf = left[node] < 0
+        rows.append(row[leaf])
+        leaves.append(node[leaf])
+        row, node = row[~leaf], node[~leaf]
+        row, node = np.concatenate([row, row]), np.concatenate([left[node], right[node]])
+    none = np.zeros(0, dtype=np.intp)
+    return np.concatenate([none, *rows]), np.concatenate([none, *leaves])
+
+
+def boxes_to_cells(P, a, b, *, open_hi=None, closed: bool = False) -> tuple[np.ndarray, np.ndarray]:
+    """The cells of the partition ``P`` that meet each of the boxes ``[a, b]`` (k, n).
+
+    Returns compressed rows ``(ptr, idx)``: box ``i`` meets the cells
+    ``idx[ptr[i]:ptr[i + 1]]`` (sorted). ``P``: any partition whose cells are exactly boxes
+    (``cells_are_boxes``): a grid, an :class:`AdaptiveBoxPartition`, a :class:`BoxPartition`
+    or another one, which is read cell by cell. The answer is exact:
+
+    - default: the half-open cells of the partition (closed at the top of its box);
+    - ``open_hi`` (k, n), boolean: axes on which the upper end ``b`` does not belong to the
+      box (ignored where ``a == b``);
+    - ``closed``: the closed cells, so that a cell that only touches the box counts, as in
+      Def. VIII.3 of [reissig2017feedback]. Not together with ``open_hi``.
+
+    A box outside the partitioned box, or with ``a > b`` on some axis, meets no cell."""
+    _box_partition(P, "P")
+    a = np.atleast_2d(np.asarray(a, dtype=float))
+    b = np.atleast_2d(np.asarray(b, dtype=float))
+    if a.shape != b.shape or a.shape[1] != P.ndim:
+        raise ValueError(f"a and b must have the same shape (k, {P.ndim})")
+    if np.any(np.isnan(a)) or np.any(np.isnan(b)):
+        raise ValueError("a box has a corner that is not a number")
+    if open_hi is not None:
+        if closed:
+            raise ValueError("open_hi and closed exclude each other")
+        open_hi = np.broadcast_to(np.asarray(open_hi, bool), a.shape)
+    top = np.asarray(P.hi, float)
+    rows = np.flatnonzero(np.all(a <= b, axis=1))
+    query = (a, b, open_hi, top, closed)
+    if isinstance(P, RectangularPartition):
+        row, cell = _grid_pairs(P, rows, query)
+    elif isinstance(P, (AdaptiveBoxPartition, BoxPartition)):
+        row, cell = P._meeting_pairs(rows, query)
+    else:
+        lo, hi = P.cell_boxes(np.arange(P.n_cells))
+        pairs = [(rows[:0], rows[:0])]
+        for q in range(P.n_cells):
+            o = None if open_hi is None else open_hi[rows]
+            r = rows[_pair_meets(lo[q], hi[q], a[rows], b[rows], o, top, closed)]
+            pairs.append((r, np.full(r.size, q, dtype=np.intp)))
+        row, cell = (np.concatenate(p) for p in zip(*pairs))
+    return _compress(row, cell, a.shape[0], P.n_cells)
+
+
+def _grid_pairs(G, rows, query) -> tuple[np.ndarray, np.ndarray]:
+    """``(row, flat cell)``: the pairs of :func:`boxes_to_cells` for a grid ``G``."""
+    a, b, open_hi, _, closed = query
+    a, b = a[rows], b[rows]
+    first, last = np.empty(a.shape, dtype=np.intp), np.empty(a.shape, dtype=np.intp)
+    for i, e in enumerate(G.edges):
+        if closed:
+            first[:, i] = np.searchsorted(e[1:], a[:, i], side="left")
+            last[:, i] = np.searchsorted(e[:-1], b[:, i], side="right") - 1
+            continue
+        at = G.search(i, a[:, i], "right") - 1
+        first[:, i] = np.where(a[:, i] == e[-1], e.size - 2, np.maximum(at, 0))
+        last[:, i] = np.minimum(G.search(i, b[:, i], "right") - 1, e.size - 2)
+        if open_hi is not None:
+            up = np.maximum(G.search(i, b[:, i], "left") - 1, at)
+            last[:, i] = np.where(open_hi[rows, i], np.minimum(last[:, i], up), last[:, i])
+    span = np.maximum(last - first + 1, 0)
+    size = np.prod(span, axis=1)
+    row = np.repeat(np.arange(rows.size), size)
+    off = np.arange(row.size) - np.repeat(np.cumsum(size) - size, size)
+    cell, step = np.zeros(row.size, dtype=np.intp), 1
+    for i in range(G.ndim - 1, -1, -1):
+        off, r = np.divmod(off, span[row, i])
+        cell += (first[row, i] + r) * step
+        step *= G.shape[i]
+    return rows[row], cell
+
+
+def adjacent_cells(P, cells) -> np.ndarray:
+    """Mask of the cells of ``P`` whose closure touches the closure of a cell in ``cells``
+    (a mask or indices), without ``cells`` themselves. Corners count. ``P`` as in
+    :func:`boxes_to_cells`."""
+    c = _as_cells(cells, P.n_cells)
+    _, idx = boxes_to_cells(P, *P.cell_boxes(c), closed=True)
+    out = np.zeros(P.n_cells, dtype=bool)
+    out[idx] = True
+    out[c] = False
+    return out
+
+
+def _check_fills(P, name: str):
+    """ValueError unless the cells of ``P`` fill its box. The partitions of this module do
+    by construction; others are checked by volume."""
+    if isinstance(P, (RectangularPartition, AdaptiveBoxPartition, BoxPartition)):
+        return
+    lo, hi = P.cell_boxes(np.arange(P.n_cells))
+    whole = np.prod(np.subtract(P.hi, P.lo))
+    if not np.isclose(np.prod(hi - lo, axis=1).sum(), whole, rtol=1e-9, atol=0.0):
+        raise ValueError(f"the cells of {name} do not fill its box")
+
+
+class BoxPartition:
+    """A partition of a box into boxes of any size and place, given by their corners
+    (roadmap M3.2).
+
+    ``lo``, ``hi`` (K, n) of the constructor: the corners of the cells, in the order in which
+    they are numbered. The cells must fill a box without overlap (ValueError otherwise; the
+    check is exact, so neighbours must share the very same number as their common face). As
+    everywhere in ddma a cell is half-open, closed at the top of the whole box, whose corners
+    are the properties :attr:`lo` and :attr:`hi`.
+
+    Any list is allowed, also one that no sequence of cuts gives (five boxes around each
+    other like a pinwheel). For cells made by cutting, :class:`AdaptiveBoxPartition` needs no
+    list. :meth:`split` cuts cells further and returns an :class:`AdaptiveBoxPartition` whose
+    roots are this partition.
+    """
+
+    cells_are_boxes = True
+
+    def __init__(self, lo, hi):
+        lo = np.atleast_2d(np.array(lo, dtype=float))
+        hi = np.atleast_2d(np.array(hi, dtype=float))
+        if lo.shape != hi.shape or lo.ndim != 2 or 0 in lo.shape:
+            raise ValueError("lo and hi must be arrays of the same shape (cells, coordinates)")
+        if not (np.all(np.isfinite(lo)) and np.all(np.isfinite(hi))):
+            raise ValueError("the corners of the cells must be finite")
+        if np.any(lo >= hi):
+            bad = int(np.flatnonzero(np.any(lo >= hi, axis=1))[0])
+            raise ValueError(f"cell {bad} is empty: it needs lo < hi on every axis")
+        self._lo, self._hi = lo, hi
+        self._box = lo.min(axis=0), hi.max(axis=0)
+        for v in (lo, hi, *self._box):
+            v.setflags(write=False)
+        self._tree = self._build_tree()
+        self._check_tiles()
+
+    def _build_tree(self):
+        """A tree of boxes over the cells (nodes 0..K-1 are the cells, the last is the top):
+        each node is the hull of its two children, halves of a set of cells sorted by centre."""
+        K = self._lo.shape[0]
+        mid = 0.5 * self._lo + 0.5 * self._hi
+        left, right = np.full((2, 2 * K - 1), -1, dtype=np.intp)
+        lo = np.vstack([self._lo, np.empty((K - 1, self.ndim))])
+        hi = np.vstack([self._hi, np.empty((K - 1, self.ndim))])
+        nxt, stack = 2 * K - 2, []
+
+        def node(c):
+            nonlocal nxt
+            if c.size == 1:
+                return int(c[0])
+            v, nxt = nxt, nxt - 1
+            lo[v], hi[v] = self._lo[c].min(axis=0), self._hi[c].max(axis=0)
+            stack.append((v, c))
+            return v
+
+        node(np.arange(K))
+        while stack:
+            v, c = stack.pop()
+            m = mid[c]
+            axis = int(np.argmax(m.max(axis=0) - m.min(axis=0)))
+            c = c[np.argpartition(m[:, axis], c.size // 2)]
+            left[v], right[v] = node(c[: c.size // 2]), node(c[c.size // 2 :])
+        return lo, hi, left, right
+
+    def _check_tiles(self):
+        """No two cells share a point, and their volumes add up to that of the box. Then they
+        fill it: a missed point would leave a small box next to it empty [elementary]."""
+        top = self._box[1]
+        last = np.where(self._hi >= top, self._hi, np.nextafter(self._hi, -np.inf))
+        ptr, idx = boxes_to_cells(self, self._lo, last)
+        if ptr[-1] != self.n_cells:
+            q = int(np.flatnonzero(np.diff(ptr) != 1)[0])
+            other = [int(i) for i in idx[ptr[q] : ptr[q + 1]] if i != q][0]
+            raise ValueError(f"cells {q} and {other} overlap")
+
+        def volume(lo, hi):
+            out = Fraction(1)
+            for x, y in zip(lo.tolist(), hi.tolist()):
+                out *= Fraction(y) - Fraction(x)
+            return out
+
+        missing = volume(*self._box) - sum(map(volume, self._lo, self._hi))
+        if missing != 0:
+            raise ValueError(
+                f"the cells do not fill the box [{self.lo.tolist()}, {self.hi.tolist()}]: a "
+                f"volume of {float(missing):.3g} is missing (common faces must be the same number)"
+            )
+
+    # ------------------------------------------------------------------ basic info
+    @property
+    def ndim(self) -> int:
+        """Dimension of the partitioned box."""
+        return self._lo.shape[1]
+
+    @property
+    def n_cells(self) -> int:
+        """Number of cells."""
+        return self._lo.shape[0]
+
+    @property
+    def shape(self) -> tuple[int]:
+        """``(n_cells,)``: the cells form one flat axis."""
+        return (self.n_cells,)
+
+    @property
+    def lo(self) -> np.ndarray:
+        """Lower corner of the partitioned box."""
+        return self._box[0]
+
+    @property
+    def hi(self) -> np.ndarray:
+        """Upper corner of the partitioned box."""
+        return self._box[1]
+
+    def same_as(self, other) -> bool:
+        """Whether ``other`` is a box partition with the same cells in the same order."""
+        return (
+            isinstance(other, BoxPartition)
+            and np.array_equal(self._lo, other._lo)
+            and np.array_equal(self._hi, other._hi)
+        )
+
+    def __repr__(self) -> str:
+        return f"BoxPartition(n_cells={self.n_cells}, lo={self.lo}, hi={self.hi})"
+
+    def split(self, q, axes=None, at=None) -> AdaptiveBoxPartition:
+        """This partition with the cells ``q`` cut (:meth:`AdaptiveBoxPartition.split`)."""
+        return AdaptiveBoxPartition(self).split(q, axes=axes, at=at)
+
+    # ------------------------------------------------------------------ protocol
+    def contains(self, x) -> np.ndarray:
+        """Per row of ``x``: whether it lies in the closed box [lo, hi]."""
+        x = np.atleast_2d(np.asarray(x, dtype=float))
+        if x.shape[1] != self.ndim:
+            raise ValueError(f"points have dimension {x.shape[1]}, partition has {self.ndim}")
+        return np.all((x >= self.lo) & (x <= self.hi), axis=1)
+
+    covers = contains
+
+    def index_of(self, x) -> np.ndarray:
+        """Flat index of the cell that contains each row of ``x`` (N, n); points outside
+        [lo, hi] raise ValueError. Protocol :class:`ddma.core.Partition`."""
+        x = np.atleast_2d(np.asarray(x, dtype=float))
+        if not np.all(self.contains(x)):
+            raise ValueError("some points lie outside the partitioned box")
+        return boxes_to_cells(self, x, x)[1]
+
+    def cell(self, q) -> Box:
+        """The closure of cell ``q`` as a :class:`ddma.core.Box`."""
+        lo, hi = self.cell_boxes([int(q)])
+        return Box(lo[0], hi[0])
+
+    def cell_boxes(self, q) -> tuple[np.ndarray, np.ndarray]:
+        """Lower and upper corners (k, n) of the cells ``q``. Capability
+        :class:`ddma.core.BoxCells`; the boxes are the cells' closures."""
+        q = _cell_list(q, self.n_cells)
+        return self._lo[q], self._hi[q]
+
+    def cells_meeting(self, S) -> np.ndarray:
+        """Flat indices (sorted) of the cells that meet the box hull of ``S`` (exact for a
+        box, a superset for other sets)."""
+        if not hasattr(S, "box_hull"):
+            raise TypeError("cells_meeting needs a set with a box hull (BoxBounded)")
+        h = S.box_hull()
+        return boxes_to_cells(self, h.lo, h.hi)[1]
+
+    def _meeting_pairs(self, rows, query):
+        """The pairs of :func:`boxes_to_cells`, from the top of the tree."""
+        return _descend(self._tree, rows, np.full(rows.size, 2 * self.n_cells - 2), query)
+
+    def to_dict(self) -> dict:
+        """Plain-data form: every cell's corners, in cell order."""
+        return {
+            "type": "box_partition",
+            "cell_lo": self._lo.tolist(),
+            "cell_hi": self._hi.tolist(),
+        }
+
+
 class AdaptiveBoxPartition:
     """A partition of a box into boxes of different sizes: the leaves of a tree of cuts
     (roadmap M3.2).
 
     The roots are the cells of a :class:`ddma.RectangularPartition` ``root`` (one root with
-    ``RectangularPartition.uniform(lo, hi, 1)``). A cut of a box :math:`[a, b)` along axis
-    :math:`i` at :math:`a_i < s < b_i` gives the two boxes with :math:`x_i < s` and
-    :math:`x_i \\ge s`. The cells are the leaves, numbered depth first, root by root in the
-    root's flat (C) order; cutting a cell renumbers the cells after it (use
-    :func:`refinement_map` to relate the old and the new partition).
+    ``RectangularPartition.uniform(lo, hi, 1)``) or of a :class:`BoxPartition`. A cut of a
+    box :math:`[a, b)` along axis :math:`i` at :math:`a_i < s < b_i` gives the two boxes with
+    :math:`x_i < s` and :math:`x_i \\ge s`. The cells are the leaves, numbered depth first,
+    root by root in the root's flat (C) order; cutting a cell renumbers the cells after it
+    (use :func:`refinement_map` to relate the old and the new partition).
 
     Instances are immutable: :meth:`split` returns a new partition. Protocol
     :class:`ddma.core.Partition` with ``covers``, and capability :class:`ddma.core.BoxCells`;
@@ -103,9 +422,11 @@ class AdaptiveBoxPartition:
     cells_are_boxes = True
 
     def __init__(self, root):
-        if not isinstance(root, RectangularPartition):
-            raise TypeError("the roots of an AdaptiveBoxPartition are a RectangularPartition")
-        lo, hi = root.cell_bounds(root.all_indices())
+        if not isinstance(root, (RectangularPartition, BoxPartition)):
+            raise TypeError(
+                "the roots of an AdaptiveBoxPartition are a RectangularPartition or a BoxPartition"
+            )
+        lo, hi = root.cell_boxes(np.arange(root.n_cells))
         n0 = root.n_cells
         self._init(
             root,
@@ -188,14 +509,14 @@ class AdaptiveBoxPartition:
 
     def root_of(self, q) -> np.ndarray:
         """Flat index in :attr:`root` of the root cell that contains each cell ``q``."""
-        lo, hi = self.cell_boxes(q)
-        return self.root.index_of(0.5 * (lo + hi))
+        return self.root.index_of(self.cell_boxes(q)[0])  # a cell contains its lower corner
 
     def same_as(self, other) -> bool:
         """Whether ``other`` is an adaptive partition with the same cells in the same order."""
         if not isinstance(other, AdaptiveBoxPartition) or other.n_cells != self.n_cells:
             return False
-        if not self.root.same_as(other.root):
+        rects = [isinstance(P.root, RectangularPartition) for P in (self, other)]
+        if rects[0] != rects[1] or not self.root.same_as(other.root):
             return False
         a, b = self.cell_boxes(np.arange(self.n_cells))
         c, d = other.cell_boxes(np.arange(other.n_cells))
@@ -269,6 +590,8 @@ class AdaptiveBoxPartition:
         Optional member of :class:`ddma.core.Partition`."""
         return self.root.covers(x)
 
+    contains = covers
+
     def index_of(self, x) -> np.ndarray:
         """Flat index of the cell that contains each row of ``x`` (N, n); points outside
         [lo, hi] raise ValueError. Protocol :class:`ddma.core.Partition`."""
@@ -315,12 +638,26 @@ class AdaptiveBoxPartition:
         out = np.concatenate(found) if found else np.array([], dtype=np.intp)
         return np.sort(self._leaf_of[out])
 
+    def _meeting_pairs(self, rows, query):
+        """The pairs of :func:`boxes_to_cells`: the roots met, then down the cuts."""
+        if isinstance(self.root, RectangularPartition):
+            row, node = _grid_pairs(self.root, rows, query)
+        else:
+            row, node = self.root._meeting_pairs(rows, query)
+        row, node = _descend((self._lo, self._hi, self._left, self._right), row, node, query)
+        return row, self._leaf_of[node]
+
     def to_dict(self) -> dict:
-        """Plain-data form: the root edges and every cell's corners, in cell order."""
+        """Plain-data form: the roots (their edges, or their corners for a
+        :class:`BoxPartition`) and every cell's corners, in cell order."""
         lo, hi = self.cell_boxes(np.arange(self.n_cells))
+        if isinstance(self.root, RectangularPartition):
+            root = {"root_edges": [e.tolist() for e in self.root.edges]}
+        else:
+            root = {"root": self.root.to_dict()}
         return {
             "type": "adaptive_box_partition",
-            "root_edges": [e.tolist() for e in self.root.edges],
+            **root,
             "cell_lo": lo.tolist(),
             "cell_hi": hi.tolist(),
         }
@@ -331,7 +668,8 @@ def _box_partition(P, name: str):
     if not getattr(P, "cells_are_boxes", False) or not hasattr(P, "cell_boxes"):
         raise TypeError(
             f"{name} must be a partition whose cells are exactly boxes "
-            "(cells_are_boxes = True, e.g. RectangularPartition, AdaptiveBoxPartition)"
+            "(cells_are_boxes = True, e.g. RectangularPartition, AdaptiveBoxPartition, "
+            "BoxPartition)"
         )
 
 
@@ -359,43 +697,7 @@ def cell_overlaps(A, B) -> tuple[np.ndarray, np.ndarray]:
     # the cell [lo, hi) meets the cells of B that meet the closed box [lo, hi^-]; where the
     # cell is closed (hi on the upper bound of A), the box [lo, hi]
     b = np.where(hi >= top, hi, np.nextafter(hi, -np.inf))
-    if isinstance(B, RectangularPartition):
-        return _overlaps_with_grid(lo, b, B)
-    ptr = np.zeros(A.n_cells + 1, dtype=np.intp)
-    rows = []
-    for q in range(A.n_cells):
-        a_q, b_q = np.maximum(lo[q], B.lo), np.minimum(b[q], B.hi)
-        r = (
-            np.array([], dtype=np.intp)
-            if np.any(a_q > b_q)
-            else np.asarray(B.cells_meeting(Box(a_q, b_q)), dtype=np.intp)
-        )
-        rows.append(r)
-        ptr[q + 1] = ptr[q] + r.size
-    idx = np.concatenate(rows) if rows else np.array([], dtype=np.intp)
-    return ptr, idx
-
-
-def _overlaps_with_grid(lo, b, G) -> tuple[np.ndarray, np.ndarray]:
-    """:func:`cell_overlaps` for a grid ``G`` on the right, vectorized over the boxes
-    [lo, b] (the cells of the left partition, upper corners already lowered)."""
-    a = np.maximum(lo, G.lo)
-    c = np.minimum(b, G.hi)
-    empty = np.any(a > c, axis=1)
-    a[empty], c[empty] = G.lo, G.lo
-    first, last = G.box_to_cells(a, c)
-    span = np.where(empty[:, None], 0, last - first + 1)
-    counts = np.prod(span, axis=1)
-    ptr = np.zeros(lo.shape[0] + 1, dtype=np.intp)
-    np.cumsum(counts, out=ptr[1:])
-    row = np.repeat(np.arange(lo.shape[0]), counts)
-    off = np.arange(ptr[-1]) - ptr[row]  # position inside the row's index box (C order)
-    sub = np.empty((row.size, G.ndim), dtype=np.intp)
-    for i in range(G.ndim - 1, -1, -1):
-        sub[:, i] = first[row, i] + off % span[row, i]
-        off //= span[row, i]
-    idx = np.ravel_multi_index(tuple(sub.T), G.shape) if row.size else sub[:, 0]
-    return ptr, idx.astype(np.intp)
+    return boxes_to_cells(B, lo, b)
 
 
 def refinement_map(fine, coarse) -> np.ndarray:
