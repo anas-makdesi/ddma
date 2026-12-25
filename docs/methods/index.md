@@ -42,6 +42,7 @@ pola2010symbolic
 girard2020safety
 aspeel2024simulation
 lecoent2020guaranteed
+gleizer2021computing
 girard2010approximately
 girard2012controller
 zamani2012symbolic
