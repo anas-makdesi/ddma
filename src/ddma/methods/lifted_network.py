@@ -820,7 +820,9 @@ class NetworkRelation:
             if form == "product":
                 T = np.where(T <= drop, 0.0, T)
             tables.append(T.reshape(*size, len(U), -1))
-        model = FactoredTransitions(tables, parents)
+        model = FactoredTransitions(
+            tables, parents, rounding=False
+        )  # Gaussian noise can always leave
         if form == "full":
             model = model.to_markov(drop, max_entries)
         cells = np.unravel_index(np.arange(n), shape)

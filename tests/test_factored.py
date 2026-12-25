@@ -236,3 +236,40 @@ def test_four_rooms_hold_what_is_promised():
     assert report.n_moves > 0 and not report.refuted
     q = a.abstract.sample_step(rng, a.relation.witness.first_abstract_state(np.zeros(4)), 40)
     assert 0 <= q < a.abstract.model.n_states
+
+
+# ------------------------------------------------------------------ found in review
+def test_blocks_in_which_no_state_is_asked(monkeypatch):
+    """Sets that are no boxes leave some blocks empty."""
+    T = np.random.default_rng(0).dirichlet(np.ones(12), (12, 12, 2))
+    M = FactoredTransitions([T] * 3, [(i, (i + 1) % 3) for i in range(3)], outside=False)
+    cells = np.array(np.unravel_index(np.arange(12**3), M.shape))
+    safe = np.ptp(cells, axis=0) <= 6
+    want = M.safety_probability(safe, 2)
+    for block in (30, 300, 1000, 3000, 10_000):
+        monkeypatch.setattr(module, "_BLOCK", block)
+        got = M.safety_probability(safe, 2)
+        np.testing.assert_allclose(got.lower, want.lower, atol=1e-14)
+    np.testing.assert_allclose(want.lower, M.to_markov().safety_probability(safe, 2).lower)
+
+
+def test_a_rest_from_rounding_is_no_way_out():
+    T = np.tile([0.7, 0.2, 0.1], (3, 1, 1))
+    assert T.sum(axis=-1).max() < 1
+    M = FactoredTransitions([T, T], [(0,), (1,)])
+    inside = np.arange(10) < 9
+    for r in (M.safety_probability(inside, None), M.to_markov().safety_probability(inside, None)):
+        np.testing.assert_allclose(r.lower[:9], 1.0, atol=1e-9)
+    assert M.probability(0, 9) == 0 == M.row(0)[9]
+    # for noise that can always lead outside the rest is kept
+    M = FactoredTransitions([T, T], [(0,), (1,)], rounding=False)
+    assert M.probability(0, 9) > 0
+    assert M.safety_probability(inside, None).lower[0] < 1e-6
+
+
+def test_a_large_value_outside_does_not_spoil_the_others():
+    """A finite price of 1e15 for leaving, from states that cannot leave."""
+    stay, leave = [0.7, 0.2, 0.1], [0.7, 0.2, 0.0]
+    M = FactoredTransitions([[[stay, leave]] * 3], [(0,)])
+    V = np.array([5.0, 7.0, 3.0, 1e15])
+    np.testing.assert_allclose(M.mean(V)[:2], [5.2, 1e14], rtol=1e-12)

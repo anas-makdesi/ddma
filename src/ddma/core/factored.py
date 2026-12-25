@@ -36,6 +36,7 @@ import numpy as np
 
 from .finite import _gather_csr, _use_cpp
 from .finite_stochastic import (
+    FREE_MASS_TOLERANCE,
     SUM_TOLERANCE,
     BestInput,
     MarkovTransitions,
@@ -61,11 +62,14 @@ class FactoredTransitions(StochasticTransitions):
       at most once. The tuple may be empty, and it need not contain ``i`` itself;
     - ``outside``: True (default): the model has one more state, the last one, without inputs. The
       rows of the tables may then sum to less than 1; the next state is that extra state unless
-      every part has moved to one of its own states. False: every row must sum to 1.
+      every part has moved to one of its own states. False: every row must sum to 1;
+    - ``rounding``: True (default): a row that misses 1 by at most 2e-15 never leads to the extra
+      state, as such a rest cannot be told from rounding. Without a time limit it would decide
+      between 0 and 1. False: the rest counts as computed, for noise that can always lead outside.
 
     States and inputs are numbered in C order (``numpy.ravel_multi_index`` with :attr:`shape` and
-    :attr:`input_shape`). A sum that misses 1 by at most 1e-9 is taken as rounding: too large a row
-    is divided by its sum, and without ``outside`` every row is.
+    :attr:`input_shape`). A row whose sum exceeds 1 by at most 1e-9 is divided by it, and so is,
+    without ``outside``, one that misses 1 by at most 1e-9.
 
     The solvers of :class:`~ddma.core.StochasticModel` with a time limit never write the full table.
     What needs single transitions (:meth:`support`, :meth:`extreme`, :meth:`confined`,
@@ -74,7 +78,9 @@ class FactoredTransitions(StochasticTransitions):
 
     one_law = True
 
-    def __init__(self, tables: Sequence, parents: Sequence, outside: bool = True):
+    def __init__(
+        self, tables: Sequence, parents: Sequence, outside: bool = True, *, rounding: bool = True
+    ):
         tables = [np.array(T, float) for T in tables]
         parents = [tuple(int(j) for j in D) for D in parents]
         if not tables or len(tables) != len(parents):
@@ -88,6 +94,7 @@ class FactoredTransitions(StochasticTransitions):
         self.shape = tuple(T.shape[-1] for T in tables)
         #: the number of inputs of every part
         self.input_shape = tuple(T.shape[-2] for T in tables)
+        leaks = []
         for i, (T, D) in enumerate(zip(tables, parents)):
             if T.shape[:-2] != tuple(self.shape[j] for j in D):
                 raise ValueError(f"part {i}: the first axes must have the sizes of its parents")
@@ -100,8 +107,11 @@ class FactoredTransitions(StochasticTransitions):
                     f"{'more than' if outside else 'not'} 1"
                 )
             T /= np.maximum(s, 1.0) if outside else s
+            leak = np.maximum(1.0 - s[..., 0], 0.0) if outside else np.zeros(s.shape[:-1])
+            leaks.append(np.where(leak <= FREE_MASS_TOLERANCE, 0.0, leak) if rounding else leak)
             T.setflags(write=False)
         self.tables, self.parents = tuple(tables), tuple(parents)
+        self._leaks, self._rounding = leaks, bool(rounding)
         #: the number of the extra state, or None
         self.outside = prod(self.shape) if outside else None
         self._n = prod(self.shape)
@@ -176,9 +186,9 @@ class FactoredTransitions(StochasticTransitions):
         parts) with the means of ``V`` under every joint input, shape (block, |P|). The blocks do
         not depend on the number of threads; ``use`` may be called from several of them."""
         last = V[self._n] if self.outside is not None else 0.0
-        W = (V[: self._n] - last).reshape(self.shape)
+        W = V[: self._n].reshape(self.shape)
         order, N = self._order, self.n_parts
-        # only next states with a value other than that of the extra state count
+        # only next states with a value other than 0 count
         used = W != 0
         cut = []
         for i in range(N):
@@ -218,6 +228,15 @@ class FactoredTransitions(StochasticTransitions):
                 at = at * self.shape[j] + q // stride[j] % self.shape[j]
             return at
 
+        def leaving(q):
+            """The probability of the extra state, (len(q), |P|)."""
+            out = np.zeros((len(q), 1))
+            for i, leak in enumerate(self._leaks):
+                with np.errstate(divide="ignore"):  # a row of zeros leaves for certain
+                    part = np.log1p(-leak.reshape(-1, leak.shape[-1])[rows(i, q)])
+                out = (out[:, :, None] + part[:, None, :]).reshape(len(q), -1)
+            return -np.expm1(out)
+
         def go(k, X, q):
             """``X`` (b, next states of part ``order[k]``, those of later parts * inputs so far),
             for the partly known states ``q`` (b,)."""
@@ -245,6 +264,8 @@ class FactoredTransitions(StochasticTransitions):
             q, Y = q.ravel(), Y.reshape(b * c, m, -1)
             if some is not None and not (keep := some[q]).all():
                 q, Y = q[keep], Y[keep]
+                if not q.size:
+                    return
             if k + 1 < N:
                 after = size[order[k + 1]]
                 before = prod(self.input_shape[j] for j in order[:k])
@@ -254,7 +275,9 @@ class FactoredTransitions(StochasticTransitions):
                 return
             if not joint:
                 Y = Y.reshape(len(q), *inputs).transpose(0, *back)
-            Y = Y.reshape(len(q), -1) + last
+            Y = Y.reshape(len(q), -1)
+            if last != 0:
+                Y = Y + last * leaving(q)
             for shift in copies:
                 at, Z = q + shift, Y
                 if free and not every and not (keep := states[at]).all():
@@ -338,34 +361,34 @@ class FactoredTransitions(StochasticTransitions):
         return super(StochasticTransitions, self)._policy(policy, N, rows)
 
     # -------------------------------------------------------------- single transitions
-    def _factors(self, pair: int) -> list:
-        """The laws of the parts for one enabled pair."""
+    def _factors(self, pair: int) -> tuple:
+        """The laws of the parts for one enabled pair, and the probability of the extra state."""
         if not 0 <= pair < self._n * self._m:
             raise ValueError("the pair number is out of range or not enabled")
         q, p = divmod(int(pair), self._m)
         q, p = np.unravel_index(q, self.shape), np.unravel_index(p, self.input_shape)
-        return [T[(*(q[j] for j in D), p[i])] for i, (T, D) in
-                enumerate(zip(self.tables, self.parents))]  # fmt: skip
+        at = [(*(q[j] for j in D), p[i]) for i, D in enumerate(self.parents)]
+        stay = prod(1.0 - float(leak[k]) for leak, k in zip(self._leaks, at))
+        return [T[k] for T, k in zip(self.tables, at)], 1.0 - stay
 
     def row(self, pair: int) -> np.ndarray:
         """The distribution (|Q|,) of the pair number ``pair`` (all 0 for a disabled pair)."""
         if self._n * self._m <= pair < self.n_states * self._m:
             return np.zeros(self.n_states)
         out = np.ones(1)
-        for law in self._factors(pair):
+        laws, leaving = self._factors(pair)
+        for law in laws:
             out = (out[:, None] * law).ravel()
-        if self.outside is None:
-            return out
-        return np.append(out, max(1.0 - out.sum(), 0.0))
+        return out if self.outside is None else np.append(out, leaving)
 
     def probability(self, pair: int, state: int) -> float:
         """The probability of one next state, without the rest of the distribution. For the extra
         state it is 1 minus the product of what the parts keep on their own states."""
         if not 0 <= state < self.n_states:
             raise ValueError("the state is out of range")
-        laws = self._factors(pair)
+        laws, leaving = self._factors(pair)
         if state == self.outside:
-            return max(1.0 - prod(float(v.sum()) for v in laws), 0.0)
+            return leaving
         return prod(float(v[t]) for v, t in zip(laws, np.unravel_index(state, self.shape)))
 
     def _contains(self, pair: int, gamma, tol: float) -> bool:
@@ -387,14 +410,22 @@ class FactoredTransitions(StochasticTransitions):
         rows = [T[tuple(cells[j] for j in D)] for T, D in zip(self.tables, self.parents)]
         rows = [np.broadcast_to(r, (n, *r.shape[-2:])) for r in rows]
         joint = np.unravel_index(np.arange(m), self.input_shape)
+        # where the rest of a row is more than rounding
+        leaves = np.full((n, m), not self._rounding)
+        for i, (leak, D) in enumerate(zip(self._leaks, self.parents)):
+            leaves |= (
+                leak[tuple(cells[j] for j in D)].reshape(-1, self.input_shape[i])[:, joint[i]] > 0
+            )
         count, idx, prob = [], [], []
         for q in range(n):
             row = np.ones((m, 1))
             for r, p in zip(rows, joint):
                 row = (row[:, :, None] * r[q, p][:, None, :]).reshape(m, -1)
             if self.outside is not None:
+                some = leaves[q] | ((row > 0) & (row <= drop)).any(axis=1)
                 row = np.where(row <= drop, 0.0, row)
-                row = np.column_stack([row, np.maximum(1.0 - row.sum(axis=1), 0.0)])
+                rest = np.where(some, np.maximum(1.0 - row.sum(axis=1), 0.0), 0.0)
+                row = np.column_stack([row, rest])
             k, col = np.nonzero(row)
             count.append(np.bincount(k, minlength=m))
             idx.append(col)
