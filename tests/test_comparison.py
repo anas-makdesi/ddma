@@ -144,6 +144,7 @@ KNOWN_EMPTY = {
     ("ddma.pwa_control.safety", "dc_motor_pola"),
     ("ddma.symbolic.bounded_derivatives.estimated", "dc_motor_pola"),
     ("ddma.symbolic.monotone", "dc_motor_pola"),
+    ("ddma.optimized_partition.symbolic", "dc_motor_pola"),  # nor with the best cuts
     # Alanwar et al. 2023, Alg. 1: the noise bound on the current (0.09 on a range of 0.6)
     # leaves the current row of the set of models uncertain by about 0.4 per entry (true
     # entries 0.06 to 0.22), so the one-step boxes leave the safe set; with the model known
@@ -159,6 +160,7 @@ KNOWN_EMPTY = {
     ("ddma.symbolic.bounded_derivatives", "jet_engine_lavaei"),
     ("ddma.symbolic.bounded_derivatives.estimated", "jet_engine_lavaei"),
     ("ddma.symbolic.monotone", "jet_engine_lavaei"),
+    ("ddma.optimized_partition.symbolic", "jet_engine_lavaei"),
     # no useful bisimulation function where trajectories do not approach each other in one
     # step (Lipschitz constant of the step at least 1 and no contracting quadratic function
     # on these samples): the precision is about the diameter of the state set
@@ -216,6 +218,7 @@ KNOWN_EMPTY = {
     ("ddma.sampled_bisimulation.grid.safety", "rooms3_swikir"),
     ("ddma.sampled_bisimulation.iid.safety", "rooms3_swikir"),
     ("ddma.symbolic.monotone", "rooms3_swikir"),
+    ("ddma.optimized_partition.symbolic", "rooms3_swikir"),
     # the parts depend on each other too strongly for one box per part (Swikir and Zamani
     # 2019), and the grids of the other two are very coarse in four dimensions
     ("ddma.incremental_stability.safety", "traffic_ring_saoud"),
@@ -232,6 +235,8 @@ OK_RUNS = {
     "ddma.bounded_derivatives.lin_mono": 2,
     "ddma.bounded_derivatives.two_matrix": 2,
     "ddma.growth_map": 2,
+    "ddma.optimized_partition.map": 1,
+    "ddma.optimized_partition.symbolic": 7,
     "ddma.minimal_simulating_map": 1,
     "ddma.partitioned_simulating_map": 1,
     "ddma.symbolic.monotone": 7,

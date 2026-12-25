@@ -274,6 +274,7 @@ CHECKS = {
     "hscc2018_hsu": (["reproductions/hscc2018_hsu.py"], "full"),
     "automatica2022_ivanova": (["reproductions/automatica2022_ivanova.py"], "quick"),
     "arxiv2026_saoud": (["reproductions/arxiv2026_saoud.py"], "quick"),
+    "ccta2026_makdesi": (["reproductions/ccta2026_makdesi.py"], "quick"),
     "tac2017_weber": (["reproductions/tac2017_weber.py"], "quick"),
     "tac2020_nilsson_quick": (["reproductions/tac2020_nilsson.py", "--quick"], "quick"),
     "tac2020_nilsson": (["reproductions/tac2020_nilsson.py"], "full"),

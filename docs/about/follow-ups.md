@@ -27,6 +27,7 @@ Two points hold for many methods and are not repeated:
 | [Reissig and Rungger 2019](../methods/reissig2019optimal.md) | optimal costs on successor boxes without listing every transition (the pendulum's fourth grid needs about 60 GB today); pendulum and homicidal chauffeur as shared benchmarks (core change: ellipses and discs) |
 | [Saoud et al. 2026](../methods/saoud2026complete.md) | the data-driven part (Sec. V) and the 3-D example (Sec. VI-C); reach-avoid for the pair |
 | [Tabuada and Pappas 2006](../methods/tabuada2006linear.md) | more general observation regions |
+| [Makdesi and Zamani 2026](../methods/makdesi2026rectangular.md) | a finer cruise control grid in place of Example 3; the lower bounds on the best volume that would show how far the end point is from the best grid |
 | [Girard and Martin 2012](../methods/girard2012synthesis.md) | an entry in the comparison, which needs a closed loop in continuous time; outside disturbances; a target of which only a part is kept invariant; error boxes worked out automatically |
 | [Kloetzer and Belta 2008](../methods/kloetzer2008fully.md) | an entry in the comparison, which needs a closed loop in continuous time |
 | [Symmetries](../guides/symmetry.md) | the translation-invariant abstraction for the other vehicle benchmarks (10 s against 424 s in the one case tried) |

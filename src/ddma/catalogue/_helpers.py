@@ -496,7 +496,10 @@ def _abstraction_metrics(abst, ctrl, n_samples):
     }
 
 
-def _symbolic(b, ctx, model_fn):
+def _symbolic(b, ctx, model_fn, cuts_fn=None):
+    """Safety through a symbolic abstraction of ``model_fn(X, U, Xn, joint partition)`` on the
+    shared grid, or on ``cuts_fn(X, U, Xn, joint partition)``, a partition of the same box
+    with other cuts."""
     from .. import RectangularPartition, SymbolicAbstraction, safety
     from ..comparison._tasks import safe_box
 
@@ -506,6 +509,9 @@ def _symbolic(b, ctx, model_fn):
     Xp = _grid(Xs.lo, Xs.hi, cells, ctx)
     Up = _grid(Us.lo, Us.hi, ctx.budget.options.get("input_cells", cells), ctx)
     joint = RectangularPartition.product(Xp, Up)
+    if cuts_fn is not None:
+        joint = cuts_fn(X, U, Xn, joint)
+        Xp, Up = joint.project(range(Xp.ndim)), joint.project(range(Xp.ndim, joint.ndim))
     model = model_fn(X, U, Xn, joint)
     abst = SymbolicAbstraction(Xp, Up, model, projection=projection_box(b))
     S = safe_box(b)
