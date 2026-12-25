@@ -107,7 +107,8 @@ def _exact_data_assumptions(model) -> tuple:
         out = [
             Assumption(
                 "jacobian_bounds",
-                "A_lo <= df/dx <= A_hi and B_lo <= df/du <= B_hi on the partitioned box",
+                "A_lo <= df/dx <= A_hi and B_lo <= df/du <= B_hi on the partitioned box and "
+                "between it and every data point",
                 parameters={
                     "A_lo": _arr(model.Am),
                     "A_hi": _arr(model.Ap),
@@ -140,7 +141,7 @@ def _exact_data_assumptions(model) -> tuple:
         return (
             Assumption(
                 "jacobian_bounds",
-                "J_lo <= df/dz <= J_hi on the partitioned box",
+                "J_lo <= df/dz <= J_hi on the partitioned box and between it and every data point",
                 parameters={"J_lo": _arr(model.J_lo), "J_hi": _arr(model.J_hi)},
             ),
             _disturbance(model),
