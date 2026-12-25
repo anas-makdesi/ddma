@@ -27,6 +27,7 @@ from .guarantees import Citation, _results
 from .metrics import ErrorRange, NormMetric, PerStep, _value, metric, value_exact, value_to_dict
 from .sets import BoxSubsets, IndexSet, same_set
 from .stepcount import StepCounted
+from .timedomain import is_discrete_time, is_static_map
 
 __all__ = [
     "Precision",
@@ -1714,6 +1715,22 @@ def _compose_behaviour_inclusion(inner, outer):
                     precision=mp[1])  # fmt: skip
 
 
+def _check_time_abstract(concrete, abstract, relation: Relation) -> None:
+    """Time-abstract simulation (R-0184): the shared conditions, equal outputs, no precision
+    and no interface; the concrete system must have a time of its own (hybrid or continuous),
+    since otherwise there are no delays to leave out."""
+    _generic_check(concrete, abstract, relation)
+    if not isinstance(relation.output_match, Equal):
+        raise RelationError("time_abstract_simulation compares outputs by Equal only")
+    if relation.interface is not None:
+        raise RelationError("time_abstract_simulation refines no controller: no interface")
+    if is_discrete_time(concrete) or is_static_map(concrete):
+        raise RelationError(
+            "time_abstract_simulation leaves out the length of the delays, but the concrete "
+            "system has steps only: use 'simulation'"
+        )
+
+
 def _not_implemented(key: str, when: str):
     def check(concrete, abstract, relation):
         raise NotImplementedError(
@@ -1922,6 +1939,7 @@ _CHECKS = {
     "moment_simulation": _lazy(".moments", "_check_moment"),
     "energy_similarity": _lazy(".energy", "_check_similarity"),
     "energy_abstraction": _lazy(".energy", "_check_abstraction"),
+    "time_abstract_simulation": _check_time_abstract,
 }
 _COMPOSE = {
     "alternating_simulation": _compose_alternating,

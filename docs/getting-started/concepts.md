@@ -190,6 +190,7 @@ own symbol is given in the last column.
 | $(m, x)$, $x \in \mathrm{In}_m$ | state of a hybrid system: a mode and a point of the mode's region (the source's invariant) | Tabuada 2009, Def. 7.3, 7.5 ($(x_a, x_b)$, $\mathrm{In}_{x_a}$) | {class}`~ddma.core.HybridSystem` (`regions`), {class}`~ddma.core.ModeRegions`; {doc}`../guides/hybrid` |
 | $e : m \to m'$, $G_e$, $R_e$ | jump between two modes, its guard (where it may be taken) and its reset (the state after it) | Tabuada 2009, Def. 7.3 ($\mathrm{Gu}$, $\mathrm{Re}$) | {class}`~ddma.core.ModeJump`, {class}`~ddma.core.AffineReset` |
 | $(a, u)$ | input of a step of a hybrid system: $a = 0$ no jump, $a = e + 1$ take jump $e$; $u$ held during the flow | new (R-0181) | {class}`~ddma.core.HybridStep`, {class}`~ddma.core.HybridInputs`, {class}`~ddma.core.StepRule` |
+| $\nu$, $c_x$, $\alpha$ | reading of the clocks of a timed automaton, largest constant that clock $x$ is compared with, clock region (a set of readings); here $x$ is a clock, not a state | Alur and Dill 1994, Defs. 3.6, 4.3 | {class}`~ddma.methods.timed_automata.TimedAutomaton`, {class}`~ddma.methods.timed_automata.Region` |
 | $X_1 \times \dots \times X_N$ | product set (a vector of concatenated coordinates when all factors are Euclidean, else a tuple) | Tabuada 2009, Def. 1.6 | {class}`~ddma.core.ProductSet`, {func}`~ddma.core.product` |
 | $S_a \times_I S_b$, $S_a \times S_b$ | composition with interconnection relation $I$; product (trivial $I$) | Tabuada 2009, Def. 1.6 | {func}`~ddma.core.interconnect` |
 | $u = \alpha(y, u_e)$, $w = \beta(y, w_e)$ | couplings of a network: component inputs from component outputs $y$ and the external input $u_e$ / disturbance $w_e$ ($v$ is kept for measurement noise) | Zamani and Arcak 2018, Def. 4.1 (linear: $w = M [h_{21}(x_1); \dots; h_{2N}(x_N)]$, internal outputs $h_{2i}$) | {class}`~ddma.core.Network`, {class}`~ddma.core.LinearCoupling` |
@@ -588,6 +589,9 @@ two samples is $h \kappa(x)$, and its long-run average is what the method bounds
 **Affine system on a simplex** (Girard and Martin 2012, Defs. 3.1 and 3.2, `girard2012synthesis`). On the simplex $S_p$ the system $\dot x = f(x) + g(x) u$ is replaced by $\dot x = A_p x + B_p u + a_p + w$, $w \in W_p$,
 where $W_p$ holds the error for all $x \in S_p$, $u \in U$. $m_j$ is the outward unit normal of the facet opposite the vertex $v_j$, and $u_i$ is the input at $v_i$. A facet is **blocked** when no trajectory can cross it outward. $w$ is an error here, not a disturbance of the plant.
 
+**Timed automaton, clock regions** (Alur and Dill 1994, Defs. 3.6 to 3.10, 4.3 to 4.11, `alur1994theory`). A finite automaton with clocks that run at rate 1, guards that compare one clock with one number, and resets to 0. Two readings $\nu, \nu'$ of the clocks lie in the same **region** when no guard can tell them apart, now or later. A run of the finite
+**region automaton** is **progressive** when every clock is 0 or above its largest constant again and again; only these runs have times that grow without bound.
+
 **Discretised reaction-diffusion equation** (Le Coënt and Fribourg 2020, Sec. 2.1, `lecoent2020guaranteed`). $\partial_t y = \sigma \partial_{xx} y + f(y)$
 with switched boundary values $u$, read at $M$ inner points of the interval: $\dot y = A y + B u + f(y)$, $y \in [a, b]^M$, an ordinary system with $n_x = M$ (written $y$ here because $x$ is the
 place). Its **one-sided Lipschitz constant** $\lambda$ is the smallest number with $\langle F(y, u) - F(y', u), y - y' \rangle \le \lambda \|y - y'\|^2$; ddma uses the upper bound $\lambda_{\max}(A) + \sup f'$.
@@ -738,6 +742,9 @@ their alternating simulation "from $S_1$ to $S_2$" with the concrete system $S_1
 without an output condition, and give examples where an alternating simulation does not allow
 a controller that sees only the abstract state (Example IV.1) or a static controller
 (Example IV.2), so the converse fails.
+
+**Time-abstract simulation** $T_c \preceq_{ta} T_a$ (kind `time_abstract_simulation`; Alur and Dill 1994, Defs. 4.8 and 4.10, `alur1994theory`, without a name; Tabuada 2009, Thm. 7.8, and Guha et al. 2013, Sec. 3, `guha2013unifying`, both with the delay as a move of its own). A move is a delay followed by an event. $R \subseteq X_c \times X_a$ relates states with equal
+outputs, and every move of $T_c$ is answered by a move of $T_a$ with the same event into related states; the lengths of the delays are not compared. What holds for the order of events in every run of $T_a$ holds for $T_c$; nothing is said about times, and an endless run of $T_a$ may need infinitely many events in finite time (progress facts, [R-0184](../theory/R-0184.md)). Two-sided: also the other way round. The time scope is `event_order`.
 
 ### Ordered relations for monotone systems
 
@@ -1003,6 +1010,7 @@ the values with discount $\gamma$ ([R-0121](../theory/R-0121.md), {mod}`ddma.met
 | relation | written | game (controllers transfer) | order of the pair in the source | source |
 |---|---|---|---|---|
 | simulation, bisimulation | $T_c \preceq_S T_a$, $T_c \cong_S T_a$ | no | (concrete, abstract) | thesis, Def. 10; Tabuada 2009, Def. 4.7, 4.8, 4.12, 4.13 |
+| time-abstract (bi)simulation | $T_c \preceq_{ta} T_a$ | no | (concrete, abstract) | Alur and Dill 1994, Def. 4.8, 4.10; Tabuada 2009, Def. 7.6, Thm. 7.8 |
 | alternating (bi)simulation | $T_a \preceq_{AS} T_c$, $T_a \cong_{AS} T_c$ | yes | (abstract, concrete) | thesis, Def. 11; TAC 2024, Def. 6; Tabuada 2009, Def. 4.19, 4.24 |
 | feedback refinement | $T_c \preccurlyeq_R T_a$ | yes, closed loop | (concrete, abstract) | Reissig et al. 2017, Def. V.2 |
 | $\varepsilon$-ASUAS | $T_a \preccurlyeq^{\varepsilon}_u T_c$ | yes, lower-closed specs | (concrete, abstract) | Saoud et al. 2026, Def. 3 |

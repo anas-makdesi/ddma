@@ -28,6 +28,7 @@ Two points hold for many methods and are not repeated:
 | [Saoud et al. 2026](../methods/saoud2026complete.md) | the data-driven part (Sec. V) and the 3-D example (Sec. VI-C); reach-avoid for the pair |
 | [Tabuada and Pappas 2006](../methods/tabuada2006linear.md) | more general observation regions |
 | [Girard and Martin 2012](../methods/girard2012synthesis.md) | an entry in the comparison, which needs a closed loop in continuous time; outside disturbances; a target of which only a part is kept invariant; error boxes worked out automatically |
+| [Alur and Dill 1994](../methods/alur1994theory.md) | zones in place of regions, for larger constants and more clocks; the untimed automaton as an input of the synthesis solvers; a controller for timed automata (a game) |
 | [Kloetzer and Belta 2008](../methods/kloetzer2008fully.md) | an entry in the comparison, which needs a closed loop in continuous time |
 | [Symmetries](../guides/symmetry.md) | the translation-invariant abstraction for the other vehicle benchmarks (10 s against 424 s in the one case tried) |
 | [Zamani et al. 2018](../methods/zamani2018symbolic.md) | an unknown disturbance on the plant behind a network; measurement errors together with delays |
