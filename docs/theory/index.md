@@ -201,6 +201,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0146 | success probability of a controller for a system learned by Bayesian regression, taken over the posterior | new, reviewed (2026-12-23) | not claimed in code |
 | R-0176 | partitions given by nearest codebook points with one straight-line extra coordinate: exactly the power diagrams, every grid is one | elementary (2026-12-24); known link to power diagrams, no novelty claimed | not claimed in code |
 | R-0177 | cell boxes of a scalar periodic map from samples with a slope, second-derivative or frequency limit | new, reviewed (2026-12-24); elementary | not claimed in code |
+| R-0181 | finite model of a hybrid system (regions, guards, resets) with steps of fixed length: related by a feedback refinement when pairs that could leave a region or jump twice are refused | new, reviewed (2026-12-24) | {func}`~ddma.core.build_hybrid_abstraction` |
 
 ## Retired IDs
 
