@@ -115,7 +115,8 @@ def build_oracle_abstraction(
     successor_sets: str = "union",
 ):
     """Grid abstraction from a successor oracle: for each cell of a uniform grid of
-    ``cells`` per axis of the box ``X`` (or a :class:`ddma.RectangularPartition`) and each
+    ``cells`` per axis of the box ``X`` (or a :class:`ddma.RectangularPartition`, or cells of
+    any size and place: :class:`ddma.AdaptiveBoxPartition`, :class:`ddma.BoxPartition`) and each
     input point of ``inputs`` (p, m), the successors are the closed cells that meet
     ``oracle.box_image(cell, u)``; a pair whose box leaves ``X`` is disabled (the "Out"
     state of [meyer2021interval], Sec. 10.1, from which nothing continues). "x lies in the

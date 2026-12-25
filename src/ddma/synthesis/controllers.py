@@ -58,7 +58,7 @@ def _cells_of(abs_, x) -> np.ndarray:
     q = np.full(len(x), -1, np.int64)
     inside = np.flatnonzero(np.asarray(X.contains(x), bool))
     if inside.size:
-        q[inside] = np.ravel_multi_index(tuple(X.locate(x[inside]).T), X.shape)
+        q[inside] = X.index_of(x[inside])
     return q
 
 
@@ -176,7 +176,8 @@ class Controller:
         return out
 
     def domain_grid(self) -> np.ndarray:
-        """Domain as a boolean array over the state grid shape."""
+        """Domain as a boolean array over the state grid shape (one flat axis when the cells
+        form no grid)."""
         self._concrete("domain_grid")
         return self.domain.reshape(self.abstraction.X.shape)
 
