@@ -11,7 +11,7 @@ Theory register: [R-0218](../theory/R-0218.md). **Code:** {mod}`ddma.methods.hyb
 ## What it does
 
 It answers: where can the state of $\dot x = f(x)$ go, for all times? The state set is cut into small cells. On each cell $f$ is replaced by a simple function that agrees with it at the corners, plus a small bounded input that covers the error. The state changes from one simple system to the next when it crosses a border, so the result is a hybrid system, the *hybridization*.
-Every trajectory of the true system is one of the hybridization, so what holds for all trajectories of the hybridization holds for the system.
+Every trajectory of the true system that crosses cell borders finitely often in finite time is one of the hybridization, so what holds for all trajectories of the hybridization holds for the system.
 
 | shape of cell | function on it | error bound |
 |---|---|---|
@@ -49,7 +49,7 @@ The source uses polyhedra in the tool d/dt. ddma follows the trajectories from e
 
 Three statements need a correction ([R-0218](../theory/R-0218.md), with counterexamples):
 
-- **Prop. 3** squares the norms of the second derivatives. For $f(x) = x^2/20$ the printed bound is ten times smaller than the true error.
+- **Prop. 3** squares the norms of the second derivatives. For $f(x) = x^2/20$ the printed bound is ten times smaller than the true error. If the 2 is meant as the index of a norm and not as a square, the bound is right.
 - **Thm. 4** (the hybridization has an attractor near the one of the system) needs that all trajectories approach the attractor within a common time. That each one approaches it is not enough.
 - **Cor. 1** (the reachable set converges for all times) needs that the start set leads to every part of the attractor. The hybridization can drift inside an attractor in which the system stands still.
 

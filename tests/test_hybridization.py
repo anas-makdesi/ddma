@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from ddma.core import Box, HybridSystem
+from ddma.core import Box, HybridSystem, Zonotope
 from ddma.methods.hybridization import (
     MeshHybridization,
     affine_pieces,
@@ -349,3 +349,41 @@ def test_figure_3(coarse):
     for _ in range(300):
         assert R.contains(x).all()
         x = x + 1e-4 * speeds(x + 5e-5 * speeds(x))
+
+
+def test_start_cells_as_numbers_or_mask():
+    """A mask names the same cells as their numbers; other arrays are refused (code review)."""
+    M = MeshHybridization(lambda x: -x, [-1.0], [1.0], 4, np.zeros((1, 1, 1)))
+    how = dict(period=1.0, step=0.25)
+    by_box = reachable_cells(M, Box([0.31], [0.39]), 20, **how)
+    mask = np.zeros(20, bool)
+    mask[13] = True
+    for start in (mask, np.array([13])):
+        assert np.array_equal(reachable_cells(M, start, 20, **how).visited, by_box.visited)
+    for bad in (mask[:-1], np.array([13.0]), np.array([[13]])):
+        with pytest.raises(ValueError):
+            reachable_cells(M, bad, 20, **how)
+    with pytest.raises(ValueError, match="leaves the domain"):
+        reachable_cells(M, Zonotope([1.0], [[0.5]]), 20, **how)
+
+
+def test_neighbouring_boxes_share_their_border():
+    """No rounding gap between the regions of the hybrid system (code review)."""
+    M = MeshHybridization(lambda x: 0 * x + 1, [0.0], [1.0], 10, np.zeros((1, 1, 1)), shape="boxes")
+    regions = M.hybrid_system().regions
+    for a, b in zip(regions, regions[1:]):
+        assert a.hi[0] == b.lo[0]
+
+
+def test_pieces_where_the_enclosure_fails():
+    def f(x):
+        return x / (x * x - 2 * x + 1.1)
+
+    with pytest.raises(ValueError, match="take more cells"):
+        affine_pieces(f, [-1.0], [3.0], 4)
+    assert len(affine_pieces(f, [-1.0], [3.0], 60).regions) == 60
+
+
+def test_attractor_precision_for_long_times():
+    assert attractor_precision(0.1, 37.75, 10.0) == 0.0
+    assert attractor_precision(0.1, 1.0, 1.0) == pytest.approx(0.05 / np.expm1(2.0))

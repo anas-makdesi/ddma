@@ -41,7 +41,16 @@ PARAMETERS = {
 
 def _mesh_pieces(f, lo, hi, k, ctx):
     """Interpolate ``f`` on a mesh, with a proven error for every piece."""
-    from .hybridization import affine_pieces
+    from .hybridization import InfiniteBounds, affine_pieces
+    from .neural_abstraction import JacobianMeanValueBounds
+
+    exact, n_ev = f, 0
+
+    def f(z):  # counts the points at which the map is evaluated (Taylor models: no points)
+        nonlocal n_ev
+        if isinstance(z, np.ndarray):
+            n_ev += len(z)
+        return exact(z)
 
     n = len(lo)
     limit = int(ctx.budget.options.get("mesh_pieces", 1500))
@@ -49,12 +58,22 @@ def _mesh_pieces(f, lo, hi, k, ctx):
     while (cells + 1) ** n * math.factorial(n) <= limit:
         cells += 1
     bounds, kind = known_bounds(f, lo, hi, k.J_lo.shape[0], k)
-    A = affine_pieces(f, lo, hi, cells, bounds=bounds, continuous=False, w_lo=k.w_lo, w_hi=k.w_hi)
+    how = {"continuous": False, "w_lo": k.w_lo, "w_hi": k.w_hi}
+    try:
+        A = affine_pieces(f, lo, hi, cells, bounds=bounds, **how)
+    except InfiniteBounds:  # the Taylor enclosure fails on a cell of the mesh
+        bounds, kind = JacobianMeanValueBounds(f, k.J_lo, k.J_hi), "Jacobian bounds"
+        A = affine_pieces(f, lo, hi, cells, bounds=bounds, **how)
     top = A.errors.largest
-    metrics = {"n_regions": len(A.regions), "largest_error_bound": float(top.max())}
+    metrics = {
+        "n_samples": n_ev,
+        "n_regions": len(A.regions),
+        "largest_error_bound": float(top.max()),
+    }
     notes = (
         f"mesh of {cells} boxes per axis, {len(A.regions)} simplices, largest proven error per "
         f"output {np.array2string(top, precision=3)} (bounds of the map: {kind})",
+        "n_samples counts the points at which the map was evaluated, w = 0",
     )
     return {"mesh_cells": cells}, A, metrics, notes
 

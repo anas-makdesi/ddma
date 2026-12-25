@@ -51,7 +51,7 @@ from ..core.polytope import Polytope
 from ..core.rectangular import RectangularPartition
 from ..core.timedomain import TimeScope
 from .inclusion_tube import inclusion_tube
-from .neural_abstraction import _MARGIN, TaylorBounds
+from .neural_abstraction import _MARGIN, TaylorBounds, _bounds_or_split
 from .neural_network import LinearBounds, _boxes
 from .neural_regions import PiecewiseAffineAbstraction, RegionErrors, mesh_regions
 
@@ -103,6 +103,10 @@ def multiaffine_error(hessian, widths) -> np.ndarray:
     return np.einsum("...pp,p->...", H, h**2) / 8
 
 
+class InfiniteBounds(ValueError):
+    """The bounds of f are not finite on a cell of the mesh; smaller cells may help."""
+
+
 def affine_pieces(
     f: Callable,
     lo,
@@ -130,13 +134,14 @@ def affine_pieces(
     low = lo + width * np.array(list(itertools.product(*map(range, q))))
     pad = 1e-12 * (1 + np.maximum(np.abs(lo), np.abs(hi)))  # rounding of the corners
     user = TaylorBounds(f) if bounds is None else bounds
-    B = user(low - pad, low + width + pad)
+    # a cell on which the enclosure fails gets infinite bounds and is refused below
+    B = _bounds_or_split(user, low - pad, low + width + pad, regions[0].b.size)
     if np.any(B.A_lo != B.A_hi):
         raise ValueError("bounds must have the same slope below and above")
     size = np.abs(B.b_lo) + np.abs(B.b_hi) + np.abs(B.A_lo).sum(axis=-1)
     eps = np.repeat(B.b_hi - B.b_lo + _MARGIN * (1 + size), math.factorial(n), axis=0)
     if not np.all(np.isfinite(eps)):
-        raise ValueError("the bounds of f are not finite on a cell: take more cells")
+        raise InfiniteBounds("the bounds of f are not finite on a cell: take more cells")
     m, none = eps.shape[1], np.zeros(0, int)
     errors = RegionErrors(
         eps, np.ones(eps.shape, bool), np.zeros((0, n)), none, none, np.zeros(0), len(low),
@@ -152,7 +157,11 @@ def trace_distance(precision: float, lipschitz: float, t) -> np.ndarray:
     """Thm. 2: at time ``t`` a trajectory of the hybridization and the trajectory of the system
     from the same state differ by at most :math:`\\frac{\\pi}{\\lambda} (e^{\\lambda t} - 1)`
     (infinity norm), with ``precision`` :math:`\\pi`
-    (:meth:`MeshHybridization.precision`) and ``lipschitz`` the constant :math:`\\lambda` of f."""
+    (:meth:`MeshHybridization.precision`) and ``lipschitz`` the constant :math:`\\lambda` of f
+    on the domain, in which both must stay.
+
+    With an outside input V it compares trajectories with the same input. If the inputs may differ,
+    add the largest width of V to ``precision``."""
     if not lipschitz > 0:
         raise ValueError("the Lipschitz constant must be positive")
     return precision / lipschitz * np.expm1(lipschitz * np.asarray(t, float))
@@ -166,10 +175,13 @@ def attractor_precision(epsilon: float, lipschitz: float, settling_time: float) 
     Needs, beside the source's conditions 1 and 2 (Sec. 4.2; ``epsilon`` at most the source's
     :math:`\\delta`), that *every* trajectory from the compact set B is within ``epsilon / 2`` of A
     from the time T = ``settling_time`` on. The source derives such a T from the
-    convergence of each trajectory by itself, which is not enough (R-0218, item 8)."""
+    convergence of each trajectory by itself, which is not enough (R-0218, item 8). An outside input
+    V counts as in :func:`trace_distance`. The result is 0 when no positive number of floating
+    point is small enough: no mesh is then proven to be fine enough."""
     if not (epsilon > 0 and lipschitz > 0 and settling_time > 0):
         raise ValueError("epsilon, lipschitz and settling_time must be positive")
-    return epsilon * lipschitz / (2 * math.expm1(2 * lipschitz * settling_time))
+    decay = math.exp(-2 * lipschitz * settling_time)
+    return epsilon * lipschitz * decay / (2 * -math.expm1(-2 * lipschitz * settling_time))
 
 
 # --------------------------------------------------------------------------- hybridization
@@ -373,6 +385,7 @@ class MeshHybridization:
         n, w = self.n, self.widths
         box = np.indices(tuple(self.cells)).reshape(n, -1).T
         eps, low = self.error(box), self.domain.lo + w * box
+        top = self.domain.lo + w * (box + 1)  # the same numbers as the lower ends of the neighbours
         none = Box(np.zeros(0), np.zeros(0))
         systems, regions, where = [], [], []
         F = self._values(box)
@@ -383,7 +396,7 @@ class MeshHybridization:
             pieces = [(k, None) for k in range(len(box))]
         for k, o in pieces:
             if o is None:
-                P = Box(low[k], low[k] + w)
+                P = Box(low[k], top[k])
                 where.append(box[k] + self._corners)
                 rhs = self._multiaffine(low[k], F[k])
             else:
@@ -418,7 +431,8 @@ class MeshHybridization:
     @property
     def guarantee(self) -> Guarantee:
         """Every trajectory of the system is one of the hybridization while it stays in the domain
-        (Thm. 1), if the bounds on the second derivatives hold."""
+        (Thm. 1), if the bounds on the second derivatives hold and it changes cells finitely often
+        in finite time. The affine bounds of :meth:`linear_bounds` do not need the latter."""
         rule = "Prop. 2" if self.shape == "simplices" else "Sec. 5.2, with the bound of R-0218"
         return Guarantee(
             ModelContainment(),
@@ -428,6 +442,12 @@ class MeshHybridization:
                     "f is twice continuously differentiable and |d_p d_q f_i| <= hessian[i, p, q] "
                     "on the domain (on each box, when hessian is a function)",
                     parameters={"lo": self.domain.lo.tolist(), "hi": self.domain.hi.tolist()},
+                    certified=False,
+                ),
+                Assumption(
+                    "finitely_many_crossings",
+                    "a trajectory changes cells finitely often in finite time (Assumption 1); "
+                    "needed for the hybrid system only, not for reachable_cells",
                     certified=False,
                 ),
             ),
@@ -467,7 +487,7 @@ class ReachableCells:
     ``at_steps`` (N,): whether a trajectory may be in the cell at a time k ``period``;
     ``visited`` (N,): or at any time in between; ``steps``: rounds computed; ``closed``: no new
     cell was left, so the sets hold for all times; ``inside``: no trajectory can have left the
-    domain."""
+    domain (False: not decided, for example when a visited cell touches the border)."""
 
     grid: RectangularPartition
     at_steps: np.ndarray
@@ -495,6 +515,17 @@ class ReachableCells:
         return f"ReachableCells({int(self.visited.sum())} cells, {end})"
 
 
+def _in_box(S, X) -> bool:
+    """Whether the set ``S`` lies in the box ``X`` up to rounding."""
+    if isinstance(S, Box):
+        return bool(np.all(S.lo >= X.lo) and np.all(S.hi <= X.hi))
+    tol = 1e-9 * (1 + np.maximum(np.abs(X.lo), np.abs(X.hi)))
+    eye = np.eye(X.lo.size)
+    top = np.array([float(np.max(S.support(e))) for e in eye])
+    low = np.array([-float(np.max(S.support(-e))) for e in eye])
+    return bool(np.all(low >= X.lo - tol) and np.all(top <= X.hi + tol))
+
+
 def reachable_cells(
     model, initial, cells, *, period: float, step: float, max_steps: int = 10_000, order: int = 10
 ) -> ReachableCells:
@@ -511,7 +542,7 @@ def reachable_cells(
     model : a :class:`MeshHybridization`, or any object with ``domain``, ``linear_bounds`` and
         ``guarantee``.
     initial : a set that :meth:`ddma.RectangularPartition.cells_meeting` accepts (a Box), or
-        an array with the numbers of the cells that cover the initial set.
+        an array with the numbers of the cells that cover the initial set, or a mask of cells.
     cells : cells per axis of the grid on the domain (its own grid, not the mesh).
     period, step : length of a round, and of one step of the tube in it.
     max_steps : most rounds; what is left then holds up to that time only.
@@ -521,13 +552,17 @@ def reachable_cells(
     grid = RectangularPartition.uniform(X.lo, X.hi, cells)
     shape = np.array(grid.shape)
     if isinstance(initial, np.ndarray):
-        start = np.unique(initial.astype(int))
+        if initial.dtype == bool:
+            if initial.shape != (grid.n_cells,):
+                raise ValueError(f"a mask of cells must have {grid.n_cells} entries")
+            initial = np.flatnonzero(initial)
+        elif initial.ndim != 1 or not np.issubdtype(initial.dtype, np.integer):
+            raise ValueError("an array must hold whole cell numbers, or a mask of cells")
+        start = np.unique(initial)
         if start.size and (start[0] < 0 or start[-1] >= grid.n_cells):
             raise ValueError("initial has cell numbers that are not in the grid")
     else:
-        if isinstance(initial, Box) and not (
-            np.all(initial.lo >= X.lo) and np.all(initial.hi <= X.hi)
-        ):
+        if not _in_box(initial, X):
             raise ValueError("the initial set leaves the domain")
         start = np.asarray(grid.cells_meeting(initial))
         start = np.flatnonzero(start) if start.dtype == bool else start
@@ -552,7 +587,6 @@ def reachable_cells(
             tube = inclusion_tube(
                 model.linear_bounds, Box(lo, hi), X, period, step=step, order=order
             )
-            # a start cell on the border of the domain does not count as leaving it
             inside &= tube.inside
             for sets in tube.sets:
                 if sets[0] is not None:
