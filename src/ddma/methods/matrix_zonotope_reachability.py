@@ -269,7 +269,9 @@ def _compress(A, b, tol: float = RANK_RTOL):
     truncated at rank r, relative to the largest singular value (so that the size of the noise
     bound does not matter to the linear programs) [elementary: the same solution set when b
     lies in the range of A; the part of b outside the range is returned as the residual, 0 up
-    to rounding when the constraints are consistent]."""
+    to rounding when the constraints are consistent]. The rows are the basis of this row space
+    that a QR decomposition of :math:`V_r^\\top` with column pivoting gives (the first of equal
+    pivots): orthonormal as well, and the same whichever :math:`V_r` the SVD returns."""
     if A.shape[0] == 0:
         return A, b, 0.0
     if not np.any(A):
@@ -278,7 +280,21 @@ def _compress(A, b, tol: float = RANK_RTOL):
     r = int(np.sum(s > tol * s[0]))
     proj = Uu[:, :r].T @ b
     residual = float(np.linalg.norm(b - Uu[:, :r] @ proj))
-    return Vt[:r], proj / s[:r], residual
+    # equal singular values (independent noise of one size) leave V_r open up to a rotation, which
+    # differs between processors, and an order reduction depends on the basis
+    # the pivots of a QR decomposition (Cholesky of V' V, whose diagonal is ``size``); the first of
+    # (nearly) equal ones, as ties are common
+    V, L, picked = Vt[:r], np.zeros((r, Vt.shape[1])), []
+    size = np.sum(V**2, axis=0)
+    for k in range(r):
+        j = int(np.argmax(size >= (1 - 1e-9) * size.max()))
+        L[k] = (V[:, j] @ V - L[:k, j] @ L[:k]) / np.sqrt(size[j])
+        size = size - L[k] ** 2
+        picked.append(j)
+        size[picked] = 0.0
+    Q, R = np.linalg.qr(V[:, picked])
+    Q = Q * np.where(np.diag(R) < 0, -1.0, 1.0)
+    return Q.T @ V, Q.T @ (proj / s[:r]), residual
 
 
 def consistent_models_constrained(

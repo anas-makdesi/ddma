@@ -1,11 +1,11 @@
 Double integrator, start [0, -8]
   radius         proven probability   horizon  cost               state part         input part         reached
   [0.]           1.00000 (0.999)      [<t>]
-                                      centre    141.99 ( 141.21)    74.78 (  74.32)    67.21 ( 66.90)  1.00
+                                      centre    142.09 ( 141.21)    74.81 (  74.32)    67.28 ( 66.90)  1.00
   [0.1]          1.00000 (0.992)      [<t>]
-                                      centre    144.40              76.53              67.88           1.00
-                                           3    143.85 ( 137.42)    76.20 (  73.48)    67.65 ( 63.93)  1.00
-                                           5    143.90 ( 137.49)    76.26 (  73.17)    67.63 ( 64.31)  1.00
+                                      centre    142.09              74.81              67.28           1.00
+                                           3    138.11 ( 137.42)    73.88 (  73.48)    64.23 ( 63.93)  1.00
+                                           5    138.91 ( 137.49)    74.02 (  73.17)    64.89 ( 64.31)  1.00
   [0.3]          0.99998 (0.892)      [<t>]
                                       centre    140.36              74.21              66.15           1.00
                                            3    137.37 ( 137.61)    74.40 (  74.99)    62.97 ( 62.62)  1.00
@@ -14,7 +14,7 @@ Double integrator, start [0, -8]
                                       centre    139.59              74.01              65.58           1.00
                                            3    125.82 ( 126.58)    69.69 (  71.05)    56.14 ( 55.53)  1.00
                                            5    126.75 ( 124.79)    70.70 (  70.38)    56.05 ( 54.41)  1.00
-  0.15 as standard deviation: cost with single inputs 141.99 = 74.78 + 67.21   (141.21 = 74.32 + 66.90)
+  0.15 as standard deviation: cost with single inputs 142.09 = 74.81 + 67.28   (141.21 = 74.32 + 66.90)
   0.15 as variance          : cost with single inputs 147.42 = 77.49 + 69.92   (141.21 = 74.32 + 66.90)
 Double integrator, proven probability at the start against two shortcuts
   radius   proven    leaving never below 1e-4   recursion stopped at a change of 1e-4, 1e-6 (steps)

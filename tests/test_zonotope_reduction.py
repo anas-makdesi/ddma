@@ -472,3 +472,17 @@ def test_elimination_of_an_almost_point_stays_small(seed):
     for S in (Z, Z.reduce(max_constraints=0)):
         B = S.box_hull()
         assert (B.hi - B.lo).max() < 1e-9
+
+
+def test_rounding_does_not_choose_the_pivot():
+    """Entries that are equal up to rounding: the first one is the pivot, in both orders."""
+    from ddma.core.zonotope_reduction import _rref
+
+    A = np.array([[0.5, 1.0, -1.0, 0.3], [0.2, 0.7, 0.4, 0.7]])
+    b = np.array([0.1, -0.2])
+    first = _rref(A, b, np.zeros(2))
+    for sign in (1, -1):
+        noise = sign * 1e-13 * np.array([[0, 1, 1, 0], [0, -1, 0, 1]])
+        other = _rref(A + noise, b, np.zeros(2))
+        np.testing.assert_allclose(other[0], first[0], atol=1e-11)
+        np.testing.assert_allclose(other[1], first[1], atol=1e-11)

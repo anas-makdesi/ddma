@@ -311,7 +311,7 @@ def test_no_rate_is_lost_when_the_solver_misses_by_a_little(repro, monkeypatch):
     monkeypatch.setattr(hc, "_design_sdp", misses)
     d = simulation_function(s, am.system, P, am.Q, K=K, method="sdp")
     assert all(missed) and len(d.tried) == len(missed) == 10
-    assert best.gain < d.function.gain < 0.76  # 0.799 without the best rate
+    assert best.gain <= d.function.gain < 0.76  # 0.799 without the best rate
     M, rate = d.function.M, d.function.rate
     assert check_quadratic_decay(M, s.A + s.B @ K, s.C, rate, "continuous")[0]
 
@@ -333,3 +333,28 @@ def test_no_certificate_above_the_stability_margin(A, rate):
         simulation_function(
             s, am.system, am.P, am.Q, K=np.zeros((1, 3)), rate=rate, method="sdp"
         )  # fmt: skip
+
+
+@pytest.mark.skipif(not sdp_available(), reason="needs CVXPY")
+@pytest.mark.parametrize("miss", [1e-4, 1e-2, None])
+def test_the_sdp_never_ends_above_the_lyapunov_equation(repro, monkeypatch, miss):
+    """A solver that misses by more gave a valid but larger gain (0.875 for 1e-4, on Windows once
+    0.7545 against 0.7535)."""
+    from ddma.methods import hierarchical_control as hc
+
+    s, P, am = repro.robot()
+    K = np.kron(repro.PAPER_K, np.eye(2))
+    design = hc._design_sdp
+
+    def misses(*args, **kw):
+        if miss is None:  # the solver fails
+            return None
+        M, Kv = design(*args, **kw)
+        return M - miss * np.eye(6), Kv
+
+    monkeypatch.setattr(hc, "_design_sdp", misses)
+    d = simulation_function(s, am.system, P, am.Q, K=K, method="sdp")
+    simple = simulation_function(s, am.system, P, am.Q, K=K, method="lyapunov")
+    assert len(d.tried) == len(simple.tried) == 10
+    for (rate, gain), (same, other) in zip(d.tried, simple.tried):
+        assert rate == same and gain <= other * (1 + 1e-12)
