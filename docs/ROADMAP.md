@@ -204,7 +204,7 @@ join the wave whose machinery they need.
 | 13 Reduction beyond linear systems | 268 (methods catalogue) | Le Coënt, Fribourg 2020 | M2.54 | done [#306](https://github.com/anas-makdesi/ddma/pull/306) |
 | 14 Hybrid systems and timing | 76 (methods catalogue) | Gleizer, Mazo 2021 (HSCC and L-CSS) | M2.62 | done [#329](https://github.com/anas-makdesi/ddma/pull/329) |
 | 14 Hybrid systems and timing | 66 (methods catalogue) | Girard, Martin 2012 | M2.63 | done [#333](https://github.com/anas-makdesi/ddma/pull/333) |
-| 14 Hybrid systems and timing | 43 (methods catalogue) | Alur, Dill 1994 | M2.64 | done [#PRNUM](https://github.com/anas-makdesi/ddma/pull/PRNUM) |
+| 14 Hybrid systems and timing | 43 (methods catalogue) | Alur, Dill 1994 | M2.64 | done [#335](https://github.com/anas-makdesi/ddma/pull/335) |
 | before wave 5 | 28 | Saoud et al. 2026, complete abstractions | M5.3 | done but for the data-driven part [#178](https://github.com/anas-makdesi/ddma/pull/178), [#184](https://github.com/anas-makdesi/ddma/pull/184) |
 
 ## M0: Foundations
@@ -401,7 +401,7 @@ in wave order. MATLAB parity of each method is tracked on the [parity](guides/pa
 | M2.61 | **Pirastehzad, van der Schaft, Besselink (IEEE TAC 2026)**: a large linear system controlled through a small one, with the error measured against the energy of the signals. Wave 13, methods catalogue #158 (second part). | A controller for one or two states runs a circuit with 21, with a proven bound on the energy of the output error. | done: Python [#322](https://github.com/anas-makdesi/ddma/pull/322) (`ddma.methods.energy_abstraction`, R-0164), no core change; the source's definition also accepts useless small models, ddma's search avoids them by default; MATLAB planned |
 | M2.62 | **Gleizer, Mazo (HSCC 2021 and IEEE L-CSS 2021)**: when an event-triggered controller samples, and how often on average. Wave 14, methods catalogue #76. | Finite models of sampling times, where the length of a step is decided by the state. | done: Python [#329](https://github.com/anas-makdesi/ddma/pull/329) (`ddma.methods.event_triggered_traffic`, `ddma.synthesis.mean_cycle`, R-0182), no core change; small errors in the sources corrected; not reproduced: one count of states (84, printed 109), five of the nine columns with three states of the journal version; not in the comparison (computes no controller); MATLAB planned |
 | M2.63 | **Girard, Martin (IEEE TAC 2012)**: reach a target and stay in it with a controller that changes at cell borders. Wave 14, methods catalogue #66. | The first controller built on the hybrid part of the core, with steps that end at an event. | done: Python [#333](https://github.com/anas-makdesi/ddma/pull/333) (`ddma.methods.simplex_control`, R-0183), no core change; the pendulum's table reproduced with another choice of one matrix than printed; not in the comparison yet (needs a closed loop in continuous time); MATLAB planned |
-| M2.64 | **Alur, Dill (TCS 1994)**: timed automata, checked on the finite automaton of clock regions. Wave 14, methods catalogue #43. | The first finite model that keeps the order of events and forgets the times. | done: Python [#PRNUM](https://github.com/anas-makdesi/ddma/pull/PRNUM) (`ddma.methods.timed_automata`, `ddma.synthesis.emptiness`, R-0184); core: relation kind `time_abstract_simulation`; two figures of the source corrected; not in the comparison (computes no controller); zones not built; MATLAB planned |
+| M2.64 | **Alur, Dill (TCS 1994)**: timed automata, checked on the finite automaton of clock regions. Wave 14, methods catalogue #43. | The first finite model that keeps the order of events and forgets the times. | done: Python [#335](https://github.com/anas-makdesi/ddma/pull/335) (`ddma.methods.timed_automata`, `ddma.synthesis.emptiness`, R-0184); core: relation kind `time_abstract_simulation`; two figures of the source corrected; not in the comparison (computes no controller); zones not built; MATLAB planned |
 
 Before each method's pull request, a short reading thread checks the suspected errors noted in
 the method notes against the published version.
@@ -680,7 +680,7 @@ linked in the M0 and M1 tables.
 | [#319](https://github.com/anas-makdesi/ddma/pull/319) | M2.53 |
 | [#329](https://github.com/anas-makdesi/ddma/pull/329) | M2.62 |
 | [#333](https://github.com/anas-makdesi/ddma/pull/333) | M2.63 |
-| [#PRNUM](https://github.com/anas-makdesi/ddma/pull/PRNUM) | M2.64 |
+| [#335](https://github.com/anas-makdesi/ddma/pull/335) | M2.64 |
 | [#322](https://github.com/anas-makdesi/ddma/pull/322) | M2.61 |
 | [#316](https://github.com/anas-makdesi/ddma/pull/316) | M2.58 |
 | [#314](https://github.com/anas-makdesi/ddma/pull/314) | M2.59 |
