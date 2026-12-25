@@ -29,6 +29,7 @@ Two points hold for many methods and are not repeated:
 | [Tabuada and Pappas 2006](../methods/tabuada2006linear.md) | more general observation regions |
 | [Girard and Martin 2012](../methods/girard2012synthesis.md) | an entry in the comparison, which needs a closed loop in continuous time; outside disturbances; a target of which only a part is kept invariant; error boxes worked out automatically |
 | [Alur and Dill 1994](../methods/alur1994theory.md) | zones in place of regions, for larger constants and more clocks; the untimed automaton as an input of the synthesis solvers; a controller for timed automata (a game) |
+| [Habeeb, Gupta and Prabhakar 2024](../methods/habeeb2024approximate.md) | joint bounds for the difference of two nearly equal networks; the gap only for inputs as close as the runs really are; other norms, to make $h$ smaller; nonlinear plants; the VCAS networks of Tables II and III |
 | [Kloetzer and Belta 2008](../methods/kloetzer2008fully.md) | an entry in the comparison, which needs a closed loop in continuous time |
 | [Symmetries](../guides/symmetry.md) | the translation-invariant abstraction for the other vehicle benchmarks (10 s against 424 s in the one case tried) |
 | [Zamani et al. 2018](../methods/zamani2018symbolic.md) | an unknown disturbance on the plant behind a network; measurement errors together with delays |

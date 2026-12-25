@@ -1,0 +1,51 @@
+== Theorem 1 with the printed L and epsilon ==
+Table III: 8 of 12 printed bounds agree
+  L = 1, plant (4): printed 50.557, Theorem 1 gives 4.184e+04
+  L = 1, plant (5): printed 1.481, Theorem 1 gives 2.828
+  L = 2, plant (4): printed 50.557, Theorem 1 gives 1.254e+08
+  L = 2, plant (5): printed 1.481, Theorem 1 gives 29.43
+Table VI: 5 of 5 printed bounds agree
+Table VII: 5 of 5 printed bounds agree
+Table VIII: 38 of 40 printed bounds agree
+  L = 1000, k = 10: printed 4.81e+16, Theorem 1 gives 4.252e+25
+  L = 1000, k = 100: printed 2.25e+161, Theorem 1 gives 7.292e+259
+  Table III, rows L = 1 and 2: the bound of the row L = 0.1 is 50.557
+  Table VIII, row L = 1000: L = 100 would give 4.81e+16 and 2.25e+161
+
+== The example of Figs. 2, 5 and 6 ==
+N1(1, -1) = (6, 19); the source prints 8 and 24
+merged network of Fig. 6, nodes per layer: (4, 10, 6, 6, 5, 5, 2)
+on [0, 1]^2 with L = 1 the smallest epsilon is 139.0000, attained at distance 2.0000 of the inputs and 141.0000 of the outputs
+
+== Table IV: sizes of the merged networks (L = 1, box [0, 60] x [0, 40]) ==
+pair      nodes as printed   smallest epsilon, own networks
+  5/10    True               1.11 to 1.19
+  5/50    True               2.48 to 2.58
+ 10/50    True               1.52 to 1.62
+  5/100   True               2.45 to 2.55
+ 10/100   True               1.54 to 1.64
+  5/500   True
+ 50/500   True
+100/500   True
+
+== Table I: the five sizes of rocket controllers, own networks ==
+pair        smallest epsilon at L = 0        L = 1            L = 10
+N_1/N_2     4.08 to  4.28    0.08 to  0.28    0.08 to  0.28
+N_1/N_5     4.04 to  4.24    0.03 to  0.23    0.03 to  0.23
+
+== Table VI: distance of the closed loops ==
+In the source N_1 and N_5 are 69.4564 apart after 600 steps. Two runs with speeds in
+[0, 40] differ by at most 40 in speed and 24 in height, together 64.
+So a run is outside the box on which epsilon was found: True
+own networks, start (50, 30), up to 600 steps:
+  N_1/N_2: a bound is proven up to step 39: 11.4, measured below 0.1: True
+           after 600 steps: measured below 1: True, Theorem 1 with L = 1 says 3.2e+24
+  N_1/N_5: a bound is proven up to step 41: 11.4, measured below 0.1: True
+           after 600 steps: measured below 1: True, Theorem 1 with L = 1 says 2.7e+24
+
+== Table V: a small network and a changed copy, box [0, 10]^2 ==
+change    smallest epsilon at L = 1    at L = 10000    (largest slope of the network)
+0.0001    1940.14                   0.1414          112
+0.1       2079.86                   139.9           112
+1         2782                      842             112
+5         73250                     7.325e+04       112
