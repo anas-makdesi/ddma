@@ -265,14 +265,14 @@ class MinimalSimulatingMap(RecordsData):
         sign pattern) or the disturbance bounds are wrong.
 
         For data read with an error the test is only necessary: False shows, up to rounding
-        (``tol`` is then relative to the largest value), that an assumption or an error box is
+        (allowed for on top of ``tol``), that an assumption or an error box is
         wrong; True does not show that they are right.
         """
         if self.z_error is not None or self.r_error is not None:
             top = self.R if self.r_error is None else self.R - self.r_error[0]
-            tol = tol * max(1.0, float(np.max(np.abs(self.R), initial=0.0)))
+            tol = tol + 1e-15 * np.max(np.abs(self.R), axis=0, initial=0.0)
             ok = [
-                self.bounds(self._sided_places(i)[0])[0][:, i] <= top[:, i] + tol
+                self.bounds(self._sided_places(i)[0])[0][:, i] <= top[:, i] + tol[i]
                 for i in range(self.m)
             ]
             return bool(np.all(ok))

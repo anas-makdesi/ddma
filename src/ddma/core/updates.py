@@ -489,8 +489,8 @@ def _check_new(data, new, model) -> None:
         raise TypeError("data and new must be TransitionData")
     if new.states is None and len(new):
         raise ValueError("the update step needs exact states")
-    if len(new) and not new.sampling.exact_states:
-        check = getattr(model, "_check_error", None)
+    check = getattr(model, "_check_error", None)
+    if len(new) and (check is not None or not new.sampling.exact_states):
         if check is None:
             raise ValueError(
                 "the new states were read by a sensor with an error, and "

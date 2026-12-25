@@ -45,7 +45,7 @@ def error_bounds(error, d: int, name: str = "error"):
         if len(error) != 2:
             raise ValueError(f"{name}: a tuple must be the pair (lo, hi)")
         lo, hi = error
-        if d == 2 and np.ndim(lo) == 0 and np.ndim(hi) == 0 and lo >= 0:
+        if d == 2 and np.ndim(lo) == 0 and np.ndim(hi) == 0 and lo >= 0 and hi > 0:
             raise ValueError(
                 f"{name}: {error} could be the pair (lo, hi) or one radius per coordinate; give "
                 "a Box, or an array of the two radii"

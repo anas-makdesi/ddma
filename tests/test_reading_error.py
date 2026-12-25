@@ -80,8 +80,10 @@ def test_error_bounds():
     for bad in (-0.1, (0.2, 0.1), (0.0, np.inf), [0.1, 0.1, 0.1]):
         with pytest.raises(ValueError):
             error_bounds(bad, 2)
-    with pytest.raises(ValueError, match="one radius per coordinate"):
-        error_bounds((0.05, 0.1), 2)  # BoxMeasurement reads this as two radii
+    for two_radii in ((0.05, 0.1), (0.1, 0.1)):  # as BoxMeasurement would read them
+        with pytest.raises(ValueError, match="one radius per coordinate"):
+            error_bounds(two_radii, 2)
+    assert error_bounds((-0.0, 0.0), 2) is None
     np.testing.assert_array_equal(error_bounds((-0.1, 0.2), 2), [[-0.1] * 2, [0.2] * 2])
 
 
@@ -187,6 +189,8 @@ def test_inconsistent_readings_are_noticed():
     assert ok.is_consistent()  # the order of the true points is unknown
     large = [[1000000.42], [1000000.20]]  # exactly at the limit, up to rounding
     assert MinimalSimulatingMap([[0.0], [0.0]], large, -0.01, 0.01, r_error=0.1).is_consistent()
+    wrong = MinimalSimulatingMap([[0.0], [1.0]], [[1005.0], [1000.0]], z_error=0.1, r_error=0.1)
+    assert not wrong.is_consistent(tol=0.01)  # tol stays absolute
 
 
 def test_monitor_refuses_models_of_readings():
@@ -345,6 +349,7 @@ def test_trajectories_read_each_state_once():
 
 def test_records_keep_the_error():
     small, large = Box([-0.1] * 2, [0.1] * 2), Box([0.0] * 2, [0.2] * 2)
+    small_noise = Uncertainty(small)
     a = _room(small).sample_transitions(np.random.default_rng(0), 5)
     b = _room(large).sample_transitions(np.random.default_rng(1), 5)
     t = _room(None).sample_transitions(np.random.default_rng(2), 5)
@@ -366,6 +371,16 @@ def test_records_keep_the_error():
     whole = back.extend(a)  # still combinable, and still without a box
     assert not whole.sampling.exact_states and whole.sampling.error_box is None
     assert back.extend(a, sampling=a.sampling).sampling is a.sampling
+    biased = Sampling(
+        measured=("states", "successors"), measurement_noise=Uncertainty(Box([0.05] * 2, [0.1] * 2))
+    )
+    with pytest.raises(ValueError, match="0 for exact states"):
+        t.extend(t, sampling=biased)
+    static = TransitionData(
+        np.zeros((3, 0)), np.zeros((3, 1)), np.zeros((3, 2)),
+        sampling=Sampling(measured=("successors",), measurement_noise=small_noise),
+    )  # fmt: skip
+    assert static.with_sampling(static.sampling.replace(note="x")).reading_error[1].shape == (2,)
     for shrink in (lambda: a.extend(b, sampling=a.sampling), lambda: b.with_sampling(a.sampling)):
         with pytest.raises(ValueError, match="smaller reading error"):
             shrink()
@@ -414,6 +429,9 @@ def test_update_step_refuses_readings_the_model_does_not_cover():
     for v in (None, 0.05):
         with pytest.raises(ValueError, match="outside the model's error box"):
             step(v)
+    new = TransitionData(*new.readings())  # exact data do not fit a biased sensor
+    with pytest.raises(ValueError, match="outside the model's error box"):
+        step(Box([0.05], [0.1]))
 
 
 # ------------------------------------------------------------------ from data to controller

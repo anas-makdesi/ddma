@@ -301,11 +301,11 @@ class TransitionData:
 
     @property
     def reading_error(self):
-        """``(lo, hi)``, arrays (n_x,): the box V of the errors of the recorded states and
-        successors; zeros for exact states. Raises ValueError when the record says that they
+        """``(lo, hi)``, one entry per column of the successors: the box V of
+        the errors of the recorded states and successors; zeros for exact states. Raises ValueError when the record says that they
         were read with an error but holds no box for it."""
         self._need_states()
-        box = self._error_box(self.sampling, self.n_x)
+        box = self._error_box(self.sampling, self.successors.shape[1])
         if box is None:
             raise ValueError("the sampling record holds no box for the error of the readings")
         return box
@@ -402,7 +402,7 @@ class TransitionData:
         from .timedomain import Uncertainty
 
         measured = tuple(dict.fromkeys(f for p in parts for f in p.sampling.measured))
-        boxes = [p._error_box(p.sampling, p.n_x) for p in parts]
+        boxes = [p._error_box(p.sampling, p.successors.shape[1]) for p in parts]
         if any(b is None for b in boxes):
             return {"measured": measured}
         lo, hi = np.min([b[0] for b in boxes], axis=0), np.max([b[1] for b in boxes], axis=0)
@@ -410,22 +410,28 @@ class TransitionData:
 
     @classmethod
     def _check_reading_record(cls, parts, sampling) -> None:
-        """Refuse a record that states a smaller reading error than the parts have."""
+        """Refuse a record that states a smaller reading error than the parts have (exact parts
+        have the box {0})."""
         for p in parts:
-            if p.sampling.exact_states:
+            if p.states is None:
                 continue
-            read = {"states", "successors"} & set(p.sampling.measured)
+            exact = p.sampling.exact_states
+            if exact and (sampling is None or sampling.exact_states):
+                continue
+            read = set() if exact else {"states", "successors"} & set(p.sampling.measured)
             if sampling is None or not read <= set(sampling.measured):
                 raise ValueError(
                     "some states were read with an error; the given record must say so too "
                     "(measured and measurement_noise)"
                 )
-            old, new = (cls._error_box(s, p.n_x) for s in (p.sampling, sampling))
+            d = p.successors.shape[1]
+            old, new = (cls._error_box(s, d) for s in (p.sampling, sampling))
             if old is None or new is None:  # no box: reading_error refuses, nothing is claimed
                 continue
             if np.any(new[0] > old[0]) or np.any(new[1] < old[1]):
                 raise ValueError(
-                    "the given record states a smaller reading error than that of the data"
+                    "the given record states a smaller reading error than that of the data (its "
+                    "box must contain every error, 0 for exact states)"
                 )
 
     @classmethod
