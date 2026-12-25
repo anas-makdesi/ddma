@@ -517,7 +517,8 @@ def build_jacobian_bound_abstraction(
 ):
     """Grid abstraction of :math:`x^+ \\in f(x, u) + W` from Jacobian bounds: for each cell
     of a uniform grid of ``cells`` per axis of the box ``X`` (or a
-    :class:`ddma.RectangularPartition` of exactly ``X``) and each input point of ``inputs``
+    :class:`ddma.RectangularPartition`, :class:`ddma.AdaptiveBoxPartition` or
+    :class:`ddma.BoxPartition` of exactly ``X``) and each input point of ``inputs``
     (p, n_u), the box :meth:`JacobianBoundImage.box_image` of the cell; the successors are the
     closed cells meeting it; a pair whose box leaves ``X`` is disabled (unless
     ``assume_invariant``, see :func:`ddma.methods.symbolic.build_box_abstraction`; with
@@ -529,12 +530,11 @@ def build_jacobian_bound_abstraction(
     :func:`ddma.reach_avoid` and :func:`safety_controller`).
     ``system``: the concrete (discrete-time) system record, the concrete side of
     :meth:`ddma.methods.symbolic.GridAbstraction.as_abstraction`."""
-    from .. import RectangularPartition
     from .symbolic import build_box_abstraction
 
     srcs = (CONE_SOURCE, VERTEX_SOURCE if image.final == "vertices" else LP_SOURCE, FRR_DEF)
     domain = "X times the inputs used"
-    if cells_may_leave_X and isinstance(cells, RectangularPartition):
+    if cells_may_leave_X and hasattr(cells, "cell_boxes"):
         domain = (
             f"the partition box [{np.round(cells.lo, 12).tolist()}, "
             f"{np.round(cells.hi, 12).tolist()}] (which contains X) times the inputs used"

@@ -20,7 +20,7 @@ harness), :mod:`ddma.benchmarks`, :mod:`ddma.numerics` (shared numerics), :mod:`
 """
 
 from .core.data import TransitionData
-from .core.multiresolution import AdaptiveBoxPartition, PartitionHierarchy
+from .core.multiresolution import AdaptiveBoxPartition, BoxPartition, PartitionHierarchy
 from .core.partitions import FinitePointPartition
 from .core.rectangular import ClippedGrid, RectangularPartition, UnboundedGrid
 from .methods.bounded_derivatives import (
@@ -78,6 +78,7 @@ __all__ = [
     "set_num_threads",
     "FinitePointPartition",
     "AdaptiveBoxPartition",
+    "BoxPartition",
     "PartitionHierarchy",
     "ClippedGrid",
     "RectangularPartition",

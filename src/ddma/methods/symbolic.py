@@ -31,10 +31,19 @@ one-step reachable set of a cell (``box_image(lo, hi, u)``), for example the two
 of mixed-monotone systems in :mod:`ddma.methods.mixed_monotone` (Coogan and Arcak 2015, Thm. 2);
 a union of boxes (a disturbance set made of several boxes) is allowed.
 
+**Cells of any size and place** (roadmap M3.2): both builders also take a partition into boxes
+that is not a grid (:class:`ddma.AdaptiveBoxPartition`, :class:`ddma.BoxPartition`), so that a
+corner of the space gets small cells and the rest stays coarse. Def. VIII.3 asks for a cover by
+non-empty closed hyper-intervals (i) and uses the centre and the half-widths of each one (iii),
+not equal sizes, so Thm. VIII.4 covers this case as it does a uniform grid (outside the box a
+pair is disabled instead of using overflow cells, as for every grid here). The successor cells
+of each pair are then stored one by one (:attr:`GridAbstraction.succ_ptr`), since they form no
+index box.
+
 Periodic coordinates (Thm. VIII.7, e.g. an angle) are an option of :func:`build_abstraction`
 (``periodic``). Not yet covered (see docs/methods/reissig2017.md): measurement errors
 (Sec. VI-B), finer covers of a cell (remark after Thm. VIII.4), periodic axes on
-non-uniform grids.
+non-uniform grids (``AdaptiveBoxPartition(grid)`` takes them).
 """
 
 from __future__ import annotations
@@ -62,6 +71,11 @@ REISSIG = "reissig2017feedback"
 FRR_SOURCE = Citation(REISSIG, "Defs. VIII.2, VIII.3, Thm. VIII.4")
 GROWTH_SOURCE = Citation(REISSIG, "Thm. VIII.5 (growth bound from a Lipschitz matrix)")
 PERIODIC_SOURCE = Citation(REISSIG, "Thm. VIII.7 (periodic dynamics)")
+
+UNEVEN_PERIODIC = (
+    "periodic axes need a uniform grid, or cells that form no grid: AdaptiveBoxPartition(grid) "
+    "takes a grid with uneven edges"
+)
 
 # relative outward margin on computed radii and on cell half-widths (floating-point rounding
 # of the matrix exponential, and cell lookup placing x a few ulp outside its cell)
@@ -265,6 +279,11 @@ class GridAbstraction:
     the boxes stays sound [elementary]). :meth:`successor_cells`, :meth:`n_transitions`,
     :func:`ddma.safety` and :func:`ddma.reach_avoid` then use the exact rows.
 
+    On cells that form no grid (:class:`ddma.AdaptiveBoxPartition`, :class:`ddma.BoxPartition`)
+    there are no index boxes: ``first`` and ``last`` are ``None``, ``succ_ptr`` and
+    ``succ_idx`` hold the successors, ``X.shape`` is ``(n_cells,)``, and :attr:`radius` is
+    the largest over the cells (:attr:`radius_patterns` has each cell's own).
+
     This is the one grid-abstraction class of ddma (final pass FP-4, 2026-12-12); every
     grid abstraction is a form of it:
 
@@ -312,7 +331,8 @@ class GridAbstraction:
     #: their own, below)
     #: on a :class:`ddma.ClippedGrid` (:func:`build_abstraction` with ``clip=True``):
     #: the growth radii (k, p, n) of the k distinct cell shapes (row 0: a whole lattice
-    #: cell, also :attr:`radius`) and the shape index (n_q,) of every cell; None otherwise
+    #: cell, also :attr:`radius`) and the shape index (n_q,) of every cell. The same on cells
+    #: of different sizes, where no row is special. None otherwise
     radius_patterns = None
     radius_pattern = None
     #: the box on which pairs are enabled (an enabled reach box lies in it), a
@@ -471,7 +491,7 @@ class GridAbstraction:
         q = np.full(len(x), -1, np.int64)
         inside = np.flatnonzero(np.asarray(self.X.contains(x), bool))
         if inside.size:
-            q[inside] = np.ravel_multi_index(tuple(self.X.locate(x[inside]).T), self.X.shape)
+            q[inside] = self.X.index_of(x[inside])
         return q
 
     def cells_inside(self, box_lo, box_hi) -> np.ndarray:
@@ -502,6 +522,7 @@ class GridAbstraction:
             raise ValueError("a lazy abstraction stores no transitions; build it eagerly")
         if self.succ_ptr is not None:
             return int(self.succ_ptr[-1])
+        self._need_index_boxes()
         if self.parts_first is None:
             k = np.prod(self.last.astype(np.int64) - self.first + 1, axis=-1)
             return int(k[self.enabled].sum())
@@ -516,6 +537,7 @@ class GridAbstraction:
         if self.succ_ptr is not None:
             i = int(q) * self.n_inputs + int(p)
             return np.asarray(self.succ_idx[self.succ_ptr[i] : self.succ_ptr[i + 1]], np.intp)
+        self._need_index_boxes()
         if self.parts_first is None:
             boxes = [(self.first[q, p], self.last[q, p])]
         else:
@@ -527,8 +549,16 @@ class GridAbstraction:
             out.append(np.ravel_multi_index(tuple(g.ravel() for g in grid), self.X.shape))
         return np.unique(np.concatenate(out))
 
+    def _need_index_boxes(self):
+        if self.first is None:
+            raise ValueError(
+                "the cells form no grid, so there are no index boxes of successors: read "
+                "successor_cells, or the rows succ_ptr and succ_idx"
+            )
+
     def pair_boxes(self, q, p):
         """``(enabled, first, last)`` of the pairs ``(q[i], p[i])``."""
+        self._need_index_boxes()
         q, p = np.asarray(q), np.asarray(p)
         return self.enabled[q, p], self.first[q, p], self.last[q, p]
 
@@ -618,9 +648,19 @@ def _half_width_patterns(Xp, widths):
     """``(half_pat, pat)``: the distinct cell half-widths of a grid and, per cell, the row
     of ``half_pat`` it has. Row 0 is a whole lattice cell (``widths / 2``). For a uniform
     grid ``pat`` is None (every cell is row 0); for a :class:`ddma.ClippedGrid` the cells
-    on clipped faces have their own half-widths (at most 3^n rows)."""
+    on clipped faces have their own half-widths (at most 3^n rows). ``widths`` None: cells of
+    different sizes; sizes that agree up to rounding share a row, which holds the largest."""
     from .. import ClippedGrid
 
+    if widths is None:
+        lo, hi = Xp.cell_boxes(np.arange(Xp.n_cells))
+        half = (hi - lo) / 2
+        unit = 10.0 ** (np.floor(np.log10(half)) - 11)
+        _, pat = np.unique(np.rint(half / unit) * unit, axis=0, return_inverse=True)
+        pat = np.asarray(pat).ravel()
+        half_pat = np.zeros((int(pat.max()) + 1, half.shape[1]))
+        np.maximum.at(half_pat, pat, half)
+        return half_pat, pat
     widths = np.asarray(widths, float)
     if not isinstance(Xp, ClippedGrid):
         return (widths / 2)[None], None
@@ -652,7 +692,9 @@ def _half_width_patterns(Xp, widths):
 def _check_period(Xp, X_lo, X_hi, per):
     """On a periodic axis the grid must cover exactly the box X (its extent is the
     period); a centred grid or a larger partition would change the period."""
-    lat = getattr(Xp, "lattice_edges", Xp.edges)  # a clipped grid: its lattice's extent
+    lat = getattr(Xp, "lattice_edges", None)  # a clipped grid: its lattice's extent
+    if lat is None:
+        lat = list(zip(Xp.lo, Xp.hi))
     for j in np.flatnonzero(per):
         tol = 1e-12 * (1 + abs(X_lo[j]) + abs(X_hi[j]))
         lo_j, hi_j = lat[j][0], lat[j][-1]
@@ -739,6 +781,128 @@ def _attach_rows(abst, start, count, per):
     abst.periodic = tuple(int(j) for j in np.flatnonzero(per))
 
 
+def _even_lattice(Xp):
+    """``(lo, widths)`` of a given grid whose edges are ``lo + j widths`` closely enough for
+    index arithmetic (a quarter of its tolerance, a relative 1e-9 of a width); ValueError
+    otherwise. Equal neighbouring widths are not enough: their errors add up along the axis."""
+    from .. import ClippedGrid
+
+    if isinstance(Xp, ClippedGrid):
+        return Xp.lattice()
+    width = (np.asarray(Xp.hi) - Xp.lo) / np.asarray(Xp.shape)
+    for e, a, w in zip(Xp.edges, Xp.lo, width):
+        if np.any(np.abs(e - (a + np.arange(len(e)) * w)) > 0.25e-9 * w):
+            raise ValueError(UNEVEN_PERIODIC)
+    return np.array(Xp.lo, float), width
+
+
+def _is_free(cells) -> bool:
+    """Whether ``cells`` is a partition into boxes that is not a product grid."""
+    from .. import RectangularPartition
+
+    return getattr(cells, "cells_are_boxes", False) and not isinstance(cells, RectangularPartition)
+
+
+def _given_partition(cells, X_lo, X_hi, may_leave_X: bool):
+    """Checks of a partition given instead of counts: it covers X (exactly, unless
+    ``may_leave_X``), is bounded, and its cells fill its box."""
+    from ..core.multiresolution import _check_fills
+
+    if not np.all(np.isfinite([cells.lo, cells.hi])):
+        raise ValueError("this builder needs bounded cells (UnboundedGrid is for hybrid models)")
+    if may_leave_X:
+        tol = 1e-12 * (1 + max(np.abs(X_lo).max(), np.abs(X_hi).max()))
+        if (
+            cells.ndim != X_lo.size
+            or np.any(cells.lo > X_lo + tol)
+            or np.any(cells.hi < X_hi - tol)
+        ):
+            raise ValueError("the partition's box must contain X")
+    elif cells.ndim != X_lo.size or not (
+        np.allclose(cells.lo, X_lo, rtol=0, atol=1e-12 * (1 + np.abs(X_lo)).max())
+        and np.allclose(cells.hi, X_hi, rtol=0, atol=1e-12 * (1 + np.abs(X_hi)).max())
+    ):
+        raise ValueError("the partition's box must be X")
+    if _is_free(cells):
+        _check_fills(cells, "the state partition")
+    return cells
+
+
+def _border(Xp, X_lo, X_hi):
+    """The box in which successors must lie: X and the cells. Where the cells end at X up to
+    rounding of their edges, their end is the border: every state up to it has a cell."""
+    size = 1 + np.maximum(np.abs(Xp.lo), np.abs(Xp.hi))  # per axis; an infinite X never fits
+    lo = np.where(np.abs(Xp.lo - X_lo) <= 1e-12 * size, Xp.lo, np.maximum(X_lo, Xp.lo))
+    hi = np.where(np.abs(Xp.hi - X_hi) <= 1e-12 * size, Xp.hi, np.minimum(X_hi, Xp.hi))
+    return lo, hi
+
+
+def _wrap_boxes(a, b, lo, hi, per):
+    """The boxes ``[a, b]`` (k, n) modulo the period ``hi - lo`` on the axes ``per``:
+    ``(row, a, b)``, up to two boxes per row and periodic axis."""
+    row = np.arange(len(a))
+    for j in np.flatnonzero(per):
+        length = hi[j] - lo[j]
+        whole = ~np.isfinite(a[:, j]) | ~np.isfinite(b[:, j]) | (b[:, j] - a[:, j] >= length)
+        a_j, b_j = np.where(whole, lo[j], a[:, j]), np.where(whole, hi[j], b[:, j])
+        turns = np.where(whole, 0.0, np.floor((a_j - lo[j]) / length)) * length
+        a_j, b_j = a_j - turns, b_j - turns
+        over = ~whole & (b_j >= hi[j])  # the top of the period is also its bottom
+        a, b = np.vstack([a, a[over]]), np.vstack([b, b[over]])
+        a[:, j] = np.concatenate([a_j, np.full(over.sum(), lo[j])])
+        b[:, j] = np.concatenate([np.minimum(b_j, hi[j]), b_j[over] - length])
+        row = np.concatenate([row, row[over]])
+    return row, a, b
+
+
+class _FreeRows:
+    """Successor rows on cells that form no grid: per input the closed cells that meet the
+    reach boxes (up to a relative 1e-9 of the smallest cell width of each axis, as on a
+    grid, and at least a few units of the last place: next to a tiny cell the first is less
+    than one, and a box that ends on the border of a period would miss its other side)."""
+
+    def __init__(self, Xp, n_p, per):
+        lo, hi = Xp.cell_boxes(np.arange(Xp.n_cells))
+        self.X, self.per, self.tol = Xp, per, 1e-9 * (hi - lo).min(axis=0)
+        self.lens, self.idx = np.zeros((Xp.n_cells, n_p), np.int64), []
+
+    def add(self, p, ok, ylo, yhi):
+        """The successors of the pairs ``(q, p)`` with ``ok[q]``: the union over the boxes
+        ``ylo``, ``yhi`` (L, n_q, n)."""
+        from ..core.multiresolution import boxes_to_cells
+
+        q = np.flatnonzero(ok)
+        L, n = ylo.shape[0], ylo.shape[2]
+        a, b = ylo[:, q].reshape(-1, n), yhi[:, q].reshape(-1, n)
+        big = np.maximum(np.abs(self.X.lo), np.abs(self.X.hi))
+        a, b = (
+            c + s * np.maximum(self.tol, 4 * np.spacing(np.where(ok, np.maximum(abs(c), big), 0)))
+            for c, s in ((a, -1), (b, 1))
+            for ok in (np.isfinite(c),)
+        )
+        row, a, b = _wrap_boxes(a, b, self.X.lo, self.X.hi, self.per)
+        ptr, idx = boxes_to_cells(self.X, a, b, closed=True)
+        pair = np.tile(q, L)[np.repeat(row, np.diff(ptr))] if q.size else idx
+        if len(row) > q.size:  # several boxes per pair: their union
+            pair, idx = np.divmod(np.unique(pair * self.X.n_cells + idx), self.X.n_cells)
+        self.lens[:, p] = np.bincount(pair, minlength=self.X.n_cells)
+        if np.any(self.lens[q, p] == 0):  # cannot happen: the cells fill X
+            raise RuntimeError("an enabled pair has no successor cell")
+        self.idx.append(idx.astype(np.int32 if self.X.n_cells < 2**31 else np.int64))
+
+    def store(self, abst):
+        """Write ``succ_ptr`` and ``succ_idx`` of ``abst`` (pair ``q * n_p + p``)."""
+        ptr = np.concatenate([[0], np.cumsum(self.lens.ravel())])
+        out = np.empty(int(ptr[-1]), np.int64)
+        for p, idx in enumerate(self.idx):
+            size = self.lens[:, p]
+            at = ptr[np.arange(len(size)) * self.lens.shape[1] + p]
+            out[np.repeat(at - (np.cumsum(size) - size), size) + np.arange(idx.size)] = idx
+        abst.succ_ptr, abst.succ_idx = ptr, out
+        abst.first = abst.last = None
+        abst.periodic = tuple(int(j) for j in np.flatnonzero(self.per))
+
+
 def grid_partition(X, cells, centred=False, clip=False):
     """Uniform grid of ``cells`` per axis on the box ``X``; with ``centred`` the cell
     centres lie on both ends of every axis (spacing ``(hi - lo) / (cells - 1)``), so the
@@ -784,7 +948,8 @@ def build_abstraction(
     system=None,
     method_name: str | None = None,
 ) -> GridAbstraction:
-    """The abstraction of [reissig2017feedback], Def. VIII.3, on a uniform grid.
+    """The abstraction of [reissig2017feedback], Def. VIII.3, on a uniform grid or on any
+    partition into boxes.
 
     - ``step(x, u, w)``: the sampled system's unperturbed successor
       :math:`\\varphi(\\tau, x, u)` for batches ``x`` (k, n), ``u`` (k, m), ``w`` (k, n_w);
@@ -793,7 +958,11 @@ def build_abstraction(
       half-widths).
     - ``X``: the state box (:class:`ddma.core.Box` or anything with ``lo``, ``hi``,
       ``dim``); ``cells``: cells per axis; ``centred``: see :func:`grid_partition` (one
-      bool, or one per axis).
+      bool, or one per axis). ``cells`` may also be a partition whose box contains ``X``:
+      a :class:`ddma.RectangularPartition` with any edges, or boxes of any size and place
+      (:class:`ddma.AdaptiveBoxPartition`, :class:`ddma.BoxPartition`); without ``centred``
+      and ``clip``. The growth bound is then asked once per input and size of cell, and must
+      hold on all cells, also outside ``X``.
     - ``clip``: cut a centred grid to ``X`` (:class:`ddma.ClippedGrid`): the cells are
       then a cover of ``X`` by closed boxes (Def. VIII.3 (i)), each with its own centre and
       half-widths, so the growth bound is needed on ``X`` only (Thm. VIII.4: a growth bound
@@ -829,7 +998,7 @@ def build_abstraction(
     vector field and held constant (eq. (22)), computed exactly or with an error that the
     growth bound absorbs: the guarantee does not account for integration error.
     """
-    from .. import FinitePointPartition
+    from .. import FinitePointPartition, RectangularPartition
     from ..core.relations import CellInputs, Relation
 
     if not callable(step) and hasattr(step, "state_space"):  # a system record
@@ -840,10 +1009,21 @@ def build_abstraction(
     n = int(np.asarray(X.lo).size)
     if w_center is None and system is not None and getattr(system, "n_w", None) is not None:
         w_center = np.zeros(int(system.n_w))  # the record's disturbance dimension
-    Xp = grid_partition(X, cells, centred, clip)
+    X_lo, X_hi = np.asarray(X.lo, float), np.asarray(X.hi, float)
+    free, given = _is_free(cells), _is_free(cells) or isinstance(cells, RectangularPartition)
+    if given and (np.any(centred) or clip):
+        raise ValueError("centred and clip are for cells given as counts per axis")
+    if given:
+        Xp = _given_partition(cells, X_lo, X_hi, may_leave_X=True)
+    else:
+        Xp = grid_partition(X, cells, centred, clip)
     per = _periodic_axes(periodic, n)
-    _check_period(Xp, np.asarray(X.lo, float), np.asarray(X.hi, float), per)
-    lo_g, widths = Xp.lattice()  # index arithmetic on the (unclipped) lattice
+    _check_period(Xp, X_lo, X_hi, per)
+    lo_g = widths = None  # a given partition: its own edges
+    if not given:
+        lo_g, widths = Xp.lattice()  # index arithmetic on the (unclipped) lattice
+    elif per.any() and not free:
+        lo_g, widths = _even_lattice(Xp)
     Up = FinitePointPartition(np.asarray(inputs, float))
     lo, hi = Xp.cell_boxes(np.arange(Xp.n_cells))
     centres = (lo + hi) / 2
@@ -860,15 +1040,15 @@ def build_abstraction(
         or np.any(radius_pat < 0)
     ):
         raise ValueError("growth_bound must return n finite nonnegative radii")
-    radius = radius_pat[0]
+    radius = radius_pat[0] if widths is not None else radius_pat.max(axis=0)
     w_center = np.zeros(n) if w_center is None else np.asarray(w_center, float)
     enabled = np.zeros((n_q, n_p), bool)
-    first = np.zeros((n_q, n_p, n), np.int32)
-    last = np.zeros((n_q, n_p, n), np.int32)
+    first, last = (None if free else np.zeros((n_q, n_p, n), np.int32) for _ in range(2))
     succ = np.zeros((n_q, n_p, n))
     shape = np.asarray(Xp.shape)
-    X_lo, X_hi = np.asarray(X.lo, float), np.asarray(X.hi, float)
-    if per.any():
+    in_lo, in_hi = _border(Xp, X_lo, X_hi) if given else (X_lo, X_hi)
+    rows = _FreeRows(Xp, n_p, per) if free else None
+    if per.any() and not free:
         start = np.zeros((n_q, n_p, n), np.int32)
         count = np.zeros((n_q, n_p, n), np.int32)
     for p in range(n_p):
@@ -878,13 +1058,20 @@ def build_abstraction(
         succ[:, p] = c
         rad = radius[p] if pat is None else radius_pat[pat, p]
         blo, bhi = c - rad, c + rad
-        if per.any():
+        if free:
+            enabled[:, p] = np.all(per | ((blo >= in_lo) & (bhi <= in_hi)), axis=1)
+            rows.add(p, enabled[:, p], blo[None], bhi[None])
+        elif per.any():
             enabled[:, p], start[:, p], count[:, p], first[:, p], last[:, p] = _wrapped_index_boxes(
-                blo, bhi, lo_g, widths, shape, X_lo, X_hi, per
+                blo, bhi, lo_g, widths, shape, in_lo, in_hi, per
+            )
+        elif widths is None:
+            enabled[:, p], first[:, p], last[:, p] = _index_boxes_edges(
+                blo, bhi, Xp.edges, in_lo, in_hi
             )
         else:
             enabled[:, p], first[:, p], last[:, p] = _index_boxes(
-                blo, bhi, lo_g, widths, shape, X_lo, X_hi
+                blo, bhi, lo_g, widths, shape, in_lo, in_hi
             )
     if assumption is None:
         make = getattr(growth_bound, "assumption", None)
@@ -912,12 +1099,17 @@ def build_abstraction(
         interface=CellInputs(Up),
     )
     out = GridAbstraction(Xp, Up, enabled, first, last, radius, succ, relation, assumption, how)
-    if pat is not None:  # per-cell radii of a clipped grid: radius_patterns[pattern[q], p]
+    if pat is not None:  # per-cell radii: radius_patterns[pattern[q], p]
         out.radius_patterns, out.radius_pattern = radius_pat, pat
     # the enabling box X, within the partition (equal up to rounding of the grid edges)
-    out.domain = _box(np.maximum(X_lo, Xp.lo), np.minimum(X_hi, Xp.hi))
+    out.domain = (
+        _box(in_lo, in_hi) if given else _box(np.maximum(X_lo, Xp.lo), np.minimum(X_hi, Xp.hi))
+    )
+    if free:
+        rows.store(out)
     if per.any():
-        _attach_rows(out, start, count, per)
+        if not free:
+            _attach_rows(out, start, count, per)
         out._note = _periodic_note(out)
         out._sources = (FRR_SOURCE, PERIODIC_SOURCE)
     return _with_record(out, system, method_name)
@@ -1010,7 +1202,9 @@ def build_box_abstraction(
       :meth:`ddma.methods.mixed_monotone.DecompositionFunction.box_image` (Coogan and Arcak 2015,
       Thm. 1).
     - ``X``: the state box; ``cells``: cells per axis of a uniform grid on ``X``, or a
-      :class:`ddma.RectangularPartition` with any edges whose box is exactly ``X``. (No
+      :class:`ddma.RectangularPartition` with any edges whose box is exactly ``X``, or boxes
+      of any size and place that fill ``X`` (:class:`ddma.AdaptiveBoxPartition`,
+      :class:`ddma.BoxPartition`, any partition with ``cells_are_boxes``). (No
       centred grid as in :func:`build_abstraction` by default: its cells stick out of ``X``,
       where ``box_image`` and ``assume_invariant`` need not hold; pass such a partition
       with ``cells_may_leave_X=True`` when ``box_image`` holds on all its cells.)
@@ -1020,14 +1214,15 @@ def build_box_abstraction(
       pair is disabled and the successors are the cells of ``X`` that meet the box (the
       part outside ``X`` holds no successor); the assumption becomes part of the guarantee.
       Default False: a pair whose box leaves ``X`` is disabled.
-    - ``cells_may_leave_X``: allow a :class:`ddma.RectangularPartition` whose box contains
+    - ``cells_may_leave_X``: allow a partition whose box contains
       ``X`` (for example a centred grid), for a ``box_image`` that is valid on every cell of
       it, also outside ``X`` (for example from Jacobian bounds that hold everywhere). Pairs
       whose box leaves ``X`` stay disabled; not with ``assume_invariant``.
     - ``periodic``: periodic axes as in :func:`build_abstraction` (uniform grid on ``X``,
-      or a uniform :class:`ddma.RectangularPartition` with ``cells_may_leave_X``; one box
-      per image; not with ``assume_invariant``). ``box_image`` may return boxes outside
-      the period along such an axis; they are taken modulo the period.
+      or a uniform :class:`ddma.RectangularPartition` with ``cells_may_leave_X``, and one box
+      per image; or cells that form no grid; not with ``assume_invariant``).
+      ``box_image`` may return boxes outside the period along such an axis; they are taken
+      modulo the period.
     - ``assumption``: what ``box_image`` rests on (default: an uncertified "box_image"
       assumption); ``how``: a phrase for the guarantee note; ``sources``: citations of the
       construction (default: [reissig2017feedback] Thm. VIII.4); ``note``: replaces the
@@ -1050,7 +1245,7 @@ def build_box_abstraction(
     ``"hull"``) is stored as :attr:`GridAbstraction.successor_sets`, how synthesis reads
     such a union.
     """
-    from .. import ClippedGrid, FinitePointPartition, RectangularPartition, UnboundedGrid
+    from .. import ClippedGrid, FinitePointPartition, RectangularPartition
     from ..core.relations import CellInputs, Relation
 
     _check_system(system)
@@ -1058,56 +1253,37 @@ def build_box_abstraction(
         raise ValueError("successor_sets must be 'union' or 'hull'")
     n = int(np.asarray(X.lo).size)
     X_lo, X_hi = np.asarray(X.lo, float), np.asarray(X.hi, float)
-    if isinstance(cells, UnboundedGrid) and not np.all(np.isfinite([cells.lo, cells.hi])):
-        raise ValueError("this builder needs bounded cells (UnboundedGrid is for hybrid models)")
     if cells_may_leave_X and assume_invariant:
         raise ValueError("cells_may_leave_X and assume_invariant exclude each other")
-    if isinstance(cells, RectangularPartition) and cells_may_leave_X:
-        Xp = cells
-        tol = 1e-12 * (1 + max(np.abs(X_lo).max(), np.abs(X_hi).max()))
-        if Xp.ndim != n or np.any(Xp.lo > X_lo + tol) or np.any(Xp.hi < X_hi - tol):
-            raise ValueError("the partition's box must contain X")
-        uniform = False
-    elif isinstance(cells, RectangularPartition):
-        Xp = cells
-        if Xp.ndim != n or not (
-            np.allclose(Xp.lo, X_lo, rtol=0, atol=1e-12 * (1 + np.abs(X_lo)).max())
-            and np.allclose(Xp.hi, X_hi, rtol=0, atol=1e-12 * (1 + np.abs(X_hi)).max())
-        ):
-            raise ValueError("the partition's box must be X")
-        uniform = False
-    else:
+    free = _is_free(cells)
+    uniform = not free and not isinstance(cells, RectangularPartition)
+    if uniform:
         Xp = grid_partition(X, cells)
-        uniform = True
+    else:
+        Xp = _given_partition(cells, X_lo, X_hi, cells_may_leave_X)
     if isinstance(Xp, ClippedGrid):  # index arithmetic on its lattice (same cells in X)
         uniform = True
     Up = FinitePointPartition(np.asarray(inputs, float))
     lo, hi = Xp.cell_boxes(np.arange(Xp.n_cells))
-    # successors must lie in X and in the cells; where the cells end at X up to rounding of
-    # their edges, their end is the border: every state up to it has a cell
-    size = 1 + np.maximum(np.abs(Xp.lo), np.abs(Xp.hi))  # per axis; an infinite X never fits
-    in_lo = np.where(np.abs(Xp.lo - X_lo) <= 1e-12 * size, Xp.lo, np.maximum(X_lo, Xp.lo))
-    in_hi = np.where(np.abs(Xp.hi - X_hi) <= 1e-12 * size, Xp.hi, np.minimum(X_hi, Xp.hi))
+    in_lo, in_hi = _border(Xp, X_lo, X_hi)
     n_q, n_p = Xp.n_cells, Up.n_cells
     shape = np.asarray(Xp.shape)
     enabled = np.zeros((n_q, n_p), bool)
-    first = np.zeros((n_q, n_p, n), np.int32)
-    last = np.zeros((n_q, n_p, n), np.int32)
+    first, last = (None if free else np.zeros((n_q, n_p, n), np.int32) for _ in range(2))
     parts_first = parts_last = None
     per = _periodic_axes(periodic, n)
     _check_period(Xp, X_lo, X_hi, per)
     if per.any():
         if assume_invariant:
             raise ValueError("periodic axes and assume_invariant exclude each other")
-        if not uniform and not all(
-            np.allclose(np.diff(e), (e[-1] - e[0]) / (len(e) - 1), rtol=1e-9, atol=0)
-            for e in Xp.edges
-        ):
-            raise ValueError("periodic axes need a uniform grid")
-        uniform = True
+    if per.any() and not free:
+        even = None if uniform else _even_lattice(Xp)
         start = np.zeros((n_q, n_p, n), np.int32)
         count = np.zeros((n_q, n_p, n), np.int32)
-    if uniform or per.any():
+    rows = _FreeRows(Xp, n_p, per) if free else None
+    if per.any() and not free and not uniform:
+        uniform, (lo_g, widths) = True, even
+    elif uniform:
         lo_g, widths = Xp.lattice() if isinstance(Xp, ClippedGrid) else (lo[0], hi[0] - lo[0])
     for p in range(n_p):
         u = np.broadcast_to(Up.points[p], (n_q, Up.points.shape[1]))
@@ -1127,7 +1303,9 @@ def build_box_abstraction(
                 raise ValueError(
                     "a box image misses X although assume_invariant=True: F does not map X into X"
                 )
-        if per.any():
+        if free:
+            ok = np.ones(ylo.shape[:2], bool)
+        elif per.any():
             if ylo.shape[0] != 1:
                 raise ValueError("periodic axes need one box per image")
             ok, st, ct, f, g = _wrapped_index_boxes(
@@ -1143,6 +1321,12 @@ def build_box_abstraction(
             ok = np.ones_like(ok)
         else:  # a state past the last cell has no cell and no input
             ok = boxes_inside(ylo[..., ~per], yhi[..., ~per], in_lo[~per], in_hi[~per], margin)
+        if free:
+            enabled[:, p] = ok.all(axis=0)
+            if successor_sets == "hull":
+                ylo, yhi = ylo.min(axis=0)[None], yhi.max(axis=0)[None]
+            rows.add(p, enabled[:, p], ylo, yhi)
+            continue
         L = ylo.shape[0]
         if L > 1 and parts_first is None:
             parts_first = np.zeros((n_q, n_p, L, n), np.int32)
@@ -1209,8 +1393,11 @@ def build_box_abstraction(
     out.successor_sets = successor_sets
     # the enabling box X, within the partition (equal up to rounding of the grid edges)
     out.domain = _box(in_lo, in_hi)
+    if free:
+        rows.store(out)
     if per.any():
-        _attach_rows(out, start, count, per)
+        if not free:
+            _attach_rows(out, start, count, per)
         out._note = (note + "; " if note else "") + _periodic_note(out).replace(
             "The growth bound must hold for the sampled system the centre successors come "
             "from (exact solutions, or an integration error the growth bound absorbs)",
