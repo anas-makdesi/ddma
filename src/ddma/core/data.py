@@ -301,9 +301,9 @@ class TransitionData:
 
     @property
     def reading_error(self):
-        """``(lo, hi)``, one entry per column of the successors: the box V of
-        the errors of the recorded states and successors; zeros for exact states. Raises ValueError when the record says that they
-        were read with an error but holds no box for it."""
+        """``(lo, hi)``, one entry per column of the successors: the box V of the errors of
+        the recorded states and successors; zeros for exact states. Raises ValueError when the
+        record says that they were read with an error but holds no box for it."""
         self._need_states()
         box = self._error_box(self.sampling, self.successors.shape[1])
         if box is None:
