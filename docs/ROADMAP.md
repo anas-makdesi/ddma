@@ -48,7 +48,7 @@ then the comparison of all methods. What is left on finished methods is in
 |---|---|---|
 | M0 Foundations | done; follow-ups mostly done | — |
 | M1 Core records and contracts | done (MATLAB help-text names left) | — |
-| M2 External methods, deterministic | 63 of 64 items done (M2.1, M2.3 to M2.31, M2.33 to M2.64, M2.66); open: sampling interface in the core (M2.2) | waves 1 to 4, 7 to 14 |
+| M2 External methods, deterministic | 64 of 64 items done (M2.1 to M2.31, M2.33 to M2.64, M2.66); M2.2 in Python, its MATLAB twin later | waves 1 to 4, 7 to 14 |
 | MS Specifications and synthesis | MS.1 done; games for any automaton acceptance in Python ([#109](https://github.com/anas-makdesi/ddma/pull/109)); next: the patrol problem of Reissig et al. (MS.6) | — |
 | M3 Sets beyond boxes | wave 5 done; left: grids over any partition into boxes and the CCTA reproduction (M3.2), MATLAB | wave 4 (partition core), wave 5 |
 | M4 Stochastic systems | M4.2, M4.4 to M4.11, M4.13 to M4.33 done, M4.3 done in Python; planned: measurement noise (M4.1) | waves 6, 9 and 12 |
@@ -341,7 +341,7 @@ in wave order. MATLAB parity of each method is tracked on the [parity](guides/pa
 | Item | Pull request | Why here | Status |
 |---|---|---|---|
 | M2.1 | **Ajeleye, Lavaei, Zamani (L-CSS 2023)**: growth bounds from samples with Lipschitz bounds, deterministic guarantee. | Closest relative of `GrowthMap`; uses M1.2 and M1.3, and its experiments sample per cell, so the sampling interface (M2.2) lands before or with it. The cleanest first test of the method template, the reproduction rule and the comparison harness. | done: Python [#50](https://github.com/anas-makdesi/ddma/pull/50), harness registration [#55](https://github.com/anas-makdesi/ddma/pull/55), MATLAB [#53](https://github.com/anas-makdesi/ddma/pull/53), corrected bias R-0027 [#58](https://github.com/anas-makdesi/ddma/pull/58), exact constraints [#62](https://github.com/anas-makdesi/ddma/pull/62), maze benchmark and reach-avoid task [#56](https://github.com/anas-makdesi/ddma/pull/56), [#61](https://github.com/anas-makdesi/ddma/pull/61), grid optimisation (16) [#107](https://github.com/anas-makdesi/ddma/pull/107); Table I and Figs. 2 and 4 are in REPRODUCTION.md, "Not yet reproduced" |
-| M2.2 | **Sampling interface.** Methods that choose their own samples (per cell and input) take a system instead of a fixed data set. | Needed by M2.3 and already used by M2.1's experiments. | harness part done [#55](https://github.com/anas-makdesi/ddma/pull/55) (`access="simulator"`, `view.simulate(x, u)`); a core-level query interface (budget of queries, MATLAB) open |
+| M2.2 | **Sampling interface.** Methods that choose their own samples (per cell and input) take a system instead of a fixed data set. | Needed by M2.3 and already used by M2.1's experiments. | harness part done [#55](https://github.com/anas-makdesi/ddma/pull/55) (`access="simulator"`, `view.simulate(x, u)`); done: Python core, one sample limit for every method [#342](https://github.com/anas-makdesi/ddma/pull/342) (`ddma.core.SampleMeter`, `compare(max_samples=)`); MATLAB planned |
 | M2.3 | **Kazemi, Majumdar, Salamati, Soudjani, Wooding (NAHS 2024)**: scenario growth bounds with confidence $1-\beta$. | The first guarantee with a confidence level and an estimated quantity, which M1.1 must represent. Needs a linear-programming solver in both languages (decision in the thread). | Python done [#54](https://github.com/anas-makdesi/ddma/pull/54); corrected variant with a reviewed proof (R-0028) [#57](https://github.com/anas-makdesi/ddma/pull/57), [#59](https://github.com/anas-makdesi/ddma/pull/59); MATLAB open; Tables I to IV in REPRODUCTION.md, "Not yet reproduced" |
 | M2.4 | **Gaussian-process regression** in ddma (posterior mean and a deterministic error bound), with MATLAB parity, without a heavy dependency. | Shared by M2.5 and M4.4. | done: Python [#253](https://github.com/anas-makdesi/ddma/pull/253) (`ddma.numerics.rkhs_regression`); MATLAB planned |
 | M2.5 | **Hashimoto, Saoud, Kishida, Ushio, Dimarogonas (Automatica 2022)**: Gaussian-process symbolic abstraction with deterministic bounds. | Fits ddma's data model with a known part $g$; adds a learned model class that is not on a grid. | done: Python [#253](https://github.com/anas-makdesi/ddma/pull/253) (`ddma.methods.gp_abstraction`, R-0123); the example's printed settings admit no safe set, the control experiments run with corrected ones; MATLAB planned |
@@ -684,6 +684,7 @@ linked in the M0 and M1 tables.
 | [#333](https://github.com/anas-makdesi/ddma/pull/333) | M2.63 |
 | [#335](https://github.com/anas-makdesi/ddma/pull/335) | M2.64 |
 | [#338](https://github.com/anas-makdesi/ddma/pull/338) | M2.66 |
+| [#342](https://github.com/anas-makdesi/ddma/pull/342) | M2.2 (sample limit) |
 | [#322](https://github.com/anas-makdesi/ddma/pull/322) | M2.61 |
 | [#316](https://github.com/anas-makdesi/ddma/pull/316) | M2.58 |
 | [#314](https://github.com/anas-makdesi/ddma/pull/314) | M2.59 |

@@ -57,7 +57,7 @@ from typing import Any
 
 import numpy as np
 
-from ..core import Assumption, Citation, Guarantee, Zonotope
+from ..core import Assumption, Citation, Guarantee, TooFewSamples, Zonotope
 
 __all__ = [
     "RELATIONS",
@@ -1356,7 +1356,7 @@ def identify_step(X, U, Xn, beta: float = 0.01) -> StepOracle:
     noise = np.finfo(float).eps * max(Z.shape) * max(1.0, np.max(np.abs(V) / spread, initial=0.0))
     start, _, rank, _ = np.linalg.lstsq(Z, Xn, rcond=min(noise, 0.5))
     if rank < q or noise >= 0.5:
-        raise ValueError("the transitions do not determine a linear model")
+        raise TooFewSamples("the transitions do not determine a linear model")
     rest = Xn - Z @ start
     theta, s = start.copy(), np.abs(rest).max(axis=0)
     size = np.abs(Z).max(axis=0)

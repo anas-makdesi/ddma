@@ -480,7 +480,14 @@ def key_components(method, context, *, method_version: str | None = None) -> dic
         "seed": budget.seed,
         "options": _plain_options(budget.options),
         "data": data_digest(context),
+        # only when set, so that the keys of runs stored without a limit stay valid
+        **({} if budget.max_samples is None else {"max_samples": budget.max_samples}),
     }
+
+
+def _limit(run) -> int | None:
+    """The sample limit of a stored run (``None``: no limit)."""
+    return None if run.budget is None else run.budget.max_samples
 
 
 def run_key(method, context) -> str:
@@ -558,6 +565,7 @@ def _run_state(run) -> dict[str, Any]:
             "n_test": b.n_test,
             "seed": b.seed,
             "options": dict(b.options),
+            "max_samples": b.max_samples,
         },
         "missing": tuple(run.missing),
         "access": run.access,
@@ -792,11 +800,33 @@ class ResultStore:
         out.sort(key=lambda e: e.info.get("created", ""))
         return out
 
-    def results(self, benchmark: str | None = None, method: str | None = None):
-        """The stored runs as :class:`~ddma.comparison.Results` (tables, scores)."""
+    def results(
+        self,
+        benchmark: str | None = None,
+        method: str | None = None,
+        *,
+        max_samples: int | str | None = "any",
+    ):
+        """The stored runs as :class:`~ddma.comparison.Results` (tables, scores).
+
+        ``max_samples``: only the runs with this sample limit (``None``: those without one).
+        Tables read several runs of a method on one entry as repeated seeds, so runs of one
+        entry with different limits raise ``ValueError`` unless one limit is chosen."""
         from ._core import Results
 
-        return Results(tuple(e.run() for e in self.entries(benchmark, method)))
+        runs = [e.run() for e in self.entries(benchmark, method)]
+        if max_samples != "any":
+            runs = [r for r in runs if _limit(r) == max_samples]
+        limits: dict[str, set] = {}
+        for r in runs:
+            limits.setdefault(r.benchmark, set()).add(_limit(r))
+        for name, found in limits.items():
+            if len(found) > 1:
+                raise ValueError(
+                    f"stored runs on {name} have different sample limits "
+                    f"({', '.join(sorted(map(str, found)))}): choose one with max_samples="
+                )
+        return Results(tuple(runs))
 
     # -- saving
 
@@ -968,6 +998,7 @@ class ResultStore:
                 n_test=b.get("n_test", 20_000),
                 seed=b.get("seed", 0),
                 options=b.get("options") or {},
+                max_samples=b.get("max_samples"),
             )
             ctx = Context(bench, budget)
             components = key_components(method, ctx, method_version=version)

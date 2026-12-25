@@ -86,6 +86,10 @@ def _exploration_reach(view, ctx):
     opts = ctx.budget.options
     _, inputs, _ = reach_grid(view, ctx)
     N, H = int(opts.get("exploration_runs", 200_000)), int(opts.get("exploration_horizon", 5))
+    if ctx.samples_left is not None:  # one sample per move
+        N = min(N, ctx.samples_left // H)
+        if N < 1:
+            raise NotApplicable(f"sample limit: one run of {H} moves takes more than the limit")
     mem, beta = int(opts.get("exploration_memory", 2)), float(opts.get("beta", 1e-3))
     least = minimum_unseen_run_bound(N, beta) * float(len(inputs)) ** H
     if least >= 1.0:

@@ -25,7 +25,7 @@ from .data_balanced_truncation import (
     consistent_linear_systems,
     data_balanced_truncation,
 )
-from .data_reduced_models_recipe import RUN_LENGTH, SAMPLES, _Nothing, _record_runs
+from .data_reduced_models_recipe import RUN_LENGTH, SAMPLES, _Nothing, _record_runs, _transitions
 
 
 def _applies(order: int):
@@ -79,7 +79,7 @@ def _register(order: int):
     )
     def run(view, ctx):
         s = view.system
-        T = int(ctx.budget.options.get("reduced_data", SAMPLES))
+        T = _transitions(ctx)
         X, U, Xn = _record_runs(view, ctx, T)
         W, safe, Ub = view.sets["W"], view.spec.sets["safe_output"], view.sets["U"]
         # w = E (centre + v), |v_i| <= h_i: E v v^T E^T <= n_w E diag(h^2) E^T (Cauchy-Schwarz);

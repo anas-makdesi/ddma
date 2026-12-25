@@ -35,6 +35,7 @@ from ..catalogue._reach import (
     _setup,
     _solve,
     _workers,
+    fit_subcells,
     is_clipped,
     reach_grid,
     reach_partition,
@@ -111,7 +112,7 @@ def _growth_bound_run(bias):
         lo, hi = Up.cell_boxes(np.arange(Up.n_cells))
         inputs = (lo + hi) / 2  # abstract inputs: centres of the input grid
         L = LipschitzBounds(F.L_x, F.L_w, origin="given" if F.certified else "estimated")
-        k = int(opts.get("subcells", 3))
+        k = fit_subcells(ctx, Xp.n_cells * len(inputs), b.n_x, int(opts.get("subcells", 3)))
         abst = build_growth_bound_abstraction(
             b.simulate, Xp, inputs, F.w_bar, F.tau, L, k, bias=bias,
             rng=ctx.rng("growth-bound-samples"),
@@ -231,6 +232,7 @@ def _ajeleye_reach(view, ctx):
     opts = ctx.budget.options
     _check_pairs(Xp, inputs, ctx, "ajeleye")
     k = int(opts.get("subcells", SUBCELLS))
+    k = fit_subcells(ctx, Xp.n_cells * len(inputs), view.n_x, k)
     abst = build_growth_bound_abstraction(
         view.simulate, Xp, inputs, F.w_bar, F.tau, _lipschitz(view), k,
         rng=_samples_rng(ctx), domain=(X.lo, X.hi), workers=_workers(ctx),
@@ -312,6 +314,10 @@ def _ajeleye_grid_reach(view, ctx):
     if not f >= 1:
         raise ValueError("shape_ratio_bound must be at least 1")
     m = opts.get("shape_pairs", 64)
+    pairs = Xp.n_cells * len(inputs)
+    n_fitted = pairs if m is None else min(int(m), pairs)
+    # as if the reshaped grid had as many cells as the shared one
+    k = fit_subcells(ctx, pairs, view.n_x, k, extra=lambda j: n_fitted * j**view.n_x)
     w0 = Xp.lattice()[1]  # the shared grid's cell widths (before clipping)
     rng = _samples_rng(ctx)
     choice = optimise_grid(
@@ -324,12 +330,13 @@ def _ajeleye_grid_reach(view, ctx):
         raise NotApplicable("the reshaped grid has too many cells")
     Xg = reach_partition(X, cells, centred, is_clipped(Xp))
     _check_pairs(Xg, inputs, ctx, "ajeleye")
+    n_fit = len(choice.theta) * k**view.n_x
+    k = fit_subcells(ctx, Xg.n_cells * len(inputs), view.n_x, k)
     abst = build_growth_bound_abstraction(
         view.simulate, Xg, inputs, F.w_bar, F.tau, _lipschitz(view), k,
         rng=rng, domain=(X.lo, X.hi), workers=_workers(ctx),
     )  # fmt: skip
     ctrl = GridReachController(_solve(view, abst), abst.guarantee, time=view.time)
-    n_fit = len(choice.theta) * abst.n_samples
     n_sim = abst.n_states * abst.n_inputs * (abst.n_samples + 1) + n_fit
     eta_g = Xg.lattice()[1]
     pred_g = choice.predicted(eta_g, n_pairs=Xg.n_cells * len(inputs))
