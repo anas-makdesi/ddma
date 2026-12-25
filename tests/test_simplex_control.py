@@ -317,6 +317,78 @@ def test_targets_and_domains_that_are_refused():
         Triangulation([[0.0], [1.0], [2.0]], [[0, 1], [0, 2]])
 
 
+def _hexagon_example():
+    """The example of the method page."""
+    S = ContinuousTimeSystem(
+        vector_field=lambda x, u, w=None: np.hstack([x[:, 1:], u]),
+        state_space=Box([-1, -1], [1, 1]),
+        input_space=Box([-2], [2]),
+    )
+    e = np.linspace(-1, 1, 9)
+    P = Polytope([[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1]], [0.25] * 6)
+    return synthesize(S, grid_triangulation([e, e], free=True), P, _exact)
+
+
+def test_simulation_sees_short_visits_behind_an_exit():
+    C, rng = _hexagon_example(), np.random.default_rng(0)
+    starts = [x for x in rng.uniform(-1, 1, (25, 2)) if C.contains([x])[0]]
+    for x0 in [[0.23742662, 0.25]] + starts:
+        assert C.target.contains(C.simulate(x0, t_end=15)[1][-1], tol=1e-6)
+
+
+def test_simulation_notices_a_broken_controller_with_small_cells():
+    h = 1e-7
+    S = ContinuousTimeSystem(
+        vector_field=lambda x, u, w=None: h * u,
+        state_space=Box([0.0], [3 * h]),
+        input_space=Box([-1.0], [1.0]),
+    )
+    C = synthesize(S, grid_triangulation([np.arange(4) * h]), Box([h], [2 * h]), _exact)
+    assert C.target.contains(C.simulate([0.1 * h], t_end=9)[1][-1], tol=1e-12)
+    C.target_inputs[:] = 1.0
+    with pytest.raises(RuntimeError, match="target was left"):
+        C.simulate([1.5 * h], t_end=9)
+
+
+def test_input_units_do_not_matter():
+    X, T = Box([0.0], [3.0]), grid_triangulation([[0, 1, 2, 3]])
+    for c in (1e-9, 1.0, 1e9):
+
+        def field(x, u, w=None, c=c):
+            assert np.all(np.abs(u) <= c * (1 + 1e-12))  # only inputs in U are used
+            return 0.7 - x / 2.1 + u / (1.1 * c)
+
+        S = ContinuousTimeSystem(vector_field=field, state_space=X, input_space=Box([-c], [c]))
+        assert np.all(synthesize(S, T, Box([1.0], [2.0]), _exact).level >= 0)
+    for size in (1e-10, 1.0):  # never affine, however slow
+        S = ContinuousTimeSystem(vector_field=lambda x, u, w=None, a=size: a * u**2, state_space=X,
+                                 input_space=Box([-1.0], [1.0]))  # fmt: skip
+        with pytest.raises(ValueError, match="affine in the input"):
+            Hybridization(S, T, _exact)
+
+
+def test_other_cuts_of_the_target_are_tried():
+    """x2' = u2 - 6 (x1 - 1)(x2 - 1): only the falling diagonal of the target has a feedback."""
+    S = ContinuousTimeSystem(
+        vector_field=lambda x, u, w=None: np.stack(
+            [u[:, 0], u[:, 1] - 6 * (x[:, 0] - 1) * (x[:, 1] - 1)], axis=1),
+        state_space=Box([0, 0], [3, 3]), input_space=Box([-1, -1], [2.5, 2.5]))  # fmt: skip
+
+    def bounds(V, A, B, a, U_vertices):  # the extremes over a triangle lie on its sides
+        lam = np.linspace(0, 1, 201)[:, None]
+        p = np.vstack([lam * V[i] + (1 - lam) * V[(i + 1) % 3] for i in range(3)])
+        e = -6 * (p[:, 0] - 1) * (p[:, 1] - 1) - p @ A[1] - a[1]
+        return [0, e.min()], [0, e.max()]
+
+    T = grid_triangulation([[0, 1, 2, 3]] * 2, free=True)
+    P = Polytope.from_box(Box([1, 1], [2, 2]))
+    H = Hybridization(S, T, bounds)
+    with pytest.raises(ValueError, match="invariant"):
+        invariance_feedback(H, T.inside(P))
+    C = synthesize(S, T, P, bounds)
+    assert set(T.option[C.target_simplices]) == {1}
+
+
 def test_table_1_of_the_source():
     """The four entries at N = 10 and 20 that tell the two choices of B_p apart."""
     origin = [[0.0, 0.0]]

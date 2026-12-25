@@ -194,19 +194,26 @@ class Triangulation:
     def inside(self, P: Polytope) -> np.ndarray:
         """The simplices that lie in the polytope ``P``, with one option per block: the one that
         covers most of it (the lowest number at a tie). Raises when they do not fill ``P``."""
+        return next(self._fillings(P))
+
+    def _fillings(self, P: Polytope):
+        """The ways to fill ``P``: that of :meth:`inside`, then the other tied options."""
         ok = np.asarray(P.contains(self.points), bool)[self.simplices].all(axis=1)
         vol = np.abs(np.linalg.det(np.diff(self.points[self.simplices], axis=1)))
-        best: dict = {}
+        cover: dict = {}
         for s in np.flatnonzero(ok):
-            d = best.setdefault(int(self.block[s]), {})
+            d = cover.setdefault(int(self.block[s]), {})
             d[int(self.option[s])] = d.get(int(self.option[s]), 0.0) + vol[s]
-        pick = {b: min(d, key=lambda o: (-round(d[o] / max(d.values()), 9), o))
-                for b, d in best.items()}  # fmt: skip
-        out = [s for s in np.flatnonzero(ok) if pick[int(self.block[s])] == self.option[s]]
+        ties = [
+            sorted(o for o in d if d[o] >= (1 - 1e-9) * max(d.values())) for d in cover.values()
+        ]
         fact = float(np.prod(np.arange(1, self.n + 1)))
-        if not out or not np.isclose(vol[out].sum() / fact, P.volume(), rtol=1e-9, atol=0):
-            raise ValueError("the target is not a union of simplices of the triangulation")
-        return np.array(out, int)
+        for choice in itertools.product(*ties):
+            pick = dict(zip(cover, choice))
+            out = [s for s in np.flatnonzero(ok) if pick[int(self.block[s])] == self.option[s]]
+            if not out or not np.isclose(vol[out].sum() / fact, P.volume(), rtol=1e-9, atol=0):
+                raise ValueError("the target is not a union of simplices of the triangulation")
+            yield np.array(out, int)
 
 
 def grid_triangulation(edges, periodic=(), free: bool = False) -> Triangulation:
@@ -326,29 +333,48 @@ class Hybridization:
             raise ValueError("Prop. 3.3 is stated for input_matrix='mean'")
         self.system, self.triangulation = system, triangulation
         self.bounds, self.input_matrix = bounds, input_matrix
-        self.U = as_polytope(system.input_space, system.n_u)
-        if self.U.is_empty() or not self.U.is_bounded():
-            raise ValueError("the input set must be a non-empty bounded polytope")
-        if self.U.H_eq.shape[0]:
-            raise ValueError("an input set with equality rows is not supported")
-        self.U_vertices = np.asarray(self.U.vertices(), float)
-        m = system.n_u
-        E = np.vstack([np.zeros(m), np.eye(m)])
-        F = np.stack([system.rhs(triangulation.points, np.tile(e, (len(triangulation.points), 1)))
-                      for e in E])  # fmt: skip
-        self._f = F[0]  # at the points
-        self._g = np.moveaxis(F[1:] - F[0], 0, 2)  # (P, n, m)
-        self._check_affine()
+        U = system.input_space
+        self.U = U if isinstance(U, Box) else as_polytope(U, system.n_u)
+        if isinstance(U, Box):  # its corners, exact in any unit
+            if not np.all(np.isfinite([U.lo, U.hi])) or np.any(U.lo > U.hi):
+                raise ValueError("the input set must be a non-empty bounded polytope")
+            axes = [(p,) if p == q else (p, q) for p, q in zip(U.lo, U.hi)]
+            self.U_vertices = np.array(list(itertools.product(*axes)), float)
+        else:
+            if self.U.is_empty() or not self.U.is_bounded():
+                raise ValueError("the input set must be a non-empty bounded polytope")
+            if self.U.H_eq.shape[0]:
+                raise ValueError("an input set with equality rows is not supported")
+            self.U_vertices = np.asarray(self.U.vertices(), float)
+        self._fit()
         self._cells: dict = {}
 
-    def _check_affine(self):
+    def _fit(self):
+        """:math:`f` and :math:`g` at the points, from the inputs at the vertices of ``U`` only; and
+        a test, there and at random inputs, that the right side is affine in the input."""
+        X, Uv = self.triangulation.points, self.U_vertices
+        c = np.where(np.abs(Uv).max(axis=0) > 0, np.abs(Uv).max(axis=0), 1.0)
+
+        def rhs(x, u):
+            return np.asarray(self.system.rhs(x, np.broadcast_to(u, (len(x), len(c)))), float)
+
+        F = np.stack([rhs(X, u) for u in Uv])  # (vertices of U, points, n)
+        fit = np.linalg.pinv(np.hstack([np.ones((len(Uv), 1)), Uv / c]))
+        coef = np.tensordot(fit, F, axes=1)
+        self._f = coef[0]
+        self._g = np.moveaxis(coef[1:], 0, 2) / c  # (points, n, m)
         rng = np.random.default_rng(0)
-        k = rng.integers(len(self._f), size=20)
-        u = rng.dirichlet(np.ones(len(self.U_vertices)), 20) @ self.U_vertices
-        want = self._f[k] + np.einsum("kij,kj->ki", self._g[k], u)
-        got = self.system.rhs(self.triangulation.points[k], u)
-        if not np.allclose(got, want, rtol=1e-9, atol=1e-9 * (1 + np.abs(want).max())):
-            raise ValueError("the right side of the system is not affine in the input")
+        k = rng.integers(len(X), size=20)
+        u = rng.dirichlet(np.ones(len(Uv)), 20) @ Uv
+        size = np.abs(F).max(axis=(0, 1))  # per component, so that no unit matters
+        for i, v, got in [(slice(None), w, F[q]) for q, w in enumerate(Uv)] + [
+            (k, u, rhs(X[k], u))
+        ]:
+            want = self._f[i] + np.einsum(
+                "kij,kj->ki", self._g[i], np.broadcast_to(v, (len(got), len(c)))
+            )
+            if np.any(np.abs(got - want) > 1e-9 * size):
+                raise ValueError("the right side of the system is not affine in the input")
 
     def cell(self, s: int) -> AffineCell:
         """The affine system on simplex ``s``."""
@@ -398,9 +424,14 @@ def _exit_direction(Y):
     return xi if (Y @ xi).min() > EXIT_TOL else None
 
 
-def _unit_inputs(U: Polytope):
+def _unit_inputs(U):
     """``(c, H, k)``: the largest absolute value ``c`` of each input on ``U`` (1 for an input that
     is always 0), and ``U`` as unit rows ``H v <= k`` in ``v = u / c``."""
+    if isinstance(U, Box):
+        lo, hi = np.asarray(U.lo, float), np.asarray(U.hi, float)
+        c = np.maximum(np.abs(lo), np.abs(hi))
+        c, eye = np.where(c > 0, c, 1.0), np.eye(len(c))
+        return c, np.vstack([eye, -eye]), np.concatenate([hi / c, -lo / c])
     c = np.abs(np.asarray(U.vertices(), float)).max(axis=0)
     c = np.where(c > 0, c, 1.0)
     H = U.H * c
@@ -454,13 +485,13 @@ def _vertices(H, k):
     return np.unique(np.round(V, 13), axis=0) if len(V) else None
 
 
-def simplex_feedback(V, normals, cell: AffineCell, U: Polytope, exits) -> np.ndarray | None:
+def simplex_feedback(V, normals, cell: AffineCell, U, exits) -> np.ndarray | None:
     """Inputs (n + 1, m) at the vertices ``V`` of a simplex whose affine interpolation solves
     Problem 4.5 of `girard2012synthesis`: every facet that is not in ``exits`` is blocked and
     every trajectory leaves the simplex in finite time. None when there are none (Prop. 4.7).
 
-    ``normals``: outward unit normals, facet ``j`` opposite vertex ``j``. ``U``: a bounded
-    polytope without equality rows. As in the source (Sec. 6) a constant input is taken when
+    ``normals``: outward unit normals, facet ``j`` opposite vertex ``j``. ``U``: a bounded box,
+    or polytope without equality rows. As in the source (Sec. 6) a constant input is taken when
     one works; else the inputs are moved towards each other as far as the exit direction found
     allows, keeping half of its margin."""
     V, normals = np.asarray(V, float), np.asarray(normals, float)
@@ -535,6 +566,10 @@ def _closer(us, sets, drift, B, W, xi):
     return None
 
 
+class _NoFeedback(ValueError):
+    """The linear program of Prop. 5.3 has no solution."""
+
+
 def invariance_feedback(H: Hybridization, target) -> np.ndarray:
     """Inputs (P, m) at the points of the triangulation that keep the union of the simplices
     ``target`` (a convex polytope) invariant (`girard2012synthesis`, Prop. 5.3); NaN at points
@@ -593,7 +628,7 @@ def invariance_feedback(H: Hybridization, target) -> np.ndarray:
         if res.status == 0 and np.all(A @ res.x <= k + TOL):
             break
     else:
-        raise ValueError("no feedback of this form keeps the target invariant (Prop. 5.3)")
+        raise _NoFeedback("no feedback of this form keeps the target invariant (Prop. 5.3)")
     v = res.x[:nu].reshape(-1, m) * c
     out = np.full((len(T.points), m), np.nan)
     for p, g in enumerate(T.glue):
@@ -605,6 +640,16 @@ def invariance_feedback(H: Hybridization, target) -> np.ndarray:
 # ------------------------------------------------------------------------------ controller
 
 
+def _invariant_target(H: Hybridization, P: Polytope):
+    """The simplices of the target and their inputs, for the first cut that has a feedback."""
+    for inner in itertools.islice(H.triangulation._fillings(P), 64):
+        try:
+            return inner, invariance_feedback(H, inner)
+        except _NoFeedback as e:
+            failed = e
+    raise failed
+
+
 def synthesize(system, triangulation: Triangulation, target, bounds, input_matrix="midrange"):
     """Algorithm 5.4 of `girard2012synthesis`: a :class:`SimplexController` that brings every
     state of its domain into the polytope ``target`` in finite time and keeps it there.
@@ -613,12 +658,12 @@ def synthesize(system, triangulation: Triangulation, target, bounds, input_matri
     ``bounds`` and
     ``input_matrix`` are those of :class:`Hybridization`. In each round, a block whose cut is
     still open gets the option with the most simplices that can be added in this round (the
-    lowest number at a tie). Raises ``ValueError`` when the target cannot be made invariant."""
+    lowest number at a tie). Raises ``ValueError`` when no feedback for the
+    target is found; where its blocks have several cuts, up to 64 choices are tried."""
     T = triangulation
     H = Hybridization(system, T, bounds, input_matrix)
     P = as_polytope(target, T.n)
-    inner = T.inside(P)
-    h_target = invariance_feedback(H, inner)
+    inner, h_target = _invariant_target(H, P)
     level = np.full(T.n_simplices, -1)
     level[inner] = 0
     chosen = {int(T.block[s]): int(T.option[s]) for s in inner}
@@ -720,11 +765,12 @@ class SimplexController:
         s = self.locate(x)
         if s < 0:
             raise ValueError("x0 is not in the domain of the controller")
-        size = 1.0 + np.abs(T.points).max()
+        rounding = 1e-14 * np.abs(T.points).max()
         t, ts, xs, cells = 0.0, [0.0], [x.copy()], [s]
         while self.level[s] > 0 and t < t_end:
             ex = self.exits[s]
             point = T.vertices(s)
+            size = np.abs(point - point[0]).max()
 
             def gap(j, z, s=s, point=point):
                 return T.normals[s, j] @ (z - point[(j + 1) % (T.n + 1)])
@@ -732,16 +778,24 @@ class SimplexController:
             def rhs(_, z, s=s):
                 return f(z, self.input(s, z))
 
-            hit = [j for j in ex if gap(j, x) >= -1e-12 * size and T.normals[s, j] @ rhs(0, x) > 0]
+            hit = [
+                j
+                for j in ex
+                if gap(j, x) >= -1e-12 * size - rounding and T.normals[s, j] @ rhs(0, x) > 0
+            ]
             if not hit:
                 events = [lambda _, z, j=j: gap(j, z) for j in ex]
                 for e in events:
                     e.terminal, e.direction = True, 1.0
-                sol = solve_ivp(rhs, (t, t_end), x, events=events, rtol=rtol, atol=rtol * 1e-2)
+                # small steps: an exit that is crossed and crossed back in one step is not seen
+                speed = max(np.linalg.norm(rhs(0, v)) for v in point)
+                height = 1 / np.linalg.norm(T._grad[s], axis=1).max()
+                sol = solve_ivp(rhs, (t, t_end), x, events=events, rtol=rtol,
+                                atol=rtol * size / 100, max_step=0.02 * height / speed)  # fmt: skip
                 if sol.status == -1:
                     raise RuntimeError(f"the integration failed: {sol.message}")
                 blocked = [j for j in range(T.n + 1) if j not in ex]
-                if any(max(gap(j, z) for z in sol.y.T) > 1e-6 * size for j in blocked):
+                if any(max(gap(j, z) for z in sol.y.T) > 1e-6 * size + rounding for j in blocked):
                     raise RuntimeError(f"simplex {s} was left through a blocked facet")
                 ts.extend(sol.t[1:])
                 xs.extend(sol.y.T[1:])
@@ -756,9 +810,12 @@ class SimplexController:
                 xs.append(x.copy())
             cells.append(s)
         if self.level[s] == 0 and t < t_end:
+            V = self.target.vertices()
+            size = np.abs(V - V[0]).max()
             sol = solve_ivp(lambda _, z: f(z, self._target_input(z)), (t, t_end), x, rtol=rtol,
-                            atol=rtol * 1e-2, max_step=(t_end - t) / 20)  # fmt: skip
-            if not np.all(self.target.contains(sol.y.T, tol=1e-6)):
+                            atol=rtol * 1e-2 * size, max_step=(t_end - t) / 20)  # fmt: skip
+            over = sol.y.T @ self.target.H.T - self.target.k
+            if np.any(over > (1e-6 * size + rounding) * np.linalg.norm(self.target.H, axis=1)):
                 raise RuntimeError("the target was left")
             ts.extend(sol.t[1:])
             xs.extend(sol.y.T[1:])
