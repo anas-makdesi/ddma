@@ -187,6 +187,8 @@ def _encode_cellset(result, level):
     if edges is not None:
         for i, e in enumerate(edges):
             arrays[f"edges_{i}"] = np.asarray(e, float)
+    elif hasattr(X, "cell_boxes") and len(X.shape) == 1:  # cells that form no grid
+        arrays["cell_lo"], arrays["cell_hi"] = X.cell_boxes(np.arange(X.n_cells))
     value = getattr(c, "value", None)
     if isinstance(value, np.ndarray):
         arrays["value_domain"] = np.asarray(value).reshape(-1)[domain]
@@ -202,6 +204,10 @@ def _encode_cellset(result, level):
         arrays["enabled"] = np.asarray(a.enabled, bool)
         arrays["first"] = _smallest_uint(a.first)
         arrays["last"] = _smallest_uint(a.last)
+    elif level == "full" and "cell_lo" in arrays and isinstance(a.succ_ptr, np.ndarray):
+        arrays["enabled"] = np.asarray(a.enabled, bool)
+        arrays["succ_ptr"] = np.asarray(a.succ_ptr, np.int64)
+        arrays["succ_idx"] = _smallest_uint(a.succ_idx)
     meta = {"type": type(result).__name__, "abstraction": type(a).__name__}
     return arrays, meta
 
@@ -222,7 +228,13 @@ class GridWinningSet:
         self.meta = dict(meta or {})
         self.shape = tuple(int(s) for s in self.arrays["shape"])
         n = len(self.shape)
-        if all(f"edges_{i}" in self.arrays for i in range(n)):
+        self._boxes = None
+        if "cell_lo" in self.arrays:  # cells of any size and place: no edges
+            from ..core.multiresolution import BoxPartition
+
+            self._boxes = BoxPartition(self.arrays["cell_lo"], self.arrays["cell_hi"])
+            self.edges = None
+        elif all(f"edges_{i}" in self.arrays for i in range(n)):
             self.edges = [np.asarray(self.arrays[f"edges_{i}"], float) for i in range(n)]
         else:
             lo, hi = self.arrays["X_lo"], self.arrays["X_hi"]
@@ -235,6 +247,11 @@ class GridWinningSet:
 
     def _cells(self, x):
         x = np.atleast_2d(np.asarray(x, float))
+        if self._boxes is not None:
+            q = np.full(len(x), -1, np.int64)
+            ok = self._boxes.contains(x)
+            q[ok] = self._boxes.index_of(x[ok])
+            return q
         idx = []
         ok = np.ones(len(x), bool)
         for i, e in enumerate(self.edges):

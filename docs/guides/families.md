@@ -79,6 +79,69 @@ run.answers.at(x0)  # YES (1), NO (-1) or UNDECIDED (0) per row of x0
 [r.n_undecided for r in run.rounds]
 ```
 
+## Small cells only where they are needed
+
+A finer grid in one spot means grid lines through the whole space. Take a space of
+$10 \times 10 \times 10$ with cells of size 1, where one corner of size
+$1 \times 1 \times 1$ needs cells of size 0.1: the grid lines give $19^3 = 6859$ cells,
+splitting only that corner gives $999 + 1000 = 1999$. For systems without noise the builders
+of finite models take such cells as they take a grid: {func}`~ddma.methods.symbolic.build_abstraction`,
+{func}`~ddma.methods.symbolic.build_box_abstraction` (and the methods that call it: mixed
+monotone systems, Jacobian bounds, successor oracles, readings with an error) and
+{func}`~ddma.core.build_hybrid_abstraction`.
+
+| Cells | Object |
+|---|---|
+| boxes that are cut one by one | {class}`~ddma.core.AdaptiveBoxPartition` |
+| any list of boxes that fill a box without a gap or an overlap, for example from a learned partition | {class}`~ddma.core.BoxPartition` |
+
+The relation is the one of a grid: Reissig, Weber and Rungger 2017 (Def. VIII.3, Thm. VIII.4)
+allow a cover by boxes, each with its own centre and radius.
+
+Example: a car that must keep its position and speed in $[-1, 1]$. Every 0.25 time units it
+picks one of 5 accelerations in $[-1, 1]$, and the speed is disturbed by up to 0.01.
+
+```python
+import numpy as np
+import ddma
+from ddma import core
+from ddma.methods.symbolic import build_box_abstraction
+
+A, B, w = np.array([[1, 0.25], [0, 1]]), np.array([0.25**2 / 2, 0.25]), np.array([0, 0.01])
+
+
+def image(lo, hi, u):  # the exact box of successors: the entries of A are not negative
+    return lo @ A.T + u * B - w, hi @ A.T + u * B + w
+
+
+def solve(P):
+    a = build_box_abstraction(image, core.Box([-1, -1], [1, 1]), np.linspace(-1, 1, 5)[:, None], P)
+    safe = np.ones(P.n_cells, bool)
+    answers, _ = core.answer_finite(
+        core.as_finite(a), P, "safety", relation=a.relation, guarantee=a.guarantee, safe=safe
+    )
+    return answers, a
+
+
+start = core.AdaptiveBoxPartition(ddma.RectangularPartition.uniform([-1, -1], [1, 1], [16, 16]))
+run = core.refine_until_decided(start, solve, max_rounds=4, split=core.split_near_decided)
+run.partition.n_cells  # 646
+```
+
+| Cells | Number of cells | Transitions | Area proven safe |
+|---|---|---|---|
+| grid, $16 \times 16$ | 256 | 6,936 | 2.8125 |
+| grid, $128 \times 128$ | 16,384 | 526,602 | 3.6138 |
+| every undecided cell cut, 4 rounds ({func}`~ddma.core.split_cells`, the default) | 2,362 | 45,998 | 3.6138 |
+| only undecided cells next to decided ones cut, 4 rounds ({func}`~ddma.core.split_near_decided`) | 646 | 14,694 | 3.5776 |
+
+All smallest cells of the last three rows have the same size. Cutting every undecided cell
+finds the same states as the full grid here. The second rule is a rule of thumb of ddma (no
+claim that it finds the same set): it leaves large cells that lose anyway uncut, and it can
+stop short of what the full grid proves. Refining only where it is needed is an old idea; Li
+and Liu 2021 (IEEE TAC 66(3), 1199-1206) do it for reach-and-stay with interval computations.
+Each round builds the finite model again from the start.
+
 ## The multi-layered and lazy methods on the family
 
 Both methods keep their own algorithms and give exactly the results they gave before (the
