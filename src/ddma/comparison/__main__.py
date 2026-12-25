@@ -3,7 +3,7 @@
 Run:  python -m ddma.comparison [--preset quick|full] [--benchmarks ID ...]
                                 [--methods NAME ...] [--json PATH] [--markdown PATH]
                                 [--seeds N] [--show-skipped] [--no-scores] [--dominance]
-                                [--timing-repeats N] [--store DIR]
+                                [--timing-repeats N] [--max-samples N|n_data] [--store DIR]
                                 [--store-level scores|set|full] [--refresh [NAME ...]]
 
 With --store, runs already stored in DIR (same method version, entry, budget and data) are
@@ -54,6 +54,13 @@ def main(argv=None):
         help="run each method N times on the same data and report the mean run time",
     )
     p.add_argument(
+        "--max-samples",
+        metavar="N",
+        default=None,
+        help="one sample limit for every method: a number (the recorded data get that many "
+        "rows too), or 'n_data' for the size of each entry's recorded data",
+    )
+    p.add_argument(
         "--blas-threads",
         type=int,
         default=None,
@@ -84,6 +91,13 @@ def main(argv=None):
         p.error("--refresh needs --store")
     if a.seeds is not None and a.seeds < 1:
         p.error("--seeds needs at least 1")
+    if a.max_samples is not None and a.max_samples != "n_data":
+        try:
+            a.max_samples = int(a.max_samples)
+        except ValueError:
+            p.error("--max-samples needs a whole number or 'n_data'")
+        if a.max_samples < 1:
+            p.error("--max-samples needs at least 1")
     if a.list:
         for m in methods():
             src = "; ".join(map(str, m.sources)) or "new, unpublished"
@@ -136,6 +150,7 @@ def main(argv=None):
         seeds=seeds,
         store=store,
         refresh=refresh,
+        max_samples=a.max_samples,
     )
     md = (
         res.coverage()

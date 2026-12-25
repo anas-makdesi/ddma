@@ -342,6 +342,7 @@ Method of Kazemi, Majumdar, Salamati, Soudjani and Wooding 2024 (roadmap M2.3); 
 .. autofunction:: ddma.methods.scenario_growth.scenario_violation_confidence
 .. autofunction:: ddma.methods.scenario_growth.pair_failure_bound
 .. autofunction:: ddma.methods.scenario_growth.pair_sample_size
+.. autofunction:: ddma.methods.scenario_growth.pair_violation_level
 .. autofunction:: ddma.methods.scenario_growth.sample_dimension
 .. autofunction:: ddma.methods.scenario_growth.ball_radius_for_probability
 .. autofunction:: ddma.methods.scenario_growth.scenario_margin
@@ -383,6 +384,7 @@ Method of Devonport, Saoud and Arcak 2021 (roadmap M2.18); see
    :no-members:
 
 .. autofunction:: ddma.methods.pac_abstraction.pac_sample_size
+.. autofunction:: ddma.methods.pac_abstraction.pac_violation_level
 .. autofunction:: ddma.methods.pac_abstraction.visited_failure_bound
 .. autofunction:: ddma.methods.pac_abstraction.build_pac_abstraction
 .. autoclass:: ddma.methods.pac_abstraction.PacAbstraction
@@ -2576,6 +2578,10 @@ How the data were drawn (core change 9; see :doc:`../guides/data`):
    :no-value:
 .. autodata:: ddma.core.INDEPENDENT_DRAWS
    :no-value:
+.. autoclass:: ddma.core.SampleMeter
+   :members:
+.. autoexception:: ddma.core.SampleLimitExceeded
+.. autoexception:: ddma.core.TooFewSamples
 .. autofunction:: ddma.core.require
 .. autoclass:: ddma.core.DiscreteTime
 .. autoclass:: ddma.core.ContinuousTime
@@ -3685,6 +3691,8 @@ the harness does not know.
 ``ddma.comparison.Citation`` is :class:`ddma.core.Citation`.
 
 .. autoclass:: ddma.comparison.Budget
+
+.. autofunction:: ddma.comparison.with_sample_limit
 
 .. autoclass:: ddma.comparison.Context
    :members: data, rng

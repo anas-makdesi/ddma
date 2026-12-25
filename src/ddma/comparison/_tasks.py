@@ -53,6 +53,8 @@ for _f in (
 #: criteria (maintainer, 2026-12-07: noisy, not fully trusted; compared by their mean).
 _TAGS = {
     "n_samples": dict(family="cost", kind="cost"),
+    # the harness's own count, shown beside n_samples: ranking both would count samples twice
+    "samples_drawn": dict(family="cost", kind="cost", use_in_dominance=False),
     "runtime_s": dict(family="cost", kind="cost", rtol=0.2, atol=0.01, soft=True),
     "query_time_s": dict(family="cost", kind="cost", rtol=0.2, atol=0.01, soft=True),
     "representation_size": dict(family="cost", kind="representation"),
@@ -77,6 +79,13 @@ _TAGS = {
 # Metrics reported by methods themselves (the harness adds runtime_s).
 for _m in (
     Metric("n_samples", "data points (transitions or map samples) the method used", "", "lower"),
+    Metric(
+        "samples_drawn",
+        "samples of the system the harness counted (rows of recorded data and simulator "
+        "answers); reported only under a sample limit",
+        "",
+        "lower",
+    ),
     Metric("runtime_s", "wall time of the method (learning, abstraction, synthesis)", "s", "lower"),
     Metric(
         "representation_size",
