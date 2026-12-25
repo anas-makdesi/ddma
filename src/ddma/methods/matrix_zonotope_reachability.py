@@ -67,6 +67,7 @@ from ..core import (
     Guarantee,
     MatrixZonotope,
     ReachSetInclusion,
+    TooFewSamples,
     Zonotope,
 )
 
@@ -161,14 +162,14 @@ def right_inverse(H, name: str = "[X_-; U_-]", rows: str = "n_x + n_u") -> np.nd
     Hs = H / np.where(d > 0, d, 1.0)[:, None]  # a zero row stays zero: rank deficient
     r = np.linalg.matrix_rank(Hs)
     if r < H.shape[0]:
-        raise ValueError(
+        raise TooFewSamples(
             f"{name} has rank {r} < {H.shape[0]} = {rows}: the data do not excite the "
             f"system enough (Lemma 1 of {SOURCE} needs full row rank; Remark 1: use "
             "persistently exciting inputs or more data)"
         )
     cond = float(np.linalg.cond(Hs))
     if cond > MAX_CONDITION:
-        raise ValueError(
+        raise TooFewSamples(
             f"{name} is almost rank deficient (condition number {cond:.1e} with scaled "
             f"rows, limit {MAX_CONDITION:.0e}): rounding would spoil the set of models; use "
             "more exciting inputs or more data"

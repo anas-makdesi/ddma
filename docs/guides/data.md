@@ -46,6 +46,7 @@ without complaint.
 | laws | {class}`~ddma.core.SetLaw`, {class}`~ddma.core.ProductLaw`, {class}`~ddma.core.ImageLaw`, {class}`~ddma.core.PerCellLaw` | the law of the points a set draws, independent parts, the image law under a map ($\mu \circ (\Phi \times \Psi)^{-1}$ for data), and points placed cell by cell on a grid (uniform, one per sub-cell, or sub-cell centres; one law per cell, not one law of the data set) |
 | unknown constants | {class}`~ddma.core.UnknownConstants` | $\lambda \in \Lambda$, one value for the whole data set; used by {class}`~ddma.core.ParametricSystem` and shrunk from data by {func}`~ddma.core.consistent_constants` ({doc}`constants`) |
 | what a method needs | {class}`~ddma.core.DataNeeds`, {data}`~ddma.core.ANY_TRUE_TRANSITIONS`, {data}`~ddma.core.INDEPENDENT_DRAWS`, {func}`~ddma.core.require` | the schemes it accepts, or "independent" / "exchangeable"; exact states; states at all |
+| a limit on samples | {class}`~ddma.core.SampleMeter`, {class}`~ddma.core.SampleLimitExceeded` | counts the samples taken from a system (recorded rows and simulator queries) and refuses more than the limit; the comparison gives every method the same one ({doc}`comparison`) |
 | the data | {class}`~ddma.core.TransitionData` (extended) | `sampling`; `run` and `step` per row (trajectories, chaining checked); `batch` per row (update batches); `times` (time stamps) |
 
 ### The rules
