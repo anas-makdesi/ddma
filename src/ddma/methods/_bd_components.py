@@ -125,11 +125,21 @@ class SignMatrixComponent:
     def update(self, Z, y):
         Z = np.atleast_2d(np.asarray(Z, float))
         y = np.asarray(y, float).ravel()
-        Y = y[:, None] - Z @ self.slopes.T
+        self._absorb(self._fit(Z, y))
+
+    def update_sides(self, Z_up, y_up, Z_lo, y_lo):
+        """Add data whose upper bounds come from the points ``(Z_up, y_up)`` and whose lower
+        bounds come from ``(Z_lo, y_lo)`` (readings with an error, R-0206)."""
+        new = self._fit(Z_up, y_up)
+        new.lower = self._fit(Z_lo, y_lo).lower
+        self._absorb(new)
+
+    def _fit(self, Z, y):
+        """The maps of all patterns from the data (Z, y) alone."""
         L = self.n_patterns
-        new = PartitionedSimulatingMap.from_data(
+        return PartitionedSimulatingMap.from_data(
             Z,
-            Y,
+            y[:, None] - Z @ self.slopes.T,
             self.partition,
             np.full(L, self.w_lo),
             np.full(L, self.w_hi),
@@ -138,6 +148,8 @@ class SignMatrixComponent:
             compact=self.compact,
             record=False,
         )
+
+    def _absorb(self, new):
         self.map = new if self.map is None else self.map.intersect_(new)
         self._finalize()
 
@@ -364,6 +376,25 @@ class GrowthComponent:
         :meth:`vertex_values` without the running min/max sweeps."""
         Z = np.atleast_2d(np.asarray(Z, float))
         y = np.asarray(y, float).ravel()
+        self._absorb(Z, y)
+        self._finalize()
+
+    def update_sides(self, Z_up, y_up, Z_lo, y_lo):
+        """Add data whose upper bounds come from the points ``(Z_up, y_up)`` and whose lower
+        bounds come from ``(Z_lo, y_lo)`` (readings with an error, R-0206)."""
+        for Z, y, other in (
+            (Z_up, y_up, ("v_lower", "loc_lower")),
+            (Z_lo, y_lo, ("v_upper", "loc_upper")),
+        ):
+            keep = {a: getattr(self, a).copy() for a in other if hasattr(self, a)}
+            self._absorb(Z, y)
+            for a, v in keep.items():
+                setattr(self, a, v)
+        self._finalize()
+
+    def _absorb(self, Z, y):
+        """Tighten the vertex values (and local bounds) with the data, without the final
+        step."""
         if y.size <= self.FAST_BATCH:
             for z, yk in zip(Z, y):
                 self._add_point(z, float(yk))
@@ -373,7 +404,6 @@ class GrowthComponent:
             np.maximum(self.v_lower, lo, out=self.v_lower)
             if self.local is not None:
                 self._local_update(Z, y)
-        self._finalize()
 
     def _add_point(self, z, y):
         """One point: its cone at every vertex (separable outer sum) and on its slabs."""

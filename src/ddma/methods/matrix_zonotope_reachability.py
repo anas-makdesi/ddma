@@ -116,6 +116,11 @@ def data_columns(data, inputs=None, successors=None):
         X, U, Xn = data.states, data.inputs, data.successors
         if X is None:
             raise ValueError("the method needs exact states (output-only data given)")
+        if not data.sampling.exact_states:
+            raise ValueError(
+                "these states were read with an error; use "
+                "ddma.methods.matrix_zonotope_measurement_noise"
+            )
     else:
         X, U, Xn = data, inputs, successors
     X = np.atleast_2d(np.asarray(X, float))

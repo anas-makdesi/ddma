@@ -442,7 +442,9 @@ class Benchmark:
         """:meth:`sample_data` as a :class:`ddma.core.TransitionData` (roadmap M1.4): the same
         draw, the same arrays (``data.arrays()`` equals ``sample_data`` for the same ``rng``
         state), with the record of how they were drawn (:class:`ddma.core.Sampling`,
-        scheme ``"iid"``; its source names the entry, its note the source's data law)."""
+        scheme ``"iid"``; its source names the entry, its note the source's data law). An entry
+        with measurement noise gives readings (:meth:`ddma.core.TransitionData.readings`),
+        which :meth:`sample_data` refuses."""
         return self._draw(rng, n).with_sampling(self.data_sampling())
 
     def data_sampling(self):
@@ -477,6 +479,11 @@ class Benchmark:
         :meth:`ddma.core.DiscreteTimeSystem.sample_transitions` (with ``X_data``, ``U_data``
         when given) and :meth:`ddma.core.SetValuedMap.sample_pairs`.
         """
+        if getattr(self.system, "measurement_noise", None) is not None:
+            raise NotImplementedError(
+                "sample_data returns exact states, but this entry's data are read with "
+                "measurement noise; use sample_transitions, whose record says how"
+            )
         return self._draw(rng, n).arrays()
 
     def _draw(self, rng: np.random.Generator, n: int):
@@ -494,11 +501,6 @@ class Benchmark:
     def _data_system(self):
         """The system that draws the data; raises NotImplementedError when it draws none."""
         s = self.system
-        if getattr(s, "measurement_noise", None) is not None:
-            raise NotImplementedError(
-                "sample_data does not yet apply measurement noise (roadmap M4.1); "
-                "it would return exact states for a noisy-data entry"
-            )
         if is_continuous_time(s):
             raise NotImplementedError(
                 "sample_data needs a sampled-data model; continuous-time entries give the "

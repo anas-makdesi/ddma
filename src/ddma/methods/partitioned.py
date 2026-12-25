@@ -20,9 +20,10 @@ import numpy as np
 
 from .._deprecation import deprecated_attribute, renamed_keywords
 from ..core.rectangular import RectangularPartition
+from ..numerics._reading_error import error_bounds, shifted_points, sign_shift
 from ..numerics._signs import normalize_signs
 from ._records import RecordsData
-from .msm import _as_bounds, _as_data
+from .msm import _as_bounds, _as_data, _same_error
 
 try:  # optional compiled kernel (C++), identical results, ~10x faster on large data
     from .. import _core
@@ -68,6 +69,20 @@ def _scatter(shape, flat, valid, values, init, ufunc):
     return out.reshape(shape)
 
 
+def _sided_data(Z, R, signs, z_error, r_error):
+    """``(Z_up, Z_lo, R_up, R_lo)`` of readings ``(Z, R)`` for a monotone function
+    (R-0206): places per output (m, K, n), values (K, m)."""
+    m = signs.shape[0]
+    if z_error is None:
+        Z_up = Z_lo = [Z] * m
+    else:
+        h = 0.5 * (z_error[1] - z_error[0])
+        sides = [shifted_points(Z, z_error, sign_shift(s, h)[0]) for s in signs]
+        Z_up, Z_lo = [a for a, _ in sides], [b for _, b in sides]
+    v_lo, v_hi = (0.0, 0.0) if r_error is None else r_error
+    return Z_up, Z_lo, R - v_lo, R - v_hi
+
+
 class PartitionedSimulatingMap(RecordsData):
     """Interval-valued simulating map sigma on a fixed rectangular partition.
 
@@ -77,7 +92,12 @@ class PartitionedSimulatingMap(RecordsData):
     lower, upper : arrays of shape (*partition.shape, m), the bounds of sigma(q).
         Entries are -inf/+inf where no data point constrains the cell.
     w_lo, w_hi, signs : as in :class:`ddma.MinimalSimulatingMap`.
+    z_error, r_error : the error boxes ``(lo, hi)`` of readings the map was learned from, or
+        None (exact data).
     """
+
+    z_error = None
+    r_error = None
 
     # deprecated names (roadmap M1.6)
     d_lo = deprecated_attribute("d_lo", "w_lo")
@@ -118,6 +138,8 @@ class PartitionedSimulatingMap(RecordsData):
         backend: str = "auto",
         compact: bool = False,
         record: bool = True,
+        z_error=None,
+        r_error=None,
     ):
         """Compute sigma from data (Z, R) on ``partition``.
 
@@ -132,6 +154,14 @@ class PartitionedSimulatingMap(RecordsData):
 
         ``record``: keep the fingerprints of the rows (:attr:`data_basis`, CR-11); internal
         maps of other models, which record their data themselves, pass False.
+
+        ``z_error``, ``r_error``: for data read by a sensor with an error. The rows are then
+        readings :math:`\\hat z = z + v_z`, :math:`\\hat r = r + v_r` of true pairs, with the
+        errors in these boxes: a number or array ``e`` for :math:`[-e, e]`, a tuple ``(lo, hi)``
+        or a :class:`ddma.core.Box`; 0 for a coordinate that is exact, such as the input. Each
+        reading bounds the map from above only from its lowest possible true point down, and
+        from below only from its highest one up, so the map contains the **true** f + W
+        (theory register R-0206; the readings themselves may lie outside).
         """
         Z, R = _as_data(Z, R)
         if Z.shape[1] != partition.ndim:
@@ -140,6 +170,16 @@ class PartitionedSimulatingMap(RecordsData):
         w_lo, w_hi = _as_bounds(w_lo, w_hi, m)
         signs = normalize_signs(signs, m, n)
         theta = w_hi - w_lo
+        z_error, r_error = error_bounds(z_error, n, "z_error"), error_bounds(r_error, m, "r_error")
+        if z_error is not None or r_error is not None:
+            Z_up, Z_lo, R_up, R_lo = _sided_data(Z, R, signs, z_error, r_error)
+            out = cls._from_sides(
+                Z_up, R_up, Z_lo, R_lo, partition, w_lo, w_hi, signs, backend, compact
+            )
+            out.z_error, out.r_error = z_error, r_error
+            if record:
+                out._record_rows(Z, R)
+            return out
         if backend not in ("auto", "cpp", "numpy"):
             raise ValueError("backend must be 'auto', 'cpp' or 'numpy'")
         if backend == "cpp" and _core is None:
@@ -212,6 +252,24 @@ class PartitionedSimulatingMap(RecordsData):
             out._record_rows(Z, R)
         return out.compact() if compact else out
 
+    @classmethod
+    def _from_sides(
+        cls, Z_up, R_up, Z_lo, R_lo, partition, w_lo, w_hi, signs, backend="auto", compact=False
+    ):
+        """Map whose upper bounds come from the points ``(Z_up, R_up)`` and whose lower bounds
+        come from ``(Z_lo, R_lo)``. The places depend on the output: ``Z_up``, ``Z_lo`` are
+        (m, K, n), the values ``R_up``, ``R_lo`` (K, m)."""
+        m = signs.shape[0]
+        dtype = np.float32 if compact else float
+        lower = np.empty(partition.shape + (m,), dtype)
+        upper = np.empty(partition.shape + (m,), dtype)
+        kw = {"backend": backend, "compact": compact, "record": False}
+        for i in range(m):
+            at = (partition, w_lo[i], w_hi[i], signs[i])
+            upper[..., i] = cls.from_data(Z_up[i], R_up[:, i], *at, **kw).upper[..., 0]
+            lower[..., i] = cls.from_data(Z_lo[i], R_lo[:, i], *at, **kw).lower[..., 0]
+        return cls(partition, lower, upper, w_lo, w_hi, signs)
+
     # ------------------------------------------------------------------ queries
     @property
     def m(self) -> int:
@@ -255,6 +313,10 @@ class PartitionedSimulatingMap(RecordsData):
             and np.array_equal(self.signs, other.signs)
         ):
             raise ValueError("maps must share partition, disturbance bounds and sign pattern")
+        if not (
+            _same_error(self.z_error, other.z_error) and _same_error(self.r_error, other.r_error)
+        ):
+            raise ValueError("maps must share the reading errors z_error and r_error")
 
     def compact(self) -> PartitionedSimulatingMap:
         """Store the bounds as float32, rounded outward (sound). Returns self."""
@@ -285,6 +347,7 @@ class PartitionedSimulatingMap(RecordsData):
             self.w_hi,
             self.signs,
         )
+        out.z_error, out.r_error = self.z_error, self.r_error
         out._merge_records(self, other)
         out.data_columns = self.data_columns
         return out
@@ -294,7 +357,15 @@ class PartitionedSimulatingMap(RecordsData):
         """Refine the map with new data, without revisiting the old data (records the new
         rows with the old ones, :attr:`data_basis`)."""
         new = PartitionedSimulatingMap.from_data(
-            Z, R, self.partition, self.w_lo, self.w_hi, self.signs, record=self._seen is not None
+            Z,
+            R,
+            self.partition,
+            self.w_lo,
+            self.w_hi,
+            self.signs,
+            record=self._seen is not None,
+            z_error=self.z_error,
+            r_error=self.r_error,
         )
         new.data_columns = self.data_columns
         return self.intersect(new)

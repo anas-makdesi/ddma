@@ -9,7 +9,12 @@ are :math:`z_i = (x_i, u_i)` and the data target :math:`r_i = x_i^+ - g(x_i, u_i
 function of ddma still accepts plain arrays; the record is what new methods and the M1.5
 system classes produce and consume.
 
-Measured outputs: states, when present, are exact. ``outputs`` and ``successor_outputs`` are
+Readings: states and successors are exact unless the sampling record says that they were read
+by a sensor with an error (``Sampling.measured`` names ``"states"`` and ``"successors"``); then
+they are the readings :math:`\\hat x = x + v`, :meth:`arrays` and :meth:`regression` refuse them,
+and a method that accounts for the error takes :meth:`readings` and
+:attr:`TransitionData.reading_error`.
+Measured outputs: ``outputs`` and ``successor_outputs`` are
 measurements of the outputs :math:`H(x)` of the states and of the successors, corrupted by the
 measurement noise :math:`v`; :math:`H` and :math:`v` are described by the system
 (``System.output`` and ``System.measurement_noise``), not by the data. The additive form
@@ -98,9 +103,10 @@ class TransitionData:
 
     Parameters
     ----------
-    states : (N, n_x) array of exact states :math:`x_i`, or None for output-only data.
+    states : (N, n_x) array of states :math:`x_i` (exact, or readings when the sampling record
+        says so), or None for output-only data.
     inputs : (N, n_u) array of inputs :math:`u_i` (``n_u`` may be 0).
-    successors : (N, n_x) array of exact successors :math:`x_i^+`; given exactly when
+    successors : (N, n_x) array of successors :math:`x_i^+` (as the states); given exactly when
         ``states`` is. When ``n_x = 0`` (a static map) it holds the map's values, of any
         width.
     outputs : optional (N, n_y) array of measured outputs of the states.
@@ -275,10 +281,40 @@ class TransitionData:
     def arrays(self):
         """``(X, U, Xnext)``: the arrays every function of ddma accepts (writable copies).
 
-        Raises ValueError for output-only data.
+        Raises ValueError for output-only data and for states read with an error
+        (:meth:`readings`).
         """
         self._need_states()
+        if not self.sampling.exact_states:
+            raise ValueError(
+                "these states were read by a sensor with an error, and this use needs exact "
+                "states; a method that accounts for the error takes readings() and "
+                "reading_error (e.g. BoundedDerivativeModel with v_error)"
+            )
+        return self.readings()
+
+    def readings(self):
+        """``(X, U, Xnext)`` as recorded (writable copies): the exact states and successors,
+        or their readings :math:`\\hat x = x + v` with :math:`v` in :attr:`reading_error`."""
+        self._need_states()
         return self.states.copy(), self.inputs.copy(), self.successors.copy()
+
+    @property
+    def reading_error(self):
+        """``(lo, hi)``, arrays (n_x,): the box V of the errors of the recorded states and
+        successors; zeros for exact states. Raises ValueError when the record says that they
+        were read with an error but holds no box for it."""
+        self._need_states()
+        if self.sampling.exact_states:
+            return np.zeros(self.n_x), np.zeros(self.n_x)
+        box = self.sampling.error_box
+        if box is None:
+            raise ValueError("the sampling record holds no box for the error of the readings")
+        lo, hi = box
+        if not {"states", "successors"} <= set(self.sampling.measured):  # one side is exact
+            lo, hi = np.minimum(lo, 0.0), np.maximum(hi, 0.0)
+        n = self.n_x
+        return np.broadcast_to(lo, (n,)).copy(), np.broadcast_to(hi, (n,)).copy()
 
     def regression(self, g: Optional[Callable] = None):
         """``(Z, Y)`` with rows :math:`z_i = (x_i, u_i)` and :math:`r_i = x_i^+ - g(x_i, u_i)`.
@@ -344,7 +380,26 @@ class TransitionData:
 
     def with_sampling(self, sampling) -> TransitionData:
         """The same transitions with another :class:`~ddma.core.Sampling` record."""
+        if not self.sampling.exact_states and (sampling is None or sampling.exact_states):
+            raise ValueError(
+                "these states were read with an error; the new record must say so too "
+                "(measured and measurement_noise)"
+            )
         return self._with(sampling=sampling)
+
+    @staticmethod
+    def _joint_reading(parts) -> dict:
+        """``measured`` and ``measurement_noise`` of parts put together: the smallest box that
+        contains the reading errors of all parts; {} when every part has exact states."""
+        if all(p.sampling.exact_states for p in parts):
+            return {}
+        from .sets import Box
+        from .timedomain import Uncertainty
+
+        boxes = [p.reading_error for p in parts]
+        lo, hi = np.min([b[0] for b in boxes], axis=0), np.max([b[1] for b in boxes], axis=0)
+        measured = dict.fromkeys(f for p in parts for f in p.sampling.measured)
+        return {"measured": tuple(measured), "measurement_noise": Uncertainty(Box(lo, hi))}
 
     @classmethod
     def concatenate(cls, *parts: TransitionData, sampling=None) -> TransitionData:
@@ -384,8 +439,11 @@ class TransitionData:
                 out[f] = np.concatenate(arrays)
             else:
                 out[f] = np.vstack(arrays)
+        reading = cls._joint_reading(parts)
         if sampling is None:
-            sampling = Sampling(note="concatenated parts")
+            sampling = Sampling(note="concatenated parts", **reading)
+        elif reading and sampling.exact_states:
+            raise ValueError("some states were read with an error; the given record must say so")
         return cls(**out, sampling=sampling)
 
     # ------------------------------------------------------------------ trajectories
@@ -472,9 +530,10 @@ class TransitionData:
         a, b = self._with(batch=b0), more._with(batch=b1)
         if sampling is None:
             if self.sampling.scheme == more.sampling.scheme == "trajectory":
-                sampling = Sampling("trajectory", note="extended trajectory data")
+                scheme, note = "trajectory", "extended trajectory data"
             else:
-                sampling = Sampling(note="extended with a batch; draw not known to be i.i.d.")
+                scheme, note = "unknown", "extended with a batch; draw not known to be i.i.d."
+            sampling = Sampling(scheme, note=note, **self._joint_reading((self, more)))
         return TransitionData.concatenate(a, b, sampling=sampling)
 
     def since(self, batch: int) -> TransitionData:
@@ -588,7 +647,9 @@ class TransitionData:
     __hash__ = None
 
     def __repr__(self) -> str:
-        kind = "exact states" if self.has_states else "outputs only"
+        kind = "outputs only"
+        if self.has_states:
+            kind = "exact states" if self.sampling.exact_states else "states read with an error"
         y = f", n_y={self.n_y}" if self.has_outputs else ""
         more = "" if self.sampling.scheme == "unknown" else f", {self.sampling.scheme}"
         if self.run is not None:
@@ -618,8 +679,9 @@ def as_transition_arrays(X, U=None, Xnext=None, needs=None):
             raise ValueError("pass a TransitionData alone, without U and Xnext")
         from .sampling import ANY_TRUE_TRANSITIONS, require
 
-        require(X, ANY_TRUE_TRANSITIONS if needs is None else needs)
-        return X.arrays()
+        needs = ANY_TRUE_TRANSITIONS if needs is None else needs
+        require(X, needs)
+        return X.arrays() if needs.exact_states else X.readings()
     if U is None or Xnext is None:
         raise ValueError("pass X, U and Xnext, or a TransitionData")
     return X, U, Xnext

@@ -35,7 +35,8 @@ Room left on purpose (requirements accepted by Anas on 2026-12-11, memory
   :math:`\\lambda \\in \\Lambda` fixed over the whole data set, unlike the disturbance
   :math:`w`, which is drawn again at every transition;
 - measurement noise :math:`v` on the data: ``measured`` names the fields read through the
-  noise (outputs today; noisy states later), ``measurement_noise`` its support and law;
+  noise (outputs, or the states and successors themselves), ``measurement_noise`` its
+  support and law;
 - coordinate changes: :meth:`Sampling.transformed` records the image law
   :math:`\\mu \\circ (\\Phi \\times \\Psi)^{-1}` and only needs the forward maps
   [elementary];
@@ -64,6 +65,7 @@ __all__ = [
     "Sampling",
     "DataNeeds",
     "ANY_TRUE_TRANSITIONS",
+    "ANY_TRUE_TRANSITIONS_READ",
     "INDEPENDENT_DRAWS",
     "require",
 ]
@@ -452,6 +454,15 @@ class Sampling:
         """True when the states and successors are exact (not read through :math:`v`)."""
         return not ({"states", "successors"} & set(self.measured))
 
+    @property
+    def error_box(self):
+        """``(lo, hi)`` arrays of the box of measurement errors :math:`v` (the support of
+        ``measurement_noise``), or None when no box is recorded."""
+        s = getattr(self.measurement_noise, "support", None)
+        if not (hasattr(s, "lo") and hasattr(s, "hi")):
+            return None
+        return np.array(s.lo, float).reshape(-1), np.array(s.hi, float).reshape(-1)
+
     def __reduce__(self):
         kw = {f: getattr(self, f) for f in self.__dataclass_fields__}
         kw["laws"] = dict(self.laws)  # a mapping proxy does not pickle
@@ -583,7 +594,8 @@ class DataNeeds:
       ``exchangeable`` is asked for and the data's scheme has it.
     - ``independent``: needs i.i.d. points (scenario and PAC statements).
     - ``exchangeable``: needs exchangeable points (conformal statements).
-    - ``exact_states``: needs exact states and successors (every method of ddma today).
+    - ``exact_states``: needs exact states and successors (False: the method accounts for the
+      error of the readings, :attr:`Sampling.error_box`).
     - ``states``: needs states at all (False for a method that learns from outputs only).
     - ``why``: the source of the need, shown in the refusal.
     """
@@ -628,6 +640,14 @@ class DataNeeds:
 ANY_TRUE_TRANSITIONS = DataNeeds(
     why="a worst-case model from given bounds holds for any true transitions "
     "(makdesi2024datadriven, Thm. 1; makdesi2024online, Sec. 2)"
+)
+
+#: as :data:`ANY_TRUE_TRANSITIONS`, for a model that accounts for states and successors read
+#: with a bounded error (theory register R-0206; jin2022datadriven, Thm. 1)
+ANY_TRUE_TRANSITIONS_READ = DataNeeds(
+    exact_states=False,
+    why="a worst-case model from given bounds holds for any true transitions read with an "
+    "error in the given box (jin2022datadriven, Thm. 1)",
 )
 
 #: needs of a scenario statement (confidence over the draw of the data): i.i.d. points

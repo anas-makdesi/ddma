@@ -157,6 +157,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0172](R-0172.md) | a nonlinear system that follows a smaller one: error bound for quadratic functions, steady states of bilinear systems as the smaller system, the bound along one planned motion, how fast the smaller system may move, a correction that respects input limits [elementary] | published, additions elementary; Niu, Girard, Scarciotti 2026 (`niu2026approximate`), Thms. 2, 4; Niu, Shakib, Scarciotti 2025 (`niu2025bridging`) | {mod}`ddma.methods.nonlinear_hierarchical_control` |
 | [R-0182](R-0182.md) | the sampling times of event-triggered control as strings: models of fixed length and their smallest average cycle; one set of strings for the two models with a Lyapunov function, a better frequency bound, the strings from angles for two state variables, a certificate that a string does not occur [elementary]; corrections to the sources (a union, a count, a footnote) | published, additions elementary; Gleizer and Mazo 2021 (`gleizer2021computing`), Props. 1 to 5, and 2021 (`gleizer2021towards`), Thms. 1, 2, Props. 4, 5 | {mod}`ddma.methods.event_triggered_traffic` |
 | [R-0183](R-0183.md) | reach a target and stay in it by control from simplex to simplex: the nonlinear system as an affine one with disturbances on each simplex, affine feedbacks that block facets or lead out; another choice of the input matrix, glued facets, cuts chosen on the way, the numerical exit test [elementary] | published, additions elementary; Girard and Martin 2012 (`girard2012synthesis`), Props. 3.3, 4.1 to 4.7, 5.3, Thm. 5.5, Alg. 5.4 | {mod}`ddma.methods.simplex_control` |
+| [R-0206](R-0206.md) | learning from states read with an error: each reading counts for upper bounds at one shifted point and for lower bounds at the mirrored one; bounded slopes published; monotone maps without slope bounds, the shifted point in closed form and the known part [elementary] | published, additions elementary; Jin, Khajenejad and Yong 2022 (`jin2022datadriven`), Prop. 2, Thm. 1; one Lipschitz constant: Jin, Khajenejad and Yong 2020 (`jin2020datadriven`), Thm. 1 | {class}`ddma.PartitionedSimulatingMap`, {class}`ddma.MinimalSimulatingMap`, {class}`ddma.BoundedDerivativeModel` |
 
 ## New results (statements kept private until published)
 
@@ -335,4 +336,5 @@ R-0171
 R-0172
 R-0182
 R-0183
+R-0206
 ```
