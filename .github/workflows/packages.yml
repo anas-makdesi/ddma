@@ -112,9 +112,12 @@ jobs:
       - name: no Homebrew libomp on this machine
         if: runner.os == 'macOS'
         run: brew uninstall --ignore-dependencies libomp || echo "libomp was not installed"
+      # --no-index: the released ddma on PyPI can have the same version number, and pip took that one
       - name: install the wheel (ddma only from the wheels, NumPy from PyPI)
         shell: bash
-        run: pip install --find-links wheelhouse --only-binary ddma ddma pytest
+        run: |
+          pip install --no-index --no-deps --find-links wheelhouse ddma
+          pip install ddma pytest
       - name: kernels and OpenMP present
         working-directory: ${{ runner.temp }}
         run: python ${{ github.workspace }}/.github/scripts/check_wheel.py
