@@ -407,6 +407,73 @@ def test_a_corner_with_small_cells():
     assert a.n_transitions() < b.n_transitions() / 3
 
 
+def test_tiny_cells_next_to_large_ones_on_an_angle():
+    """A box that ends on the border of the period also meets the cell on its other side,
+    also when the tolerance of the smallest cell is below one rounding error."""
+    for lo, hi, cut, eps in ((0.0, 1.0, 0.5, 2.0**-26), (-180.0, 180.0, 0.0, 1e-5)):
+        P = AdaptiveBoxPartition(RectangularPartition([[lo, cut, cut + eps, hi]]))
+        far = 100 * (hi - lo)
+        for a, b in (((cut + hi) / 2, hi), (lo, (lo + cut) / 2), (hi, hi)):
+            for off in (0.0, far):
+                m = build_box_abstraction(
+                    lambda c, d, u, a=a + off, b=b + off: (np.full_like(c, a), np.full_like(d, b)),
+                    Box([lo], [hi]),
+                    [[0.0]],
+                    P,
+                    periodic=[0],
+                )
+                assert {0, 2} <= set(m.successor_cells(0, 0).tolist())
+
+
+def test_grid_with_widths_that_drift_uses_its_own_edges():
+    """Widths that differ by a relative 9e-10: their sum is off by thousands of tolerances."""
+    e = np.concatenate([[0.0, 1.0], 1 + np.cumsum(np.full(999, 1 + 9e-10))])
+    G, y = RectangularPartition([e]), e[800] - 3e-7
+    X, one = Box([0.0], [e[-1]]), [[0.0]]
+    a = build_abstraction(lambda x, u, w: np.full_like(x, y), X, one, G, lambda r, u: 0 * r)
+    assert a.successor_cells(0, 0).tolist() == [799] == G.index_of([[y]]).tolist()
+    for build in (
+        lambda: build_abstraction(lambda x, u, w: x, X, one, G, lambda r, u: r, periodic=[0]),
+        lambda: build_box_abstraction(lambda c, d, u: (c, d), X, one, G, periodic=[0]),
+    ):
+        with pytest.raises(ValueError, match="AdaptiveBoxPartition"):
+            build()
+
+
+def test_an_overlap_does_not_hide_a_hole():
+    hole = Foreign(BoxPartition([[0], [1], [2]], [[1], [2], [3]]))
+    hole.cell_boxes = lambda q: (
+        np.array([[0.0], [0], [2]])[q],
+        np.array([[1.0], [1], [3]])[q],
+    )
+    with pytest.raises(ValueError, match="do not fill"):
+        build_box_abstraction(lambda c, d, u: (c, d), Box([0], [3]), [[0.0]], hole)
+
+
+def test_stored_winning_set_on_free_cells():
+    from types import SimpleNamespace
+
+    from ddma.comparison import codecs
+
+    P = BoxPartition(*PINWHEEL).split(np.arange(5)).split([0, 3])
+    a = build_box_abstraction(
+        lambda c, d, u: _image(0.75 + 0.5 * c, 0.75 + 0.5 * d, u), X2, U3[:2], P
+    )
+    c = ddma.safety(a, a.cells_inside([0, 0], [2.6, 2.6]))
+    codec = codecs()["grid_cells"]
+    arrays, meta = codec.encode(SimpleNamespace(controller=c), "full")
+    assert arrays["succ_ptr"][-1] == a.n_transitions()
+    back = codec.decode(arrays, meta)
+    x = np.random.default_rng(0).uniform(-0.2, 3.2, (500, 2))
+    want = np.zeros(500, bool)
+    q = a.cell_of(x)
+    want[q >= 0] = c.domain[q[q >= 0]]
+    assert want.any() and not want.all()
+    assert np.array_equal(back.contains(x), want)
+    for y in x[want][:20]:
+        assert np.array_equal(back.safe_input(y), c.inputs_at(y[None])[0][0])
+
+
 # ------------------------------------------------------- other builders on the same cells
 class _Oracle:
     name, sources = "test", ()

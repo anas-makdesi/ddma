@@ -33,10 +33,12 @@ a union of boxes (a disturbance set made of several boxes) is allowed.
 
 **Cells of any size and place** (roadmap M3.2): both builders also take a partition into boxes
 that is not a grid (:class:`ddma.AdaptiveBoxPartition`, :class:`ddma.BoxPartition`), so that a
-corner of the space gets small cells and the rest stays coarse. Def. VIII.3 (i) asks for a
-cover by closed hyper-intervals only, with a centre and half-widths per cell, so Thm. VIII.4
-covers this case as it stands. The successor cells of each pair are then stored one by one
-(:attr:`GridAbstraction.succ_ptr`), since they form no index box.
+corner of the space gets small cells and the rest stays coarse. Def. VIII.3 asks for a cover by
+non-empty closed hyper-intervals (i) and uses the centre and the half-widths of each one (iii),
+not equal sizes, so Thm. VIII.4 covers this case as it does a uniform grid (outside the box a
+pair is disabled instead of using overflow cells, as for every grid here). The successor cells
+of each pair are then stored one by one (:attr:`GridAbstraction.succ_ptr`), since they form no
+index box.
 
 Periodic coordinates (Thm. VIII.7, e.g. an angle) are an option of :func:`build_abstraction`
 (``periodic``). Not yet covered (see docs/methods/reissig2017.md): measurement errors
@@ -779,6 +781,21 @@ def _attach_rows(abst, start, count, per):
     abst.periodic = tuple(int(j) for j in np.flatnonzero(per))
 
 
+def _even_lattice(Xp):
+    """``(lo, widths)`` of a given grid whose edges are ``lo + j widths`` closely enough for
+    index arithmetic (a quarter of its tolerance, a relative 1e-9 of a width); ValueError
+    otherwise. Equal neighbouring widths are not enough: their errors add up along the axis."""
+    from .. import ClippedGrid
+
+    if isinstance(Xp, ClippedGrid):
+        return Xp.lattice()
+    width = (np.asarray(Xp.hi) - Xp.lo) / np.asarray(Xp.shape)
+    for e, a, w in zip(Xp.edges, Xp.lo, width):
+        if np.any(np.abs(e - (a + np.arange(len(e)) * w)) > 0.25e-9 * w):
+            raise ValueError(UNEVEN_PERIODIC)
+    return np.array(Xp.lo, float), width
+
+
 def _is_free(cells) -> bool:
     """Whether ``cells`` is a partition into boxes that is not a product grid."""
     from .. import RectangularPartition
@@ -830,7 +847,7 @@ def _wrap_boxes(a, b, lo, hi, per):
         a_j, b_j = np.where(whole, lo[j], a[:, j]), np.where(whole, hi[j], b[:, j])
         turns = np.where(whole, 0.0, np.floor((a_j - lo[j]) / length)) * length
         a_j, b_j = a_j - turns, b_j - turns
-        over = b_j > hi[j]
+        over = ~whole & (b_j >= hi[j])  # the top of the period is also its bottom
         a, b = np.vstack([a, a[over]]), np.vstack([b, b[over]])
         a[:, j] = np.concatenate([a_j, np.full(over.sum(), lo[j])])
         b[:, j] = np.concatenate([np.minimum(b_j, hi[j]), b_j[over] - length])
@@ -841,7 +858,8 @@ def _wrap_boxes(a, b, lo, hi, per):
 class _FreeRows:
     """Successor rows on cells that form no grid: per input the closed cells that meet the
     reach boxes (up to a relative 1e-9 of the smallest cell width of each axis, as on a
-    grid)."""
+    grid, and at least a few units of the last place: next to a tiny cell the first is less
+    than one, and a box that ends on the border of a period would miss its other side)."""
 
     def __init__(self, Xp, n_p, per):
         lo, hi = Xp.cell_boxes(np.arange(Xp.n_cells))
@@ -855,8 +873,13 @@ class _FreeRows:
 
         q = np.flatnonzero(ok)
         L, n = ylo.shape[0], ylo.shape[2]
-        a = (ylo[:, q] - self.tol).reshape(-1, n)
-        b = (yhi[:, q] + self.tol).reshape(-1, n)
+        a, b = ylo[:, q].reshape(-1, n), yhi[:, q].reshape(-1, n)
+        big = np.maximum(np.abs(self.X.lo), np.abs(self.X.hi))
+        a, b = (
+            c + s * np.maximum(self.tol, 4 * np.spacing(np.where(ok, np.maximum(abs(c), big), 0)))
+            for c, s in ((a, -1), (b, 1))
+            for ok in (np.isfinite(c),)
+        )
         row, a, b = _wrap_boxes(a, b, self.X.lo, self.X.hi, self.per)
         ptr, idx = boxes_to_cells(self.X, a, b, closed=True)
         pair = np.tile(q, L)[np.repeat(row, np.diff(ptr))] if q.size else idx
@@ -996,13 +1019,11 @@ def build_abstraction(
         Xp = grid_partition(X, cells, centred, clip)
     per = _periodic_axes(periodic, n)
     _check_period(Xp, X_lo, X_hi, per)
-    lo_g = widths = None
-    if not free:
-        try:
-            lo_g, widths = Xp.lattice()  # index arithmetic on the (unclipped) lattice
-        except ValueError:  # a grid with uneven edges
-            if per.any():
-                raise ValueError(UNEVEN_PERIODIC) from None
+    lo_g = widths = None  # a given partition: its own edges
+    if not given:
+        lo_g, widths = Xp.lattice()  # index arithmetic on the (unclipped) lattice
+    elif per.any() and not free:
+        lo_g, widths = _even_lattice(Xp)
     Up = FinitePointPartition(np.asarray(inputs, float))
     lo, hi = Xp.cell_boxes(np.arange(Xp.n_cells))
     centres = (lo + hi) / 2
@@ -1256,16 +1277,13 @@ def build_box_abstraction(
         if assume_invariant:
             raise ValueError("periodic axes and assume_invariant exclude each other")
     if per.any() and not free:
-        if not uniform and not all(
-            np.allclose(np.diff(e), (e[-1] - e[0]) / (len(e) - 1), rtol=1e-9, atol=0)
-            for e in Xp.edges
-        ):
-            raise ValueError(UNEVEN_PERIODIC)
-        uniform = True
+        even = None if uniform else _even_lattice(Xp)
         start = np.zeros((n_q, n_p, n), np.int32)
         count = np.zeros((n_q, n_p, n), np.int32)
     rows = _FreeRows(Xp, n_p, per) if free else None
-    if uniform:
+    if per.any() and not free and not uniform:
+        uniform, (lo_g, widths) = True, even
+    elif uniform:
         lo_g, widths = Xp.lattice() if isinstance(Xp, ClippedGrid) else (lo[0], hi[0] - lo[0])
     for p in range(n_p):
         u = np.broadcast_to(Up.points[p], (n_q, Up.points.shape[1]))

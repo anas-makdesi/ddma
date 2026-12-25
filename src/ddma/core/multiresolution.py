@@ -216,12 +216,16 @@ def adjacent_cells(P, cells) -> np.ndarray:
 
 def _check_fills(P, name: str):
     """ValueError unless the cells of ``P`` fill its box. The partitions of this module do
-    by construction; others are checked by volume."""
+    by construction; the cells of others go through the exact check of
+    :class:`BoxPartition`."""
     if isinstance(P, (RectangularPartition, AdaptiveBoxPartition, BoxPartition)):
         return
     lo, hi = P.cell_boxes(np.arange(P.n_cells))
-    whole = np.prod(np.subtract(P.hi, P.lo))
-    if not np.isclose(np.prod(hi - lo, axis=1).sum(), whole, rtol=1e-9, atol=0.0):
+    try:
+        Q = BoxPartition(lo, hi)
+    except ValueError as e:
+        raise ValueError(f"the cells of {name} do not fill its box: {e}") from None
+    if not (np.array_equal(Q.lo, P.lo) and np.array_equal(Q.hi, P.hi)):
         raise ValueError(f"the cells of {name} do not fill its box")
 
 
