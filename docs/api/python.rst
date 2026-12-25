@@ -2733,7 +2733,11 @@ Partitions at several resolutions (roadmap M3.2):
 .. automodule:: ddma.core.multiresolution
    :no-members:
 .. autoclass:: ddma.core.AdaptiveBoxPartition
-   :members: from_box, split, n_cells, ndim, depth, root_of, covers, index_of, cell, cell_boxes, cells_meeting, same_as, to_dict
+   :members: from_box, split, n_cells, ndim, depth, root_of, covers, contains, index_of, cell, cell_boxes, cells_meeting, same_as, to_dict
+.. autoclass:: ddma.core.BoxPartition
+   :members: split, n_cells, ndim, covers, contains, index_of, cell, cell_boxes, cells_meeting, same_as, to_dict
+.. autofunction:: ddma.core.boxes_to_cells
+.. autofunction:: ddma.core.adjacent_cells
 .. autofunction:: ddma.core.cell_overlaps
 .. autofunction:: ddma.core.refinement_map
 .. autoclass:: ddma.core.PartitionHierarchy
@@ -3460,6 +3464,7 @@ Families of abstractions, answers yes / no / undecided, refine step (core requir
    :members: candidates, domain_at, reset, step, guarantee
 .. autofunction:: ddma.core.refine_until_decided
 .. autofunction:: ddma.core.split_cells
+.. autofunction:: ddma.core.split_near_decided
 .. autofunction:: ddma.core.split_grid
 .. autoclass:: ddma.core.RefinementRun
    :members: counts

@@ -123,6 +123,9 @@ def _same_grid(a, b) -> bool:
     if ea is not None and eb is not None:
         if any(not np.array_equal(x, y) for x, y in zip(ea, eb)):
             return False
+    elif hasattr(a.X, "same_as") and hasattr(b.X, "same_as"):
+        if (ea is None) != (eb is None) or not a.X.same_as(b.X):
+            return False
     elif not (np.array_equal(a.X.lo, b.X.lo) and np.array_equal(a.X.hi, b.X.hi)):
         return False
     if tuple(a.periodic) != tuple(b.periodic):
@@ -236,8 +239,10 @@ def stack_durations(
         en_parts = [np.asarray(p.enabled, bool) for p in parts]
         succ_ptr = succ_idx = None
     enabled = np.hstack(en_parts)
-    first = np.concatenate([p.first for p in parts], axis=1)
-    last = np.concatenate([p.last for p in parts], axis=1)
+    first = last = None  # cells that form no grid have no index boxes
+    if all(p.first is not None for p in parts):
+        first = np.concatenate([p.first for p in parts], axis=1)
+        last = np.concatenate([p.last for p in parts], axis=1)
     radius = (
         np.vstack([p.radius for p in parts]) if all(p.radius is not None for p in parts) else None
     )
