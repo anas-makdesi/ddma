@@ -1123,7 +1123,7 @@ $l = 0.3$ s.
 | safe from $a$ to $b$ on the clock | safe from $a - l$ to $b + e$ | 10 to 12 s becomes 9.7 to 12 s |
 
 With moves of fixed length $P$ the model counts moves, rounded down: for $P = 2$ s, "within 5 s"
-leaves 2 moves and "within 4 s" only 1. The rules are new (R-0236, R-0237, see the
+leaves 2 moves and "within 4 s" only 1. The rules are new in part (R-0236, R-0237, see the
 [register](../theory/index.md)).
 
 ```python

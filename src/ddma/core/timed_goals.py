@@ -12,7 +12,7 @@ of a run (:math:`t_i` is the time of move :math:`i`):
 and release is its dual. With ``since="start"`` the interval bounds :math:`t_j` itself, the time
 since the start of the run.
 
-**The harder goal** (R-0237, new). Let the real system be at most :math:`e` early and :math:`l`
+**The harder goal** (R-0237, new in part). Let the real system be at most :math:`e` early and :math:`l`
 late against the clock of the model (:class:`~ddma.core.TimeTolerance`), move by move. The clocks
 agree at the start, so a real run meets a goal if the model's run meets it with these intervals
 instead of :math:`[a, b]`:
@@ -25,9 +25,15 @@ from another event    [a + e + l, b - e - l]   [a - e - l, b + e + l]
 ====================  =======================  =========================
 
 A lower end 0 stays 0, because time does not run backwards. Order and number of moves stay as
-they are. The published rule for relations between timed systems has one tolerance for both
-directions and takes it off twice ([henzinger2005quantifying]); the table agrees with it when
-:math:`e = l` and asks for less when the system is only late or only early.
+they are.
+
+**What is published.** With one tolerance for both directions, :math:`e = l`: the rules from
+another event, which take it off twice ([henzinger2005quantifying]; [florescu2006towards],
+Sec. 2.3, after Huang, Voeten and Geilen 2003), and the rules from the start
+([quesel2011crossing], Thm. 2). That theorem uses a single tolerance also for an interval counted
+from another event, which is too little. Added here, by elementary steps: separate limits, both
+ways of counting in one goal, and the count of moves. A system that is only late or only early
+then needs the smaller change.
 
 The formulas speak of outputs. A set that reads the clock itself is not moved by these rules, so
 write every time as a limit.

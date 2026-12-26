@@ -213,7 +213,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0181 | finite model of a hybrid system (regions, guards, resets) with steps of fixed length: related by a feedback refinement when pairs that could leave a region or jump twice are refused | new, reviewed (2026-12-24) | {func}`~ddma.core.build_hybrid_abstraction` |
 | R-0230 | several jumps in one step of a hybrid system: feedback refinement when every run makes at most $K$ jumps (`max_jumps`), found by following the place and the time of each jump | new, reviewed (2026-12-25) | {func}`~ddma.core.build_hybrid_abstraction` |
 | R-0236 | a controller found on a model refines to a real system that is a little early or late, when both carry a clock in the output | new, unproven | {func}`~ddma.core.carry_over`, {mod}`ddma.core.delays` |
-| R-0237 | the harder deadlines a model must meet when the real system may be early or late, with separate limits, and the number of moves of fixed length | new, unproven | {meth}`ddma.core.TimedFormula.harder` |
+| R-0237 | the harder deadlines a model must meet when the real system may be early or late, with separate limits, and the number of moves of fixed length; with one tolerance for both directions the rules are published (Henzinger et al. 2005; Florescu et al. 2006; Quesel et al. 2011, Thm. 2, from the start only) | new, unproven | {meth}`ddma.core.TimedFormula.harder` |
 | R-0238 | order of events of two parts that each have their own delay: the gap the model needs | new, unproven | {meth}`ddma.core.TimeTolerance.gap_before` |
 
 ## Retired IDs

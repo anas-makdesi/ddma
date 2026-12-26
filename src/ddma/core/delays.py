@@ -27,7 +27,8 @@ every such relation (R-0236).
 
 **Nearest published work.** Relations between timed systems that carry the lead or lag along
 ([henzinger2005quantifying]) and simulation with one tolerance for outputs and one for time
-([quesel2011crossing]). Separate limits for early and late, for control, are put together here.
+([quesel2011crossing], Def. 7 and 9, for runs of hybrid systems, without control). Separate limits
+for early and late, for control, are put together here.
 
 **Room left.** :class:`TimeTolerance` is one family of allowed time shifts. Families that depend
 on the elapsed time or let events change their order are further classes with the same
