@@ -119,6 +119,7 @@ from .dynamics import (
 )
 from .energy import EnergyBound, EnergyDistance, signal_energy
 from .exponential import ExponentialOutOfRange, linear_flow, matrix_exponential
+from .factored import FactoredTransitions
 from .falsify import Counterexample, FalsificationReport, check_relation
 from .families import (
     AbstractionFamily,
@@ -764,6 +765,7 @@ __all__ = [
     "as_finite",
     "IntervalTransitions",
     "MarkovTransitions",
+    "FactoredTransitions",
     "ProbabilityResult",
     "SetValuedTransitions",
     "StochasticModel",
