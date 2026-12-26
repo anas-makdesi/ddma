@@ -1,5 +1,5 @@
 """Assume-guarantee contracts between the parts of a network (core requirement 10, CR-9; with
-time limits: core part 14b).
+time limits: core part 14b; with a probability: core part 14c).
 
 A **contract** :math:`C_i = (A_i, G_i)` of component :math:`i` of a
 :class:`~ddma.core.Network` says what the component assumes about what it receives at each
@@ -78,10 +78,21 @@ sound, but not always able to decide; then ``proven`` is False and ``how`` says 
 Once the received signal has broken the assumption, for example because a neighbour broke its
 promise, a component owes nothing any more (Anas, 26 Dec 2026).
 
+**Contracts with a probability** (core part 14c, R-0241). A part with random noise
+(:class:`~ddma.core.StochasticSystem`) promises: "from every allowed start, I keep my contract
+step by step up to step ``horizon`` with probability at least ``probability``, whatever I receive,
+even if what I receive reacts to everything that happened before". The probability is for the whole
+run, not for one step. The conditions of compatibility are the same as without probabilities, and
+then all parts together keep their promises with the probability of
+:func:`~ddma.core.joint_probability`: the product of the parts' numbers when their noise is
+independent, one minus the sum of the failure probabilities when they may share noise. A part must
+be proven against signals that react: testing it with recorded signals proves nothing about the
+network (the coin that comes back, R-0241).
+
 Not covered here: continuous time (refused; the circular argument needs extra conditions, see
 :mod:`ddma.methods.continuous_contracts`, ``saoud2021assume``), promises without a time limit
 ("some day", refused by :class:`~ddma.core.Promise`), promises that hold again after a neighbour's
-fault, probabilistic contracts.
+fault.
 """
 
 from __future__ import annotations
@@ -95,6 +106,8 @@ import numpy as np
 
 from . import _timed_contracts as _timed
 from .guarantees import Assumption, Citation, Guarantee
+from .joint_probability import joint_probability
+from .noise import clopper_pearson
 from .promises import Promise, Region, as_promise
 from .sets import Box
 from .timedomain import DiscreteTime, Uncertainty
@@ -104,9 +117,11 @@ __all__ = [
     "ContractCheck",
     "ContractReport",
     "ContractsKept",
+    "KeptEstimate",
     "check_compatibility",
     "check_component",
     "check_contracts",
+    "estimate_contracts",
     "falsify_contracts",
 ]
 
@@ -158,6 +173,10 @@ class Contract:
     (timetable, deadline, "back within") instead of a box. ``invariant`` is then a box, or a
     mapping from states of the guarantee's monitor to boxes of component states that the proof may
     use; it is rarely needed.
+
+    ``probability`` and ``horizon`` are for a component with random noise: it keeps the contract up
+    to step ``horizon`` (the signals :math:`z_i(0), \\dots, z_i(N)`) with at least this probability.
+    None and None: surely, for ever.
     """
 
     guarantee: Any
@@ -165,9 +184,18 @@ class Contract:
     disturbances: Any = None
     invariant: Any = None
     note: str = ""
+    probability: float | None = None
+    horizon: int | None = None
     reading: str = field(default="step_by_step", init=False)
 
     def __post_init__(self):
+        if self.probability is not None and not 0.0 <= self.probability <= 1.0:
+            raise ValueError("a probability lies in [0, 1]")
+        if self.horizon is not None:
+            N = self.horizon
+            if isinstance(N, bool) or N != int(N) or N < 0:
+                raise ValueError("horizon must be a whole number of steps >= 0")
+            object.__setattr__(self, "horizon", int(N))
         for k in ("guarantee", "inputs", "disturbances", "invariant"):
             v = getattr(self, k)
             if isinstance(v, Promise) and k != "invariant":
@@ -196,18 +224,30 @@ class Contract:
             "disturbances": d(self.disturbances),
             "invariant": d(self.invariant),
             "note": self.note,
+            **_chance(self.probability, self.horizon),
         }
+
+
+def _chance(probability, horizon) -> dict:
+    """The entries of the plain-data form that only a promise with a probability has."""
+    if probability is None and horizon is None:
+        return {}
+    return {"probability": probability, "horizon": horizon}
 
 
 @dataclass(frozen=True, eq=False)
 class ContractsKept:
     """Claim: every run of the network whose external input stays in ``inputs`` and external
     disturbance in ``disturbances`` keeps each component's read signal in its contract's
-    guarantee at every step, step by step (R-0079)."""
+    guarantee at every step, step by step (R-0079). With random components: with probability at
+    least ``probability`` all of them do so up to step ``horizon``, for every outside, also one that
+    reacts to the past (R-0241)."""
 
     names: tuple = ()
     inputs: Any = None
     disturbances: Any = None
+    probability: float | None = None
+    horizon: int | None = None
     kind: str = field(default="contracts_kept", init=False)
 
     def to_dict(self) -> dict:
@@ -219,6 +259,7 @@ class ContractsKept:
             "names": list(self.names),
             "inputs": d(self.inputs),
             "disturbances": d(self.disturbances),
+            **_chance(self.probability, self.horizon),
         }
 
 
@@ -243,11 +284,15 @@ class ContractCheck:
 @dataclass(frozen=True, eq=False)
 class ContractReport:
     """All checks of a network's contracts; ``guarantee`` is set when every check is
-    proven (otherwise None: the composition rule does not apply)."""
+    proven (otherwise None: the composition rule does not apply). For a network with random
+    components, ``probability`` is what is then proven for all promises together up to step
+    ``horizon`` (None: for ever)."""
 
     compatibility: tuple
     components: tuple
     guarantee: Any = None
+    probability: float | None = None
+    horizon: int | None = None
 
     @property
     def holds(self) -> bool:
@@ -268,6 +313,10 @@ class ContractReport:
 
 
 # --------------------------------------------------------------------------- helpers
+
+
+def _is_random(comp) -> bool:
+    return callable(getattr(comp, "sample_step", None)) and hasattr(comp, "n_noise")
 
 
 def _contracts_of(net, contracts) -> tuple:
@@ -667,6 +716,14 @@ def check_component(
         done = own(contract, reads=reads, initial=initial, name=name)
         if done is not None:
             return done
+    if _is_random(comp):
+        why = (
+            "the component is random: its contract needs a probability and a horizon"
+            if contract.probability is None
+            else "no proof for this random component; build its controller, and the proof with it, "
+            "with ddma.methods.random_promise_control"
+        )
+        return ContractCheck(name, "component", True, False, f"not decided: {why}")
     G = contract.guarantee
     U, W = _assumed(comp, contract)
     if contract.timed:
@@ -828,7 +885,8 @@ def check_contracts(
     initial set (the factor of a product, else the matching coordinates of its box hull; the
     whole state set when none is given), since the network's runs start there. When every
     check is proven the report carries a :class:`~ddma.core.Guarantee`
-    with claim :class:`ContractsKept` (R-0079, published).
+    with claim :class:`ContractsKept` (R-0079, published). With random components the claim has a
+    probability and a time limit, also in ``report.probability`` and ``report.horizon`` (R-0241).
     """
     _require_dt(net)
     cs = _contracts_of(net, contracts)
@@ -860,8 +918,16 @@ def check_contracts(
     names = tuple(nm for nm, c in zip(net.names, cs) if c is not None)
     if isinstance(Ue, Promise) or isinstance(We, Promise) or any(c and c.timed for c in cs):
         g = _timed_guarantee(names, Ue, We, comp_checks)
+    else:
+        g = _box_guarantee(names, Ue, We)
+    if net.noise_groups is None:
         return dataclasses.replace(report, guarantee=g)
-    g = Guarantee(
+    return _with_probability(net, cs, report, g)
+
+
+def _box_guarantee(names, Ue, We) -> Guarantee:
+    """The guarantee of compatible contracts made of boxes (R-0079)."""
+    return Guarantee(
         ContractsKept(names, Ue, We),
         assumptions=(
             Assumption(
@@ -878,7 +944,45 @@ def check_contracts(
             "interval arithmetic; floating-point rounding not directed"
         ),
     )
-    return dataclasses.replace(report, guarantee=g)
+
+
+def _with_probability(net, cs, report: ContractReport, sure: Guarantee) -> ContractReport:
+    """The report of a network with random components (R-0241): the parts' probabilities combined
+    by the groups of parts that may share noise. ``sure``: the guarantee without randomness."""
+    random = [_is_random(comp) and c is not None for comp, c in zip(net.components, cs)]
+    p = [c.probability if z else 1.0 for c, z in zip(cs, random)]
+    limits = [c.horizon for c, z in zip(cs, random) if z and c.horizon is not None]
+    N = min(limits) if limits else None
+    total = joint_probability(p, net.noise_groups)
+    assumptions = [
+        Assumption(
+            "noise",
+            "the noise of a step is independent of the past, of the outside signals of that step "
+            "and between the groups of components (not checked by ddma)",
+            parameters={"groups": [[net.names[i] for i in g] for g in net.noise_groups]},
+        )
+    ]
+    if not net.noise_checked:
+        assumptions.append(
+            Assumption(
+                "own_noise",
+                "in the joint noise every component has the law that it has alone (not checked)",
+            )
+        )
+    g = dataclasses.replace(
+        sure,
+        claim=dataclasses.replace(sure.claim, probability=total, horizon=N),
+        assumptions=(*sure.assumptions, *assumptions),
+        sources=(
+            Citation("lavaei2023compositional", "Thm. 3.3 (product, independent noise)"),
+            Citation("kazemi2024assume", "Thm. 10 (neighbours inside their promises)"),
+            *sure.sources,
+        ),
+        results=("R-0241", *sure.results),
+        note="probability of the whole run, not of one step; shared noise: sum of the failure "
+        "probabilities (R-0241, new); " + sure.note,
+    )
+    return dataclasses.replace(report, guarantee=g, probability=total, horizon=N)
 
 
 def _timed_guarantee(names, Ue, We, checks) -> Guarantee:
@@ -906,23 +1010,9 @@ def _timed_guarantee(names, Ue, We, checks) -> Guarantee:
     )
 
 
-def falsify_contracts(
-    net,
-    contracts=None,
-    *,
-    inputs=None,
-    disturbances=None,
-    steps: int = 50,
-    runs: int = 200,
-    seed: int = 0,
-):
-    """Simulate ``runs`` network runs of ``steps`` steps from the network's initial set,
-    external signals drawn uniformly in the external assumption, and return the first
-    violation found as ``(run, step, component name, signal)``, or None. A test of the
-    conclusion of the composition rule, never a proof."""
-    _require_dt(net)
-    cs = _contracts_of(net, contracts)
-    rng = np.random.default_rng(seed)
+def _watch(net, cs, inputs, disturbances, steps: int, runs: int, rng):
+    """Simulates random runs and yields, per step and component with a contract, ``(step,
+    component number, runs whose signal is outside the guarantee, signals)``."""
     s = net.sizes
     Ue = _external(net.system.input_space if inputs is None else inputs, s["n_v"], "inputs")
     We = _external(
@@ -963,13 +1053,93 @@ def falsify_contracts(
             else:
                 G = c.guarantee
                 bad = alive & ~np.all((zi >= G.lo - _TOL) & (zi <= G.hi + _TOL), axis=1)
-            if bad.any():
-                r = int(np.flatnonzero(bad)[0])
-                return (r, k, net.names[i], zi[r].tolist())
+            yield k, i, bad, zi
         if k == steps:
             break
         v, d = external(Ue, 0), external(We, 1)
         for st in outside:  # a run whose outside has no allowed value left proves nothing more
             alive &= True if st is None else st >= 0
-        x = np.asarray(net.system.step(x, v, d), dtype=float).reshape(runs, -1)
+        if _is_random(net.system):
+            x = net.system.sample_step(rng, x, v, d)
+        else:
+            x = np.asarray(net.system.step(x, v, d), dtype=float).reshape(runs, -1)
+
+
+def falsify_contracts(
+    net,
+    contracts=None,
+    *,
+    inputs=None,
+    disturbances=None,
+    steps: int = 50,
+    runs: int = 200,
+    seed: int = 0,
+):
+    """Simulate ``runs`` network runs of ``steps`` steps from the network's initial set,
+    external signals drawn uniformly in the external assumption, and return the first
+    violation found as ``(run, step, component name, signal)``, or None. A test of the
+    conclusion of the composition rule, never a proof. A network with random components may break
+    a promise now and then: use :func:`estimate_contracts` for it."""
+    _require_dt(net)
+    if _is_random(net.system):
+        raise TypeError(
+            "one broken promise does not contradict a probability: use estimate_contracts"
+        )
+    cs = _contracts_of(net, contracts)
+    rng = np.random.default_rng(seed)
+    for k, i, bad, zi in _watch(net, cs, inputs, disturbances, steps, runs, rng):
+        if bad.any():
+            r = int(np.flatnonzero(bad)[0])
+            return (r, k, net.names[i], zi[r].tolist())
     return None
+
+
+@dataclass(frozen=True)
+class KeptEstimate:
+    """How often all promises were kept in ``runs`` simulated runs: ``frequency``, and the
+    Clopper-Pearson interval ``[lo, hi]`` that contains the true probability, for outside signals
+    drawn in this way, with confidence ``1 - beta``. ``parts``: the frequency per component."""
+
+    frequency: float
+    lo: float
+    hi: float
+    beta: float
+    runs: int
+    parts: dict
+
+    def contradicts(self, probability: float) -> bool:
+        """The simulation speaks against "at least ``probability``" (with confidence
+        ``1 - beta``)."""
+        return self.hi < probability
+
+
+def estimate_contracts(
+    net,
+    contracts=None,
+    *,
+    inputs=None,
+    disturbances=None,
+    steps: int | None = None,
+    runs: int = 2000,
+    seed: int = 0,
+    beta: float = 1e-3,
+) -> KeptEstimate:
+    """How often a network with random components keeps all its promises in simulation, up to
+    ``steps`` (default: the shortest horizon of the contracts). Start states and outside signals are
+    drawn at random and do not react, so the number is usually above the proven one; a proven number
+    above ``hi`` would show a mistake. A test, never a proof."""
+    _require_dt(net)
+    cs = _contracts_of(net, contracts)
+    if steps is None:
+        limits = [c.horizon for c in cs if c is not None and c.horizon is not None]
+        if not limits:
+            raise ValueError("give steps: no contract has a horizon")
+        steps = min(limits)
+    broken = np.zeros((len(cs), int(runs)), bool)
+    rng = np.random.default_rng(seed)
+    for _, i, bad, _ in _watch(net, cs, inputs, disturbances, int(steps), int(runs), rng):
+        broken[i] |= bad
+    kept = int(np.sum(~broken.any(axis=0)))
+    lo, hi = clopper_pearson(kept, int(runs), beta)
+    parts = {nm: float(np.mean(~broken[i])) for i, nm in enumerate(net.names) if cs[i] is not None}
+    return KeptEstimate(kept / runs, float(lo), float(hi), float(beta), int(runs), parts)

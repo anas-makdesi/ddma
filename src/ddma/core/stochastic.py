@@ -38,7 +38,7 @@ systems are another record too, since this one has a discrete time domain.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, is_dataclass, replace
 from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
@@ -142,6 +142,8 @@ class AffineNoise:
       :math:`f_0(x, u, w)` for all x, u of the boxes and all :math:`w \\in W` (the model
       contract, :class:`~ddma.core.BoxDynamics`), or None: then no range over a cell.
     - ``scale_box``: the same for a scale function.
+    - ``box_for``: ``W -> nominal_box`` for another disturbance box ``W``, or None
+      (:meth:`StochasticSystem.with_disturbance`).
     - ``clip_to``: a box; a state that would leave it stays on its boundary
       (`dutreix2021specification`, Sec. VII), or None. ddma cuts each coordinate on its own;
       the source does not say how.
@@ -152,6 +154,7 @@ class AffineNoise:
     nominal_box: Callable | None = None
     scale_box: Callable | None = None
     clip_to: Box | None = None
+    box_for: Callable | None = None
 
     def __post_init__(self):
         if self.scale is not None and not callable(self.scale):
@@ -331,12 +334,18 @@ class StochasticSystem(_PointSystem):
             if not isinstance(law, GaussianNoise):
                 raise TypeError("noise_matrix needs GaussianNoise")
             noise = law.image(noise_matrix)
+        box_for = None
         if nominal_box is None and has(nominal, BoxDynamics):
             nominal_box = nominal
+            if is_dataclass(nominal):
+
+                def box_for(W):
+                    return replace(nominal, disturbance=W).successor_box
+
         if nominal_box is not None and has(nominal_box, BoxDynamics):
             nominal_box = nominal_box.successor_box
         return cls(
-            AffineNoise(nominal.step, scale, nominal_box, scale_box, clip_to),
+            AffineNoise(nominal.step, scale, nominal_box, scale_box, clip_to, box_for),
             nominal.state_space,
             nominal.input_space,
             noise=noise,
@@ -352,6 +361,27 @@ class StochasticSystem(_PointSystem):
             input_names=getattr(nominal, "input_names", ()),
             disturbance_names=getattr(nominal, "disturbance_names", ()),
         )
+
+    def with_disturbance(self, W: Box) -> StochasticSystem:
+        """The same system with the disturbance box ``W`` instead of its own: the ranges of
+        :meth:`landing_range` then hold for every :math:`w \\in W`. ``W`` may be larger than the own
+        set only when the noise-free part came with box successors of its own
+        (:meth:`from_nominal` without ``nominal_box``) and the noise scale is constant;
+        ValueError otherwise."""
+        if not isinstance(W, Box) or W.dim != self.n_w:
+            raise ValueError(f"W must be a box of dimension {self.n_w}")
+        form = self.noise_form
+        own = None if self.disturbance is None else self.disturbance.support
+        smaller = isinstance(own, Box) and bool(np.all(W.lo >= own.lo) and np.all(W.hi <= own.hi))
+        new = form
+        if form is not None:
+            if form.scale_box is not None and not smaller:
+                raise ValueError("scale_box is only known for the system's own disturbance set")
+            if form.box_for is not None:
+                new = replace(form, nominal_box=form.box_for(W))
+            elif form.nominal_box is not None and not smaller:
+                raise ValueError("nominal_box is only known for the system's own disturbance set")
+        return replace(self, dynamics=self.dynamics if form is None else new, disturbance=W)
 
     # ------------------------------------------------------------------ structure
     @property

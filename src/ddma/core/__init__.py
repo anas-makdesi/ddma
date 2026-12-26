@@ -79,9 +79,11 @@ from .contracts import (
     ContractCheck,
     ContractReport,
     ContractsKept,
+    KeptEstimate,
     check_compatibility,
     check_component,
     check_contracts,
+    estimate_contracts,
     falsify_contracts,
 )
 from .costs import (
@@ -220,6 +222,7 @@ from .hybrid_finite import (
     build_hybrid_abstraction,
 )
 from .interconnection import LinearCoupling, Network, interconnect
+from .joint_probability import joint_probability, share_probability
 from .knowledge import (
     KnowledgeAbstraction,
     KnowledgeController,
@@ -630,10 +633,14 @@ __all__ = [
     "ContractCheck",
     "ContractReport",
     "ContractsKept",
+    "KeptEstimate",
     "check_compatibility",
     "check_component",
     "check_contracts",
+    "estimate_contracts",
     "falsify_contracts",
+    "joint_probability",
+    "share_probability",
     "Promise",
     "steps_within",
     "product",
