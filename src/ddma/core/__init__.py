@@ -409,6 +409,7 @@ from .sampling import (
     sampling_schemes,
 )
 from .semiexplicit import NotIndexOneError, SemiExplicitSystem, unique_algebraic_solution
+from .sensors import NoisySensor, SensedAbstraction, reading_ranges, sensed_abstraction
 from .sets import (
     Box,
     BoxBounded,
@@ -589,6 +590,7 @@ __all__ = [
     "LandingRanges",
     "LandingRangesPerInput",
     "NoiseLaw",
+    "NoisySensor",
     "Normal1D",
     "SampledNoise",
     "StochasticDynamics",
@@ -831,6 +833,9 @@ __all__ = [
     "PlanTransitions",
     "ReadingModel",
     "Readings",
+    "SensedAbstraction",
+    "reading_ranges",
+    "sensed_abstraction",
     "MarkovTransitions",
     "FactoredTransitions",
     "ProbabilityResult",

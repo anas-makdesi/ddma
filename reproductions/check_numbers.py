@@ -289,6 +289,7 @@ CHECKS = {
     "acta2007_asarin": (["reproductions/acta2007_asarin.py"], "quick"),
     "acta2007_asarin_full": (["reproductions/acta2007_asarin.py", "--full"], "full"),
     "tcs1994_alur": (["reproductions/tcs1994_alur.py"], "quick"),
+    "tac2017_lesser": (["reproductions/tac2017_lesser.py"], "quick"),
     "sttt2006_behrmann": (["reproductions/sttt2006_behrmann.py"], "quick"),
     "sttt2006_behrmann_full": (["reproductions/sttt2006_behrmann.py", "--full"], "full"),
     "tcad2024_habeeb": (["reproductions/tcad2024_habeeb.py"], "quick"),
