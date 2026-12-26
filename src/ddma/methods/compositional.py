@@ -100,6 +100,7 @@ from typing import Any
 import numpy as np
 
 from ..core.abstractions import Abstraction, Method
+from ..core.decrease import Decrease
 from ..core.guarantees import Assumption, Citation, ErrorBound, Guarantee, RelationHolds
 from ..core.relations import Distance, Precision, Relation
 from ..core.sets import Box
@@ -592,6 +593,13 @@ class NetworkSimulationFunction:
             i += f.concrete.n
             j += f.abstract.n
         return float(out)
+
+    def decrease(self) -> Decrease:
+        """The inequality :math:`\\dot V \\le -c V + \\rho\\nu^2` as the record shared by all
+        certificate functions (:class:`ddma.core.Decrease`, R-0295); its largest value is
+        :meth:`level`."""
+        coeff = self.input_coeff
+        return Decrease(self.rate, gain=lambda nu: coeff * nu**2, time="continuous")
 
     def level(self, nu: float, v0: float = 0.0) -> float:
         """:math:`\\max(V_0, \\rho\\nu^2/c)`: :math:`V` stays below it along every joint run
