@@ -17,12 +17,12 @@ late against the clock of the model (:class:`~ddma.core.TimeTolerance`), move by
 agree at the start, so a real run meets a goal if the model's run meets it with these intervals
 instead of :math:`[a, b]`:
 
-====================  ======================  ==========================
-interval counted       must happen (until)     must hold (release)
-====================  ======================  ==========================
-from the start         [a + e, b - l]          [a - l, b + e]
-from another event     [a + e + l, b - e - l]  [a - e - l, b + e + l]
-====================  ======================  ==========================
+====================  =======================  =========================
+interval counted      must happen (until)      must hold (release)
+====================  =======================  =========================
+from the start        [a + e, b - l]           [a - l, b + e]
+from another event    [a + e + l, b - e - l]   [a - e - l, b + e + l]
+====================  =======================  =========================
 
 A lower end 0 stays 0, because time does not run backwards. Order and number of moves stay as
 they are. The published rule for relations between timed systems has one tolerance for both
