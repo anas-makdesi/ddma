@@ -1,6 +1,7 @@
 """Finite stochastic models without a time limit (ddma.core.unlimited, R-0095)."""
 
 import itertools
+from fractions import Fraction
 
 import numpy as np
 import pytest
@@ -331,6 +332,42 @@ def test_lower_bounds_that_sum_to_one_leave_nothing(parts):
     r = model.safety_probability(np.arange(n + 1) < n, None)
     assert np.all(r.lower[:n] == 1)
     assert not model.reach_avoid_probability(np.arange(n + 1) == n, horizon=None).upper[:n].any()
+
+
+def test_rare_moves_keep_the_upper_bound_above_the_exact_value():
+    """State 0 waits, or moves with a probability between 1e-15 and 1e-6 and then prefers the
+    goal. The best value is the ratio of two tiny numbers, p / (1 - upper bound of staying),
+    computed here in fractions. The probability of moving on lost its digits next to 1."""
+    for seed in range(60):
+        rng = np.random.default_rng(seed)
+        p = 10.0 ** rng.uniform(-15, -6)
+        q = p * rng.uniform(0.3, 3)
+        stay = 1 - (p + q)
+        model = intervals(
+            {(0, 0, 0): (1, 1), (0, 1, 0): (0, stay), (0, 1, 1): (0, p), (0, 1, 2): (0, 1),
+             (1, 0, 1): (1, 1), (2, 0, 2): (1, 1)}, 3, 2,
+        )  # fmt: skip
+        exact = Fraction(p) / (1 - Fraction(stay))
+        U = module.highest_reach(model, np.array([0, 1]), np.array([False, True, False]))[0]
+        assert Fraction(float(U)) >= exact
+        assert U < 1 or p < 1e-13
+        assert U <= float(exact) + 1e-2 or U == 1
+
+
+def test_extreme_keeps_tiny_probabilities_to_full_accuracy():
+    """Mass is given out from the best successor on; what the last one gets is compared with
+    fractions."""
+    rng = np.random.default_rng(1)
+    for _ in range(50):
+        tiny = 10.0 ** rng.uniform(-14, -6, 2)
+        stay = 1 - tiny.sum()
+        model = intervals({(0, 0, 0): (0, stay), (0, 0, 1): (0, tiny[0]), (0, 0, 2): (0, 1),
+                           (1, 0, 1): (1, 1), (2, 0, 2): (1, 1)}, 3)  # fmt: skip
+        ptr, idx, prob = model.extreme(np.array([0.5, 1.0, 0.0]), True, np.array([0]))
+        got = dict(zip(idx.tolist(), prob.tolist()))
+        rest = 1 - Fraction(stay) - Fraction(tiny[0])
+        assert got[1] == tiny[0] and got[0] == stay
+        assert got.get(2, 0.0) == pytest.approx(max(float(rest), 0.0), rel=1e-12, abs=1e-30)
 
 
 def test_the_goal_may_be_given_as_numbers():

@@ -794,17 +794,31 @@ def _inside_box(A, lo, hi) -> bool:
     return False
 
 
+def _doubtful(abstraction) -> int | None:
+    """The number of the abstract state for the outside of a grid when it is related to every
+    concrete state, else ``None``."""
+    w = abstraction.relation.witness
+    return None if isinstance(w, CellOrOutside) else getattr(w, "outside", None)
+
+
 def _masks(abstraction, A) -> tuple:
     """``(inside, meeting)`` per abstract state: whether every (some) concrete state related to
     it lies in ``A``; False (True) in doubt. A mask over the abstract states is taken as it
-    is."""
+    is, except in a state for the outside of a grid that is related to every concrete state (the
+    witness has a number ``outside`` and is no :class:`CellOrOutside`): some of these states may
+    lie in ``A`` and others not, whatever the mask says, so it is in doubt (R-0127, items 5, 6)."""
     r, abst = abstraction.relation, abstraction.abstract
     n = abst.stochastic_transitions().n_states
     if isinstance(A, np.ndarray):
         mask = np.asarray(A)
         if mask.dtype != bool or mask.shape != (n,):
             raise ValueError(f"a mask must hold {n} booleans, one per abstract state")
-        return mask, mask
+        outside = _doubtful(abstraction)
+        if outside is None:
+            return mask, mask
+        inside, meeting = mask.copy(), mask.copy()
+        inside[outside], meeting[outside] = False, True
+        return inside, meeting
     if isinstance(r.output_match, Distance):
         eps = np.asarray(r.precision.epsilon, float)
         if getattr(r.output_match.metric, "name", "") != "norm":
@@ -959,7 +973,14 @@ def probability_bounds(
 
     S_in, S_out = (~none, ~none) if safe is None else masks(safe)
     if target is None:
-        low, high = (transitions.safety_probability(S, N) for S in (S_in, S_out))
+        low = transitions.safety_probability(S_in, N)
+        outside = _doubtful(finite)
+        if outside is None:
+            high = transitions.safety_probability(S_out, N)
+        else:  # it has no input, and the run may still be safe there for ever
+            done = none.copy()
+            done[outside] = S_out[outside]
+            high = transitions._staying(S_out, done, N)
     else:
         T_in, T_out = masks(target)
         A_in, A_out = (none, none) if avoid is None else masks(avoid)
@@ -984,7 +1005,11 @@ def probability_bounds(
             else "controllers whose input at each step answers an abstract input enabled in the "
             "cell"
         )
-    if not transitions.enabled_mask.any(axis=1).all():
+    acts = transitions.enabled_mask.any(axis=1)
+    if (outside := _doubtful(finite)) is not None:
+        acts = np.delete(acts, outside)
+        conditions += "; leaving the grid counts as a failure in lower and a success in upper"
+    if not acts.all():
         conditions += "; a run that reaches a state without an enabled abstract input has failed"
     item = "R-0100, items 1, 2" if memory else "R-0096, item 6"
     sources = (

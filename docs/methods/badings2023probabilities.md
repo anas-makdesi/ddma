@@ -111,7 +111,7 @@ mass 0.75 (edge of the box) and 2 at 0.5:
 | | ddma | 100 | 100 | 100 | 100 | 100 | 99.0 | 94.0 |
 | mass 1 only | paper | 99.8 | 100 | 97.7 | 94.5 | 91.7 | 82.9 | 56.9 |
 | | code | 100 | 100 | 99.4 | 99.0 | 96.5 | 89.0 | 53.1 |
-| | ddma | 100 | 100 | 99.4 | 99.0 | 96.0 | 86.9 | 53.1 |
+| | ddma | 100 | 100 | 99.4 | 99.0 | 96.0 | 87.1 | 53.1 |
 
 So the paper's main message holds: planning with the uncertainty is safe in the whole box, and planning without it is
 not. The share of unsafe start cells at the edge is smaller than printed for the mass (1.0 % against 5.5 %). It
