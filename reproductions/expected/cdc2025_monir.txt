@@ -1,0 +1,9 @@
+largest start boxes [-s, s]^2 with a proof, in steps of 0.5
+example 2, at step 3: s = 11.5; random search for a run that breaks it: None
+  1000 random runs: part 1 in 1000, part 2 in 1000
+  in the target at step 0: 881, 618
+  s = 40.0: broken in a run: True
+example 3, by step 4: s = 12.5; random search for a run that breaks it: None
+  1000 random runs: part 1 in 1000, part 2 in 1000
+  in the target at step 0: 808, 513
+  s = 40.0: broken in a run: True

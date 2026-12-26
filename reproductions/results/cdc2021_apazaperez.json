@@ -1,0 +1,10 @@
+{
+  "rounds": 3,
+  "steps": [
+    4,
+    11,
+    17,
+    18
+  ],
+  "rounds_one_room": 6
+}

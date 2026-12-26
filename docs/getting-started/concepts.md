@@ -573,6 +573,10 @@ through $z_i = H_i(x_i)$. Its contract assumes $r_i(t) \in A_i$ and guarantees $
 as the assumption, **strongly** if the guarantee on $z_i$ holds at time 0 and always lasts a little longer than the assumption, for some $\delta > 0$ that may depend on the run and the time (here $\delta$ is a time,
 not a probability error). The margin $\varepsilon$ enlarges $G_i$ (R-0159, item 4). The source writes $S_{W_1}, S_{W_2}$ for $A_i$, $S_X$, $S_Y$ for the guarantees.
 
+**Contracts with a time limit** (Abadi and Lamport 1995, `abadi1995conjoining`; R-0239), in discrete time. $A_i$ and $G_i$ are then **promises**: sets of histories
+$r_i(0..k)$ and $z_i(0..k)$ closed under prefixes (once broken, always broken), and part $i$ satisfies its contract if $r_i(0..K-1) \in A_i$ implies $z_i(0..K) \in G_i$ for every $K$. A promise is
+stored as a **monitor** with states $s$ and boxes as guards. A box is the promise "always in this box". The source writes $E \stackrel{+}{\rightarrow} M$ (with a triangle) for such a contract.
+
 **Nonlinear dc gain** (Kawano, Besselink, Scherpen and Cao 2020, Def. 3.1, `kawano2020datadriven`). For a monotone system with $x, u \ge 0$ and $f(0, 0) = 0$, the **steady state** $w(a)$
 is the limit of the run from 0 with the constant input $a \mathbf 1$, and $h(w(a)) / a$ is the gain. In clustered models $\Gamma$ sums the states of each cluster and $\Pi$ maps the sums back to states
 (the source's letters; elsewhere $\Pi$ is not used for this).
