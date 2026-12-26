@@ -3319,7 +3319,7 @@ Hybrid systems: modes in the state, guards, resets, steps of fixed length (see
 .. autoclass:: ddma.core.HybridInputs
    :members: contains, to_dict
 .. autoclass:: ddma.core.HybridStep
-   :members: instants_only, capabilities, step, to_dict
+   :members: instants_only, once_per_instant, capabilities, step, to_dict
 .. autoclass:: ddma.core.HybridSystem
    :members: can_jump, jump, flow, capabilities, from_switched, from_piecewise, to_dict
 .. autoclass:: ddma.core.HybridTime
@@ -3348,7 +3348,7 @@ Hybrid systems: modes in the state, guards, resets, steps of fixed length (see
 .. autoclass:: ddma.core.OracleFlow
    :members: flow_box, period, assumptions
 .. autoclass:: ddma.core.RateFlow
-   :members: flow_box, system, flow, assumptions
+   :members: flow_box, tube_between, times_in, system, flow, assumptions
 .. autofunction:: ddma.core.build_hybrid_abstraction
 
 Static set-valued maps (roadmap M1.5):
