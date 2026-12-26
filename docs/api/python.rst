@@ -2823,6 +2823,11 @@ Temporal logic on finite stochastic models (roadmap M4.3; see :doc:`../guides/st
 .. autoclass:: ddma.synthesis.stochastic.ExtremeRuns
 .. autoclass:: ddma.synthesis.stochastic.CirclingSet
 
+.. automodule:: ddma.synthesis.vector_inputs
+   :no-members:
+
+.. autofunction:: ddma.synthesis.vector_inputs.solve_vector_inputs
+
 .. automodule:: ddma.synthesis.random_goals
    :no-members:
 
@@ -2934,8 +2939,10 @@ What a finite random model proves about a random system (wave 6; see
 .. automodule:: ddma.core.input_vectors
    :no-members:
 .. autofunction:: ddma.core.vector_input_abstraction
+.. autoclass:: ddma.core.input_vectors.InputPieces
+   :members: start, halves, size, can_split, point, hull, common
 .. autoclass:: ddma.core.VectorInputTransitions
-   :members: bounds, best_input, highest_mean, input_mean, numbered, looked, input_set
+   :members: bounds, best_input, highest_mean, input_mean, numbered, input_pieces, looked, input_set
 .. automodule:: ddma.core.probability_errors
    :no-members:
 .. autofunction:: ddma.core.markov_abstraction

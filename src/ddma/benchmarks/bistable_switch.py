@@ -186,9 +186,10 @@ def system(idle_input: bool = False) -> StochasticSystem:
     return StochasticSystem.from_nominal(nominal, noise, nominal_box=noise_free_box, clip_to=D)
 
 
-def controlled() -> StochasticSystem:
+def controlled(inputs=None) -> StochasticSystem:
     """The controlled switch of [majumdar2024symbolic], Sec. 6: the input, one of nine values, is
-    added to both states; noise and domain as in eq. (17)."""
+    added to both states; noise and domain as in eq. (17). ``inputs``: another input set, such as
+    the box :math:`[-0.05, 0.05]^2` of [dutreix2022abstraction], eq. (13)."""
 
     def step(x, u, w):
         return noise_free(x, u, w) + u
@@ -197,7 +198,7 @@ def controlled() -> StochasticSystem:
         lo, hi = noise_free_box(x_lo, x_hi, u_lo, u_hi)
         return lo + u_lo, hi + u_hi
 
-    U = FiniteSet([[a, b] for a in INPUTS for b in INPUTS])
+    U = FiniteSet([[a, b] for a in INPUTS for b in INPUTS]) if inputs is None else inputs
     nominal = DiscreteTimeSystem(
         step, D, U, state_names=("x1", "x2"), input_names=("u1", "u2"), name="controlled switch"
     )

@@ -322,11 +322,8 @@ def test_wrong_calls(built):
 
 
 def test_goals_that_need_numbered_inputs_say_so(built):
+    from ddma.synthesis.finite_traces import prefix_automaton, prefix_probability
     from ddma.synthesis.random_goals import automaton_bounds
 
-    automaton = core.read_hoa(
-        'HOA: v1\nStates: 1\nStart: 0\nAP: 1 "a"\nAcceptance: 1 Inf(0)\n--BODY--\n'
-        "State: 0\n[0] 0 {0}\n[!0] 0\n--END--"
-    )
-    with pytest.raises(ValueError, match="numbered inputs"):
-        automaton_bounds(built, automaton, {"a": SAFE})
+    with pytest.raises(TypeError, match="numbered inputs"):
+        automaton_bounds(built, prefix_automaton("F a"), {"a": SAFE}, solve=prefix_probability)

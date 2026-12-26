@@ -37,7 +37,7 @@ from .relations import Precision, SameInput
 from .sets import Box
 from .stochastic import LandingRanges, LandingRangesPerInput
 
-__all__ = ["VectorInputTransitions", "vector_input_abstraction"]
+__all__ = ["InputPieces", "VectorInputTransitions", "vector_input_abstraction"]
 
 _RESULT = "R-0269"
 #: parts per input coordinate at the start, by the number of coordinates (more of them: 2)
@@ -142,6 +142,53 @@ class _Pieces:
         lo, hi = self.lo[pieces], self.hi[pieces]
         a = np.where(hi == self.set.hi, hi, 0.5 * (lo + hi))
         return np.where(lo == self.set.lo, lo, a)
+
+
+class InputPieces:
+    """Pieces of the input box of a :class:`VectorInputTransitions`, known by number, and what the
+    inputs of a piece have in common. Goals of temporal logic read a model through it
+    (:mod:`ddma.synthesis.vector_inputs`, ``R-0288``): with one numbered input per piece, finitely
+    many of them cover the whole box. ``tol`` and ``budget`` are those of the model."""
+
+    def __init__(self, model: VectorInputTransitions):
+        self._model, self._pieces = model, model._shared.pieces
+        self.tol, self.budget = model.tol, model.budget
+
+    def start(self) -> tuple:
+        """``(states, pieces)``: pieces that cover the box, for every state. The state for the
+        outside gets one piece only, because there every input allows the same."""
+        n, roots = self._model.n_states - 1, self._pieces.roots
+        states = np.append(np.repeat(np.arange(n), roots.size), n)
+        return states, np.append(np.tile(roots, n), roots[0])
+
+    def halves(self, pieces) -> np.ndarray:
+        """The two halves of each piece, shape (k, 2)."""
+        return self._pieces.split(np.asarray(pieces, np.int64))
+
+    def size(self, pieces) -> np.ndarray:
+        """The longest side of each piece, as a part of the width of the whole box."""
+        p, width = self._pieces, self._pieces.width
+        side = (p.hi[pieces] - p.lo[pieces]) / np.where(width > 0, width, 1.0)
+        return side.max(axis=1, initial=0.0)
+
+    def can_split(self, states, pieces) -> np.ndarray:
+        """Whether halving the piece can change anything in this state."""
+        return (np.asarray(states) < self._model.n_states - 1) & (self.size(pieces) > 1e-12)
+
+    def point(self, pieces) -> np.ndarray:
+        """One input of each piece."""
+        return self._pieces.point(pieces)
+
+    def hull(self, states, pieces) -> tuple:
+        """Bounds ``(lo, hi)``, arrays (k, |Q|), that contain :math:`\\Gamma(q, a)` for every input
+        :math:`a` of the piece."""
+        return self._model._remembered("range", np.asarray(states), np.asarray(pieces))
+
+    def common(self, states, pieces) -> tuple:
+        """Bounds ``(lo, hi)`` such that every distribution between them lies in
+        :math:`\\Gamma(q, a)` for *every* input :math:`a` of the piece. There may be none, and
+        ``lo > hi`` is possible."""
+        return self._model._remembered("per_input", np.asarray(states), np.asarray(pieces))
 
 
 class _Memory:
@@ -375,6 +422,10 @@ class VectorInputTransitions(StochasticModel):
     def numbered(self, states, inputs) -> IntervalTransitions:
         """The interval model with these inputs only, numbered per state in the order given."""
         return numbered_intervals(self.n_states, self._asked(states), inputs, self.bounds)
+
+    def input_pieces(self) -> InputPieces:
+        """The pieces of the box of inputs, for goals of temporal logic (``R-0288``)."""
+        return InputPieces(self)
 
     def sharper(self) -> VectorInputTransitions:
         """The same model with a thousand times smaller ``tol`` and four times the ``budget``."""

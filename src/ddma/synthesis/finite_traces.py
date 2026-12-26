@@ -301,6 +301,8 @@ def prefix_probability(
     best bounds. Where nothing can be guaranteed the controller takes the input with the largest
     upper value. The largest probability that any controller guarantees is not computed, so
     ``limit`` equals ``upper``."""
+    if not isinstance(model, StochasticTransitions):
+        raise TypeError("needs a model with numbered inputs")
     if not _is_prefix_automaton(automaton):
         raise ValueError("the automaton has to come from prefix_automaton")
     n_q = model.n_states
