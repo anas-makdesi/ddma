@@ -49,9 +49,15 @@ from ddma.core import Box
 from ddma.methods.event_lines import build_line_abstraction, reach_and_stay
 
 model = build_line_abstraction(
-    sirs.tight_decomposition, sirs.SAFE, eta=[0.01, 0.01], axis=1,
-    inputs=[[u] for u in sirs.RATES], lines=[1, 2, 3],
-    region=Box([0, 0], [1, 1]), exists=sirs.exists, horizon=300,
+    sirs.tight_decomposition,
+    sirs.SAFE,
+    eta=[0.01, 0.01],
+    axis=1,
+    inputs=[[u] for u in sirs.RATES],
+    lines=[1, 2, 3],
+    region=Box([0, 0], [1, 1]),
+    exists=sirs.exists,
+    horizon=300,
 )
 ctrl = reach_and_stay(model, sirs.SAFE, sirs.TARGET)
 u, lines = ctrl.fastest([0.80, 0.085], start=True)  # input, and threshold in lines
