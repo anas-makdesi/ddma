@@ -281,10 +281,12 @@ class SwitchedInputOracle:
       largest delay);
     - ``clock``: ``"fixed"``: readings are taken every ``tau``, so the new input acts for the
       rest of the period. ``"restart"``: the next reading is taken ``tau`` after the switch, as
-      in [liu2016finite]; it needs ``speed``, a bound (n,) on :math:`|\\dot x_j|`;
+      in [liu2016finite]; it needs ``speed``, a bound (n,) on :math:`|\\dot x_j|` during the
+      wait, also where the state has left the state box;
     - ``pieces``: the range of the delay is cut into this many parts, each with its own box; the
-      successors are the union. One is enough for a monotone flow with one input and a fixed
-      clock (the box is tight, R-0267, item 2).
+      successors are the union (their hull for knowledge boxes). One is
+      enough for a monotone flow with one input and a fixed clock (the box is tight, R-0267,
+      item 2).
 
     ``box_image(lo, hi, u)`` takes rows ``u = (old, new)`` as :func:`input_pairs` makes them."""
 
@@ -303,6 +305,8 @@ class SwitchedInputOracle:
         if self.delay[0] == self.delay[1]:
             self.pieces = 1
         self.speed = None if speed is None else np.asarray(speed, float).ravel()
+        if self.speed is not None and not np.all(np.isfinite(self.speed) & (self.speed >= 0)):
+            raise ValueError("speed must be finite and >= 0")
         if clock == "restart" and self.delay[0] < self.delay[1] and self.speed is None:
             raise ValueError(
                 "clock='restart' with a delay that varies needs speed, a bound on |dx_j/dt|"
@@ -372,7 +376,8 @@ class WidenedStartOracle:
     one period after the new input starts.
 
     ``oracle``: a successor oracle for one period; ``delay``: the largest delay :math:`r`;
-    ``speed`` (n,): a bound :math:`M` on :math:`|\\dot x_j|` for every input. The inputs are the
+    ``speed`` (n,): a bound :math:`M` on :math:`|\\dot x_j|` for every old input
+    during the wait, also where the state has left the state box. The inputs are the
     plain ones, not pairs, and the game needs no memory of the old input. The error of the
     reading is added by :func:`ddma.core.build_measured_abstraction` (the terms
     :math:`\\varepsilon + \\eta`)."""
@@ -397,7 +402,8 @@ class WidenedStartOracle:
         return dataclasses.replace(
             a,
             statement=f"{a.statement}; the input starts at most {self.r:g} time units after each "
-            f"reading; |dx_j/dt| <= {self.speed.tolist()} for every input",
+            f"reading and the next reading is taken one period after that; "
+            f"|dx_j/dt| <= {self.speed.tolist()} for every input",
             results=tuple(a.results) + ("R-0267",),
         )
 

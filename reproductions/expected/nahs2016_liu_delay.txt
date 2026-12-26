@@ -3,14 +3,14 @@ source: a controller for r <= 0.15 seconds, none for r >= 0.2
 winning cells of 4200
    r     (1) source's form  (1) between  (2) remembers  (3) remembers, fixed clock
   0.00        3226             3148           3226           3226
-  0.03        2869             2791           3135           3219
-  0.06        2622             2492           2816           3202
-  0.09        2346             2214           2622           3202
-  0.12        2037             1957           2482           3199
-  0.15           0                0           2323           3199
-  0.20           0                0           2035           3189
+  0.03        2855             2775           3135           3219
+  0.06        2582             2450           2793           3202
+  0.09        2300             2163           2612           3202
+  0.12        1985             1905           2440           3199
+  0.15           0                0           2279           3199
+  0.20           0                0           1982           3189
 largest delay with a controller, (1) source's form: 0.125 seconds
-largest delay with a controller, (1) without the margin on v (not sound): 0.195 seconds
+largest delay with a controller, (1) without the margin on v (not sound): 0.185 seconds
 largest delay with a controller, (2) remembers the old input: 0.255 seconds
 largest delay with a controller, (3) remembers, fixed clock: 0.500 seconds
-Fig. 5, from v = 28, h = 200, delays up to 0.12 seconds, 250 cycles (141 seconds): least h / v 7.10 seconds, h / v >= 1.2 from 0.0 seconds on, v between 7.0 and 28.0 m/s, 0.50 to 0.62 seconds between input changes
+Fig. 5, from v = 28, h = 200, delays up to 0.12 seconds, 250 cycles (141 seconds): least h / v 7.10 seconds, h / v >= 1.2 from 0.0 seconds on, v between 7.5 and 28.0 m/s, 0.50 to 0.62 seconds between input changes

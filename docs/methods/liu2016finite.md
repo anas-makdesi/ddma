@@ -149,7 +149,9 @@ and input.
 - **The cruise control of the TAC 2024 paper** (as in the item above), with a gap reading error of 0.1 m and 90 x 90 x 30 cells, wins 25.3 % of the start
   states without a delay and none one full period (0.7 s) late. A switch anywhere from 0 to 0.05 s still gives 24.2 %, up to 0.07 s
   23.9 %, and up to 0.1 s none. A switch at exactly 0.1 s gives 23.3 %, and at exactly 0.35 s none. So on this grid not knowing the
-  moment costs more than the delay itself. (Single runs, old input 0, not in a script.)
+  moment costs more than the delay itself. (`examples/short_delay_cruise.py`,
+  old input 0. The delay is put into the paper's one-step model, where the follower's input counts through its average over the period; with another
+  model of the time between the readings the percentages change.)
 - **In the comparison** (batch H2, task `output_safety_control`, entries with a reading error
   `sets["V"]`; table on {doc}`reduced-control </methods/reduced-control>`): the reading-cell
   grid with a finite horizon (`ddma.measured.reading_cells.horizon`, robust safe labels,

@@ -340,7 +340,8 @@ class LateReadingController:
             results=("R-0266",) + (("R-0267",) if short else ()),
             note="holds at the sampling instants, from instant 0 on, from every true state that "
             "LateReadingController.guaranteed accepts, when the safe and target masks mark "
-            "only abstract states all of whose true states lie in the set [elementary]",
+            "only abstract states all of whose true states lie in the set [elementary]; "
+            f"the input that acts before the first chosen one is input {self.initial_input}",
         )
 
     def _start(self, q) -> int:

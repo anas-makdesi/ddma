@@ -391,3 +391,28 @@ def test_short_delay_example(monkeypatch):
     pts = m.start_states()
     share = [round(100 * m.solve(r).guaranteed(pts).mean(), 1) for r in (0.0, 0.1, 1.0)]
     assert share == [85.3, 83.5, 59.5]  # the first and last as in late_readings_car.py
+
+
+def test_pieces_work_with_knowledge_boxes():
+    U = np.array([[-1.0], [0.0], [1.0]])
+    flow = MonotoneFlow(
+        lambda t: ode_flow(lambda x, u, w: u + w, t), [0], [0], [0], Box([-0.2], [0.2])
+    )
+    X = Box([0.0], [12.0])
+
+    def won(pieces):
+        o = SwitchedInputOracle(flow, 1.0, (0.0, 0.5), pieces=pieces)
+        k = build_knowledge_abstraction(
+            o, BoxMeasurement(1, 0.2), X, input_pairs(U), [24], [48], split=(0,)
+        )
+        c = late_safety(ShortDelay(k, U), NetworkDelays(0, 0), k.inside(X), initial_input=1)
+        return c.guaranteed(np.linspace(0, 12, 49)[:, None])
+
+    assert won(1).any() and np.array_equal(won(1), won(2))  # one piece is tight already
+
+
+@pytest.mark.parametrize("speed", [[-1.2], [np.nan]])
+def test_speed_is_checked(speed):
+    flow = MonotoneFlow(lambda t: ode_flow(lambda x, u: u, t), [0], [0])
+    with pytest.raises(ValueError, match="speed"):
+        SwitchedInputOracle(flow, 1.0, (0.0, 0.5), clock="restart", speed=speed)

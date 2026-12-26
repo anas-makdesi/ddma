@@ -275,6 +275,7 @@ CHECKS = {
     "adhs2021_yang": (["reproductions/adhs2021_yang.py"], "quick"),
     "late_readings_car": (["examples/late_readings_car.py"], "quick"),
     "short_delay_car": (["examples/short_delay_car.py"], "quick"),
+    "short_delay_cruise": (["examples/short_delay_cruise.py"], "full"),
     "hscc2021_gleizer": (["reproductions/hscc2021_gleizer.py"], "quick"),
     "hscc2021_gleizer_full": (["reproductions/hscc2021_gleizer.py", "--full"], "full"),
     "tac2012_girard": (["reproductions/tac2012_girard.py"], "quick"),

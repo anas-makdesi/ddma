@@ -13,8 +13,10 @@ an input that does not change at regular times (Fig. 5).
 Three ways to treat the delay:
 
 (1) the source's (Thm. 4.2): the next reading comes 0.5 s after the new input starts, the
-    controller forgets the old input, so the start of a step is widened by r M. M is the largest
-    speed of each coordinate over the inputs and X: 3.3 m/s^2 for v and 23 m/s for h;
+    controller forgets the old input, so the start of a step is widened by r M. M bounds the
+    speed of each coordinate for every input during the delay. On X it is 3.3 m/s^2 for v and
+    23 m/s for h; v can pass 35 m/s during the delay, so 3.31 and 23.95 are used, which hold for
+    every delay up to the period;
 (2) the same clock, and the controller remembers the old input;
 (3) readings every 0.5 s, and the controller remembers the old input.
 
@@ -46,7 +48,9 @@ from ddma.methods.short_delays import (
 )
 
 CELLS = [70, 60]
-SPEED = np.array([3.3, 23.0])  # |u - c0 - c1 v^2| <= 3.296 and |12 - v| <= 23 on X
+# From v in [0, 35] at most 0.5 s with dv/dt in [-3.31, 1.9]: v stays in [-1.7, 35.95], where
+# |u - c0 - c1 v^2| <= 3.307 and |12 - v| <= 23.95
+SPEED = np.array([3.31, 23.95])
 LEVELS = (0.0, 0.03, 0.06, 0.09, 0.12, 0.15, 0.2)
 # dv/dt grows with u and does not depend on h; dh/dt falls with v
 FLOW = MonotoneFlow(lambda t: ode_flow(field, t), [1, 0], [1], origin="signs of the field")
@@ -103,8 +107,8 @@ def winning(solution, pairs=False):
 
 
 def largest_delay(works):
-    """The largest delay on the grid of 0.005 s up to which ``works`` holds (bisection: a larger
-    delay only adds successors)."""
+    """The largest delay on the grid of 0.005 s up to which ``works`` holds (bisection; here a
+    larger delay only makes the boxes larger)."""
     lo, hi = 0, round(TAU / 0.005)
     if works(0.005 * hi):
         return 0.005 * hi
