@@ -117,10 +117,10 @@ def test_pair_below_against_scipy():
     for _ in range(60):
         rho = rng.choice([0.999, 0.5, 0.0, -0.5, -0.999])
         h, k = rng.choice([0.0, 1.0, -1.0, 0.3, -2.5], 2)
-        law = multivariate_normal([0, 0], [[1, rho], [rho, 1]], abseps=1e-10, releps=1e-10)
-        assert pair_below(h, k, rho, np.sqrt(1 - rho**2)) == pytest.approx(
-            law.cdf([h, k]), abs=1e-9
+        expected = multivariate_normal.cdf(
+            [h, k], [0, 0], [[1, rho], [rho, 1]], abseps=1e-10, releps=1e-10
         )
+        assert pair_below(h, k, rho, np.sqrt(1 - rho**2)) == pytest.approx(expected, abs=1e-9)
     assert pair_below(0, 0, 0.5, np.sqrt(0.75)) == pytest.approx(1 / 3)
     assert pair_below(INF, 0.3, 0.5, np.sqrt(0.75)) == pytest.approx(ndtr(0.3))
     assert pair_below(-INF, 0.3, 0.5, np.sqrt(0.75)) == 0
