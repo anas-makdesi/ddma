@@ -32,6 +32,7 @@ BUILTIN_RECIPES: tuple[str, ...] = (
     "ddma.methods.dc_gain_reduction_recipe",
     "ddma.methods.durations_recipe",
     "ddma.methods.embedding_recipe",
+    "ddma.methods.event_steps_recipe",
     "ddma.methods.forward_complete_recipe",
     "ddma.methods.frame_abstraction_recipe",
     "ddma.methods.gp_abstraction_recipe",

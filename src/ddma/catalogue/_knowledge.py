@@ -902,6 +902,46 @@ def _circular_rooms(b):
     )
 
 
+def _sirs_epidemic(b):
+    """Epidemic of Ding et al. 2023, sampled by the harness: the growth bound of
+    [reissig2017feedback], Thm. VIII.5, with the matrix of ``lipschitz_matrix`` on the state
+    set, and the flow bounds that follow from it [elementary]. The sampled step is classical
+    Runge-Kutta, whose error the bound does not cover, and neither does it cover runs that leave
+    the state set between two samples, so the knowledge is marked uncertified."""
+    from ..benchmarks import sirs_epidemic as se
+    from ..core import is_discrete_time
+    from ..core.exponential import matrix_exponential
+    from ..core.statespace import rk4_step
+    from ..methods.symbolic import LipschitzGrowthBound
+
+    if not is_discrete_time(b.system) or getattr(b.system.time, "period", None) is None:
+        return Knowledge(origin="continuous-time entry: knowledge is for its sampled model")
+    tau = float(b.system.time.period)
+    probe = np.array([[0.5, 0.07], [0.8, 0.09], [0.95, 0.02]])
+    u = np.array([[0.26], [0.17], [0.22]])
+    ref = rk4_step(lambda x, uu, w: se.vector_field(x, uu), probe, u, None, tau, 200)
+    got = b.system.step(probe, u, np.zeros((len(probe), b.system.n_w or 0)))
+    if not np.allclose(got, ref, rtol=0, atol=1e-7):
+        return Knowledge(origin="a variant of the epidemic: no knowledge of the source's field")
+    L = se.lipschitz_matrix()
+    how = (
+        "derived: Reissig et al. 2017, Thm. VIII.5 with bounds of the Jacobian on X; the sampled "
+        "step is Runge-Kutta without an error bound"
+    )
+    return Knowledge(
+        growth_bound=LipschitzGrowthBound(L, tau, np.zeros(2), origin=how, certified=False),
+        flow=FlowBounds(
+            L_x=float(np.abs(matrix_exponential(L * tau)).sum(axis=1).max()),
+            L_w=0.0,
+            w_bar=np.zeros(2),
+            tau=tau,
+            origin=how,
+            certified=False,
+        ),
+        origin="growth bound and flow bounds of the epidemic's vector field (see flow.origin)",
+    )
+
+
 _KNOWN = {
     "scalar_map_tac": _scalar_map_tac,
     "scalar_map_thesis": _scalar_map_thesis,
@@ -920,6 +960,7 @@ _KNOWN = {
     "dc_motor_pola": _dc_motor_pola,
     "pendulum_janssens": _pendulum_janssens,
     "marine_vessel": _marine_vessel,
+    "sirs_epidemic": _sirs_epidemic,
     "mountain_car": _mountain_car,
     "jet_engine_lavaei": _jet_engine_lavaei,
     "nonlinear_ring_samari": _ring_samari,

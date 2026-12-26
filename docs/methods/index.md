@@ -11,6 +11,7 @@ Statements marked *new, unproven* are ddma's own and have no published proof.
 reissig2017
 reissig2019optimal
 janssens2025agile
+ding2023synthesis
 coogan2015
 makdesi2023bounded
 makdesi2024online

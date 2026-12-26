@@ -13,6 +13,7 @@ import numpy as np
 
 from ..core import (
     Box,
+    FiniteSet,
     UnionSet,
 )
 from . import NotApplicable
@@ -194,14 +195,18 @@ def is_clipped(Xp) -> bool:
 def reach_grid(view, ctx):
     """``(partition, inputs, (cells, centred))`` of a reach-avoid run from the budget options
     ``cells_per_axis`` (else budget cells), ``grid`` ("aligned" or "centred") and
-    ``input_axes`` (else ``input_cells`` points per input axis, ends included; default 7):
+    ``input_axes`` (else ``input_cells`` points per input axis, ends included; default 7; a
+    finite input set is used as it is):
     the same grid and input points for every method of the task. ``grid="centred"`` gives a
     :class:`ddma.ClippedGrid` (the centred lattice cut to X: growth bounds, box images and data
     are taken on X only, final pass FP-5); ``"centred_unclipped"`` the lattice sticking out of X."""
     X, U = view.sets["X"], view.sets["U"]
     opts = ctx.budget.options
     cells = np.asarray(opts.get("cells_per_axis", [ctx.budget.cells] * view.n_x), int)
-    if "input_axes" in opts:
+    finite = isinstance(U, FiniteSet)
+    if finite:
+        axes = [np.arange(len(U))]
+    elif "input_axes" in opts:
         axes = [np.asarray(a, float) for a in opts["input_axes"]]
         if len(axes) != view.n_u:
             raise ValueError(f"input_axes needs {view.n_u} axes, got {len(axes)}")
@@ -226,7 +231,10 @@ def reach_grid(view, ctx):
             "state grid or input points too many for a symbolic abstraction "
             f"({float(np.prod(cells.astype(float))):.3g} cells, {n_inputs:.3g} input points)"
         )
-    inputs = np.array(np.meshgrid(*axes, indexing="ij")).reshape(view.n_u, -1).T
+    if finite:
+        inputs = np.asarray(U.points, float)
+    else:
+        inputs = np.array(np.meshgrid(*axes, indexing="ij")).reshape(view.n_u, -1).T
     return reach_partition(X, cells, centred, grid == "centred"), inputs, (cells, centred)
 
 
