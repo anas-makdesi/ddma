@@ -295,6 +295,8 @@ ddma.optimal_control(A, costs).cost_bound(x0)  # proven time, although no step h
 - **Networks.** Parts with events of their own end their steps at different times, so
   {func}`~ddma.core.interconnect` refuses them. Wire the continuous-time systems and give the
   network one rule.
+- **Late or lost readings.** {mod}`ddma.methods.late_readings` counts delays in steps. On a model
+  with events that means "so many readings later"; a delay given in minutes is not covered.
 - **Time domain.** {class}`~ddma.core.EventTime` is a kind of {class}`~ddma.core.DiscreteTime`
   with no period: moves are counted. It is never equal to a clock with a period, so the two are
   not chained by accident.

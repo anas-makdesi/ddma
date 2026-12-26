@@ -242,6 +242,7 @@ from .knowledge import (
     build_knowledge_abstraction,
 )
 from .labels import BoxTests, CellLabels, box_tests, label_balls, label_cells
+from .losses import ReadingLosses
 from .ltl import Formula, parse_ltl
 from .maps import ModelMap, SetValuedMap, UnknownMap
 from .matrix_zonotope import ConstrainedMatrixZonotope, MatrixZonotope
@@ -620,6 +621,7 @@ __all__ = [
     "KnowledgeAbstraction",
     "KnowledgeController",
     "build_knowledge_abstraction",
+    "ReadingLosses",
     "MeasuredOracle",
     "Measurement",
     "ReadingConsistency",

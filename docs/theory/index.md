@@ -166,6 +166,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0223](R-0223.md) | the smallest gap between two controllers as a function of the slope: convex, not increasing, equal to the largest difference on equal inputs above the slope of one controller; which slope gives the best bound; bounds on pairs of boxes [elementary]; the merged network | elementary, item 5 published; Habeeb, Gupta and Prabhakar 2024 (`habeeb2024approximate`), Prop. 1, Thm. 2 | {mod}`ddma.methods.controller_conformance` |
 | [R-0227](R-0227.md) | one step of dynamic programming on the finite model of a network from one small table per part, without the full table; with joint inputs, an extra state for the outside, its cost, and small probabilities dropped per part [elementary] | Esmaeil Zadeh Soudjani, Abate and Majumdar 2015 (`soudjani2015dynamic`), Secs. 3, 4; Boutilier, Dearden and Goldszmidt 2000 (`boutilier2000stochastic`) | {class}`ddma.core.FactoredTransitions` |
 | [R-0239](R-0239.md) | contracts with a time limit between the parts of a network in discrete time (timetables, deadlines, back within): composition of safety promises [published]; checks with monitors, sets of states per monitor state, controllers of single parts, timetables from attractors [elementary]; "some day" does not compose | published, additions elementary; Abadi and Lamport 1995 (`abadi1995conjoining`), Thm. 3; Apaza-Perez and Girard 2021 (`apazaperez2021compositional`), Alg. 1 | {func}`ddma.core.check_contracts`, {class}`ddma.core.Promise`, {mod}`ddma.methods.promise_control`, {mod}`ddma.methods.attractivity_contracts` |
+| [R-0266](R-0266.md) | controllers whose readings have an error and arrive late or not at all: held packets make a game with late inputs that never needs the present state; lost readings as an automaton next to a knowledge box or a set of cells; first instants [elementary] | published ideas for exactly known states, joined form elementary; Chen et al. 2018 (`chen2018unsure`), Lemma 1, Remark 1; Yang and Ozay 2021 (`yang2021missing`), Assumption 1, Sec. 4 | {mod}`ddma.methods.late_readings`, {class}`ddma.core.ReadingLosses` |
 | [R-0269](R-0269.md) | a finite model of a random system that keeps the input vectors of the system: what it proves for every controller of the system, also without a time limit, and why no measurable choice of an input is needed; a bound on what the best input of a box can reach [elementary] | Delimpaltadakis et al. 2023, Secs. 5.1, 5.2 (expected rewards, stated without proof); Dutreix, Huh and Coogan 2022, Defs. 5, 6 and Sec. 5.3; rest elementary, written out | {func}`ddma.core.vector_input_abstraction`, {class}`ddma.core.VectorInputTransitions` |
 
 ## New results (statements kept private until published)
@@ -363,5 +364,6 @@ R-0222
 R-0223
 R-0227
 R-0239
+R-0266
 R-0269
 ```
