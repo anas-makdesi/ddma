@@ -1011,7 +1011,7 @@ all (Yang and Ozay 2021; R-0266); see :doc:`../methods/yang2021missing`.
    :no-members:
 
 .. autofunction:: ddma.methods.late_readings.late_safety
-.. autofunction:: ddma.methods.late_readings.late_reach_avoid
+.. autofunction:: ddma.methods.late_readings.late_reach_avoid_known
 .. autoclass:: ddma.methods.late_readings.LateReadingController
    :members: losses, guarantee, guaranteed, steps_bound, reset, step
 .. autoclass:: ddma.methods.late_readings.LostReadings
@@ -3014,10 +3014,10 @@ Real systems seen through noisy readings:
 .. automodule:: ddma.core.sensors
    :no-members:
 .. autoclass:: ddma.core.NoisySensor
-   :members: linear, n_y, law, sample, box_probability, box_range
+   :members: linear, n_y, law, read, box_probability, box_range, reading_box, consistent_box, unmeasured, describe, to_dict
 .. autofunction:: ddma.core.reading_ranges
 .. autoclass:: ddma.core.SensedAbstraction
-   :members: system, cell, reading
+   :members: system, cell, reading, seen
    :exclude-members: cells
 .. autofunction:: ddma.core.sensed_abstraction
 
@@ -3674,10 +3674,17 @@ Coordinate frames and order cones (core change "frames and order cones"):
 
 Controllers that read the state with an error (core requirement 1, CR-6):
 
+.. automodule:: ddma.core.observation
+   :no-members:
+.. autoclass:: ddma.core.Observation
+   :members: of, exact, lossy, without, sensor_for, possible_states, possible_readings, chances, read, describe, to_dict
+.. autofunction:: ddma.core.seen_by
+.. autodata:: ddma.core.REACHED_AND_KNOWN
+
 .. automodule:: ddma.core.measurement
 .. autoclass:: ddma.core.Measurement
 .. autoclass:: ddma.core.BoxMeasurement
-   :members: n_y, error_lo, error_hi, unmeasured, consistent_box, reading_box, reading_space, read, describe
+   :members: n_y, error_lo, error_hi, unmeasured, consistent_box, reading_box, box_range, reading_space, read, describe
 .. autoclass:: ddma.core.MeasuredOracle
    :members: box_image, assumption
 .. autofunction:: ddma.core.build_measured_abstraction
@@ -3687,7 +3694,7 @@ Controllers that read the state with an error (core requirement 1, CR-6):
 .. autofunction:: ddma.core.cells_meeting
 .. autofunction:: ddma.core.label_readings
 .. autoclass:: ddma.core.MeasuredController
-   :members: guarantee, cell, in_domain, reached, allowed_inputs, closed_loop
+   :members: guarantee, cell, in_domain, knows_reached, allowed_inputs, closed_loop
 
 Controllers that remember their readings (core requirement 1, CR-6, step 2):
 
@@ -3700,7 +3707,7 @@ Controllers that remember their readings (core requirement 1, CR-6, step 2):
 .. autoclass:: ddma.core.KnowledgeAbstraction
    :members: n_states, n_inputs, enabled, finite_transitions, boxes, inside, meeting, reading_cell, update, update_lost, relation, guarantee, method_parameters
 .. autoclass:: ddma.core.KnowledgeController
-   :members: guarantee, start, observe, in_domain, reached, choose, closed_loop, guaranteed
+   :members: guarantee, start, observe, in_domain, knows_reached, choose, closed_loop, guaranteed
 
 Symmetries (core requirement 11, CR-10):
 

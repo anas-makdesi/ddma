@@ -170,6 +170,7 @@ own symbol is given in the last column.
 | $\hat x = x + v$, $v \in V$ | reading of a state in the data, with a sensor error in the box $V$ (the same symbols as for a controller's reading, next row) | Jin, Khajenejad and Yong 2022, eqs. (5), (6) ($\tilde y$, $\varepsilon_v$) | `Sampling.measured`, `Sampling.measurement_noise`, {meth}`~ddma.core.TransitionData.readings`; `v_error` (R-0206) |
 | $\hat y = x_I + v$, $v \in V$ | what a controller reads: the measured coordinates $I$ with an error in the box $V$; coordinates outside $I$ are not measured; $\hat Q = Q \circ P_2$ relates $x$ to every reading cell it may be read in | Reissig et al. 2017, Sec. VI-B ($P_2$, $Q$); Liu and Ozay 2016, Sec. 4.2 ($\hat x$, $\varepsilon$) | {class}`~ddma.core.BoxMeasurement`, {class}`~ddma.core.ReadingConsistency` (R-0075) |
 | $N^{sc}_{\min}, N^{sc}_{\max}$, $N^{ca}_{\min}, N^{ca}_{\max}$ | least and largest delay, in sampling periods, of a state on its way from the sensor to the controller and of an input on its way from the controller to the actuator | Zamani et al. 2018, Sec. 4 ({class}`~ddma.methods.networked_control.NetworkDelays`) |
+| $(P, \text{losses}, s)$ | what a controller sees: the sensor $P$ (a set of possible readings per state, or their probabilities), which readings never arrive, and after how many sampling periods $s$ at most the others do | ddma's own record of the rows around this one | {class}`~ddma.core.Observation` (`sensor`, `losses`, `delay`; {doc}`R-0303 </theory/R-0303>`); `seen` on models and controllers |
 | $r_k \in [\underline r, \overline r]$ | moment, counted from the reading of instant $k$, at which the input chosen from it starts to act, at most one period; until then the old input acts | Liu and Ozay 2016, Sec. 4.2 ($r$) | {class}`~ddma.methods.short_delays.SwitchedInputOracle` (R-0267) |
 | $s$, $a$, $d = s + a$; $\bot$; $j \cdot 1$, $j \cdot \bot$ | largest delay, in sampling periods, of a reading and of an input ($N^{sc}_{\max}$, $N^{ca}_{\max}$ plus packets lost in a row); a lost reading; next state of the loss pattern after a reading that arrives and after a lost one | Yang and Ozay 2021, Sec. 4 (the pattern as an automaton) | {mod}`ddma.methods.late_readings`, {class}`~ddma.core.ReadingLosses` (R-0266) |
 | $z = (x, u) \in Z \subseteq \mathbb{R}^{n_z}$ | regressor of the learned map | TAC 2024 | `Z` (K, n_z) |
@@ -1073,6 +1074,7 @@ none.
 | `steps` | reach $A$ within 3 moves; $X a$ | the same |
 | `time` | reach $A$ within 5 minutes | simulation functions between systems in continuous time; any kind that keeps `steps`, when both systems take one move per sampling period $\tau$ of the same known length: "within $T$" is then "within $\lfloor T/\tau \rfloor$ moves" **[elementary]** |
 | `between` | never leave the lane, also between two samples | simulation functions between systems in continuous time |
+| `knowing` | reach $A$ and know it: drop the parcel at the right door | feedback refinement, whose controller is fed the abstract state ([R-0303](../theory/R-0303.md)) |
 | `inputs` | never brake twice in a row | feedback refinement; alternating simulation, unless its interface ignores the abstract input; time-abstract simulation (the events) |
 | `any_direction` | stay above 2 (not lower-closed) | all kinds except the order-based ones, and only when outputs are not compared by an order |
 | `every_run` | for certain, not with a probability | the kinds that transfer control, verification or the negative answer |
@@ -1113,6 +1115,26 @@ bool(answer), answer.reasons  # False, and why
 {func}`~ddma.synthesis.omega.synthesize_omega` asks this question before it solves the game, see
 [Games](../guides/games.md). New features and new kinds can be registered
 ({func}`~ddma.core.register_goal_feature`, {func}`~ddma.core.register_relation_kind`).
+
+### Reached, or reached and known
+
+**Reached** means that the system *was* in the target, in every method of ddma. Whether the
+controller noticed does not matter. The name of the goal is `reach_avoid`.
+
+**Reached and known** means that, moreover, the controller names an instant at which the system was in
+the target ({data}`ddma.core.REACHED_AND_KNOWN`, `reach_avoid_known`). This is a goal of its own, and it is harder.
+A robot vacuum has cleaned the spot when it was there. A parcel may only be dropped when the robot
+is sure to be at the right door.
+
+A thermometer that may be wrong by 0.3 degrees shows 19.9. The room has 20.1. The target "at
+least 20" is reached, and the controller cannot know it. When the state is read exactly and every reading
+arrives, the two goals are the same; with late readings the instant is named later.
+
+Which methods give which: controllers for inexact, late or lost readings
+({class}`~ddma.core.MeasuredController`, {class}`~ddma.core.KnowledgeController`,
+{func}`~ddma.methods.late_readings.late_reach_avoid_known`) guarantee "reached and known". Plans for noisy readings
+({mod}`ddma.synthesis.noisy_readings`) guarantee "reached", and "reached and known" with `must_know=True`. All
+others see the state. See [R-0303](../theory/R-0303.md).
 
 ### When the real system may be a little late or early
 

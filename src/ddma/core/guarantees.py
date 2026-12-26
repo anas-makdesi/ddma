@@ -288,6 +288,17 @@ class ChainTransfer:
         return _claim_dict(self)
 
 
+#: "Reached and known": a goal of its own for controllers that do not see the exact state at once.
+#: **Reached** (``"reach_avoid"``) means that the system *was* in the target, in every method.
+#: **Reached and known** means that, moreover, the controller names an instant at which the system
+#: was in the target. With a thermometer that shows 19.9 and may be wrong by 0.3, a room of 20.1
+#: degrees has reached "at least 20", but the controller cannot know it (R-0303).
+REACHED_AND_KNOWN = "reach_avoid_known"
+
+#: goals that follow from a goal with another name
+_ALSO = {REACHED_AND_KNOWN: ("reach_avoid",)}
+
+
 @dataclass(frozen=True, eq=False)
 class SpecificationSatisfied:
     """The closed loop of the concrete system with the refined controller satisfies the
@@ -299,6 +310,12 @@ class SpecificationSatisfied:
 
     specification: str
     kind: str = field(default="specification_satisfied", init=False)
+
+    def proves(self, goal: str) -> bool:
+        """Whether the claim includes the goal of this name: its own, or one that follows from
+        it. "Reached and known" (:data:`REACHED_AND_KNOWN`) includes "reached", not the other
+        way round."""
+        return goal == self.specification or goal in _ALSO.get(self.specification, ())
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""

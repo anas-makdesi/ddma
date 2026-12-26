@@ -191,6 +191,7 @@ from .goals import (
     tree_goal_needs,
 )
 from .guarantees import (
+    REACHED_AND_KNOWN,
     Assumption,
     ChainTransfer,
     Citation,
@@ -297,6 +298,7 @@ from .noise import (
     UniformNoise,
     clopper_pearson,
 )
+from .observation import Observation, seen_by
 from .partitions import BoxCells, FinitePointPartition, Partition
 from .polytope import Polytope, as_polytope
 from .probability_errors import (
@@ -591,6 +593,9 @@ __all__ = [
     "LandingRangesPerInput",
     "NoiseLaw",
     "NoisySensor",
+    "Observation",
+    "REACHED_AND_KNOWN",
+    "seen_by",
     "Normal1D",
     "SampledNoise",
     "StochasticDynamics",

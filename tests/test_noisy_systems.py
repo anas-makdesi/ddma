@@ -168,13 +168,13 @@ def test_sensor_samples_follow_the_probabilities():
     E = Box([0.0], [0.4])
     s = NoisySensor.linear([[2.0, -1.0]], GaussianNoise(0.0, std=[1.0]), offset=E, scale=0.5)
     x = np.array([0.5, 0.25])
-    y = s.sample(rng, np.tile(x, (100_000, 1)), offset=[0.4])
+    y = s.read(np.tile(x, (100_000, 1)), rng, error=[0.4])
     assert y.mean() == pytest.approx(1.15, abs=0.01) and y.std() == pytest.approx(0.5, abs=0.01)
     p = s.box_probability(x, [[1.0]], [[1.5]], offset=[0.4])[0, 0]
     assert np.mean((y >= 1.0) & (y <= 1.5)) == pytest.approx(p, abs=0.01)
-    assert s.sample(rng, x).shape == (1,)
+    assert s.read(x, rng).shape == (1, 1)
     with pytest.raises(ValueError, match="offset"):
-        s.sample(rng, x, offset=[0.5])
+        s.read(x, rng, error=[0.5])
 
 
 # ----------------------------------------------------------- plans on the real system
@@ -338,7 +338,7 @@ def test_refusals():
         sensed_abstraction(model, NoisySensor(SampledNoise(np.zeros((5, 1)))), Y)
     with pytest.raises(ValueError, match="coordinates"):
         sensed_abstraction(model, NoisySensor(noise), GRID([0, 0], [1, 1], [2, 2]))
-    with pytest.raises(ValueError, match="together with reading_box"):
+    with pytest.raises(ValueError, match="together with map_box"):
         NoisySensor(noise, lambda X, U: X)
     with pytest.raises(ValueError, match="scale_box"):
         NoisySensor(noise, scale=lambda X, U: X)

@@ -66,14 +66,16 @@ class PlanController:
         n_x) and (runs, steps + 1). ``steps``: default the horizon of the guarantee. After a plan
         has ended its state is NaN and its line stays. ``disturbance(t, X, U)`` and
         ``offset(t, X)`` give the choices of the adversaries on rows (default: none, and the
-        centre of the offset box)."""
+        the
+        default of the sensor: the centre of the offset box, or a uniform draw for a
+        :class:`~ddma.core.BoxMeasurement`)."""
         S, plan = self.sensed, self.plan
         N = self.guarantee.claim.horizon if steps is None else int(steps)
         X = np.atleast_2d(np.asarray(x0, float)).copy()
 
         def read(t, X, U):
             e = None if offset is None else offset(t, X)
-            return S.reading(np.atleast_2d(S.sensor.sample(rng, X, U, e)))
+            return S.reading(S.sensor.read(X, rng, U, e))
 
         if S.model.first is None:
             line = np.full(len(X), plan.start)
@@ -241,15 +243,15 @@ def plan_bounds(
     chosen = hopeful if hopeful.any() else places
     low = solve(True, places=chosen, choose=choose, search=search, limit=limit, plan=plan)
     high = solve(False, places=chosen, plan=low.plan)
+    # "reached" and "reached and known" are two goals (R-0303)
+    goal = "reach-avoid-known" if must_know else "safety" if target is None else "reach-avoid"
     conditions = (
         "lower and upper: for the plan found; ceiling: "
         + top.guarantee.claim.conditions.removeprefix("upper bound: ")
         + "; the readings are independent given the state just entered and the input"
     )
     guarantee = Guarantee(
-        ValueBounds(
-            specification or ("safety" if target is None else "reach-avoid"), N, conditions
-        ),
+        ValueBounds(specification or goal, N, conditions),
         sources=(
             Citation("badings2025probabilistic", "Def. 7 (the relation)"),
             Citation("galesloot2025pessimistic", "Def. 4 (a plan and a model put together)"),

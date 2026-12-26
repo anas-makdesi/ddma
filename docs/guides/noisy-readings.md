@@ -69,7 +69,7 @@ The numbers hold even if the quality changes at every step inside its range. If 
 
 ## Being there, or knowing it
 
-A robot vacuum has cleaned a dirty spot when it was there, whether it noticed or not. That is the default. A parcel has to be left at the right door, so the controller must know. With `must_know=True` the plan has to end the run itself, and
+A robot vacuum has cleaned a dirty spot when it was there, whether it noticed or not. This is the goal **reached**, and it is the default. A parcel has to be left at the right door, so the controller must know. This is another goal, **reached and known**. With `must_know=True` the plan has to end the run itself, and
 succeeds only if the system is in the target at that moment.
 
 Say the right door is the one in front of the robot with probability 0.7, and otherwise the next one, and there is no sensor. Walking past both has been at the right door for sure; leaving the parcel succeeds with 0.7.
@@ -141,7 +141,7 @@ Smaller cells bring the proven number closer to the truth:
 No controller does better than 0.945, not even one that sees the temperature itself (`r.average_ceiling`, 180 cells).
 
 - **Smaller reading intervals can lower the proven number**, although the controller knows more (R-0233, item 4). For every interval ddma takes the worst temperature of the cell separately. Smaller cells help.
-- **Other sensors**: `NoisySensor.linear(C, noise)` for $y = Cx + v$, so that for example only the position is measured and not the speed. `NoisySensor(noise, reading_map, reading_box)` for $y = h(x, u) + v$. `offset` for an additional error with a known limit and no probabilities, `scale` for an error whose
+- **Other sensors**: `NoisySensor.linear(C, noise)` for $y = Cx + v$, so that for example only the position is measured and not the speed. `NoisySensor(noise, reading_map, map_box)` for $y = h(x, u) + v$, with the bounds of $h$ over a cell. {class}`~ddma.core.BoxMeasurement` for an error with a hard limit and no probabilities. `offset` for an additional error with a known limit and no probabilities, `scale` for an error whose
   size depends on the state or input.
 - **A sensor without any error in one coordinate**: choose reading intervals that are wider than the cells. If both have the same edges, a temperature on an edge could give either reading, and little can be proven.
 - **Outside the grid** nothing is known: every reading may come there with any probability. Choose the grid at least as large as the safe set.
