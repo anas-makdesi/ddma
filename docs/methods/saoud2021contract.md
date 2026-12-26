@@ -69,7 +69,9 @@ find_promises(net, goals, push, cells=200).shares  # (0.55, 0.55)
 | its own room | 0 % | 0 % |
 
 The middle row does not come out. ddma counts the states of the building from which all four controllers work. Room by room the shares are 100, 85.6, 100 and
-90.4 %, on average 94 %. The source does not say how it counts, nor how it bounds the inputs of the neighbours. The order of the three rows is the same.
+90.4 %, on average 94 %. A possible reason is what a controller expects of its neighbours' heaters
+during the step. ddma allows every input in $[0, 0.6]$, as in eq. (4) of the source. If the neighbours always heat at least 0.1, the share is 89.8 %, and with
+at least 0.2 it is 98.6 %, which would fit the printed value. The source does not say this, nor how it counts. The order of the three rows is the same.
 
 **What the search adds.** With the neighbours held during a step and 50 cells per room, rooms that see only themselves fail in one pass: rooms 2 and 4 have no
 good start state. `find_promises` succeeds with the same information. Rooms 1 and 3 promise a little more than their goals ask for, $[17.125, 21.875]$ instead of

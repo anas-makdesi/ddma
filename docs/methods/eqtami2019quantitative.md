@@ -37,6 +37,7 @@ one, and then enlarges single promises as long as nobody else has to give way.
 
 If `found` is True, all promises hold in the network for ever, from every combination of start states. {func}`ddma.core.check_contracts` proves this again
 from the controllers. If `found` is False, no choice among the listed sizes works on these grids with these inputs. Finer grids can still work.
+(In principle the final check of the network could also fail, by rounding; then `reason` says so.)
 
 ## Use
 

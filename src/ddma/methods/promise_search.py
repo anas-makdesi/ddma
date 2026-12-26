@@ -195,8 +195,20 @@ class _Parts:
     def __init__(self, net, families, inputs, starts, sees, slices, knows):
         if net.reads != "state" or not isinstance(net.disturbance_coupling, LinearCoupling):
             raise ValueError('the parts must read states (reads="state") through a linear coupling')
+        own = net.input_coupling
+        if not (
+            isinstance(own, LinearCoupling)
+            and not np.any(own.F_y)
+            and np.array_equal(own.F_v, np.eye(sum(net.sizes["n_u"])))
+        ):
+            raise ValueError("every part must choose its own input (the default input coupling)")
         self.net, self.families, self.starts = net, families, starts
         self.inputs = [np.atleast_2d(np.asarray(u, dtype=float)) for u in inputs]
+        for nm, part, U in zip(net.names, net.components, self.inputs):
+            if U.shape[1] != int(part.n_u) or (
+                part.input_space is not None and not np.all(part.input_space.contains(U))
+            ):
+                raise ValueError(f"some inputs of part {nm!r} are not in its input set")
         self.knows = knows
         if int(slices) != slices or slices < 1:
             raise ValueError("slices must be a whole number >= 1")
@@ -274,7 +286,7 @@ class _Parts:
         W, F, k = self.received(i, sizes), self.families[i], sizes[i]
         w = b"".join(B.lo.tobytes() + B.hi.tobytes() for B in _table(W))
         same = (id(self.net.components[i]), id(F), self.inputs[i].tobytes(), self.sees[i])
-        key = (*same, k, w)
+        key = (*same, tuple(e.tobytes() for e in self.slices[i]), k, w)
         if key not in self.made:
             self.made[key] = control_part(
                 self.net.components[i],
@@ -421,7 +433,9 @@ def find_promises(
       :func:`~ddma.methods.promise_control.control_part`.
 
     ``found = False`` means: no choice among the listed sizes is valid **on these grids, with these
-    inputs**. It does not prove that there are no such promises.
+    inputs**, or, if ``reason`` says so, that the final check of the whole network failed. It does
+    not prove that there are no such promises. Start states count as covered when every cell that
+    touches their box wins, so let given ``starts`` end inside a cell, not on its border.
 
     Example, two parts whose deviations grow by 20 % a step and that disturb each other::
 

@@ -59,6 +59,10 @@ def test_equal_shares_and_weights(pair):
     assert falsify_contracts(r.closed_network(), runs=20, steps=50) is None
     assert search(pair, weights=[2, 1]).shares == (1.0, 0.5)
     assert search(pair, weights=[1, 2]).shares == (0.5, 1.0)
+    # a very small promise needs room too: the other part moves it by up to 0.3
+    F = PromiseFamily.scaled(I(1), 200)
+    P = _Parts(pair, [F, F], [points(0.4, 81)] * 2, None, [(), ()], 1, "time")
+    assert not P.keeps(0, (F.shares.index(0.1), 19)) and P.keeps(0, (F.shares.index(0.35), 19))
     small = search(pair, prefer="small")
     assert small.found and small.shares == (0.05, 0.05) and small.smallest == small.sizes
 
@@ -213,6 +217,26 @@ def test_seen_slices_cover_every_value():
         control_part(p, Contract(I(1)), 5, points(0.5, 3), sees=[1])
 
 
+def test_equal_parts_with_different_slices_do_not_share_a_controller():
+    """Two equal parts read neighbours whose goals differ, so their slices differ. Now both
+    neighbours promise the same, but the coarse slices are too coarse. The answer must not depend
+    on which part is asked first."""
+    p, small, large = part(1.0, 1.0, 0.5), part(0.5, 1.0, 0.5), part(0.5, 1.0, 0.5, goal=2.0)
+    F = np.zeros((4, 4))
+    F[0, 2] = F[1, 3] = 1
+    net = interconnect([p, p, small, large], reads="state", disturbance_coupling=LinearCoupling(F))
+    one, two = PromiseFamily.scaled(I(1), 20, sizes=5), PromiseFamily.scaled(I(2), 20, sizes=10)
+    sizes, answers = (1, 1, 1, 1), []  # all promise 0.4
+    for order in ((0, 1), (1, 0)):
+        P = _Parts(
+            net, [one, one, one, two], [points(0.5, 41)] * 4, None, [[2], [3], [], []], 3, "time"
+        )
+        assert P.received(0, sizes).hi == P.received(1, sizes).hi == 0.4
+        got = {i: P.keeps(i, sizes) for i in order}
+        answers.append((got[0], got[1]))
+    assert answers == [(True, False)] * 2
+
+
 def test_timetables_can_be_searched_too():
     """Two rooms, x+ = 0.9 x + 0.1 (other) + u + weather, from 5 degrees off. The list holds the
     timetables "r degrees closer every minute"; the smallest valid one is the fastest."""
@@ -307,6 +331,17 @@ def test_families_and_wrong_input(pair):
         find_promises(pair, [I(1)], inputs, cells=5)
     with pytest.raises(ValueError, match="unknown parts"):
         find_promises(pair, [I(1)] * 2, inputs, cells=5, sees={"kitchen": []})
+    with pytest.raises(ValueError, match="not in its input set"):
+        find_promises(pair, [I(1)] * 2, [points(2.0, 5)] * 2, cells=5)
+    fed_back = interconnect(
+        pair.components,
+        reads="state",
+        disturbance_coupling=SWAP,
+        input_coupling=LinearCoupling(5 * np.eye(2), np.eye(2)),
+        input_space=Box([-0.4] * 2, [0.4] * 2),
+    )
+    with pytest.raises(ValueError, match="choose its own input"):
+        find_promises(fed_back, [I(1)] * 2, inputs, cells=5)
     with pytest.raises(ValueError, match="cells of every part"):
         find_promises(pair, [I(1)] * 2, inputs)
 
@@ -347,6 +382,8 @@ def test_saoud_table_ii(saoud):
     assert round(100 * C.mean()) == 99 and td.mean() == 0  # as printed
     assert pd.mean() == pytest.approx(0.8304, abs=0.002)  # printed: 98 %
     assert np.all(pd <= C)  # a controller that sees more loses nothing
+    # neighbours that always heat at least 0.2: as good as seeing all, 98.6 %
+    assert np.array_equal(saoud.table_ii(0.2)[3], C)
 
 
 def test_saoud_rooms_one_pass_fails_and_the_search_works(saoud):

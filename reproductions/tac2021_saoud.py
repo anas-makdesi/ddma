@@ -61,16 +61,17 @@ def indices(lo, hi, rooms):
     return first, np.maximum(first, last)
 
 
-def controllable(view, kind):
+def controllable(view, kind, least=0.0):
     """The cells from which one controller keeps its contract. ``view`` lists the rooms in the
-    state of its model, its own room first; for C all rooms are its own."""
+    state of its model, its own room first; for C all rooms are its own. ``least``: the lowest
+    heating that the controller expects of its neighbours."""
     own = list(view) if kind == "C" else view[:1]
     outside = {r: [n for n in ((r - 1) % 4, (r + 1) % 4) if n not in view] for r in view}
     lo, hi = cells_of(view)
     ok, sink, first, last = [], np.zeros(len(lo), bool), [], []
     for u in itertools.product(HEAT, repeat=len(own)):
         ends = []
-        for x, k, other in ((lo, 0, 0.0), (hi, 1, 0.6)):  # the other heaters: lowest, highest
+        for x, k, other in ((lo, 0, least), (hi, 1, 0.6)):  # the other heaters: lowest, highest
             heat = [*u, *[other] * (len(view) - len(own))]
             M = np.array([[A * ((r - s) % 4 in (1, 3)) for s in view] for r in view])
             M -= np.diag([2 * A + B + G * h for h in heat])
@@ -100,9 +101,9 @@ def controllable(view, kind):
     return np.asarray(W).reshape((CELLS,) * len(view))
 
 
-def table_ii():
+def table_ii(least=0.0):
     C = controllable([0, 1, 2, 3], "C")
-    PD = [controllable([i, (i - 1) % 4, (i + 1) % 4], "PD") for i in range(4)]
+    PD = [controllable([i, (i - 1) % 4, (i + 1) % 4], "PD", least) for i in range(4)]
     TD = [controllable([i], "TD") for i in range(4)]
     q = np.moveaxis(np.indices(C.shape), 0, -1)
     pd, td = np.ones(C.shape, bool), np.ones(C.shape, bool)
@@ -252,6 +253,9 @@ def main(plot=True):
     print(f"  C : {100 * C.mean():5.1f}%   paper 99%")
     each = ", ".join(f"{100 * p.mean():.1f}" for p in PD)
     print(f"  PD: {100 * pd.mean():5.1f}%   paper 98%   (single rooms: {each})")
+    for least in (0.1, 0.2):
+        share = 100 * table_ii(least)[3].mean()
+        print(f"      if the neighbours always heat at least {least}: {share:.1f}%")
     each = ", ".join(f"{100 * p.mean():.1f}" for p in TD)
     print(f"  TD: {100 * td.mean():5.1f}%   paper  0%   (single rooms: {each})")
 
