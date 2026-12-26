@@ -3030,6 +3030,27 @@ Finite random models seen through noisy readings (see :doc:`../guides/noisy-read
 .. autoclass:: ddma.synthesis.noisy_readings.PlanResult
    :members: average, worst, average_between
 
+Real systems seen through noisy readings:
+
+.. automodule:: ddma.core.sensors
+   :no-members:
+.. autoclass:: ddma.core.NoisySensor
+   :members: linear, n_y, law, sample, box_probability, box_range
+.. autofunction:: ddma.core.reading_ranges
+.. autoclass:: ddma.core.SensedAbstraction
+   :members: system, cell, reading
+   :exclude-members: cells
+.. autofunction:: ddma.core.sensed_abstraction
+
+.. automodule:: ddma.synthesis.noisy_systems
+   :no-members:
+.. autofunction:: ddma.synthesis.noisy_systems.plan_bounds
+.. autoclass:: ddma.synthesis.noisy_systems.PlanBounds
+   :members: average, average_ceiling, worst, average_for, at
+.. autoclass:: ddma.synthesis.noisy_systems.PlanController
+   :members: start, choose, update, simulate
+.. autofunction:: ddma.synthesis.noisy_systems.start_probability
+
 .. automodule:: ddma.core.unlimited
    :no-members:
 .. autofunction:: ddma.core.unlimited.lowest_reach
