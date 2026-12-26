@@ -292,6 +292,12 @@ ddma.optimal_control(A, costs).cost_bound(x0)  # proven time, although no step h
 - **Sources.** Sharifi Kolarijani and Mazo (2018, Sec. III) compute such intervals for a linear loop
   with a given feedback, Ding, Hashimoto and Takai (2023, Defs. 5 and 6) look for a controller of an
   epidemic model. The general form here is ddma's own; the two waits are too.
+- **Cells on lines.** When one coordinate alone triggers, by whole grid steps, every event after the
+  first lies on a grid line. {func}`ddma.methods.event_lines.build_line_abstraction` uses pieces of
+  these lines as cells, which is sharper than boxes ({doc}`Ding, Hashimoto and Takai 2023
+  </methods/ding2023synthesis>`).
+- **In the comparison.** `ddma.event_steps.reach` lets the controller choose an input and a
+  threshold on every reach entry with a Lipschitz matrix.
 - **Networks.** Parts with events of their own end their steps at different times, so
   {func}`~ddma.core.interconnect` refuses them. Wire the continuous-time systems and give the
   network one rule.

@@ -18,8 +18,6 @@ import itertools
 from collections.abc import Mapping
 
 import numpy as np
-from scipy.sparse import coo_array
-from scipy.sparse.csgraph import connected_components
 
 from .promises import Promise, Region, as_promise
 from .sets import Box
@@ -249,6 +247,9 @@ def _on_cycle(G: Promise) -> set:
     edges = np.array([(j, at[t]) for j, s in enumerate(states) for _, t in G.regions(s)])
     if not edges.size:
         return set()
+    from scipy.sparse import coo_array
+    from scipy.sparse.csgraph import connected_components
+
     graph = coo_array((np.ones(len(edges)), edges.T), shape=(len(states),) * 2)
     _, group = connected_components(graph.tocsr(), directed=True, connection="strong")
     size = np.bincount(group)

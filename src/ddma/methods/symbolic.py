@@ -539,15 +539,18 @@ class GridAbstraction:
             return np.asarray(self.succ_idx[self.succ_ptr[i] : self.succ_ptr[i + 1]], np.intp)
         self._need_index_boxes()
         if self.parts_first is None:
-            boxes = [(self.first[q, p], self.last[q, p])]
+            first, last = self.first[q, p][None], self.last[q, p][None]
         else:
-            boxes = list(zip(self.parts_first[q, p], self.parts_last[q, p]))
-        out = []
-        for f, la in boxes:
-            axes = [np.arange(int(a), int(b) + 1) for a, b in zip(f, la)]
-            grid = np.meshgrid(*axes, indexing="ij")
-            out.append(np.ravel_multi_index(tuple(g.ravel() for g in grid), self.X.shape))
-        return np.unique(np.concatenate(out))
+            first, last = self.parts_first[q, p], self.parts_last[q, p]
+            if len(first) > 4:  # builders repeat a part to give every pair equally many
+                both = np.unique(np.concatenate([first, last], axis=1), axis=0)
+                first, last = np.split(both, 2, axis=1)
+        low = first.min(axis=0)  # mark the cells of the parts in the box around them
+        mask = np.zeros(np.maximum(last.max(axis=0) - low + 1, 0), bool)
+        for a, b in zip((first - low).tolist(), (last - low + 1).tolist()):
+            mask[tuple(map(slice, a, b))] = True
+        at = tuple(i + k for i, k in zip(np.nonzero(mask), low))
+        return np.sort(np.ravel_multi_index(at, self.X.shape))
 
     def _need_index_boxes(self):
         if self.first is None:
