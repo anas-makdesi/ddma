@@ -306,6 +306,7 @@ from .probability_errors import (
     lipschitz_error,
     markov_abstraction,
     smallest_delta,
+    total_variation_bound,
     with_bounded_noise,
 )
 from .products import ProductSet, product
@@ -577,6 +578,7 @@ __all__ = [
     "markov_abstraction",
     "probability_bounds",
     "smallest_delta",
+    "total_variation_bound",
     "with_bounded_noise",
     "AffineNoise",
     "BoxProbability",
