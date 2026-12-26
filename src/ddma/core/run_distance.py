@@ -17,11 +17,15 @@ what the number means: :class:`GapAbove` gives the chance that the outputs are e
 :class:`SumOfGaps` the average of the gaps added up. Every cost that can be followed with
 finitely many notes (:class:`CostTracker`) works.
 
-The step-by-step game is not new. `dealfaro2008game`, eq. (3.8), has it with an opponent on both
-sides, one fixed way of comparing outputs and no time limit; `zurek2026game`, Def. 4.1, has it
-one way for the sum of reward differences, with exact probabilities and no opponent; for systems
-without probabilities `cerny2012interface`, Sec. 2, gives plays a value. The version here with
-any cost of a run over :math:`N` steps is ddma's.
+Most of this is known. Without inputs and disturbances it is the bicausal transport cost (nested or
+adapted distance) of two processes, with the same recursion for any cost of two runs:
+`backhoffveraguas2017causal`, eq. (5.1), Prop. 5.2, and `moulos2021bicausal` for Markov chains. With
+inputs, `dealfaro2008game`, eq. (3.8), has the same order of choices, with randomised moves and
+without a time limit; it takes the larger of the present gap and the *expected* later one, which is
+the chance of a mismatch when all gaps are 0 or 1. `zurek2026game`, Def. 4.1, has the sum of reward
+differences one way, with exact probabilities and no opponent; for systems without probabilities
+`cerny2012interface`, Sec. 2, gives plays a value. ddma's is only the combination: inputs,
+disturbances and sets of laws around that recursion, for any cost of a run over :math:`N` steps.
 
 What this module has:
 
@@ -130,12 +134,18 @@ def _flag(bad: np.ndarray) -> CostTracker:
     )
 
 
+def _match_dict(match):
+    return match.to_dict() if hasattr(match, "to_dict") else None
+
+
 @dataclass(frozen=True)
 class GapAbove:
     """1 if the gap is above ``epsilon`` at some step of the run, else 0: the distance is a
-    chance."""
+    chance. ``match`` says how the gap is measured, as the output match of a relation (such as
+    :class:`~ddma.core.Distance` with the 2-norm); None: by the table ``gap`` that was given."""
 
     epsilon: float
+    match: Any = None
 
     def __post_init__(self):
         if not (np.ndim(self.epsilon) == 0 and 0 <= self.epsilon < np.inf):
@@ -148,7 +158,7 @@ class GapAbove:
 
     def to_dict(self) -> dict:
         """Plain-data form."""
-        return {"type": "gap_above", "epsilon": self.epsilon}
+        return {"type": "gap_above", "epsilon": self.epsilon, "match": _match_dict(self.match)}
 
 
 @dataclass(frozen=True)
@@ -164,8 +174,7 @@ class Mismatch:
 
     def to_dict(self) -> dict:
         """Plain-data form."""
-        m = self.match
-        return {"type": "mismatch", "match": m.to_dict() if hasattr(m, "to_dict") else None}
+        return {"type": "mismatch", "match": _match_dict(self.match)}
 
 
 @dataclass(frozen=True)
@@ -226,7 +235,9 @@ class RandomDistance:
     - ``direction``: ``"one_way"``: the real system answers the abstraction, which is what a
       controller needs. ``"both_ways"``: the larger of this number and the one with the two
       systems exchanged.
-    - ``proof``: how the bound was obtained, in words."""
+    - ``proof``: how the bound was obtained, in words.
+    - ``until``: when the run ends early, in words; what happens later is not counted, so the
+      chance that the run ends early has to be bounded separately. Empty: it never does."""
 
     cost: RunCost
     horizon: int | None
@@ -234,6 +245,7 @@ class RandomDistance:
     lower: float = 0.0
     direction: str = "one_way"
     proof: str = ""
+    until: str = ""
     kind: str = field(default="random_distance", init=False)
 
     def __post_init__(self):
@@ -253,6 +265,7 @@ class RandomDistance:
             "lower": float(self.lower),
             "direction": self.direction,
             "proof": self.proof,
+            "until": self.until,
         }
 
 
@@ -328,7 +341,7 @@ _READERS: dict[str, Callable] = {}
 
 def register_distance_reader(kind: str, reader: Callable) -> Callable:
     """Say how a relation of the kind ``kind`` is read as a distance:
-    ``reader(abstraction, horizon)`` returns ``(RandomDistance, Citation, results)``."""
+    ``reader(abstraction, horizon)`` returns ``(RandomDistance, citations, results)``."""
     _READERS[kind] = reader
     return reader
 
@@ -342,6 +355,12 @@ def _scalar_epsilon(relation) -> float:
     return float(eps)
 
 
+#: when a run ends early. A grid model has a state for everything outside, without inputs and
+#: often related to every real state: nothing is claimed after it is reached
+_STUCK = "the abstraction reaches a state without an enabled input or without an output"
+_LEFT_SETS = "a system leaves its state set"
+
+
 def _read_per_step(abstraction, horizon):
     """delta is an error per step; the starts are related for sure."""
     r = abstraction.relation
@@ -351,12 +370,13 @@ def _read_per_step(abstraction, horizon):
     else:
         value = -np.expm1(horizon * np.log1p(-delta))
     claim = RandomDistance(
-        GapAbove(eps),
+        GapAbove(eps, r.output_match),
         horizon,
         float(value),
         proof=f"an error of at most {delta:g} per step: 1 - (1 - delta)^N",
+        until=_STUCK,
     )
-    return claim, Citation("haesaert2017verification", "Def. 9, Thm. 3"), ("R-0096",)
+    return claim, (Citation("haesaert2017verification", "Def. 9, Thm. 3"),), ("R-0096",)
 
 
 def _read_whole_run(abstraction, horizon):
@@ -364,6 +384,8 @@ def _read_whole_run(abstraction, horizon):
     r = abstraction.relation
     answers = r.left == "abstract" or r.two_sided
     systems = (abstraction.concrete, abstraction.abstract)
+    if any(getattr(s, "n_w", 0) for s in systems):
+        raise RelationError("this relation is read for systems without a disturbance only")
     if not answers and any(s.n_u for s in systems):
         raise RelationError(
             "this relation bounds the real system by the abstraction, not the other way round: "
@@ -378,13 +400,22 @@ def _read_whole_run(abstraction, horizon):
         steps = min(ends) / (getattr(time, "period", None) or 1.0)
         if horizon is None or horizon > steps + 1e-9 * max(steps, 1.0):
             raise ValueError(f"the relation is proven for {steps:g} steps only")
+    chain = [g for h in abstraction.guarantees for g in h.chain()]
+    inside = any(a.name == "inside_the_sets" for g in chain for a in g.assumptions)
     claim = RandomDistance(
-        GapAbove(_scalar_epsilon(r)),
+        GapAbove(_scalar_epsilon(r), r.output_match),
         horizon,
         float(r.precision.delta),
         proof="a function that bounds the gap and hardly grows on average, for the whole run",
+        until=_LEFT_SETS if inside else "",
     )
-    return claim, Citation("julius2009approximations", "Defs. 2 and 5, Thm. 3"), ("R-0110",)
+    holds = [g for g in chain if g.claim.kind == "relation_holds"]
+    sources = tuple(c for g in holds for c in g.sources)
+    return (
+        claim,
+        sources or (Citation("julius2009approximations", "Defs. 2 and 5, Thm. 3"),),
+        tuple(x for g in holds for x in g.results) or ("R-0110",),
+    )
 
 
 def _read_exact(abstraction, horizon):
@@ -393,8 +424,9 @@ def _read_exact(abstraction, horizon):
         horizon,
         0.0,
         proof="the next abstract state always has a law that the abstraction allows",
+        until=_STUCK,
     )
-    return claim, Citation("badings2025probabilistic", "Def. 7"), ("R-0096",)
+    return claim, (Citation("badings2025probabilistic", "Def. 7"),), ("R-0096",)
 
 
 register_distance_reader("stochastic_simulation", _read_per_step)
@@ -414,7 +446,11 @@ def relation_distance(abstraction, horizon: int | None) -> Guarantee:
       for the *whole run*: :math:`D \\le \\delta`, up to the last step the guarantee names. With an
       end that is not named, ``horizon=None`` is allowed.
     - ``probabilistic_alternating_simulation`` (`badings2025probabilistic`, Def. 7):
-      :math:`D = 0` for :class:`Mismatch`.
+      :math:`D = 0` for :class:`Mismatch`. For the grid methods the outputs are the numbers of the
+      cells: the real state is always in the cell that the abstraction names.
+
+    The claim's ``until`` says when a run ends early. A model on a grid says nothing after the grid
+    is left, so for the chance of a gap at *any* step the chance of leaving has to be added.
 
     Other kinds are refused; :func:`register_distance_reader` adds one."""
     horizon = _check_horizon(horizon)
@@ -424,12 +460,12 @@ def relation_distance(abstraction, horizon: int | None) -> Guarantee:
             f"no rule to read {None if r is None else r.kind!r} as a distance between random "
             f"systems; known: {', '.join(sorted(_READERS))}"
         )
-    claim, source, results = _READERS[r.kind](abstraction, horizon)
+    claim, sources, results = _READERS[r.kind](abstraction, horizon)
     return Guarantee(
         claim,
         depends_on=abstraction.guarantees,
-        sources=(source,),
-        results=(*results, "R-0243"),
+        sources=tuple(sources),
+        results=tuple(dict.fromkeys((*results, "R-0243"))),
         note="for starts that the relation relates",
     )
 
@@ -443,6 +479,8 @@ def output_gaps(concrete_outputs, abstract_outputs, metric="inf") -> np.ndarray:
     for a norm."""
     rows = [np.asarray(y, float) for y in (concrete_outputs, abstract_outputs)]
     rows = [y[:, None] if y.ndim == 1 else y for y in rows]
+    if rows[0].shape[1] != rows[1].shape[1]:
+        raise ValueError("the outputs of the two models have different dimensions")
     d = as_metric(metric)
     return np.stack(
         [np.asarray(d.distance(np.tile(y, (len(rows[1]), 1)), rows[1])) for y in rows[0]]
@@ -459,16 +497,21 @@ class _Law:
         self.idx, self.lo, self.hi, self.members = idx, lo, hi, members
         self.reach = idx if members is None else np.unique(np.concatenate(members))
 
-    def columns(self, rows, prices):
-        """Per target, the cheapest state for each row: ``(costs, states)``."""
+    def columns(self, rows, prices, second=None):
+        """Per target, the cheapest state for each row: ``(costs, states)``. With ``second``:
+        among the cheapest states the one with the smallest ``second``, and these costs."""
         if self.members is None:
-            return prices[np.ix_(rows, self.idx)], np.broadcast_to(
+            table = prices if second is None else second
+            return table[np.ix_(rows, self.idx)], np.broadcast_to(
                 self.idx, (rows.size, self.idx.size)
             )
         cost = np.empty((rows.size, len(self.members)))
         state = np.empty(cost.shape, int)
         for j, m in enumerate(self.members):
             part = prices[np.ix_(rows, m)]
+            if second is not None:
+                cheapest = part <= part.min(axis=1, keepdims=True)
+                part = np.where(cheapest, second[np.ix_(rows, m)], np.inf)
             k = part.argmin(axis=1)
             cost[:, j], state[:, j] = part[np.arange(rows.size), k], m[k]
         return cost, state
@@ -504,20 +547,24 @@ def _laws(model) -> dict:
 
 #: most variables of one call of the solver; many small programs are solved as one
 _CHUNK = 40_000
+#: most numbers in one table (notes x states x states) that is kept in memory
+_TABLE = 50_000_000
 
 
 def _solve_block(block):
     """The programs of ``block`` as one linear program: ``[(W, g)]`` with the joint law and the
-    prices ``g`` of the targets."""
+    prices ``g`` of the targets. The costs of each program are moved and scaled to [0, 1] first,
+    because the tolerance of the solver is an absolute one."""
     from scipy.optimize import linprog
     from scipy.sparse import csr_matrix
 
     cost, eq_i, eq_j, eq_b, ub_i, ub_j, ub_v, ub_b, where = [], [], [], [], [], [], [], [], []
     n, r_eq, r_ub = 0, 0, 0
-    for p, C, lo, hi in block:
+    scales = [float(np.ptp(q[1])) or 1.0 for q in block]
+    for (p, C, lo, hi), scale in zip(block, scales):
         k, m = C.shape
         var = n + np.arange(k * m).reshape(k, m)
-        cost.append(C.ravel())
+        cost.append((C.ravel() - C.min()) / scale)
         eq_i.append(r_eq + np.repeat(np.arange(k), m))
         eq_j.append(var.ravel())
         eq_b.append(p)
@@ -550,14 +597,14 @@ def _solve_block(block):
     else:
         raise RuntimeError(f"the solver found no joint law: {res.message}")
     out = []
-    for (_, C, _, _), (at, row_eq, row_ub, fixed) in zip(block, where):
+    for (_, C, _, _), scale, (at, row_eq, row_ub, fixed) in zip(block, scales, where):
         k, m = C.shape
         if fixed:
             g = res.eqlin.marginals[row_eq : row_eq + m]
         else:
             y = res.ineqlin.marginals[row_ub : row_ub + 2 * m]
             g = y[:m] - y[m:]
-        out.append((res.x[at : at + k * m].reshape(k, m), g))
+        out.append((res.x[at : at + k * m].reshape(k, m), g * scale))
     return out
 
 
@@ -578,23 +625,17 @@ def _repair(p, C, lo, hi, W, g):
     return max(upper, lower), lower, W, rest
 
 
-def _solve_programs(programs):
-    """:func:`_repair` for every program ``(p, C, lo, hi)``, in order."""
-    out, block, size = [], [], 0
+_SMALL = (
+    "this computation is for small models; give one start, fewer steps or fewer sizes of the gap"
+)
 
-    def flush():
-        out.extend(_repair(*q, *s) for q, s in zip(block, _solve_block(block)))
-        block.clear()
 
-    for q in programs:
-        if block and size + q[1].size > _CHUNK:
-            flush()
-            size = 0
-        block.append(q)
-        size += q[1].size
-    if block:
-        flush()
-    return out
+def _check_budget(needed, budget):
+    if needed > budget:
+        raise ValueError(
+            f"{needed} linear programs or more are needed, more than the {budget} that "
+            f"max_programs still allows: {_SMALL}"
+        )
 
 
 @dataclass(frozen=True, eq=False)
@@ -629,43 +670,58 @@ class _Game:
             shape,
         )
 
-    def reached(self, tracker, start, horizon) -> list:
-        """The masks ``(note, c, a)`` of the situations that can occur after ``k`` steps."""
+    def reached(self, tracker, start, horizon, budget) -> tuple:
+        """``(situations, programs)``: per step before the end the ``(note, c, a)`` that can occur,
+        and how many linear programs they need at most. Stops with ValueError as soon as this is
+        more than ``budget``, or when the tables would not fit into memory."""
         nc, na = self.shape
+        size = tracker.final.size * nc * na
+        if size > _TABLE:
+            raise ValueError(
+                f"{size} situations per step are too many ({tracker.final.size} notes for {nc} x "
+                f"{na} states): {_SMALL}"
+            )
+        work = np.outer([len(u) for u in self.inputs_c], [len(u) for u in self.inputs_a])
+        work = work * len(self.concrete)
         step_c, step_a = np.zeros((nc, nc), int), np.zeros((na, na), int)
         for laws in self.concrete:
             for (c, _), law in laws.items():
                 step_c[c, law.reach] = 1
         for (a, _), law in self.abstract.items():
             step_a[a, law.reach] = 1
-        now = np.zeros((tracker.final.size, nc, na), bool)
         c, a = np.nonzero(start)
-        now[tracker.start[c, a], c, a] = True
-        out = [now]
-        for _ in range(horizon):
-            after = np.zeros_like(now)
-            for m in np.flatnonzero(now.any(axis=(1, 2))):
-                c, a = np.nonzero(step_c.T @ now[m] @ step_a)
-                after[tracker.move[m, c, a], c, a] = True
-            now = after
+        now = (tracker.start[c, a], c, a)
+        out, needed = [], 0
+        for k in range(horizon):
+            if k:
+                seen = np.zeros((tracker.final.size, nc, na), bool)
+                fresh = 0
+                for m in np.unique(now[0]):
+                    here = np.zeros((nc, na), int)
+                    here[now[1][now[0] == m], now[2][now[0] == m]] = 1
+                    c, a = np.nonzero(step_c.T @ here @ step_a)
+                    to = tracker.move[m, c, a]
+                    new = ~seen[to, c, a]
+                    seen[to, c, a] = True
+                    fresh += int(work[c, a][new].sum())
+                    _check_budget(needed + fresh, budget)
+                now = np.nonzero(seen)
+            for q, name, inputs in (
+                (now[1], "concrete", self.inputs_c),
+                (now[2], "abstract", self.inputs_a),
+            ):
+                for state in np.unique(q):
+                    if not len(inputs[state]):
+                        raise ValueError(
+                            f"the {name} state {state} has no enabled input but the run can reach "
+                            "it before its end; let such a state go to itself under some input"
+                        )
+            needed += int(work[now[1], now[2]].sum())
+            _check_budget(needed, budget)
             out.append(now)
-        for side, name, inputs in ((2, "concrete", self.inputs_c), (1, "abstract", self.inputs_a)):
-            seen = np.any(out[:-1], axis=0).any(axis=(0, side)) if horizon else np.zeros(0, bool)
-            for q in np.flatnonzero(seen):
-                if not len(inputs[q]):
-                    raise ValueError(
-                        f"the {name} state {q} has no enabled input but the run can reach it "
-                        "before its end; let such a state go to itself under some input"
-                    )
-        return out
+        return out, needed
 
-    def programs(self, reached) -> int:
-        """How many linear programs one step of the recursion asks at most."""
-        n_c = np.array([len(u) for u in self.inputs_c])
-        n_a = np.array([len(u) for u in self.inputs_a])
-        return int(np.einsum("mca,c,a->", reached.astype(np.int64), n_c, n_a)) * len(self.concrete)
-
-    def solve(self, tracker, reached, horizon, sides=None):
+    def solve(self, tracker, reached, sides=None):
         """The recursion of R-0242, backwards: ``(values, error, side values)``.
 
         ``values (note, c, a)`` are upper bounds, at most ``error`` above the exact ones.
@@ -677,8 +733,8 @@ class _Game:
         sides = np.zeros((0, shape[0])) if sides is None else np.asarray(sides, float)
         S = np.broadcast_to(sides[:, :, None, None], (len(sides), *shape))
         error = 0.0
-        for k in reversed(range(horizon)):
-            answers, gap = self._step(tracker.move, reached[k], V, S)
+        for asked in reversed(reached):
+            answers, gap = self._step(tracker.move, asked, V, S)
             V, S = np.zeros(shape), np.zeros((len(sides), *shape))
             for (m, c, a, _), (value, side) in answers.items():  # the worst abstract input
                 V[m, c, a] = max(V[m, c, a], value)
@@ -688,41 +744,51 @@ class _Game:
 
     def _step(self, move, asked, V, S):
         """One step: per note, pair of states and abstract input the best answer, as ``(value,
-        side values)``, and the largest gap between the two bounds of a program."""
-        c_all, a_all = np.ogrid[: self.shape[0], : self.shape[1]]
-        keys, results, waiting = [], [], []
-        for m in np.flatnonzero(asked.any(axis=(1, 2))):
-            prices, extra = V[move[m], c_all, a_all], S[:, move[m], c_all, a_all]
-            for c, a in zip(*np.nonzero(asked[m])):
-                for u_a, u in itertools.product(self.inputs_a[a], self.inputs_c[c]):
-                    law = self.abstract[a, u_a]
-                    for laws in self.concrete:
-                        real = laws[c, u]
-                        C, states = law.columns(real.idx, prices)
-                        keys.append((m, c, a, u_a, u))
-                        results.append((C.max(), np.zeros(len(S))))
-                        flat = np.ptp(C) == 0
-                        if flat and not len(S):
-                            continue
-                        if flat:  # every joint law is best: take one that helps the sides
-                            C, states = law.columns(real.idx, extra.sum(axis=0))
-                        program = (real.lo, C, law.lo, law.hi)
-                        waiting.append((len(keys) - 1, program, flat, real.idx, states, extra))
-        gap = 0.0
-        solved = _solve_programs([w[1] for w in waiting])
-        for (i, _, flat, rows, states, extra), (up, low, W, rest) in zip(waiting, solved):
-            F = extra[:, rows[:, None], states]
-            side = (F * W).sum(axis=(1, 2)) + rest * F.max(axis=(1, 2), initial=0.0)
-            if flat:
-                up = results[i][0]
-            else:
-                gap = max(gap, up - low)
-            results[i] = (up, side)
-        worst, best = {}, {}
-        for key, (value, side) in zip(keys, results):  # the worst disturbance
+        side values)``, and the largest gap between the two bounds of a program. The programs are
+        built and solved in blocks, so only a few of their tables are kept at a time."""
+        worst, waiting, size, gap = {}, [], 0, 0.0
+
+        def note(key, value, side):  # the worst disturbance
             if key in worst:
                 value, side = max(value, worst[key][0]), np.maximum(side, worst[key][1])
             worst[key] = (value, side)
+
+        def flush():
+            largest = 0.0
+            programs = [w[1] for w in waiting]
+            for (key, q, flat, F), solution in zip(waiting, _solve_block(programs)):
+                up, low, W, rest = _repair(*q, *solution)
+                side = (F * W).sum(axis=(1, 2)) + rest * F.max(axis=(1, 2), initial=0.0)
+                largest = max(largest, up - low if flat is None else 0.0)
+                note(key, up if flat is None else flat, side)
+            waiting.clear()
+            return largest
+
+        c_all, a_all = np.ogrid[: self.shape[0], : self.shape[1]]
+        last = None
+        for m, c, a in zip(*asked):
+            if m != last:
+                prices, extra = V[move[m], c_all, a_all], S[:, move[m], c_all, a_all]
+                last = m
+            for u_a, u in itertools.product(self.inputs_a[a], self.inputs_c[c]):
+                law, key = self.abstract[a, u_a], (m, c, a, u_a, u)
+                for laws in self.concrete:
+                    real, flat = laws[c, u], None
+                    C, states = law.columns(real.idx, prices)
+                    if np.ptp(C) == 0:  # every joint law is best
+                        flat = C.max()
+                        if not len(S):
+                            note(key, flat, np.zeros(0))
+                            continue
+                        C, states = law.columns(real.idx, prices, extra.sum(axis=0))
+                    if waiting and size + C.size > _CHUNK:
+                        gap, size = max(gap, flush()), 0
+                    F = extra[:, real.idx[:, None], states]
+                    waiting.append((key, (real.lo, C, law.lo, law.hi), flat, F))
+                    size += C.size
+        if waiting:
+            gap = max(gap, flush())
+        best = {}
         for key, (value, side) in worst.items():  # the best answer
             if key[:4] not in best or value < best[key[:4]][0]:
                 best[key[:4]] = (value, side)
@@ -748,15 +814,8 @@ def _start_mask(start, shape) -> np.ndarray:
     return mask
 
 
-def _solve(game, tracker, start, horizon, max_programs, sides=None):
-    reached = game.reached(tracker, start, horizon)
-    n = sum(game.programs(r) for r in reached[:-1])
-    if n > max_programs:
-        raise ValueError(
-            f"up to {n} linear programs are needed, more than max_programs = {max_programs}: this "
-            "computation is for small models; give one start, fewer steps or fewer sizes of the gap"
-        )
-    V, error, S = game.solve(tracker, reached, horizon, sides)
+def _solve(game, tracker, start, reached, sides=None):
+    V, error, S = game.solve(tracker, reached, sides)
     c, a = np.nonzero(start)
     m = tracker.start[c, a]
     value = np.full(game.shape, np.nan)
@@ -765,7 +824,14 @@ def _solve(game, tracker, start, horizon, max_programs, sides=None):
 
 
 _GAME_SOURCES = (
-    Citation("dealfaro2008game", "eq. (3.8) (the game without a time limit, one cost)"),
+    Citation(
+        "backhoffveraguas2017causal",
+        "eq. (5.1), Prop. 5.2 (the recursion without inputs, any cost of two runs)",
+    ),
+    Citation(
+        "dealfaro2008game",
+        "eq. (3.8) (the order of the choices; randomised moves, no time limit)",
+    ),
 )
 _PROOF = "solved exactly, backwards over the steps, by linear programs"
 
@@ -821,18 +887,23 @@ def random_distance(
     - ``cost``: what a pair of runs costs, default :class:`LargestGap`.
     - ``both_ways``: the larger of this number and the one with the systems exchanged. Both models
       then need exact probabilities and no disturbance.
-    - ``max_programs``: refuse a problem that needs more linear programs than this.
+    - ``max_programs``: refuse a problem that needs more linear programs than this in total.
 
     Every state that a run can reach before its end needs an enabled input. The controller's
-    answers are not randomised. Needs SciPy."""
+    answers are not randomised: a randomised answer that is drawn together with the next states
+    could give a smaller number. Needs SciPy."""
     game, gap, horizon = _prepare(concrete, abstract, gap, horizon)
     cost = LargestGap() if cost is None else cost
     mask = _start_mask(start, gap.shape)
-    values, error, _ = _solve(game, cost.tracker(gap), mask, horizon, max_programs)
+    tracker = cost.tracker(gap)
+    reached, used = game.reached(tracker, mask, horizon, max_programs)
     if both_ways:
-        concrete = _exchangeable(concrete, abstract)
-        back = _Game.of(abstract, concrete, gap.T)
-        other, e, _ = _solve(back, cost.tracker(gap.T), mask.T, horizon, max_programs)
+        back = _Game.of(abstract, _exchangeable(concrete, abstract), gap.T)
+        turned = cost.tracker(gap.T)
+        reached_back, _ = back.reached(turned, mask.T, horizon, max_programs - used)
+    values, error, _ = _solve(game, tracker, mask, reached)
+    if both_ways:
+        other, e, _ = _solve(back, turned, mask.T, reached_back)
         values, error = np.maximum(values, other.T), max(error, e)
     return FiniteDistance(
         values, float(error), cost, horizon, "both_ways" if both_ways else "one_way"
@@ -863,7 +934,7 @@ def gap_chances(
 ) -> Guarantee:
     """The chance that the gap is ever above each of ``epsilons`` within ``horizon`` steps from
     the pair ``start = (c, a)``: a guarantee with the claim :class:`GapChances`. Default
-    ``epsilons``: 0 and every value in ``gap`` (the last entry is then 0).
+    ``epsilons``: 0 and every finite value in ``gap``.
 
     By default every entry is the smallest chance possible, with its own best way of running the
     systems together. With ``shared=True`` one way serves all entries, the one that is best for the
@@ -874,16 +945,24 @@ def gap_chances(
     mask = _start_mask(start, gap.shape)
     if start is None:
         raise ValueError("give one start (concrete state, abstract state)")
-    eps = np.unique(np.append(gap, 0.0) if epsilons is None else np.asarray(epsilons, float))
+    if epsilons is None:
+        epsilons = np.append(gap[np.isfinite(gap)], 0.0)
+    eps = np.unique(np.asarray(epsilons, float))
     if shared:
         tracker = LargestGap().tracker(gap)
         sides = tracker.final[None, :] > eps[:, None]
-        chances = _solve(game, tracker, mask, horizon, max_programs, sides)[2][:, 0]
+        if sides.size * gap.size > _TABLE:
+            raise ValueError(f"too many sizes of the gap for tables in memory: {_SMALL}")
+        reached, _ = game.reached(tracker, mask, horizon, max_programs)
+        chances = _solve(game, tracker, mask, reached, sides)[2][:, 0]
     else:
-        chances = [
-            _solve(game, GapAbove(e).tracker(gap), mask, horizon, max_programs)[0][tuple(start)]
-            for e in eps
-        ]
+        games = []
+        for e in eps:  # all sizes together may use max_programs, checked before any is solved
+            tracker = GapAbove(e).tracker(gap)
+            reached, used = game.reached(tracker, mask, horizon, max_programs)
+            max_programs -= used
+            games.append((tracker, reached))
+        chances = [_solve(game, t, mask, reached)[0][tuple(start)] for t, reached in games]
     claim = GapChances(tuple(eps), tuple(np.clip(chances, 0.0, 1.0)), horizon, shared)
     return Guarantee(
         claim,

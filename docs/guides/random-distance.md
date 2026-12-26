@@ -1,7 +1,8 @@
 # How far apart are two random systems?
 
 A model of a random system is never exact. This page shows how ddma says how far off it is, with one number for a **whole run** of $N$ steps. The
-statements are R-0242 and R-0243 in the [theory register](../theory/index.md), new and unpublished.
+statements are R-0242 and R-0243 in the [theory register](../theory/index.md). For systems without inputs the number is known as the nested or
+adapted distance (Backhoff-Veraguas et al. 2017); new and unpublished is only its form with inputs, disturbances and sets of probabilities.
 
 ## Two fans
 
@@ -78,11 +79,19 @@ add them up. With `shared=True` one way serves the whole table, and the sum is r
 
 So 1 % per step is 45 % after 60 steps. The stored relation does not change.
 
+Two things to read in the claim before using the number:
+
+- `claim.until` says when a run ends early. A model on a grid knows nothing outside the grid, so its run ends when the grid is left, and a method that
+  knows its system only inside a set stops counting when the set is left. For the chance of a gap at *any* step, add the chance of leaving.
+- `claim.cost` says how the gap is measured, for example with the 2-norm. In the third row the outputs are the numbers of the cells: 0 means that the real
+  state is always in the cell that the model names, not that both show the same value.
+
 ## Limits
 
 - The exact numbers are for small models: one linear program per pair of states, choice of inputs and disturbance in each step, and for the largest gap also per
   size of the gap. `max_programs` stops larger problems.
 - The real system needs exact probabilities, with one model per value of the disturbance. The abstraction may also be an
   {class}`~ddma.core.IntervalTransitions` or {class}`~ddma.core.SetValuedTransitions`.
+- The controller's answer is not randomised. In rare cases a randomised answer would give a smaller distance.
 - Not built yet: bounds for linear systems with Gaussian noise, the rules that carry a goal or a cost from the model to the
   real system, and chains of several distances. Until then do not subtract the distance from a probability by hand and call it proven by ddma.

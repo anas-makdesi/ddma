@@ -331,7 +331,8 @@ def test_error_per_step_becomes_one_for_the_whole_run():
     assert 0 < delta < 1
     g = core.relation_distance(a, 5)
     assert g.claim.value == pytest.approx(1 - (1 - delta) ** 5)
-    assert g.claim.cost == core.GapAbove(float(a.relation.precision.epsilon))
+    assert g.claim.cost == core.GapAbove(0.0, a.relation.output_match)
+    assert "without an enabled input" in g.claim.until  # nothing is claimed outside the grid
     assert core.relation_distance(a, 0).claim.value == 0.0
     assert core.relation_distance(a, None).claim.value == 1.0
     assert a.relation.to_dict() == before  # nothing stored changes
@@ -358,6 +359,50 @@ def test_error_of_the_whole_run_stays_as_it_is():
     assert g.claim.value == 0.25 and g.claim.horizon is None
     with pytest.raises(ValueError, match="continuous time"):
         core.relation_distance(a, 10)
+
+
+def test_the_claim_says_when_a_run_ends_early_and_how_the_gap_is_measured():
+    """A function that is known inside the state sets only says nothing once a system left them."""
+    from ddma.core import (
+        Abstraction,
+        Assumption,
+        Guarantee,
+        LargestOutput,
+        Precision,
+        Relation,
+        RelationHolds,
+    )
+    from ddma.methods.approximate_bisimulation import LevelSetWitness
+
+    line = core.LinearSystem([[0.9]], [[1.0]], core.Box([-10], [10]), core.Box([-1], [1]))
+    s = core.StochasticSystem.from_nominal(line, core.GaussianNoise(std=[0.5]))
+    relation = Relation(
+        "stochastic_simulation_function",
+        left="abstract",
+        output_match=core.Distance(norm="2"),
+        precision=Precision(0.3, 0.1),
+        witness=LevelSetWitness(lambda x, z: 0.0, 1.0),
+        interface=core.SameInput(),
+    )
+    source = core.Citation("lavaei2019compositional", "Thm. 3.6")
+    leaves = Assumption("inside_the_sets", "counted until a system leaves", certified=False)
+    for assumptions, until in (((leaves,), "a system leaves its state set"), ((), "")):
+        gap = Guarantee(
+            LargestOutput(0.3, 0.1, 5.0, "2-norm"), assumptions=assumptions, sources=(source,)
+        )
+        holds = Guarantee(
+            RelationHolds(relation), depends_on=(gap,), sources=(source,), results=("R-0129",)
+        )
+        g = core.relation_distance(
+            Abstraction(s, s, relation, (holds, gap), core.Method("test")), 5
+        )
+        assert g.claim.until == until == g.to_dict()["claim"]["until"]
+        assert g.claim.cost.to_dict()["match"] == core.Distance(norm="2").to_dict()
+        assert g.sources == (source,) and g.results == ("R-0129", "R-0243")
+        with pytest.raises(ValueError, match="5 steps only"):
+            core.relation_distance(
+                Abstraction(s, s, relation, (holds, gap), core.Method("test")), 6
+            )
 
 
 def test_other_relations_are_refused():
@@ -439,3 +484,80 @@ def test_solver_in_blocks(monkeypatch):
     whole = core.random_distance(A, B, gap, 2).values
     monkeypatch.setattr(module, "_CHUNK", 30)
     np.testing.assert_allclose(core.random_distance(A, B, gap, 2).values, whole, atol=1e-9)
+
+
+# ------------------------------------------------------------------ size, scale, ties
+
+
+def _pair(rng, n=4, m=1):
+    return [MarkovTransitions.from_dense(rng.dirichlet(np.ones(n), (n, m))) for _ in "ab"]
+
+
+@pytest.mark.parametrize("unit", [1e-9, 1e6])
+def test_the_unit_of_the_gap_does_not_matter(unit):
+    """The solver's tolerance is absolute: gaps in micrometres must not look equal to it."""
+    rng = np.random.default_rng(11)
+    A, B = _pair(rng)
+    gap = rng.random((4, 4))
+    one = core.random_distance(A, B, gap, 3, start=(0, 0))
+    other = core.random_distance(A, B, gap * unit, 3, start=(0, 0))
+    assert other.values[0, 0] / unit == pytest.approx(one.values[0, 0], rel=1e-9)
+    assert other.error < 1e-9 * unit
+    t = [core.gap_chances(A, B, g, 3, (0, 0), shared=True).claim for g in (gap, gap * unit)]
+    for g, claim in zip((gap, gap * unit), t):
+        assert claim.average_bound(g.max()) == pytest.approx(
+            one.values[0, 0] * g.max() / gap.max(), rel=1e-9
+        )
+
+
+def test_too_large_problems_are_refused_at_once(monkeypatch):
+    from ddma.core import run_distance as module
+
+    monkeypatch.setattr(module, "_solve_block", None)  # nothing may be solved
+    A, B = _pair(np.random.default_rng(2), 100)
+    gap = np.random.default_rng(3).random((100, 100))
+    with pytest.raises(ValueError, match="situations per step"):
+        core.random_distance(A, B, gap, 60, start=(0, 0))
+    with pytest.raises(ValueError, match="max_programs"):
+        core.random_distance(A, B, gap, 60, core.SumOfGaps(), start=(0, 0))
+    # all sizes of the gap together count
+    A, B = _pair(np.random.default_rng(2))
+    gap = np.abs(np.subtract.outer(np.arange(4.0), np.arange(4.0)))
+    with pytest.raises(ValueError, match="max_programs"):
+        core.gap_chances(A, B, gap, 3, (0, 0), max_programs=60)
+    core.random_distance(A, B, gap, 0, core.GapAbove(1.0), max_programs=0)
+
+
+def test_default_sizes_of_the_gap_leave_out_infinity():
+    gap = np.where(np.eye(3, dtype=bool), 0.0, np.inf)
+    assert core.gap_chances(SPLIT, SPLIT, gap, 1, (0, 0)).claim.epsilons == (0.0,)
+
+
+def test_outputs_of_different_dimension():
+    with pytest.raises(ValueError, match="dimension"):
+        core.output_gaps([[1.0, 2.0]], [[1.0], [5.0]])
+
+
+def test_shared_way_keeps_the_best_average_inside_a_cluster():
+    """The abstraction goes to state 1 (gap 1.2) or 2 (then gap 10 with 30 %, average 3). The other
+    sizes 1 and 1.1 make state 2 look better if the chances are added without their widths."""
+    real = chain({0: {0: 1.0}}, 1)
+    clusters = SetValuedTransitions.from_clusters(
+        [[[(1.0, [1, 2])]], [[(1.0, [3])]], [[(0.3, [4]), (0.7, [0])]], [[(1.0, [3])]]]
+        + [[[(1.0, [q])]] for q in (4, 5, 6)]
+    )
+    gap = np.array([[0.0, 0.0, 0.0, 1.2, 10.0, 1.0, 1.1]])
+    assert value(real, clusters, gap, 2, core.LargestGap()) == pytest.approx(1.2)
+    one = core.gap_chances(real, clusters, gap, 2, (0, 0), shared=True).claim
+    assert one.average_bound(10.0) == pytest.approx(1.2)
+
+
+def test_both_ways_shares_the_limit():
+    A, B = _pair(np.random.default_rng(7))
+    gap = np.abs(np.subtract.outer(np.arange(4.0), np.arange(4.0)))
+    n = 1 + 16  # start, then every pair; one input each
+    core.random_distance(A, B, gap, 2, core.SumOfGaps(), start=(0, 0), max_programs=n)
+    with pytest.raises(ValueError, match="max_programs"):
+        core.random_distance(
+            A, B, gap, 2, core.SumOfGaps(), start=(0, 0), both_ways=True, max_programs=n
+        )
