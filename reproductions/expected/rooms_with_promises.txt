@@ -1,0 +1,7 @@
+cells  one room   5 rooms   100 rooms   (10 steps from 20 degrees)
+   11  0.9764     0.8874    0.0918
+   41  0.9988     0.9941    0.8876
+  201  0.9992     0.9959    0.9207
+share of 2000 simulated runs, 5 rooms: 1.000
+5 rooms that share half of their noise: at least 0.9959
+5 rooms up to 2.5 degrees off, within 1 degree from step 8 to 20: at least 0.9989

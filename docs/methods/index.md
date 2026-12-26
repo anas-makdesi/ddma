@@ -56,6 +56,7 @@ saoud2021compositional
 ghasemi2020compositional
 saoud2021assume
 apazaperez2021compositional
+lavaei2023compositional
 zamani2018symbolic
 hsu2018multilayered
 ivanova2022lazy

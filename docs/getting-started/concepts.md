@@ -577,6 +577,10 @@ not a probability error). The margin $\varepsilon$ enlarges $G_i$ (R-0159, item 
 $r_i(0..k)$ and $z_i(0..k)$ closed under prefixes (once broken, always broken), and part $i$ satisfies its contract if $r_i(0..K-1) \in A_i$ implies $z_i(0..K) \in G_i$ for every $K$. A promise is
 stored as a **monitor** with states $s$ and boxes as guards. A box is the promise "always in this box". The source writes $E \stackrel{+}{\rightarrow} M$ (with a triangle) for such a contract.
 
+**Contracts with a probability** (Lavaei et al. 2023, `lavaei2023compositional`; Kazemi et al. 2024, `kazemi2024assume`; R-0241). Part $i$ has noise $\varsigma_i(k)$ and keeps its contract up to step $N$ with probability at least $p_i$, for the
+whole run and for every received signal that may react to the past. The **groups** $B$ sort the parts by shared noise: different groups have independent noise at each step, given the past. Lavaei et al. write $w_i$ for
+what part $i$ receives from its neighbours; here that is $r_i$.
+
 **Nonlinear dc gain** (Kawano, Besselink, Scherpen and Cao 2020, Def. 3.1, `kawano2020datadriven`). For a monotone system with $x, u \ge 0$ and $f(0, 0) = 0$, the **steady state** $w(a)$
 is the limit of the run from 0 with the constant input $a \mathbf 1$, and $h(w(a)) / a$ is the gain. In clustered models $\Gamma$ sums the states of each cluster and $\Pi$ maps the sums back to states
 (the source's letters; elsewhere $\Pi$ is not used for this).

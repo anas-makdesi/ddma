@@ -1,6 +1,8 @@
 """Promises with a probability between the parts of a network (core part 14c, R-0241)."""
 
 import itertools
+import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -26,6 +28,8 @@ from ddma.core import (
 )
 from ddma.methods.promise_control import control_part
 from ddma.methods.random_promise_control import FiniteRandomPart, control_random_part
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "reproductions"))
 
 SWAP = LinearCoupling([[0, 1], [1, 0]])
 ALWAYS = Box([0.0], [1.0])
@@ -444,3 +448,29 @@ def test_plain_contracts_look_as_before():
     d = Contract(B1).to_dict()
     assert "probability" not in d and "horizon" not in d
     assert Contract(B1, probability=0.9, horizon=3).to_dict()["probability"] == 0.9
+
+
+# ------------------------------------------------------------------------------ the two papers
+
+
+def test_lavaei_table_1():
+    """The arithmetic of Table 1, and ddma's proven numbers, which must not be below it."""
+    import ojcsys2023_lavaei as m
+
+    for n, one, eps, low, _ in m.TABLE.values():
+        steps = 0.5 * ((1 + eps) ** n - (1 - eps) ** n)
+        assert one**n - steps == pytest.approx(low, abs=6e-5)
+    warm = Box([17.0], [18.0])
+    contract = Contract(warm, disturbances=Promise.stack([warm, warm]), horizon=5)
+    c = control_random_part(m.room(), contract, m.HEAT, cells=60)
+    assert c.value.min() > 0.9999 and c.value.min() ** 20 > m.TABLE["rooms"][3]
+
+
+def test_kazemi_rooms_need_a_better_promise():
+    import aaai2024_kazemi as m
+
+    # both neighbours at 17, full heating: the room cannot reach 21
+    x = np.array([[17.0]])
+    for _ in range(200):
+        x = m.step(x, np.array([[1.0]]), np.array([[17.0, 17.0]]))
+    assert 19 < x[0, 0] < 21

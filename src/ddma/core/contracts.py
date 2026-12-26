@@ -976,11 +976,12 @@ def _with_probability(net, cs, report: ContractReport, sure: Guarantee) -> Contr
         sources=(
             Citation("lavaei2023compositional", "Thm. 3.3 (product, independent noise)"),
             Citation("kazemi2024assume", "Thm. 10 (neighbours inside their promises)"),
+            Citation("vin2025scenicprover", "Thm. 4(1) (sum of the failures, shared noise)"),
             *sure.sources,
         ),
         results=("R-0241", *sure.results),
-        note="probability of the whole run, not of one step; shared noise: sum of the failure "
-        "probabilities (R-0241, new); " + sure.note,
+        note="probability of the whole run, not of one step; groups that share noise: sum of "
+        "the failure probabilities; proof for parts in a circle in R-0241; " + sure.note,
     )
     return dataclasses.replace(report, guarantee=g, probability=total, horizon=N)
 

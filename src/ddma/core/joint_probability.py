@@ -11,8 +11,9 @@ in any way. Then all promises are kept together with probability at least
   Published for parts with continuous states: Lavaei et al. 2023, Thm. 3.3
   (``lavaei2023compositional``); for two finite parts whose neighbour keeps its promise: Kazemi et
   al. 2024, Thm. 10 (``kazemi2024assume``).
-- One group (shared noise, such as the same weather): :math:`1 - \\sum_i (1 - p_i)`. No published
-  source found for parts that hear each other; proof in R-0241.
+- One group (shared noise, such as the same weather): :math:`1 - \\sum_i (1 - p_i)`. Published for
+  two contracts on whole traces: Vin et al. 2025, Thm. 4(1) (``vin2025scenicprover``); for parts
+  that rely on each other step by step, and for several groups, the short proof is in R-0241.
 
 Ten rooms with 0.99 each: 0.904 with independent noise, 0.90 with shared noise.
 """

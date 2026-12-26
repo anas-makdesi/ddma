@@ -164,6 +164,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0220](R-0220.md) | reachable locations of a timed automaton found with zones, made larger with the largest numbers in comparisons from below and from above; numbers per location; letters at different times, zones inside others, a one-way simulation [elementary]; two corrections to a printed procedure that ddma does not use | published, additions known or elementary; Behrmann, Bouyer, Larsen, Pelánek 2006 (`behrmann2006lower`), Lemma 3, Prop. 2, Thm. 1; Behrmann, Bouyer, Fleury, Larsen 2003 (`behrmann2003static`), Thm. 1 | {mod}`ddma.methods.clock_zones` |
 | [R-0227](R-0227.md) | one step of dynamic programming on the finite model of a network from one small table per part, without the full table; with joint inputs, an extra state for the outside, its cost, and small probabilities dropped per part [elementary] | Esmaeil Zadeh Soudjani, Abate and Majumdar 2015 (`soudjani2015dynamic`), Secs. 3, 4; Boutilier, Dearden and Goldszmidt 2000 (`boutilier2000stochastic`) | {class}`ddma.core.FactoredTransitions` |
 | [R-0239](R-0239.md) | contracts with a time limit between the parts of a network in discrete time (timetables, deadlines, back within): composition of safety promises [published]; checks with monitors, sets of states per monitor state, controllers of single parts, timetables from attractors [elementary]; "some day" does not compose | published, additions elementary; Abadi and Lamport 1995 (`abadi1995conjoining`), Thm. 3; Apaza-Perez and Girard 2021 (`apazaperez2021compositional`), Alg. 1 | {func}`ddma.core.check_contracts`, {class}`ddma.core.Promise`, {mod}`ddma.methods.promise_control`, {mod}`ddma.methods.attractivity_contracts` |
+| [R-0241](R-0241.md) | promises between the parts of a network that hold with a probability for the whole run: product rule for independent noise, sum of the failures for shared noise [published]; one step-by-step proof for groups of parts, computing the numbers part by part, equal shares, the coin that comes back [elementary] | published, additions elementary; Lavaei et al. 2023 (`lavaei2023compositional`), Thm. 3.3; Kazemi et al. 2024 (`kazemi2024assume`), Thm. 10; Vin et al. 2025 (`vin2025scenicprover`), Thm. 4 | {func}`ddma.core.joint_probability`, {func}`ddma.core.check_contracts`, {func}`ddma.methods.random_promise_control.control_random_part` |
 
 ## New results (statements kept private until published)
 
@@ -350,4 +351,5 @@ R-0218
 R-0220
 R-0227
 R-0239
+R-0241
 ```
