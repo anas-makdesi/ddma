@@ -1,10 +1,9 @@
 1. converter: nu = 0.41 gives eps1 = 0.0294176 (printed 0.0294176)
-   nu on the safe set: at most 0.4156, at least 0.4092 (printed 0.41)
-   eps1 with the proven nu and the exact constants of M: 0.02982
+   nu on the safe set: 0.4092 (printed 0.41), eps1 = 0.02936 with it
 2. can the system without delay stay in the safe set shrunk by r on every side?
-   r = 0.0000: from at most 48.9 % of the shrunk set
-   r = 0.0100: from at most 36.8 % of the shrunk set
-   r = 0.0200: from at most 20.8 % of the shrunk set
+   r = 0.0000: from at most 49.1 % of the shrunk set
+   r = 0.0100: from at most 37.0 % of the shrunk set
+   r = 0.0200: from at most 20.9 % of the shrunk set
    r = 0.0290: from at most 0.0 % of the shrunk set
    r = 0.0294: from at most 0.0 % of the shrunk set
 3. controllers for the late converter that read the state every period

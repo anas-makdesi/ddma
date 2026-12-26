@@ -52,13 +52,21 @@ def test_printed_bounds_and_the_recursion():
 
 
 def test_the_printed_formula_for_k_switches_is_too_small():
-    """Thm. A.5 prints mu r^k where its recursion gives (mu r)^k (F-942)."""
-    r, mu = 0.5, 4.0
-    kappa = -np.log(r) / 0.9
-    b = 0.2 / (1 - mu * r)
-    printed = b - mu * r**2 * b
-    assert late_switch_error(2.0, 0.1, 1.0, kappa, mu=mu, switches=2) == pytest.approx(0.6)
-    assert printed == pytest.approx(0.0)
+    """x' = -x + 1 and x' = -x - 1 with V_1 = |e|, V_2 = 4 |e|, so mu = 4 and nu' = 8: Thm. A.5
+    prints mu r^k where its recursion gives (mu r)^k, and is negative after two switches (F-942)."""
+    r, mu, nu = np.exp(-0.9), 4.0, 8.0
+    b = nu * 0.1 / (1 - mu * r)
+    assert b - mu * r**2 * b < 0
+    step = line_model("same_time").late_system().dynamics  # tau = 0.5; two halves make one period
+    x, y, old = np.zeros((1, 1)), np.zeros((1, 1)), 1.0
+    for new in (2.0, 1.0):
+        x = step(x, np.array([[new]]), np.array([[0.1, old]]))
+        x = step(x, np.array([[new]]), np.array([[0.0, new]]))
+        for _ in range(2):
+            y = step(y, np.array([[new]]), np.array([[0.0, new]]))
+        old = new
+    error = abs(x - y).item()
+    assert 0.04 < error <= late_switch_error(nu, 0.1, 1.0, 1.0, mu=mu, switches=2)
 
 
 def test_mode_gap_bounds_the_growth():
@@ -116,7 +124,7 @@ def play(m, steps, rng):
         if not len(ways):
             break
         u = int(rng.choice(ways))
-        late = round(rng.choice([0.0, m.delta0, rng.uniform(0, m.delta0)]), 6)
+        late = rng.choice([0.0, m.delta0, rng.uniform(0, m.delta0)])
         old = rng.integers(1, m.n_modes + 1)
         w = np.array([late] if event else [late, old], float)
         z = a.concrete.step(z, m.inputs[u], w)
@@ -132,7 +140,9 @@ def test_relation_holds_on_random_and_extreme_runs(compare):
         BOOST, SAFE, TAU, 0.02, eta=1e-3, certificate=CERT, compare=compare,
         flow_error_certified=True,
     )  # fmt: skip
-    for m, runs in ((boost, 60), (line_model(compare), 60)):
+    thirds = line_model(compare, delta0=0.2 / 3)
+    assert thirds.delta0 >= 0.2 / 3
+    for m, runs in ((boost, 40), (line_model(compare), 60), (thirds, 60)):
         far = [play(m, 40, rng) for _ in range(runs)]
         assert 0 < max(far) <= m.eps
         assert m.eps == pytest.approx(m.eps_delay + m.eps_grid)
@@ -188,7 +198,6 @@ def test_reach_controller_meets_the_deadline_although_it_is_late():
     m = line_model("by_event", delta0=0.02)
     target = Box([0.4], [0.9])
     ctrl = switched_reach_controller(m, Box([-0.9], [0.9]), target)
-    assert ctrl.guarantee.status == "published"
     X = m.points[ctrl.winning]
     steps, rng = ctrl.entry_bound(X), np.random.default_rng(4)
     assert steps.max() >= 2
@@ -210,7 +219,8 @@ def test_records_and_deadlines():
     assert carry_over(goal, same, inputs=()).on_model is None  # both states at k tau
     nested = carry_over(always(eventually("target", 0, 5)), event, inputs=())
     assert nested.on_model.specification == always(eventually("target", 0, 4.9))
-    assert event.guarantees[0].status == "published" and same.guarantees[0].status != "published"
+    assert {a.guarantees[0].status for a in (same, event)} == {"new_unproven"}
+    assert "late_switch" in event.describe() and same.describe()
     for a in (same, event):
         assert not a.relation.two_sided and a.to_dict()
     assert not event.relation.witness.contains((0.3, np.array([0.0, 0.1])), (0.0, 90))
@@ -223,9 +233,13 @@ def test_refusals():
         ({"delta0": 0.1}, "give eps or eta"),
         ({"delta0": 0.1, "eta": 0.01, "eps": 1.0}, "give eps or eta"),
         ({"delta0": 0.1, "eta": 0.01, "compare": "later"}, "compare"),
+        ({"delta0": 0.5 - 1e-14, "eta": 0.01, "compare": "by_event"}, "shorter"),
     ):
         with pytest.raises(ValueError, match=match):
             build_late_switch_model(*args, **bad, certificate=ONE)
+    with pytest.raises(ValueError, match="12 decimals"):
+        build_late_switch_model(*args[:2], 1 / 3, 0.1, eta=0.01, certificate=ONE,
+                                compare="by_event")  # fmt: skip
     two = switched_certificate([A1, A2], P=[M, 2 * M])
     with pytest.raises(ValueError, match="one common function"):
         build_late_switch_model(BOOST, SAFE, TAU, 1e-4, eta=1e-3, certificate=two)

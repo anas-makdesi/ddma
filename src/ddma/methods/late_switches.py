@@ -36,10 +36,10 @@ in one of two comparisons:
 - ``compare="by_event"``: the state of the plant at its own :math:`k`-th switch, at
   :math:`k\\tau + s` with :math:`0 \\le s \\le \\delta_0`, against the model at :math:`k\\tau`.
   :math:`f = e^{-\\kappa(\\tau - \\delta_0)}` and :math:`c = \\delta_0 \\sup \\|f_p\\|_P`. This is
-  `kader2018symbolic` Thm. 2 for periods in :math:`[\\tau - \\delta_0, \\tau + \\delta_0]`; the
-  clocks are compared too, with the tolerance ``late`` :math:`= \\delta_0`
-  (:class:`~ddma.core.TimeTolerance`), so goals with deadlines carry over
-  (:func:`ddma.core.carry_over`).
+  `kader2018symbolic` Thm. 2 for periods in :math:`[\\tau - \\delta_0, \\tau + \\delta_0]`, with
+  the drift measured in the norm of :math:`V` [elementary]; the clocks are compared too, with the
+  tolerance ``late`` :math:`= \\delta_0` (:class:`~ddma.core.TimeTolerance`), so goals with
+  deadlines carry over (:func:`ddma.core.carry_over`).
 
 Statements and proofs: theory register R-0292. Continuous time, affine modes
 :math:`\\dot x = A_p x + b_p`; :func:`late_switch_error` takes any constants. Floating point, not
@@ -49,7 +49,7 @@ outward rounded.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 
 import numpy as np
 
@@ -66,6 +66,7 @@ from .switched_symbolic import (
 __all__ = ["LateSwitchModel", "build_late_switch_model", "late_switch_error", "mode_gap"]
 
 COMPARE = ("same_time", "by_event")
+_DIGITS = 12  # decimals kept of a lateness, so that sums of times stay exact decimal numbers
 _SAME_CLOCK = 1e-9  # rounding of clock sums
 
 
@@ -142,7 +143,8 @@ def mode_gap(modes: Sequence, P, region: Box, *, same_state: bool = False) -> fl
     :math:`x, y` in ``region`` is at corners. ``same_state=True`` (one ``P`` only): the largest
     :math:`\\|f_p(y) - f_{p'}(y)\\|_P`. This smaller number is enough when the decay of :math:`V`
     in the old mode is used as well, and then only :math:`y` has to stay in ``region``
-    [elementary, R-0292]."""
+    [elementary, R-0292]: use it for :func:`late_switch_error` with one common quadratic function
+    and affine modes."""
     modes, C = _as_modes(modes), _corners(region)
     P = np.asarray(P, float)
     if P.ndim == 2:
@@ -189,6 +191,7 @@ class _LateWitness:
 
     ball: object
     delta0: float
+    name: str = field(default="late_switch", init=False)
 
     def contains(self, z, a) -> bool:
         """Membership of a pair ``((t, (x, s)), (t_a, q))``."""
@@ -202,7 +205,7 @@ class _LateWitness:
 
     def to_dict(self) -> dict:
         """Plain-data form."""
-        return {"type": "witness", "name": "late_switch", "late": self.delta0}
+        return {"type": "witness", "name": self.name, "late": self.delta0}
 
 
 @dataclass(eq=False)
@@ -242,8 +245,9 @@ class LateSwitchModel(SwitchedSymbolicModel):
         ``"same_time"``: the state at :math:`k\\tau`. The disturbance is the delay and the mode
         still running (1 to m): any mode is allowed there, which contains the real one.
         ``"by_event"``: the state :math:`(x, s)` at the :math:`k`-th switch, :math:`s` its lateness;
-        the disturbance is the next lateness. A move takes :math:`\\tau - s + s'`; its output is
-        :math:`x`."""
+        the disturbance is the next lateness (12 decimals are kept). A move takes
+        :math:`\\tau - s + s'`; its output is :math:`x`. It starts at a switch, with
+        :math:`s = 0`."""
         from ..core import DiscreteTime, DiscreteTimeSystem
         from ..core.products import product
         from ..core.sets import FiniteSet
@@ -264,6 +268,7 @@ class LateSwitchModel(SwitchedSymbolicModel):
             )  # fmt: skip
 
         def step(z, u, w):
+            w = np.round(w, _DIGITS)
             t = tau - z[:, n] + w[:, 0]
             return np.hstack([_per_row(modes, u[:, 0].astype(int) - 1, t, z[:, :n]), w])
 
@@ -316,8 +321,11 @@ class LateSwitchModel(SwitchedSymbolicModel):
         )  # fmt: skip
         if self.compare == "by_event":
             n = len(self.domain.lo)
-            # clocks are compared as decimal numbers: drop the digits that rounding adds
-            plant = with_clock(plant, lambda z, u, w: round(tau - float(z[n]) + float(w[0]), 12))
+
+            def duration(z, u, w):  # an exact decimal number, as the clocks are compared so
+                return round(tau - float(z[n]) + round(float(w[0]), _DIGITS), _DIGITS)
+
+            plant = with_clock(plant, duration)
             abstract = with_clock(abstract)
         g = self.guarantee
         method = Method(
@@ -331,7 +339,6 @@ class LateSwitchModel(SwitchedSymbolicModel):
     def guarantee(self) -> Guarantee:
         """The guarantee of :meth:`relation` (R-0292)."""
         c, event = self.switched, self.compare == "by_event"
-        published = event and self.is_published()
         assumptions = (
             Assumption(
                 "late_switches",
@@ -373,10 +380,12 @@ class LateSwitchModel(SwitchedSymbolicModel):
             assumptions=assumptions,
             sources=(kader, kido) if event else (kido, kader),
             results=("R-0292",),
-            status=None if published else "new_unproven",
+            status="new_unproven",
             note="switches up to delta0 late, states compared "
             + (
-                "switch by switch (Kader, Girard and Saoud 2018), the clock added by ddma"
+                "switch by switch: Kader, Girard and Saoud 2018, Thm. 2, with the drift in the "
+                "norm of V and the clock added by ddma [elementary]; time counts from the first "
+                "switch"
                 if event
                 else "at k tau; the proof of Kader, Girard and Saoud 2018, Thm. 2, with the late "
                 "switch as the error of a step [elementary, not in a source]"
@@ -404,14 +413,22 @@ def build_late_switch_model(
     ``modes``: pairs :math:`(A_p, b_p)`; ``tau``: the period. Give the total precision ``eps``
     (then the coarsest lattice it allows) or the lattice ``eta`` (then the smallest ``eps``).
     ``certificate``: a common quadratic function (default: found by SDP); its rate is computed
-    again for ``modes``. ``compare``: ``"same_time"`` or ``"by_event"``. ValueError when the delay
-    alone needs more than ``eps``."""
+    again for ``modes``. ``compare``: ``"same_time"`` or ``"by_event"``; the latter compares clocks
+    as decimal numbers, so ``tau`` may have at most 12 decimals and ``delta0`` is rounded up to 12.
+    ValueError when the delay alone needs more than ``eps``."""
     if compare not in COMPARE:
         raise ValueError(f"compare must be one of {COMPARE}")
     if not 0 <= delta0 < tau:
         raise ValueError("the delay must be at least 0 and shorter than the period")
     if (eps is None) == (eta is None):
         raise ValueError("give eps or eta")
+    if compare == "by_event":
+        if round(tau, _DIGITS) != tau:
+            raise ValueError("comparing clocks needs a period tau with at most 12 decimals")
+        up = round(delta0, _DIGITS)
+        delta0 = up if up >= delta0 else round(up + 10.0**-_DIGITS, _DIGITS)
+        if delta0 >= tau:
+            raise ValueError("the delay must be shorter than the period")
     modes = _as_modes(modes)
     given = {"tau": tau} if certificate is None else {"P": list(certificate.P)}
     c = switched_certificate([A for A, _ in modes], **given)

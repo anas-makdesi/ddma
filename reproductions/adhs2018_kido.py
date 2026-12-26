@@ -37,10 +37,10 @@ MODES = [(A1, B), (A2, B)]
 def converter_bound(c):
     eps1 = late_switch_error(0.41, DELTA0, TAU, KAPPA)
     print(f"1. converter: nu = 0.41 gives eps1 = {eps1:.7f} (printed 0.0294176)")
-    nu, near = mode_gap(MODES, M, SAFE), mode_gap(MODES, M, SAFE, same_state=True)
+    # what the growth can add to the decay of V, with the system without delay in the safe set
+    nu = mode_gap(MODES, M, SAFE, same_state=True)
     ours = late_switch_error(nu, DELTA0, TAU, c.rate, alpha=c.alpha_lo)
-    print(f"   nu on the safe set: at most {nu:.4f}, at least {near:.4f} (printed 0.41)")
-    print(f"   eps1 with the proven nu and the exact constants of M: {ours:.5f}")
+    print(f"   nu on the safe set: {nu:.4f} (printed 0.41), eps1 = {ours:.5f} with it")
     return eps1
 
 
@@ -72,7 +72,7 @@ def outer_kernel(r, n=(600, 400)):
             new[ok] |= wide[k[ok, 0], k[ok, 1]]
         new = new.reshape(n) & alive
         if np.array_equal(new, alive):
-            return alive.mean()
+            return alive.sum() / ((n[0] - 1) * (n[1] - 1))  # cells at the border are smaller
         alive = new
 
 

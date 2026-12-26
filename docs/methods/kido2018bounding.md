@@ -42,14 +42,14 @@ With `"by_event"` the relation also compares the clocks: the plant is at most $\
 
 - **The controller of Sec. 7 does not exist.** It should keep the converter without delay in the safe set shrunk by $\varepsilon_1 = 0.0294$ on every side. No state allows this. The set is 0.1 high, 0.0412 after shrinking, and one period with the switch closed already lowers the voltage coordinate by 0.0404. Rem. 7.1 of the source calls the shrinking "conservative". A controller exists for a delay of 0.0002 instead of 0.0005, or for a larger safe set.
 - **Water tank (App. B).** The constant $\mu = 1.633$ is too small, $V_{ON} \le \mu V_{OFF}$ needs 1.8022. The error bound is 0.890, not 0.748. The largest error in simulated runs is 0.147, so the printed number is not shown to be exceeded.
-- **Thm. A.5** prints $\mu$ where its proof gives $\mu^k$.
+- **Thm. A.5** prints $\mu$ where its proof gives $\mu^k$. After two switches or more the printed bound can be negative.
 
 ## Reproduction (`reproductions/adhs2018_kido.py`)
 
 | | source | ddma |
 |---|---|---|
-| converter, $\nu$ | 0.41 | between 0.4092 and 0.4156 |
-| converter, $\varepsilon_1$ | 0.0294176 | 0.0294176 with $\nu = 0.41$; 0.0298 with the proven 0.4156 |
+| converter, $\nu$ | 0.41 | 0.4092 |
+| converter, $\varepsilon_1$ | 0.0294176 | 0.0294176 with $\nu = 0.41$; 0.02936 with 0.4092 |
 | converter, controller | sketched | impossible as sketched; built for $\delta_0 = 0.0002$, and for $\delta_0 = 0.0005$ on the set enlarged by 0.0551 |
 | tank, $\nu'$ | 2.94 | 2.9394 |
 | tank, $\varepsilon$ | 0.747678 | 0.747677 with the printed $\mu$; 0.8898 with the right one |
