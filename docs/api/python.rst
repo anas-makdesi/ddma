@@ -2933,7 +2933,8 @@ What a finite random model proves about a random system (wave 6; see
 .. automodule:: ddma.core.random_abstraction
    :no-members:
 .. autoclass:: ddma.core.FiniteStochasticSystem
-   :members: stochastic_transitions, enabled, capabilities, to_dict
+   :members: stochastic_model, stochastic_transitions, enabled, capabilities, to_dict
+.. autoclass:: ddma.core.FiniteStochasticModel
 .. autoclass:: ddma.core.FiniteStochasticDynamics
 .. autoclass:: ddma.core.CellOrOutside
    :members: outside, abstract_state, contains
@@ -2947,6 +2948,11 @@ What a finite random model proves about a random system (wave 6; see
    :members: contains, first_abstract_state, next_abstract_state
 .. autoclass:: ddma.core.RememberingPolicy
    :members: start, choose, update, closed_loop, model_state
+.. automodule:: ddma.core.input_vectors
+   :no-members:
+.. autofunction:: ddma.core.vector_input_abstraction
+.. autoclass:: ddma.core.VectorInputTransitions
+   :members: bounds, best_input, highest_mean, input_mean, numbered, looked, input_set
 .. automodule:: ddma.core.probability_errors
    :no-members:
 .. autofunction:: ddma.core.markov_abstraction
