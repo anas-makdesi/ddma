@@ -848,13 +848,20 @@ _USUAL = (1e-60, 1e60)
 _UNDERFLOW = 1e-100
 
 
+def _in_range(parts) -> bool:
+    size = np.concatenate([np.abs(np.asarray(a, float)).ravel() for a in parts])
+    size = size[np.isfinite(size) & (size > 0)]
+    return bool(np.all((size >= _USUAL[0]) & (size <= _USUAL[1])))
+
+
 def _usual_numbers(p: CertificateProblem, *more) -> bool:
     """Whether all stored numbers that are finite and not 0 have a size in :data:`_USUAL`. Then an
     underflow in :math:`V(A x + B u + E w + c)` changes the value by less than :data:`_UNDERFLOW`:
     one product loses at most :math:`2^{-1074}`, and is then multiplied by at most three numbers up
     to 1e60 and by the state."""
     d, F = p.decrease, p.controller
-    parts = [getattr(p.V, "M", ()), [d.kappa, d.c, d.level], *_rows_of(p.domain), *more]
+    V = [p.V.M] if isinstance(p.V, Quadratic) else [p.V.A, p.V.b]
+    parts = [*V, [d.kappa, d.c, d.level], *_rows_of(p.domain), *more]
     parts += [p.domain_box.lo, p.domain_box.hi]
     if not callable(d.gain):
         parts.append([d.gain])
@@ -862,22 +869,23 @@ def _usual_numbers(p: CertificateProblem, *more) -> bool:
         parts += [F.K, F.L, F.k0]
     if p.n_free:
         parts += [p._free_hull.lo, p._free_hull.hi]
-    if p._answering() is not None:
+    if p._answering() is not None and p.answer_set.dim:
         parts += _rows_of(as_polytope(p.answer_set))
     for s in p.systems:
         if isinstance(s, LinearSystem):
             parts += [s.A, s.B, s.c, s.E]
             if s.n_w:
                 parts += s._w_box()
-    size = np.concatenate([np.abs(np.asarray(a, float)).ravel() for a in parts])
-    size = size[np.isfinite(size) & (size > 0)]
-    return bool(np.all((size >= _USUAL[0]) & (size <= _USUAL[1])))
+    return _in_range(parts)
 
 
 def _value_room(V, size, terms: int) -> np.ndarray:
-    """Per row a bound on the rounding of ``V.bounds`` for a :class:`Quadratic`, whose large terms
-    can cancel. ``size``: absolute values of the coordinates (of the terms they are sums of);
-    ``terms``: the number of these terms. 0 for other functions, which have no such bound here."""
+    """Per row a bound on the rounding of ``V.bounds`` for a :class:`Quadratic` or a
+    :class:`MaxAffine`, whose large terms can cancel. ``size``: absolute values of the coordinates
+    (of the terms they are sums of); ``terms``: the number of these terms. 0 for other functions,
+    which have no such bound here."""
+    if isinstance(V, MaxAffine):
+        return 4e-15 * (V.dim + terms + 4) * np.max(size @ np.abs(V.A).T + np.abs(V.b), axis=1)
     if not isinstance(V, Quadratic):
         return np.zeros(len(size))
     room = 4e-15 * (V.dim + terms + 4) * np.sum((size @ np.abs(V.M)) * size, axis=1)
@@ -959,7 +967,7 @@ def _box_margins(p: CertificateProblem, lo, hi) -> tuple:
         if callable(d.gain) or d.gain:
             bound = np.maximum(bound, g)
     _, high = p.V.bounds(n_lo, n_hi)
-    exact = isinstance(p.V, Quadratic)  # then the rounding is counted
+    exact = isinstance(p.V, (Quadratic, MaxAffine))  # then the rounding is counted
     size_n, size_u, terms = _successor_size(p, lo, hi, n_lo, n_hi, u)
     high = high + _value_room(p.V, size_n, terms)
     if exact:
@@ -989,7 +997,7 @@ def _box_margins(p: CertificateProblem, lo, hi) -> tuple:
 
 def _box_rule(p: CertificateProblem, max_boxes: int = 200_000) -> RuleResult:
     """Cuts the region until every box is proven, or ``max_boxes`` boxes were looked at."""
-    if isinstance(p.V, Quadratic) and not _usual_numbers(p):
+    if isinstance(p.V, (Quadratic, MaxAffine)) and not _usual_numbers(p):
         raise ValueError(
             f"the rule 'boxes' needs numbers of a size between {_USUAL[0]:g} and {_USUAL[1]:g}: "
             "choose other units"
@@ -1018,7 +1026,7 @@ def _box_rule(p: CertificateProblem, max_boxes: int = 200_000) -> RuleResult:
     slacks, failed = _by_condition(names, best, size, p.tol)
     note = f"{seen} boxes, with the successor boxes of the model; "
     linear = all(isinstance(s, LinearSystem) for s in p.systems)
-    counted = isinstance(p.V, Quadratic) and linear
+    counted = isinstance(p.V, (Quadratic, MaxAffine)) and linear
     note += "rounding is counted" if counted else "rounding is not directed"
     return RuleResult(slacks, False, note, failed)
 
@@ -1455,9 +1463,11 @@ class Certificate:
         """The assumption that no miss within the allowance matters; none when nothing misses.
         ``over``: misses of the sets of a conclusion."""
         miss = {k: -float(v) for k, v in self.slacks.items() if v < 0}
-        if level is not None and self._over_level(level) > 0:
-            miss["level"] = self._over_level(level)
-        miss.update({k: float(v) for k, v in (over or {}).items() if v > 0})
+        if level is not None:  # above its own level the inequality says nothing
+            level = min(level, self.problem.numbers.level)
+            if self._over_level(level) > 0:
+                miss["level"] = self._over_level(level)
+        miss.update({k: float(v) for k, v in (over or {}).items() if not v <= 0})
         if not miss:
             return ()
         what = ", ".join(f"{k} by {v:.1e}" for k, v in miss.items())
@@ -1527,7 +1537,10 @@ class Certificate:
         v = np.asarray(self.V(X), float).reshape(-1)
         below = v <= level
         if isinstance(self.V, Quadratic):  # near the level the exact value decides
-            for i in np.flatnonzero(np.abs(v - level) <= _value_room(self.V, np.abs(X), 0)):
+            near = np.abs(v - level) <= _value_room(self.V, np.abs(X), 0)
+            if not _in_range([X, self.V.M]):
+                near = np.all(np.isfinite(X), axis=1)
+            for i in np.flatnonzero(near):
                 below[i] = largest_quadratic_at(self.V, X[i]) <= level
         out = np.asarray(self.problem.domain.contains(X), bool).reshape(-1) & below
         return bool(out[0]) if np.ndim(x) == 1 else out
@@ -1546,11 +1559,12 @@ class Certificate:
             if top is None and isinstance(S, Ellipsoid):
                 top = largest_quadratic(self.V, S.box_hull())
             if top is not None:
-                return top
+                return math.inf if math.isnan(top) else top
         lo, hi = _hull(S).lo, _hull(S).hi
         if not getattr(self.V, "unbounded_boxes", False):
             lo, hi = _finite_box(_hull(S), "set")
-        return float(self.V.bounds(lo[None], hi[None])[1][0])
+        top = float(self.V.bounds(lo[None], hi[None])[1][0])
+        return math.inf if math.isnan(top) else top
 
     def _largest_on(self, rows, level: float, max_boxes: int = 100_000) -> np.ndarray:
         """Per row ``h`` a proven bound of ``h z`` over the states with V <= ``level``."""
@@ -1649,7 +1663,9 @@ class Certificate:
         if start is not None:
             over["start"] = self.largest_value(start) - level
             over["first states"] = self._start_outside_by(start)
-            if over["first states"] == math.inf or over["start"] > self.problem.tol * abs(level):
+            if over["first states"] == math.inf or not (
+                over["start"] <= self.problem.tol * abs(level)
+            ):
                 raise CertificateNotProven(f"some first states may have V > {level:g}")
         if safe is not None:
             over["safe set"] = self._outside_by(safe, level)
@@ -1699,6 +1715,10 @@ class Certificate:
             raise CertificateNotProven(
                 f"V is not proven to come below {level:g} for ever: its limit is {d.limit():g}"
             )
+        if math.isfinite(d.level):
+            # some level from v0 on that no run passes keeps the runs where the inequality is known
+            kept = [a for a in (v0, d.level, float(level)) if v0 <= a <= d.level]
+            over["known region"] = min(self._over_level(a) for a in kept)
         # the number of steps was computed in rounded numbers
         first = int(steps)
         for more in (0, 1, 2, 4, 8, 16, 32, 64):

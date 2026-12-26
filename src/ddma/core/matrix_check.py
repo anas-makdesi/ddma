@@ -143,10 +143,12 @@ def largest_quadratic_at(V: Quadratic, x) -> float:
 
 def _interval_top(V: Quadratic, S: Box) -> float:
     """Interval arithmetic on a bounded box, with room for the rounding of a few n operations."""
-    top = float(V.bounds(S.lo[None], S.hi[None])[1][0])
-    r = np.maximum(np.abs(S.lo), np.abs(S.hi))
-    lost = 5e-324 * (4 * (V.dim + 4) ** 2 * (1 + float(r.sum())))  # products that underflow
-    return math.nextafter(top + 1e-15 * (V.dim + 4) * float(r @ np.abs(V.M) @ r) + lost, math.inf)
+    with np.errstate(over="ignore", invalid="ignore"):
+        top = float(V.bounds(S.lo[None], S.hi[None])[1][0])
+        r = np.maximum(np.abs(S.lo), np.abs(S.hi))
+        lost = 5e-324 * (4 * (V.dim + 4) ** 2 * (1 + float(r.sum())))  # products that underflow
+        top += 1e-15 * (V.dim + 4) * float(r @ np.abs(V.M) @ r) + lost
+    return math.inf if math.isnan(top) else math.nextafter(top, math.inf)
 
 
 def largest_quadratic(V: Quadratic, S) -> float | None:
@@ -174,7 +176,10 @@ def largest_quadratic(V: Quadratic, S) -> float | None:
         X = np.tile(S.lo, (2 ** len(free), 1))
         for bit, j in enumerate(free):
             X[(np.arange(len(X)) >> bit) & 1 == 1, j] = S.hi[j]
-        v = V(X)
+        with np.errstate(over="ignore", invalid="ignore"):
+            v = V(X)
+        if not np.all(np.isfinite(v)):
+            return math.inf
         # corners that can be the largest, up to the rounding of the products
         size = np.sum((np.abs(X) @ np.abs(V.M)) * np.abs(X), axis=1)
         near = X[v + 1e-14 * V.dim * size >= np.max(v - 1e-14 * V.dim * size)]
@@ -213,7 +218,7 @@ class _Step:
     exact matrices, :math:`\\xi = (1, z, v, w)`."""
 
     def __init__(self, p):
-        self.p = p
+        self.p, self._sets = p, None
         n, q = p.n, p.n_free
         n_w = sum(s.n_w for s in p.systems)
         self.n, self.q, self.N = n, q, 1 + n + q + n_w
@@ -244,6 +249,8 @@ class _Step:
 
     def sets(self) -> list:
         """The sets of the free input and of the disturbances, with their first column."""
+        if self._sets is not None:
+            return self._sets
         p, out, at = self.p, [], 1 + self.n
         if self.q:
             out.append((outward(p.free_set), at))
@@ -255,6 +262,7 @@ class _Step:
                     raise TypeError("the disturbance needs a set that contains it")
                 out.append((outward(support), at))
                 at += s.n_w
+        self._sets = out
         return out
 
 

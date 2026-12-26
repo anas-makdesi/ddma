@@ -2,8 +2,8 @@
 
 A disturbance, a free input or a set of first states may be replaced by a larger set, never by a
 smaller one. The corners :math:`c + G s` of a zonotope are rounded, so the rows made from them can
-cut a little off. :func:`outward` keeps the directions of these rows and computes every right side
-from the stored numbers, rounded upwards."""
+cut a little off, and so can the rows of a polytope made from its corners. :func:`outward` keeps the
+directions of these rows and computes every right side from the stored numbers, rounded upwards."""
 
 from __future__ import annotations
 
@@ -11,9 +11,12 @@ from fractions import Fraction
 
 import numpy as np
 
-from ._lp_bounds import _up, upper_bounds
+from ._lp_bounds import _up, largest_on_points, upper_bounds
 from .constrained_zonotope import ConstrainedZonotope
+from .ellipsoid import Ellipsoid
 from .polytope import Polytope, as_polytope
+from .products import ProductSet
+from .sets import Box, FiniteSet, UnionSet
 from .zonotope import Zonotope
 
 __all__ = ["has_rows", "outward"]
@@ -25,9 +28,23 @@ def has_rows(S) -> bool:
 
 
 def outward(S):
-    """``S`` itself, or for a (constrained) zonotope a polytope that contains it."""
-    if has_rows(S):
+    """A set that contains ``S``: ``S`` itself where its stored numbers say exactly what it is, a
+    polytope for a (constrained) zonotope and for given corners, and for sets of other kinds a box a
+    little larger than their box hull. Unions and products are treated part by part."""
+    if isinstance(S, (Box, Ellipsoid, FiniteSet)):
         return S
+    if isinstance(S, Polytope):
+        return S if S._points is None else _with_corners(S)
+    if isinstance(S, UnionSet):
+        return UnionSet([outward(m) for m in S.members])
+    if isinstance(S, ProductSet):
+        return ProductSet([outward(f) for f in S.factors], S.names or None)
+    if has_rows(S):
+        if not hasattr(S, "box_hull"):
+            return S
+        hull = S.box_hull()
+        more = 1e-14 * np.maximum(np.abs(hull.lo), np.abs(hull.hi))
+        return Box(hull.lo - more, hull.hi + more)
     one = np.eye(S.dim)
     H = np.vstack([one, -one])
     try:
@@ -62,3 +79,13 @@ def _zonotope_tops(Z, H) -> np.ndarray:
         first, *rest = (sum((a * b for a, b in zip(h, g) if a), Fraction(0)) for g in columns)
         out.append(_up(first + sum(map(abs, rest), Fraction(0))))
     return np.array(out)
+
+
+def _with_corners(P: Polytope) -> Polytope:
+    """The polytope with its right sides moved out where a given corner lies outside."""
+    if not len(P._points):
+        return P
+    H = np.vstack([P.H, P.H_eq, -P.H_eq])
+    k = np.concatenate([P.k, P.k_eq, -P.k_eq])
+    top = largest_on_points(H, P._points) if len(H) else k
+    return P if np.all(top <= k) else Polytope(H, np.maximum(top, k))

@@ -15,7 +15,9 @@ from ddma.core import (
     LinearSystem,
     MaxAffine,
     Polytope,
+    ProductSet,
     Quadratic,
+    UnionSet,
     Zonotope,
     check_certificate,
 )
@@ -175,3 +177,68 @@ def test_feedback_with_usual_numbers_is_still_proven_by_boxes():
     c = check_certificate(s, Quadratic([[1.0]]), Decrease(0.0, 9.0, level=9.0),
                           AffineFeedback([[-1.5]]), rule="boxes")  # fmt: skip
     assert c.slacks["decrease"] > 0
+
+
+def test_settling_needs_a_region_that_is_not_left():
+    """x+ = 2 x + 2e-17, V = x + 1: 0.1 + 0.9 as stored is more than 1, so a run leaves V <= 1,
+    where the inequality is known, although the float limit is 1."""
+    s = LinearSystem([[2.0]], None, interval(-math.inf, 1e6), NONE, c=[2e-17])
+    c = check_certificate(s, MaxAffine([[1.0]], [1.0]), Decrease(0.1, 0.9, level=1.0), tol=0.0)
+    for start in (None, 1.0, interval(0, 0)):
+        g = c.settles(interval(-math.inf, 0.5), start=start, level=1.5)
+        assert "rounding" in names(g)
+
+
+def test_start_value_that_is_no_number():
+    """V at the start is 3e320, computed as inf - inf."""
+    s = LinearSystem(np.eye(2), None, Box([-1e11] * 2, [1e11] * 2), NONE)
+    c = check_certificate(s, Quadratic(1e300 * np.diag([1.0, -1.0])), Decrease(1.0), tol=0.0)
+    start = Box([2e10, 1e10], [2e10, 1e10])
+    assert c.largest_value(start) == math.inf
+    with pytest.raises(CertificateNotProven):
+        c.safety(start=start, level=1e300)
+
+
+def test_sets_inside_unions_and_products():
+    Z = Zonotope([1e16], [[0.9]])
+    for W in (UnionSet([Z]), ProductSet([Z])):
+        s = LinearSystem([[0.0]], None, interval(-9, 9), NONE, E=[[1.0]], c=[-1e16], disturbance=W)
+        for V in (Quadratic([[1.0]]), MaxAffine([[1.0], [-1.0]])):
+            with pytest.raises(CertificateNotProven):
+                check_certificate(s, V, Decrease(0.0, 0.0))
+
+
+def test_given_corners_lie_in_the_outer_polytope():
+    corners = [[78758822.24618055, 84407866.63108535], [78758822.03554185, 84407867.28834456],
+               [78758820.74784517, 84407868.31631199]]  # fmt: skip
+    W = Polytope.from_vertices(corners)
+    P = outward(W)
+    assert all(exact_sum(h, x) <= Fraction(float(k)) for h, k in zip(P.H, P.k) for x in corners)
+    h, b = W.H[0], -float(W.k[0])
+    s = LinearSystem([[0.0]], None, interval(-9, 9), NONE, E=[h], c=[b], disturbance=W)
+    top = max(exact_sum(h, x) for x in corners) + Fraction(b)
+    if top > Fraction(1e-12):
+        with pytest.raises(CertificateNotProven):
+            check_certificate(s, MaxAffine([[1.0]]), Decrease(0.0, 1e-12), tol=0.0)
+
+
+def test_boxes_count_the_rounding_of_affine_functions():
+    """V+ reaches 1e16 + 0.9, which is 1e16 as a float."""
+    s = LinearSystem([[0.0]], None, interval(-1e17, 1e17), NONE, E=[[1.0]], c=[1e16],
+                     disturbance=interval(0, 0.9))  # fmt: skip
+    with pytest.raises(CertificateNotProven):
+        check_certificate(s, MaxAffine([[1.0]]), Decrease(0.0, 1e16), tol=0.0, rule="boxes")
+
+
+def test_extreme_values():
+    s = LinearSystem(np.zeros((2, 2)), None, Box([-1, -1], [1, 1]), NONE)
+    V = Quadratic([[0, 1e-150], [1e-150, 0]])
+    wide = LinearSystem(np.eye(2), None, whole(2), NONE)
+    c = check_certificate(wide, V, Decrease(1.0), tol=0.0)
+    assert not c.contains([1e-200, 1e300], 1.5e-50)  # V is 2e-50
+    c = check_certificate(s, Quadratic(1e300 * np.eye(2)), Decrease(1.0), rule="matrix")
+    assert c.largest_value(Box([-1e10] * 2, [1e10] * 2)) == math.inf
+
+
+def whole(n):
+    return Box(np.full(n, -math.inf), np.full(n, math.inf))
