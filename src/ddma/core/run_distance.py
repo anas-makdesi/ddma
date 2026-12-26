@@ -19,13 +19,14 @@ finitely many notes (:class:`CostTracker`) works.
 
 Most of this is known. Without inputs and disturbances it is the bicausal transport cost (nested or
 adapted distance) of two processes, with the same recursion for any cost of two runs:
-`backhoffveraguas2017causal`, eq. (5.1), Prop. 5.2, and `moulos2021bicausal` for Markov chains. With
-inputs, `dealfaro2008game`, eq. (3.8), has the same order of choices, with randomised moves and
-without a time limit; it takes the larger of the present gap and the *expected* later one, which is
-the chance of a mismatch when all gaps are 0 or 1. `zurek2026game`, Def. 4.1, has the sum of reward
-differences one way, with exact probabilities and no opponent; for systems without probabilities
-`cerny2012interface`, Sec. 2, gives plays a value. ddma's is only the combination: inputs,
-disturbances and sets of laws around that recursion, for any cost of a run over :math:`N` steps.
+`backhoffveraguas2017causal`, eq. (5.1), Prop. 5.2; for Markov chains and summed costs also
+`moulos2021bicausal`. With inputs, `dealfaro2008game`, eq. (3.8), has the same order of choices,
+with randomised moves and without a time limit; it takes the larger of the present gap and the
+*expected* later one, which is the chance of a mismatch when all gaps are 0 or 1. `zurek2026game`,
+Def. 4.1, has the sum of reward differences one way, with exact probabilities and no opponent; for
+systems without probabilities `cerny2012interface`, Sec. 2, gives plays a value. ddma's is only the
+combination: inputs, disturbances and sets of laws around that recursion, for any cost of a run
+over :math:`N` steps.
 
 What this module has:
 
@@ -185,6 +186,8 @@ class LargestGap:
         """One note per value of the gap: the largest one so far."""
         gap = np.asarray(gap, float)
         levels, at = np.unique(gap, return_inverse=True)
+        if levels.size * gap.size > _TABLE:
+            raise ValueError(f"{levels.size} sizes of the gap are too many: {_SMALL}")
         at = at.reshape(gap.shape)
         return CostTracker(at, np.maximum(np.arange(levels.size)[:, None, None], at), levels)
 
@@ -236,8 +239,8 @@ class RandomDistance:
       controller needs. ``"both_ways"``: the larger of this number and the one with the two
       systems exchanged.
     - ``proof``: how the bound was obtained, in words.
-    - ``until``: when the run ends early, in words; what happens later is not counted, so the
-      chance that the run ends early has to be bounded separately. Empty: it never does."""
+    - ``until``: when the run ends early, in words. Nothing is claimed from the step on at which
+      this happens, so its chance has to be bounded separately. Empty: it never happens."""
 
     cost: RunCost
     horizon: int | None
@@ -358,7 +361,6 @@ def _scalar_epsilon(relation) -> float:
 #: when a run ends early. A grid model has a state for everything outside, without inputs and
 #: often related to every real state: nothing is claimed after it is reached
 _STUCK = "the abstraction reaches a state without an enabled input or without an output"
-_LEFT_SETS = "a system leaves its state set"
 
 
 def _read_per_step(abstraction, horizon):
@@ -401,13 +403,13 @@ def _read_whole_run(abstraction, horizon):
         if horizon is None or horizon > steps + 1e-9 * max(steps, 1.0):
             raise ValueError(f"the relation is proven for {steps:g} steps only")
     chain = [g for h in abstraction.guarantees for g in h.chain()]
-    inside = any(a.name == "inside_the_sets" for g in chain for a in g.assumptions)
+    inside = {a.statement for g in chain for a in g.assumptions if a.name == "inside_the_sets"}
     claim = RandomDistance(
         GapAbove(_scalar_epsilon(r), r.output_match),
         horizon,
         float(r.precision.delta),
         proof="a function that bounds the gap and hardly grows on average, for the whole run",
-        until=_LEFT_SETS if inside else "",
+        until="; ".join(sorted(s.removeprefix("counted until ") for s in inside)),
     )
     holds = [g for g in chain if g.claim.kind == "relation_holds"]
     sources = tuple(c for g in holds for c in g.sources)

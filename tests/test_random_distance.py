@@ -385,8 +385,8 @@ def test_the_claim_says_when_a_run_ends_early_and_how_the_gap_is_measured():
         interface=core.SameInput(),
     )
     source = core.Citation("lavaei2019compositional", "Thm. 3.6")
-    leaves = Assumption("inside_the_sets", "counted until a system leaves", certified=False)
-    for assumptions, until in (((leaves,), "a system leaves its state set"), ((), "")):
+    leaves = Assumption("inside_the_sets", "counted until X is left", certified=False)
+    for assumptions, until in (((leaves,), "X is left"), ((), "")):
         gap = Guarantee(
             LargestOutput(0.3, 0.1, 5.0, "2-norm"), assumptions=assumptions, sources=(source,)
         )
@@ -516,7 +516,7 @@ def test_too_large_problems_are_refused_at_once(monkeypatch):
     monkeypatch.setattr(module, "_solve_block", None)  # nothing may be solved
     A, B = _pair(np.random.default_rng(2), 100)
     gap = np.random.default_rng(3).random((100, 100))
-    with pytest.raises(ValueError, match="situations per step"):
+    with pytest.raises(ValueError, match="sizes of the gap"):
         core.random_distance(A, B, gap, 60, start=(0, 0))
     with pytest.raises(ValueError, match="max_programs"):
         core.random_distance(A, B, gap, 60, core.SumOfGaps(), start=(0, 0))
