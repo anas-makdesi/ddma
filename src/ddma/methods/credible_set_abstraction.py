@@ -55,6 +55,7 @@ from ..core.finite import ExplicitTransitions, _use_cpp
 from ..core.finite_stochastic import (
     SUM_TOLERANCE,
     IntervalTransitions,
+    ShiftedTransitions,
     StochasticTransitions,
     _rows_of,
     _sums,
@@ -75,7 +76,6 @@ from ..core.statespace import DiscreteTimeSystem
 from ..core.stochastic import StochasticSystem
 from ..core.systems import with_output
 from ..numerics.bayesian_regression import BayesianLinearModel
-from .wasserstein_abstraction import _ShiftedTransitions
 
 try:  # optional compiled kernel
     from .. import _core
@@ -252,7 +252,7 @@ class OverlapTransitions(StochasticTransitions):
     # ------------------------------------------------------------------ other models
     def embedded(self, n_inputs: int, at, pairs, stride: int, shift) -> StochasticTransitions:
         """See :meth:`ddma.core.StochasticTransitions.embedded`. Nothing is copied."""
-        return _ShiftedTransitions(self, n_inputs, at, pairs, stride, shift)
+        return ShiftedTransitions(self, n_inputs, at, pairs, stride, shift)
 
     def to_intervals(self) -> tuple[IntervalTransitions, bool]:
         """An interval model that contains this one, the smallest when there are two or more states:

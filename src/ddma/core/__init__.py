@@ -61,6 +61,22 @@ from .builders import (
     summarize_record,
 )
 from .capability import capabilities, has, register_capability, registered_capabilities
+from .certificates import (
+    AffineFeedback,
+    Certificate,
+    CertificateNotProven,
+    CertificateProblem,
+    Evidence,
+    MaxAffine,
+    RuleResult,
+    SomeInput,
+    SublevelCells,
+    SublevelWitness,
+    SystemPair,
+    certificate_rules,
+    check_certificate,
+    register_certificate_rule,
+)
 from .cones import CONE_KINDS, OrderCone, maps_cone
 from .constants import (
     ConsistentConstants,
@@ -97,6 +113,7 @@ from .costs import (
 )
 from .coverage import MostStates, most_states_guarantee, success_probability
 from .data import TransitionData, as_transition_arrays
+from .decrease import Decrease, barrier_decrease, run_bound
 from .delays import Clocked, TimedError, TimedOutputs, TimeTolerance, with_clock
 from .descriptor import LinearDescriptorSystem, consistent_subspace
 from .durations import (
@@ -201,6 +218,7 @@ from .guarantees import (
     ControlledInvariance,
     CostBound,
     ErrorBound,
+    ExpectedCost,
     Guarantee,
     ModelContainment,
     NoController,
@@ -210,6 +228,7 @@ from .guarantees import (
     RelationHolds,
     SatisfiedForMostStates,
     SatisfiedWithProbability,
+    SettlesIn,
     SpecificationSatisfied,
     ValueBounds,
 )
@@ -237,8 +256,10 @@ from .hybrid_finite import (
     RateFlow,
     build_hybrid_abstraction,
 )
+from .input_costs import CostBounds, InputCosts, QuadraticCost, expected_cost_bounds
 from .input_vectors import VectorInputTransitions, vector_input_abstraction
 from .interconnection import LinearCoupling, Network, interconnect
+from .invariant_sets import CellSet, InvariantSet, invariant_set
 from .joint_probability import joint_probability, share_probability
 from .knowledge import (
     KnowledgeAbstraction,
@@ -308,6 +329,7 @@ from .probability_errors import (
     lipschitz_error,
     markov_abstraction,
     smallest_delta,
+    total_variation_bound,
     with_bounded_noise,
 )
 from .products import ProductSet, product
@@ -390,6 +412,22 @@ from .relations import (
     registered_transfers,
     relation_kind,
     relation_kinds,
+)
+from .run_distance import (
+    CostTracker,
+    FiniteDistance,
+    GapAbove,
+    GapChances,
+    LargestGap,
+    Mismatch,
+    RandomDistance,
+    RunCost,
+    SumOfGaps,
+    gap_chances,
+    output_gaps,
+    random_distance,
+    register_distance_reader,
+    relation_distance,
 )
 from .sampling import (
     ANY_TRUE_TRANSITIONS,
@@ -546,6 +584,27 @@ __all__ = [
     "ExponentialOutOfRange",
     "linear_flow",
     "matrix_exponential",
+    "AffineFeedback",
+    "Certificate",
+    "CertificateNotProven",
+    "CertificateProblem",
+    "Evidence",
+    "MaxAffine",
+    "RuleResult",
+    "SomeInput",
+    "CellSet",
+    "InvariantSet",
+    "invariant_set",
+    "SublevelCells",
+    "SublevelWitness",
+    "SystemPair",
+    "certificate_rules",
+    "check_certificate",
+    "register_certificate_rule",
+    "SettlesIn",
+    "Decrease",
+    "barrier_decrease",
+    "run_bound",
     "DriftCheck",
     "DriftCondition",
     "LargestOutput",
@@ -561,6 +620,7 @@ __all__ = [
     "FiniteStochasticModel",
     "FiniteStochasticSystem",
     "ProbabilityBounds",
+    "ExpectedCost",
     "ProbabilityError",
     "RefinedPolicy",
     "RememberingPolicy",
@@ -575,11 +635,26 @@ __all__ = [
     "ModeTransitions",
     "ModeVectorTransitions",
     "random_mode_abstraction",
+    "CostTracker",
+    "FiniteDistance",
+    "GapAbove",
+    "GapChances",
+    "LargestGap",
+    "Mismatch",
+    "RandomDistance",
+    "RunCost",
+    "SumOfGaps",
+    "gap_chances",
+    "output_gaps",
+    "random_distance",
+    "register_distance_reader",
+    "relation_distance",
     "largest_coupling",
     "lipschitz_error",
     "markov_abstraction",
     "probability_bounds",
     "smallest_delta",
+    "total_variation_bound",
     "with_bounded_noise",
     "AffineNoise",
     "BoxProbability",
@@ -1016,6 +1091,10 @@ __all__ = [
     "relation_kind",
     "relation_kinds",
     "vector_input_abstraction",
+    "CostBounds",
+    "InputCosts",
+    "QuadraticCost",
+    "expected_cost_bounds",
     "with_output",
 ]
 

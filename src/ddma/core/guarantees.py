@@ -46,6 +46,7 @@ __all__ = [
     "ChainTransfer",
     "SpecificationSatisfied",
     "SatisfiedForMostStates",
+    "SettlesIn",
     "NoController",
     "ControlledInvariance",
     "ClosedLoopSimulated",
@@ -53,6 +54,7 @@ __all__ = [
     "ValueBounds",
     "SatisfiedWithProbability",
     "ProbabilityError",
+    "ExpectedCost",
     "CostBound",
     "ErrorBound",
     "PairInequality",
@@ -104,7 +106,10 @@ NEW_RESULTS = frozenset(
         "R-0236",
         "R-0237",
         "R-0238",
+        "R-0242",
+        "R-0243",
         "R-0275",
+        "R-0276",
     }
 )  # fmt: skip
 
@@ -323,6 +328,25 @@ class SpecificationSatisfied:
 
 
 @dataclass(frozen=True, eq=False)
+class SettlesIn:
+    """Every run of the closed loop from the states the result names is in the target set at step
+    ``steps`` and at every later one ("eventually always", in temporal logic :math:`F\\,G`).
+    ``level``: the level of the certificate function that is not crossed again (R-0295)."""
+
+    steps: int
+    level: float
+    kind: str = field(default="settles_in", init=False)
+
+    def __post_init__(self):
+        if not self.steps >= 0:
+            raise ValueError("steps must be >= 0")
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
+
+
+@dataclass(frozen=True, eq=False)
 class SatisfiedForMostStates:
     """The closed loop of a **deterministic** concrete system with a refined controller
     satisfies the specification within ``steps`` moves (up to the precision of the relation)
@@ -465,6 +489,24 @@ class ProbabilityError:
     horizon: int | None = None
     value: float = 0.0
     kind: str = field(default="probability_error", init=False)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
+
+
+@dataclass(frozen=True, eq=False)
+class ExpectedCost:
+    """Lower and upper bounds on the expected total cost of a run of a random system for the cost
+    problem ``problem``, per abstract state: the controller costs at most the upper one on average,
+    and no controller costs less than the lower one. ``horizon``: the number of steps, None
+    without a time limit. ``conditions``: when a run ends, and for which controllers the lower bound
+    holds."""
+
+    problem: str = ""
+    horizon: int | None = None
+    conditions: str = ""
+    kind: str = field(default="expected_cost", init=False)
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""

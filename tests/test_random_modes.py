@@ -457,7 +457,7 @@ def test_sets_that_name_a_mode():
 
 
 def test_goals_without_a_time_limit():
-    """``product="intervals"``: written out, looser, and good for goals without a time limit."""
+    """``product="intervals"``: written out and looser, with and without a time limit."""
     system, goal = _system(HOT, resets=True), core.Box([-0.6, -0.5], [0.6, 0.5])
     kept, plain = (
         random_mode_abstraction(system, _by_points, product=p) for p in (None, "intervals")
@@ -468,13 +468,13 @@ def test_goals_without_a_time_limit():
     assert np.all(c.lower <= b.lower + 1e-9) and np.all(b.upper <= c.upper + 1e-9)
     ever = core.probability_bounds(plain, None, target=goal)
     assert np.all(ever.lower >= c.lower - 1e-6) and np.all(ever.lower <= ever.upper + 1e-9)
-    with pytest.raises(NotImplementedError):
-        core.probability_bounds(kept, None, target=goal)
+    sharp = core.probability_bounds(kept, None, target=goal)
+    assert np.all(ever.lower <= sharp.lower + 1e-6) and np.all(sharp.upper <= ever.upper + 1e-6)
 
 
 def test_temporal_goal():
-    """First warm, then the goal, at some time: the solver for goals that finitely many steps settle
-    works on the product; the one for all goals needs ``product="intervals"``."""
+    """First warm, then the goal, at some time, with the solver for goals that finitely many steps
+    settle."""
     a = random_mode_abstraction(_system(HOT), _by_points)
     sets = {"goal": core.Box([-0.6, -0.5], [0.6, 0.5]), "warm": core.Box([0.2, -1], [1, 1])}
     b = automaton_bounds(

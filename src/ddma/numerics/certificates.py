@@ -127,6 +127,13 @@ class QuadraticCertificate:
         w, V = np.linalg.eigh(self.M)
         return (V * np.sqrt(np.maximum(w, 0.0))).T
 
+    def decrease(self):
+        """The decay of :math:`V = \\|x\\|_M` as the record shared by all certificate functions
+        (:class:`ddma.core.Decrease`, R-0295)."""
+        from ..core.decrease import Decrease
+
+        return Decrease(self.rate, time="steps" if self.time == "discrete" else "continuous")
+
     def to_dict(self) -> dict:
         """Plain-data form."""
         return {
