@@ -18,6 +18,7 @@ from ddma.core import (
     interconnect,
 )
 from ddma.core.finite import as_finite
+from ddma.core.promises import Region, _from_regions
 from ddma.methods.attractivity_contracts import _Round, attractivity_contracts
 from ddma.methods.promise_control import PartAbstractions, cell_moves, control_part
 
@@ -67,6 +68,13 @@ def test_cells_and_monitor_moves():
             steps = {P.step(s, [v]) for v in values}
             assert (None in steps) <= bad[q]
             assert steps - {None} <= {t for m, t in moves if m[q]}
+
+
+def test_cells_that_hold_a_forbidden_value_are_bad():
+    gap = [(R, 0) for R in Region.of(I(3)).minus(Region.of(I(1, 1)))]
+    never = _from_regions([gap], "monitor", "never exactly 1", 1)
+    lo, hi = np.array([[0.0], [1.0], [0.5], [1.5]]), np.array([[0.5], [1.5], [1.5], [2.0]])
+    assert cell_moves(never, 0, lo, hi)[1].tolist() == [False, True, True, False]
 
 
 @pytest.mark.parametrize("knows", ["time", "received"])

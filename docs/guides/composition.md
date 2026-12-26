@@ -270,7 +270,7 @@ theirs. With `knows="time"` it uses only its own state and the clock, with `know
 {func}`ddma.methods.attractivity_contracts.attractivity_contracts` finds timetables and controllers for all parts together ({doc}`../methods/apazaperez2021compositional`). Give the promises a little
 slack (some percent): cells on the edge of a tight promise are lost.
 
-**Limits.** After a neighbour has broken its promise, a part owes nothing any more. All parts must share one step length. A promise without a limit, promises with probabilities and continuous time are not covered.
+**Limits.** Once what a part receives has broken its assumption, for example because a neighbour broke a promise, the part owes nothing any more. All parts must share one step length. A promise without a limit, promises with probabilities and continuous time are not covered.
 
 ## Where the rest goes (room left, not built)
 

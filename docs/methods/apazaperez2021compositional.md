@@ -15,7 +15,7 @@ Contracts with a time limit are explained in {doc}`../guides/composition`.
 
 ## Problem
 
-Four rooms, two controllers. Each controller sees two rooms and knows that the others also try to get to 20 degrees. Bring all rooms
+Four rooms, two controllers (the set-up of the paper). Each controller sees two rooms and knows that the others also try to get to 20 degrees. Bring all rooms
 into $[19, 21]$ and keep them there. A controller that prepares for neighbours anywhere between 16 and 24 degrees for ever cannot do
 it: with both neighbours at 24, a room without heating stays at about 23.
 
@@ -79,9 +79,10 @@ Section V: four rooms, 100 cells per room, 5 inputs per heater. The paper report
 
 All seven zones and the basin of Figure 1 come out, to about one cell, when **every room is a part of its own**. Then a room only knows that
 *both* rooms next to it are in their current zones, also the one in the same part. With the two parts of the text, a controller sees both of its rooms, and 3 rounds are enough; more start states
-are won too (87.6 % instead of 71.6 %). So the figure seems to come from an abstraction that treats the rooms of a part one at a time; the
-paper does not say this. Its last zone is smaller than the target requires. It comes out when the distance is measured to 20 degrees
-(`aims`) and not to $[19, 21]$.
+are won too (87.6 % instead of 71.6 %). So the figure seems to come from an abstraction that treats the rooms of a part one at a time. The
+paper does not say this, but it takes its abstractions from Meyer, Girard and Witrant 2018 ({doc}`meyer2018compositional`), where small models treat some states like disturbances.
+The last zone of the figure is smaller than the target requires. It comes out when the distance is measured to 20 degrees (`aims`), although the paper asks for a distance that is zero in all of
+$[19, 21]$. With such a distance the first six zones are the same and the last one is $[19.04, 20.96]$.
 
 ## Limits
 

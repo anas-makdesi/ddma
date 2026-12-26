@@ -75,7 +75,8 @@ holds in the network: this is the Composition Theorem of Abadi and Lamport (1995
 contracts made of boxes only are checked exactly as before. The checks for promises are in R-0239:
 sound, but not always able to decide; then ``proven`` is False and ``how`` says why.
 
-After a neighbour has broken its promise, a component owes nothing any more (Anas, 26 Dec 2026).
+Once the received signal has broken the assumption, for example because a neighbour broke its
+promise, a component owes nothing any more (Anas, 26 Dec 2026).
 
 Not covered here: continuous time (refused; the circular argument needs extra conditions, see
 :mod:`ddma.methods.continuous_contracts`, ``saoud2021assume``), promises without a time limit

@@ -57,8 +57,8 @@ def cell_moves(P: Promise, state: int, lo, hi) -> tuple[list, np.ndarray]:
         meets = np.all(above & below, axis=1)
         out[t] = out[t] | meets if t in out else meets
     whole = np.zeros(len(lo), bool)
-    for B, _ in P.guards_at(state):
-        whole |= np.all((lo >= B.lo) & (hi <= B.hi), axis=1)
+    for R, _ in P.whole_guards(state):
+        whole |= R.holds(lo) & R.holds(hi)
     bad = np.zeros(len(lo), bool)
     for q in np.flatnonzero(~whole):  # cells that no single guard holds
         where, kept = P.branches(state, Region.of(Box(lo[q], hi[q])))

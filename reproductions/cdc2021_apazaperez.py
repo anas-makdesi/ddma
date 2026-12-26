@@ -15,7 +15,8 @@ Result: with the two parts of the paper ddma needs only 3 rounds and wins more s
 sets of Figure 1 come out, all seven and the basin, when **every room is a part of its own**, so
 that also the other room of the same part is only known to be in its current attractor. The last
 set of the figure is smaller than the target allows; it comes out when the distance is measured to
-20 degrees instead of to [19, 21]. The paper does not say either.
+20 degrees instead of to [19, 21]. The paper says neither; it takes its abstractions from Meyer,
+Girard and Witrant 2018, and asks for a distance that is zero in all of [19, 21].
 
 ddma holds the temperatures of the other parts constant during one step, as a discrete-time network
 does. The model (12) of the paper is in continuous time; the last block simulates it too.

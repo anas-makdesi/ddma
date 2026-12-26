@@ -124,9 +124,26 @@ class Region:
                 break
         return out
 
-    def inside(self, B: Box, tol: float = 0.0) -> bool:
-        """Every value lies in the closed box ``B`` widened by ``tol``."""
-        return bool(np.all(self.lo >= B.lo - tol) and np.all(self.hi <= B.hi + tol))
+    def inside(self, R: Region, tol: float = 0.0) -> bool:
+        """Every value lies in ``R``, whose closed sides are moved outwards by ``tol``. An open
+        side borders on values that another guard catches or that are forbidden: it stays."""
+        low = np.where(
+            R.lo_open,
+            (self.lo > R.lo) | ((self.lo == R.lo) & self.lo_open),
+            self.lo >= R.lo - tol,
+        )
+        high = np.where(
+            R.hi_open,
+            (self.hi < R.hi) | ((self.hi == R.hi) & self.hi_open),
+            self.hi <= R.hi + tol,
+        )
+        return bool(np.all(low & high))
+
+    def holds(self, V: np.ndarray, tol: float = 0.0) -> np.ndarray:
+        """Which rows of ``V`` lie in the region, closed sides moved outwards by ``tol``."""
+        low = np.where(self.lo_open, V > self.lo, V >= self.lo - tol)
+        high = np.where(self.hi_open, V < self.hi, V <= self.hi + tol)
+        return np.all(low & high, axis=1)
 
     def sample(self, rng, n: int) -> np.ndarray:
         """``n`` values, among them values near the sides."""
@@ -351,8 +368,8 @@ class Promise:
 
     def read(self, states, values) -> np.ndarray:
         """The monitor states after reading one value (row of ``values``) in each of ``states``;
-        -1 where that breaks the promise or ``states`` is already -1. A value within 1e-12 of a
-        guard counts as inside when no guard contains it."""
+        -1 where that breaks the promise or ``states`` is already -1. A value within 1e-12 of the
+        closed side of a guard counts as inside when no guard contains it."""
         S, V = np.asarray(states, dtype=int), np.atleast_2d(np.asarray(values, dtype=float))
         if V.shape != (S.size, self.dim):
             raise ValueError(f"give one value with {self.dim} coordinate(s) per state")
@@ -361,13 +378,10 @@ class Promise:
             rows = np.flatnonzero(S == s)
             for R, t in self.regions(s):
                 rows = rows[out[rows] < 0]
-                low = np.where(R.lo_open, V[rows] > R.lo, V[rows] >= R.lo)
-                high = np.where(R.hi_open, V[rows] < R.hi, V[rows] <= R.hi)
-                out[rows[np.all(low & high, axis=1)]] = t
-            for B, t in self.guards_at(s):
+                out[rows[R.holds(V[rows])]] = t
+            for R, t in self.whole_guards(s):
                 rows = rows[out[rows] < 0]
-                near = (V[rows] >= B.lo - _TOL) & (V[rows] <= B.hi + _TOL)
-                out[rows[np.all(near, axis=1)]] = t
+                out[rows[R.holds(V[rows], _TOL)]] = t
         return out
 
     def step(self, state: int, value) -> int | None:
@@ -411,6 +425,14 @@ class Promise:
             self._pieces[state] = tuple(out)
         return self._pieces[state]
 
+    def whole_guards(self, state: int) -> tuple:
+        """The pairs ``(region, next state)`` before they are made disjoint: the closed guards, or
+        the given regions when a side of them is open. They hold the same values as
+        :meth:`regions`."""
+        if state in self._own:
+            return self._own[state]
+        return tuple((Region.of(B), t) for B, t in self.guards_at(state))
+
     def branches(self, state: int, value: Region) -> tuple[list, bool]:
         """How the monitor can move from ``state`` when the value read is somewhere in the region
         ``value``: the pairs ``(part of the region, next state)`` and whether every value of the
@@ -428,7 +450,7 @@ class Promise:
             rest = left
         kept = True
         for p in rest:  # slivers from rounding belong to the guard next to them
-            near = [t for B, t in self.guards_at(state) if p.inside(B, _TOL)]
+            near = [t for R, t in self.whole_guards(state) if p.inside(R, _TOL)]
             if near:
                 out += [(p, t) for t in dict.fromkeys(near)]
             else:
@@ -538,7 +560,12 @@ class _Stacked(Promise):
 
     def regions(self, state: int) -> tuple:
         """The products of the parts' regions."""
-        rows = [P.regions(s) for P, s in zip(self.factors, self._states(state))]
+        return self._products([P.regions(s) for P, s in self._now(state)])
+
+    def _now(self, state: int):
+        return zip(self.factors, self._states(state))
+
+    def _products(self, rows) -> tuple:
         return tuple(
             (
                 Region(
@@ -551,6 +578,10 @@ class _Stacked(Promise):
             )
             for c in itertools.product(*rows)
         )
+
+    def whole_guards(self, state: int) -> tuple:
+        """The products of the parts' guards, open sides included."""
+        return self._products([P.whole_guards(s) for P, s in self._now(state)])
 
     def read(self, states, values) -> np.ndarray:
         """See :meth:`Promise.read`; every part reads its own coordinates."""

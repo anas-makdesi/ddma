@@ -16,6 +16,7 @@ from ddma.core import (
     check_contracts,
     falsify_contracts,
     interconnect,
+    read_hoa,
     steps_within,
 )
 from ddma.core._timed_contracts import compatible
@@ -148,7 +149,6 @@ def test_steps_within():
 
 
 def test_from_automaton():
-    from ddma.core import read_hoa
 
     # "warm (|v| <= 1) at step 0, afterwards never two cold steps in a row"
     A = read_hoa(
@@ -167,6 +167,27 @@ def test_from_automaton():
         Promise.from_automaton(buchi, {"warm": I(1)})
     with pytest.raises(ValueError, match="without a box"):
         Promise.from_automaton(A, {"cold": I(1)})
+
+
+def test_a_single_forbidden_value_stays_forbidden():
+    """The tolerance of 1e-12 must not close a gap that a promise leaves on purpose: a mode coded
+    as 0 or 1 is a box without width (found by the maths review)."""
+    A = read_hoa(
+        'HOA: v1 States: 1 Start: 0 AP: 1 "bad" acc-name: all Acceptance: 0 t '
+        "--BODY-- State: 0 [!0] 0 --END--"
+    )
+    never = Promise.from_automaton(A, {"bad": I(1, 1)})
+    for P in (never, never.both(I(5)), Promise.stack([never])):
+        assert not P.keeps([1.0]) and P.keeps([1 - 1e-13, 1 + 1e-13, 0.0])
+        assert not P.branches(0, Region.of(I(1, 1)))[1]
+        assert not P.branches(0, Region.of(I(0, 2)))[1]
+        assert P.branches(0, Region.of(I(0, 0.5)))[1]
+    still = LinearSystem([[1.0]], [[0.0]], input_space=I(0), state_space=I(3), initial=I(1, 1))
+    for P in (never, Promise.stack([never])):
+        assert not check_component(still, Contract(P), reads="state").holds
+    ok, _ = compatible(never, [(np.eye(1), Promise.always(I(1, 1)))], np.random.default_rng(0), 50)
+    assert ok is False
+    assert Promise.always(I(1)).keeps([1 + 1e-13])  # rounding at a closed side is still forgiven
 
 
 # ------------------------------------------------------------------------- compatibility
