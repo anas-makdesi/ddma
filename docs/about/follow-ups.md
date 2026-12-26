@@ -18,7 +18,7 @@ Two points hold for many methods and are not repeated:
 
 | Method | Left to do |
 |---|---|
-| [Liu and Ozay 2016](../methods/liu2016finite.md) | delays shorter than a sampling period (the input then changes within a period); delay plots, map of winning states, state count and timings |
+| [Liu and Ozay 2016](../methods/liu2016finite.md) | map of winning states, state count and timings; short delays for input vectors without a list, for models learned from data and with a report of when the input switched |
 | [Majumdar, Ozay and Schmuck 2020](../methods/majumdar2020abstraction.md) | boxes open on one side, so that a state on a cell face is told apart (block size 0.2); their refinement method and second example; Büchi goals at run time |
 | [Step lengths](../guides/time.md) | for steps that end at an event: the example of Sharifi Kolarijani and Mazo 2018 (cones and linear matrix inequalities, timed automaton), MATLAB; [distances that forgive small delays](../getting-started/concepts.md): one clock per part, events that change their order |
 | [Implicit equations](../guides/implicit.md) | the reachability method of Althoff and Krogh with the 14-bus power grid; index above 1; limits on the solved variables in specifications |
@@ -30,6 +30,7 @@ Two points hold for many methods and are not repeated:
 | [Makdesi and Zamani 2026](../methods/makdesi2026rectangular.md) | a finer cruise control grid in place of Example 3; the lower bounds on the best volume that would show how far the end point is from the best grid |
 | [Girard and Martin 2012](../methods/girard2012synthesis.md) | an entry in the comparison, which needs a closed loop in continuous time; outside disturbances; a target of which only a part is kept invariant; error boxes worked out automatically |
 | [Asarin, Dang and Girard 2007](../methods/asarin2007hybridization.md) | a mesh refined where the error is large; exact crossing of cell borders with polyhedra; systems that are hybrid from the start; an entry in the comparison for reachable sets for all times, which needs a benchmark |
+| [Kido, Sedwards and Hasuo 2018](../methods/kido2018bounding.md) | models with one function per mode and a dwell time, and for nonlinear modes; delays longer than a period and lost commands; the 2019 paper of the same authors on the Skorokhod distance (no open copy); a benchmark with a delay |
 | [Alur and Dill 1994](../methods/alur1994theory.md) | endless runs with zones in place of regions; the untimed automaton as an input of the synthesis solvers; a controller for timed automata (a game) |
 | [Behrmann et al. 2006](../methods/behrmann2006lower.md) | the coarser inclusion test of Herbreteau et al. 2016; a compiled search for more than about 10,000 states; the counts of Table 2 with the authors' own models |
 | [Habeeb, Gupta and Prabhakar 2024](../methods/habeeb2024approximate.md) | joint bounds for the difference of two nearly equal networks; the gap only for inputs as close as the runs really are; other norms, to make $h$ smaller; nonlinear plants; the VCAS networks of Tables II and III |
@@ -74,7 +75,7 @@ Two points hold for many methods and are not repeated:
 | Method | Left to do |
 |---|---|
 | [Random systems](../guides/random-systems.md) (core) | modes that switch at random; exact landing probabilities for correlated noise cut off to a polytope; refinement of cells; systems without any input (core change) |
-| [Finite random models](../guides/stochastic.md) (core) | input vectors for a real system, temporal logic and costs; costs without a time limit and with a guarantee for the real system; the best cost among the most successful controllers |
+| [Finite random models](../guides/stochastic.md) (core) | input vectors with costs, and with temporal logic for models with own bounds; costs without a time limit and with a guarantee for the real system; the best cost among the most successful controllers |
 | [Random modes](../guides/random-modes.md) (core) | refinement loops, relations with a distance $\varepsilon > 0$, different cells and dimensions per mode, input vectors with resets, no time limit without multiplied intervals, continuous time |
 | [Guarantees](../guides/random-guarantees.md) (core) | chaining of the exact random relation; bounds rounded outward |
 | [Continuous time](../guides/random-continuous-time.md) (core) | shared jumps whose rate depends on the state |
