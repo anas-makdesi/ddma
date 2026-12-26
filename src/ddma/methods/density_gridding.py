@@ -37,12 +37,16 @@ The kinds of bound (``kind=``); ``"norm"`` and ``"cell"`` are not ordered, both 
     over the whole space and not only over the safe set. Needs no volume and no slope. Good when
     the noise is small beside the safe set, worse than the others when it is large.
 
-Not covered: modes that switch at random (Secs. 4 and 6.2.2 of the source), inputs to choose
-(give one fixed input, or the closed loop as the system), worst-case disturbances.
+Modes that switch at random (Secs. 4 and 6.2.2 of the source): :func:`mode_density_abstraction`,
+theory page ``R-0286``.
+
+Not covered: inputs to choose (give one fixed input, or the closed loop as the system), worst-case
+disturbances, a grid of its own for each random mode.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -59,21 +63,33 @@ from ..core import (
     ProbabilityError,
 )
 from ..core.builders import Scope
+from ..core.random_modes import (
+    JumpSystem,
+    ModeChances,
+    ModeTransitions,
+    _chance_assumptions,
+    _chances_apart,
+    _table_chances,
+    _weight_mean,
+)
 from ..core.rectangular import RectangularPartition
 
 __all__ = [
     "KINDS",
     "DensityAbstraction",
     "GaussianSlopes",
+    "ModeDensityAbstraction",
     "SafetyEstimate",
     "adaptive_grid",
     "cell_errors",
     "density_abstraction",
+    "mode_density_abstraction",
     "uniform_grid",
 ]
 
 SOURCE = "soudjani2013adaptive"
 RESULT = "R-0102"
+MODES = "R-0286"
 KINDS = ("norm", "cell", "directional", "range", "variation")
 SCOPE = Scope(disturbance="none", random_noise="any", needs=(LandingProbability,))
 
@@ -662,3 +678,122 @@ def density_abstraction(
     return DensityAbstraction(
         slopes.system, partition, z, chain, per_step, dropped, kind, assumptions
     )
+
+
+# ------------------------------------------------------------------ modes that switch at random
+
+
+@dataclass(frozen=True, eq=False)
+class ModeDensityAbstraction:
+    """The Markov chain of a system with random modes (`soudjani2013adaptive`, Sec. 4) and its
+    error.
+
+    - ``partition``: the cells of the safe set, the same in every mode;
+    - ``parts``: the :class:`DensityAbstraction` of each mode on its own;
+    - ``chain``: a :class:`~ddma.core.ModeTransitions` with one input; the state :math:`(z, i)` has
+      the number ``z * (K + 1) + i``, with :math:`i = K` for everything outside the safe set;
+    - ``cell_error`` (M, K): the error per step of each mode and cell; ``dropped`` as in
+      :class:`DensityAbstraction`."""
+
+    system: JumpSystem
+    partition: object
+    parts: tuple
+    chain: ModeTransitions
+    cell_error: np.ndarray
+    dropped: float
+    kind: str
+    assumptions: tuple
+
+    def error(self, horizon: int) -> float:
+        """Bound on the error of the safety probability within ``horizon`` steps."""
+        return float(_positive_steps(horizon) * (np.max(self.cell_error) + self.dropped))
+
+    def safety(self, horizon: int) -> SafetyEstimate:
+        """The probability of staying in the safe set for ``horizon`` steps, in whatever modes, and
+        its bounds: arrays (M, K), one entry per mode at the start and cell."""
+        N, K, M = _positive_steps(horizon), self.partition.n_cells, len(self.parts)
+        safe = np.tile(np.arange(K + 1) < K, M)
+        value = self.chain.safety_probability(safe, N).lower.reshape(M, K + 1)[:, :K]
+        e = self.error(N)
+        guarantee = Guarantee(
+            ProbabilityError("safety", N, e),
+            assumptions=self.assumptions,
+            sources=(Citation(SOURCE, "Thm. 4.1"),),
+            results=(MODES, RESULT, "R-0096"),
+            note="noise independent over time; the error of the landing is counted once, not once "
+            "per next mode as in the source (R-0286); not rounded outward",
+        )
+        return SafetyEstimate(
+            value, np.maximum(value - e, 0.0), np.minimum(value + e, 1.0), e, N, guarantee
+        )
+
+    def index_of(self, x) -> np.ndarray:
+        """The cell of each row of ``x`` (continuous parts in the safe set)."""
+        return self.partition.index_of(np.atleast_2d(x))
+
+
+def mode_density_abstraction(
+    system: JumpSystem, slopes: Sequence[GaussianSlopes], partition, *,
+    resets: Mapping | None = None, kind: str = "range", scaling=None, pairwise: bool = True,
+    drop_below: float = 0.0,
+) -> ModeDensityAbstraction:  # fmt: skip
+    """The Markov chain of a system whose mode is drawn at random, on one grid of the safe set, and
+    its error (`soudjani2013adaptive`, Sec. 4, Thm. 4.1; ``R-0286``).
+
+    - ``system``: a :class:`~ddma.core.JumpSystem` with one switching action and known chances of
+      the next mode: a :class:`~ddma.core.MarkovTransitions`, or a :class:`~ddma.core.ModeChances`
+      with a probability and bounds over a cell;
+    - ``slopes``: the :class:`GaussianSlopes` of each mode, made from ``system.systems[z]``;
+      ``resets``: ``{(z, z'): slopes}`` for those of the system;
+    - the other arguments as in :func:`density_abstraction`.
+
+    The error per step of a mode and a cell is that of the landing plus the distance by which the
+    chances of the next mode can change over the cell. The source adds the error of the landing once
+    for every next mode, which is :math:`M` times as much when there are no resets."""
+    if not isinstance(system, JumpSystem):
+        raise TypeError("needs a JumpSystem")
+    law, M, K = system.switching, system.n_modes, partition.n_cells
+    varies = isinstance(law, ModeChances)
+    if law.n_inputs != 1:
+        raise ValueError("a chain has no inputs: the system may have one switching action only")
+    if not isinstance(law, MarkovTransitions) and not (varies and law.probability is not None):
+        raise ValueError("the chances of the next mode must be known")
+    slopes, resets = tuple(slopes), dict(resets or {})
+    resets = {(system.modes.index(z), system.modes.index(to)): s for (z, to), s in resets.items()}
+    if len(slopes) != M or set(resets) != set(system.resets):
+        raise ValueError("give the slopes of every mode and of every reset of the system")
+    pairs = [*zip(slopes, system.systems), *((s, system.resets[k]) for k, s in resets.items())]
+    if any(s.system is not own for s, own in pairs):
+        raise ValueError("the slopes must be made from the systems of the modes")
+    if any(not np.array_equal(s.u, slopes[z].u) for (z, _), s in resets.items()):
+        raise ValueError("a reset needs the fixed input of the mode it leaves")
+    options = dict(kind=kind, scaling=scaling, pairwise=pairwise, drop_below=drop_below)
+    parts = tuple(density_abstraction(s, partition, **options) for s in slopes)
+    after = {k: density_abstraction(s, partition, **options) for k, s in resets.items()}
+    apart = np.zeros((M, K))
+    if varies:
+        lo, hi = np.zeros((M, 1, K + 1, 1, M)), np.ones((M, 1, K + 1, 1, M))
+        middle = np.full(lo.shape, 1.0 / M)  # the outside state never returns
+        x_lo, x_hi = partition.cell_boxes(np.arange(K))
+        for z in range(M):
+            u = np.broadcast_to(slopes[z].u, (K, slopes[z].u.size))
+            lo[z, 0, :K, 0], hi[z, 0, :K, 0] = law.over(z, 0, x_lo, x_hi, u, u)
+            middle[z, 0, :K, 0] = law.at(z, 0, parts[z].representatives, u)
+        apart = _chances_apart(lo, hi, middle)[:, 0, :K, 0]
+    else:
+        lo, hi = _table_chances(law)
+        middle = lo
+    error = np.empty((M, K))
+    for z in range(M):
+        landing = np.column_stack([after.get((z, to), parts[z]).cell_error for to in range(M)])
+        t = [np.broadcast_to(v[z, 0, :K, 0], (K, M)) for v in (lo, hi)]
+        error[z] = _weight_mean(landing, *t, True) + apart[z]
+    every = parts + tuple(after.values())
+    chain = ModeTransitions(
+        None, [p.chain for p in parts], "factored", chances=(middle, middle),
+        actions=np.ones((M, 1), bool), resets={k: p.chain for k, p in after.items()},
+    )  # fmt: skip
+    return ModeDensityAbstraction(
+        system, partition, parts, chain, error, max(p.dropped for p in every), kind,
+        tuple(a for p in every for a in p.assumptions) + _chance_assumptions(system),
+    )  # fmt: skip
