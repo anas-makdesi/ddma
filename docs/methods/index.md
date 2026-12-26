@@ -59,6 +59,7 @@ hsu2018multilayered
 ivanova2022lazy
 saoud2026complete
 weber2017optimized
+makdesi2026rectangular
 kloetzer2008fully
 vanderschaft2004equivalence
 megawati2018bisimulation

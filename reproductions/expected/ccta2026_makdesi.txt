@@ -1,0 +1,36 @@
+A. Example 1, one coordinate, 10 cells, 10 data sets per size (Fig. 1)
+   points   interval costs, full / divide and conquer   largest cost difference
+      100        40314 /    5375   < 1e-9
+      311       420325 /   22425   < 1e-9
+      522      1201025 /   41570   < 1e-9
+      733      2382414 /   61493   < 1e-9
+      944      3964492 /   81474   < 1e-9
+     1155      5947259 /  104622   < 1e-9
+     1366      8330715 /  126508   < 1e-9
+     1577     11114860 /  148438   < 1e-9
+     1788     14299694 /  170342   < 1e-9
+     2000     17903164 /  192434   < 1e-9
+
+B. Example 1, two coordinates, 1000 points (Figs. 2 and 3)
+   grid      uniform (authors)    optimised (authors)   smaller by
+    5 x  5   0.4334 (0.4337)      0.3891 (0.3891)       10.2 %
+    8 x  8   0.3171 (0.3173)      0.2733 (0.2733)       13.8 %
+   10 x 10   0.2767 (0.2770)      0.2356 (0.2356)       14.9 %
+   12 x 12   0.2508 (0.2510)      0.2130 (0.2130)       15.1 %
+   15 x 15   0.2235 (0.2237)      0.1896 (0.1896)       15.2 %
+   20 x 20   0.1970 (0.1971)      0.1686 (0.1686)       14.4 %
+   (the authors measure the last uniform cell along the first axis up to 1 instead
+   of the largest data coordinate)
+   Fig. 3, volume after every update of one coordinate, 15 x 15:
+   0.2235 0.2021 0.1908 0.1905 0.1903 0.1898 0.1897 0.1897 0.1897 0.1897 0.1896 0.1896 0.1896
+   never increases: True
+
+C. Example 2, 1e5 points, ten coordinates, 5 rounds (Table I)
+   volume when nothing is known but the range of the data: 1.0490
+   cells    quantile start   optimised   evaluated again   printed
+      128   1.0490           1.0490      1.0490            0.8283
+     1024   1.0483           1.0395      1.0395            0.8280
+    11664   1.0449           1.0189      1.0189            0.7973
+
+D. The model on the optimised 15 x 15 partition against the true map
+   values of f + W outside the model at 200000 random points: 0

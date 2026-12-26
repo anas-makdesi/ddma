@@ -530,6 +530,20 @@ function of the network (Zamani and Arcak 2018; R-0046); see
 .. autoclass:: ddma.methods.compositional.NetworkSimulationFunction
    :members: value, level, output_bound, as_abstraction
 
+Optimized rectangular partitions (``ddma.methods.partition_optimization``)
+--------------------------------------------------------------------------
+
+Grid lines placed where they make the model of a monotone map tightest, for a given number of
+cells (Makdesi and Zamani 2026; R-0210); see :doc:`../methods/makdesi2026rectangular`.
+
+.. automodule:: ddma.methods.partition_optimization
+   :no-members:
+
+.. autofunction:: ddma.methods.partition_optimization.optimize_partition
+.. autoclass:: ddma.methods.partition_optimization.OptimizedPartition
+.. autofunction:: ddma.methods.partition_optimization.partition_volume
+.. autofunction:: ddma.methods.partition_optimization.optimal_cuts
+
 Optimized cell shapes (``ddma.methods.cell_shape``)
 ---------------------------------------------------
 
