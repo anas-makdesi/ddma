@@ -12,6 +12,9 @@ on:
       - "src/ddma/tools/probabilistic/**"
       - "tests/test_prism.py"
       - "src/ddma/synthesis/stochastic.py"
+      - "src/ddma/synthesis/noisy_readings.py"
+      - "src/ddma/core/readings.py"
+      - "tests/test_noisy_readings.py"
       - ".github/workflows/outside-tools-prism.yml"
   workflow_dispatch:
 

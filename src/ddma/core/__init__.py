@@ -329,6 +329,7 @@ from .random_abstraction import (
     interval_abstraction,
     probability_bounds,
 )
+from .readings import IntervalReadings, Plan, PlanTransitions, ReadingModel, Readings
 from .refinement import (
     AbstractController,
     RefinedController,
@@ -808,7 +809,12 @@ __all__ = [
     "ReachResult",
     "SafetyResult",
     "as_finite",
+    "IntervalReadings",
     "IntervalTransitions",
+    "Plan",
+    "PlanTransitions",
+    "ReadingModel",
+    "Readings",
     "MarkovTransitions",
     "FactoredTransitions",
     "ProbabilityResult",
