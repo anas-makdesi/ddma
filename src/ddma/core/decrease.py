@@ -40,6 +40,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from fractions import Fraction
 from typing import Any
 
 import numpy as np
@@ -85,6 +86,11 @@ def run_bound(v0, level: float, kappa: float, c: float, steps: int | None = None
             out = (kappa**T * v0 + c * total) / level
     out = np.where(v0 >= level, 1.0, np.minimum(out, 1.0))
     return out if np.ndim(out) else float(out)
+
+
+def _times(a, b):
+    """``a * b`` with inf * 0 = 0."""
+    return np.where(np.asarray(b) == 0, 0.0, np.multiply(a, b))
 
 
 @dataclass(frozen=True)
@@ -180,15 +186,15 @@ class Decrease:
     def keeps(self, level: float, nu: float = 0.0, tol: float = 0.0) -> bool:
         """Whether a run with :math:`V \\le` ``level`` never gets above it (R-0295, item 2). False
         for a mean, where only a probability is known (:meth:`chance`). ``tol``: an allowance for
-        rounding, relative to ``1 + |level|``."""
+        rounding, relative to the size of the level and the offset."""
         level, m = float(level), self.offset(nu)
         if self.average or not self._known(level):
             return False
         if self.steps:
-            return self.next(level, nu) <= level + tol * (1 + abs(level))
+            return self.next(level, nu) <= level + tol * (abs(level) + abs(m))
         if self.form == "sum":
-            return m - self.kappa * level <= tol * (1 + abs(level))
-        return m <= level + tol * (1 + abs(level)) and self.kappa * level >= 0
+            return m - self.kappa * level <= tol * (abs(level) + abs(m))
+        return m <= level + tol * (abs(level) + abs(m)) and self.kappa * level >= 0
 
     def limit(self, nu: float = 0.0) -> float:
         """The number that :math:`V` (its mean, for ``average``) approaches from above, whatever the
@@ -222,19 +228,33 @@ class Decrease:
                     total = t if k == 1 else (1 - shrink) / (1 - k)
                 else:
                     total = t if k == 0 else -np.expm1(-k * t) / k
-                out = shrink * v0 + (total * m if m else 0.0)
-                if np.any(np.isinf(shrink)):  # growth beyond the range of floats
-                    side = v0 * (k - 1) + m if self.steps else m - k * v0
-                    far = np.where(side == 0, v0, np.copysign(np.inf, side))
-                    out = np.where(np.isinf(shrink), far, out)
+                if k > 1 or (k < 0 and not self.steps):
+                    # growth away from a fixed point: only the first change matters, computed
+                    # exactly and rounded upwards
+                    out = v0 + _times(total, self._first_change(v0, m))
+                else:
+                    out = _times(shrink, v0) + _times(total, m)
             else:
                 # the offset may itself grow in later steps: m < 0 towards 0, or k > 1
-                later = (np.power(k, np.maximum(t - 1, 0)) if self.steps else shrink) * m
-                out = np.where(t > 0, np.maximum(shrink * v0, np.maximum(m, later)), v0)
+                later = _times(np.power(k, np.maximum(t - 1, 0)) if self.steps else shrink, m)
+                out = np.where(t > 0, np.maximum(_times(shrink, v0), np.maximum(m, later)), v0)
         if math.isfinite(self.level):
             inside = np.vectorize(lambda v: math.isfinite(self.largest(v, nu)))(v0)
             out = np.where(inside, out, np.where(t == 0, v0, np.inf))
         return out if np.ndim(out) else float(out)
+
+    def _first_change(self, v0, m):
+        """An upper bound of (kappa - 1) V + m (steps) or -kappa V + m at V = ``v0``."""
+        k = Fraction(self.kappa) - 1 if self.steps else -Fraction(self.kappa)
+
+        def one(v):
+            if not (math.isfinite(v) and math.isfinite(m)):
+                return float(k) * v + m
+            exact = k * Fraction(v) + Fraction(m)
+            near = float(exact)
+            return near if Fraction(near) >= exact else math.nextafter(near, math.inf)
+
+        return np.vectorize(one, otypes=[float])(v0)
 
     def largest(self, v0: float, nu: float = 0.0) -> float:
         """The bound on :math:`V` over all times from :math:`V_0 \\le` ``v0``; ``inf`` when there is
@@ -276,6 +296,9 @@ class Decrease:
         if not self.keeps(level, nu) or (self.decreases and not reached):
             return math.inf
 
+        if not self.decreases and self.form == "sum" and not self._first_change(v0, m) < 0:
+            return math.inf
+
         def there(t):
             return self.bound(v0, t, nu) <= level
 
@@ -290,6 +313,9 @@ class Decrease:
                 mid = (lo + hi) // 2
                 lo, hi = (lo, mid) if there(mid) else (mid, hi)
             return hi
+        if self.form == "sum" and k < 0:
+            change = self._first_change(v0, m)
+            return math.log1p(-k * (level - v0) / change) / -k
         if self.form == "sum" and k:
             return math.log((v0 - m / k) / (level - m / k)) / k
         return (v0 - level) / -m if self.form == "sum" else math.log(v0 / level) / k

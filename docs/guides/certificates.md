@@ -38,6 +38,27 @@ guard = check_certificate(driven, V, barrier_decrease(4.0), AffineFeedback([[0.0
 guard.correct([4.0], [3.0])  # 1.0
 ```
 
+## Is there an input at all?
+
+Take $x^+ = 2x + u + w$ with $|u| \le 5$ and $|w| \le 1$. Can a controller keep $|x| \le 4$? At $x = 4$ the best input is $-5$, and $8 - 5 + 1 = 4$: yes, just. Can it keep $|x| \le 5$? $10 - 5 + 1 = 6$: no controller can. `SomeInput()` in place of a controller asks this question:
+
+```python
+from ddma.core import CertificateNotProven, SomeInput
+
+pushed = LinearSystem(
+    [[2.0]], [[1.0]], Box([-10], [10]), Box([-5], [5]), E=[[1.0]], disturbance=Box([-1], [1])
+)
+kept = check_certificate(pushed, V, barrier_decrease(4.0), SomeInput())
+kept.correct([4.0], [0.0])  # -5.0
+kept.correct([1.0], [0.0])  # 0.0, nothing to correct
+try:
+    check_certificate(pushed, V, barrier_decrease(5.0), SomeInput())
+except CertificateNotProven as e:
+    print(e)  # at the state [-5.] (or [5.]) no input keeps the level 5 for every disturbance
+```
+
+$V$ is asked nothing outside the set, and inside it may grow: from $x = 1$ the run may go to 3.
+
 ## Two systems
 
 Now the system has an input, and a model without disturbance is used to plan. $V(x, \hat x) = |x - \hat x|$ is the gap.
@@ -57,14 +78,33 @@ pair.as_abstraction().relation.kind  # 'alternating_simulation'
 
 Without a controller both systems take the same input. `AffineFeedback(K, k0, L)` gives another answer $u = K z + L \hat u + k_0$ with $z = (x, \hat x)$. With `answers="abstract"` the roles change: every input of the plant is answered by the model, and what holds for all runs of the model holds for the plant.
 
+## Relations and safe cells are certificates too
+
+A certificate is first a *set that is never left*. $\{V \le \ell\}$ is one way to write such a set. The pairs of a simulation relation are another, and so are the safe cells of a grid. {func}`~ddma.core.invariant_set` reads all of them in the same way: who is in, what is proven, and who chooses when.
+
+```python
+from ddma.core import invariant_set
+
+pairs = invariant_set(pair.as_abstraction())
+pairs.contains([3.0], [1.0])  # True: the gap is 2
+pairs.in_words()
+# for every abstract input, some concrete input, every concrete successor,
+# some abstract successor: in the set again
+```
+
+The order matters. "Some concrete input" may depend on the abstract input before it, but not on the disturbance after it. For a grid, `invariant_set(abstraction, cells=mask)` checks that the marked cells can be kept and gives the set of states behind them. A relation asks one thing more than a set: the outputs of its pairs must match. That plays the part of the safe set.
+
 ## How the inequality is proven
 
 | rule | function | system | result |
 |---|---|---|---|
 | `"linear"` | `MaxAffine` | linear, affine controller | exact smallest slack |
+| `"vertices"` | `MaxAffine`, only one level kept ($\kappa = 0$) | one linear system, `SomeInput()` | whether some input works at every corner of the set, which is enough for the whole set |
 | `"boxes"` | anything with `V(z)` and `bounds(lo, hi)`, for example `Quadratic` | anything with `successor_box`, also models learned from data | a lower bound of the slack; needs a bounded state set and few dimensions |
 
 The rule is chosen automatically, and {func}`~ddma.core.register_certificate_rule` adds one. If a condition is not proven, {class}`~ddma.core.CertificateNotProven` holds the slacks and, when one was found, a state where it fails. Without such a state nothing is refuted. The boxes cannot prove an inequality that is tight on a whole region; give it a little room (a larger $c$).
+
+An inequality that is tight may miss by the last digit of a computer number. Then the guarantee says so, as an assumption called "rounding". A little more room, or `tol=0`, avoids it.
 
 Three conditions are checked: the inequality, that the next state stays in the state set (outside it the model says nothing), and that the controller gives inputs the system has.
 

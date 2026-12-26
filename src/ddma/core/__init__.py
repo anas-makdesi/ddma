@@ -69,6 +69,7 @@ from .certificates import (
     Evidence,
     MaxAffine,
     RuleResult,
+    SomeInput,
     SublevelCells,
     SublevelWitness,
     SystemPair,
@@ -255,6 +256,7 @@ from .hybrid_finite import (
 )
 from .input_vectors import VectorInputTransitions, vector_input_abstraction
 from .interconnection import LinearCoupling, Network, interconnect
+from .invariant_sets import CellSet, InvariantSet, invariant_set
 from .joint_probability import joint_probability, share_probability
 from .knowledge import (
     KnowledgeAbstraction,
@@ -558,6 +560,10 @@ __all__ = [
     "Evidence",
     "MaxAffine",
     "RuleResult",
+    "SomeInput",
+    "CellSet",
+    "InvariantSet",
+    "invariant_set",
     "SublevelCells",
     "SublevelWitness",
     "SystemPair",

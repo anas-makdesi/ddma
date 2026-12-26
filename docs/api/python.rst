@@ -3479,6 +3479,8 @@ Certificate functions of one system or of two (see :doc:`../guides/certificates`
    :members: to_dict
 .. autoclass:: ddma.core.CertificateProblem
    :members: is_pair, systems, free_set, answer_set, domain, numbers, successor
+.. autoclass:: ddma.core.SomeInput
+   :members: answer
 .. autoclass:: ddma.core.RuleResult
 .. autoclass:: ddma.core.SublevelWitness
    :members: contains
@@ -3486,6 +3488,13 @@ Certificate functions of one system or of two (see :doc:`../guides/certificates`
    :members: abstract_state, contains
 .. autofunction:: ddma.core.register_certificate_rule
 .. autofunction:: ddma.core.certificate_rules
+.. automodule:: ddma.core.invariant_sets
+   :no-members:
+.. autofunction:: ddma.core.invariant_set
+.. autoclass:: ddma.core.InvariantSet
+   :members: contains, value, in_words, to_dict
+.. autoclass:: ddma.core.CellSet
+   :members: contains
 
 Contracts between the parts of a network (see :doc:`../guides/composition`):
 
