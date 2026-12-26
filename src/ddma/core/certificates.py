@@ -763,6 +763,49 @@ def _outside(H, k, lo, hi) -> np.ndarray:
     return np.any(least > k + 1e-12 * (1 + np.abs(k)), axis=1)
 
 
+def _abs_max(lo, hi) -> np.ndarray:
+    return np.maximum(np.abs(lo), np.abs(hi))
+
+
+def _value_room(V, size, terms: int) -> np.ndarray:
+    """Per row a bound on the rounding of ``V.bounds`` for a :class:`Quadratic`, whose large terms
+    can cancel. ``size``: absolute values of the coordinates (of the terms they are sums of);
+    ``terms``: the number of these terms. 0 for other functions, which have no such bound here."""
+    if not isinstance(V, Quadratic):
+        return np.zeros(len(size))
+    return 4e-15 * (V.dim + terms + 4) * np.sum((size @ np.abs(V.M)) * size, axis=1)
+
+
+def _successor_size(p: CertificateProblem, lo, hi, n_lo, n_hi, u) -> tuple:
+    """Per box the sizes of the terms that are added up to the successor and to the answer, and
+    their number: the rounding of a sum is measured by its terms, not by its value."""
+    n, i = p.n, p._answering()
+    z, v = _abs_max(lo, hi)[:, :n], _abs_max(lo, hi)[:, n:]
+    answer = None
+    if i is not None:
+        answer = _abs_max(*u)
+        F = p.controller
+        if isinstance(F, AffineFeedback):
+            answer = np.maximum(answer, z @ np.abs(F.K).T + np.abs(F.k0))
+            if F.L.shape[1]:
+                answer = answer + v @ np.abs(F.L).T
+    parts, terms = [], n + v.shape[1]
+    for j, (s, x) in enumerate(zip(p.systems, p._split(z))):
+        if not isinstance(s, LinearSystem):
+            continue
+        q = x @ np.abs(s.A).T + np.abs(s.c)
+        if s.n_u:
+            q = q + (answer if j == i else v) @ np.abs(s.B).T
+        if s.n_w:
+            q = q + _abs_max(*s._w_box()) @ np.abs(s.E).T
+        parts.append(q)
+        terms += s.n_u + s.n_w
+    size = _abs_max(n_lo, n_hi)
+    if len(parts) == len(p.systems):
+        size = np.maximum(size, np.hstack(parts))
+    return size, answer, terms
+
+
 def _halve(lo, hi, width) -> tuple:
     """Each box cut in two across the side that is longest relative to ``width``."""
     j = np.argmax((hi - lo) / np.where(width > 0, width, np.inf), axis=1)
@@ -779,6 +822,7 @@ def _box_margins(p: CertificateProblem, lo, hi) -> tuple:
     n, d = p.n, p.decrease
     z_lo, z_hi, v_lo, v_hi = lo[:, :n], hi[:, :n], lo[:, n:], hi[:, n:]
     low, _ = p.V.bounds(z_lo, z_hi)
+    low = low - _value_room(p.V, _abs_max(z_lo, z_hi), 0)
     skip = (low > d.level) | _outside(*_rows_of(p.domain), z_lo, z_hi)
     i = p._answering()
     u = None if i is None else p.controller.bounds(z_lo, z_hi, v_lo, v_hi)
@@ -807,21 +851,28 @@ def _box_margins(p: CertificateProblem, lo, hi) -> tuple:
         if callable(d.gain) or d.gain:
             bound = np.maximum(bound, g)
     _, high = p.V.bounds(n_lo, n_hi)
+    exact = isinstance(p.V, Quadratic)  # then the rounding is counted
+    size_n, size_u, terms = _successor_size(p, lo, hi, n_lo, n_hi, u)
+    high = high + _value_room(p.V, size_n, terms)
+    if exact:
+        bound = bound - 1e-15 * (np.abs(first) + abs(d.c) + np.abs(g))
     sides = [np.where(known, bound - high, -np.inf)[:, None]]
     names, sizes = ["decrease"], [_decrease_size(p)]
 
-    def inside(name, S, box, a, b):
+    def inside(name, S, box, a, b, size):
         H, k = _rows_of(S)
         most = 0.5 * (a + b) @ H.T + 0.5 * (b - a) @ np.abs(H).T
+        if exact:
+            most = most + 1e-15 * (len(size[0]) + terms + 4) * (size @ np.abs(H).T + np.abs(k))
         sides.append(k - most)
         sizes.append(_row_sizes(H, k, box))
         names.extend([name] * len(k))
 
-    inside("stays", p.domain, p.domain_box, n_lo, n_hi)
+    inside("stays", p.domain, p.domain_box, n_lo, n_hi, size_n)
     M = np.where(bad[:, None], -np.inf, np.hstack(sides))
     if i is not None and p.answer_set.dim:
         sides = []
-        inside("input", as_polytope(p.answer_set), _hull(p.answer_set), *u)
+        inside("input", as_polytope(p.answer_set), _hull(p.answer_set), *u, size_u)
         M = np.hstack([M, *sides])
     M = np.where(np.isnan(M), -np.inf, M)
     M[skip] = np.inf
@@ -852,7 +903,10 @@ def _box_rule(p: CertificateProblem, max_boxes: int = 200_000) -> RuleResult:
     if np.all(np.isinf(best) & (best > 0)):
         raise CertificateNotProven("no state of the domain has V below the level")
     slacks, failed = _by_condition(names, best, size, p.tol)
-    note = f"{seen} boxes, with the successor boxes of the model; rounding is not directed"
+    note = f"{seen} boxes, with the successor boxes of the model; "
+    linear = all(isinstance(s, LinearSystem) for s in p.systems)
+    counted = isinstance(p.V, Quadratic) and linear
+    note += "rounding is counted" if counted else "rounding is not directed"
     return RuleResult(slacks, False, note, failed)
 
 
@@ -1382,12 +1436,14 @@ class Certificate:
         a, b = _finite_box(p.domain_box, "state set")
         H, k = _rows_of(p.domain)
         out = []
+        reach = _abs_max(a, b)
         for h in rows:
             lo, hi, seen = a[None], b[None], 0
             floor = -np.inf
             while True:
                 seen += len(lo)
                 low, _ = self.V.bounds(lo, hi)
+                low = low - _value_room(self.V, _abs_max(lo, hi), 0)
                 keep = ~((low > level) | _outside(H, k, lo, hi))
                 lo, hi = lo[keep], hi[keep]
                 if not len(lo):
@@ -1404,7 +1460,7 @@ class Certificate:
                 # a box that cannot beat the best point by more than the accuracy is settled
                 live = top > floor
                 lo, hi = _halve(lo[live], hi[live], b - a)
-        return np.array(out)
+        return np.array(out) + 1e-15 * (p.n + 4) * (np.abs(rows) @ reach)
 
     def inside(self, S, level: float | None = None) -> bool:
         """Whether every state with :math:`V \\le` ``level`` is proven to lie in ``S`` (a set that

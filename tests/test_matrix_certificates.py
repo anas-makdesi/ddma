@@ -453,3 +453,32 @@ def test_largest_value_with_twelve_states():
     V = Quadratic(np.diag(np.r_[1.0, np.full(11, 1e-3)]))
     top = matrix_check.largest_quadratic(V, Box(-np.ones(12), np.ones(12)))
     assert 1.011 <= top <= 1.011 * (1 + 1e-9)
+
+
+def test_boxes_do_not_accept_what_only_rounding_hides():
+    # V(0.7, 0.3) = 0.58, but the large terms cancel and floats give 0.5275
+    P = np.array([[9.0, -21.0], [-21.0, 49.0]]) * 1e14 + np.eye(2)
+    x = np.array([0.7, 0.3])
+    none = Box(np.zeros(0), np.zeros(0))
+    s = LinearSystem(np.zeros((2, 2)), None, Box([-1, -1], [1, 1]), none, c=x)
+    assert abs(float(Quadratic(P)(x[None])[0]) - 0.58) > 0.01
+    for rule in (None, "matrix", "boxes"):
+        with pytest.raises(CertificateNotProven):
+            check_certificate(s, Quadratic(P), Decrease(0.0, 0.53), rule=rule)
+    # one last digit, without any allowance: 1.1 * 0.7^2 is larger than the given constant
+    w = LinearSystem([[0.0]], None, Box([-9], [9]), none, E=[[1.0]], disturbance=Box([-0.7], [0.7]))
+    with pytest.raises(CertificateNotProven):
+        check_certificate(w, Quadratic([[1.1]]), Decrease(0.0, 0.5389999999999999), tol=0.0)
+    ok = check_certificate(w, Quadratic([[1.1]]), Decrease(0.0, 0.54), rule="boxes", tol=0.0)
+    assert ok.slacks["decrease"] > 0 and "rounding is counted" in ok.note
+
+
+def test_the_bound_on_a_cut_level_set_is_never_too_small():
+    from fractions import Fraction
+
+    s = LinearSystem(0.5 * np.eye(2), None, Box([-0.8, -0.2], [0.8, 0.2]), Box([], []))
+    c = check_certificate(s, Quadratic(np.eye(2)), Decrease(0.25, 0.0))
+    h = np.array([0.8, 1.1])
+    top = c._largest_on(h, 0.6800680000000001)[0]
+    true = sum(Fraction(a) * Fraction(b) for a, b in zip(h, (0.8, 0.2)))  # a corner of the box
+    assert Fraction(top) >= true and top < 0.8601
