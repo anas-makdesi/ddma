@@ -1207,8 +1207,8 @@ class RelationKind:
       ``goal_results``: citations and theory-register IDs of the transfer of goals (default
       ``sources`` and none);
     - ``probability_error``: for a kind that transfers with a probability, how far the
-      probability of a goal can move (a name in :data:`ddma.core.PROBABILITY_ERRORS`); without
-      it no goal is known to carry over with a probability.
+      probability of a goal can move (a name in :data:`ddma.core.relations.PROBABILITY_ERRORS`);
+      without it no goal is known to carry over with a probability.
     """
 
     key: str

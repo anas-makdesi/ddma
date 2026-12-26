@@ -770,7 +770,8 @@ def _run_end(abstraction) -> tuple:
 
 def _probability_error(goal, relation, abstraction, steps):
     """``(error, reasons, conditions)``: how far the probability of ``goal`` can move
-    (:data:`ddma.core.PROBABILITY_ERRORS`). ``steps``: the moves of a goal with a time limit."""
+    (:data:`ddma.core.relations.PROBABILITY_ERRORS`). ``steps``: the moves of a goal with a
+    time limit."""
     k, delta = relation.kind_record, float(relation.precision.delta)
     who = f"the relation ({k.key})"
     moves = goal.horizon

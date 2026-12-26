@@ -1113,7 +1113,7 @@ bool(answer), answer.reasons  # False, and why
 *Random systems.* Between random systems a goal does not carry over for certain. What carries over
 is a bound on its probability: if a controller of the abstraction meets the goal with probability
 at least $p$, the real system meets it with probability at least $p - e$. How large the error $e$
-is depends on the relation (`CarryOver.error`, {data}`~ddma.core.PROBABILITY_ERRORS`):
+is depends on the relation (`CarryOver.error`, {data}`~ddma.core.relations.PROBABILITY_ERRORS`):
 
 | relation | error $e$ | source |
 |---|---|---|
