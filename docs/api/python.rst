@@ -3102,6 +3102,25 @@ What a finite random model proves about a random system (wave 6; see
    :members: abstract_state, lift, set_masks, next_law
 .. autoclass:: ddma.core.JumpInputs
    :members: concrete_inputs
+.. automodule:: ddma.core.run_distance
+   :no-members:
+.. autofunction:: ddma.core.random_distance
+.. autofunction:: ddma.core.gap_chances
+.. autofunction:: ddma.core.relation_distance
+.. autofunction:: ddma.core.register_distance_reader
+.. autofunction:: ddma.core.output_gaps
+.. autoclass:: ddma.core.RandomDistance
+.. autoclass:: ddma.core.GapChances
+   :members: at, average_bound
+.. autoclass:: ddma.core.FiniteDistance
+   :members: guarantee
+.. autoclass:: ddma.core.RunCost
+   :members: tracker
+.. autoclass:: ddma.core.CostTracker
+.. autoclass:: ddma.core.GapAbove
+.. autoclass:: ddma.core.Mismatch
+.. autoclass:: ddma.core.LargestGap
+.. autoclass:: ddma.core.SumOfGaps
 .. automodule:: ddma.core.probability_errors
    :no-members:
 .. autofunction:: ddma.core.markov_abstraction

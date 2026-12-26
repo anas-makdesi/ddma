@@ -111,6 +111,7 @@ guides/performance
 guides/random-systems
 guides/random-guarantees
 guides/random-modes
+guides/random-distance
 guides/random-continuous-time
 guides/reproduction
 guides/sets
