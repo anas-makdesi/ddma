@@ -115,6 +115,7 @@ CHECKS = {
     "iclr2027_nazeri_full": (["reproductions/iclr2027_nazeri.py", "--full"], "full"),
     "tac2023_alanwar": (["reproductions/tac2023_alanwar.py"], "quick"),
     "tac2023_alanwar_full": (["reproductions/tac2023_alanwar.py", "--full"], "full"),
+    "arxiv2023_ding": (["reproductions/arxiv2023_ding.py"], "quick"),
     "arxiv2025_mathiesen": (["reproductions/arxiv2025_mathiesen.py"], "quick"),
     "automatica2022_hashimoto": (["reproductions/automatica2022_hashimoto.py"], "quick"),
     "automatica2022_hashimoto_full": (

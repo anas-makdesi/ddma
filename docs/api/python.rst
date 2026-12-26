@@ -3634,6 +3634,20 @@ Steps whose length the system decides (core part 11a; :doc:`../guides/time`):
 .. autoclass:: ddma.methods.event_steps.EventGridAbstraction
 .. autofunction:: ddma.methods.event_steps.build_event_abstraction
 
+Steps that end on the lines of a grid (:doc:`../methods/ding2023synthesis`):
+
+.. automodule:: ddma.methods.event_lines
+   :no-members:
+.. autofunction:: ddma.methods.event_lines.build_line_abstraction
+.. autoclass:: ddma.methods.event_lines.LineAbstraction
+   :members: n_points, n_states, n_inputs, enabled, points, guarantee, cell_boxes, states_inside, state_of, restrict
+.. autofunction:: ddma.methods.event_lines.reach_and_stay
+.. autoclass:: ddma.methods.event_lines.LineController
+   :members: guarantee, time_guarantee, inputs, fastest
+.. autoclass:: ddma.methods.event_lines.LineTrigger
+   :members: lines, holds, where, before, always, describe
+.. autofunction:: ddma.methods.event_lines.line_system
+
 Families of abstractions, answers yes / no / undecided, refine step (core requirement 9, CR-8):
 
 .. automodule:: ddma.core.answers

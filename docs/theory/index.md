@@ -224,6 +224,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0237 | the harder deadlines a model must meet when the real system may be early or late, with separate limits, and the number of moves of fixed length; with one tolerance for both directions the rules are published (Henzinger et al. 2005; Florescu et al. 2006; Quesel et al. 2011, Thm. 2, from the start only) | new, reviewed (2026-12-26); elementary | {meth}`ddma.core.TimedFormula.harder` |
 | R-0238 | order of events of two parts that each have their own delay: the gap the model needs | new, reviewed (2026-12-26); elementary | {meth}`ddma.core.TimeTolerance.gap_before` |
 | R-0275 | steps that end when a condition on the state holds (event-triggered): an interval of durations and the successors per cell and input, a feedback refinement of the system with events, time to target, all times of a step | new, reviewed (2026-12-26) | {func}`~ddma.core.event_steps`, {func}`ddma.methods.event_steps.build_event_abstraction` |
+| R-0276 | finite models whose steps end on grid lines (`ding2023synthesis`, Def. 6), with both lines looked at together, durations and time to target; the source's Theorem 1 has a gap, with a counterexample | new, unproven until reviewed | {func}`ddma.methods.event_lines.build_line_abstraction`, {func}`ddma.methods.event_lines.reach_and_stay` |
 
 ## Retired IDs
 

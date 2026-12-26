@@ -1677,6 +1677,11 @@ PRESETS: dict[str, dict[str, Budget]] = {
                 "input_axes": [[round(-6.0 + 0.3 * i, 10) for i in range(41)]],
             },
         ),
+        # the epidemic of Ding et al. 2023: S on the source's grid (0.01), I five times finer,
+        # because boxes need more cells than the source's lines; seconds per method
+        "sirs_epidemic": Budget(
+            n_data=20_000, cells=55, n_test=20_000, options={"cells_per_axis": [55, 50]}
+        ),
         # the runs, outputs and inputs of Coppola et al. 2026, Sec. 6
         "mountain_car": Budget(
             n_data=20_000,
