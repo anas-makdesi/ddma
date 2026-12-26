@@ -888,6 +888,25 @@ def _model_guarantees(p: CertificateProblem) -> tuple:
 # ---------------------------------------------------------------------------------- certificate
 
 
+def _nearest(G, h, u):
+    """The point of :math:`\\{y : G y \\le h\\}` nearest to ``u`` in the Euclidean norm, or None.
+    The least-distance program is solved as non-negative least squares; the caller checks the
+    point it gets."""
+    from scipy.optimize import nnls
+
+    size = np.linalg.norm(G, axis=1)
+    G, h = G[size > 0], h[size > 0]
+    G, r = G / size[size > 0, None], (G @ u - h) / size[size > 0]  # d = y - u: -G d >= r
+    unit = max(float(np.max(r)), 1e-300)
+    E = np.vstack([-G.T, r / unit])
+    f = np.zeros(len(E))
+    f[-1] = 1.0
+    left = E @ nnls(E, f)[0] - f
+    if not -left[-1] > 1e-12:
+        return None
+    return u - unit * left[:-1] / left[-1]
+
+
 @dataclass(frozen=True, eq=False)
 class SublevelWitness:
     """The relation :math:`\\{(x, \\hat x) : V(x, \\hat x) \\le \\ell\\}` between two systems,
@@ -1217,6 +1236,65 @@ class Certificate:
             "for one new run, not for every start",
             e.sources,
         )
+
+    # -- inputs
+
+    def _input_rows(self, x, level: float) -> tuple:
+        """Rows ``(G, h)``: the inputs with ``G u <= h`` keep V <= ``level`` from ``x``."""
+        p = self.problem
+        s = p.system
+        if not isinstance(p.V, MaxAffine) or not isinstance(s, LinearSystem):
+            raise TypeError("safe inputs are computed for a MaxAffine V and a linear system")
+        if not s.n_u:
+            raise TypeError("the system has no input")
+        x = np.asarray(x, float).reshape(s.n_x)
+        if not self.contains(x, level):
+            raise ValueError(f"the state is not in the set V <= {level:g}")
+        H, k = _rows_of(p.domain)
+        A, b = np.vstack([p.V.A, H]), np.r_[level - p.V.b, k]
+        W = _w_rows(s)
+        push = 0.0 if W is None else upper_bounds(A @ s.E, W.H, W.k, W.H_eq, W.k_eq)
+        G_u, h_u = _rows_of(as_polytope(s.input_space))
+        G, h = np.vstack([A @ s.B, G_u]), np.r_[b - push - A @ (s.A @ x + s.c), h_u]
+        if p.controller is not None:
+            # the certified answer stays allowed where it misses a row by the rounding allowance
+            at = G @ p.controller.answer(x)
+            near = at <= h + p.tol * (1 + np.abs(np.r_[b, h_u]))
+            h = np.where(near, np.maximum(h, at), h)
+        return G, h
+
+    def safe_inputs(self, x, level: float | None = None) -> Polytope:
+        """All inputs :math:`u` that keep :math:`V(x^+) \\le \\ell` and :math:`x^+` in the state set
+        for every disturbance, from a state with :math:`V(x) \\le \\ell`. Any choice among them,
+        step after step, keeps the level for ever, and there is always one: the answer of the
+        certified controller (R-0295, item 9). For linear systems and :class:`MaxAffine`
+        functions."""
+        self._one_system("a set of safe inputs")
+        self._need_every_state("a set of safe inputs")
+        return Polytope(*self._input_rows(x, self._level(level)))
+
+    def correct(self, x, u, level: float | None = None) -> np.ndarray:
+        """The input of :meth:`safe_inputs` nearest to the request ``u`` in the Euclidean norm;
+        ``u`` itself when it is safe."""
+        self._one_system("a corrected input")
+        self._need_every_state("a corrected input")
+        G, h = self._input_rows(x, self._level(level))
+        u = np.asarray(u, float).reshape(G.shape[1])
+        if np.all(G @ u <= h):
+            return u.copy()
+        y = _nearest(G, h, u)
+        c = self.problem.controller
+        if c is not None:
+            # move towards the certified answer by what rounding left over
+            safe = np.asarray(c.answer(np.asarray(x, float).reshape(-1)), float)
+            y = safe if y is None else y
+            over, room = G @ y - h, h - G @ safe
+            if np.any(over > 0):
+                part = np.max(over[over > 0] / np.maximum((over + room)[over > 0], 1e-300))
+                y = y + min(1.0, float(part)) * (safe - y)
+        if y is None or np.any(G @ y > h + 1e-9 * (1 + np.abs(h))):
+            raise CertificateNotProven("no safe input was found near the request")
+        return y
 
     # -- relations
 

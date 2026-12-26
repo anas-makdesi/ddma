@@ -26,6 +26,18 @@ certificate.safety(Box([-5], [5]), level=4.0)  # [-4, 4] is never left
 
 `certificate.as_abstraction(4.0)` gives the same fact as a finite model with two cells, inside and outside, so chains of abstractions and refinement apply to it.
 
+If the system has an input, a certificate can also guard it. For $x^+ = 0.5\,x + u + w$ and the level 4, the inputs at $x = 4$ must satisfy $2 + u + 1 \le 4$. `safe_inputs(x)` is the set of these inputs, here $[-5, 1]$, and `correct(x, u)` changes a request $u = 3$ into the nearest safe one, 1, and leaves a safe request as it is. (Linear systems with a `MaxAffine` function.)
+
+```python
+from ddma.core import AffineFeedback, barrier_decrease
+
+driven = LinearSystem(
+    [[0.5]], [[1.0]], Box([-10], [10]), Box([-9], [9]), E=[[1.0]], disturbance=Box([-1], [1])
+)
+guard = check_certificate(driven, V, barrier_decrease(4.0), AffineFeedback([[0.0]]))
+guard.correct([4.0], [3.0])  # 1.0
+```
+
 ## Two systems
 
 Now the system has an input, and a model without disturbance is used to plan. $V(x, \hat x) = |x - \hat x|$ is the gap.

@@ -102,6 +102,7 @@ guides/envelopes
 guides/frames
 guides/symmetry
 guides/measurements
+guides/noisy-readings
 guides/families
 guides/growing-data
 guides/games

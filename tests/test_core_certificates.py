@@ -259,6 +259,45 @@ def test_strict_check_without_allowance():
     assert "allowance" not in c.safety(level=4.0).note
 
 
+# ----------------------------------------------------------------------------- safe inputs
+
+
+def test_safe_inputs_of_the_example():
+    """At x = 4: 2 + u + 1 <= 4 and 2 + u - 1 >= -4, so u in [-5, 1]; 3 becomes 1."""
+    c = check_certificate(scalar(u=9), ABS, barrier_decrease(4.0), AffineFeedback([[0.0]]))
+    hull = c.safe_inputs([4.0]).box_hull()
+    np.testing.assert_allclose([hull.lo[0], hull.hi[0]], [-5, 1])
+    assert c.correct([4.0], [3.0])[0] == pytest.approx(1)
+    assert c.correct([4.0], [-0.5])[0] == -0.5  # safe already: unchanged
+    with pytest.raises(ValueError, match="not in the set"):
+        c.safe_inputs([4.5])
+    most = replace(c, evidence=Evidence("most_states", share=0.01, law="uniform"))
+    with pytest.raises(ValueError, match="share"):
+        most.correct([4.0], [3.0])
+
+
+def test_corrected_inputs_are_nearest_and_keep_the_level():
+    rng = np.random.default_rng(2)
+    A = np.array([[1.1, 0.2], [0.0, 1.05]])
+    K = np.array([[0.5, 0.0], [0.0, 0.5]]) - A
+    s = LinearSystem(A, np.eye(2), Box([-3, -3], [3, 3]), Box([-4, -4], [4, 4]), E=np.eye(2),
+                     disturbance=Box([-0.3, -0.3], [0.3, 0.3]))  # fmt: skip
+    V = MaxAffine([[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7]])
+    c = check_certificate(s, V, barrier_decrease(1.0), AffineFeedback(K))
+    x = np.zeros(2)
+    for _ in range(200):
+        ask = rng.uniform(-4, 4, 2)
+        u = c.correct(x, ask)
+        P = c.safe_inputs(x)
+        assert P.contains(u)
+        some = rng.uniform(-4, 4, (200, 2))
+        some = some[P.contains(some)]
+        assert np.all(np.linalg.norm(some - ask, axis=1) >= np.linalg.norm(u - ask) - 1e-9)
+        x = s.step(x, u, rng.choice([-0.3, 0.3], 2))
+        assert V(x) <= 1 + 1e-9
+        x = x / max(1.0, V(x))
+
+
 # ------------------------------------------------------------------------- the finite model
 
 

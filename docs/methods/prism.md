@@ -82,6 +82,13 @@ although a strategy with value 0.8 exists.
   rebuild the closed loop from these three functions and find the value PRISM reports. With
   a bound such as `P>=0.9` the strategy returned is the worst one, not a controller.
 
+## Noisy readings
+
+{func}`~ddma.tools.probabilistic.prism.check_readings` asks for the largest probability of a goal within $N$ steps when the controller sees only noisy readings
+({doc}`../guides/noisy-readings`), averaged over the starting probability. PRISM returns a bound on each side, from a grid on the probabilities of the state. PRISM has no step bounds for such models and
+its observation depends on the state alone, so ddma writes the model out per step and reading. Models with intervals are built by PRISM but not solved when the state is hidden (manual, "Uncertain models"), so
+only exactly known probabilities are possible.
+
 ## Why PRISM and not Storm
 
 Checked on 2026-12-22 with PRISM 4.12 (source and manual) and Storm 2.0.0 (its Python package).
