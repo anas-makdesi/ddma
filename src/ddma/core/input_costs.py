@@ -125,6 +125,12 @@ class InputCosts:
 
 
 # ------------------------------------------------------------------ the finite model
+def _not_negative(cost, size: float = 1.0) -> None:
+    """Refuses running costs that are negative by more than rounding, or not finite."""
+    if not np.all(np.isfinite(cost)) or np.any(cost < -1e-12 * size):
+        raise ValueError("running costs must be finite and >= 0 for every input of the box")
+
+
 class _Problem:
     """A model with its costs: the states where an input is needed, and the two questions."""
 
@@ -140,9 +146,10 @@ class _Problem:
         box = model.input_set
         if self.act.size and hasattr(box, "lo"):
             ends = (np.tile(v, (self.act.size, 1)) for v in (box.lo, box.hi))
+            ends = list(ends)
             least = np.asarray(costs.lowest(self.act, *ends), float)
-            if not np.all(np.isfinite(least)) or np.any(least < 0):
-                raise ValueError("running costs must be finite and >= 0 for every input of the box")
+            size = max(1.0, *(np.max(np.abs(costs.value(self.act, a))) for a in ends))
+            _not_negative(least, size)
 
     def stopped(self, cost) -> np.ndarray:
         """The value per state when ``cost`` is that of going on in the states ``act``."""
@@ -159,8 +166,9 @@ class _Problem:
 
     def given(self, J, states, inputs, helped: bool = False) -> np.ndarray:
         """The worst (``helped``: best) mean cost of the inputs ``inputs``."""
-        mean = self.model.input_mean(J, states, inputs, highest=not helped)
-        return self.costs.value(states, inputs) + mean
+        price = self.costs.value(states, inputs)
+        _not_negative(price, max(1.0, float(np.max(np.abs(price), initial=0.0))))
+        return price + self.model.input_mean(J, states, inputs, highest=not helped)
 
 
 def solve_input_costs(
@@ -179,11 +187,11 @@ def solve_input_costs(
         policy = _given(problem, policy, horizon)
     solve = _until_the_end if horizon is None else _within
     upper, limit, lower, found = solve(problem, horizon, policy, sides)
+    lower = np.minimum(lower, upper)
     if limit is not None:
-        limit = np.minimum(limit, upper)
-        # with helpful distributions a guarantee can only be undercut
-        limit = np.maximum(limit, lower)
-    return ExpectedCostResult(np.minimum(lower, upper), upper, found, horizon, limit)
+        # what no controller undercuts with helpful distributions, none guarantees either
+        limit = np.clip(limit, lower, upper)
+    return ExpectedCostResult(lower, upper, found, horizon, limit)
 
 
 def _given(problem, policy, horizon) -> np.ndarray:
@@ -248,7 +256,7 @@ def _within(problem, N: int, policy, sides) -> tuple:
 
 # ------------------------------------------------------------------ without a time limit
 def _chain(problem, inputs, stops, helped: bool, start, extra: float = 0.0) -> tuple:
-    """``(cost, steps, rows, go)``: the mean cost and number of steps until the end when the
+    """``(cost, steps)``: the mean cost and number of steps until the end when the
     controller applies ``inputs`` (one per state of ``act``) or stops, and the distributions are
     picked against it (``helped``: for it), with ``extra`` added to the cost of every step.
     ``inf`` where the run may never end. Only candidates: what is claimed is checked afterwards."""
@@ -430,15 +438,14 @@ def _until_the_end(problem, _, policy, sides) -> tuple:
         upper[act] = np.inf
     if not act.size:
         return T.copy(), None if policy is not None else T.copy(), T.copy(), found
-    center = np.tile(0.5 * (model.input_set.lo + model.input_set.hi), (act.size, 1))
     if policy is not None:
         stops = ~np.isfinite(policy[act]).all(axis=1)
-        inputs = np.where(stops[:, None], center, policy[act])
+        inputs, go = policy[act], act[~stops]
         upper = _proven(problem, inputs, stops, trivial)
 
         def fixed(J, near):
-            cost = problem.given(J, act, inputs, True)
-            cost[stops] = T[act[stops]]
+            cost = T[act].copy()
+            cost[~stops] = problem.given(J, go, inputs[~stops], True)
             return inputs, cost, cost
 
         # this controller stops where it is told to, not where it would be better
@@ -446,7 +453,7 @@ def _until_the_end(problem, _, policy, sides) -> tuple:
         lower = _search_lower(told, fixed, inputs, True, trivial, stops)
         return upper, None, lower, policy
     limit = lower = trivial
-    inputs = center
+    inputs = None
     if sides != "lower":
         limit = _search_lower(problem, problem.best, None, False, trivial)
         inputs, cost, _ = problem.best(limit)
@@ -543,7 +550,8 @@ def expected_cost_bounds(
     A run pays ``cost`` at every step. It ends
 
     - in the ``target`` (a set of states, or a mask over the cells), without a further payment;
-    - outside the grid, where it pays ``outside`` once;
+    - outside the grid, where it pays ``outside`` once, except in the target. For a target that
+      reaches beyond the grid ``upper`` counts this price and ``lower`` does not;
     - after ``horizon`` steps, where it pays ``final``: a number, or a :class:`QuadraticCost` of
       the state. With ``horizon=None`` the run goes on until it ends in one of the other two ways,
       and a run that never ends costs :math:`+\\infty`.
@@ -580,7 +588,7 @@ def expected_cost_bounds(
     def finite(side: int, reached) -> InputCosts:
         ends = reached.copy()
         ends[-1] = True
-        terminal = np.append(np.where(reached[:-1], 0.0, last[side]), outside)
+        terminal = np.where(reached, 0.0, np.append(last[side], outside))
         base = np.append(cost.state_range(lo, hi)[side], 0.0)
         return InputCosts.quadratic(
             terminal, base, cost.input_weight, cost.input_center, cost.input_linear, ends
@@ -606,6 +614,7 @@ def expected_cost_bounds(
         note="the controller sees the exact state; noise independent over time; not rounded "
         "outward",
     )
+    # the problem of the lower side costs less on every run
     lower = np.minimum(low.lower, high.upper)
     limit = np.maximum(high.limit, lower)
     controller = RefinedPolicy(high.policy, abstraction, guarantee)

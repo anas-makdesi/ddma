@@ -10,6 +10,7 @@ import pytest
 import ddma
 from ddma import core
 from ddma.core import FiniteCosts, InputCosts, expected_cost
+from ddma.methods.pwa_control import EuclideanBall
 
 pytest.importorskip("scipy")
 from scipy.optimize import minimize_scalar  # noqa: E402
@@ -271,6 +272,51 @@ def test_costs_of_your_own():
     best = by_hand(model, costs, np.linspace(-1, 1, 401)[:, None], 3, False, True)
     assert np.all(r.limit <= best + 1e-9) and np.all(r.upper <= best * 1.001)
     assert np.all(r.upper - r.limit <= 0.02 * r.upper)
+
+
+@pytest.mark.parametrize("horizon", [1, 3])
+def test_outside_the_grid_the_price_still_counts(horizon):
+    # nothing is known there about the next state, but the cheapest input is not the first one tried
+    model = room(0.9, 2.0, 17.0, 23.0, 6).abstract.model
+    costs = InputCosts(np.ones(7), lambda q, a: a[:, 0], lambda q, lo, hi: lo[:, 0])
+    r = expected_cost(model, costs, horizon, may_stop=False)
+    free = expected_cost(model, costs, horizon, np.zeros((7, 1)), may_stop=False)
+    assert np.all(free.upper == 1.0)
+    assert np.all(r.lower <= 1.0) and np.all(r.limit <= 1.0)
+    assert r.upper == pytest.approx(np.ones(7), abs=2e-2)
+
+
+def test_a_target_beyond_the_grid():
+    ab = room(0.0, 19.4, 17.0, 20.0, 3, core.Box([0.0], [3.0]))
+    r = core.expected_cost_bounds(
+        ab, 1, core.QuadraticCost(), outside=10.0, target=core.Box([21.0], [25.0]), final=5.0
+    )
+    assert r.at([22.0]) == (0.0, 10.0)
+    assert np.all(r.lower[:3] <= 1e-3)  # u = 3 lands at 22.4, in the target
+    everywhere = np.array([False, False, False, True])
+    r = core.expected_cost_bounds(ab, 1, core.QuadraticCost(), outside=10.0, target=everywhere)
+    assert r.at([22.0]) == (0.0, 0.0)
+
+
+def test_costs_that_touch_zero_are_accepted():
+    model, rng = room(0.9, 1.8, 17.0, 23.0, 3).abstract.model, np.random.default_rng(0)
+    for w, line in zip(rng.uniform(0.1, 1, 60), rng.uniform(-1, 0, 60)):
+        square = InputCosts.quadratic(np.ones(4), line**2 / (4 * w), w, 0.0, line)
+        assert np.all(expected_cost(model, square, 1).lower >= 0)
+
+
+def test_a_given_controller_on_a_ball_of_inputs():
+    from ddma.methods.continuous_inputs import ContinuousInputTransitions, QuadraticBounds
+
+    ball = EuclideanBall([0.5, 0.5], 0.3)
+    half = (np.full((2, 2), 0.5), np.zeros((2, 2, 2)))
+    model = ContinuousInputTransitions(QuadraticBounds(ball, half, half))
+    costs = InputCosts.quadratic([5.0, 0.0], linear=1.0, ends=np.array([False, True]))
+    r = expected_cost(model, costs, None, np.full((2, 2), 0.5), may_stop=False)
+    assert r.upper[0] == pytest.approx(2.0, abs=1e-6)  # 1 per step, two steps on average
+    assert 0.99 * 2 <= r.lower[0] <= 2.0
+    with pytest.raises(NotImplementedError, match="price"):
+        expected_cost(model, costs, None, may_stop=False)
 
 
 def test_a_smaller_price_over_a_box_is_exact():

@@ -359,7 +359,8 @@ class VectorInputTransitions(StochasticModel):
         room, limit = np.full(k, self.tol * spread), best.copy()
         if price is not None:  # relative to the cost of the state, which can be small beside V
             room = self.tol * np.clip(-best, 1e-3 * spread, spread) + 1e-12 * np.abs(best)
-        fixed = states == self.n_states - 1  # outside the grid no input changes anything
+        # outside the grid an input changes nothing but the price
+        fixed = (states == self.n_states - 1) & (price is None)
 
         row = np.repeat(np.flatnonzero(~fixed), pieces.roots.size)
         piece = np.tile(pieces.roots, int((~fixed).sum()))
