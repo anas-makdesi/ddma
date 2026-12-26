@@ -4,7 +4,10 @@
 Example 3 of the source: a car drives towards a crossing while a pedestrian walks. The state is
 (c, v, p): the car's position, its speed and the pedestrian's position, all integers; the input
 u in {-1, 0, 1} changes the speed; the pedestrian moves by w in {0, 1}, unknown to the car. The
-state is read exactly, but of any 4 readings in a row up to 2 may be missing ("(4, 2)-firm").
+pedestrian's position is read exactly, but of any 4 readings in a row up to 2 may be missing
+("(4, 2)-firm"). The car always knows its own position and speed. The script drops the whole
+reading, which is the same here: the car's motion has no unknown part and does not depend on
+the pedestrian, so its position and speed stay known.
 
 Reported: the winning set with missing readings is the winning set with every reading; the car
 is then more careful; never reading again after the start is safe too but never lets the car

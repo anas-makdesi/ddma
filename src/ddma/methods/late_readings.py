@@ -340,6 +340,7 @@ class LateReadingController:
         self._k = 0
         self._sent: list = []
         self._q: Optional[int] = None
+        self._done = False
 
     def _applied(self, i: int) -> int:
         """Index of the input that acts at instant ``i``."""
@@ -350,9 +351,12 @@ class LateReadingController:
         """One instant: take in ``reading``, the reading of ``delays.sensor_steps`` instants ago
         (None: it was lost; not used before that many instants have passed), and return the
         index of the input to send now. None once a reach-avoid run is known to have reached
-        the target. ``pick``: ``"first"`` or ``"random"`` among the allowed inputs."""
+        the target, from then on until :meth:`reset`. ``pick``: ``"first"`` or ``"random"`` among
+        the allowed inputs."""
         if pick not in ("first", "random"):
             raise ValueError("pick must be 'first' or 'random'")
+        if self._done:
+            return None
         k, s = self._k, self.delays.sensor_steps
         if k < s:
             p = self.initial_input
@@ -364,6 +368,7 @@ class LateReadingController:
             else:
                 self._q = self.reader.next(self._q, self._applied(k - s - 1), reading)
             if self.target is not None and self.target[self._q]:
+                self._done = True
                 return None
             on_way = [
                 self._sent[k - i] if k >= i else self.initial_input
@@ -662,7 +667,7 @@ def simulate_late(
         xs.append(x)
     return {
         "x": np.array(xs),
-        "u": np.array(us).reshape(len(us), -1),
+        "u": np.array(us).reshape(len(us), np.shape(r.inputs)[1]),
         "readings": np.array(ys),
         "reached": reached,
     }

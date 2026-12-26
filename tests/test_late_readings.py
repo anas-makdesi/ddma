@@ -371,6 +371,12 @@ def test_blind_first_input_counts_a_lost_second_reading():
     assert guaranteed[0].all()
     # when the second reading is lost the speed is still unknown, so nothing is guaranteed
     assert not guaranteed[1].any() and not guaranteed[2].any()
+    # the box after the blind input was not built: not guaranteed, no error
+    ab = build_knowledge_abstraction(
+        orc, m, box, U, [40], [40, 12], losses=ReadingLosses.in_a_row(1)
+    )
+    kc = KnowledgeController(ddma.safety(ab, ab.inside(box)))
+    assert not kc.guaranteed(x, first_input=3).any()
 
 
 # ------------------------------------------------------------------ reach, errors, records
@@ -393,6 +399,31 @@ def test_reach_with_late_and_lost_readings():
         k = run["reached"]
         assert k is not None and k <= bound
         assert run["x"][k, 0] >= 7 and np.all(run["x"][: k + 1, 0] > 1)
+
+
+def test_reach_run_that_starts_in_the_target_and_calls_after_the_end():
+    a = reading_cells(25, 1.5 * INPUTS)
+    c = late_reach_avoid(a, NetworkDelays(0, 0), cells_inside(a, Box([7.0], [12.0])))
+    assert c.guaranteed([[9.0]])[0] and c.steps_bound([[9.0]])[0] == 0
+    run = simulate_late(c, lambda x, u: x + u, [9.0], 5)
+    assert run["reached"] == 0 and run["u"].shape == (0, 1)
+    c.reset()
+    assert [c.step(np.array([y])) for y in (9.0, 3.0, 9.0)] == [None] * 3
+    c.reset()
+    assert c.step(np.array([4.0])) is not None
+
+
+def test_a_lost_reading_can_hide_that_the_target_was_reached():
+    """R-0266, item 6: from 2, input 0 leads to 3 or 4 and input 1 swaps them, so 3 is visited
+    in every run, but with lost readings the controller never knows when."""
+    succ = [[[2], [2]], [[2], [2]], [[3, 4], [2]], [[3], [4]], [[4], [3]]]
+    rows = [r for s in succ for r in s]
+    ptr = np.concatenate([[0], np.cumsum([len(r) for r in rows])])
+    T = ExplicitTransitions(np.ones((5, 2), bool), ptr, np.concatenate(rows))
+    goal, never = np.arange(5) == 3, np.zeros(5, bool)
+    assert ddma.reach_avoid(T, goal, never).domain[2]
+    L = LostReadings(T, ReadingLosses((0,), (0,)))
+    assert not ddma.reach_avoid(L, L.lift(goal), L.lift(never)).domain[2]
 
 
 def test_refusals():

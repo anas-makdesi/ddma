@@ -28,8 +28,9 @@ class ReadingLosses:
     - ``start``: the state after the first reading, which always arrives ([yang2021missing],
       Assumption 1 (i)).
 
-    A reading can arrive in every state (Assumption 1 (ii)). The pattern may allow losses for
-    ever; :attr:`most_in_a_row` is then None. Use :meth:`none`, :meth:`in_a_row` or
+    A reading can arrive in every state (Assumption 1 (ii)). The source also bounds the losses
+    in a row (iii); here the pattern may allow losses for ever, and :attr:`most_in_a_row` is
+    then None. Use :meth:`none`, :meth:`in_a_row` or
     :meth:`in_window`, or give an automaton of your own."""
 
     arrived: tuple

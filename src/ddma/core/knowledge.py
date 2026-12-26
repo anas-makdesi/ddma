@@ -849,9 +849,12 @@ class KnowledgeController:
                 s, cc, lo, hi = a._step(a.box_lo[[q]], a.box_hi[[q]], p, keep_leaving=True)
                 j = a.losses.arrived[a.losses.start]
                 ids = {int(c2): a._ids.get(k) for c2, k in zip(cc, a._key(lo, hi, j))}
-                if a.losses.lost[a.losses.start] >= 0 and not W[a.update_lost(q, p)]:
-                    good = False
-                    break
+                _, lo, hi, lj = a._step_lost(np.array([q]), p, keep_leaving=True)
+                if len(lj):  # the second reading may be lost; an unbuilt box is not winning
+                    t2 = a._ids.get(a._key(lo, hi, lj)[0])
+                    if t2 is None or not W[t2]:
+                        good = False
+                        break
                 for c2 in nxt:
                     t2 = ids.get(c2)
                     if t2 is None or not W[t2]:

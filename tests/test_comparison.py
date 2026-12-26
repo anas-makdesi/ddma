@@ -388,6 +388,7 @@ OK_RUNS = {
     "ddma.reduced_control.bt.k1.measured": 7,
     "ddma.measured.reading_cells.horizon": 3,
     "ddma.knowledge.horizon": 1,
+    "ddma.late_readings.knowledge.horizon": 1,
     # Zamani-Arcak 2018 compositional aggregation (the nine-integrator network)
     "ddma.compositional.aggregation.reach": 1,
     # Ghasemi et al. 2020, linear entries with bounded boxes: dc_motor_lavaei, dc_motor_pola

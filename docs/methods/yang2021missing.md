@@ -16,8 +16,8 @@ late readings: `chen2018unsure`, Lemma 1 and Remark 1. **Code:** {mod}`ddma.meth
 
 A sampled plant $x^+ \in F(x, u)$ with a disturbance, for which ddma has a successor oracle or a finite model. The controller
 reads the state, or some of its coordinates, with an error in a box. A reading arrives up to $s$ periods late or never,
-and an input reaches the plant up to $a$ periods late. The source has exact readings, no delay and losses; the
-sensor error and the delay are added by ddma.
+and an input reaches the plant up to $a$ periods late. The source has a disturbance, exact readings, no delay, and
+losses whose number in a row is bounded; the sensor error and the delay are added by ddma.
 
 ## Idea
 
@@ -80,19 +80,21 @@ nothing about finer grids or about delays shorter than a period.
   which gives the same winning starts (R-0266, item 3; compared in a test on random systems).
 - The source's game is exact for a finite system. With sensor errors or a grid the answer "no controller"
   only speaks about the finite model.
+- For a target, a run may pass it while readings are lost, without the controller knowing. ddma counts only what the controller knows.
 
 ## Results
 
-Example 3 (a car and a pedestrian, at most 2 of any 4 readings missing): the winning set is the same with and without
-missing readings (4,364 of 4,653 states), as reported. The car passes the crossing after 5 periods with every
-reading and after 9 with missing ones, and never when no reading arrives after the first, as reported. The source does not print the
-sizes of the sets; 47 positions, 8 speeds and 11 pedestrian positions are chosen here.
+Example 3 (a car and a pedestrian; at most 2 of any 4 readings of the pedestrian missing). As reported, the winning set is the same with and
+without missing readings, the car is more careful when readings are missing, and it never passes the crossing when no reading arrives after the
+first. In ddma's numbers: 4,364 of 4,653 states win, and the car has passed after 5 periods with every reading and after 9 with missing ones. The source does not print the
+sizes of the sets; 47 positions, speeds up to 8 and 11 pedestrian positions are chosen here.
 
 **Not reproduced** (`docs/REPRODUCTION.md`): Example 4 (its safe set is not printed).
 
 ## Related work
 
-For exactly known states see [Zamani et al. 2018](zamani2018symbolic.md). `liu2016finite` allows a delay shorter than a
+For exactly known states see [Zamani et al. 2018](zamani2018symbolic.md). `borri2019design` treats rounding of the readings, delays and lost packets
+together, without a disturbance. `liu2016finite` allows a delay shorter than a
 period together with a sensor error, for continuous time ([its page](liu2016finite.md)). Late, lost and partial
 observations of discrete event systems: `zhu2023overview`.
 
