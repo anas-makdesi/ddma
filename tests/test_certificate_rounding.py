@@ -311,16 +311,32 @@ def test_an_infinite_allowance_proves_nothing():
         check_certificate(s, MaxAffine([[1.0]]), Decrease(10.0, 0.0, level=1e308), rule="linear")
 
 
-#: The stored rows of the polytope with these corners also allow ``PAST``, 4e-7 further.
+#: Three corners and the rows that from_vertices found for them with one version of SciPy (other
+#: versions round otherwise): they also allow ``PAST``, 4e-7 further than the corners.
 THIN = [[0.8277017908357535, -0.7118640288862412],
         [-0.29160679300777886, 0.2507961072035259],
         [-1.2324553065807682, 1.059971855130446]]  # fmt: skip
+THIN_ROWS = (
+    [
+        [0.6520605887293648, 0.7581668606750853],
+        [-0.652060588280209, -0.7581668610613814],
+        [-0.6520605892637166, -0.7581668602155166],
+    ],
+    [1.0165112258650845e-09, -3.697535287028231e-10, 1.2918357844650436e-10],
+)
 PAST = [0.8277021756995367, -0.7118643598879218]
+
+
+def thin() -> Polytope:
+    P = Polytope(*THIN_ROWS)
+    P._points = np.array(THIN)
+    assert P.box_hull().hi[0] < PAST[0] - 3e-7 and P.contains(PAST, tol=1e-15)
+    return P
 
 
 @pytest.mark.parametrize("quadratic", [False, True])
 def test_first_states_from_corners(quadratic):
-    P = Polytope.from_vertices(THIN)
+    P = thin()
     s = LinearSystem(np.eye(2), None, Box([-9, -9], [9, 9]), NONE)
     V = Quadratic([[0, 0], [0, 1.0]]) if quadratic else MaxAffine([[0, 1.0]])
     top = THIN[2][1] + 1e-7  # y of the last corner; the rows allow 2.7e-7
@@ -333,7 +349,7 @@ def test_first_states_from_corners(quadratic):
 @pytest.mark.parametrize("rule", ["linear", "boxes", "matrix", "pieces"])
 def test_disturbances_from_corners(rule):
     """x+ = w_1 reaches PAST[0]; the box around the corners ends before."""
-    W, top = Polytope.from_vertices(THIN), THIN[0][0] + 1e-7
+    W, top = thin(), THIN[0][0] + 1e-7
     s = LinearSystem([[0.0]], None, interval(-9, 9), NONE, E=[[1.0, 0]], disturbance=W)
     V = Quadratic([[1.0]]) if rule == "matrix" else MaxAffine([[1.0]])
     level = 0.0 if rule == "pieces" else math.inf
@@ -346,7 +362,7 @@ def test_disturbances_from_corners(rule):
 
 
 def test_free_inputs_from_corners():
-    U = Polytope.from_vertices(THIN)
+    U = thin()
     s = LinearSystem([[0.0]], [[1.0, 0]], interval(-9, 9), U)
     for V in (MaxAffine([[1.0]], [0.0]), Quadratic([[1.0]])):
         p = check_certificate(s, V, Decrease(0.0, 0.0, gain=2.0)).problem
