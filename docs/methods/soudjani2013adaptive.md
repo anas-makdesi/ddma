@@ -3,13 +3,13 @@
 **Source:** `soudjani2013adaptive` (Soudjani and Abate, "Adaptive and sequential gridding
 procedures for the abstraction and verification of stochastic processes", SIAM Journal on
 Applied Dynamical Systems 12(2), 2013), read in the authors' copy on 2026-12-22. Theory
-register: [R-0102](../theory/R-0102.md). **Code:** {mod}`ddma.methods.density_gridding`
+register: [R-0102](../theory/R-0102.md), [R-0286](../theory/R-0286.md). **Code:** {mod}`ddma.methods.density_gridding`
 ({class}`~ddma.methods.density_gridding.GaussianSlopes`,
 {func}`~ddma.methods.density_gridding.cell_errors`,
 {func}`~ddma.methods.density_gridding.uniform_grid`,
 {func}`~ddma.methods.density_gridding.adaptive_grid`,
 {func}`~ddma.methods.density_gridding.density_abstraction`); reproduction
-`reproductions/siads2013_soudjani.py`; tests `tests/test_density_gridding.py`.
+`reproductions/siads2013_soudjani.py`, `reproductions/siads2013_soudjani_modes.py`; tests `tests/test_density_gridding.py`.
 
 Catalogue entry #29 of the abstraction-methods plan, wave 6, roadmap M4.6.
 
@@ -61,6 +61,13 @@ price is a larger number: up to 1.7 times in the local form of the tables below,
 one cell as large as $S$. `"variation"` is the cheapest, and about half of (3.9) when the noise
 is small beside $S$; with large noise it is the worse one (R-0102, examples).
 
+## Random modes
+
+If the mode changes at random (Sec. 4 of the source), give a {class}`~ddma.core.JumpSystem` and the slopes of each mode to
+{func}`~ddma.methods.density_gridding.mode_density_abstraction`. The chances of the next mode may depend on the state, and a change of the mode may have a
+reset. The error per step is that of the landing plus the distance by which the chances change over a cell. The source
+counts the landing once for every next mode, so $M$ times without resets ([R-0286](../theory/R-0286.md)).
+
 ## The grids
 
 - {func}`~ddma.methods.density_gridding.uniform_grid`: Alg. 2, one constant for all of $S$.
@@ -101,6 +108,29 @@ for this; ddma adds the probability it moved to the error.
   largest probability is 0.00207 (0.00206 by direct integration), and the level sets 0.0015,
   0.0013 and 0.0011 have the extents seen in the figure. The error bound is 28.8 and says nothing about a
   probability of 0.002; the source's own run has 15236 cells and an error of 1.94, also above 1.
+- **Tables 6.4 and 6.5** (Sec. 6.2.2, the gene switches between two modes at random, 5 and 30 cells
+  per side; the source counts the landing error twice, once per next mode):
+
+  | | E1 | E2 | E3 | E4 | E5 |
+  |---|---|---|---|---|---|
+  | Table 6.4, global, printed | 3352 | 1420.1 | 1003.8 | 364.7 | 15.59 |
+  | ddma | 6671 | 2817 | 1970 | 364.7 | 31.19 |
+  | ddma, slope in the mean halved | 3352 | 1409 | 1005 | 364.7 | 31.19 |
+  | Table 6.4, local, printed | 614.89 | 250.18 | 178.95 | 66.04 | 15.58 |
+  | ddma | 3617 | 1462 | 1047 | 195.4 | 31.19 |
+  | ddma, halved, no neighbours along $x_3$ | 614.9 | 249.6 | 179.2 | 66.02 | - |
+  | Table 6.5, global, printed | 558.67 | 236.68 | 167.30 | 111.56 | 15.59 |
+  | ddma, halved | 558.6 | 234.8 | 167.5 | 364.7 | 31.19 |
+  | Table 6.5, local, printed | 53.67 | 28.58 | 20.69 | 20.04 | 8.36 |
+  | ddma | 106.9 | 57.19 | 41.37 | 27.31 | 16.74 |
+  | ddma, halved | 53.69 | 28.59 | 20.68 | 27.31 | 16.74 |
+
+  So the same two slips as in Tables 6.2 and 6.3 explain E1 to E3 and the local E4 of Table 6.4. The
+  printed E5 is half of the text's formula $2 N H$, so the factor 2 for the two modes was left out. By
+  [R-0286](../theory/R-0286.md) that factor is not needed, so these printed numbers are valid bounds up to rounding in the last digit.
+- **Fig. 6.7 (a), (c)** (probability of staying in the safe set for ten steps): 0.0060 to 0.0276 in the first
+  mode, 0.0038 to 0.0167 in the second, over the cells of the 30 x 30 grid; the color bars run from 0.008 to 0.026 and from
+  0.004 to 0.016. The largest values of a direct integration are the same to four digits.
 - **Sec. 6.1**, dimension 2, error 1: 531 cells for the uniform grid on average over 30 random
   systems (121 to 1296), against about 430 in Fig. 6.1(a). The source does not say how it draws
   the matrices, and other laws give other means (thousands for normal entries), so only the order of magnitude can be compared.
@@ -124,8 +154,11 @@ for this; ddma adds the probability it moved to the error.
 
 ## Not reproduced
 
-- Sec. 6.2.2 (random mode switches: Tables 6.4, 6.5, Fig. 6.7) and Sec. 4 (theory for them): ddma
-  has no random modes.
+- Fig. 6.7 (b), (d): an adaptive grid of its own for each random mode (3504 cells, errors 14.47 and 5.21).
+  ddma needs the same cells in all modes.
+- E4 of Table 6.5: 111.56 (global) and 20.04 (local) are printed, ddma gets 364.7 and 27.31. Taken over
+  the whole safe set the global number does not depend on the grid; read as the largest change inside one cell it is about 278.
+  Neither gives the printed one.
 - Figs. 6.1 to 6.5 beyond the point above: the random matrices are not printed.
 - The 15236-cell grid of Fig. 6.6 with its errors 7.68 and 1.94, and all run times.
 

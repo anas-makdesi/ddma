@@ -4,6 +4,8 @@ import importlib
 import io
 import pickle
 import pkgutil
+import subprocess
+import sys
 
 import ddma
 from ddma._moved import MOVED, MOVED_NAMES, MOVED_RECIPES, new_location, new_module, old_paths
@@ -127,3 +129,18 @@ def test_each_recipe_module_imports_on_its_own():
             [sys.executable, "-c", _IMPORT_FIRST, module, str(n)], capture_output=True, text=True
         )
         assert out.returncode == 0, (module, out.stderr[-800:])
+
+
+def test_ddma_loads_without_scipy():
+    """NumPy is the only required package; SciPy is optional and imported where it is used."""
+    code = (
+        "import sys\n"
+        "class NoSciPy:\n"
+        "    def find_spec(self, name, path=None, target=None):\n"
+        "        if name.split('.')[0] == 'scipy':\n"
+        "            raise ModuleNotFoundError('SciPy is hidden', name='scipy')\n"
+        "sys.meta_path.insert(0, NoSciPy())\n"
+        "import ddma, ddma.benchmarks, ddma.catalogue, ddma.comparison\n"
+    )
+    run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr

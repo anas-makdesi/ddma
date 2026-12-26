@@ -19,7 +19,8 @@ Source: `soudjani2013adaptive`, read in the authors' copy. What runs here:
    The source does not print the random matrices, so its Figs. 6.1 to 6.5 cannot be matched.
 4. ddma's addition: the bounds beside those of an interval model on the same cells.
 
-Not run: the version with two random modes (Sec. 6.2.2, Tables 6.4, 6.5, Fig. 6.7).
+The version with two random modes (Sec. 6.2.2, Tables 6.4, 6.5, Fig. 6.7) is in
+``siads2013_soudjani_modes.py``.
 
 Run:  python reproductions/siads2013_soudjani.py
 """

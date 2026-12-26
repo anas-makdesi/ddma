@@ -348,6 +348,15 @@ from .random_abstraction import (
     interval_abstraction,
     probability_bounds,
 )
+from .random_modes import (
+    JumpInputs,
+    JumpSystem,
+    ModeAndCell,
+    ModeChances,
+    ModeTransitions,
+    ModeVectorTransitions,
+    random_mode_abstraction,
+)
 from .readings import IntervalReadings, Plan, PlanTransitions, ReadingModel, Readings
 from .refinement import (
     AbstractController,
@@ -596,6 +605,13 @@ __all__ = [
     "bounded_noise_guarantee",
     "density_slope",
     "interval_abstraction",
+    "JumpInputs",
+    "JumpSystem",
+    "ModeAndCell",
+    "ModeChances",
+    "ModeTransitions",
+    "ModeVectorTransitions",
+    "random_mode_abstraction",
     "largest_coupling",
     "lipschitz_error",
     "markov_abstraction",
