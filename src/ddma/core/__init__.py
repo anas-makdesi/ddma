@@ -95,6 +95,7 @@ from .costs import (
 )
 from .coverage import MostStates, most_states_guarantee, success_probability
 from .data import TransitionData, as_transition_arrays
+from .delays import Clocked, TimedError, TimedOutputs, TimeTolerance, with_clock
 from .descriptor import LinearDescriptorSystem, consistent_subspace
 from .durations import (
     Durations,
@@ -233,6 +234,7 @@ from .hybrid_finite import (
     RateFlow,
     build_hybrid_abstraction,
 )
+from .input_vectors import VectorInputTransitions, vector_input_abstraction
 from .interconnection import LinearCoupling, Network, interconnect
 from .knowledge import (
     KnowledgeAbstraction,
@@ -310,10 +312,12 @@ from .progress import (
     progress_assumptions,
     progress_from_increment_bound,
 )
+from .promises import Promise, steps_within
 from .random_abstraction import (
     CellOrOutside,
     CoupledWitness,
     FiniteStochasticDynamics,
+    FiniteStochasticModel,
     FiniteStochasticSystem,
     ProbabilityBounds,
     RefinedPolicy,
@@ -415,6 +419,7 @@ from .stochastic import (
     LandingProbability,
     LandingRange,
     LandingRanges,
+    LandingRangesPerInput,
     StochasticDynamics,
     StochasticSystem,
 )
@@ -455,6 +460,7 @@ from .systems import (
     UnknownSystem,
     with_output,
 )
+from .timed_goals import DeadlineTooShort, TimedFormula, always, eventually, release, until
 from .timedomain import (
     ContinuousTime,
     DiscreteTime,
@@ -535,6 +541,7 @@ __all__ = [
     "CellOrOutside",
     "CoupledWitness",
     "FiniteStochasticDynamics",
+    "FiniteStochasticModel",
     "FiniteStochasticSystem",
     "ProbabilityBounds",
     "ProbabilityError",
@@ -559,6 +566,7 @@ __all__ = [
     "LandingProbability",
     "LandingRange",
     "LandingRanges",
+    "LandingRangesPerInput",
     "NoiseLaw",
     "Normal1D",
     "SampledNoise",
@@ -661,6 +669,8 @@ __all__ = [
     "check_component",
     "check_contracts",
     "falsify_contracts",
+    "Promise",
+    "steps_within",
     "product",
     "NoRecord",
     "RecordSummary",
@@ -715,6 +725,17 @@ __all__ = [
     "PerStep",
     "StepCounted",
     "with_step_counter",
+    "Clocked",
+    "TimedError",
+    "TimedOutputs",
+    "TimeTolerance",
+    "with_clock",
+    "DeadlineTooShort",
+    "TimedFormula",
+    "always",
+    "eventually",
+    "release",
+    "until",
     "CellMembership",
     "CornerOrder",
     "OrderedInputPoints",
@@ -908,6 +929,7 @@ __all__ = [
     "require",
     "Uncertainty",
     "UnionSet",
+    "VectorInputTransitions",
     "MeetsBoxes",
     "Polytope",
     "as_polytope",
@@ -952,6 +974,7 @@ __all__ = [
     "registered_transfers",
     "relation_kind",
     "relation_kinds",
+    "vector_input_abstraction",
     "with_output",
 ]
 

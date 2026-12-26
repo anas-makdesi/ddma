@@ -303,7 +303,7 @@ ddma.optimal_control(A, costs).cost_bound(x0)  # proven time, although no step h
 
 Not built:
 
-- *Distances that allow a mismatch in timing* between signals (the Skorokhod distance,
+- *Distances that allow a mismatch in timing* between recorded signals (the Skorokhod distance,
   `deshmukh2017quantifying`): signals carry their own time stamps (CR-1), so such a distance
   is a new function beside {func}`~ddma.core.signal_distance`.
 - Costs that grow with the true duration of a step inside the solvers' lower bounds, and timed

@@ -22,6 +22,7 @@ from typing import Any, Protocol, runtime_checkable
 import numpy as np
 
 from .coverage import MostStates
+from .delays import Clocked, TimedError, TimedOutputs
 from .energy import EnergyBound, EnergyDistance
 from .guarantees import Citation, _results
 from .metrics import ErrorRange, NormMetric, PerStep, _value, metric, value_exact, value_to_dict
@@ -140,8 +141,10 @@ class Precision:
     (Tran et al. 2017, Def. 3), an :class:`~ddma.core.ErrorRange`
     (the deviation of the outputs lies in a box, possibly one-sided; :class:`Deviation`), a
     :class:`~ddma.core.PerStep` sequence of such values for systems with a step counter
-    (:class:`AtStep`), or an :class:`~ddma.core.EnergyBound` (the gap of two whole runs measured
-    against the energy of their inputs; :class:`~ddma.core.EnergyDistance`);
+    (:class:`AtStep`), a :class:`~ddma.core.TimedError` (one such value and how early or late the
+    real system may be; :class:`~ddma.core.TimedOutputs`), or an :class:`~ddma.core.EnergyBound`
+    (the gap of two whole runs measured against the energy of their inputs;
+    :class:`~ddma.core.EnergyDistance`);
     ``delta`` is the probability error of a stochastic relation (Haesaert et al. 2017, Def. 9).
     An exact relation has both zero. ``delta`` is not the confidence
     :math:`1 - \\beta` of a learned model (that belongs to a Guarantee).
@@ -158,7 +161,7 @@ class Precision:
 
     def __post_init__(self):
         eps = self.epsilon
-        if not isinstance(eps, (ErrorRange, PerStep, EnergyBound)):
+        if not isinstance(eps, (ErrorRange, PerStep, EnergyBound, TimedError)):
             eps = _value(eps)  # a copy: the caller's array can change
         object.__setattr__(self, "epsilon", eps)
         if not 0.0 <= float(self.delta) <= 1.0:
@@ -170,7 +173,7 @@ class Precision:
         e = self.epsilon
         if isinstance(e, EnergyBound):
             return False
-        ok = e.exact if isinstance(e, PerStep) else value_exact(e)
+        ok = e.exact if isinstance(e, (PerStep, TimedError)) else value_exact(e)
         return bool(ok and self.delta == 0)
 
     @property
@@ -189,7 +192,9 @@ class Precision:
         e = self.epsilon
         return {
             "type": "precision",
-            "epsilon": e.to_dict() if isinstance(e, (PerStep, EnergyBound)) else value_to_dict(e),
+            "epsilon": e.to_dict()
+            if isinstance(e, (PerStep, EnergyBound, TimedError))
+            else value_to_dict(e),
             "delta": float(self.delta),
         }
 
@@ -296,10 +301,11 @@ class Distance:
         """True when the two outputs are within ``precision.epsilon`` (per output for a vector
         epsilon, in the distance for a scalar)."""
         eps = 0.0 if precision is None else precision.epsilon
-        if isinstance(eps, (ErrorRange, PerStep, EnergyBound)):
+        if isinstance(eps, (ErrorRange, PerStep, EnergyBound, TimedError)):
             raise ValueError(
                 "a distance takes a scalar or vector epsilon; use Deviation for an error "
-                "range, AtStep for a per-step precision and EnergyDistance for an energy bound"
+                "range, AtStep for a per-step precision, EnergyDistance for an energy bound and "
+                "TimedOutputs for outputs with a clock"
             )
         eps = np.asarray(eps, dtype=float)
         if eps.ndim:
@@ -1373,10 +1379,17 @@ def _value_fits(match, value) -> str:
     return ""
 
 
+#: kinds whose transfer needs of the output condition only that it holds at every related pair, so
+#: also with a clock in the output (control: R-0236; runs: the same induction with Tabuada 2009,
+#: Def. 9.2 [elementary])
+_WITH_CLOCK = frozenset({"simulation", "alternating_simulation"})
+
+
 def _check_precision(concrete, abstract, relation: Relation) -> None:
     """The precision value fits the output match: an error range only with :class:`Deviation`,
     a per-step precision only with :class:`AtStep` on systems with a step counter and the same
-    horizon, a vector epsilon only with a per-output norm."""
+    horizon, a timed error only with :class:`~ddma.core.TimedOutputs` on systems with a clock,
+    a vector epsilon only with a per-output norm."""
     m, eps = relation.output_match, relation.precision.epsilon
     if m is None:
         return
@@ -1399,6 +1412,24 @@ def _check_precision(concrete, abstract, relation: Relation) -> None:
         m = m.inner
         if isinstance(m, (Equal, OutputInclusion)) and not relation.precision.exact:
             raise RelationError(f"output match {m.name!r} needs epsilon = 0 at every step")
+    if isinstance(m, TimedOutputs) != isinstance(eps, TimedError):
+        raise RelationError("a TimedError and the output match TimedOutputs go together")
+    if isinstance(m, TimedOutputs):
+        if relation.kind not in _WITH_CLOCK:
+            raise RelationError(
+                f"{relation.kind} is not known to carry anything over between systems with a "
+                f"clock in the output; known: {sorted(_WITH_CLOCK)}"
+            )
+        if not (isinstance(concrete, Clocked) and isinstance(abstract, Clocked)):
+            raise RelationError(
+                "TimedOutputs compares outputs (t, y): both systems need a clock "
+                "(ddma.core.with_clock)"
+            )
+        m, eps = m.inner, eps.value
+        if isinstance(m, (Equal, OutputInclusion)) and not value_exact(eps):
+            raise RelationError(f"output match {m.name!r} needs an output error of 0")
+        if isinstance(m, OutputInclusion):
+            raise RelationError("outputs that are sets are not built for systems with a clock")
     values = eps.values if isinstance(eps, PerStep) else (eps,)
     for v in values:
         why = _value_fits(m, v)
@@ -1561,10 +1592,10 @@ def _check_feedback_refinement(concrete, abstract, relation: Relation) -> None:
 def _is_random(system) -> bool:
     """Whether the system record has random successors."""
     from .capability import has
-    from .random_abstraction import FiniteStochasticDynamics
+    from .random_abstraction import FiniteStochasticModel
     from .stochastic import StochasticDynamics
 
-    return has(system, StochasticDynamics) or has(system, FiniteStochasticDynamics)
+    return has(system, StochasticDynamics) or has(system, FiniteStochasticModel)
 
 
 def _refuse_uncertain(concrete, name: str, source: str) -> None:
@@ -1776,12 +1807,24 @@ def _composed_precision(r1: Relation, r2: Relation):
     scalar precisions compose with the sum of the precisions: conditions 1 and 3 as in the proof
     of Prop. 4.23, condition 2 by the triangle inequality, both distances read concrete first,
     :math:`\\rho(y_c, y_a) \\le \\rho(y_c, y_m) + \\rho(y_m, y_a)` [elementary]; Tabuada 2009,
-    Sec. 9.1 states the same for approximate (bi)simulation. Anything else (vector, error-range or
+    Sec. 9.1 states the same for approximate (bi)simulation. For outputs with a clock the
+    limits on early and late add up too [elementary]. Anything else (vector, error-range or
     per-step precisions, different distances) has no registered rule here."""
     m1, m2 = r1.output_match, r2.output_match
     p1, p2 = r1.precision, r2.precision
     if p1.delta or p2.delta:
         return None
+    if isinstance(m1, TimedOutputs) and isinstance(m2, TimedOutputs):
+        e1, e2 = p1.epsilon, p2.epsilon
+        inner = _add_precisions(m1.inner, Precision(e1.value), m2.inner, Precision(e2.value))
+        if inner is None:
+            return None
+        error = TimedError(inner[1].epsilon, e1.time.then(e2.time))
+        return TimedOutputs(inner[0]), Precision(error)
+    return _add_precisions(m1, p1, m2, p2)
+
+
+def _add_precisions(m1, p1, m2, p2):
     if isinstance(m1, Equal) and isinstance(m2, Equal) and p1.exact and p2.exact:
         return Equal(), Precision()
     if not (isinstance(m1, Distance) and isinstance(m2, Distance)) or m1 != m2:

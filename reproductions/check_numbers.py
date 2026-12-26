@@ -237,6 +237,8 @@ CHECKS = {
     "tac2021_dutreix": (["reproductions/tac2021_dutreix.py"], "full"),
     "sicon2009_pola": (["reproductions/sicon2009_pola.py"], "quick"),
     "sicon2009_reis": (["reproductions/sicon2009_reis.py"], "quick"),
+    "cdc2021_apazaperez": (["reproductions/cdc2021_apazaperez.py", "--no-plot"], "quick"),
+    "cdc2025_monir": (["reproductions/cdc2025_monir.py"], "quick"),
     "cdc2025_samari": (["reproductions/cdc2025_samari.py"], "quick"),
     "tac2023_burohman": (["reproductions/tac2023_burohman.py"], "quick"),
     "arxiv2026_luetzow": (["reproductions/arxiv2026_luetzow.py"], "quick"),

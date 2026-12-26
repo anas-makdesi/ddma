@@ -35,6 +35,7 @@ from ddma.core import (
     interconnect,
     step_durations,
     time_scope,
+    with_clock,
 )
 from ddma.core.intersample import register_speed_bound
 from ddma.core.oracles import build_oracle_abstraction
@@ -560,6 +561,15 @@ def test_events_of_their_own_cannot_be_wired():
     a, b = (event_system(tank, EventRule(ChangeTrigger([d]), 0.1, 9.0)) for d in (1.0, 3.0))
     with pytest.raises(ValueError, match="different times"):
         interconnect([a, b])
+
+
+def test_a_clock_with_moves_of_one_length_is_refused():
+    S = event_system(TANK_SYSTEM, EventRule(FULL, 0.5, 5.0), flow=TANK.flow)
+    with pytest.raises(ValueError, match="different length"):
+        with_clock(S, 1.0)
+    with pytest.raises(ValueError, match="no known period"):
+        with_clock(S)
+    assert with_clock(S, lambda x, u, w: 1.0).period is None
 
 
 def test_costs_per_input_as_a_row_or_column():

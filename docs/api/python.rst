@@ -1307,6 +1307,34 @@ Girard 2021; R-0157); see :doc:`../methods/saoud2021compositional`.
 .. autofunction:: ddma.methods.approximate_composition.local_counterexample
 .. autofunction:: ddma.methods.approximate_composition.network_counterexample
 
+Controllers of single parts that keep promises (``ddma.methods.promise_control``)
+---------------------------------------------------------------------------------
+
+Contracts with a time limit (core part 14b, R-0239); see :doc:`../guides/composition`.
+
+.. automodule:: ddma.methods.promise_control
+   :no-members:
+
+.. autofunction:: ddma.methods.promise_control.control_part
+.. autoclass:: ddma.methods.promise_control.PartController
+   :members: found, winning_fraction, covers, allowed, act, after, certificate, closed_loop
+.. autoclass:: ddma.methods.promise_control.ControlledPart
+   :members: make, certify_contract
+
+Timetables that bring every part into its target (``ddma.methods.attractivity_contracts``)
+------------------------------------------------------------------------------------------
+
+Apaza-Perez and Girard 2021; see :doc:`../methods/apazaperez2021compositional`.
+
+.. automodule:: ddma.methods.attractivity_contracts
+   :no-members:
+
+.. autofunction:: ddma.methods.attractivity_contracts.attractivity_contracts
+.. autoclass:: ddma.methods.attractivity_contracts.AttractivityResult
+   :members: rounds, attractor_box, closed_loops
+.. autoclass:: ddma.methods.attractivity_contracts.CellController
+   :members: act, certificate, follow, closed_loop
+
 Search for contracts of linear networks (``ddma.methods.contract_search``)
 --------------------------------------------------------------------------
 
@@ -2743,6 +2771,19 @@ Which goals carry over to the real system (roadmap MS.3; see :doc:`../getting-st
 .. autofunction:: ddma.core.register_goal_feature
 .. autofunction:: ddma.core.cell_controller_guarantee
 
+Goals with deadlines, and the harder goal for the model when the real system may be late:
+
+.. automodule:: ddma.core.timed_goals
+   :no-members:
+
+.. autoclass:: ddma.core.TimedFormula
+   :members: of, implies, atoms, has_deadlines, goal_needs, holds, harder, in_moves
+.. autofunction:: ddma.core.eventually
+.. autofunction:: ddma.core.always
+.. autofunction:: ddma.core.until
+.. autofunction:: ddma.core.release
+.. autoexception:: ddma.core.DeadlineTooShort
+
 Games and omega-regular synthesis (roadmap MS; see :doc:`../guides/games`):
 
 .. automodule:: ddma.synthesis.games
@@ -2889,7 +2930,8 @@ What a finite random model proves about a random system (wave 6; see
 .. automodule:: ddma.core.random_abstraction
    :no-members:
 .. autoclass:: ddma.core.FiniteStochasticSystem
-   :members: stochastic_transitions, enabled, capabilities, to_dict
+   :members: stochastic_model, stochastic_transitions, enabled, capabilities, to_dict
+.. autoclass:: ddma.core.FiniteStochasticModel
 .. autoclass:: ddma.core.FiniteStochasticDynamics
 .. autoclass:: ddma.core.CellOrOutside
    :members: outside, abstract_state, contains
@@ -2903,6 +2945,11 @@ What a finite random model proves about a random system (wave 6; see
    :members: contains, first_abstract_state, next_abstract_state
 .. autoclass:: ddma.core.RememberingPolicy
    :members: start, choose, update, closed_loop, model_state
+.. automodule:: ddma.core.input_vectors
+   :no-members:
+.. autofunction:: ddma.core.vector_input_abstraction
+.. autoclass:: ddma.core.VectorInputTransitions
+   :members: bounds, best_input, highest_mean, input_mean, numbered, looked, input_set
 .. automodule:: ddma.core.probability_errors
    :no-members:
 .. autofunction:: ddma.core.markov_abstraction
@@ -3595,6 +3642,24 @@ Systems with a step counter:
 .. autoclass:: ddma.core.StepCounted
    :members: output, step
 .. autofunction:: ddma.core.with_step_counter
+
+Systems with a clock, and distances that forgive small delays:
+
+.. automodule:: ddma.core.delays
+   :no-members:
+
+.. autoclass:: ddma.core.Clocked
+   :members: output, step, period
+.. autofunction:: ddma.core.with_clock
+.. autoclass:: ddma.core.TimeTolerance
+   :members:
+.. autoclass:: ddma.core.TimedError
+   :members: exact
+.. autoclass:: ddma.core.TimedOutputs
+   :members: matches
+
+Witnesses:
+
 .. autoclass:: ddma.core.Identity
 .. autoclass:: ddma.core.CellMembership
 .. autoclass:: ddma.core.CornerOrder

@@ -56,8 +56,9 @@ also says how much no input exceeds, and the solvers carry that through all step
 :class:`StochasticModel` holds this contract and the N-step solvers. The first model with input
 vectors is :class:`ddma.methods.continuous_inputs.ContinuousInputTransitions`. Without a
 time limit it also says what it is with a few numbered inputs (:meth:`StochasticModel.numbered`;
-:mod:`ddma.core.unlimited_inputs`, R-0142). Products with automata, costs and relations to a real
-system need :class:`StochasticTransitions` so far.
+:mod:`ddma.core.unlimited_inputs`, R-0142). A finite model of a real system
+with input vectors is :class:`~ddma.core.VectorInputTransitions` (R-0269). Products with automata
+and costs need :class:`StochasticTransitions` so far.
 
 **What the numbers are about.** They are probabilities of the finite model. That they bound
 those of a concrete system is the claim of a relation between the two, which this module does

@@ -41,9 +41,10 @@ abstract transition knows only an interval of possible durations. That is a syst
 
 **Room left**:
 
-- *distances that allow a mismatch in timing* (the Skorokhod distance of
-  `deshmukh2017quantifying`) between signals sampled at different instants: the signals of
-  CR-1 carry their own time stamps, so such a distance is a new function beside
+- *distances that allow a mismatch in timing* are in :mod:`ddma.core.delays` for two
+  systems compared move by move. For two recorded signals sampled at different instants (the
+  Skorokhod distance of `deshmukh2017quantifying`) they are open: the signals of CR-1 carry
+  their own time stamps, so such a distance is a new function beside
   :func:`ddma.core.signal_distance`.
 
 The record design is ddma's (no published source); the system, the abstraction and its
