@@ -161,6 +161,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0206](R-0206.md) | learning from states read with an error: each reading counts for upper bounds at one shifted point and for lower bounds at the mirrored one; bounded slopes published; monotone maps without slope bounds, the shifted point in closed form and the known part [elementary] | published, additions elementary; Jin, Khajenejad and Yong 2022 (`jin2022datadriven`), Prop. 2, Thm. 1; one Lipschitz constant: Jin, Khajenejad and Yong 2020 (`jin2020datadriven`), Thm. 1 | {class}`ddma.PartitionedSimulatingMap`, {class}`ddma.MinimalSimulatingMap`, {class}`ddma.BoundedDerivativeModel` |
 | [R-0210](R-0210.md) | best cuts of a rectangular partition for a monotone model: cuts at data coordinates, one coordinate at a time, divide and conquer is exact; also for several outputs, other signs and bounds cut to a range | Makdesi and Zamani 2026 (CCTA), Prop. 2, Lemma 1, eqs. (8)-(18) | {func}`ddma.methods.partition_optimization.optimize_partition`, {func}`ddma.methods.partition_optimization.optimal_cuts` |
 | [R-0220](R-0220.md) | reachable locations of a timed automaton found with zones, made larger with the largest numbers in comparisons from below and from above; numbers per location; letters at different times, zones inside others, a one-way simulation [elementary]; two corrections to a printed procedure that ddma does not use | published, additions known or elementary; Behrmann, Bouyer, Larsen, Pelánek 2006 (`behrmann2006lower`), Lemma 3, Prop. 2, Thm. 1; Behrmann, Bouyer, Fleury, Larsen 2003 (`behrmann2003static`), Thm. 1 | {mod}`ddma.methods.clock_zones` |
+| [R-0266](R-0266.md) | controllers whose readings have an error and arrive late or not at all: held packets make a game with late inputs that never needs the present state; lost readings as an automaton next to a knowledge box or a set of cells; first instants [elementary] | published ideas for exactly known states, joined form elementary; Chen et al. 2018 (`chen2018unsure`), Lemma 1, Remark 1; Yang and Ozay 2021 (`yang2021missing`), Assumption 1, Sec. 4 | {mod}`ddma.methods.late_readings`, {class}`ddma.core.ReadingLosses` |
 
 ## New results (statements kept private until published)
 
@@ -344,4 +345,5 @@ R-0184
 R-0206
 R-0210
 R-0220
+R-0266
 ```

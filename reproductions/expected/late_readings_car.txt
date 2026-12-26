@@ -1,0 +1,7 @@
+share of start states from which the gap stays in 5 to 35 m for ever
+  every reading at once: 85.3 % (3116 states of the game)
+  every reading up to one period late: 59.5 % (21812 states of the game)
+  one reading may be lost, not two in a row: 85.3 % (11549 states of the game)
+  the same, covered by repeating readings: 59.5 % (21812 states of the game)
+  late, and one may be lost: 58.5 % (80843 states of the game)
+last case from gap 20 m, speed difference 0.0 m/s, <t>, 135 readings lost: gap between 10.2 and 29.0 m

@@ -44,8 +44,13 @@ Room left on purpose: the knowledge box is one family of over-approximations of 
 set; unions of boxes, zonotopes, the window of the last :math:`l` readings (Moor and Raisch's
 :math:`l`-complete abstractions, :mod:`ddma.core.behaviours`) or KAM's partition refinement
 ([majumdar2020abstraction] Alg. 2) are other families with the same invariant, and belief
-distributions are wave 6. Delays and dropped packets, for exact states:
-:mod:`ddma.methods.networked_control`.
+distributions are wave 6.
+
+**Lost readings** (theory register R-0266). With a loss pattern ``losses``
+(:class:`ddma.core.ReadingLosses`) an abstract state is a pair :math:`(K, j)` of a box and the
+state of the pattern. When the next reading is lost, the box becomes
+:math:`\\mathrm{round}(\\mathrm{hull}_c B_c)`: everything the oracle allows, not narrowed by a
+reading. Late readings are a shift in time: :mod:`ddma.methods.late_readings`.
 """
 
 from __future__ import annotations
@@ -55,6 +60,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from .guarantees import Citation
+from .losses import ReadingLosses
 from .sets import boxes_inside
 
 __all__ = [
@@ -71,6 +77,11 @@ KNOWLEDGE_SOURCES = (
         "Alg. 1, Prop. 4.1, Cor. 3.4 (knowledge-based abstraction, output feedback)",
     ),
     Citation("reissig2017feedback", "Sec. VI-B (measurement map P2, quantizer)"),
+)
+
+#: the source of the loss pattern as part of the abstract state
+LOSS_SOURCE = Citation(
+    "yang2021missing", "Assumption 1, Sec. 4 (loss pattern as an automaton; exact readings there)"
 )
 
 #: floating-point tolerance when rounding a box to the knowledge grid, in units of the
@@ -133,18 +144,31 @@ class KnowledgeAbstraction:
     reading cells, per read axis), ``knowledge_edges`` (grid lines of the knowledge grid, per
     state axis), ``box_lo``/``box_hi`` (|Q|, n) the index boxes of the states,
     ``start`` (one entry per reading cell: the state the controller starts in when its first
-    reading falls there, -1 when no state of :math:`X` can be read there). Synthesis reads it
-    through :meth:`finite_transitions` (:func:`ddma.safety`, :func:`ddma.reach_avoid`)."""
+    reading falls there, -1 when no state of :math:`X` can be read there),
+    ``losses`` (the loss pattern) and ``loss_state`` (|Q|,) the pattern's state in each
+    abstract state. Synthesis reads it through :meth:`finite_transitions`
+    (:func:`ddma.safety`, :func:`ddma.reach_avoid`)."""
 
     method_name = "ddma.knowledge"
     successor_sets = "union"
 
-    def __init__(self, measurement, X, inputs, reading_edges, knowledge_edges, oracle, split=None):
+    def __init__(
+        self,
+        measurement,
+        X,
+        inputs,
+        reading_edges,
+        knowledge_edges,
+        oracle,
+        split=None,
+        losses=None,
+    ):
         self.measurement = measurement
         self.state_box = X
         self.inputs = np.atleast_2d(np.asarray(inputs, float))
         self.reading_edges = reading_edges
         self.knowledge_edges = knowledge_edges
+        self.losses = ReadingLosses.none() if losses is None else losses
         self.oracle = oracle
         self.oracle_name = getattr(oracle, "name", "oracle")
         self.n = len(knowledge_edges)
@@ -157,6 +181,7 @@ class KnowledgeAbstraction:
         self._ids: dict = {}
         self._buf_lo = np.zeros((1024, self.n), np.int64)
         self._buf_hi = np.zeros((1024, self.n), np.int64)
+        self._buf_loss = np.zeros(1024, np.int64)
         self._transitions = None
 
     @property
@@ -168,6 +193,11 @@ class KnowledgeAbstraction:
     def box_hi(self) -> np.ndarray:
         """(|Q|, n) upper knowledge-grid indices of the boxes (inclusive)."""
         return self._buf_hi[: len(self._ids)]
+
+    @property
+    def loss_state(self) -> np.ndarray:
+        """(|Q|,) state of the loss pattern in each abstract state."""
+        return self._buf_loss[: len(self._ids)]
 
     # ----------------------------------------------------------------- the finite system
     @property
@@ -234,19 +264,35 @@ class KnowledgeAbstraction:
         ValueError when that reading is impossible from ``q`` (no state of the box can produce
         it) or when the box is not one the abstraction built."""
         succ = self._step(self.box_lo[[q]], self.box_hi[[q]], p, keep_leaving=True)
+        j = self.losses.arrived[self.loss_state[q]]
         for _s, c, lo, hi in zip(*succ):
             if c == cell:
-                key = self._key(lo[None], hi[None])[0]
+                key = self._key(lo[None], hi[None], j)[0]
                 t = self._ids.get(key)
                 if t is None:
                     raise ValueError("this knowledge box was not built (its pair was disabled)")
                 return t
         raise ValueError("no state of the knowledge box can produce a reading in this cell")
 
+    def update_lost(self, q: int, p: int) -> int:
+        """The next abstract state from ``q`` under input index ``p`` when the next reading is
+        lost (module docstring). Raises ValueError when the loss pattern does not allow it or
+        when the box is not one the abstraction built."""
+        if self.losses.lost[self.loss_state[q]] < 0:
+            raise ValueError(f"the loss pattern allows no loss now ({self.losses.name})")
+        _, lo, hi, j = self._step_lost(np.array([q]), int(p), keep_leaving=True)
+        t = self._ids.get(self._key(lo, hi, j)[0])
+        if t is None:
+            raise ValueError("this knowledge box was not built (its pair was disabled)")
+        return t
+
     # ----------------------------------------------------------------------- building
-    def _key(self, lo, hi):
+    def _key(self, lo, hi, j=0):
         both = np.concatenate([lo, hi], 1)
         dims = self._kshape + self._kshape
+        if self.losses.n_states > 1:
+            both = np.concatenate([both, np.broadcast_to(j, (len(lo),))[:, None]], 1)
+            dims += (self.losses.n_states,)
         if float(np.prod(np.asarray(dims, float))) < 2.0**62:
             return np.ravel_multi_index(tuple(both.T), dims).tolist()
         return [row.tobytes() for row in np.ascontiguousarray(both, np.int64)]
@@ -388,8 +434,27 @@ class KnowledgeAbstraction:
             np.concatenate(out_hi),
         )
 
-    def _intern(self, lo, hi):
-        keys = self._key(lo, hi)
+    def _step_lost(self, states, p, keep_leaving=False):
+        """Successors of ``states`` under input ``p`` when the next reading is lost: arrays
+        ``(row, new_lo, new_hi, new_loss_state)``, a row only where the pattern allows a loss
+        and, unless ``keep_leaving``, the pair is enabled."""
+        lost = np.asarray(self.losses.lost)[self.loss_state[states]]
+        rows = np.flatnonzero(lost >= 0)
+        lo, hi = self.box_lo[states[rows]], self.box_hi[states[rows]]
+        if rows.size == 0:
+            return rows, lo, hi, lost[rows]
+        valid, leave, ilo, ihi, _, _ = self._pieces(lo, hi, p)
+        nlo = np.where(valid[..., None], ilo, np.inf).min(1)
+        nhi = np.where(valid[..., None], ihi, -np.inf).max(1)
+        # the true state stays in X (a pair whose successors may leave it is disabled)
+        Xlo, Xhi = np.asarray(self.state_box.lo, float), np.asarray(self.state_box.hi, float)
+        a, b = self._round(np.clip(nlo, Xlo, Xhi), np.clip(nhi, Xlo, Xhi))
+        ok = np.ones(rows.size, bool) if keep_leaving else ~leave
+        return rows[ok], a[ok], b[ok], lost[rows][ok]
+
+    def _intern(self, lo, hi, j=0):
+        keys = self._key(lo, hi, j)
+        j = np.broadcast_to(j, (len(lo),))
         as_bytes = bool(keys) and isinstance(keys[0], bytes)
         arr = np.asarray(keys, dtype=object if as_bytes else np.int64)
         uniq, first, inv = np.unique(arr, return_index=True, return_inverse=True)
@@ -412,9 +477,13 @@ class KnowledgeAbstraction:
                     b = np.zeros((cap, self.n), np.int64)
                     b[:n0] = getattr(self, name)[:n0]
                     setattr(self, name, b)
+                b = np.zeros(cap, np.int64)
+                b[:n0] = self._buf_loss[:n0]
+                self._buf_loss = b
             new = np.asarray(new)
             self._buf_lo[n0:n1] = lo[new]
             self._buf_hi[n0:n1] = hi[new]
+            self._buf_loss[n0:n1] = j[new]
         return out[np.asarray(inv).ravel()]
 
     def _build(self, max_states: int, batch: int, verbose: bool, first_inputs=()):
@@ -426,11 +495,14 @@ class KnowledgeAbstraction:
         self.start = np.full(n_r, -1, np.int64)
         r = np.flatnonzero(cok)
         a, b = self._round(clo[r], chi[r])
-        self.start[r] = self._intern(a, b)
+        self.start[r] = self._intern(a, b, self.losses.start)
+        arrived = np.asarray(self.losses.arrived)
         st = np.unique(self.start[r])
         for p in first_inputs:  # boxes after a blind first input, even where it may leave X
             _, _, nlo, nhi = self._step(self.box_lo[st], self.box_hi[st], int(p), keep_leaving=True)
-            self._intern(nlo, nhi)
+            _, llo, lhi, lj = self._step_lost(st, int(p), keep_leaving=True)
+            self._intern(nlo, nhi, arrived[self.losses.start])
+            self._intern(llo, lhi, lj)
         p_n = self.n_inputs
         # per batch: sorted unique (state * p_n + input, successor), int32 when it fits
         PAIR, T = [], []
@@ -441,13 +513,17 @@ class KnowledgeAbstraction:
                     f"more than {max_states} knowledge boxes; use coarser grids or raise max_states"
                 )
             end = min(q + batch, self.n_states)
-            lo, hi = self.box_lo[q:end], self.box_hi[q:end]
+            lo, hi, js = self.box_lo[q:end], self.box_hi[q:end], self.loss_state[q:end]
             bp, bt = [], []
             for p in range(p_n):
                 s, _, nlo, nhi = self._step(lo, hi, p)
                 if s.size:
                     bp.append((s + q) * p_n + p)
-                    bt.append(self._intern(nlo, nhi))
+                    bt.append(self._intern(nlo, nhi, arrived[js[s]]))
+                s, nlo, nhi, nj = self._step_lost(np.arange(q, end), p)
+                if s.size:
+                    bp.append((s + q) * p_n + p)
+                    bt.append(self._intern(nlo, nhi, nj))
             if bp:
                 pair, t = _unique_pairs(np.concatenate(bp), np.concatenate(bt))
                 PAIR.append(pair)
@@ -490,8 +566,8 @@ class KnowledgeAbstraction:
         return Guarantee(
             RelationHolds(self.relation),
             assumptions=(assumption,) if assumption is not None else (),
-            sources=KNOWLEDGE_SOURCES,
-            results=("R-0076",),
+            sources=KNOWLEDGE_SOURCES + ((LOSS_SOURCE,) if self._lossy else ()),
+            results=("R-0076",) + (("R-0266",) if self._lossy else ()),
             note=(
                 "knowledge sets of majumdar2020abstraction over-approximated by boxes of a "
                 "knowledge grid, rounded outward; successors split per knowledge cell; pairs "
@@ -500,9 +576,14 @@ class KnowledgeAbstraction:
             ),
         )
 
+    @property
+    def _lossy(self) -> bool:
+        return max(self.losses.lost) >= 0
+
     def method_parameters(self) -> dict:
-        """Grids, inputs, measurement and oracle (plain data)."""
+        """Grids, inputs, measurement, loss pattern and oracle (plain data)."""
         return {
+            **({"losses": self.losses.to_dict()} if self._lossy else {}),
             "measurement": self.measurement.to_dict(),
             "reading_cells": list(self._rshape),
             "knowledge_cells": list(self._kshape),
@@ -525,6 +606,7 @@ def build_knowledge_abstraction(
     verbose: bool = False,
     first_inputs=(),
     split=None,
+    losses=None,
 ) -> KnowledgeAbstraction:
     """Finite abstraction on knowledge boxes (module docstring, R-0076).
 
@@ -545,7 +627,9 @@ def build_knowledge_abstraction(
     - ``split``: the state axes along which a box is split into its knowledge cells before
       the step (default: the unmeasured axes; ``range(n)`` splits along all). Along the other
       axes the successor box of a piece is the hull of its cells' boxes. Splitting more axes
-      keeps more information and costs more.
+      keeps more information and costs more;
+    - ``losses``: which readings may get lost (:class:`ddma.core.ReadingLosses`; default: none).
+      Each abstract state is then a box and a state of the loss pattern (R-0266).
 
     Only boxes reached from the start boxes (one per reading cell) are built. Use the result
     with :func:`ddma.safety` / :func:`ddma.reach_avoid` and labels
@@ -565,6 +649,7 @@ def build_knowledge_abstraction(
         _edges(X.lo, X.hi, knowledge_cells, "knowledge_cells"),
         oracle,
         split,
+        losses,
     )
     abst._build(int(max_states), int(batch), verbose, tuple(first_inputs))
     return abst
@@ -626,7 +711,7 @@ class KnowledgeController:
             SpecificationSatisfied(spec),
             sources=(KNOWLEDGE_SOURCES[0], game),
             depends_on=(self.abstraction.guarantee,),
-            results=("R-0076",),
+            results=("R-0076",) + (("R-0266",) if self.abstraction._lossy else ()),
             note=(
                 "holds at the sampling instants for every true state whose first reading falls "
                 "in a reading cell whose start box is winning, or, after a blind first input, "
@@ -647,7 +732,8 @@ class KnowledgeController:
         return q
 
     def observe(self, p: int, y) -> int:
-        """After input index ``p`` was applied, take the next reading ``y``. The pair must be
+        """After input index ``p`` was applied, take the next reading ``y`` (None: the reading
+        was lost, which the abstraction's loss pattern must allow). The pair must be
         enabled (its successors stay in X), except for a blind first input, whose successor
         the caller vouches for (:meth:`guaranteed`)."""
         if self.state is None:
@@ -655,7 +741,10 @@ class KnowledgeController:
         a = self.abstraction
         if not self._first and not a.enabled[self.state, int(p)]:
             raise ValueError("this input is not enabled in the current knowledge box")
-        self.state = a.update(self.state, int(p), a.reading_cell(y))
+        if y is None:
+            self.state = a.update_lost(self.state, int(p))
+        else:
+            self.state = a.update(self.state, int(p), a.reading_cell(y))
         self._first = False
         return self.state
 
@@ -679,7 +768,8 @@ class KnowledgeController:
         return int(idx[0])
 
     def closed_loop(self, x0, step, n_steps: int, rng=None, pick="first", first_input=None):
-        """Simulate the loop: read, update the knowledge box, choose, step.
+        """Simulate the loop: read, update the knowledge box, choose, step. With a loss pattern,
+        each reading that may be lost is lost with probability 1/2 (a row of nan in ``ys``).
 
         ``step(x, u) -> x_next`` (one state, one input point); ``rng`` draws the reading
         errors; ``first_input``: an input index applied before the controller acts (the
@@ -704,8 +794,13 @@ class KnowledgeController:
             x = np.asarray(step(x, u), float)
             xs.append(x)
             y = m.read(x[None], rng)[0]
-            ys.append(y)
-            qs.append(self.observe(p, y))
+            a = self.abstraction
+            if a._lossy and a.losses.draw(a.loss_state[self.state], rng)[0]:
+                ys.append(np.full_like(y, np.nan))
+                qs.append(self.observe(p, None))
+            else:
+                ys.append(y)
+                qs.append(self.observe(p, y))
             p = None
         return _Run(np.array(xs), np.array(ys), np.array(us), np.array(qs))
 
@@ -717,10 +812,10 @@ class KnowledgeController:
         open-loop first sampling period of Khaled, Zhang, Zamani's observer method): the
         state's successors stay in X (oracle box of the single state), and every start box of
         its readings, updated by every reading cell its successors may be read in, is
-        winning [elementary]. ``safe``: the set of the specification (a set
-        :func:`ddma.core.box_tests` accepts); with a blind first input the start state itself
-        must lie in it, which no box checks (default: ``X``; rows outside ``X`` are never
-        guaranteed)."""
+        winning, also when the second reading is lost [elementary]. ``safe``: the set of the
+        specification (a set :func:`ddma.core.box_tests` accepts); with a blind first input the
+        start state itself must lie in it, which no box checks (default: ``X``; rows outside
+        ``X`` are never guaranteed)."""
         a = self.abstraction
         m = a.measurement
         x = np.atleast_2d(np.asarray(x, float))
@@ -752,7 +847,11 @@ class KnowledgeController:
             for c in starts:
                 q = int(a.start[c])
                 s, cc, lo, hi = a._step(a.box_lo[[q]], a.box_hi[[q]], p, keep_leaving=True)
-                ids = {int(c2): a._ids.get(k) for c2, k in zip(cc, a._key(lo, hi))}
+                j = a.losses.arrived[a.losses.start]
+                ids = {int(c2): a._ids.get(k) for c2, k in zip(cc, a._key(lo, hi, j))}
+                if a.losses.lost[a.losses.start] >= 0 and not W[a.update_lost(q, p)]:
+                    good = False
+                    break
                 for c2 in nxt:
                     t2 = ids.get(c2)
                     if t2 is None or not W[t2]:
