@@ -1327,6 +1327,34 @@ Girard 2021; R-0157); see :doc:`../methods/saoud2021compositional`.
 .. autofunction:: ddma.methods.approximate_composition.local_counterexample
 .. autofunction:: ddma.methods.approximate_composition.network_counterexample
 
+Controllers of single parts that keep promises (``ddma.methods.promise_control``)
+---------------------------------------------------------------------------------
+
+Contracts with a time limit (core part 14b, R-0239); see :doc:`../guides/composition`.
+
+.. automodule:: ddma.methods.promise_control
+   :no-members:
+
+.. autofunction:: ddma.methods.promise_control.control_part
+.. autoclass:: ddma.methods.promise_control.PartController
+   :members: found, winning_fraction, covers, allowed, act, after, certificate, closed_loop
+.. autoclass:: ddma.methods.promise_control.ControlledPart
+   :members: make, certify_contract
+
+Timetables that bring every part into its target (``ddma.methods.attractivity_contracts``)
+------------------------------------------------------------------------------------------
+
+Apaza-Perez and Girard 2021; see :doc:`../methods/apazaperez2021compositional`.
+
+.. automodule:: ddma.methods.attractivity_contracts
+   :no-members:
+
+.. autofunction:: ddma.methods.attractivity_contracts.attractivity_contracts
+.. autoclass:: ddma.methods.attractivity_contracts.AttractivityResult
+   :members: rounds, attractor_box, closed_loops
+.. autoclass:: ddma.methods.attractivity_contracts.CellController
+   :members: act, certificate, follow, closed_loop
+
 Search for contracts of linear networks (``ddma.methods.contract_search``)
 --------------------------------------------------------------------------
 
