@@ -95,7 +95,7 @@ works = core.ProductSet(
 core.probability_bounds(model, 10, target=works)
 ```
 
-Temporal goals ({mod}`ddma.synthesis.pctl`) take the same sets.Goals without a time limit take `horizon=None`
+Temporal goals ({mod}`ddma.synthesis.pctl`) take the same sets. Goals without a time limit take `horizon=None`
 ([R-0300](../theory/R-0300.md)):
 
 ```python
