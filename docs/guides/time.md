@@ -44,6 +44,7 @@ the comparison harness for every continuous-time entry it samples (the scheme gi
 | `all_times` | continuous time | at all times |
 | `sampling_instants` | discrete time linked to a continuous-time system by an `exact` or `numerical` scheme | at sampling instants (tau = ...; with the link's qualifiers: numerically integrated model, disturbance held constant over each period) |
 | `chosen_instants` | discrete time with `durations` (steps of different length chosen by the controller, below), linked by an `exact` or `numerical` scheme | at chosen instants (tau_k in {...}) |
+| `event_instants` | discrete time whose steps end when a condition on the state holds ({class}`~ddma.core.EventTime`, below), linked by an `exact` or `numerical` scheme | at event instants (tau_k in [..., ...]) |
 | `one_time` | a probability bound at one time fixed in advance, on a continuous-time random system ({mod}`ddma.methods.stochastic_deviation`) | says nothing about other times or several times together |
 | `steps` | discrete time with no link, or an `approximation` link | at every step (of the discretised model, not of the continuous-time system) |
 | `none` | a static map | no time |
@@ -217,14 +218,94 @@ C.cost_bound(x0)  # proven worst-case time, the sum of the chosen durations
   guarantee's status is then that of R-0074, new). Long steps need more room than short
   ones.
 
-**Room left** (not built):
+## Steps whose length the system decides (events)
 
-- *Durations decided by the system* (event-triggered sampling, `sharifikolarijani2018formal`):
-  the next instant comes when a condition on the state holds, so a transition knows only an
-  interval of durations and the abstraction is a timed one. The chooser `"system"` is
-  registered ({func}`~ddma.core.duration_choosers`) and refused by every builder; it needs a
-  time domain object of its own.
+Core part 11a (Anas, 25 Dec 2026). So far a clock or the controller said when a step ends. Many
+sensors work differently: they report when something has happened. A room thermometer sends the
+temperature when it has changed by one degree since the last message. After such a message the
+controller sets the heater and waits, without knowing for how long.
+
+**A step by hand.** A tank fills with 2 cm per minute and a bell rings at 6 cm. The controller
+knows only that the level is now between 3 and 4 cm. From 4 cm the bell rings after
+$(6 - 4)/2 = 1$ minute, from 3 cm after $(6 - 3)/2 = 1.5$ minutes. So the step lasts between 1 and
+1.5 minutes, and at its end the level is 6 cm, whatever it was before. The finite model stores
+exactly that: per cell and input an *interval* of durations, and the cells where the step can end.
+
+```python
+from ddma.core import Box, EventRule, RateFlow, SetTrigger, event_steps
+
+bell = EventRule(SetTrigger(Box([6.0], [float("inf")])), shortest=0.1, longest=10.0)
+tank = RateFlow(lambda u: [u[0]])  # the level rises with u cm per minute
+s = event_steps(tank, bell, [[3.0]], [[4.0]], [2.0], pieces=990)
+s.shortest, s.longest  # about 1 and 1.5; the level at the end is s.lo = s.hi = 6
+```
+
+**The rule** ({class}`~ddma.core.EventRule`) has a condition, a shortest wait and a longest wait.
+The shortest wait must be positive, so that not infinitely many events come in a finite time.
+The longest wait makes sure that the controller hears something. With `every=h` the condition is
+looked at only every $h$ (periodic checks).
+
+| condition | the step ends when |
+|---|---|
+| {class}`~ddma.core.ChangeTrigger` | a coordinate has changed by its threshold since the last reading (`ding2023synthesis`); the threshold may be part of the input |
+| {class}`~ddma.core.SetTrigger` | the state is in a set, for example a level is reached |
+| {class}`~ddma.core.RelativeErrorTrigger` | the state has moved far compared with its size (`tabuada2007event`, `sharifikolarijani2018formal`) |
+| {class}`~ddma.core.AnyMoment` | nobody knows why; the result then holds for every reason |
+
+Any object with the methods of {class}`~ddma.core.StepTrigger` works too.
+
+**A room with a heater** (`examples/room_event_readings.py`). The room cools towards 10 °C
+outside, $\dot x = -0.05 (x - 10) + u$ in degrees per minute, with heater $u \in \{0, 0.5, 1\}$.
+From 16.03 °C the goal is 19.5 to 21 °C.
+
+```python
+from ddma.methods.event_steps import build_event_abstraction
+
+rule = EventRule(ChangeTrigger([1.0]), shortest=0.1, longest=10.0)
+system = event_system(room, rule, flow=flow)
+tubes = OracleTubes(bounds, room, longest=10.0)  # bounds(t): an oracle for the time t
+A = build_event_abstraction(tubes, X, heaters, [100], rule, pieces=64, stay_in=X, system=system)
+
+ddma.reach_avoid(A, target)  # counts readings
+costs = ddma.cell_costs(A, target, step=step_durations(A)[1])  # the longest duration
+ddma.optimal_control(A, costs).cost_bound(x0)  # proven time, although no step has a known one
+```
+
+| a reading | proven number of readings | proven time | one run |
+|---|---|---|---|
+| after a change of 1 °C | at most 4 | at most 8.0 min | 4 readings, 6.7 min |
+| after a change of 0.5 °C | at most 9 | at most 10.2 min | 7 readings, 5.8 min |
+| every minute | at most 7 | at most 7 min | |
+
+- **What is proven.** "x lies in the cell" is a feedback refinement relation from the system with
+  events to the model (new, reviewed: R-0275), so every solver for
+  safety, reaching and temporal logic applies. Results count readings, not minutes: the time
+  scope is `event_instants`, and a goal such as "within 5 minutes" does not carry over
+  ({func}`~ddma.core.carry_over`). A bound on the time comes from the costs, as above.
+- **Between the readings.** `avoid` and `stay_in` keep only the steps in which the state is clear
+  at *all* times, checked on the states of the whole step and not with the speed margin.
+- **Bounds on the flow.** {class}`~ddma.core.RateFlow` for constant rates,
+  {class}`~ddma.core.OracleFlow` with `between`, or {class}`~ddma.core.OracleTubes`, which makes
+  bounds for all times out of any successor oracle and a bound on the speed (R-0065).
+- **`pieces`**: into how many parts the waiting time is cut. More parts give shorter intervals and
+  take longer. Doubling never makes the interval longer, if the bounds on the flow do not get worse.
+- **Sources.** Sharifi Kolarijani and Mazo (2018, Sec. III) compute such intervals for a linear loop
+  with a given feedback, Ding, Hashimoto and Takai (2023, Defs. 5 and 6) look for a controller of an
+  epidemic model. The general form here is ddma's own; the two waits are too.
+- **Networks.** Parts with events of their own end their steps at different times, so
+  {func}`~ddma.core.interconnect` refuses them. Wire the continuous-time systems and give the
+  network one rule.
+- **Time domain.** {class}`~ddma.core.EventTime` is a kind of {class}`~ddma.core.DiscreteTime`
+  with no period: moves are counted. It is never equal to a clock with a period, so the two are
+  not chained by accident.
+
+## Room left
+
+Not built:
+
 - *Distances that allow a mismatch in timing* between signals (the Skorokhod distance,
   `deshmukh2017quantifying`): signals carry their own time stamps (CR-1), so such a distance
   is a new function beside {func}`~ddma.core.signal_distance`.
-- MATLAB has no durations yet.
+- Costs that grow with the true duration of a step inside the solvers' lower bounds, and timed
+  models that keep the clock (`sharifikolarijani2018formal` ends in a timed automaton).
+- MATLAB has no durations and no events yet.

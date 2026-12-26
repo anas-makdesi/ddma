@@ -33,14 +33,14 @@ pairs that break it, which keeps the relation a feedback refinement (disabling i
 Reissig et al. 2017, Def. V.2 quantifies over enabled inputs only [elementary]). Long steps
 then need more room than short ones.
 
-**Room left** (Anas, 2026-12-15: the controller chooses now, the rest later):
+**Durations decided by the system** (Anas, 2026-12-15: the controller first, the system
+later; built 2026-12-26). The next instant comes when a condition on the state is met, so an
+abstract transition knows only an interval of possible durations. That is a system of its own,
+:mod:`ddma.core.events`; the functions here refuse the chooser ``"system"`` and name it.
+:func:`step_durations` reads the shortest and longest duration of a step off both kinds.
 
-- *durations decided by the system* (event-triggered sampling): the next instant comes when
-  a condition on the state is met, so an abstract transition knows only an interval of
-  possible durations and the abstraction becomes a timed one (`sharifikolarijani2018formal`).
-  The chooser ``"system"`` is registered (:func:`duration_choosers`) and refused by every
-  builder here; it needs a time domain object of its own (the time domain is an object, so
-  it is a sibling, not a change).
+**Room left**:
+
 - *distances that allow a mismatch in timing* (the Skorokhod distance of
   `deshmukh2017quantifying`) between signals sampled at different instants: the signals of
   CR-1 carry their own time stamps, so such a distance is a new function beside
@@ -68,6 +68,7 @@ __all__ = [
     "input_durations",
     "keep_clear",
     "register_duration_chooser",
+    "step_durations",
     "with_durations",
 ]
 
@@ -88,17 +89,18 @@ _CHOOSERS: dict[str, tuple[bool, str]] = {
     ),
     "system": (
         False,
-        "the system decides when the step ends (event-triggered sampling); an abstract "
-        "transition knows an interval of durations only (sharifikolarijani2018formal); "
-        "room left, no builder yet",
+        "the system decides when the step ends (a condition on the state is met), so it is no "
+        "part of the input; use ddma.core.event_system and "
+        "ddma.methods.event_steps.build_event_abstraction (sharifikolarijani2018formal)",
     ),
 }
 
 
 def duration_choosers() -> Mapping[str, tuple[bool, str]]:
-    """Who may choose the duration of a step (read-only view): name -> (whether ddma builds
-    abstractions for it, description). ``"controller"`` is built; ``"system"``
-    (event-triggered) is registered as room only. Extend with
+    """Who may choose the duration of a step (read-only view): name -> (whether the builders of
+    this module accept it as part of the input, description). ``"controller"`` is accepted;
+    ``"system"`` (event-triggered) has its own system and builder, which the description
+    names. Extend with
     :func:`register_duration_chooser`."""
     return MappingProxyType(_CHOOSERS)
 
@@ -140,7 +142,7 @@ class Durations:
         """Raise ``NotImplementedError`` unless builders accept this chooser."""
         if not _CHOOSERS[self.chooser][0]:
             raise NotImplementedError(
-                f"durations chosen by {self.chooser!r} are room only so far: "
+                f"durations chosen by {self.chooser!r} cannot be part of the input: "
                 + _CHOOSERS[self.chooser][1]
             )
 
@@ -375,6 +377,20 @@ def input_durations(abst) -> np.ndarray:
     if d is None:
         raise ValueError("this abstraction has no durations")
     return np.asarray(d, float).reshape(-1)
+
+
+def step_durations(abst) -> tuple[np.ndarray, np.ndarray]:
+    """``(shortest, longest)``, each (|Q|, |P|): the least and the largest time that a step
+    from abstract state :math:`q` under abstract input :math:`p` can last. Equal when the
+    controller chooses the duration (:func:`input_durations`), an interval when the system
+    decides (:func:`ddma.methods.event_steps.build_event_abstraction`). The largest is the
+    running cost of time to target, ``ddma.cell_costs(step=step_durations(abst)[1])``. Raises
+    ``ValueError`` when ``abst`` has no durations."""
+    lo, hi = getattr(abst, "shortest_steps", None), getattr(abst, "longest_steps", None)
+    if lo is not None and hi is not None:
+        return np.array(lo, float), np.array(hi, float)
+    d = np.repeat(input_durations(abst)[None, :], abst.n_states, axis=0)
+    return d, d.copy()
 
 
 def keep_clear(abst, unsafe: np.ndarray) -> np.ndarray:

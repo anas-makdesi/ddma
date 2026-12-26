@@ -206,6 +206,12 @@ class RateFlow:
         b = np.maximum(_times_out(t0, r_hi)[1], _times_out(t1, r_hi)[1])
         return _sum_out(lo, a, a)[0], _sum_out(hi, b, b)[1]
 
+    def moved_between(self, lo, hi, u, t0, t1) -> tuple[np.ndarray, np.ndarray]:
+        """Boxes that hold :math:`x(t) - x(0)` at all times from ``t0`` to ``t1``: with constant
+        rates it does not depend on the start [elementary]."""
+        zero = np.zeros_like(lo)
+        return self.tube_between(zero, zero, u, t0, t1)
+
     def times_in(self, lo, hi, u, S_lo, S_hi, t1) -> tuple:
         """The times in ``[0, t1]`` at which a state can lie in the box ``[S_lo, S_hi]``, see
         :class:`ModeFlowBounds`. Per coordinate :math:`l_i + r^{lo}_i t \\le S^{hi}_i` and

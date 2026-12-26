@@ -212,6 +212,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0180 | grids along two slanted directions: each is a codebook with one straight-line extra coordinate (R-0176), and a lower bound on the number of regions that two unstable states need | elementary (2026-12-24); no novelty claimed | not claimed in code |
 | R-0181 | finite model of a hybrid system (regions, guards, resets) with steps of fixed length: related by a feedback refinement when pairs that could leave a region or jump twice are refused | new, reviewed (2026-12-24) | {func}`~ddma.core.build_hybrid_abstraction` |
 | R-0230 | several jumps in one step of a hybrid system: feedback refinement when every run makes at most $K$ jumps (`max_jumps`), found by following the place and the time of each jump | new, reviewed (2026-12-25) | {func}`~ddma.core.build_hybrid_abstraction` |
+| R-0275 | steps that end when a condition on the state holds (event-triggered): an interval of durations and the successors per cell and input, a feedback refinement of the system with events, time to target, all times of a step | new, reviewed (2026-12-26) | {func}`~ddma.core.event_steps`, {func}`ddma.methods.event_steps.build_event_abstraction` |
 
 ## Retired IDs
 
