@@ -11,7 +11,8 @@ such a line at every later reading.
 **The finite model** (the source's Def. 6). It has two kinds of states for every grid point
 :math:`\\tilde x`:
 
-- *start*: the box of half-width :math:`\\eta/2` around :math:`\\tilde x`. The first reading may
+- *start*: the box of half-width :math:`\\eta/2` around :math:`\\tilde x`, without its face
+  :math:`x_j = \\tilde x_j - \\eta_j / 2`, which belongs to the box below. The first reading may
   come from anywhere;
 - *line*: the part of that box with :math:`x_j = \\tilde x_j`. Every later reading lies in one.
 
@@ -24,10 +25,10 @@ cells there that the bounds meet at a time at which the step can end.
 **Where ddma departs from the source** (new, reviewed: R-0276).
 
 - The source's condition (i), "the event comes at the upper line", does not ask whether some runs
-  reach the lower line first; its condition (ii) does ask the mirrored question. Without the
+  reach the lower line first; its condition (ii) is meant to ask the mirrored question. Without the
   question the model can miss a successor and Thm. 1 fails (an example is in the tests and on the
-  method page). ddma looks at both lines at once, so nothing is missed, and a cell from which some
-  runs go up and others down is allowed with both successors.
+  method page). ddma looks at both lines at once, so nothing is missed. When all runs are known to
+  have had their event, a cell from which some go up and others down keeps both successors.
 - In the first step the source shifts the threshold so that the event comes on a line in the
   expected direction. ddma lets the first step end on either of the two lines.
 - With the durations of the steps the model also bounds the time to the target.
@@ -263,8 +264,10 @@ class LineAbstraction:
             self.assumptions,
             sources=(*LINE_SOURCES, MIXED_MONOTONE),
             results=(EVENT_RESULT, LINE_RESULT),
-            note="every step of every run ends in a successor of its cell and lasts between "
-            "`shortest` and `longest`",
+            note="every step of every run ends in a line cell that is a successor of its cell and "
+            "lasts between `shortest` and `longest`; the first reading lies in a start box "
+            "(without its lower face along the triggering coordinate), every later one in a "
+            "line cell",
             time_scope=TimeScope("event_instants"),
         )
 
@@ -273,7 +276,8 @@ class LineAbstraction:
         return self.transitions
 
     def cell_boxes(self) -> tuple[np.ndarray, np.ndarray]:
-        """``(lo, hi)`` (|Q|, n): the cells; the line cells have no extent along ``axis``."""
+        """``(lo, hi)`` (|Q|, n): the cells; the line cells have no extent along ``axis``. The
+        lower face of a start box along ``axis`` belongs to the start box below."""
         x, h = self.points, np.tile(self.eta / 2, (self.n_points, 1))
         flat = h.copy()
         flat[:, self.axis] = 0.0
@@ -303,7 +307,11 @@ class LineAbstraction:
 
     def restrict(self, S: Box) -> LineAbstraction:
         """The model without the steps that could leave the box ``S`` on their way. Results on
-        it hold at all times, not only at the readings (R-0275, item 4)."""
+        it hold at all times, not only at the readings (R-0275, item 4). Restricting twice keeps
+        the state in both boxes."""
+        if self.stays_in is not None:
+            lo = np.maximum(S.lo, self.stays_in.lo)
+            S = Box(lo, np.maximum(lo, np.minimum(S.hi, self.stays_in.hi)))
         tol = _TOL * self.eta
         with np.errstate(invalid="ignore"):
             ok = np.all((self.path_lo >= S.lo - tol) & (self.path_hi <= S.hi + tol), axis=2)
@@ -435,10 +443,12 @@ def build_line_abstraction(
       (``(1, 2, 3)`` with ``eta[axis] = 0.01``: 0.01, 0.02, 0.03);
     - ``region``: a box on which ``d`` has these properties (None: everywhere). A step for which
       the bounds leave it is disabled;
-    - ``exists(points) -> bool``: which grid points can occur (None: all). Every state the system
-      can be in, and that lies in the cell of some grid point, must lie in the cell of a point
-      that exists; for example the points with :math:`S + I \\le 1` when these are fractions of a
-      population. Others are left out as successors;
+    - ``exists(points) -> bool``: which points of the infinite grid can occur (None: all), those
+      outside ``X`` included. The nearest grid point of every state the system can be in must
+      exist. For example the points with :math:`S + I \\le 1`, when these are fractions of a
+      population *and 1 is a multiple of both grid steps*; with steps of 0.3 the state
+      (0.76, 0.2) has the nearest point (0.9, 0.3), so that one would have to exist too. Points
+      that do not exist are left out as successors;
     - ``dt``, ``horizon``: time step of the integrator, and how long a step is followed. A pair
       from which not every run is known to have its event by then is disabled;
     - ``origin``: where ``d`` comes from, for the record.
@@ -571,8 +581,8 @@ def _assumptions(region, partial, dt, origin) -> tuple:
         out.append(
             Assumption(
                 "states_that_exist",
-                "every state of the system in a cell of the grid lies in the cell of a grid "
-                "point that exists (given as a function of the points)",
+                "the nearest grid point of every state of the system, also outside X, exists "
+                "(given as a function of the points)",
                 origin="given",
             )
         )
@@ -669,7 +679,8 @@ def reach_and_stay(
     ``safe_states``, ``target_states`` (|Q|,): which abstract states count as safe and as in the
     target; default: those whose cell lies in the box. The source takes fewer (the points whose
     *two* neighbouring cells on each side fit)."""
-    going, staying = model.restrict(safe), model.restrict(target)
+    going = model.restrict(safe)
+    staying = going.restrict(target)  # in both boxes, if the target is not inside `safe`
     ok = model.states_inside(safe) if safe_states is None else np.asarray(safe_states, bool)
     goal = model.states_inside(target) if target_states is None else np.asarray(target_states, bool)
     s = staying.transitions.safety(goal & ok)

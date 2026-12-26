@@ -906,8 +906,8 @@ def _sirs_epidemic(b):
     """Epidemic of Ding et al. 2023, sampled by the harness: the growth bound of
     [reissig2017feedback], Thm. VIII.5, with the matrix of ``lipschitz_matrix`` on the state
     set, and the flow bounds that follow from it [elementary]. The sampled step is classical
-    Runge-Kutta, whose error the bound does not cover, and runs that leave the state set are not
-    covered either (they fail the task), so the knowledge is marked uncertified."""
+    Runge-Kutta, whose error the bound does not cover, and neither does it cover runs that leave
+    the state set between two samples, so the knowledge is marked uncertified."""
     from ..benchmarks import sirs_epidemic as se
     from ..core import is_discrete_time
     from ..core.exponential import matrix_exponential

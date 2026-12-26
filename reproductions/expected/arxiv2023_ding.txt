@@ -1,0 +1,21 @@
+Ding, Hashimoto, Takai 2023: event-triggered measures against an epidemic
+  decomposition function: source's (9), (10); states: interior
+    target: stays in 138 of 142 line states; reach: 432 of 432 line states won, 5 of 5 starts of Figs. 4 and 5 won
+  decomposition function: source's (9), (10); states: all cells inside
+    target: stays in 168 of 234 line states; reach: 492 of 594 line states won, 5 of 5 starts of Figs. 4 and 5 won
+  decomposition function: sharper; states: interior
+    target: stays in 142 of 142 line states; reach: 432 of 432 line states won, 5 of 5 starts of Figs. 4 and 5 won
+  decomposition function: sharper; states: all cells inside
+    target: stays in 177 of 234 line states; reach: 492 of 594 line states won, 5 of 5 starts of Figs. 4 and 5 won
+  run of Figs. 6 and 7, choices read off Fig. 7:
+    event times 37 50 73 89 106 124 140 159 175 194
+    figure      37 50 72 89 106 124 140 159 175 194  (gap <= 0.5)
+    source's function, interior: 6 of 11 choices allowed, 10 lead to won states only
+    sharper, all cells inside: 10 of 11 choices allowed, 11 lead to won states only
+  closed loops with (37) to (40), 200 days (cost (42); Fig. 7's run: 381)
+    from (0.50, 0.070): 11 changes, in XF for good from day 60 (reading 3); cost 357; the fastest choice is proven to need at most 32 days
+    from (0.65, 0.070): 11 changes, in XF for good from day 24 (reading 1); cost 377; the fastest choice is proven to need at most 10 days
+    from (0.80, 0.070): 9 changes, in XF for good from day 74 (reading 3); cost 374; the fastest choice is proven to need at most 20 days
+    from (0.80, 0.055): 12 changes, in XF for good from day 23 (reading 2); cost 393; the fastest choice is proven to need at most 16 days
+    from (0.80, 0.085): 9 changes, in XF for good from day 72 (reading 3); cost 376; the fastest choice is proven to need at most 23 days
+  (42) as printed from (0.80, 0.085): cost 341 (constraints kept: True), u = 0.26 from day 20 to day 168

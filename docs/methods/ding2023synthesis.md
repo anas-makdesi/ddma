@@ -61,9 +61,9 @@ days = ctrl.time[model.state_of([0.80, 0.085], start=True)]  # proven time to th
 ## Where ddma departs from the source
 
 **The source's Theorem 1 has a gap.** Its model has two kinds of steps. Kind (i) ends on the upper
-line, kind (ii) on the lower one. For kind (ii) the source asks that no run can reach the upper line
-first. For kind (i) it does not ask the mirrored question, and then the model can miss the end of a
-real run.
+line, kind (ii) on the lower one. For kind (ii) the source means to ask that no run can reach the
+upper line first. For kind (i) it does not ask the mirrored question, and then the model can miss the
+end of a real run, for the same input and threshold.
 
 *Example.* $\gamma = 0.15$, $\xi = 0.02$, $u = 0.26$, $\eta_S = 0.001$, threshold 0.01, and a safe set
 with $S \ge 0.40$. Take the cell $I = 0.03$, $S \in [0.4305, 0.4315]$. Here
@@ -76,8 +76,14 @@ $uS - \gamma \approx 0.112 - 0.15 < 0$, so $I$ first falls; later $S$ has grown 
 Both corners of the bounds reach 0.04, so the source's model has the step to $I = 0.04$. It has none
 to $I = 0.02$, because the upper corner never gets there. The real run from $S = 0.4305$ ends in a
 cell the model does not know. ddma looks at both lines together and gives both successors
-(`tests/test_event_lines.py`). On the source's own grid, $\eta_S = 0.01$, no such cell occurs, so its
-example stands.
+(`tests/test_event_lines.py`). On the source's own grid, $\eta_S = 0.01$, and with its own function
+(9), (10), no such cell occurs, so its example stands.
+
+*A slip in kind (ii).* The printed test, $\hat\phi_I < \tilde I + \varepsilon$, is about the *lower*
+corner (page 16 of the source calls $\phi$ the upper one, against its (8)). It should be about the
+upper corner. As printed it would miss a step on the source's own grid: from $S = 0.795$, $I = 0.09$
+with $u = 0.22$, $I$ reaches 0.10 after 7.2 days, while the model has the step to 0.08 only. The text
+above and all numbers below use the intended reading.
 
 Other differences:
 
@@ -103,7 +109,7 @@ Other differences:
 
 Not reproduced, or different:
 
-- With the model exactly as printed, 6 of the 11 choices of the run in Fig. 7 are allowed. With the
+- With the source's function and its interior sets, 6 of the 11 choices of the run in Fig. 7 are allowed. With the
   sharper function and all cells that lie inside, 10 of 11 are, and all 11 lead to won cells only. The
   run touches $I = 0.05$, which the source's own interior set leaves out.
 - **Optimal control (42).** As printed, (42) asks for the target at day 200 only. Its best input

@@ -109,6 +109,20 @@ def test_refuses(change):
         build_line_abstraction(drift, **{**kw, **change})
 
 
+def test_stay_keeps_in_both_boxes():
+    # x2 rises to about 0.98 between two readings: allowed by the target, not by the safe set
+    def bump(x, x_hat, u):
+        v = -20 * x[:, 1] + 20 * np.sin(np.pi * x[:, 0]) ** 2
+        return np.stack([u[:, 0], v], axis=1)
+
+    X = Box([-3.0, -3.0], [3.0, 3.0])
+    A = build_line_abstraction(bump, X, [1, 1], 0, [[1.0], [-1.0]], [1], dt=0.01, horizon=3)
+    q = A.state_of([0.0, 0.0])
+    safe, target = Box([-3.0, -1.0], [3.0, 0.7]), Box([-3.0, -1.0], [3.0, 2.0])
+    assert reach_and_stay(A, target, target).stay[q]
+    assert not reach_and_stay(A, safe, target).stay[q]
+
+
 # ------------------------------------------------------------------ the epidemic
 @pytest.mark.parametrize("d", [se.decomposition, se.tight_decomposition])
 def test_decomposition_functions(d):
@@ -123,11 +137,12 @@ def test_decomposition_functions(d):
         assert np.all(d(x, y + z, u)[:, i] <= d(x, y, u)[:, i] + 1e-14)
 
 
-def test_first_theorem_needs_both_lines():
+@pytest.mark.parametrize("d", [se.decomposition, se.tight_decomposition])
+def test_first_theorem_needs_both_lines(d):
     # the source's condition (i) looks only at the upper line. Both bounds reach I = 0.04
     # without the lower line having been excluded, yet some runs reach I = 0.02 first
     A = build_line_abstraction(
-        se.tight_decomposition, Box([0.35, 0.0], [0.80, 0.06]), [0.001, 0.01], 1, [[0.26]], [1],
+        d, Box([0.35, 0.0], [0.80, 0.06]), [0.001, 0.01], 1, [[0.26]], [1],
         region=PLANE, exists=se.exists, dt=0.05, horizon=100,
     )  # fmt: skip
     q = A.state_of([0.431, 0.03])

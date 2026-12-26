@@ -20,7 +20,7 @@ the exact state), and any number for the cost. It prints no table of results, so
 is with its figures.
 
 Findings:
-- With the definitions as printed the run of Figs. 6 and 7 is not allowed: X~F is the interior
+- With the printed state sets the run of Figs. 6 and 7 is not allowed: X~F is the interior
   of XF, so I = 0.05 is no target state, but the run is read there again and again. With all
   cells inside XF as target states, and the sharper decomposition function, every choice of the
   run leads to won states only.
@@ -214,7 +214,7 @@ def main():
     print("    event times " + " ".join(f"{r[0]:.0f}" for r in run[1:]))
     print("    figure      " + " ".join(str(t) for t in FIG7_TIMES) + f"  (gap <= {gap:.1f})")
     for key, name in (
-        (("source's (9), (10)", "interior"), "as printed"),
+        (("source's (9), (10)", "interior"), "source's function, interior"),
         (("sharper", "all cells inside"), "sharper, all cells inside"),
     ):
         k = controllers[key]
@@ -242,8 +242,8 @@ def main():
     top = np.flatnonzero(u > 0.2599)
     top = top[: np.argmax(np.diff(top) > 1) + 1]  # the first unbroken stretch at 0.26
     print(
-        f"  (42) as printed from (0.80, 0.085): cost {cost:.0f} (constraints kept to "
-        f"{max(-margin, 0):.0e}), u = 0.26 from day {4 * top[0]} to day {4 * (top[-1] + 1)}"
+        f"  (42) as printed from (0.80, 0.085): cost {cost:.0f} (constraints kept: "
+        f"{margin > -1e-6}), u = 0.26 from day {4 * top[0]} to day {4 * (top[-1] + 1)}"
     )
 
 

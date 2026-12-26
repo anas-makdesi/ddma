@@ -32,7 +32,7 @@ from ..catalogue._helpers import _summary
 from ..catalogue._knowledge import knowledge
 from ..catalogue._reach import _avoid_boxes, _cells_inside, _cells_meeting, reach_grid
 from ..comparison._core import register
-from ..core import Box, Citation, FiniteSet
+from ..core import Citation, FiniteSet
 from ..core.builders import Scope
 from ..core.events import ChangeTrigger, EventRule, event_system
 from ..core.relations import RelationError
@@ -286,11 +286,13 @@ def _event_steps_reach(view, ctx):
     X = view.sets["X"]
     Xp, inputs, _ = reach_grid(view, ctx)
     ms, longest = _event_options(ctx)
+    lo, hi = Xp.cell_boxes(np.arange(Xp.n_cells))
+    if np.any(lo.min(axis=0) < X.lo) or np.any(hi.max(axis=0) > X.hi):
+        raise NotApplicable("needs cells inside the state set (not grid='centred_unclipped')")
     if float(Xp.n_cells) * len(inputs) * len(ms) * longest > 5e7:
         raise NotApplicable("too many (cell, input, threshold, base period) combinations")
     W = view.system.disturbance.support if view.system.disturbance is not None else None
     w_c = np.zeros(view.system.n_w or 0) if W is None else (np.asarray(W.lo) + np.asarray(W.hi)) / 2
-    lo, hi = Xp.cell_boxes(np.arange(Xp.n_cells))
     points = np.array([[*u, m] for u in inputs for m in ms])
     trigger = ChangeTrigger(WidthThreshold((hi - lo).max(axis=0)))
     rule = EventRule(trigger, shortest=h, longest=longest * h, every=h)
@@ -300,7 +302,6 @@ def _event_steps_reach(view, ctx):
         flow, X, points, Xp, rule, system=concrete, method_name="ddma.event_steps.reach"
     )
     avoid_boxes = _avoid_boxes(view.spec.sets.get("avoid")) or []
-    dom = Box(np.minimum(lo.min(axis=0), X.lo), np.maximum(hi.max(axis=0), X.hi))
     on = np.array(abst.enabled, bool)
     last = np.rint(step_durations(abst)[1] / h).astype(int)
     for p, point in enumerate(points):
@@ -309,7 +310,7 @@ def _event_steps_reach(view, ctx):
             if not going.any():
                 break
             a, b = flow.at(j, lo, hi, point)
-            good = np.all((a >= dom.lo) & (b <= dom.hi), axis=1)
+            good = np.all((a >= X.lo) & (b <= X.hi), axis=1)
             for B in avoid_boxes:
                 good &= ~np.all((a <= B.hi) & (b >= B.lo), axis=1)
             on[:, p] &= good | ~going
