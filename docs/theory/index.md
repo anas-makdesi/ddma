@@ -166,6 +166,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0223](R-0223.md) | the smallest gap between two controllers as a function of the slope: convex, not increasing, equal to the largest difference on equal inputs above the slope of one controller; which slope gives the best bound; bounds on pairs of boxes [elementary]; the merged network | elementary, item 5 published; Habeeb, Gupta and Prabhakar 2024 (`habeeb2024approximate`), Prop. 1, Thm. 2 | {mod}`ddma.methods.controller_conformance` |
 | [R-0227](R-0227.md) | one step of dynamic programming on the finite model of a network from one small table per part, without the full table; with joint inputs, an extra state for the outside, its cost, and small probabilities dropped per part [elementary] | Esmaeil Zadeh Soudjani, Abate and Majumdar 2015 (`soudjani2015dynamic`), Secs. 3, 4; Boutilier, Dearden and Goldszmidt 2000 (`boutilier2000stochastic`) | {class}`ddma.core.FactoredTransitions` |
 | [R-0239](R-0239.md) | contracts with a time limit between the parts of a network in discrete time (timetables, deadlines, back within): composition of safety promises [published]; checks with monitors, sets of states per monitor state, controllers of single parts, timetables from attractors [elementary]; "some day" does not compose | published, additions elementary; Abadi and Lamport 1995 (`abadi1995conjoining`), Thm. 3; Apaza-Perez and Girard 2021 (`apazaperez2021compositional`), Alg. 1 | {func}`ddma.core.check_contracts`, {class}`ddma.core.Promise`, {mod}`ddma.methods.promise_control`, {mod}`ddma.methods.attractivity_contracts` |
+| [R-0240](R-0240.md) | promises between the parts of a network found by a search over their sizes: valid choices keep all promises [published]; the smallest valid choice by an iteration that only grows, or none [algorithm published, proof elementary]; the largest equal share by bisection, growth of single promises, controllers that read a neighbour [elementary] | published, additions elementary; Eqtami and Girard 2019 (`eqtami2019quantitative`), Alg. 2; Saoud, Girard and Fribourg 2021 (`saoud2021contract`), Thm. 1 | {mod}`ddma.methods.promise_search`, {func}`ddma.methods.promise_control.control_part` |
 
 ## New results (statements kept private until published)
 
@@ -358,4 +359,5 @@ R-0222
 R-0223
 R-0227
 R-0239
+R-0240
 ```
