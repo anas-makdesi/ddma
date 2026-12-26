@@ -81,7 +81,7 @@ grid error is counted inside the backward pass and not once per part on top.
 
 This is not an error of the paper, which reports simulated frequencies there. It shows that the choice of the promise decides what can be proven.
 
-**Not reproduced:** the learning curves, the traffic lights and the grid world of Kazemi et al.; the controllers and Fig. 2 of Lavaei et al. See {doc}`/REPRODUCTION`.
+**Not reproduced:** the learning curves, the traffic lights and the grid world of Kazemi et al.; the controllers and Fig. 2 of Lavaei et al. See {doc}`the reproduction page </guides/reproduction>`.
 
 ## Pitfalls
 
