@@ -124,8 +124,7 @@ def test_sample_transitions_follow_the_model():
     Xs, Us, Xn = L0.sample_transitions(np.random.default_rng(4), 20).arrays()
     np.testing.assert_allclose(Xn, L0.step(Xs, Us))
     noisy = DiscreteTimeSystem(lambda x, u, w: x, X, U, measurement_noise=W)
-    with pytest.raises(NotImplementedError, match="M4.1"):
-        noisy.sample_transitions(np.random.default_rng(0), 3)
+    assert not noisy.sample_transitions(np.random.default_rng(0), 3).sampling.exact_states
     with pytest.raises(ValueError, match="no disturbance set"):
         DiscreteTimeSystem(lambda x, u, w: x, X, U, n_w=1).sample_transitions(
             np.random.default_rng(0), 3

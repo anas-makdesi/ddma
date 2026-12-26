@@ -1180,7 +1180,13 @@ class RelationKind:
     - ``results``: theory-register IDs (``docs/theory/index.md``) of the transfer results;
     - ``partial``: the move condition is asked of most states only; every relation of the
       kind states how many (:attr:`Relation.coverage`), and the kind transfers none of
-      ``"control"``, ``"verification"`` and ``"negative"``, which speak of every state.
+      ``"control"``, ``"verification"`` and ``"negative"``, which speak of every state;
+    - ``goals``: per side and per transfer, the features of a goal the kind keeps (names in
+      :func:`ddma.core.goal_features`), read by :func:`ddma.core.carry_over`. A transfer with no
+      entry carries no goal: state one only with a citation in ``sources`` or ``goal_sources``;
+    - ``goal_conditions``: per transfer, what must be true besides, as text; ``goal_sources``,
+      ``goal_results``: citations and theory-register IDs of the transfer of goals (default
+      ``sources`` and none).
     """
 
     key: str
@@ -1201,6 +1207,10 @@ class RelationKind:
     refine: Callable | None = None
     play: Mapping = field(default_factory=dict)
     partial: bool = False
+    goals: Mapping = field(default_factory=dict)
+    goal_conditions: Mapping = field(default_factory=dict)
+    goal_sources: tuple = ()
+    goal_results: tuple = ()
 
     def to_dict(self) -> dict:
         """Plain-data form, the same fields as the JSON table (the hooks ``check``,
@@ -1225,6 +1235,12 @@ class RelationKind:
             "results": list(self.results),
             "stochastic": bool(self.stochastic),
             **({"partial": True} if self.partial else {}),
+            "goals": {
+                side: {t: sorted(v) for t, v in kept.items()} for side, kept in self.goals.items()
+            },
+            "goal_conditions": dict(self.goal_conditions),
+            "goal_sources": [s.to_dict() for s in self.goal_sources],
+            "goal_results": list(self.goal_results),
         }
 
 
@@ -1267,6 +1283,17 @@ def register_relation_kind(kind: RelationKind, replace: bool = False) -> Relatio
         raise ValueError("a relation kind needs a check of its side conditions")
     if kind.compose is not None and not kind.compose_sources:
         raise ValueError("a composition rule is registered only with a citation")
+    for side, kept in kind.goals.items():
+        extra = set(kept) - set(kind.transfers.get(side, ()))
+        if extra:
+            raise ValueError(
+                f"goals of {kind.key!r} name {sorted(extra)}, which the kind does not transfer "
+                f"with the {side} system on the left"
+            )
+    object.__setattr__(
+        kind, "goals", {s: {t: frozenset(v) for t, v in g.items()} for s, g in kind.goals.items()}
+    )
+    object.__setattr__(kind, "goal_results", _results(kind.goal_results))
     object.__setattr__(kind, "results", _results(kind.results))
     object.__setattr__(kind, "compose_results", _results(kind.compose_results))
     _REGISTRY[kind.key] = kind
@@ -1977,6 +2004,7 @@ class Player:
 
 
 _REFINE = {
+    "feedback_refinement": _lazy(".refinement", "_refine_feedback"),
     "alternating_simulation": _lazy(".refinement", "_refine_alternating"),
     "probabilistic_alternating_simulation": _lazy(".random_abstraction", "_refine_policy"),
     "stochastic_simulation": _lazy(".random_abstraction", "_refine_policy"),
@@ -2037,6 +2065,12 @@ def _load_builtin() -> None:
                 partial=bool(e.get("partial", False)),
                 refine=_REFINE.get(e["key"]),
                 play=dict(_PLAY.get(e["key"], {})),
+                goals=e.get("goals", {}),
+                goal_conditions=dict(e.get("goal_conditions", {})),
+                goal_sources=tuple(
+                    Citation(s["key"], s["location"]) for s in e.get("goal_sources", ())
+                ),
+                goal_results=tuple(e.get("goal_results", ())),
             ),
             replace=True,
         )

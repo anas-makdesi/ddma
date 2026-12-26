@@ -530,6 +530,20 @@ function of the network (Zamani and Arcak 2018; R-0046); see
 .. autoclass:: ddma.methods.compositional.NetworkSimulationFunction
    :members: value, level, output_bound, as_abstraction
 
+Optimized rectangular partitions (``ddma.methods.partition_optimization``)
+--------------------------------------------------------------------------
+
+Grid lines placed where they make the model of a monotone map tightest, for a given number of
+cells (Makdesi and Zamani 2026; R-0210); see :doc:`../methods/makdesi2026rectangular`.
+
+.. automodule:: ddma.methods.partition_optimization
+   :no-members:
+
+.. autofunction:: ddma.methods.partition_optimization.optimize_partition
+.. autoclass:: ddma.methods.partition_optimization.OptimizedPartition
+.. autofunction:: ddma.methods.partition_optimization.partition_volume
+.. autofunction:: ddma.methods.partition_optimization.optimal_cuts
+
 Optimized cell shapes (``ddma.methods.cell_shape``)
 ---------------------------------------------------
 
@@ -1486,6 +1500,28 @@ R-0183); see :doc:`../methods/girard2012synthesis`.
 .. autofunction:: ddma.methods.simplex_control.simplex_feedback
 .. autofunction:: ddma.methods.simplex_control.invariance_feedback
 
+Hybridization on a mesh (``ddma.methods.hybridization``)
+--------------------------------------------------------
+
+A nonlinear system replaced by affine or multi-affine ones on the cells of a mesh, and its reachable
+set for all times (Asarin, Dang and Girard 2007; R-0218); see
+:doc:`../methods/asarin2007hybridization`.
+
+.. automodule:: ddma.methods.hybridization
+   :no-members:
+
+.. autoclass:: ddma.methods.hybridization.MeshHybridization
+   :members: error, precision, linear_bounds, violation, hybrid_system, guarantee
+.. autofunction:: ddma.methods.hybridization.reachable_cells
+.. autoclass:: ddma.methods.hybridization.ReachableCells
+   :members: contains, hull
+.. autofunction:: ddma.methods.hybridization.affine_pieces
+.. autofunction:: ddma.methods.hybridization.lipschitz_error
+.. autofunction:: ddma.methods.hybridization.curvature_error
+.. autofunction:: ddma.methods.hybridization.multiaffine_error
+.. autofunction:: ddma.methods.hybridization.trace_distance
+.. autofunction:: ddma.methods.hybridization.attractor_precision
+
 Timed automata (``ddma.methods.timed_automata``)
 ------------------------------------------------
 
@@ -1513,6 +1549,33 @@ R-0184); see :doc:`../methods/alur1994theory`.
 .. autofunction:: ddma.methods.timed_automata.next_region
 .. autofunction:: ddma.methods.timed_automata.clock_regions
 .. autofunction:: ddma.methods.timed_automata.region_bound
+
+Timed automata with zones (``ddma.methods.clock_zones``)
+--------------------------------------------------------
+
+Which locations of a timed automaton can be reached, with sets of clock readings (Behrmann, Bouyer,
+Larsen and Pelánek 2006; R-0220); see :doc:`../methods/behrmann2006lower`.
+
+.. automodule:: ddma.methods.clock_zones
+   :no-members:
+
+.. autofunction:: ddma.methods.clock_zones.reach
+.. autoclass:: ddma.methods.clock_zones.ZoneReach
+.. autoclass:: ddma.methods.clock_zones.ZoneGraph
+   :members: n_states, n_edges, zone, reachable, find, run, letters, finite_transitions, as_abstraction
+.. autoclass:: ddma.methods.clock_zones.ZoneRun
+.. autoclass:: ddma.methods.clock_zones.ZoneMembership
+   :members: contains
+.. autofunction:: ddma.methods.clock_zones.with_invariants
+.. autoclass:: ddma.methods.clock_zones.Zone
+   :members: where, is_empty, contains, includes, describe
+.. autofunction:: ddma.methods.clock_zones.extrapolate
+.. autodata:: ddma.methods.clock_zones.EXTRAPOLATIONS
+   :no-value:
+.. autofunction:: ddma.methods.clock_zones.simulated
+.. autofunction:: ddma.methods.clock_zones.clock_bounds
+.. autoclass:: ddma.methods.clock_zones.ClockBounds
+   :members: at
 
 Is there an accepting run? (``ddma.synthesis.emptiness``)
 ---------------------------------------------------------
@@ -2636,6 +2699,25 @@ Specifications (roadmap MS.1; see :doc:`../guides/specifications`):
 .. autoclass:: ddma.core.TemporalSpecification
    :members:
 
+Which goals carry over to the real system (roadmap MS.3; see :doc:`../getting-started/concepts`):
+
+.. automodule:: ddma.core.goals
+   :no-members:
+
+.. autofunction:: ddma.core.carry_over
+.. autofunction:: ddma.core.require_carry_over
+.. autoclass:: ddma.core.Goal
+   :members:
+.. autoclass:: ddma.core.CarryOver
+   :members:
+.. autoexception:: ddma.core.GoalRefused
+.. autofunction:: ddma.core.goal_needs
+.. autofunction:: ddma.core.tree_goal_needs
+.. autofunction:: ddma.core.goal_features
+.. autoclass:: ddma.core.GoalFeature
+.. autofunction:: ddma.core.register_goal_feature
+.. autofunction:: ddma.core.cell_controller_guarantee
+
 Games and omega-regular synthesis (roadmap MS; see :doc:`../guides/games`):
 
 .. automodule:: ddma.synthesis.games
@@ -2760,6 +2842,8 @@ Finite stochastic models (wave 6; see :doc:`../guides/stochastic`):
    :members: n_states, n_inputs, enabled_mask, support, mean, contains, to_intervals, safety_probability, reach_avoid_probability, extreme, confined, embedded
 .. autoclass:: ddma.core.MarkovTransitions
    :members: from_dense, table, row, support, mean, to_intervals
+.. autoclass:: ddma.core.FactoredTransitions
+   :members: n_parts, n_numbers, best_input, highest_mean, mean, row, probability, to_markov
 .. autoclass:: ddma.core.IntervalTransitions
    :members: from_dense, table, support, mean, to_intervals
 .. autoclass:: ddma.core.SetValuedTransitions

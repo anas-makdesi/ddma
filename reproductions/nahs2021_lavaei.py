@@ -7,12 +7,16 @@
 4. epsilon, delta and gamma of the two networks.
 5. What the source does not do: a finite model of a ring of two parts, a controller found on it,
    and simulated runs.
+6. With --full: the same for the whole first network of the source, four parts with 40 cells each
+   (2.56 million states), kept as one small table per part (R-0227).
 
 Not reproduced (docs/REPRODUCTION.md): the 87.94, 0.0117 and 0.8911 of the two earlier methods in
 the comparison of Sec. 6.1, for which no matrices are printed.
 
-Run: python reproductions/nahs2021_lavaei.py        (about 10 seconds)
+Run: python reproductions/nahs2021_lavaei.py        (about 10 seconds; --full: 2 minutes)
 """
+
+import sys
 
 import numpy as np
 from scipy.stats import chi2
@@ -136,6 +140,32 @@ def controller(runs=200):
     print(f"  simulated {np.mean(good):.2f} ({runs} runs)")
 
 
+def whole_network(runs=100):
+    b = benchmarks.get("gmdp_network_lavaei")
+    limit, steps = 0.04, 10
+    part = pairs(b, grid(40, 0.15), K=None, L1=None)[0]
+    net = relate_network([part] * 4, b.setup["wiring"], delta=1e-4)
+    show(net)
+    a = net.as_abstraction([[-0.5, 0.0, 0.5]] * 4)
+    model = a.abstract.stochastic_transitions()
+    full = float(model.n_states) ** 2 * model.n_inputs
+    print(f"  {model.n_states} states, {model.n_inputs} inputs: {model.n_numbers()} numbers "
+          f"stored, {full:.1e} in the full table")  # fmt: skip
+    safe = core.Box([-limit] * 4, [limit] * 4)
+    bounds = robust_bounds(a, steps, safe=safe, recovery=lambda x, t: np.zeros(12))
+    low, high = bounds.at(np.zeros(12))
+    print(f"  all four outputs within {limit} for {steps} steps from 0: at least {low:.4f}, "
+          f"at most {high:.4f}")  # fmt: skip
+    rng = np.random.default_rng(0)
+    good = [
+        np.all(
+            np.abs(a.concrete.output(bounds.controller.closed_loop(np.zeros(12), rng)[0])) <= limit
+        )
+        for _ in range(runs)
+    ]
+    print(f"  the share of {runs} simulated runs is above the lower bound: {np.mean(good) >= low}")
+
+
 def main():
     for name, bid in (
         ("nonlinear, 4 x 3 states", "gmdp_network_lavaei"),
@@ -152,6 +182,9 @@ def main():
             part(b)
     print("5. A ring of two parts of the first example, 1600 states")
     controller()
+    if "--full" in sys.argv:
+        print("6. The whole first network, a ring of four parts")
+        whole_network()
 
 
 if __name__ == "__main__":

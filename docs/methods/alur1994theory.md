@@ -84,7 +84,7 @@ None of this touches the theorems for the model of the source.
 
 ## Limits
 
-- The number of regions grows exponentially with the number of clocks and with the size of the constants. Tools such as UPPAAL work on *zones* (unions of regions) instead, which ddma does not have; Behrmann et al. 2006 is only noted in the project's method list.
+- The number of regions grows exponentially with the number of clocks and with the size of the constants. For the question which locations can be reached, ddma also has *zones*, which need far fewer states: {doc}`behrmann2006lower`.
 - Clocks are compared with numbers, not with each other. Sums of clocks make the question undecidable (Thm. 5.9).
 - Several properties are checked one by one: a specification put together with `parallel` also asks that each of its parts sees infinitely many events.
 - The specification must be deterministic; otherwise the question is undecidable (Thm. 5.2).
