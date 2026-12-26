@@ -30,7 +30,7 @@ What differs between the three uses is what is asked of the numbers, not the ine
 
 Sources: a simulation function is non-increasing and "reminiscent of (robust) Lyapunov functions"
 (`girard2007approximation`, Def. 7.1, Thm. 7.3); with an input gain `girard2009hierarchical`,
-Def. 1, Thm. 1; the max form `swikir2019compositional`, Def. 1.2; Lyapunov functions behind
+Def. 1, Thm. 1; the max form `swikir2019compositional`, Def. 1.3, (1.6); Lyapunov functions behind
 approximate simulations `tabuada2009verification`, Ch. 10-11. The comparison itself is an induction
 over the steps [elementary, R-0295]. For the mean: R-0107 and R-0115.
 """
@@ -90,7 +90,9 @@ def run_bound(v0, level: float, kappa: float, c: float, steps: int | None = None
 
 def _times(a, b):
     """``a * b`` with inf * 0 = 0."""
-    return np.where(np.asarray(b) == 0, 0.0, np.multiply(a, b))
+    zero = (np.asarray(a) == 0) | (np.asarray(b) == 0)
+    with np.errstate(over="ignore", invalid="ignore"):
+        return np.where(zero, 0.0, np.multiply(a, b))
 
 
 @dataclass(frozen=True)
@@ -173,7 +175,11 @@ class Decrease:
         if not self.steps:
             raise TypeError("a continuous-time inequality has no next step: use bound(v0, t)")
         m, v = self.offset(nu), np.asarray(v, dtype=float)
-        out = self.kappa * v + m if self.form == "sum" else np.maximum(self.kappa * v, m)
+        out = (
+            _times(self.kappa, v) + m
+            if self.form == "sum"
+            else np.maximum(_times(self.kappa, v), m)
+        )
         return out if np.ndim(out) else float(out)
 
     def _known(self, level: float) -> bool:
@@ -225,7 +231,10 @@ class Decrease:
             shrink = np.power(k, t) if self.steps else np.exp(-k * t)
             if self.form == "sum":
                 if self.steps:
-                    total = t if k == 1 else (1 - shrink) / (1 - k)
+                    if 0.5 <= k < 1:  # keeps its digits for a factor near 1
+                        total = -np.expm1(t * math.log1p(k - 1)) / (1 - k)
+                    else:
+                        total = t if k == 1 else (1 - shrink) / (1 - k)
                 else:
                     total = t if k == 0 else -np.expm1(-k * t) / k
                 if k > 1 or (k < 0 and not self.steps):
@@ -291,7 +300,7 @@ class Decrease:
             return math.inf
         m, k, limit = self.offset(nu), self.kappa, self.limit(nu)
         reached = level > limit or (
-            level == limit and (level > 0 if self.form == "max" else k == 0)
+            level == limit and (level > 0 or k == 0 if self.form == "max" else k == 0)
         )
         if not self.keeps(level, nu) or (self.decreases and not reached):
             return math.inf
@@ -317,7 +326,7 @@ class Decrease:
             change = self._first_change(v0, m)
             return math.log1p(-k * (level - v0) / change) / -k
         if self.form == "sum" and k:
-            return math.log((v0 - m / k) / (level - m / k)) / k
+            return math.log1p(k * (v0 - level) / (k * level - m)) / k
         return (v0 - level) / -m if self.form == "sum" else math.log(v0 / level) / k
 
     def chance(self, v0, level: float, horizon: float | None = None, nu: float = 0.0):

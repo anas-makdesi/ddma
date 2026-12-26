@@ -1,4 +1,4 @@
-"""Sets that are never left: the common view of certificates (R-0295, item 10).
+"""Sets that are never left: the common view of certificates (R-0295, item 11).
 
 A certificate is first a set, of states or of pairs of states, that no run has to leave. ddma has
 four ways to describe one:
@@ -224,7 +224,8 @@ def _of_abstraction(source: Abstraction, cells=None) -> InvariantSet:
         raise ValueError("no cell is marked")
     good = np.asarray(model.all_in(mask), bool)
     chosen, definition = _CELLS[r.kind, r.left]
-    stays = good.any(axis=1) if chosen else np.all(good | ~model.enabled_mask, axis=1)
+    # an input that is not enabled leads out of the region of the model: no reason to call it safe
+    stays = good.any(axis=1) if chosen else good.all(axis=1)
     if not np.all(stays[mask]):
         q = int(np.flatnonzero(mask & ~stays)[0])
         why = "every input" if chosen else "some input"

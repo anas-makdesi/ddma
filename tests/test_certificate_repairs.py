@@ -285,3 +285,63 @@ def test_some_input_needs_the_barrier_inequality():
         check_certificate(pusher(), absolute(1.0), Decrease(0.5, 2, level=4), SomeInput())
     with pytest.raises(TypeError):
         SomeInput().answer([1.0])
+
+
+# ---------------------------------------------------------------------------- the second review
+
+
+def test_some_input_aims_at_the_offset_not_at_the_level():
+    s = linear(0.0, Box([0], [100]), b=1.0, U=Box([-200], [200]))
+    c = check_certificate(s, MaxAffine([[1.0]]), Decrease(0, 1, level=50), SomeInput())
+    x = np.linspace(0, 50, 11)[:, None]
+    assert np.all(s.step(x, c.problem.controller.answer(x)) <= 1 + 1e-9)
+    s = LinearSystem([[0.1, -0.1], [-0.7, 0.4]], [[0.0], [-0.9]], Box([-1, -2], [1, 4]),
+                     Box([-2.0], [2.0]))  # fmt: skip
+    V = MaxAffine([[-0.8, 1.0]])
+    c = check_certificate(s, V, Decrease(0, 1.69, level=3.0), SomeInput())
+    x = np.random.default_rng(0).uniform([-1, -2], [1, 4], (200, 2))
+    x = np.vstack([x[V(x) <= 3], [[0.12558418, 0.43703046]]])
+    assert np.all(V(s.step(x, c.problem.controller.answer(x))) <= 1.69 + 1e-9)
+    with pytest.raises(TypeError, match="input"):
+        check_certificate(linear(0.5, Box([-1], [1])), absolute(1.0), barrier_decrease(1.0),
+                          SomeInput())  # fmt: skip
+
+
+@pytest.mark.parametrize("rule", ["linear", "boxes"])
+def test_large_numbers_elsewhere_do_not_excuse_a_miss(rule):
+    V = MaxAffine([[1.0], [-1.0], [0.0]], [0, 0, -1e12])  # the third row is never the largest
+    with pytest.raises(CertificateNotProven):
+        check_certificate(linear(2.0, Box([-10], [10])), V, barrier_decrease(1.0), rule=rule)
+    far = linear(0.5, Box([-1e10], [1e10]), c=[1.0])
+    with pytest.raises(CertificateNotProven):
+        check_certificate(far, absolute(1.0), Decrease(0.5), rule=rule, **(
+            {"max_boxes": 5000} if rule == "boxes" else {}))  # fmt: skip
+
+
+@pytest.mark.parametrize("rule", ["linear", "boxes"])
+def test_a_gain_counts_as_zero_in_the_maximum_without_inputs(rule):
+    s = linear(0.0, Box([-2], [2]), c=[1.5])
+    V = MaxAffine([[1.0], [-1.0]], [-2, -2])
+    c = check_certificate(s, V, Decrease(1, -1, 1.0, form="max"), rule=rule)
+    assert c.slacks["decrease"] == pytest.approx(0.5)
+
+
+def test_the_two_cell_model_needs_a_first_state_in_the_set():
+    def driven(initial):
+        return LinearSystem(0.5, 1.0, Box([-10], [10]), Box([-1], [1]), initial=initial)
+
+    def certificate(initial):
+        return check_certificate(driven(initial), absolute(1.0), barrier_decrease(4.0),
+                                 AffineFeedback([[0.0]]))  # fmt: skip
+
+    with pytest.raises(CertificateNotProven, match="first state"):
+        certificate(Box([8], [9])).as_abstraction()
+    assert certified(certificate(Box([3], [9])).as_abstraction().guarantee)
+
+
+def test_settling_times_near_the_edge():
+    for k in (1e-18, 1e-14):
+        assert Decrease(k, -1, time="continuous").settling_time(10, 0) == pytest.approx(10)
+    assert Decrease(0, 0, form="max").settling_time(1, 0) == 1
+    assert Decrease(0, 1).next(math.inf) == 1
+    assert Decrease(1 - 1e-9, 1).bound(0, 10) == pytest.approx(10 - 45e-9, abs=1e-13)

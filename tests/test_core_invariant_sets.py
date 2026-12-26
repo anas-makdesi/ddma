@@ -1,4 +1,4 @@
-"""Sets that are never left, read from certificates, relations and safe cells (R-0295, item 10)."""
+"""Sets that are never left, read from certificates, relations and safe cells (R-0295, item 11)."""
 
 import numpy as np
 import pytest
@@ -123,7 +123,11 @@ def test_safe_cells_of_a_grid():
 
 def test_without_a_choice_of_inputs_every_input_must_stay():
     a = grid("simulation", "concrete")
-    assert invariant_set(a, cells=[True] * 4).order[0] == ("every", "input")
+    with pytest.raises(ValueError, match="some input"):  # x = 1.5, u = 1 leaves [-2, 2]
+        invariant_set(a, cells=[True] * 4)
+    small = LinearSystem(0.5, 1.0, Box([-10], [10]), Box([-1], [1]))
+    two = check_certificate(small, ABS, Decrease(0.5, 1, level=4)).as_abstraction()
+    assert invariant_set(two, cells=[True, False]).order[0] == ("every", "input")
     with pytest.raises(ValueError, match="some input"):
         invariant_set(a, cells=[False, True, True, False])
     assert invariant_set(a).order[0] == ("every", "concrete input")

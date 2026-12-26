@@ -451,9 +451,9 @@ class CertificateProblem:
         if isinstance(self.controller, SomeInput):
             if self.is_pair:
                 raise TypeError("SomeInput is for one system so far")
-            object.__setattr__(
-                self, "controller", SomeInput(self.system, self.V, self.decrease.level)
-            )
+            if not self.system.input_space.dim:
+                raise TypeError("SomeInput needs a system with an input: leave the controller out")
+            object.__setattr__(self, "controller", SomeInput(self.system, self.V, self.decrease.c))
         c = self.controller
         if isinstance(c, AffineFeedback):
             if c.K.shape != (self.answer_set.dim, self.n):
@@ -579,20 +579,19 @@ def _row_sizes(H, k, box: Box) -> np.ndarray:
     return np.maximum(np.abs(k), np.abs(H) @ np.where(np.isfinite(ends), ends, 0.0))
 
 
-def _decrease_size(p: CertificateProblem) -> float:
-    """The size of the numbers in the inequality."""
+def _decrease_size(p: CertificateProblem, offsets=0.0) -> np.ndarray:
+    """The size of the numbers in the inequality, per row of :math:`V` (its constant is in
+    ``offsets``). Without a level the values of V far out count only with the last digits of a
+    float: a miss there would otherwise hide a wrong ``c``."""
     d = p.decrease
     if math.isfinite(d.level):
         v = abs(d.level)
     else:
-        b = p.domain_box
-        v = 0.0
+        b, v = p.domain_box, 0.0
         if np.all(np.isfinite(b.lo)) and np.all(np.isfinite(b.hi)):
             v = float(np.max(np.abs(np.r_[p.V.bounds(b.lo[None], b.hi[None])])))
-            v = v if math.isfinite(v) else 0.0
-    if isinstance(p.V, MaxAffine):
-        v = max(v, float(np.max(np.abs(p.V.b))))
-    return abs(p.numbers.c) + max(d.kappa, 1.0 if d.level == d.c else 0.0) * v
+            v = 1e-5 * v if math.isfinite(v) else 0.0
+    return np.atleast_1d(abs(p.numbers.c) + d.kappa * v + np.abs(offsets))
 
 
 def _by_condition(names, slacks, sizes, tol: float) -> tuple:
@@ -679,7 +678,7 @@ def _linear_rule(p: CertificateProblem) -> RuleResult:
         [(d.kappa * one[t] + d.gain * extra, d.c)]
         if d.form == "sum"
         else [(d.kappa * one[t], 0.0), (0 * one[t], d.c)]
-        + ([(d.gain * extra, 0.0)] if with_gain else [])
+        + ([(d.gain * extra, 0.0)] if d.gain else [])
     )
     for a, c in lines:
         H.append((a - one[bound])[None])
@@ -708,7 +707,7 @@ def _linear_rule(p: CertificateProblem) -> RuleResult:
 
     D = [_place(V.A, nxt, N) - one[[bound] * len(V.b)]]
     side = [-V.b]
-    sizes = [np.full(len(V.b), _decrease_size(p))]
+    sizes = [_decrease_size(p, V.b)]
     names = ["decrease"] * len(V.b)
     H_x, k_x = _rows_of(p.domain)
     D.append(_place(H_x, nxt, N))
@@ -796,7 +795,7 @@ def _box_margins(p: CertificateProblem, lo, hi) -> tuple:
             bound = np.maximum(bound, g)
     _, high = p.V.bounds(n_lo, n_hi)
     sides = [np.where(known, bound - high, -np.inf)[:, None]]
-    names, sizes = ["decrease"], [np.array([_decrease_size(p)])]
+    names, sizes = ["decrease"], [_decrease_size(p)]
 
     def inside(name, S, box, a, b):
         H, k = _rows_of(S)
@@ -873,7 +872,7 @@ def _vertex_rule(p: CertificateProblem) -> RuleResult:
     H, k = _rows_of(p.domain)
     G_u, h_u = _rows_of(as_polytope(p.answer_set))
     names = ["decrease"] * len(p.V.b) + ["stays"] * len(k) + ["input"] * len(h_u)
-    sizes = np.r_[np.full(len(p.V.b), _decrease_size(p)), _row_sizes(H, k, p.domain_box),
+    sizes = np.r_[_decrease_size(p, p.V.b), _row_sizes(H, k, p.domain_box),
                   _row_sizes(G_u, h_u, _hull(p.answer_set))]  # fmt: skip
     best = np.full(len(names), np.inf)
     for x in X:
@@ -959,7 +958,7 @@ def _counterexample(p: CertificateProblem, n: int = 4000, seed: int = 0):
     nxt = p.successor(z, v, w)
     nu = np.max(np.abs(v), axis=1, initial=0.0)
     bound = np.array([p.decrease.next(a, b) for a, b in zip(p.V(z), nu)])
-    room = 1e-7 * (_decrease_size(p) + np.abs(bound))
+    room = 1e-7 * (abs(p.decrease.c) + np.abs(bound))
     with np.errstate(invalid="ignore"):
         higher = p.V(nxt) > bound + room
     fails = {"decrease": higher,
@@ -1589,13 +1588,40 @@ class Certificate:
         relation = Relation(
             kind, left=left, output_match=Equal(), witness=cells, interface=inputs
         )  # fmt: skip
+        first = self._meets_first_states(level) if control else ()
         g = self._guarantee(
             RelationHolds(relation),
             f"two cells, V <= {level:g} and the rest",
             (Citation(TAB, "Def. 4.7, 4.19"),),
             level,
         )
+        g = replace(g, assumptions=g.assumptions + first)
         return Abstraction(with_output(p.system, two, cells), abstract, relation, (g,), method)
+
+    def _meets_first_states(self, level: float) -> tuple:
+        """Nothing when some first state of the system has V <= ``level``; an assumption when this
+        cannot be decided."""
+        initial, V = getattr(self.problem.system, "initial", None), self.V
+        if initial is None:
+            return ()
+        try:
+            P, D = as_polytope(initial), self.problem.domain
+        except TypeError:
+            P = None
+        if P is not None and isinstance(V, MaxAffine):
+            H, k = np.vstack([P.H, D.H, V.A]), np.r_[P.k, D.k, level - V.b]
+            H_eq, k_eq = np.vstack([P.H_eq, D.H_eq]), np.r_[P.k_eq, D.k_eq]
+            if not Polytope(H, k, H_eq, k_eq).is_empty():
+                return ()
+            raise CertificateNotProven(f"no first state of the system has V <= {level:g}")
+        return (
+            Assumption(
+                "first_states",
+                f"some first state of the system has V <= {level:g}",
+                parameters={"level": level},
+                certified=False,
+            ),
+        )
 
     def _controls(self) -> bool:
         p = self.problem
