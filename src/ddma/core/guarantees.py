@@ -54,6 +54,7 @@ __all__ = [
     "ValueBounds",
     "SatisfiedWithProbability",
     "ProbabilityError",
+    "ExpectedCost",
     "CostBound",
     "ErrorBound",
     "PairInequality",
@@ -471,6 +472,24 @@ class ProbabilityError:
     horizon: int | None = None
     value: float = 0.0
     kind: str = field(default="probability_error", init=False)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
+
+
+@dataclass(frozen=True, eq=False)
+class ExpectedCost:
+    """Lower and upper bounds on the expected total cost of a run of a random system for the cost
+    problem ``problem``, per abstract state: the controller costs at most the upper one on average,
+    and no controller costs less than the lower one. ``horizon``: the number of steps, None
+    without a time limit. ``conditions``: when a run ends, and for which controllers the lower bound
+    holds."""
+
+    problem: str = ""
+    horizon: int | None = None
+    conditions: str = ""
+    kind: str = field(default="expected_cost", init=False)
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""

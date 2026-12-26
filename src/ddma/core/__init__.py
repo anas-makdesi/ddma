@@ -217,6 +217,7 @@ from .guarantees import (
     ControlledInvariance,
     CostBound,
     ErrorBound,
+    ExpectedCost,
     Guarantee,
     ModelContainment,
     NoController,
@@ -254,6 +255,7 @@ from .hybrid_finite import (
     RateFlow,
     build_hybrid_abstraction,
 )
+from .input_costs import CostBounds, InputCosts, QuadraticCost, expected_cost_bounds
 from .input_vectors import VectorInputTransitions, vector_input_abstraction
 from .interconnection import LinearCoupling, Network, interconnect
 from .invariant_sets import CellSet, InvariantSet, invariant_set
@@ -616,6 +618,7 @@ __all__ = [
     "FiniteStochasticModel",
     "FiniteStochasticSystem",
     "ProbabilityBounds",
+    "ExpectedCost",
     "ProbabilityError",
     "RefinedPolicy",
     "RememberingPolicy",
@@ -1083,6 +1086,10 @@ __all__ = [
     "relation_kind",
     "relation_kinds",
     "vector_input_abstraction",
+    "CostBounds",
+    "InputCosts",
+    "QuadraticCost",
+    "expected_cost_bounds",
     "with_output",
 ]
 

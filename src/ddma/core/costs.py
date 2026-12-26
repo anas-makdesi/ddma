@@ -347,13 +347,20 @@ class ExpectedCostResult:
       given, the same for this policy only.
     - ``policy`` (N, |Q|): the input to apply at step ``t`` in state ``q``; -1: stop and pay the
       terminal cost (or, when stopping was not allowed, no input is enabled).
-    - ``horizon``: the number of steps :math:`N`.
+    - ``horizon``: the number of steps :math:`N`, None without a time limit.
+    - ``limit`` (|Q|,): for input vectors, no controller has a smaller *guarantee* than this;
+      ``upper - limit`` is what the search for the best inputs may have missed. None when ``upper``
+      is itself the smallest guarantee, or a policy was given.
+
+    With input vectors (:class:`~ddma.core.InputCosts`) ``policy`` has the shape (N, |Q|, m), or
+    (|Q|, m) without a time limit, and NaN where the run ends or stops.
     """
 
     lower: np.ndarray
     upper: np.ndarray
     policy: np.ndarray
-    horizon: int
+    horizon: Optional[int]
+    limit: Optional[np.ndarray] = None
 
 
 def _mean_with_inf(model, W, highest: bool, pairs, charged, backend: str) -> np.ndarray:
@@ -378,7 +385,7 @@ def _mean_with_inf(model, W, highest: bool, pairs, charged, backend: str) -> np.
 
 
 def expected_cost(
-    model, costs: FiniteCosts, horizon: int, policy=None, may_stop=True, backend: str = "auto"
+    model, costs, horizon: Optional[int], policy=None, may_stop=True, backend: str = "auto"
 ) -> ExpectedCostResult:
     """Bounds on the smallest expected total cost of ``costs`` within :math:`N` = ``horizon``
     steps on the finite stochastic ``model`` (:class:`~ddma.core.StochasticTransitions`):
@@ -409,8 +416,22 @@ def expected_cost(
     ``policy``: evaluate this controller instead of choosing one; ``(N, |Q|)`` inputs, or
     ``(|Q|,)`` for the same at every step, with -1 for stopping. ``backend``: as for ``mean``.
     A running cost given as an array per pair is much faster than a callable that depends on the
-    successor, which asks the model one pair at a time. Double precision, not rounded outward."""
+    successor, which asks the model one pair at a time. Double precision, not rounded outward.
+
+    **Input vectors.** For a model whose inputs are vectors from a box
+    (:func:`~ddma.core.vector_input_abstraction`) give the costs as
+    :class:`~ddma.core.InputCosts`; ``horizon=None`` then means that the run goes on until it ends
+    (:mod:`ddma.core.input_costs`, R-0289). The numbers of this function are about the finite model;
+    :func:`~ddma.core.expected_cost_bounds` gives them for the real system."""
+    from .input_costs import InputCosts, solve_input_costs
+
+    if isinstance(costs, InputCosts):
+        return solve_input_costs(model, costs, horizon, policy, may_stop)
+    if horizon is None:
+        raise ValueError("without a time limit the costs must be InputCosts, for input vectors")
     if not hasattr(model, "mean"):
+        if hasattr(model, "priced_input"):
+            raise TypeError("the inputs of this model are vectors: give the costs as InputCosts")
         raise TypeError(
             "expected_cost needs a finite stochastic model; read a system without probabilities "
             "with SetValuedTransitions.from_transitions"

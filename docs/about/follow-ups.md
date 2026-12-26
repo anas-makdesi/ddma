@@ -75,7 +75,7 @@ Two points hold for many methods and are not repeated:
 | Method | Left to do |
 |---|---|
 | [Random systems](../guides/random-systems.md) (core) | modes that switch at random; exact landing probabilities for correlated noise cut off to a polytope; refinement of cells; systems without any input (core change) |
-| [Finite random models](../guides/stochastic.md) (core) | input vectors with costs, and with temporal logic for models with own bounds; costs without a time limit and with a guarantee for the real system; the best cost among the most successful controllers |
+| [Finite random models](../guides/stochastic.md) (core) | costs and temporal logic for input vectors of models with own bounds, and costs with random modes; for numbered inputs, costs without a time limit and with a guarantee for the real system; the best cost among the most successful controllers |
 | [Random modes](../guides/random-modes.md) (core) | refinement loops, relations with a distance $\varepsilon > 0$, different cells and dimensions per mode, input vectors with resets and without a time limit, no time limit for methods whose model cannot say where a run can stay (target bundles, target points without pilot samples), continuous time |
 | [Guarantees](../guides/random-guarantees.md) (core) | chaining of the exact random relation; bounds rounded outward |
 | [Continuous time](../guides/random-continuous-time.md) (core) | shared jumps whose rate depends on the state |
