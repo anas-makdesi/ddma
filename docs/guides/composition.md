@@ -204,7 +204,7 @@ computations.
 
 Not covered: continuous time (refused here; the circular argument needs extra conditions, which
 {mod}`ddma.methods.continuous_contracts` checks, see
-{doc}`../methods/saoud2021assume`), and probabilistic contracts. The synthesis method of
+{doc}`../methods/saoud2021assume`). The synthesis method of
 `saoud2021contract` is built in discrete time, see below.
 
 ## Contracts with a time limit
@@ -270,7 +270,67 @@ theirs. With `knows="time"` it uses only its own state and the clock, with `know
 {func}`ddma.methods.attractivity_contracts.attractivity_contracts` finds timetables and controllers for all parts together ({doc}`../methods/apazaperez2021compositional`). Give the promises a little
 slack (some percent): cells on the edge of a tight promise are lost.
 
-**Limits.** Once what a part receives has broken its assumption, for example because a neighbour broke a promise, the part owes nothing any more. All parts must share one step length. A promise without a limit, promises with probabilities and continuous time are not covered.
+**Limits.** Once what a part receives has broken its assumption, for example because a neighbour broke a promise, the part owes nothing any more. All parts must share one step length. A promise without a limit and continuous time are not covered.
+
+## Contracts with a probability
+
+A room with random disturbances (people open windows) cannot promise anything for sure. It can promise: "if my neighbours stay comfortable, I stay comfortable for the
+whole day **with probability 0.99**". In ddma the contract then has two more numbers, `probability` and the last step `horizon`, and the part is a
+{class}`~ddma.core.StochasticSystem`. The probability is for the whole run, not for one step.
+
+**How the numbers combine.** Ten rooms that promise 0.99 each:
+
+| the bad luck of the rooms | all ten together, at least | in ddma |
+|---|---|---|
+| independent: every room has its own | $0.99^{10} = 0.904$ | the default |
+| may be shared: the same weather for all | $1 - 10 \cdot 0.01 = 0.90$ | `interconnect(..., noise=joint law)` |
+
+The product is wrong for shared bad luck. Two rooms with 0.99 each, one hit by storms from the north, the other by storms from the south, never on the same day: together 0.98, less than
+$0.99 \cdot 0.99 = 0.9801$. ddma sorts the parts into groups that share noise, adds the failures inside a group and multiplies between groups. For Gaussian noise it reads the groups from the covariance; for
+other joint laws all parts are one group, unless you say otherwise with `noise_groups`.
+
+The other way round, {func}`~ddma.core.share_probability` splits a goal for the network into equal shares: all ten rooms together 0.9 needs 0.98952 from each with independent noise, and 0.99 with shared noise.
+
+```python
+from ddma.core import Box, Contract, GaussianNoise, LinearCoupling, LinearSystem
+from ddma.core import StochasticSystem, check_contracts, interconnect
+from ddma.methods.random_promise_control import control_random_part
+
+comfort = Box([-1], [1])
+quiet = LinearSystem(  # x+ = 0.8 x + 0.1 (other room) + u + noise
+    [[0.8]],
+    [[1.0]],
+    E=[[0.1]],
+    state_space=comfort,
+    input_space=Box([-1], [1]),
+    disturbance=comfort,
+    initial=Box([0], [0]),
+)
+room = StochasticSystem.from_nominal(quiet, GaussianNoise(std=[0.35]))
+contract = Contract(comfort, disturbances=comfort, horizon=5)
+c = control_random_part(room, contract, [-0.5, -0.25, 0.0, 0.25, 0.5], cells=60)
+loop = c.closed_loop()  # the room with its controller; loop.contract has the proven number
+net = interconnect(
+    [loop, loop],
+    disturbance_coupling=LinearCoupling([[0, 1], [1, 0]]),
+    contracts=[loop.contract, loop.contract],
+)
+report = check_contracts(net)
+report.probability  # both rooms comfortable for 5 steps, at least: the square of one room's number
+```
+
+{func}`~ddma.methods.random_promise_control.control_random_part` looks at one room only, so 100 equal rooms cost no more than one (`examples/rooms_with_promises.py`). The joint model of
+{class}`~ddma.core.FactoredTransitions` ([Random systems](stochastic.md)) gives better numbers on the same grid, but ends at about five rooms. {func}`~ddma.core.estimate_contracts` simulates the network
+and counts how often all promises are kept: a test, no proof.
+
+**Why a part must be proven against neighbours that react.** Room 1 tosses a coin, shows it, and is unhappy if the same side comes back a step later. Against every recorded signal it is happy at least half of the
+time. But if its neighbour just passes on what it sees, the coin always comes back, and room 1 is never happy. So ddma does not accept numbers that were measured with recorded signals. A random part needs a
+proof against everything that it could receive, also in answer to what it did before; otherwise the answer is "not decided".
+
+The rules are published for independent noise (`lavaei2023compositional`, Thm. 3.3; `kazemi2024assume`, Thm. 10) and, on whole traces, for shared noise (`vin2025scenicprover`, Thm. 4); see [R-0241](../theory/R-0241.md) for the
+common proof. Method page: {doc}`../methods/lavaei2023compositional`.
+
+**Limits.** The noise of one step must be independent of the past. Noise laws that are known only from samples are refused. Controllers need a last step. When one part breaks its promise, nothing is claimed about the others from then on.
 
 ## Promises found by the computer
 
@@ -294,7 +354,7 @@ A controller that sees a neighbour can promise more. `sees={"room 1": ["room 2"]
 | discrete-time step semantics of a hybrid automaton (jump then flow, or flow then jump) | **built**: {class}`~ddma.core.StepRule`, both orders, jump then flow by default (Anas, 24 Dec 2026) | new (R-0181) |
 | dwell-time switching (mode and time since the last switch in the state) | the hybrid record above with a counter; today inside `ddma.methods.switched_symbolic` | `girard2010approximately`, Thm. 4.2 |
 | timed automata | built outside the core: {mod}`ddma.methods.timed_automata` puts timed automata side by side with common events ({func}`~ddma.methods.timed_automata.parallel`) and gives the result as a hybrid record with clocks as coordinates of slope 1 | Alur and Dill 1994 (`alur1994theory`), [R-0184](../theory/R-0184.md) |
-| assume-guarantee contracts: probabilistic; on whole signals in continuous time; promises that hold again after a neighbour's fault; promises written in temporal logic | built: boxes, in discrete time (section above) and in continuous time ({doc}`../methods/saoud2021assume`), and promises with a time limit in discrete time, with controllers for single parts (section above); the rest is room left | `saoud2021contract`; Benveniste et al. 2018 (`benveniste2018contracts`) |
+| assume-guarantee contracts on whole signals in continuous time; promises that hold again after a neighbour's fault; promises written in temporal logic | built: boxes, in discrete time (section above) and in continuous time ({doc}`../methods/saoud2021assume`), and promises with a time limit in discrete time, with controllers for single parts, for sure or with a probability (sections above); the rest is room left | `saoud2021contract`; Benveniste et al. 2018 (`benveniste2018contracts`) |
 | search for contracts that fit together | built for boxes and timetables on grids, any parts with `successor_box`: {mod}`ddma.methods.promise_search` (section above); and for linear networks in discrete time, outside the core, in {mod}`ddma.methods.contract_search` (zonotopes; the core records of this page take boxes) | Ghasemi, Sadraddini and Belta 2020 (`ghasemi2020compositional`), [R-0167](../theory/R-0167.md); `eqtami2019quantitative`, [R-0240](../theory/R-0240.md) |
 | controllers that see only noisy outputs (requirement 1) | a coupling that adds an external disturbance to an output (the couplings read $y$ and $w_e$), or a static measurement component; the serial composition $Q \circ S$ of a quantiser or measurement map with a system | `reissig2017feedback`, Def. III.2 and the measurement map after it |
 | coordinate frames per component (cones study) | each component keeps its own frame in its builder's `Scope`; the product of frames is the frame of the network | ddma-private R-0050 (new, reviewed) |

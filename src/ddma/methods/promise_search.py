@@ -34,7 +34,7 @@ promises at the same time can break them.
 ``saoud2021contract``): each part assumes that the others are anywhere in their goals. If this fails
 it says nothing about smaller promises.
 
-Not covered: negotiated promises that are no sizes (Majumdar et al. 2020), continuous time, and
+Not covered: negotiated promises that are no sizes (``majumdar2020assume``), continuous time, and
 promises with a probability.
 """
 

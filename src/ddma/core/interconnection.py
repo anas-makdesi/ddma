@@ -50,6 +50,12 @@ time); :meth:`Network.check_contracts` checks them and their compatibility with 
 Uncertainty: the external disturbance keeps the components' laws when every component with
 a disturbance has one (sampled independently, a modelling choice of ddma), else only the
 support. Components with measurement noise are refused: model the noise with a coupling.
+
+**Random components** (:class:`~ddma.core.StochasticSystem`; core part 14c). When at least one
+component has random noise, the composed system is a :class:`~ddma.core.StochasticSystem`; its noise
+is the components' noise side by side: independent by default, or drawn from a joint law given as
+``noise`` (parts that feel the same weather). ``Network.noise_groups`` says which components may
+share noise; :func:`~ddma.core.check_contracts` reads it (R-0241).
 """
 
 from __future__ import annotations
@@ -62,10 +68,12 @@ import numpy as np
 
 from .capability import has
 from .dynamics import PointDynamics, VectorField
+from .noise import GaussianNoise, IndependentNoise, Normal1D, Uniform1D
 from .products import ProductSet
 from .sets import Box
 from .statespace import ContinuousTimeSystem, DiscreteTimeSystem
-from .timedomain import ContinuousTime, DiscreteTime, Uncertainty
+from .stochastic import StochasticDynamics, StochasticSystem
+from .timedomain import ContinuousTime, DiscreteTime, EventTime, Uncertainty
 
 __all__ = ["LinearCoupling", "Network", "interconnect"]
 
@@ -138,7 +146,11 @@ class Network:
     :meth:`check_contracts`);
     ``system``, the composed :class:`~ddma.core.DiscreteTimeSystem` or
     :class:`~ddma.core.ContinuousTimeSystem` on the product of the component state sets,
-    which every method that takes a system can read.
+    which every method that takes a system can read; ``noise_groups``, for random components, the
+    component numbers in groups: the noise of different groups is independent, inside a group it may
+    be shared (every component is in one group; None without random components);
+    ``noise_checked``: whether ddma checked that each component's own noise has the same law in the
+    joint one.
     """
 
     components: tuple
@@ -149,6 +161,8 @@ class Network:
     system: Any
     contracts: Any = None
     sizes: dict = field(default_factory=dict)
+    noise_groups: tuple | None = None
+    noise_checked: bool = True
 
     def part(self, x, i) -> np.ndarray:
         """The state of component ``i`` (number or name) in a network state (or rows)."""
@@ -177,6 +191,11 @@ class Network:
         def d(c):
             return c.to_dict() if hasattr(c, "to_dict") else type(c).__name__
 
+        random = (
+            {}
+            if self.noise_groups is None
+            else {"noise_groups": [list(g) for g in self.noise_groups]}
+        )
         return {
             "type": "network",
             "names": list(self.names),
@@ -188,6 +207,7 @@ class Network:
             if self.contracts is None
             else [None if c is None else c.to_dict() for c in self.contracts],
             "system": self.system.to_dict(),
+            **random,
         }
 
 
@@ -242,6 +262,100 @@ class _ProductLaw:
         )
 
 
+class _StackedNoise(_ProductLaw):
+    """Independent noise of several components, side by side."""
+
+    @property
+    def dim(self) -> int:
+        """Number of coordinates."""
+        return int(sum(self.dims))
+
+    def to_dict(self) -> dict:
+        """Plain-data form."""
+        return {"type": "stacked_noise", "laws": [law.to_dict() for law in self.laws]}
+
+
+def _same_law(joint, a: slice, law) -> bool | None:
+    """Whether the coordinates ``a`` of the joint noise have the law ``law``; None when ddma cannot
+    read one of the two laws. A correlated Gaussian with a cut-off counts as another law than any
+    that ddma can read, since the cut-off of one coordinate changes the others."""
+    known = (GaussianNoise, IndependentNoise)
+    if not isinstance(joint, known) or not isinstance(law, known):
+        return None
+    if joint.components is not None:  # independent coordinates
+        if law.components is None:
+            return False
+        pairs = list(zip(joint.components[a], law.components))
+        if any(type(p) is not type(q) for p, q in pairs):
+            return False
+        if any(type(p) not in (Normal1D, Uniform1D) for p, _ in pairs):
+            return True if all(p is q for p, q in pairs) else None
+        return all(
+            np.allclose(list(vars(p).values()), list(vars(q).values()), rtol=1e-12, atol=1e-12)
+            for p, q in pairs
+        )
+    if joint.cut_off is not None or not isinstance(law, GaussianNoise) or law.cut_off is not None:
+        return False
+    return bool(
+        np.allclose(law.mean, joint.mean[a], rtol=1e-12, atol=1e-12)
+        and np.allclose(law.cov, joint.cov[a, a], rtol=1e-12, atol=1e-15)
+    )
+
+
+def _joint_noise(comps, names, noise, groups) -> tuple:
+    """``(law of all components' noise, groups of components that may share noise, whether each
+    component keeps its own law)``."""
+    size = [int(c.n_noise) if has(c, StochasticDynamics) else 0 for c in comps]
+    ends = np.cumsum([0, *size])
+    alone = tuple((i,) for i in range(len(comps)))
+    if noise is None:
+        if groups is not None:
+            raise ValueError("noise_groups describe a joint law: give it as noise=")
+        at = [i for i, k in enumerate(size) if k]
+        return _StackedNoise([comps[i].law for i in at], [size[i] for i in at]), alone, True
+    if int(noise.dim) != ends[-1]:
+        raise ValueError(f"the joint noise has {noise.dim} coordinates, the components {ends[-1]}")
+    random = np.array(size) > 0
+    if isinstance(noise, GaussianNoise):  # also when it is cut off
+        block = [slice(a, b) for a, b in zip(ends, ends[1:])]
+        link = np.array([[bool(np.any(noise.cov[a, b])) for b in block] for a in block])
+        if not isinstance(noise.cut_off, Box | None) and groups is None:
+            link |= random[:, None] & random[None]  # the cut-off set may link them
+    elif isinstance(noise, IndependentNoise):
+        link = np.zeros((len(comps), len(comps)), bool)
+    else:  # nothing is known: one group, unless the user knows more
+        link = random[:, None] & random[None] & (groups is None)
+    noisy = np.flatnonzero(random)
+    same = [_same_law(noise, slice(ends[i], ends[i + 1]), comps[i].law) for i in noisy]
+    for i, ok in zip(noisy, same):
+        if ok is False:
+            raise ValueError(
+                f"component {names[i]!r} has another law alone than in the joint noise (or one of "
+                "a kind that ddma cannot compare); its promise was made for its own law"
+            )
+    checked = all(ok is True for ok in same)
+    if groups is not None:
+        groups = tuple(tuple(names.index(str(g)) for g in group) for group in groups)
+        if sorted(i for g in groups for i in g) != list(range(len(comps))):
+            raise ValueError("noise_groups must hold every component exactly once")
+        of = {i: k for k, g in enumerate(groups) for i in g}
+        if any(of[i] != of[j] for i, j in zip(*np.nonzero(link))):
+            raise ValueError("noise_groups separate components whose noise is correlated")
+        return noise, groups, checked
+    found, left = [], list(range(len(comps)))
+    while left:
+        group, todo = [], [left[0]]
+        while todo:
+            i = todo.pop()
+            if i in group:
+                continue
+            group.append(i)
+            todo += [j for j in left if link[i, j] or link[j, i]]
+        found.append(tuple(sorted(group)))
+        left = [i for i in left if i not in group]
+    return noise, tuple(found), checked
+
+
 class _StackedOutput:
     """The output map :math:`(H_1(x_1), \\dots, H_N(x_N))` of a network."""
 
@@ -279,6 +393,8 @@ def interconnect(
     initial=None,
     contracts=None,
     name: str = "",
+    noise=None,
+    noise_groups=None,
 ) -> Network:
     """Wire ``components`` into a :class:`Network` (module docstring: the equations).
 
@@ -305,6 +421,12 @@ def interconnect(
     contracts : one :class:`~ddma.core.Contract` (or None) per component, as a sequence or a
         dict by name; stored in component order and checked by
         :meth:`Network.check_contracts`.
+    noise : only with random components: the joint law of their noise, side by side in component
+        order. Default: independent components, each with its own law. In a joint law every
+        component must keep its own one: checked for Gaussian, uniform and independent noise,
+        else assumed. A part with finitely many states has uniform noise on [0, 1].
+    noise_groups : lists of component names; the noise of different groups is independent. Default:
+        read from the covariance of a Gaussian ``noise``, else one group of all random components.
     """
     comps = tuple(components)
     if not comps:
@@ -314,11 +436,23 @@ def interconnect(
         raise ValueError("give one distinct name per component")
     if reads not in ("output", "state"):
         raise ValueError('reads must be "output" or "state"')
-    dt = all(has(c, PointDynamics) and isinstance(c.time, DiscreteTime) for c in comps)
+    noisy = [has(c, StochasticDynamics) and hasattr(c, "n_noise") for c in comps]
+    dt = all(
+        (has(c, PointDynamics) or z) and isinstance(c.time, DiscreteTime)
+        for c, z in zip(comps, noisy)
+    )
     ct = all(has(c, VectorField) and isinstance(c.time, ContinuousTime) for c in comps)
     if not (dt or ct):
         raise TypeError(
             "components must all be discrete-time with step or all continuous-time with rhs"
+        )
+    if not any(noisy) and (noise is not None or noise_groups is not None):
+        raise ValueError("noise is for networks with random components")
+    if any(isinstance(c.time, EventTime) for c in comps) and len(comps) > 1:
+        raise ValueError(
+            "a component whose steps end at events of its own cannot be wired to others step by "
+            "step: their steps end at different times. Wire the continuous-time systems and "
+            "give the network one rule (ddma.core.event_system)"
         )
     if dt:
         periods = {getattr(c.time, "period", None) for c in comps}
@@ -411,14 +545,20 @@ def interconnect(
     holder: dict = {}
     what = "step" if dt else "rhs"
 
-    def dynamics(x, v, d):
+    n_s = [int(c.n_noise) if z else 0 for c, z in zip(comps, noisy)]
+    cs = np.cumsum([0, *n_s])
+
+    def dynamics(x, v, d, s=None):
         net = holder["net"]
         Xr = np.atleast_2d(np.asarray(x, dtype=float))
         parts = net.system.state_space.split(Xr)
         ins = _inputs(net, Xr, v, d)
         outs = [
-            np.asarray(getattr(c, what)(p, u, w), dtype=float).reshape(Xr.shape[0], -1)
-            for c, p, (u, w) in zip(comps, parts, ins)
+            np.asarray(
+                c.step(p, u, w, s[:, cs[i] : cs[i + 1]]) if noisy[i] else getattr(c, what)(p, u, w),
+                dtype=float,
+            ).reshape(Xr.shape[0], -1)
+            for i, (c, p, (u, w)) in enumerate(zip(comps, parts, ins))
         ]
         return np.hstack(outs)
 
@@ -433,7 +573,11 @@ def interconnect(
         time=comps[0].time,
         name=name,
     )
-    if dt:
+    groups, checked = None, True
+    if any(noisy):
+        law, groups, checked = _joint_noise(comps, names, noise, noise_groups)
+        system = StochasticSystem(dynamics=dynamics, noise=law, **common)
+    elif dt:
         system = DiscreteTimeSystem(dynamics=dynamics, **common)
     else:
         system = ContinuousTimeSystem(vector_field=dynamics, **common)
@@ -451,6 +595,8 @@ def interconnect(
         system=system,
         contracts=contracts,
         sizes=sizes,
+        noise_groups=groups,
+        noise_checked=checked,
     )
     holder["net"] = net
     return net

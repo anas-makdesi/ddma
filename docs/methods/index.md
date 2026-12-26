@@ -59,6 +59,7 @@ saoud2021assume
 apazaperez2021compositional
 eqtami2019quantitative
 saoud2021contract
+lavaei2023compositional
 zamani2018symbolic
 yang2021missing
 hsu2018multilayered
