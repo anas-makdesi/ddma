@@ -71,6 +71,7 @@ import numpy as np
 from ..core.answers import NO, YES, AnswerConflict, AnswerPiece, Answers, answer_finite
 from ..core.families import AbstractionFamily, FamilyMember
 from ..core.finite import ExplicitTransitions, IndexBoxTransitions, SafetyResult
+from ..core.goals import Goal, ask_carry_over
 from ..core.guarantees import Assumption, Citation, Guarantee, NoController, RelationHolds
 from ..core.rectangular import RectangularPartition
 from ..core.relations import CornerOrder, OrderedInputPoints, OrderedOutputs, Relation
@@ -456,6 +457,8 @@ class SparseAbstraction:
 
     def safety(self, safe_lo, safe_hi, backend: str = "auto") -> SafetyResult:
         """Maximal safety controller of this abstraction for the lower-closed safe box."""
+        if self.kind == "upper":  # the lower one is for the answer no
+            ask_carry_over(Goal("safety", lower_closed=True), self.relation)
         return self.transitions.safety(self.safe_mask(safe_lo, safe_hi), backend=backend)
 
     def answers(self, safe_lo, safe_hi, name: str = "", backend: str = "auto"):

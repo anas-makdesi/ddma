@@ -51,6 +51,7 @@ import numpy as np
 from ..core.abstractions import Abstraction, Method
 from ..core.capability import has
 from ..core.finite_stochastic import MarkovTransitions
+from ..core.goals import Goal
 from ..core.guarantees import Assumption, Citation, Guarantee, RelationHolds, ValueBounds
 from ..core.labels import box_tests
 from ..core.partitions import FinitePointPartition
@@ -61,6 +62,7 @@ from ..core.random_abstraction import (
     FiniteStochasticSystem,
     ProbabilityBounds,
     RememberingPolicy,
+    _ask_probability,
 )
 from ..core.rectangular import RectangularPartition
 from ..core.relations import Distance, Precision, Relation
@@ -931,6 +933,7 @@ def robust_bounds(
     if horizon != int(horizon) or horizon < 0:
         raise ValueError("horizon must be a non-negative integer")
     N, delta = int(horizon), float(r.precision.delta)
+    _ask_probability(Goal("safety" if target is None else "reach_avoid", horizon=N), abstraction)
     model = abstraction.abstract.stochastic_transitions()
     n, acts = model.n_states, np.asarray(model.can_act, bool)
     known = np.arange(n) != getattr(r.witness, "outside", None)  # the outside has no output

@@ -7,16 +7,24 @@ transition tables, lattice models, systems from other tools. The fixed points ar
 contract's; for index-box successors (grids) they run on summed-area tables (O(2^n) per
 transition) or in the compiled kernel (cpp/ddma_synthesis.hpp) when it is installed, and all
 forms give the same sets as the textbook iterations.
+
+**Before solving, every function asks whether the goal carries over** from the abstraction to the
+real system through the relation the abstraction states (:func:`ddma.core.ask_carry_over`). If no
+result is known, :class:`ddma.core.GoalRefused` is raised with the reasons, for example for an
+abstraction that is right for most states of a cell only; this does not mean that the real system
+misses the goal. ``model_only=True`` solves for the abstraction alone. A model without a relation
+is solved as it is. The answer is the controller's ``carries``.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 import numpy as np
 
 from ..core.finite import FiniteTransitions, _facts, as_finite
+from ..core.goals import Goal, ask_carry_over
 from ..methods.data_abstraction import SymbolicAbstraction
 
 __all__ = [
@@ -76,7 +84,9 @@ class Controller:
     set); ``value`` is the number of steps to the target for reach-avoid controllers (with
     progress facts: the round in which the cell was won, a rank). ``progress``: the progress
     facts the controller relies on (:class:`ddma.core.ProgressFact`; its guarantee then
-    rests on them); ``group``: which fact won each cell (-1: none).
+    rests on them); ``group``: which fact won each cell (-1: none). ``carries``: whether the
+    goal carries over to the real system (a :class:`ddma.core.CarryOver`; None when the
+    abstraction states no relation).
     """
 
     abstraction: SymbolicAbstraction
@@ -85,6 +95,7 @@ class Controller:
     value: Optional[np.ndarray] = None
     progress: tuple = ()
     group: Optional[np.ndarray] = None
+    carries: Any = None
 
     def allowed_row(self, q: int) -> np.ndarray:
         """allowed[q, :]. For a lazy abstraction (allowed is None) it is computed on
@@ -264,6 +275,7 @@ def safety(
     backend: str = "auto",
     known_winning: Optional[np.ndarray] = None,
     check: bool = True,
+    model_only: bool = False,
 ) -> Controller:
     """Maximal controlled invariant subset of ``safe`` (flat boolean mask over state cells).
 
@@ -293,6 +305,9 @@ def safety(
     modest with the pointer scan (known cells cost one check per round anyway; most of
     the work is removing losing cells), about 10 % on the pendulum example; the main
     use is the guarantee that the winning set only grows during online refinement.
+
+    ``model_only``: solve also when the goal is not known to carry over to the real system
+    (module docstring).
     """
     safe = np.asarray(safe, dtype=bool).ravel()
     if safe.size != abs_.n_states:
@@ -305,13 +320,14 @@ def safety(
         if np.any(fixed & ~safe):
             raise ValueError("known_winning must be a subset of safe")
         if check and fixed.any():
-            inner = safety(abs_, fixed, max_iter=max_iter, backend=backend)
+            inner = safety(abs_, fixed, max_iter, backend, model_only=True)  # asked below
             if not np.array_equal(inner.domain, fixed):
                 raise ValueError("known_winning is not controlled invariant for this abstraction")
         if not fixed.any():
             fixed = None
+    carries = ask_carry_over("safety", abs_, model_only=model_only)
     res = _finite(abs_).safety(safe, fixed, max_iter, backend)
-    return Controller(abs_, res.allowed, res.winning)
+    return Controller(abs_, res.allowed, res.winning, carries=carries)
 
 
 @dataclass
@@ -323,11 +339,12 @@ class HorizonController:
     ``domains`` (N + 1, n_q): the cells from which the step-indexed safe sets can be kept
     from step ``k`` to the horizon ``N``. At ``k = N`` nothing remains to be enforced, so
     every enabled input is allowed. The allowed inputs are computed on demand (one summed-area
-    table per step), so memory is O(N |Q|).
+    table per step), so memory is O(N |Q|). ``carries`` as in :class:`Controller`.
     """
 
     abstraction: SymbolicAbstraction
     domains: np.ndarray
+    carries: Any = None
 
     @property
     def horizon(self) -> int:
@@ -361,7 +378,7 @@ class HorizonController:
 
 
 def safety_horizon(
-    abs_: SymbolicAbstraction, safe: np.ndarray, backend: str = "auto"
+    abs_: SymbolicAbstraction, safe: np.ndarray, backend: str = "auto", *, model_only: bool = False
 ) -> HorizonController:
     """Finite-horizon safety with step-indexed safe sets: ``safe`` (N + 1, n_q) boolean,
     row ``k`` the cells allowed at step ``k``. Backward recursion
@@ -371,20 +388,22 @@ def safety_horizon(
     :math:`S_k` at each step :math:`k \\le N`, and so every run of a system related by a
     feedback refinement relation (the standard backward recursion for a bounded-horizon
     safety game; instance of [reissig2017feedback] Thm. VI.3 with the step counter as
-    controller state; direct induction in R-0036, Theorem 2 [elementary]).
+    controller state; direct induction in R-0036, Theorem 2 [elementary]). ``model_only`` as in
+    :func:`safety`.
     """
     safe = np.asarray(safe, dtype=bool)
     if safe.ndim != 2 or safe.shape[1] != abs_.n_states:
         raise ValueError(f"safe must have shape (N + 1, {abs_.n_states}), got {safe.shape}")
+    N = safe.shape[0] - 1
+    carries = ask_carry_over(Goal("safety", horizon=N), abs_, model_only=model_only)
     T = _finite(abs_)
     D = np.zeros_like(safe)
-    N = safe.shape[0] - 1
     D[N] = safe[N]
     for k in range(N - 1, -1, -1):
         if not D[k + 1].any():
             break
         D[k] = safe[k] & T.pre(D[k + 1], among=safe[k], backend=backend)
-    return HorizonController(abs_, D)
+    return HorizonController(abs_, D, carries)
 
 
 def reach_avoid(
@@ -394,6 +413,7 @@ def reach_avoid(
     max_iter: int = 100_000,
     backend: str = "auto",
     progress=(),
+    model_only: bool = False,
 ) -> Controller:
     """States that can be driven to ``target`` while avoiding ``avoid`` (least fixed point).
 
@@ -416,14 +436,17 @@ def reach_avoid(
     (:meth:`ddma.core.FiniteTransitions.reach_avoid_progress`; R-0061, new, reviewed). The
     controller's ``value`` is then a rank, not a number of steps, and its guarantee carries
     the facts as assumptions (conditional for declared facts).
+
+    ``model_only`` as in :func:`safety`.
     """
     target = np.asarray(target, dtype=bool).ravel()
     avoid = np.zeros_like(target) if avoid is None else np.asarray(avoid, dtype=bool).ravel()
     if target.size != abs_.n_states or avoid.size != abs_.n_states:
         raise ValueError("target and avoid must have one entry per state cell")
     progress = _facts(progress)
+    carries = ask_carry_over("reach_avoid", abs_, model_only=model_only)
     res = _finite(abs_).reach_avoid(target, avoid, max_iter, backend, progress=progress)
-    return Controller(abs_, res.allowed, res.winning, res.value, progress, res.group)
+    return Controller(abs_, res.allowed, res.winning, res.value, progress, res.group, carries)
 
 
 @dataclass
@@ -437,6 +460,7 @@ class GeneralizedBuchiController:
     successors all lie in ``domain``. Use :meth:`step`: in mode ``i`` at a cell of
     ``goal[i]`` it allows the ``stay`` inputs and moves to mode ``i + 1`` (mod k); elsewhere
     it allows ``reach[i]``'s inputs (successors closer to ``goal[i]``) and keeps the mode.
+    ``carries`` as in :class:`Controller`.
     """
 
     abstraction: SymbolicAbstraction
@@ -446,6 +470,7 @@ class GeneralizedBuchiController:
     stay: np.ndarray
     iterations: int = 0
     progress: tuple = ()
+    carries: Any = None
 
     @property
     def n_goals(self) -> int:
@@ -505,6 +530,7 @@ def generalized_buchi(
     max_iter: int = 100_000,
     backend: str = "auto",
     progress=(),
+    model_only: bool = False,
 ) -> GeneralizedBuchiController:
     """Cells from which the controller can stay in ``safe`` for ever and visit every set
     of ``targets`` (k flat boolean masks over the cells) infinitely often: the game
@@ -534,6 +560,8 @@ def generalized_buchi(
     reviewed). With facts that pass the check, the domain is exactly the set of cells from
     which the controller wins the game in which plays that break a fact count as won
     (R-0061 (g), new, reviewed).
+
+    ``model_only`` as in :func:`safety`.
     """
     targets = np.asarray(targets, bool)
     if targets.ndim == 1:
@@ -543,6 +571,7 @@ def generalized_buchi(
     safe = np.ones(abs_.n_states, bool) if safe is None else np.asarray(safe, dtype=bool).ravel()
     if safe.size != abs_.n_states:
         raise ValueError("safe must have one entry per state cell")
+    carries = ask_carry_over("generalized_buchi", abs_, model_only=model_only)
     T = _finite(abs_)
 
     progress = _facts(progress)
@@ -567,7 +596,7 @@ def generalized_buchi(
     else:
         raise RuntimeError("generalized Büchi fixed point did not converge")
     stay_in = T.all_in_among(Z, Z, backend)
-    return GeneralizedBuchiController(abs_, Z, goal, ctrls, stay_in, rounds, progress)
+    return GeneralizedBuchiController(abs_, Z, goal, ctrls, stay_in, rounds, progress, carries)
 
 
 def simulate(

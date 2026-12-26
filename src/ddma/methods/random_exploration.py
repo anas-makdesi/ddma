@@ -718,8 +718,8 @@ class ExplorationReachController:
         tar, bad = (np.atleast_1d(np.asarray(a, np.int64)) for a in (target, avoid))
         self.target, self.avoid = tar, bad
         self.ctrl = reach_avoid(
-            A, np.isin(A.outputs, tar), np.isin(A.outputs, bad) | A.exits
-        )  # fmt: skip
+            A, np.isin(A.outputs, tar), np.isin(A.outputs, bad) | A.exits, model_only=True
+        )  # the class says what holds for the real system: most runs, not every one
         first = A.initial_state
         value = np.full(A.n_outputs, np.inf)
         seen = first >= 0

@@ -50,6 +50,7 @@ from .finite_stochastic import (
     StochasticModel,
     StochasticTransitions,
 )
+from .goals import Goal, ask_carry_over
 from .guarantees import Citation, Guarantee, RelationHolds, ValueBounds
 from .labels import box_tests
 from .multiresolution import _box_partition
@@ -841,16 +842,10 @@ def _steps(horizon) -> int:
     return int(horizon)
 
 
-def _no_error_per_step(relations) -> None:
-    """Refuse a goal without a time limit when the two systems may separate at every step."""
-    delta = [r.precision.delta for r in relations if r.kind == APPROXIMATE]
-    if any(d > 0 for d in delta):
-        raise ValueError(
-            f"not offered without a time limit: with an error of {max(delta):.3g} per step the "
-            "two systems can separate at some time with probability 1 (R-0096, item 10); give a "
-            "horizon (a lower bound for reaching a target within it also holds without a limit), "
-            "or use an interval model"
-        )
+def _ask_probability(goal, abstraction: Abstraction) -> None:
+    """Refuse (:class:`~ddma.core.GoalRefused`) a goal whose probability is not known to carry over
+    from the abstraction to its real system."""
+    ask_carry_over(goal, abstraction, "control_with_probability")
 
 
 def _inside_box(A, lo, hi) -> bool:
@@ -1001,7 +996,9 @@ def probability_bounds(
     some time (``R-0096``, item 10; checked bounds of ``R-0095``, needs SciPy). It needs a
     relation without an error per step; one with :math:`\\delta > 0` is refused, because the
     error can add up to 1. The controller then uses the same table at every step. For temporal logic
-    see :func:`ddma.synthesis.random_goals.automaton_bounds`.
+    see :func:`ddma.synthesis.random_goals.automaton_bounds`. Before solving, the function asks
+    whether the goal carries over (:func:`~ddma.core.ask_carry_over`), else
+    :class:`~ddma.core.GoalRefused` is raised.
 
     The relation may be a ``probabilistic_alternating_simulation`` (``R-0096``, item 2) or a
     ``stochastic_simulation`` with precision :math:`(\\varepsilon, \\delta)`; the second moves
@@ -1052,8 +1049,10 @@ def probability_bounds(
     N = None if horizon is None else _steps(horizon)
     finite = abstraction if model is None else model
     levels = [a.relation for a in (abstraction, model) if a is not None]
-    if N is None:
-        _no_error_per_step(levels)
+    goal = Goal("safety" if target is None else "reach_avoid", horizon=N)
+    for level in (abstraction, model):
+        if level is not None:
+            _ask_probability(goal, level)
     transitions = finite.abstract.stochastic_model()
     none = np.zeros(transitions.n_states, bool)
 

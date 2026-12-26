@@ -66,6 +66,7 @@ from ..core import (
 )
 from ..core.falsify import Counterexample, _concrete_inputs, _point, _requires_exact_finite
 from ..core.finite import ExplicitTransitions, FiniteTransitions, IndexBoxTransitions, as_finite
+from ..core.goals import ask_carry_over
 from ..core.guarantees import ClosedLoopSimulated
 from ..core.rectangular import RectangularPartition
 from ..core.refinement import RefinedController, _as_abstract_controller
@@ -871,12 +872,14 @@ class FeedbackAbstraction:
 
     def safety(self, safe) -> MemorylessController:
         """The largest controller that keeps the state in the box ``safe`` for ever."""
+        ask_carry_over("safety", self.relation)
         res = self.transitions.safety(self.cells_inside(safe))
         return MemorylessController(self, res.winning, res.allowed)
 
     def reach_avoid(self, target, avoid=()) -> MemorylessController:
         """The controller that reaches the box ``target`` in the fewest guaranteed steps and
         never enters one of the boxes ``avoid``."""
+        ask_carry_over("reach_avoid", self.relation)
         bad = np.zeros(self.n_states, bool)
         for A in avoid:
             bad |= self.cells_meeting(A)

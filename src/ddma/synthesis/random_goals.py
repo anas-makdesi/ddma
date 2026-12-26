@@ -27,9 +27,9 @@ from ..core.random_abstraction import (
     FiniteStochasticModel,
     _abstract_input,
     _abstract_states,
+    _ask_probability,
     _covers_inputs,
     _masks,
-    _no_error_per_step,
 )
 from ..core.refinement import _pick_point
 from ..core.relations import Distance, _single_valued
@@ -154,7 +154,7 @@ def automaton_bounds(
     r = abstraction.relation
     if r is None or r.kind not in (KIND, APPROXIMATE):
         raise ValueError(f"automaton_bounds needs a {KIND} or a {APPROXIMATE} relation")
-    _no_error_per_step([r])
+    _ask_probability(automaton, abstraction)
     if not _single_valued(r.witness):
         raise NotImplementedError("the controller needs one abstract state per concrete state")
     if not has(abstraction.abstract, FiniteStochasticModel):

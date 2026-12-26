@@ -262,6 +262,11 @@ def test_record_of_the_relation(trained):
     )
     gap = ab.guarantees[1]
     assert gap.claim.horizon == 10 and "inside_the_sets" in str(gap.assumptions)
+    # the bound covers 10 steps: goals decided by then carry over, others do not
+    goal = core.carry_over(core.Goal("G !b", horizon=10), ab)
+    assert goal.error == r.precision.delta and any("inside_the_sets" in c for c in goal.conditions)
+    assert "needs 11" in core.carry_over(core.Goal("G !b", horizon=11), ab).reasons[0]
+    assert "up to the time 10 only" in core.carry_over("G !b", ab).reasons[0]
     with pytest.raises(ValueError, match="says nothing"):
         cert.as_abstraction(target, source, JOINT, 10**6, 0.05)
 

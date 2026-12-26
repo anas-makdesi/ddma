@@ -19,6 +19,7 @@ import numpy as np
 
 from ..core.costs import CostResult, FiniteCosts, optimal_stopping
 from ..core.durations import step_durations
+from ..core.goals import ask_carry_over
 from .controllers import Controller, _cells_of, _finite
 
 __all__ = [
@@ -183,10 +184,15 @@ class CostController(Controller):
         return cost_controller_guarantee(self)
 
 
-def optimal_control(abs_, costs: FiniteCosts, problem: str = "cost") -> CostController:
+def optimal_control(
+    abs_, costs: FiniteCosts, problem: str = "cost", *, model_only: bool = False
+) -> CostController:
     """Optimal controller and value of the cost problem ``costs`` on the abstraction
     ``abs_`` (`reissig2019symbolic`, Algorithm 1, Thm. VII.3: :func:`ddma.core.optimal_stopping`).
-    ``problem``: the name the guarantee gives the problem."""
+    ``problem``: the name the guarantee gives the problem. The controller stops after finitely many
+    steps, so the abstraction is asked whether reaching a set carries over to the real system
+    (:func:`ddma.core.ask_carry_over`); ``model_only`` as in :func:`ddma.safety`."""
+    carries = ask_carry_over("reach_avoid", abs_, model_only=model_only)
     T = _finite(abs_)
     res: CostResult = optimal_stopping(T, costs)
     return CostController(
@@ -198,4 +204,5 @@ def optimal_control(abs_, costs: FiniteCosts, problem: str = "cost") -> CostCont
         policy=res.policy,
         costs=costs,
         problem=problem,
+        carries=carries,
     )

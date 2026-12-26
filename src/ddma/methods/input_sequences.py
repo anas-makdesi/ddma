@@ -62,6 +62,7 @@ import numpy as np
 
 from ..core import Box, Citation, Guarantee
 from ..core.finite import DeterministicTransitions
+from ..core.goals import ask_carry_over
 from ..core.guarantees import Assumption, RelationHolds, SpecificationSatisfied
 from ..core.relations import BallWitness, Distance, InputPoints, Precision, Relation
 from .switched_symbolic import (
@@ -472,6 +473,7 @@ def sequence_safety_controller(
     (m^N,): the sequences the controller may produce (a limit on the switching). It also
     judges the sequence a run starts from, whose modes were never applied; this only leaves
     out start states."""
+    ask_carry_over("safety", model)
     res = model.finite_transitions().safety(_safe_sequences(model, safe, avoid, admissible))
     return SequenceSafetyController(
         model, safe, tuple(avoid), res.winning, res.allowed, res.iterations
@@ -484,6 +486,7 @@ def sequence_reach_controller(
     """The controller that enters ``target`` in the fewest steps of the model while staying in
     ``safe`` and out of ``avoid``, both contracted by :math:`\\varepsilon`; ``admissible`` as in
     :func:`sequence_safety_controller`."""
+    ask_carry_over("reach_avoid", model)
     ok = _safe_sequences(model, safe, avoid, admissible)
     res = model.finite_transitions().reach_avoid(ok & _target_points(model, target), ~ok)
     return SequenceReachController(

@@ -39,6 +39,7 @@ from ..core.random_abstraction import (
     KIND,
     FiniteStochasticDynamics,
     RefinedPolicy,
+    _ask_probability,
     _covers_inputs,
     _masks,
 )
@@ -101,6 +102,14 @@ class PCTLFormula:
         """The names in the formula, in the order they appear."""
         own = (self.name,) if self.op == "ap" else ()
         return tuple(dict.fromkeys(own + tuple(n for a in self.args for n in a.propositions())))
+
+    def goal_needs(self) -> frozenset:
+        """The features a relation has to keep for this formula
+        (:func:`ddma.core.goal_needs`)."""
+        out = {"order", "any_direction", "probability"}
+        if self.op == "X" or self.steps is not None:
+            out.add("steps")
+        return frozenset(out.union(*(a.goal_needs() for a in self.args)))
 
     def __str__(self) -> str:
         """The formula in PRISM's syntax; :func:`parse_pctl` reads it back."""
@@ -357,16 +366,12 @@ def check_formula(model, formula, propositions: Mapping) -> FormulaCheck:
 
 
 # ------------------------------------------------------------------ on the system
-def _model_of(abstraction: Abstraction):
-    """The finite model, if its relation carries goals without a time limit over."""
+def _model_of(abstraction: Abstraction, formula: PCTLFormula):
+    """The finite model, if its relation carries the formula over."""
     r = abstraction.relation
     if r is None or r.kind not in (KIND, APPROXIMATE):
         raise ValueError(f"needs an abstraction with a {KIND} or a {APPROXIMATE} relation")
-    if r.kind == APPROXIMATE and r.precision.delta > 0:
-        raise ValueError(
-            "formulas need a relation without an error per step (delta = 0), such as that of "
-            "interval_abstraction"
-        )
+    _ask_probability(formula, abstraction)
     if not _single_valued(r.witness):
         raise NotImplementedError("needs one abstract state per concrete state")
     if not has(abstraction.abstract, FiniteStochasticDynamics):
@@ -413,7 +418,7 @@ def formula_bounds(abstraction: Abstraction, formula, sets: Mapping) -> FormulaC
     says exactly which cells make up the set (for a grid with one entry for the outside at the
     end). The relation must have no error per step (:func:`~ddma.core.interval_abstraction`)."""
     formula = parse_pctl(formula)
-    model = _model_of(abstraction)
+    model = _model_of(abstraction, formula)
     found = check_formula(model, formula, _system_labels(abstraction, model, formula, sets))
     guarantee = _guarantee(abstraction, formula, "for " + _controllers(abstraction))
     return FormulaCheck(found.formula, found.yes, found.no, found.lower, found.upper, guarantee)
@@ -473,7 +478,7 @@ def synthesize_formula(abstraction: Abstraction, formula, sets: Mapping) -> Form
     formula = parse_pctl(formula)
     if formula.op != "P" or formula.relation[0] != ">":
         raise ValueError("synthesis needs a formula P>=p [ ... ] or P>p [ ... ]")
-    model, path = _model_of(abstraction), formula.args[0]
+    model, path = _model_of(abstraction, formula), formula.args[0]
     labels = _system_labels(abstraction, model, formula, sets)
     inner = [_sat(model, a, labels)[:2] for a in path.args]
     sure, possible = [s for s, _ in inner], [m for _, m in inner]

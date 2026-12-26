@@ -37,6 +37,19 @@ they are.
 **The negative answer.** "No controller of the abstraction meets the goal, so none of the real
 system does" is another question than whether the goal carries over, and has to be asked for by
 name (``transfer="negative"``).
+
+**Goals with a probability.** Between random systems a goal is met with a probability, not for
+certain. What then carries over are bounds: if a controller of the abstraction meets the goal with
+probability at least :math:`p`, the refined one meets it with probability at least :math:`p -
+\gamma`, where :math:`\gamma` (:attr:`CarryOver.error`) comes from the relation (R-0096;
+[haesaert2017verification], Thm. 3; [julius2009approximations], Thm. 7). The transfer is then
+``"control_with_probability"`` or ``"verification_with_probability"``, never ``"control"``.
+Some relations need a goal that is decided after a known number of moves (:attr:`Goal.horizon`):
+with an error of 0.01 per step, 100 steps can cost 0.63, and without a limit nothing is left.
+
+**Solvers ask first.** The solvers of ddma that read an abstraction call
+:func:`ask_carry_over` before they solve and refuse a goal that is not known to carry over;
+``model_only=True`` solves for the abstraction alone.
 """
 
 from __future__ import annotations
@@ -51,7 +64,13 @@ from typing import Any
 from .abstractions import Abstraction
 from .automata import Automaton
 from .delays import _DOWN, TimedError, TimedOutputs, _exact, _sum
-from .guarantees import Assumption, ChainTransfer, Citation, Guarantee, SpecificationSatisfied
+from .guarantees import (
+    Assumption,
+    ChainTransfer,
+    Citation,
+    Guarantee,
+    SpecificationSatisfied,
+)
 from .ltl import Formula, parse_ltl
 from .metrics import PerStep
 from .relations import (
@@ -66,6 +85,7 @@ from .relations import (
     RelationError,
 )
 from .specifications import TemporalSpecification
+from .supermartingale import LargestOutput
 from .timed_goals import DeadlineTooShort, TimedFormula
 from .timedomain import ContinuousTime, DiscreteTime, TimeScope
 
@@ -75,6 +95,7 @@ __all__ = [
     "GoalFeature",
     "GoalRefused",
     "NAMED_GOALS",
+    "ask_carry_over",
     "carry_over",
     "cell_controller_guarantee",
     "goal_features",
@@ -92,8 +113,8 @@ class GoalRefused(RelationError):
     """The goal does not carry over from the abstraction to the real system. ``answer`` is the
     :class:`CarryOver` with the reasons."""
 
-    def __init__(self, answer: CarryOver):
-        super().__init__(answer.describe())
+    def __init__(self, answer: CarryOver, hint: str = ""):
+        super().__init__("; ".join(x for x in (answer.describe(), hint) if x))
         self.answer = answer
 
 
@@ -217,6 +238,15 @@ def _some_run_rule(features, relation, abstraction):
     return "some_run" in features and relation.two_sided and equal, ""
 
 
+def _probability_rule(features, relation, abstraction):
+    if "probability" in features and relation.precision.delta != 0:
+        return False, (
+            "has an error per step, and a bound on a probability inside the goal is known to "
+            "carry over only without one"
+        )
+    return "probability" in features, ""
+
+
 @dataclass(frozen=True)
 class _Outputs:
     """How the outputs of related states compare: ``close`` (not always equal), ``ordered``
@@ -308,6 +338,13 @@ for _f in (
         "margin",
         "the outputs of the two systems, which here are only close to each other",
         "is known to carry this over only when related outputs are equal",
+    ),
+    GoalFeature(
+        "probability",
+        "a bound on a probability inside the goal ('reach a state from which the gate closes with "
+        "probability at least 0.9')",
+        "is not known to keep a bound on a probability inside the goal",
+        _probability_rule,
     ),
 ):
     register_goal_feature(_f)
@@ -481,6 +518,10 @@ class CarryOver:
       to meet it, None when the bound is used as it is or there is none;
     - ``on_model``: the harder :class:`Goal` that the abstraction has to meet when the real
       system may be early or late (R-0237, new), None when it is the goal itself;
+    - ``error``: for bounds on a probability (``transfer`` is ``"control_with_probability"`` or
+      ``"verification_with_probability"``), how much smaller than on the abstraction the
+      probability on the real system can be; None for the other transfers, and when it depends on
+      a margin that has to be chosen (then a condition says how);
     - ``time_scope``: where in time the goal then holds; ``sources``, ``results``: citations
       and theory-register IDs of the transfer."""
 
@@ -496,6 +537,7 @@ class CarryOver:
     on_model: Any = None
     sources: tuple = ()
     results: tuple = ()
+    error: float | None = None
 
     def __bool__(self) -> bool:
         return self.holds
@@ -505,13 +547,26 @@ class CarryOver:
         head = f"the goal ({self.goal.describe()}) "
         if not self.holds:
             return (
-                head + "is not known to carry over to the real system: " + "; ".join(self.reasons)
+                head
+                + "is not known to carry over to the real system: "
+                + "; ".join(self.reasons)
+                + ". This means that ddma knows no result for it, not that the real system misses "
+                "the goal"
             )
         out = head + "carries over to the real system"
         if self.transfer == "negative":
             out = (
                 f"if no controller of the abstraction meets the goal ({self.goal.describe()}), "
                 "none of the real system does"
+            )
+        elif self.transfer in _PROBABLE and "probability" not in self.needs:
+            who = "a controller of" if self.transfer == "control_with_probability" else ""
+            less = "" if self.error == 0 else " minus an error" if self.error is None else (
+                f" - {self.error:.6g}"
+            )  # fmt: skip
+            out = (
+                f"if {f'{who} the abstraction'.strip()} meets the goal ({self.goal.describe()}) "
+                f"with probability at least p, the real system does with at least p{less}"
             )
         if self.time_scope is not None:
             out += " " + self.time_scope.describe()
@@ -536,6 +591,7 @@ class CarryOver:
             "time_scope": None if self.time_scope is None else self.time_scope.to_dict(),
             "sources": [s.to_dict() for s in self.sources],
             "results": list(self.results),
+            **({} if self.error is None else {"error": self.error}),
             **({} if self.on_model is None else {"on_model": self.on_model.describe()}),
         }
 
@@ -581,6 +637,8 @@ _LOWER_CLOSED = Assumption(
 
 #: transfers a goal about every run can use; :func:`carry_over` tries the first two by itself
 _CERTAIN = ("control", "verification", "negative")
+#: transfers of bounds on the probability of a goal
+_PROBABLE = ("control_with_probability", "verification_with_probability")
 
 
 def _kept(relation: Relation, transfer: str):
@@ -643,7 +701,7 @@ def _ask(goal, needs, relation, abstraction, transfer, asked=None):
             "no controller of the abstraction meets even the goal relaxed by the precision of "
             "the relation: an output counts as inside a set as soon as one within the precision is"
         )
-    elif out.close:
+    elif out.close and not (transfer in _PROBABLE and k.probability_error == "average"):
         conditions.append(
             "the abstraction has to meet the goal with a margin: a state counts as inside "
             "(outside) a set of the goal only if every output within the precision of the "
@@ -675,6 +733,65 @@ def _ask(goal, needs, relation, abstraction, transfer, asked=None):
     return reasons, conditions
 
 
+def _run_end(abstraction) -> float | None:
+    """The time up to which the bound on the largest output gap holds, None without an end."""
+    todo, ends = list(abstraction.guarantees), []
+    while todo:
+        g = todo.pop()
+        todo += g.depends_on
+        if isinstance(g.claim, LargestOutput) and g.claim.horizon is not None:
+            ends.append(g.claim.horizon)
+    return min(ends, default=None)
+
+
+def _probability_error(goal, relation, abstraction, steps):
+    """``(error, reasons, conditions)``: how far the probability of ``goal`` can move
+    (:data:`ddma.core.PROBABILITY_ERRORS`). ``steps``: the moves of a goal with a time limit."""
+    k, delta = relation.kind_record, float(relation.precision.delta)
+    who = f"the relation ({k.key})"
+    moves = goal.horizon
+    if moves is None and steps is not None and _one_event(goal.specification):
+        moves = steps
+    rule = k.probability_error
+    if not rule:
+        return None, [f"{who} does not state how far a probability can move"], []
+    if rule == "none" or (rule == "per_step" and delta == 0):
+        return 0.0, [], []
+    if rule == "per_step":
+        if moves is None:
+            return None, [
+                f"{who} has an error per step ({delta:.3g}), so without a time limit the two "
+                "systems can separate at some time with probability 1 (R-0096, item 10): give a "
+                "number of steps (a lower bound for reaching a target within it also holds "
+                "without a limit), or use an interval model"
+            ], []  # fmt: skip
+        return 1.0 - (1.0 - delta) ** int(moves), [], []
+    if rule == "average":
+        if moves is None:
+            return None, [f"{who} bounds the gap at single instants, so the goal needs a "
+                          "number of moves (Goal.horizon)"], []  # fmt: skip
+        return None, [], [
+            "the sets of the goal are tightened by a distance l that is chosen, and the error is "
+            f"at most {int(moves) + 1} (epsilon / l)^q: the goal reads {int(moves) + 1} instants, "
+            "and at each the average (E|gap|^q)^(1/q) is at most epsilon"
+        ]  # fmt: skip
+    if abstraction is None:
+        return delta, [], ["the bound on the output gap holds as long as the goal needs it"]
+    end = _run_end(abstraction)
+    if end is not None:
+        period = _fixed_period(abstraction) or 1.0
+        last = None if moves is None else moves * period
+        if _continuous(abstraction):
+            last = goal.within
+        if last is None or (_continuous(abstraction) and not _one_event(goal.specification)):
+            return None, [f"{who} bounds the output gap up to the time {end:g} only, and the goal "
+                          "is not known to be decided by then (Goal.horizon)"], []  # fmt: skip
+        if last > end * (1 + 1e-12):
+            return None, [f"{who} bounds the output gap up to the time {end:g} only, and the goal "
+                          f"needs {last:g}"], []  # fmt: skip
+    return delta, [], []
+
+
 def carry_over(goal, abstraction, transfer: str | None = None, *, inputs=None) -> CarryOver:
     """Whether ``goal`` carries over from an abstraction to its real system.
 
@@ -682,8 +799,11 @@ def carry_over(goal, abstraction, transfer: str | None = None, *, inputs=None) -
     :class:`~ddma.core.Abstraction`, or only its :class:`~ddma.core.Relation` (then nothing is
     known about time). ``transfer``: ``"control"`` or ``"verification"``, default the one that
     the relation gives; ``"negative"`` asks the other question, whether "no controller" carries
-    over. ``inputs``: names of the propositions of the goal that speak of inputs, ``()`` when none
-    does; when it is not given, that none does is a condition of the answer.
+    over. Between random systems the relation gives ``"control_with_probability"`` or
+    ``"verification_with_probability"``: bounds on the probability of the goal carry over, up to
+    :attr:`CarryOver.error`. ``inputs``: names of the propositions of the goal that speak of
+    inputs, ``()`` when none does; when it is not given, that none does is a condition of the
+    answer.
 
     For a chain of two steps without a relation of its own (:func:`~ddma.core.compose`) every step
     must keep the goal and the rule of the chain must transfer. The rules speak of outputs, so
@@ -696,8 +816,8 @@ def carry_over(goal, abstraction, transfer: str | None = None, *, inputs=None) -
         relation = abstraction.relation
     else:
         raise TypeError("carry_over needs an Abstraction or a Relation")
-    if transfer is not None and transfer not in _CERTAIN:
-        raise ValueError(f"transfer must be one of {_CERTAIN}")
+    if transfer is not None and transfer not in _CERTAIN + _PROBABLE:
+        raise ValueError(f"transfer must be one of {_CERTAIN + _PROBABLE}")
     declared = []
     if goal.lower_closed:
         declared.append("the goal is lower-closed, as declared")
@@ -720,10 +840,12 @@ def carry_over(goal, abstraction, transfer: str | None = None, *, inputs=None) -
         return _chain(goal, needs, abstraction, transfer, answer)
     asked, given = None, relation.transfers
     if transfer is None:
-        transfer = next((t for t in _CERTAIN[:2] if t in given), None)
+        transfer = next((t for t in (*_CERTAIN[:2], *_PROBABLE) if t in given), None)
         asked = "'control' or 'verification'" if transfer is None else None
     elif transfer not in given:
         asked = repr(transfer)
+    if asked is None and transfer in _PROBABLE:
+        needs = needs - {"every_run"}  # the answer is about a probability
     # without the transfer, ask one that is weaker by nature, so that its features explain the no
     weaker = min(given - set(_CERTAIN), default=None)
     reasons, conditions = _ask(
@@ -732,6 +854,7 @@ def carry_over(goal, abstraction, transfer: str | None = None, *, inputs=None) -
     if reasons:
         return answer(reasons)
     k = relation.kind_record
+    average = transfer in _PROBABLE and k.probability_error == "average"
     steps, period, on_model, results = None, _fixed_period(abstraction), None, k.goal_results
     within, delay = goal.within, _delay(relation)
     if delay is not None:
@@ -745,10 +868,16 @@ def carry_over(goal, abstraction, transfer: str | None = None, *, inputs=None) -
             within, results = on_model.within, (*results, "R-0237")
     if within is not None and period is not None:
         steps = _periods(within, period)
+    error = None
+    if transfer in _PROBABLE:
+        error, reasons, more = _probability_error(goal, relation, abstraction, steps)
+        if reasons:
+            return answer(reasons)
+        conditions = [*conditions, *more]
     return answer(
-        (), conditions,
+        (), conditions, error=error,
         margin=relation.precision
-        if _outputs(relation).close or (delay is not None and not delay.exact)
+        if (not average and _outputs(relation).close) or (delay is not None and not delay.exact)
         else None,
         steps=steps,
         time_scope=None if abstraction is None else abstraction.time_scope,
@@ -876,6 +1005,52 @@ def _one_event(s) -> bool:
         return False
     plain = ("true", "false", "ap", "not", "and", "or")
     return f.op == "U" and all(n.op in plain for a in f.args for n in a._nodes())
+
+
+def _stated(model):
+    """The :class:`~ddma.core.Relation` (or :class:`~ddma.core.Abstraction`) that ``model``
+    states to a real system by itself, or None."""
+    if model is None or isinstance(model, (Relation, Abstraction)):
+        return model
+    known = hasattr(type(model), "relation")
+    relation = getattr(model, "relation", None)
+    if callable(relation):
+        try:
+            relation = relation()
+        except (TypeError, ValueError, NotImplementedError):  # needs the real system
+            relation = None
+            known = False
+    if isinstance(relation, Relation):
+        return relation
+    make = getattr(model, "as_abstraction", None)
+    if known or make is None:
+        return None
+    try:
+        return make()
+    except (TypeError, ValueError, NotImplementedError):
+        return None
+
+
+def ask_carry_over(
+    goal, model, transfer: str = "control", *, inputs=(), model_only: bool = False
+) -> CarryOver | None:
+    """The question a solver asks before it solves ``goal`` on ``model``: does the goal carry over
+    to the real system?
+
+    ``model``: an abstraction that states its relation (``relation`` or ``as_abstraction()``), a
+    :class:`~ddma.core.Relation`, or an :class:`~ddma.core.Abstraction`. The answer is
+    :func:`carry_over` for ``transfer``; None when the model states no relation, since then
+    nothing is claimed about a real system. A no raises :class:`GoalRefused` with the reasons,
+    unless ``model_only``: then the caller solves for the model alone and nothing is known about
+    the real system. A no means that no result is known, not that the goal is missed."""
+    relation = _stated(model)
+    if relation is None:
+        return None
+    out = carry_over(goal, relation, transfer, inputs=inputs)
+    if not out and not model_only:
+        hint = "model_only=True solves it for the model alone" if transfer == "control" else ""
+        raise GoalRefused(out, hint)
+    return out
 
 
 def _chain(goal, needs, abstraction, transfer, answer) -> CarryOver:

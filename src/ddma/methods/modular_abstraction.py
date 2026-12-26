@@ -62,6 +62,7 @@ from ..core import (
     SpecificationSatisfied,
 )
 from ..core.finite import ExplicitTransitions
+from ..core.goals import ask_carry_over
 from ..core.partitions import FinitePointPartition
 from ..core.rectangular import RectangularPartition
 from ..core.relations import CellInputs, CellMembership
@@ -640,6 +641,7 @@ class ModularAbstraction:
     def safety(self, safe, max_iter: int = 100_000) -> ModularController:
         """The largest controller that keeps the state in ``safe`` for ever: a box, a list of
         boxes, or a predicate over the state wires."""
+        ask_carry_over("safety", self.guarantee.claim.relation)
         S = self._set(safe, inside=True) & self.store.valid(self.states)
         W = S
         for k in range(max_iter):
@@ -653,6 +655,7 @@ class ModularAbstraction:
     def reach_avoid(self, target, avoid=(), max_iter: int = 100_000) -> ModularController:
         """The controller that reaches ``target`` in the fewest guaranteed steps and never enters
         ``avoid`` (boxes, lists of boxes, or predicates over the state wires)."""
+        ask_carry_over("reach_avoid", self.guarantee.claim.relation)
         valid = self.store.valid(self.states)
         bad = self._set(avoid, inside=False)
         layers = [self._set(target, inside=True) & ~bad & valid]
