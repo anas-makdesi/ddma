@@ -32,6 +32,7 @@ Two points hold for many methods and are not repeated:
 | [Asarin, Dang and Girard 2007](../methods/asarin2007hybridization.md) | a mesh refined where the error is large; exact crossing of cell borders with polyhedra; systems that are hybrid from the start; an entry in the comparison for reachable sets for all times, which needs a benchmark |
 | [Alur and Dill 1994](../methods/alur1994theory.md) | endless runs with zones in place of regions; the untimed automaton as an input of the synthesis solvers; a controller for timed automata (a game) |
 | [Behrmann et al. 2006](../methods/behrmann2006lower.md) | the coarser inclusion test of Herbreteau et al. 2016; a compiled search for more than about 10,000 states; the counts of Table 2 with the authors' own models |
+| [Habeeb, Gupta and Prabhakar 2024](../methods/habeeb2024approximate.md) | joint bounds for the difference of two nearly equal networks; the gap only for inputs as close as the runs really are; other norms, to make $h$ smaller; nonlinear plants; the VCAS networks of Tables II and III |
 | [Kloetzer and Belta 2008](../methods/kloetzer2008fully.md) | an entry in the comparison, which needs a closed loop in continuous time |
 | [Symmetries](../guides/symmetry.md) | the translation-invariant abstraction for the other vehicle benchmarks (10 s against 424 s in the one case tried) |
 | [Zamani et al. 2018](../methods/zamani2018symbolic.md) | an unknown disturbance on the plant behind a network; measurement errors together with delays |
