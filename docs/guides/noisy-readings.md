@@ -4,7 +4,7 @@ A robot is in room A or in room B and thinks that A has a chance of 70 %. It suc
 What should it do, and how often does it succeed?
 
 In {doc}`stochastic` the controller sees the state. Here it sees only a **reading** after every step. ddma looks for a **plan**, a small table that says which input to apply and which line of the table comes next for each reading, and
-then proves how often the plan succeeds from each starting state (theory page [R-0234](../theory/R-0234.md)). The model is finite; the step from a system with a real state is not built yet.
+then proves how often the plan succeeds from each starting state (theory page [R-0234](../theory/R-0234.md)). The first sections are about finite models; [a real system](#a-real-system-a-room-and-its-thermometer) comes after them.
 
 If the reading has an error with a hard limit and no probabilities, see {doc}`measurements`.
 
@@ -77,6 +77,68 @@ Say the right door is the one in front of the robot with probability 0.7, and ot
 ## Safety, and your own plan
 
 {func}`~ddma.synthesis.noisy_readings.safety_plan` finds plans for staying in a set. Both functions check a {class}`~ddma.core.Plan` of your own with `plan=`.
+
+## A real system: a room and its thermometer
+
+The temperature $x$ of a room is a real number, and so is the reading $y$ of the thermometer:
+
+$$x^+ = x + 0.0167\,(6 - x) + 0.8\,u + \varsigma, \qquad y = x + v.$$
+
+The heater $u$ is off (0) or on (1). The errors $\varsigma$ and $v$ are normal with standard deviations 0.5 and 1. The temperature should stay between 17.5 and 22 degrees for five steps, and it starts around 20 degrees with standard deviation 1.
+
+ddma cuts the temperature into cells and the readings into intervals. For every cell it computes the lowest and the highest probability of each next cell and of each reading interval, over all temperatures in the cell. Then the finite model above applies, and what
+it proves holds for the real room ([R-0233](../theory/R-0233.md)).
+
+```python
+from ddma import RectangularPartition
+from ddma.core import (
+    Box, DiscreteTimeSystem, FinitePointPartition, FiniteSet, GaussianNoise, NoisySensor,
+    StochasticSystem, interval_abstraction, sensed_abstraction,
+)
+from ddma.synthesis.noisy_systems import plan_bounds
+
+heater = FinitePointPartition([[0.0], [1.0]])
+step = lambda x, u, w=None: x + 0.0167 * (6 - x) + 0.8 * u
+room = StochasticSystem.from_nominal(
+    DiscreteTimeSystem(step, state_space=Box([-np.inf], [np.inf]), input_space=FiniteSet(heater.points)),
+    GaussianNoise(0.0, std=[0.5]),
+    nominal_box=lambda lo, hi, u_lo, u_hi: (step(lo, u_lo), step(hi, u_hi)),
+)
+cells = RectangularPartition.uniform([17.5], [22.0], [18])
+readings = RectangularPartition.uniform([13.5], [26.0], [25])  # the ends reach to infinity
+thermometer = NoisySensor(GaussianNoise(0.0, std=[1.0]))
+model = sensed_abstraction(interval_abstraction(room, cells, heater), thermometer, readings)
+
+start = GaussianNoise(20.0, std=[1.0])
+r = plan_bounds(model, 5, safe=Box([17.5], [22.0]), start=start, search="beliefs", limit=300)
+r.average  # 0.845: proven, on average over the start
+r.at([20.0])[0]  # 0.939: proven when the room starts at 20 degrees
+```
+
+`r.controller` is the controller: it takes the reading in degrees and gives the heater input. In simulation it succeeds in about 91 % of the runs:
+
+```python
+rng = np.random.default_rng(0)
+x, lines = r.controller.simulate(start.sample(rng, 20_000), rng)
+np.mean(np.all((x >= 17.5) & (x <= 22), axis=(1, 2)))  # about 0.91
+```
+
+Smaller cells bring the proven number closer to the truth:
+
+| cells | 9 | 18 | 45 | 90 | 180 |
+|---|---|---|---|---|---|
+| proven | 0.733 | 0.845 | 0.888 | 0.899 | 0.904 |
+
+No controller does better than 0.945, not even one that sees the temperature itself (`r.average_ceiling`, 180 cells).
+
+- **Smaller reading intervals can lower the proven number**, although the controller knows more (R-0233, item 4). For every interval ddma takes the worst temperature of the cell separately. Smaller cells help.
+- **Other sensors**: `NoisySensor.linear(C, noise)` for $y = Cx + v$, so that for example only the position is measured and not the speed. `NoisySensor(noise, reading_map, reading_box)` for $y = h(x, u) + v$. `offset` for an additional error with a known limit and no probabilities, `scale` for an error whose
+  size depends on the state or input.
+- **Outside the grid** nothing is known: every reading may come there with any probability. Choose the grid at least as large as the safe set.
+- **The errors must be independent** from step to step. Every input must be allowed in every cell, because the controller does not know the cell.
+- The number of cells grows quickly with the dimension of the state, as in {doc}`stochastic`.
+
+The example is the heated room of Lesser and Oishi 2017 with other noise sizes ({doc}`../methods/lesser2017approximate`).
 
 ## How the search works, and its limits
 
