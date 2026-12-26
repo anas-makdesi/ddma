@@ -305,3 +305,56 @@ def test_bad_arguments(loop):
         cone_model(loop, planar_cover(4))
     with pytest.raises(ValueError, match="at least 1"):
         cone_model(loop, planar_cover(4), 1.0, order=0)
+
+
+def test_a_wide_reachable_set_misses_no_cone():
+    """The widened set is wider than half a turn: every cone a point of it lies in is named."""
+    points = np.array([[-1.39, -0.714], [-0.604, -1.007], [-1.143, -0.845], [-1.043, -1.066]])
+    cones = planar_cover(6)
+    facets = np.concatenate([cones.facets, -cones.facets])
+    hits = ec._planar_hits(points, 1.12892, facets)
+    a = np.linspace(0, 2 * np.pi, 400)
+    near = (points[:, None] + 1.1289 * np.stack([np.cos(a), np.sin(a)], axis=1)).reshape(-1, 2)
+    assert hits[np.unique(cones.locate(near))].all()
+
+
+def test_a_long_look_changes_neither_bounds_nor_simulation():
+    fast = HeldLinearLoop.relative_error([[0, 1], [-400, 0]], [[0], [1]], [[-1, -1]], 0.5)
+    short, long = (cone_model(fast, planar_cover(20), t) for t in (1.0, 300.0))
+    np.testing.assert_allclose(short.upper, long.upper, atol=1e-5)
+    x = states(400)
+    t, q = long.as_system().output_map(x).ravel(), long.cones.locate(x)
+    assert np.all((t >= long.lower[q] - 1e-9) & (t <= long.upper[q] + 1e-9))
+
+
+def test_an_unstable_loop_with_a_far_cap():
+    loop = HeldLinearLoop.relative_error(A, B, K, 0.05, cap=1e4)
+    assert cone_model(loop, planar_cover(10)).upper.max() < 0.35
+
+
+def test_the_automaton_keeps_the_cap():
+    M = cone_model(HeldLinearLoop.relative_error(A, B, K, 0.05, cap=0.3), planar_cover(10))
+    assert M.upper.max() == 0.3
+    text = str([edge.guard for edge in M.timed_automaton().edges])
+    assert "Fraction(3, 10)" in text and "301" not in text
+
+
+def test_a_loop_that_ends_at_the_origin_is_refused():
+    loop = HeldLinearLoop(np.zeros((2, 2)), -np.eye(2), -np.eye(4), cap=1.0)
+    with pytest.raises(ValueError, match="origin"):
+        cone_model(loop, planar_cover(3))
+    # the same condition, but the state is not moved: x stays x
+    still = HeldLinearLoop(np.zeros((2, 2)), np.zeros((2, 2)), -np.eye(4), cap=1.0)
+    assert cone_model(still, planar_cover(3)).upper.max() == 1.0
+
+
+def test_a_gain_of_the_wrong_shape():
+    with pytest.raises(ValueError, match="row per"):
+        HeldLinearLoop.relative_error(np.eye(3), np.ones((3, 2)), np.ones((3, 2)), 0.05)
+
+
+def test_an_infinite_matrix_proves_nothing():
+    cones = planar_cover(3)
+    test = ec._SignTest(cones.generators[0], cones.facets[0])
+    assert not test.negative(np.array([[-np.inf, 0], [0, -1.0]]), 0.0)
+    assert not test.negative(-np.eye(2), np.inf)

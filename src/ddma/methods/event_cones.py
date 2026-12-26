@@ -29,7 +29,7 @@ semidefinite solver proposes the multipliers and ddma checks them (needs cvxpy).
 **From above.** The source asks for :math:`x^\\top \\Phi(\\sigma) x \\ge 0` at *all* times from
 :math:`\\bar\\tau_s` to a last time (Lemma 3, Thm. 2). The single time :math:`\\bar\\tau_s` is
 enough, because :math:`\\tau(x)` is the *first* time [elementary]; this is one matrix, and never a
-larger bound.
+larger bound than Thm. 2 with its condition (21) corrected (R-0277).
 
 **Timed automaton** (Sec. IV-B, :meth:`ConeModel.timed_automaton`): one location per cone, one
 clock, and an edge per successor that may be taken while the clock is in the interval. It can be
@@ -112,9 +112,15 @@ class HeldLinearLoop:
         :math:`|x - \\xi|^2 \\ge \\alpha |\\xi|^2`, :math:`0 < \\alpha < 1`."""
         A = np.atleast_2d(np.asarray(A, float))
         n = len(A)
-        B = np.asarray(B, float).reshape(n, -1)
-        F = B @ np.asarray(K, float).reshape(B.shape[1], n)
-        return cls(A, F, relative_error_trigger(float(alpha) ** 0.5, n), cap)
+        B, K = np.asarray(B, float), np.asarray(K, float)
+        B = B if B.ndim == 2 else B.reshape(n, -1)
+        K = K if K.ndim == 2 else K.reshape(-1, n)
+        if len(B) != n or K.shape != (B.shape[1], n):
+            raise ValueError(
+                f"B must have a row per state variable and K a row per input, got {B.shape} and "
+                f"{K.shape} for {n} state variables"
+            )
+        return cls(A, B @ K, relative_error_trigger(float(alpha) ** 0.5, n), cap)
 
     @property
     def n(self) -> int:
@@ -147,8 +153,9 @@ class HeldLinearLoop:
             raise ValueError("no event was found for one of the states")
         return y
 
-    def _events(self, x, longest, resolution) -> tuple[np.ndarray, np.ndarray]:
-        """Waiting times and states at the next measurement (``nan`` without an event)."""
+    def _events(self, x, longest, resolution, also=()) -> tuple[np.ndarray, np.ndarray]:
+        """Waiting times and states at the next measurement (``nan`` without an event). The
+        condition is looked at at the times ``also`` too."""
         x = np.atleast_2d(np.asarray(x, float))
         end = self.cap if longest is None else float(longest)
         if end is None:
@@ -159,6 +166,7 @@ class HeldLinearLoop:
             raise ValueError("the states must be finite and not zero")
         x = x / size
         times = np.linspace(0, end, int(resolution) + 1)
+        times = np.unique(np.concatenate([times, [t for t in also if 0 < t < end]]))
         out, y, live = np.full(len(x), np.inf), np.full(x.shape, np.nan), np.arange(len(x))
         series = _Pieces(self, 12)
         for a, b in zip(times[:-1], times[1:]):
@@ -296,9 +304,11 @@ class _SignTest:
         """For all matrices of the stack ``S``: :math:`x^\\top S x + slack |x|^2 < 0` for every
         nonzero ``x`` of the cone."""
         S = np.atleast_3d(S) if np.ndim(S) == 3 else np.asarray(S)[None]
+        if not np.isfinite(slack):
+            return False
         S = S + slack * np.eye(self.n)
         size = np.abs(S).max(axis=(1, 2))
-        if not np.all(size > 0):
+        if not np.all((size > 0) & np.isfinite(size)):
             return False
         S = S / size[:, None, None]
         # x = sum a_j g_j, a >= 0: enough that every entry of G S G' is negative
@@ -371,7 +381,8 @@ class _Pieces:
         """A bound on what the coefficients of :meth:`flow` leave out up to ``s = h``:
         :math:`\\sum_{k > N} |A|^{k-1} |D| h^k / k! \\le |D| h (|A| h)^N e^{|A| h} / (N+1)!`."""
         x = self.a * h
-        return speed * h * x**self.order * np.exp(x) / factorial(self.order + 1)
+        with np.errstate(over="ignore"):
+            return speed * h * x**self.order * np.exp(x) / factorial(self.order + 1)
 
     def form(self, t0: float, h: float) -> tuple[np.ndarray, float]:
         """Matrices whose convex hull contains :math:`\\Phi(t)` for :math:`t_0 \\le t \\le
@@ -389,13 +400,15 @@ class _Pieces:
         S *= h ** np.arange(2 * N + 1)[:, None, None]
         r = self.rest(speed, h)
         size = float(sum(np.linalg.norm(p, 2) * h**k for k, p in enumerate(P)))
-        rest = self.q * r * (2 * size + r)
+        with np.errstate(over="ignore"):  # too large: nothing is proven
+            rest = self.q * r * (2 * size + r)
         rest += float(sum(np.linalg.norm(s, 2) for s in S[N + 1 :]))
         return np.cumsum(S[: N + 1], axis=0), rest + self.rounding(t0 + h, size)
 
     def rounding(self, t: float, size: float) -> float:
         """Room for rounding in a matrix :math:`\\Phi` (an estimate, not a proof)."""
-        return 4 * rounding_margin(self.loop.A, t) * self.q * (1 + size) ** 2
+        with np.errstate(over="ignore"):  # too large: nothing is proven
+            return float(4 * rounding_margin(self.loop.A, t) * self.q * np.square(1 + size))
 
 
 def _lower(pieces: _Pieces, test: _SignTest, end: float, count: int, tol: float) -> float:
@@ -414,7 +427,8 @@ def _lower(pieces: _Pieces, test: _SignTest, end: float, count: int, tol: float)
 
 
 def _upper(pieces: _Pieces, test: _SignTest, start: float, end: float, h: float, tol: float):
-    """A time by which every state of the cone has had an event, or None."""
+    """A time by which every state of the cone has had an event, or None. The steps are at most
+    ``h`` and a twentieth of the time reached, so that a large ``end`` makes no coarser bounds."""
 
     def holds(t):
         S = pieces.loop.form(t)
@@ -424,7 +438,7 @@ def _upper(pieces: _Pieces, test: _SignTest, start: float, end: float, h: float,
     while not holds(b):
         if b >= end:
             return None
-        a, b = b, min(b + h, end)
+        a, b = b, min(b + min(h, b / 20), end)
     while b - a > tol:
         c = (a + b) / 2
         a, b = (a, c) if holds(c) else (c, b)
@@ -448,6 +462,8 @@ def _planar_hits(points, spread: float, facets) -> np.ndarray:
     if hi - lo >= np.pi / 2 or near <= spread:
         return np.ones(len(facets), bool)
     room = np.arcsin(spread / near) + TOUCH
+    if hi - lo + 2 * room >= np.pi - TOUCH:
+        return np.ones(len(facets), bool)  # too wide for the test below
     ends = np.array([lo - room, hi + room])
     dirs = np.stack([np.cos(ends), np.sin(ends)], axis=1) @ turn
     # two cones narrower than half a turn meet iff an edge of one lies in the other
@@ -605,14 +621,15 @@ class ConeModel:
         from ..core.timedomain import EventTime
 
         lo, hi = float(self.lower.min()), float(self.upper.max())
-        look = self.parameters["longest"]
+        # by upper[s] the event of a state in cone s has come, so no first event is passed over
+        look = dict(longest=hi, resolution=1000, also=np.unique(self.upper))
 
         def wait(x):
-            t = self.loop.waiting_time(np.atleast_2d(x), look).reshape(-1, 1)
+            t = self.loop._events(x, **look)[0].reshape(-1, 1)
             return t[0] if np.ndim(x) <= 1 else t
 
         return DiscreteTimeSystem(
-            dynamics=lambda x, u, w: self.loop.step(x, look),
+            dynamics=lambda x, u, w: self.loop._events(x, **look)[1],
             state_space=NonzeroStates(self.loop.n),
             input_space=FiniteSet([[0.0]]),
             output_space=Box([lo], [hi]),
@@ -674,9 +691,9 @@ class ConeModel:
         from .timed_automata import ClockConstraint, TimedAutomaton, TimedEdge
 
         unit = 10 ** int(digits)
-        # the products are rounded: step back by one unit in the last place first
-        lo = [Fraction(floor(np.nextafter(t * unit, 0)), unit) for t in self.lower]
-        hi = [Fraction(ceil(np.nextafter(t * unit, np.inf)), unit) for t in self.upper]
+        # the shortest decimal of each number, so that a cap of 0.3 stays 0.3
+        lo = [Fraction(floor(Fraction(repr(float(t))) * unit), unit) for t in self.lower]
+        hi = [Fraction(ceil(Fraction(repr(float(t))) * unit), unit) for t in self.upper]
         names = tuple(f"R{q + 1}" for q in range(self.n_states))
         edges = []
         for q, succ in enumerate(self.successors):
@@ -688,6 +705,21 @@ class ConeModel:
             names, tuple(names[int(q)] for q in first), (clock,), tuple(edges),
             name="measurements",
         )  # fmt: skip
+
+
+def _check_origin(pieces: _Pieces, start: float, end: float, slice_length: float) -> None:
+    """Raise when some state may be at the origin at an event, where no cone describes it."""
+    count = max(int(np.ceil((end - start) / slice_length)), 1)
+    h = (end - start) / count
+    for j in range(count):
+        C, speed = pieces.flow(start + j * h)
+        moved = sum(np.linalg.norm(c, 2) * h**k for k, c in enumerate(C[1:], 1))
+        if np.linalg.svd(C[0], compute_uv=False)[-1] <= moved + pieces.rest(speed, h) + TOUCH:
+            raise ValueError(
+                "a state may be at the origin when it is measured, and the model does not cover "
+                "the origin; this can not happen when the lower right block of Q is positive "
+                "definite (a shorter slice_length can help)"
+            )
 
 
 def cone_model(
@@ -704,7 +736,8 @@ def cone_model(
 
     - ``longest`` (:math:`\\bar\\sigma`): the times up to here are looked at; default ``loop.cap``.
       An error is raised when some cone has no proven event by then and the loop has no ``cap``
-      (more cones, or a longer time, can help; some loops have states that never trigger);
+      (more cones, more pieces or a longer time can help; some loops have states that never
+      trigger);
     - ``pieces`` (:math:`l`), ``order`` (:math:`N_{conv}`): pieces of the time up to ``longest``
       and degree of the polynomials for the lower bounds;
     - ``tol``: the bounds are searched up to this time;
@@ -735,11 +768,14 @@ def cone_model(
             if loop.cap is None:
                 raise ValueError(
                     f"no event was proven by the time {end:g} for cone {i}: take a longer time, "
-                    "more cones, or a loop with a cap"
+                    "more cones, more pieces, or a loop with a cap"
                 )
             late = end
         upper[i] = late
         succ.append(_successors(flow, cones, i, lower[i], upper[i], float(slice_length)))
+    if np.linalg.eigvalsh(loop.Q[loop.n :, loop.n :]).min() <= 0:
+        # else the condition holds at the origin, so the event comes before it (R-0277, item 6)
+        _check_origin(flow, lower.min(), upper.max(), float(slice_length))
     # -x behaves as x: the other half of the cones is the mirror image
     q = 2 * half
     mirrored = [np.sort((s + half) % q) for s in succ]

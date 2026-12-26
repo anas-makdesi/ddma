@@ -84,7 +84,8 @@ ddma's intervals for 20 cones touch the true shortest and longest waits up to $1
 
 - **Fig. 6 lacks two arrows**, from cone 6 to cone 6 and from 16 to 16. The state $(1, -0.05)$ of the example above starts and ends in cone 6. A schedule made from the figure would not expect that.
 - **One bound in Fig. 4 is too small.** For cone 75 of 100 it is 0.27, but the state $(\sin 0.74\pi, \cos 0.74\pi)$ on its border waits 0.2702 s. The likely reason is the tolerance of the solver. With the next step, 0.28, the precision is 0.024 and not 0.021.
-- **(20) uses the wrong part of a piece of time.** For $\bar\tau$ inside the piece $[jh, (j+1)h]$ the matrices should cover $[\bar\tau, (j+1)h]$, but they cover $[jh, jh + (j+1)h - \bar\tau]$. For $h = 0.01$ and $\bar\tau = 0.247$ these are the times 0.240 to 0.243 in place of 0.247 to 0.250. The bounds stay right, because they then hold already at $jh$, but they are too large by up to $h$. This is why all upper bounds of Figs. 2 and 4 are multiples of 0.01. The chapter repeats the formula (Lemma 10.3).
+- **(20) uses the wrong part of a piece of time.** For $\bar\tau$ inside the piece $[jh, (j+1)h]$ the matrices should cover $[\bar\tau, (j+1)h]$, but they cover $[jh, jh + (j+1)h - \bar\tau]$. For $h = 0.01$ and $\bar\tau = 0.247$ these are the times 0.240 to 0.243 in place of 0.247 to 0.250. The bounds stay right, because the condition then holds already at $jh$, but they are too large by up to $h$. This is why all upper bounds of Figs. 2 and 4 are multiples of 0.01. The chapter repeats the formula (Lemma 10.3).
+- **(21) has a maximum where a minimum is needed.** The allowance $\bar\nu$ for what the polynomial leaves out must hold at every time. With the maximum, Thm. 2 can call 0.1 s an upper bound where every state waits 1/3 s (example in [R-0277](../theory/R-0277.md)). The paper's numbers are not affected: there the polynomial leaves out almost nothing. The chapter repeats it, (10.19).
 
 ## Not reproduced
 
