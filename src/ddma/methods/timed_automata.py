@@ -594,6 +594,13 @@ class TimedAutomaton:
         put(self, "marks", marks)
         put(self, "n_sets", n)
 
+    def goal_needs(self) -> frozenset:
+        """What a goal given by this automaton speaks of (:mod:`ddma.core.goals`): the order of the
+        events, and durations when a guard reads a clock."""
+        timed = any(e.guard.constants() for e in self.edges)
+        needs = {"order", "steps", "inputs", "any_direction", "every_run"}
+        return frozenset(needs | ({"time"} if timed else set()))
+
     # ------------------------------------------------------------------ structure
     @cached_property
     def _out(self) -> dict:
