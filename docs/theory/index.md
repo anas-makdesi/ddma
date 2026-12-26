@@ -178,6 +178,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0286](R-0286.md) | error of a Markov chain on a grid with random modes: the error of the landing counts once, not once per next mode [constant elementary] | published, constant elementary; Soudjani and Abate 2013 (`soudjani2013adaptive`), Thm. 4.1 | {func}`ddma.methods.density_gridding.mode_density_abstraction` |
 | [R-0288](R-0288.md) | temporal logic goals when the inputs of a finite random model form a box: bounds for all inputs from finitely many pieces of the box, also for the system behind the model [elementary] | Dutreix, Huh and Coogan 2022, Sec. 5 (stated without a separate proof; upper bound per piece in Sec. 5.3); rest elementary, written out | {func}`ddma.synthesis.stochastic.automaton_probability`, {func}`ddma.synthesis.random_goals.automaton_bounds` |
 | [R-0292](R-0292.md) | switched systems whose switches come late: error bound for the same sequence of modes, lattice models for controllers that read the state, at the same time [elementary] or switch by switch with a tolerance in time | published with corrections, additions elementary; Kido, Sedwards and Hasuo 2018 (`kido2018bounding`), Thm. 5.5, 6.3, A.5; Kader, Girard and Saoud 2018 (`kader2018symbolic`), Thm. 2 | {func}`ddma.methods.late_switches.late_switch_error`, {func}`ddma.methods.late_switches.build_late_switch_model` |
+| [R-0295](R-0295.md) | one inequality behind Lyapunov, barrier and simulation functions, for one system or two: what its numbers say about every run (a level never crossed, settling, the gap between two systems) [published, comparison elementary]; the level set as a relation or as a finite model with two cells; the check by linear programs or boxes; "some input exists" from the vertices; relations and safe cells as sets that can be kept [elementary] | published, connections elementary; Girard and Pappas 2007 (`girard2007approximation`), Def. 7.1, Thm. 7.3; Girard and Pappas 2009 (`girard2009hierarchical`), Thm. 1; Tabuada 2009 (`tabuada2009verification`), Sec. 6.2, Def. 9.2, 9.6, 11.2 | {class}`ddma.core.Decrease`, {func}`ddma.core.check_certificate`, {func}`ddma.core.invariant_set` |
 
 ## New results (statements kept private until published)
 
@@ -234,6 +235,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0237 | the harder deadlines a model must meet when the real system may be early or late, with separate limits, and the number of moves of fixed length; with one tolerance for both directions the rules are published (Henzinger et al. 2005; Florescu et al. 2006; Quesel et al. 2011, Thm. 2, from the start only) | new, reviewed (2026-12-26); elementary | {meth}`ddma.core.TimedFormula.harder` |
 | R-0238 | order of events of two parts that each have their own delay: the gap the model needs | new, reviewed (2026-12-26); elementary | {meth}`ddma.core.TimeTolerance.gap_before` |
 | R-0275 | steps that end when a condition on the state holds (event-triggered): an interval of durations and the successors per cell and input, a feedback refinement of the system with events, time to target, all times of a step | new, reviewed (2026-12-26) | {func}`~ddma.core.event_steps`, {func}`ddma.methods.event_steps.build_event_abstraction` |
+| R-0276 | finite models whose steps end on grid lines (`ding2023synthesis`, Def. 6), with both lines looked at together, durations and time to target; the source's Theorem 1 has a gap, with a counterexample | new, reviewed (2026-12-26) | {func}`ddma.methods.event_lines.build_line_abstraction`, {func}`ddma.methods.event_lines.reach_and_stay` |
 
 ## Retired IDs
 
@@ -386,4 +388,5 @@ R-0285
 R-0286
 R-0288
 R-0292
+R-0295
 ```

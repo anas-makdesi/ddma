@@ -92,6 +92,7 @@ from typing import Any
 import numpy as np
 
 from ..core.abstractions import Abstraction, Method
+from ..core.decrease import Decrease
 from ..core.guarantees import Assumption, Citation, ErrorBound, Guarantee, RelationHolds
 from ..core.relations import Distance, Precision, Relation, SameInput
 from ..core.sets import Box, same_set
@@ -281,6 +282,15 @@ class BisimulationFunction:
         """:math:`V(x_1, x_2)`."""
         z = np.concatenate([np.ravel(x1), np.ravel(x2)])
         return float(max(np.sqrt(max(_squares(self.certificate, z[None])[0], 0.0)), self.alpha))
+
+    def decrease(self) -> Decrease:
+        """A bisimulation function never grows when each input is answered by the right one: the
+        inequality with :math:`\\kappa = 1` (discrete time) or 0 (continuous time) and nothing
+        added, as the record shared by all certificate functions (:class:`ddma.core.Decrease`,
+        R-0295)."""
+        if self.certificate.time == "discrete":
+            return Decrease(1.0)
+        return Decrease(0.0, time="continuous")
 
     def to_dict(self) -> dict:
         """Plain-data form."""
