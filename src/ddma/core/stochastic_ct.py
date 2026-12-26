@@ -102,6 +102,18 @@ class Quadratic:
         x = np.asarray(x, dtype=float)
         return np.sum((x @ self.M) * x, axis=-1)
 
+    @property
+    def dim(self) -> int:
+        """Number of coordinates of :math:`x`."""
+        return self.M.shape[0]
+
+    @cached_property
+    def is_semidefinite(self) -> bool:
+        """Whether :math:`V` has no negative value (exact for the stored numbers)."""
+        from ._exact_matrices import Dyadic, is_psd
+
+        return is_psd(Dyadic.of(self.M).ints)
+
     def gradient(self, x) -> np.ndarray:
         """:math:`2 M x` per row."""
         return 2.0 * np.asarray(x, dtype=float) @ self.M
@@ -124,6 +136,10 @@ class Quadratic:
         square = np.sum((r @ np.abs(self.M)) * r, axis=1)
         low = mid - slope - (0.0 if self._semidefinite else square)
         return (np.maximum(low, 0.0) if self._semidefinite else low), mid + slope + square
+
+    def to_dict(self) -> dict:
+        """Plain-data form."""
+        return {"type": "quadratic", "M": self.M.tolist()}
 
     @cached_property
     def _semidefinite(self) -> bool:

@@ -175,6 +175,8 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0285](R-0285.md) | the error per step of a Markov chain with random modes from the errors of the landing and of the chances; a bound on the distance of two distributions from bounds per entry, up to half the usual one [elementary] | elementary | {func}`ddma.core.random_mode_abstraction` |
 | [R-0286](R-0286.md) | error of a Markov chain on a grid with random modes: the error of the landing counts once, not once per next mode [constant elementary] | published, constant elementary; Soudjani and Abate 2013 (`soudjani2013adaptive`), Thm. 4.1 | {func}`ddma.methods.density_gridding.mode_density_abstraction` |
 | [R-0295](R-0295.md) | one inequality behind Lyapunov, barrier and simulation functions, for one system or two: what its numbers say about every run (a level never crossed, settling, the gap between two systems) [published, comparison elementary]; the level set as a relation or as a finite model with two cells; the check by linear programs or boxes; "some input exists" from the vertices; relations and safe cells as sets that can be kept [elementary] | published, connections elementary; Girard and Pappas 2007 (`girard2007approximation`), Def. 7.1, Thm. 7.3; Girard and Pappas 2009 (`girard2009hierarchical`), Thm. 1; Tabuada 2009 (`tabuada2009verification`), Sec. 6.2, Def. 9.2, 9.6, 11.2 | {class}`ddma.core.Decrease`, {func}`ddma.core.check_certificate`, {func}`ddma.core.invariant_set` |
+| [R-0307](R-0307.md) | a quadratic certificate of a linear system, or of two, is one matrix inequality: disturbances, inputs, levels and state sets by multipliers; the proof in exact arithmetic; bounds on ellipsoids | published, connecting steps elementary; Dogadin et al. 2024 (`dogadin2024optimal`), Thm. 1; Fochesato et al. 2025 (`fochesato2025synthesis`), Lemma 1.3, (8) | {func}`~ddma.core.check_certificate` (rule `"matrix"`), {class}`~ddma.core.Ellipsoid` |
+| [R-0308](R-0308.md) | search for a quadratic certificate and a linear feedback: smallest and largest ellipsoid, input limits, boxes of disturbances, two systems, observer | published, extensions elementary; `dogadin2024optimal`, Thms. 1, 4, 6; `fochesato2025synthesis`, Thm. 3.3; `dinh2026globally`, (3) to (5), Lemma 1; Kurtz et al. 2020 (`kurtz2020robust`), Thm. 3 | {mod}`ddma.methods.invariant_ellipsoids` |
 
 ## New results (statements kept private until published)
 
@@ -380,4 +382,6 @@ R-0284
 R-0285
 R-0286
 R-0295
+R-0307
+R-0308
 ```

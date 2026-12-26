@@ -137,6 +137,7 @@ from .dynamics import (
     as_box_dynamics,
     box_successors,
 )
+from .ellipsoid import Ellipsoid
 from .energy import EnergyBound, EnergyDistance, signal_energy
 from .events import (
     AnyMoment,
@@ -566,6 +567,7 @@ __all__ = [
     "Certificate",
     "CertificateNotProven",
     "CertificateProblem",
+    "Ellipsoid",
     "Evidence",
     "MaxAffine",
     "RuleResult",

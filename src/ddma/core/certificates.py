@@ -26,6 +26,9 @@ smallest *slack* of each condition. Built in, for discrete time:
 
 - ``"linear"``: :math:`V` a largest of affine functions (:class:`MaxAffine`), linear systems, an
   affine controller: one linear program per condition, each with a proven bound;
+- ``"matrix"``: a quadratic :math:`V` (:class:`~ddma.core.Quadratic`), linear systems, an affine
+  controller: one matrix inequality in exact arithmetic, in any dimension
+  (:mod:`ddma.core.matrix_check`, R-0307);
 - ``"boxes"``: any :math:`V` with bounds on boxes and any system with ``successor_box``, so also
   the models ddma learns from data: the region is cut into boxes until each one is proven.
 
@@ -52,6 +55,7 @@ from .abstractions import Abstraction, Method
 from .capability import has
 from .decrease import Decrease
 from .dynamics import BoxDynamics, PointDynamics
+from .ellipsoid import Ellipsoid
 from .finite import ExplicitTransitions
 from .guarantees import (
     Assumption,
@@ -64,10 +68,18 @@ from .guarantees import (
     SpecificationSatisfied,
     _plain,
 )
+from .matrix_check import (
+    _matrix_applies,
+    _matrix_rule,
+    largest_on_ellipsoid,
+    largest_quadratic,
+    largest_quadratic_at,
+)
 from .polytope import Polytope, as_polytope
 from .relations import Distance, Equal, Precision, Relation
 from .sets import Box, FiniteSet, IndexSet, same_set
 from .statespace import LinearSystem, _LinearOutput
+from .stochastic_ct import Quadratic
 from .systems import FiniteTransitionSystem, identity_output, with_output
 from .timedomain import is_discrete_time, time_scope
 
@@ -898,14 +910,24 @@ def _vertex_rule(p: CertificateProblem) -> RuleResult:
 _RULES: dict[str, tuple] = {}
 
 
-def register_certificate_rule(name: str, applies: Callable, prove: Callable) -> str:
-    """Add a rule to :func:`check_certificate` (open list, tried in order of registration).
+def register_certificate_rule(
+    name: str, applies: Callable, prove: Callable, *, before: str | None = None
+) -> str:
+    """Add a rule to :func:`check_certificate` (open list, tried in order of registration, or
+    ahead of the rule ``before``).
     ``applies(problem)`` says whether the rule can take a :class:`CertificateProblem`;
     ``prove(problem, **options)`` returns a :class:`RuleResult`. A slack it returns must be a
     proven lower bound. Returns ``name``."""
     if not name or name in _RULES:
         raise ValueError(f"a rule needs a new name, not {name!r}")
+    if before is not None and before not in _RULES:
+        raise KeyError(f"unknown rule {before!r}; known: {tuple(_RULES)}")
+    later = {}
+    if before is not None:
+        order = list(_RULES)
+        later = {r: _RULES.pop(r) for r in order[order.index(before) :]}
     _RULES[name] = (applies, prove)
+    _RULES.update(later)
     return name
 
 
@@ -916,6 +938,7 @@ def certificate_rules() -> tuple:
 
 register_certificate_rule("linear", _linear_applies, _linear_rule)
 register_certificate_rule("vertices", _vertices_apply, _vertex_rule)
+register_certificate_rule("matrix", _matrix_applies, _matrix_rule)
 register_certificate_rule("boxes", _boxes_apply, _box_rule)
 
 
@@ -933,6 +956,11 @@ def _counterexample(p: CertificateProblem, n: int = 4000, seed: int = 0):
         return np.where(ends < 0.2, lo, np.where(ends > 0.8, hi, X))
 
     z = draw(p.domain_box)
+    if isinstance(p.V, Quadratic) and 0 < p.decrease.level < math.inf:
+        # most points of a large box lie above the level: move half of them onto its border
+        size = p.V(z)
+        above = (size > p.decrease.level) & (np.arange(n) % 2 == 0)
+        z[above] *= np.sqrt(p.decrease.level / size[above])[:, None] * (1 - 1e-12)
     v = draw(_hull(p.free_set)) if p.n_free else np.zeros((n, 0))
     w = [np.zeros((n, 0))]
     for s in p.systems:
@@ -1006,8 +1034,8 @@ def check_certificate(
         if rule is None:
             raise TypeError(
                 "no rule takes this problem: 'linear' needs a MaxAffine V, linear systems and an "
-                "affine controller, 'vertices' the same with SomeInput() and kappa = 0, 'boxes' "
-                "needs V.bounds and systems with successor_box"
+                "affine controller, 'matrix' the same with a Quadratic V, 'vertices' a MaxAffine V "
+                "with SomeInput() and kappa = 0, 'boxes' V.bounds and systems with successor_box"
             )
     elif rule not in _RULES:
         raise KeyError(f"unknown rule {rule!r}; known: {certificate_rules()}")
@@ -1256,7 +1284,17 @@ class Certificate:
         )  # fmt: skip
 
     def _not_empty(self, level: float) -> None:
-        one = np.eye(self.problem.n)[:1]
+        p = self.problem
+        one = np.eye(p.n)[:1]
+        box = p.domain_box
+        if isinstance(self.V, Quadratic) and not np.all(np.isfinite(np.r_[box.lo, box.hi])):
+            # no boxes to search: the state of the domain box nearest to 0 is tried
+            x = np.clip(np.zeros(p.n), box.lo, box.hi)
+            if not p.domain.contains(x, tol=0) or not largest_quadratic_at(self.V, x) <= level:
+                raise CertificateNotProven(
+                    f"no state with V <= {level:g} was found (the state set is not bounded)"
+                )
+            return
         if self._largest_on(one, level)[0] == -np.inf:
             raise CertificateNotProven(f"no state has V <= {level:g}")
 
@@ -1278,6 +1316,12 @@ class Certificate:
             P = _hrep(S)
             top = upper_bounds(self.V.A, P.H, P.k, P.H_eq, P.k_eq)
             return float(np.max(top + self.V.b))
+        if isinstance(self.V, Quadratic):
+            top = largest_quadratic(self.V, S if isinstance(S, Ellipsoid) else _hull(S))
+            if top is None and isinstance(S, Ellipsoid):
+                top = largest_quadratic(self.V, S.box_hull())
+            if top is not None:
+                return top
         lo, hi = _finite_box(_hull(S), "set")
         return float(self.V.bounds(lo[None], hi[None])[1][0])
 
@@ -1291,6 +1335,12 @@ class Certificate:
             if proven_empty(H, k, P.H_eq, P.k_eq):
                 return np.full(len(rows), -np.inf)
             return upper_bounds(rows, H, k, P.H_eq, P.k_eq)
+        if isinstance(self.V, Quadratic):
+            box = p.domain_box
+            zero_in = level >= 0 and bool(p.domain.contains(np.zeros(p.n), tol=0))
+            bounded = np.all(np.isfinite(np.r_[box.lo, box.hi]))
+            if zero_in or not bounded or self.V.is_semidefinite and level < 0:
+                return largest_on_ellipsoid(self.V, level, rows, p.domain)
         a, b = _finite_box(p.domain_box, "state set")
         H, k = _rows_of(p.domain)
         out = []
