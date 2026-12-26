@@ -202,7 +202,7 @@ directions, witnesses, interfaces, sources, statuses, assumptions and confidence
 | `Controller.guarantee` | `ddma.controller_guarantee(A, S, 'safety' / 'reach_avoid')` | yes |
 | `MonotoneEnvelope.guarantee`, `BoxEnvelope.guarantee` | `ddma.envelope_guarantee(E)` | yes |
 | `core.estimated_bounds_assumptions(...)`, `model.assumption_records = ...` | `ddma.estimated_bounds_assumptions(...)`, `S.assumption_records = ...` | yes |
-| `core.carry_over(goal, a)`, `core.Goal`, `core.refine` for feedback refinement and for controllers with memory (MS.3) | the fields `goals`, `goal_conditions`, `goal_sources`, `goal_results` of `ddma.relation_kind(key)` | partly: same table file; the check itself is planned |
+| `core.carry_over(goal, a)`, `core.Goal`, `core.refine` for feedback refinement and for controllers with memory (MS.3) | the fields `goals`, `goal_conditions`, `goal_sources`, `goal_results`, `probability_error` of `ddma.relation_kind(key)` | partly: same table file; the check itself, also in the solvers (`core.ask_carry_over`), is planned |
 | `core.Promise`, contracts with a time limit in `core.check_contracts` (14b) | none | planned; `Promise.to_dict` gives the monitor as plain data |
 | `methods.promise_search`, promises found by a search (14a); `sees` in `methods.promise_control.control_part` | none | planned |
 | `core.Observation` (what a controller sees: sensor, losses, delay) | none | planned |

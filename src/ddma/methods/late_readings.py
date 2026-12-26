@@ -46,6 +46,7 @@ from typing import Any, Callable, Optional
 import numpy as np
 
 from ..core.finite import ExplicitTransitions, _mask, as_finite
+from ..core.goals import ask_carry_over
 from ..core.guarantees import (
     REACHED_AND_KNOWN,
     Assumption,
@@ -446,9 +447,10 @@ class LateReadingController:
         return p
 
 
-def _setup(model, delays, initial_input):
+def _setup(goal, model, delays, initial_input):
     u0 = int(initial_input)
     r = _reader(model, u0)
+    ask_carry_over(goal, r.base)
     if not 0 <= u0 < r.finite.n_inputs:
         raise ValueError(f"initial_input must be an input index below {r.finite.n_inputs}")
     d = delays.sensor_steps + delays.actuator_steps
@@ -473,7 +475,7 @@ def late_safety(
       short delay also during that delay in the first period).
 
     The game has the model's states times :math:`M^{s + a}`, :math:`M` the number of inputs."""
-    r, game, u0 = _setup(model, delays, initial_input)
+    r, game, u0 = _setup("safety", model, delays, initial_input)
     ctrl = safety(game, game.lift(r.label(safe, "safe")))
     return LateReadingController(model, delays, game, ctrl, "safety", u0)
 
@@ -493,7 +495,7 @@ def late_reach_avoid_known(
     target; ``avoid``: mask of those with *some* true state in the set to avoid
     (:meth:`ddma.core.KnowledgeAbstraction.meeting`, :func:`ddma.core.cells_meeting`); the rest
     as :func:`late_safety`."""
-    r, game, u0 = _setup(model, delays, initial_input)
+    r, game, u0 = _setup(REACHED_AND_KNOWN, model, delays, initial_input)
     target = r.label(target, "target")
     bad = np.zeros(r.finite.n_states, bool)
     if avoid is not None:  # a set of cells meets the avoid set when one of its cells does
@@ -649,7 +651,7 @@ def late_horizon(
         split=range(n),
     )
     u0 = int(np.argmin(np.linalg.norm(inputs, axis=1)))
-    _, game, u0 = _setup(model, delays, u0)
+    _, game, u0 = _setup("safety", model, delays, u0)
     safe = game.lift(output_safe_boxes(*model.boxes(), plant.C, safe_output))
     hc = safety_horizon(game, np.tile(safe, (int(steps) + 1, 1)))
     g = Guarantee(

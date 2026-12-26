@@ -37,12 +37,14 @@ import numpy as np
 from .abstractions import Abstraction
 from .capability import has
 from .costs import ExpectedCostResult
+from .goals import Goal
 from .guarantees import Citation, ExpectedCost, Guarantee
 from .random_abstraction import (
     KIND,
     CellOrOutside,
     FiniteStochasticModel,
     RefinedPolicy,
+    _ask_probability,
     _covers_inputs,
     _masks,
     _steps,
@@ -571,6 +573,8 @@ def expected_cost_bounds(
         raise TypeError("expected_cost_bounds needs a model of vector_input_abstraction")
     if not isinstance(cost, QuadraticCost):
         raise TypeError("cost must be a QuadraticCost")
+    # the cost of a run is paid until it ends, so the question is the one of reaching a set
+    _ask_probability(Goal("reach_avoid", horizon=horizon), abstraction)
     if not np.isfinite(outside) or outside < 0:
         raise ValueError("outside must be a finite price >= 0")
     X = r.witness.partition

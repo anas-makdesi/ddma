@@ -24,6 +24,7 @@ import numpy as np
 from .abstractions import Abstraction
 from .certificates import Certificate, SublevelWitness
 from .finite import as_finite
+from .goals import ask_carry_over
 from .guarantees import Citation, Guarantee, RelationHolds, SpecificationSatisfied
 
 __all__ = ["CellSet", "InvariantSet", "invariant_set"]
@@ -224,6 +225,7 @@ def _of_abstraction(source: Abstraction, cells=None) -> InvariantSet:
         raise ValueError("no cell is marked")
     good = np.asarray(model.all_in(mask), bool)
     chosen, definition = _CELLS[r.kind, r.left]
+    ask_carry_over("safety", source, "control" if chosen else "verification")
     # an input that is not enabled leads out of the region of the model: no reason to call it safe
     stays = good.any(axis=1) if chosen else good.all(axis=1)
     if not np.all(stays[mask]):

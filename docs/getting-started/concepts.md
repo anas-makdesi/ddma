@@ -1082,6 +1082,7 @@ none.
 | `inputs` | never brake twice in a row | feedback refinement; alternating simulation, unless its interface ignores the abstract input; time-abstract simulation (the events) |
 | `any_direction` | stay above 2 (not lower-closed) | all kinds except the order-based ones, and only when outputs are not compared by an order |
 | `every_run` | for certain, not with a probability | the kinds that transfer control, verification or the negative answer |
+| `probability` | $P_{\ge 0.9}$ inside a formula: reach a state from which $A$ is avoided with probability at least 0.9 | relations between random systems without an error per step |
 | `all_branches` | on every run, a state is reached from which every run avoids $B$ | simulation |
 | `some_run` | from everywhere, some run gets back to the start | exact bisimulation, related outputs equal, no state without a move |
 | `margin` | (any goal, when outputs are only $\varepsilon$-close) | approximate relations: the abstraction has to meet the goal tightened by $\varepsilon$ |
@@ -1116,8 +1117,32 @@ answer = carry_over(minutes, model, inputs=("approach", "down"))
 bool(answer), answer.reasons  # False, and why
 ```
 
-{func}`~ddma.synthesis.omega.synthesize_omega` asks this question before it solves the game, see
-[Games](../guides/games.md). New features and new kinds can be registered
+*Random systems.* Between random systems a goal does not carry over for certain. What carries over
+is a bound on its probability: if a controller of the abstraction meets the goal with probability
+at least $p$, the real system meets it with probability at least $p - e$. How large the error $e$
+is depends on the relation (`CarryOver.error`, {data}`~ddma.core.relations.PROBABILITY_ERRORS`):
+
+| relation | error $e$ | source |
+|---|---|---|
+| interval models and other sets of distributions | 0, also without a time limit | Badings et al. 2025, Thm. 2; Badings et al. 2026, Thm. 1; [R-0096](../theory/R-0096.md) |
+| $(\varepsilon, \delta)$ relation | $1 - (1 - \delta)^N$ for a goal decided within $N$ moves, with $\varepsilon$ as margin; no result without a limit when $\delta > 0$ | Haesaert et al. 2017, Thm. 3; Haesaert and Soudjani 2018, Prop. 6; [R-0096](../theory/R-0096.md) |
+| stochastic simulation function | $\delta$ once for the whole run, as long as the bound on the gap holds, with $\varepsilon$ as margin | Julius and Pappas 2009, Thms. 3 and 7; Lavaei et al. 2019, Thm. 3.6; [R-0110](../theory/R-0110.md), [R-0115](../theory/R-0115.md) |
+| bound on the average gap | depends on a distance that is chosen; the answer says how | Zamani et al. 2014, Def. 4.2; [R-0109](../theory/R-0109.md) |
+
+For example, with $\delta = 0.01$ and a goal decided within 10 moves, $0.95$ on the abstraction
+gives at least $0.95 - 0.096 = 0.854$ on the real system.
+
+*Solvers ask first.* {func}`ddma.safety`, {func}`ddma.reach_avoid`, {func}`ddma.safety_horizon`,
+{func}`ddma.optimal_control`, {func}`~ddma.synthesis.controllers.generalized_buchi`,
+{func}`~ddma.synthesis.omega.synthesize_omega` (see [Games](../guides/games.md)) and the solvers
+for random models put this question before they solve ({func}`~ddma.core.ask_carry_over`). If the
+answer is no, they raise {class}`~ddma.core.GoalRefused` with the reasons. An example is an
+abstraction built from drawn samples that is right for *most* states of a cell: its controller may
+fail from the others, so no goal is known to carry over for certain. `model_only=True` makes the
+first six solvers solve for the model alone. A model that states no relation
+is solved without a claim about a real system. The answer is kept in `controller.carries`.
+
+New features and new kinds can be registered
 ({func}`~ddma.core.register_goal_feature`, {func}`~ddma.core.register_relation_kind`).
 
 ### Reached, or reached and known

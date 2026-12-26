@@ -121,6 +121,7 @@ import numpy as np
 from ..core import Box, Citation, Guarantee
 from ..core.decrease import Decrease
 from ..core.finite import DeterministicTransitions
+from ..core.goals import ask_carry_over
 from ..core.guarantees import Assumption, RelationHolds, SpecificationSatisfied
 from ..core.relations import BallWitness, Distance, InputPoints, Precision, Relation
 
@@ -1026,5 +1027,6 @@ def safety_controller(model: SymbolicModel, safe: Box) -> SafetyController:
         W &= np.all(
             (pts - e >= np.asarray(reg.lo, float)) & (pts + e <= np.asarray(reg.hi, float)), 1
         )
+    ask_carry_over("safety", model)
     res = model.finite_transitions().safety(W)
     return SafetyController(model, safe, res.winning, res.allowed, res.iterations)

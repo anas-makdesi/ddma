@@ -142,9 +142,9 @@ def test_an_error_per_step_is_refused():
     assert not core.check_relation(A, states=np.arange(2)).refuted
     r = core.probability_bounds(A, 50, safe=np.array([True, False]))
     assert r.lower[0] == pytest.approx(0.99**50)
-    with pytest.raises(ValueError, match="error of 0.01 per step"):
+    with pytest.raises(ValueError, match=r"error per step \(0.01\)"):
         core.probability_bounds(A, None, safe=np.array([True, False]))
-    with pytest.raises(ValueError, match="error of 0.01 per step"):
+    with pytest.raises(ValueError, match=r"error per step \(0.01\)"):
         automaton_bounds(A, AGAIN, {"p0": np.array([True, False])})
 
 

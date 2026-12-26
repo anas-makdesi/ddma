@@ -57,6 +57,7 @@ from typing import Any
 import numpy as np
 
 from ..core import Box
+from ..core.goals import ask_carry_over
 from ..core.guarantees import Assumption, Citation, Guarantee, RelationHolds
 from ..core.relations import BallWitness, Distance, Precision, Relation
 from ..core.sets import FiniteSet
@@ -845,5 +846,6 @@ def interface_safety_controller(model: InterfaceModel, safe: Box) -> InterfaceSa
     :math:`\\varepsilon`-ball lies in the box ``safe``."""
     e = model.eps
     W = np.all((model.points - e >= safe.lo) & (model.points + e <= safe.hi), axis=1)
+    ask_carry_over("safety", model)
     res = model.finite_transitions().safety(W)
     return InterfaceSafetyController(model, safe, res.winning, res.allowed, res.iterations)

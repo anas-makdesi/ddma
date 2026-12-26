@@ -2889,6 +2889,9 @@ Which goals carry over to the real system (roadmap MS.3; see :doc:`../getting-st
 
 .. autofunction:: ddma.core.carry_over
 .. autofunction:: ddma.core.require_carry_over
+.. autofunction:: ddma.core.ask_carry_over
+.. autodata:: ddma.core.relations.PROBABILITY_ERRORS
+   :no-value:
 .. autoclass:: ddma.core.Goal
    :members:
 .. autoclass:: ddma.core.CarryOver

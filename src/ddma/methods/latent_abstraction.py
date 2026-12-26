@@ -54,6 +54,7 @@ from ..core import (
     RelationHolds,
     SpecificationSatisfied,
 )
+from ..core.goals import ask_carry_over
 from ..core.rectangular import RectangularPartition
 from ..core.relations import InputPoints
 from ..core.systems import FiniteTransitionSystem
@@ -243,11 +244,13 @@ class LatentAbstraction:
     def reach_avoid(self):
         """The cells from which the goal is reached while the unsafe set is avoided and X is never
         left (:class:`ddma.core.ReachResult`, last entry the outside state)."""
+        ask_carry_over("reach_avoid", self.guarantee.claim.relation)
         return self.transitions.reach_avoid(np.r_[self.goal, False], self._avoid())
 
     def safety(self):
         """The largest set of cells that can be kept in X and off the unsafe set
         (:class:`ddma.core.SafetyResult`)."""
+        ask_carry_over("safety", self.guarantee.claim.relation)
         return self.transitions.safety(~self._avoid())
 
     def answers(self) -> np.ndarray:

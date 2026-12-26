@@ -72,6 +72,7 @@ import numpy as np
 
 from ..core import Box, Citation, Guarantee
 from ..core.finite import DeterministicTransitions
+from ..core.goals import ask_carry_over
 from ..core.guarantees import Assumption, RelationHolds, SpecificationSatisfied
 from ..core.relations import BallWitness, Distance, InputPoints, Precision, Relation
 from .scenario_growth import binomial_tail
@@ -909,5 +910,6 @@ def safety_controller(model: SampledSymbolicModel, safe: Box) -> SampledSafetyCo
     lo = np.maximum(np.asarray(safe.lo, float), np.asarray(model.domain.lo, float))
     hi = np.minimum(np.asarray(safe.hi, float), np.asarray(model.domain.hi, float))
     W = np.all((model.points - r >= lo) & (model.points + r <= hi), axis=1)
+    ask_carry_over("safety", model)
     res = model.finite_transitions().safety(W)
     return SampledSafetyController(model, safe, res.winning, res.allowed, res.iterations)

@@ -52,7 +52,7 @@ from ..core.finite import _use_cpp
 from ..core.finite_stochastic import SetValuedTransitions, StochasticTransitions
 from ..core.guarantees import Citation, Guarantee, RelationHolds, ValueBounds
 from ..core.labels import box_tests
-from ..core.random_abstraction import KIND, FiniteStochasticSystem, RefinedPolicy
+from ..core.random_abstraction import KIND, FiniteStochasticSystem, RefinedPolicy, _ask_probability
 from ..core.rectangular import RectangularPartition
 from ..core.relations import Equal, Precision, Relation
 from ..core.sets import FiniteSet, IndexSet
@@ -819,6 +819,7 @@ def guided_reach_avoid(
     ``tol`` in the state ``start`` (a state of the system, default: in every cell) or nothing
     changes any more. The upper number may stay too large when a run can stay in some set of cells
     for ever."""
+    _ask_probability("reach_avoid", abstraction)
     model = abstraction.abstract.stochastic_transitions()
     tube = abstraction.relation.witness.tube
     n = model.n_states

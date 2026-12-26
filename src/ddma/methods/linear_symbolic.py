@@ -97,6 +97,7 @@ import numpy as np
 from ..core import Box, Citation, Guarantee
 from ..core.exponential import linear_flow, matrix_exponential
 from ..core.finite import FiniteTransitions, IndexBoxTransitions
+from ..core.goals import Goal, ask_carry_over
 from ..core.guarantees import Assumption, RelationHolds, SpecificationSatisfied
 from ..core.relations import BallWitness, Distance, InputPoints, Precision, Relation
 
@@ -690,6 +691,7 @@ def linear_safety_controller(model: LinearSymbolicModel, safe: Box) -> LinearSaf
     lies in ``safe`` (greatest fixed point, `tabuada2009verification` Thm. 6.6 on the finite
     model), refined statically."""
     # the round-by-round fixed point (counts its rounds), not the faster pointer scan
+    ask_carry_over("safety", model)
     res = FiniteTransitions.safety(model.finite_transitions(), _balls_in(model, safe))
     return LinearSafetyController(model, res.winning, res.allowed, "safety", safe, res.iterations)
 
@@ -698,6 +700,7 @@ def one_step_controller(model: LinearSymbolicModel, target: Box) -> LinearSafety
     """The controller for "the state after one period lies in ``target``" (the
     disturbance-rejection problem of `pola2009symbolic` Sec. 6): at each lattice point the
     control labels all of whose successors have their relation ball in ``target``."""
+    ask_carry_over(Goal("reach_avoid", horizon=1), model)
     T = _balls_in(model, target)
     allowed = model.finite_transitions().all_in(T)
     return LinearSafetyController(model, allowed.any(1), allowed, "one_step", target)

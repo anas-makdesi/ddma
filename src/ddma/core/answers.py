@@ -69,6 +69,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .goals import Goal, ask_carry_over
 from .guarantees import Citation, Guarantee, NoController, RelationHolds, SpecificationSatisfied
 from .relations import CellMembership, Relation
 
@@ -545,6 +546,11 @@ def answer_finite(
         )
     if outer is not None and not (gives_yes and gives_no):
         raise ValueError("outer masks are only for relations that answer both yes and no")
+    goal = Goal(specification, lower_closed=relation.kind in _ORDER_KINDS)
+    if gives_yes:
+        ask_carry_over(goal, relation)
+    if gives_no:
+        ask_carry_over(goal, relation, "negative")
     res = _solve(finite, specification, safe, target, avoid, backend)
     kind = relation.kind_record
     pieces = []

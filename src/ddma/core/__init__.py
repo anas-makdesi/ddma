@@ -201,6 +201,7 @@ from .goals import (
     Goal,
     GoalFeature,
     GoalRefused,
+    ask_carry_over,
     carry_over,
     cell_controller_guarantee,
     goal_features,
@@ -375,6 +376,7 @@ from .refinement import (
 )
 from .relations import (
     CHAIN_REQUIREMENTS,
+    PROBABILITY_ERRORS,
     AtStep,
     BallWitness,
     BoxMembership,
@@ -568,6 +570,7 @@ __all__ = [
     "Goal",
     "GoalFeature",
     "GoalRefused",
+    "ask_carry_over",
     "carry_over",
     "cell_controller_guarantee",
     "goal_features",
@@ -627,6 +630,7 @@ __all__ = [
     "ProbabilityBounds",
     "ExpectedCost",
     "ProbabilityError",
+    "PROBABILITY_ERRORS",
     "RefinedPolicy",
     "RememberingPolicy",
     "SatisfiedWithProbability",

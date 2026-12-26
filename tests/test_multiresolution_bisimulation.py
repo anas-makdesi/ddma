@@ -6,6 +6,7 @@ from fractions import Fraction
 import numpy as np
 import pytest
 
+import ddma
 from ddma.core import Box
 from ddma.core.statespace import DiscreteTimeSystem, LinearSystem
 from ddma.methods.integer_program import SolverUndecided
@@ -502,3 +503,10 @@ def test_arguments_that_are_refused():
     ):
         with pytest.raises(ValueError, match=match):
             multiresolution_bisimulation(ROTATION, **{"resolution": 0.5, "n_states": 9, **bad})
+
+
+def test_the_solvers_take_the_model_of_a_system_without_inputs():
+    """Nothing is chosen, so a relation that keeps goals of all runs is enough."""
+    m = multiresolution_bisimulation(ROTATION, 0.5, 16)
+    out = ddma.safety(m, np.ones(m.finite_transitions().n_states, bool))
+    assert out.carries and out.carries.transfer in ("verification", "control")

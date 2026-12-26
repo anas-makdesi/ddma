@@ -60,6 +60,7 @@ from ..core.finite import (
     _mask,
     as_finite,
 )
+from ..core.goals import ask_carry_over
 from ..core.guarantees import Assumption, Citation, Guarantee, SpecificationSatisfied
 from ..synthesis.controllers import _cells_of, generalized_buchi, reach_avoid, safety
 
@@ -581,12 +582,13 @@ class NetworkController:
         return k + 1, (samples + (self._sample(x_next),))[-keep:], sent + (a[0],), a[1]
 
 
-def _setup(abstraction, delays, step, initial_input):
+def _setup(goal, abstraction, delays, step, initial_input):
     if getattr(abstraction, "coverage", None) is not None:
         raise ValueError(
             "the abstraction is right for most states of a cell only (coverage), so nothing "
             "is proven for a single state"
         )
+    ask_carry_over(goal, abstraction)
     if not hasattr(getattr(abstraction, "U", None), "points"):
         raise ValueError(
             "the abstraction's inputs must be points (FinitePointPartition): the controller "
@@ -621,7 +623,7 @@ def network_reach_avoid(
     network. ``abstraction``: a grid abstraction whose relation to the plant is a feedback
     refinement relation; ``step`` and ``initial_input`` as in :class:`NetworkController`
     (``initial_input``: index of the input held until the first input packet arrives)."""
-    T, game, u0 = _setup(abstraction, delays, step, initial_input)
+    T, game, u0 = _setup("reach_avoid", abstraction, delays, step, initial_input)
     target = _mask(target, T.n_states, "target")
     avoid = np.zeros_like(target) if avoid is None else _mask(avoid, T.n_states, "avoid")
     ctrl = reach_avoid(game, game.lift(target & ~avoid), game.lift(avoid))
@@ -638,7 +640,7 @@ def network_safety(
 ) -> NetworkController:
     """Stay in ``safe`` (a mask over the plant's cells) for ever over the network; arguments
     as in :func:`network_reach_avoid`."""
-    T, game, u0 = _setup(abstraction, delays, step, initial_input)
+    T, game, u0 = _setup("safety", abstraction, delays, step, initial_input)
     safe = _mask(safe, T.n_states, "safe")
     ctrl = safety(game, game.lift(safe))
     end = np.where(ctrl.domain[_held(game, u0)], 0.0, np.inf)
@@ -653,7 +655,7 @@ def network_recurrence(
     """Visit every set of ``targets`` (k masks over the plant's cells) infinitely often and
     never enter ``avoid``: the goal of `zamani2018symbolic`, Sec. 8.2, with the fixed point
     of :func:`ddma.generalized_buchi`; arguments as in :func:`network_reach_avoid`."""
-    T, game, u0 = _setup(abstraction, delays, step, initial_input)
+    T, game, u0 = _setup("generalized_buchi", abstraction, delays, step, initial_input)
     targets = np.atleast_2d(np.asarray(targets, bool))
     none = np.zeros(T.n_states, bool)
     avoid = none if avoid is None else _mask(avoid, T.n_states, "avoid")

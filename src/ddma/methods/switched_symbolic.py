@@ -112,6 +112,7 @@ import numpy as np
 from ..core import Box, Citation, Guarantee
 from ..core.exponential import linear_flow
 from ..core.finite import DeterministicTransitions
+from ..core.goals import ask_carry_over
 from ..core.guarantees import Assumption, RelationHolds, SpecificationSatisfied
 from ..core.relations import (
     BallWitness,
@@ -1032,6 +1033,7 @@ def switched_safety_controller(model: SwitchedSymbolicModel, safe: Box, avoid: S
     misses every box in ``avoid`` (greatest fixed point). Returns a
     :class:`CommonSafetyController` (common function, no counters) or a
     :class:`DwellSafetyController`."""
+    ask_carry_over("safety", model)
     ok = _safe_points(model, safe, avoid)
     m, N = model.n_modes, model.dwell
     T = model.finite_transitions()
@@ -1280,6 +1282,7 @@ def switched_reach_controller(
     controller uses a related state with the smallest :math:`J_2`. Returns a
     :class:`CommonReachController` (common function, no counters) or a
     :class:`DwellReachController`."""
+    ask_carry_over("reach_avoid", model)
     ok = _safe_points(model, safe, avoid)
     tg = ok & _target_points(model, target)
     m, N = model.n_modes, model.dwell

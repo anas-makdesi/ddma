@@ -70,6 +70,7 @@ __all__ = [
     "registered_transfers",
     "relation_kind",
     "relation_kinds",
+    "PROBABILITY_ERRORS",
     "SIDES",
     "TRANSFERS",
 ]
@@ -116,6 +117,18 @@ def register_transfer(name: str, meaning: str) -> str:
     _TRANSFERS[name] = meaning
     return name
 
+
+#: how the probability of a goal can move between two random systems, by the name that a relation
+#: kind states as ``probability_error``
+PROBABILITY_ERRORS = {
+    "none": "not at all",
+    "per_step": "the systems separate with probability at most delta in every step, so by at "
+    "most 1 - (1 - delta)^N for a goal decided within N moves",
+    "whole_run": "the outputs get epsilon or more apart at some time of the run with "
+    "probability at most delta, so by at most delta",
+    "average": "only the average gap at each instant is bounded, so the error depends on the "
+    "margin that is chosen for the sets of the goal",
+}
 
 #: transfers that speak of every state: a partial kind has none of them (R-0097)
 _EVERY_STATE = frozenset({"control", "verification", "negative"})
@@ -1192,7 +1205,10 @@ class RelationKind:
       entry carries no goal: state one only with a citation in ``sources`` or ``goal_sources``;
     - ``goal_conditions``: per transfer, what must be true besides, as text; ``goal_sources``,
       ``goal_results``: citations and theory-register IDs of the transfer of goals (default
-      ``sources`` and none).
+      ``sources`` and none);
+    - ``probability_error``: for a kind that transfers with a probability, how far the
+      probability of a goal can move (a name in :data:`ddma.core.relations.PROBABILITY_ERRORS`);
+      without it no goal is known to carry over with a probability.
     """
 
     key: str
@@ -1217,6 +1233,7 @@ class RelationKind:
     goal_conditions: Mapping = field(default_factory=dict)
     goal_sources: tuple = ()
     goal_results: tuple = ()
+    probability_error: str = ""
 
     def to_dict(self) -> dict:
         """Plain-data form, the same fields as the JSON table (the hooks ``check``,
@@ -1247,6 +1264,7 @@ class RelationKind:
             "goal_conditions": dict(self.goal_conditions),
             "goal_sources": [s.to_dict() for s in self.goal_sources],
             "goal_results": list(self.goal_results),
+            **({"probability_error": self.probability_error} if self.probability_error else {}),
         }
 
 
@@ -1287,6 +1305,8 @@ def register_relation_kind(kind: RelationKind, replace: bool = False) -> Relatio
         raise ValueError("refine must be callable(controller, abstraction)")
     if kind.check is None:
         raise ValueError("a relation kind needs a check of its side conditions")
+    if kind.probability_error and kind.probability_error not in PROBABILITY_ERRORS:
+        raise ValueError(f"probability_error must be one of {sorted(PROBABILITY_ERRORS)}")
     if kind.compose is not None and not kind.compose_sources:
         raise ValueError("a composition rule is registered only with a citation")
     for side, kept in kind.goals.items():
@@ -2114,6 +2134,7 @@ def _load_builtin() -> None:
                     Citation(s["key"], s["location"]) for s in e.get("goal_sources", ())
                 ),
                 goal_results=tuple(e.get("goal_results", ())),
+                probability_error=e.get("probability_error", ""),
             ),
             replace=True,
         )

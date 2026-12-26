@@ -8,7 +8,7 @@ import pytest
 
 import ddma
 from ddma import core
-from ddma.core import Box, Goal, GoalRefused, carry_over, read_hoa
+from ddma.core import Box, Goal, GoalRefused, carry_over, goals, read_hoa
 from ddma.methods.pac_abstraction import build_pac_abstraction
 from ddma.methods.symbolic import build_abstraction
 from ddma.methods.timed_automata import check
@@ -16,6 +16,8 @@ from ddma.synthesis.controllers import generalized_buchi
 from ddma.synthesis.ctl import parse_ctl
 from ddma.synthesis.ctl_star import parse_ctl_star
 from ddma.synthesis.omega import synthesize_omega
+from ddma.synthesis.optimal import optimal_control
+from ddma.synthesis.pctl import parse_pctl
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "reproductions"))
@@ -60,6 +62,7 @@ def test_every_built_in_kind_says_which_goals_it_keeps():
 
 
 SAFE = "G !b"
+PER_STEP = {"precision": core.Precision(0.0, 0.01)}
 #: (relation, goal, transfer, word of the refusal or None when the goal carries over)
 CASES = [
     (("simulation",), SAFE, None, None),
@@ -83,14 +86,25 @@ CASES = [
     (("time_abstract_simulation",), "!t U c", None, None),
     (("time_abstract_simulation",), Goal("F c", within=5), None, "how long the moves take"),
     (("time_abstract_simulation", None, {"two_sided": True}), parse_ctl("EF a"), None, "each run"),
-    (("probabilistic_alternating_simulation",), SAFE, None, "probability"),
-    (("stochastic_simulation",), SAFE, None, "probability"),
-    (("moment_simulation",), SAFE, None, "probability"),
+    # random systems: a bound on the probability carries over, the goal itself does not
+    (("probabilistic_alternating_simulation",), SAFE, None, None),
+    (("probabilistic_alternating_simulation",), "G F a", None, None),
+    (("probabilistic_alternating_simulation",), SAFE, "control", "does not transfer 'control'"),
+    (("probabilistic_alternating_simulation",), Goal("F c", within=5), None, "how long the moves"),
+    (("probabilistic_alternating_simulation",), parse_pctl("P>=0.9 [ F c ]"), None, None),
+    (("stochastic_simulation",), SAFE, None, None),
+    (("stochastic_simulation",), SAFE, "control", "does not transfer 'control'"),
+    (("stochastic_simulation", None, PER_STEP), SAFE, None, "error per step"),
+    (("stochastic_simulation", None, PER_STEP), Goal(SAFE, horizon=10), None, None),
+    (("stochastic_simulation", None, PER_STEP), parse_pctl("P>=0.9 [ F<=3 c ]"), None, "error"),
+    (("moment_simulation",), SAFE, None, "number of moves"),
+    (("moment_simulation",), Goal(SAFE, horizon=10), None, None),
     (("pac_alternating_simulation",), SAFE, None, "most states"),
     (("sampled_run_alternating_simulation",), SAFE, None, "most states"),
     (("energy_similarity",), SAFE, None, "single instants"),
     (("energy_abstraction",), SAFE, None, "single instants"),
-    (("stochastic_simulation_function",), SAFE, None, "probability"),
+    (("stochastic_simulation_function",), SAFE, None, None),
+    (("stochastic_simulation_function",), SAFE, "verification", "does not transfer"),
     (("simulation_function",), "F c", None, None),
     (("simulation_function",), Goal("F c", within=5), None, "how long the moves take"),
     (
@@ -550,3 +564,166 @@ def test_periodic_grid_reads_the_letters_as_it_reads_the_cells():
     rc = core.refine(c, turn.as_abstraction())
     _, _, mem = rc.closed_loop([16.3], lambda x, u, r: x + u, 12)
     assert mem[-1][1] == 2
+
+
+# ----------------------------------------------------------------------- every solver asks
+
+
+def test_how_far_a_probability_moves():
+    """Error per step: 1 - (1 - delta)^N for N moves (R-0096); for the whole run: delta once."""
+    out = carry_over(Goal(SAFE, horizon=10), _relation("stochastic_simulation", **PER_STEP))
+    assert out.error == pytest.approx(1 - 0.99**10) and out.to_dict()["error"] == out.error
+    assert "with probability at least p, the real system does with at least p - 0.0956" in (
+        out.describe()
+    )
+    whole = _relation(
+        "stochastic_simulation_function",
+        output_match=core.Distance(),
+        precision=core.Precision(0.1, 0.05),
+    )
+    out = carry_over(SAFE, whole)
+    assert out.error == 0.05 and out.margin is whole.precision
+    out = carry_over(SAFE, _relation("probabilistic_alternating_simulation"))
+    assert out.error == 0.0 and out.margin is None and "R-0096" in out.results
+    out = carry_over(Goal(SAFE, horizon=10), _relation("moment_simulation"))
+    assert out.error is None and any("11 (epsilon / l)^q" in c for c in out.conditions)
+
+
+def test_a_goal_with_a_horizon_says_so():
+    """Staying safe for ever does not carry over with an error per step, for 10 moves it does."""
+    out = carry_over(Goal(SAFE, horizon=10), _relation("stochastic_simulation", **PER_STEP))
+    assert "(G !b, on the first 10 moves only)" in out.describe()
+    with pytest.raises(ValueError, match="looks further ahead"):
+        Goal("X X c", horizon=1)
+    assert Goal("X X c", horizon=2)
+
+
+def test_the_time_limit_counts_when_the_horizon_is_shorter():
+    r = _relation("stochastic_simulation", **PER_STEP)
+    goal = Goal("F c", within=5, horizon=2)
+    assert goals._probability_error(goal, r, None, 5)[0] == pytest.approx(1 - 0.99**5)
+
+
+def test_a_probability_formula_has_to_hold_surely():
+    r = _relation("probabilistic_alternating_simulation")
+    out = carry_over(parse_pctl("!P>=0.5 [ X a ]"), r)
+    assert any("satisfies the formula surely" in c for c in out.conditions)
+    assert not any("surely" in c for c in carry_over(SAFE, r).conditions)
+
+
+def test_a_model_whose_record_cannot_be_built_is_solved():
+    class Broken:
+        """States a relation, but building it fails."""
+
+        def __init__(self, a):
+            self.a = a
+
+        @property
+        def relation(self):
+            raise ValueError("no record")
+
+        def as_abstraction(self):
+            raise ValueError("no record")
+
+    assert core.ask_carry_over("safety", Broken(None)) is None
+
+
+def test_a_model_without_a_choice_needs_verification_only():
+    """With one input there is nothing to choose, so a plain simulation is enough."""
+
+    class Model:
+        relation = _relation("simulation")
+        n_inputs = 1
+
+    out = core.ask_carry_over("safety", Model())
+    assert out and out.transfer == "verification"
+    Model.n_inputs = 2
+    with pytest.raises(GoalRefused, match="control"):
+        core.ask_carry_over("safety", Model())
+
+
+def test_a_no_says_that_no_result_is_known():
+    with pytest.raises(GoalRefused, match="no result for it, not that the real system misses"):
+        core.require_carry_over(SAFE, _relation("pac_alternating_simulation"))
+
+
+def _solvers(n):
+    """The five solvers that work on a grid model with n cells."""
+    some = np.arange(n) >= n // 2
+    costs = core.FiniteCosts(np.where(some, 0.0, np.inf), np.ones((n, len(INPUTS))))
+    return {
+        "safety": lambda a, **k: ddma.safety(a, some, **k),
+        "reach_avoid": lambda a, **k: ddma.reach_avoid(a, some, **k),
+        "safety_horizon": lambda a, **k: ddma.safety_horizon(a, np.tile(some, (4, 1)), **k),
+        "generalized_buchi": lambda a, **k: generalized_buchi(a, np.array([some]), **k),
+        "optimal_control": lambda a, **k: optimal_control(a, costs, **k),
+    }
+
+
+@pytest.mark.parametrize("name", _solvers(4))
+def test_the_usual_solvers_ask(name, growth_bound_model):
+    """A model that is right for most states only is refused, and solved on request."""
+    solve = _solvers(growth_bound_model.n_states)[name]
+    yes = solve(growth_bound_model)
+    assert yes.carries and yes.carries.transfer == "control"
+    Xp = growth_bound_model.X
+    pac = build_pac_abstraction(
+        lambda x, u: 0.95 * x + 0.25 + u, Xp, INPUTS, 0.1, 0.01, rng=np.random.default_rng(0)
+    )
+    with pytest.raises(GoalRefused, match="most states.*model_only=True"):
+        solve(pac)
+    assert not solve(pac, model_only=True).carries
+    assert solve(growth_bound_model, model_only=True).carries
+    # a bare table states no relation, so nothing is claimed
+    assert solve(core.as_finite(growth_bound_model)).carries is None
+
+
+def test_the_solvers_of_the_methods_ask():
+    """The methods that solve their own table put the same question first."""
+    from ddma.core import answers, input_costs, invariant_sets, random_abstraction
+    from ddma.methods import (
+        coupling_compensator,
+        data_interface,
+        guided_abstraction,
+        incremental_stability,
+        input_sequences,
+        late_readings,
+        latent_abstraction,
+        linear_symbolic,
+        memoryless_concretization,
+        modular_abstraction,
+        networked_control,
+        sampled_bisimulation,
+        sparse_monotone,
+        switched_symbolic,
+    )
+    from ddma.synthesis import pctl, random_goals
+
+    solvers = [
+        answers.answer_finite, random_abstraction._ask_probability, invariant_sets._of_abstraction,
+        data_interface.interface_safety_controller,
+        incremental_stability.safety_controller, input_sequences.sequence_safety_controller,
+        input_sequences.sequence_reach_controller, late_readings._setup,
+        latent_abstraction.LatentAbstraction.safety,
+        latent_abstraction.LatentAbstraction.reach_avoid,
+        linear_symbolic.linear_safety_controller, linear_symbolic.one_step_controller,
+        memoryless_concretization.FeedbackAbstraction.safety,
+        memoryless_concretization.FeedbackAbstraction.reach_avoid,
+        modular_abstraction.ModularAbstraction.safety,
+        modular_abstraction.ModularAbstraction.reach_avoid, networked_control._setup,
+        sampled_bisimulation.safety_controller, sparse_monotone.SparseAbstraction.safety,
+        switched_symbolic.switched_safety_controller, switched_symbolic.switched_reach_controller,
+    ]  # fmt: skip
+    assert all("ask_carry_over" in f.__code__.co_names for f in solvers)
+    random = [
+        random_abstraction.probability_bounds, random_goals.automaton_bounds, pctl._model_of,
+        coupling_compensator.robust_bounds, guided_abstraction.guided_reach_avoid,
+        input_costs.expected_cost_bounds,
+    ]  # fmt: skip
+    assert all("_ask_probability" in f.__code__.co_names for f in random)
+
+
+def test_what_a_probability_formula_needs():
+    assert parse_pctl("P>=0.9 [ F c ]").goal_needs() == {"order", "any_direction", "probability"}
+    assert "steps" in parse_pctl("P>=0.9 [ X c ]").goal_needs()
+    assert "steps" in parse_pctl("P>=0.5 [ F P>=0.9 [ F<=3 c ] ]").goal_needs()

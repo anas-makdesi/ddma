@@ -68,7 +68,10 @@ def _solve(view, abst):
 
     avoid = _cells_meeting(abst, _avoid_boxes(view.spec.sets.get("avoid")))
     target = _cells_inside(abst, view.spec.sets["target"]) & ~avoid
-    return reach_avoid(abst, target, avoid)
+    # an abstraction that is right for most states of a cell keeps no goal: its run reports what
+    # holds for the model, and its own guarantee says for which share of the states it is right
+    most = getattr(abst, "coverage", None) is not None
+    return reach_avoid(abst, target, avoid, model_only=most)
 
 
 def _metrics(abst, ctrl, n_samples):
