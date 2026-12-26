@@ -1,4 +1,5 @@
-"""Assume-guarantee contracts between the parts of a network (core requirement 10, CR-9).
+"""Assume-guarantee contracts between the parts of a network (core requirement 10, CR-9; with
+time limits: core part 14b).
 
 A **contract** :math:`C_i = (A_i, G_i)` of component :math:`i` of a
 :class:`~ddma.core.Network` says what the component assumes about what it receives at each
@@ -57,20 +58,44 @@ What this module checks:
   reports the first step at which a guarantee fails (a sound test of the conclusion, never a
   proof).
 
+**Contracts with a time limit** (core part 14b, R-0239). Every box in a contract, and the
+external assumption, can also be a :class:`~ddma.core.Promise` about the whole signal: a
+timetable, a deadline, "back within". With :math:`A_i, G_i` sets of histories of the kind "once
+broken, always broken", the reading stays step by step,
+
+.. math::
+
+   \\forall K \\ge 0:\\quad r_i(0), \\dots, r_i(K-1) \\in A_i \\implies
+   z_i(0), \\dots, z_i(K) \\in G_i,
+
+and the contracts are compatible when histories :math:`z_j(0..K) \\in G_j` of all parts and
+:math:`e(0..K) \\in E` of the outside always give :math:`r_i(0..K) \\in A_i`. Then every promise
+holds in the network: this is the Composition Theorem of Abadi and Lamport (1995, Thm. 3,
+``abadi1995conjoining``) for safety properties. "Always in one box" is the special case above, and
+contracts made of boxes only are checked exactly as before. The checks for promises are in R-0239:
+sound, but not always able to decide; then ``proven`` is False and ``how`` says why.
+
+Once the received signal has broken the assumption, for example because a neighbour broke its
+promise, a component owes nothing any more (Anas, 26 Dec 2026).
+
 Not covered here: continuous time (refused; the circular argument needs extra conditions, see
-:mod:`ddma.methods.continuous_contracts`, ``saoud2021assume``), contracts on whole signals
-(time windows, temporal logic), probabilistic contracts (wave 6).
+:mod:`ddma.methods.continuous_contracts`, ``saoud2021assume``), promises without a time limit
+("some day", refused by :class:`~ddma.core.Promise`), promises that hold again after a neighbour's
+fault, probabilistic contracts.
 """
 
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
 
+from . import _timed_contracts as _timed
 from .guarantees import Assumption, Citation, Guarantee
+from .promises import Promise, Region, as_promise
 from .sets import Box
 from .timedomain import DiscreteTime, Uncertainty
 
@@ -104,9 +129,19 @@ def _inside(lo, hi, B: Box) -> bool:
     return bool(np.all(lo >= B.lo - _TOL) and np.all(hi <= B.hi + _TOL))
 
 
+def _plain(b):
+    if b is None:
+        return None
+    if isinstance(b, Promise):
+        return b.to_dict()
+    if isinstance(b, dict):
+        return {str(k): _plain(v) for k, v in b.items()}
+    return {"lo": b.lo.tolist(), "hi": b.hi.tolist()}
+
+
 @dataclass(frozen=True, eq=False)
 class Contract:
-    """An invariance contract of one component, read step by step (module docstring).
+    """A contract of one component, read step by step (module docstring).
 
     - ``guarantee`` :math:`G_i`: a box of values of the signal the couplings read from the
       component (its output, or its state when the network reads states).
@@ -118,6 +153,11 @@ class Contract:
       certificate of :func:`check_component`; default: the states whose read signal lies in
       :math:`G_i` when the network reads states, else none (then only samples).
     - ``note``: free text, e.g. where the contract comes from.
+
+    ``guarantee``, ``inputs`` and ``disturbances`` can each be a :class:`~ddma.core.Promise`
+    (timetable, deadline, "back within") instead of a box. ``invariant`` is then a box, or a
+    mapping from states of the guarantee's monitor to boxes of component states that the proof may
+    use; it is rarely needed.
     """
 
     guarantee: Any
@@ -128,18 +168,26 @@ class Contract:
     reading: str = field(default="step_by_step", init=False)
 
     def __post_init__(self):
-        object.__setattr__(self, "guarantee", _box(self.guarantee, "guarantee"))
-        for k in ("inputs", "disturbances", "invariant"):
+        for k in ("guarantee", "inputs", "disturbances", "invariant"):
             v = getattr(self, k)
-            if v is not None:
+            if isinstance(v, Promise) and k != "invariant":
+                continue
+            if isinstance(v, Mapping) and k == "invariant":
+                object.__setattr__(self, k, {int(s): _box(B, k) for s, B in v.items()})
+            elif v is not None or k == "guarantee":
                 object.__setattr__(self, k, _box(v, k))
+        if isinstance(self.invariant, dict) and not self.timed:
+            raise TypeError("a contract of boxes takes one box as its invariant")
+
+    @property
+    def timed(self) -> bool:
+        """Whether the contract has a promise about a whole signal."""
+        return any(isinstance(v, Promise) for v in (self.guarantee, self.inputs, self.disturbances))
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""
 
-        def d(b):
-            return None if b is None else {"lo": b.lo.tolist(), "hi": b.hi.tolist()}
-
+        d = _plain
         return {
             "type": "contract",
             "reading": self.reading,
@@ -165,9 +213,7 @@ class ContractsKept:
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""
 
-        def d(b):
-            return None if b is None else {"lo": b.lo.tolist(), "hi": b.hi.tolist()}
-
+        d = _plain
         return {
             "kind": self.kind,
             "names": list(self.names),
@@ -180,8 +226,8 @@ class ContractsKept:
 class ContractCheck:
     """Outcome of one check: ``holds`` (False once a violation is found), ``proven`` (True
     only for an exact or sound computation that found none), ``how`` (``"interval"``,
-    ``"successor_box"``, ``"samples"``, ...), ``failures`` (plain-language lines, each with
-    a witness when there is one)."""
+    ``"successor_box"``, ``"samples"``, ``"not decided: ..."``, ...), ``failures`` (plain-language
+    lines, each with a witness when there is one)."""
 
     name: str
     what: str
@@ -297,6 +343,10 @@ def _external(space, n: int, what: str) -> Box:
         return Box(np.zeros(0), np.zeros(0))
     if space is None:
         return _whole(n)
+    if isinstance(space, Promise):
+        if space.dim != n:
+            raise ValueError(f"the promise on the external {what} needs dimension {n}")
+        return space
     return _support_box(space, what)
 
 
@@ -374,12 +424,13 @@ def check_compatibility(
     Returns two :class:`ContractCheck` (input coupling, disturbance coupling). A
     :class:`~ddma.core.LinearCoupling` is checked exactly by interval arithmetic; any other
     coupling on ``samples`` points (corners included), which can only find violations.
+    With a :class:`~ddma.core.Promise` in a contract or outside, the condition is about histories
+    (module docstring) and the monitors of the promises are run side by side (R-0239, item 2).
     """
     from .interconnection import LinearCoupling
 
     _require_dt(net)
     cs = _contracts_of(net, contracts)
-    Y = _signal_box(net, cs)
     s = net.sizes
     Ue = _external(net.system.input_space if inputs is None else inputs, s["n_v"], "inputs")
     We = _external(
@@ -390,6 +441,9 @@ def check_compatibility(
         "disturbances",
     )
     assumed = [_assumed(c, k) for c, k in zip(net.components, cs)]
+    if isinstance(Ue, Promise) or isinstance(We, Promise) or any(c and c.timed for c in cs):
+        return _timed_compatibility(net, cs, assumed, (Ue, We), samples, seed)
+    Y = _signal_box(net, cs)
     out = []
     for what, coupling, ext, idx in (
         ("inputs", net.input_coupling, Ue, 0),
@@ -442,6 +496,92 @@ def check_compatibility(
             )
         )
     return tuple(out)
+
+
+def _timed_compatibility(net, cs, assumed, external, samples, seed) -> tuple:
+    """:func:`check_compatibility` with promises about whole signals (R-0239, item 2)."""
+    from .interconnection import LinearCoupling
+
+    dims = _signal_dims(net)
+    shown = [
+        as_promise(_whole(n) if c is None else c.guarantee) for c, n in zip(cs, dims, strict=True)
+    ]
+    for P, n in zip(shown, dims):
+        if P.dim != n:
+            raise ValueError(f"a guarantee has dimension {P.dim}, the component's signal {n}")
+    signals = [*shown, *(as_promise(E) for E in external if E.dim)]
+    ends = np.cumsum([0, *dims])
+    rng = np.random.default_rng(seed)
+    out = []
+    for idx, (what, coupling) in enumerate(
+        (("inputs", net.input_coupling), ("disturbances", net.disturbance_coupling))
+    ):
+        rows = np.cumsum([0, *net.sizes["n_u" if idx == 0 else "n_w"]])
+        outside, name = as_promise(external[idx]) if external[idx].dim else None, "compatibility"
+        fails, open_ = [], []
+        if not isinstance(coupling, LinearCoupling):
+            fails = _sampled_histories(
+                net, coupling, shown, outside, assumed, idx, rows, samples, rng
+            )
+            how = "samples"
+            open_ = [how]
+        else:
+            how = "monitors of the promises"
+            Fy, Fv = np.asarray(coupling.F_y), np.asarray(coupling.F_v)
+            for i, nm in enumerate(net.names):
+                r = slice(rows[i], rows[i + 1])
+                if rows[i] == rows[i + 1]:
+                    continue
+                heard = [
+                    (Fy[r, ends[j] : ends[j + 1]], P)
+                    for j, P in enumerate(shown)
+                    if np.any(Fy[r, ends[j] : ends[j + 1]])
+                ]
+                if outside is not None and np.any(Fv[r]):
+                    heard.append((Fv[r], outside))
+                ok, text = _timed.compatible(
+                    as_promise(assumed[i][idx]), heard, rng, samples, signals
+                )
+                if ok is False:
+                    fails.append(f"component {nm!r}, {what}: {text}")
+                elif ok is None:
+                    open_.append(f"component {nm!r}, {what}: {text}")
+            if open_:
+                how = "not decided: " + "; ".join(open_)
+        proven = not fails and not open_
+        out.append(
+            ContractCheck("network", f"{name} ({what})", not fails, proven, how, tuple(fails))
+        )
+    return tuple(out)
+
+
+def _sampled_histories(net, coupling, shown, outside, assumed, idx, rows, samples, rng) -> list:
+    """Random histories that keep all promises, and the first step at which an assumption breaks
+    (for couplings that are not linear)."""
+    A = [as_promise(a[idx]) for a in assumed]
+    signals = [*shown, *([] if outside is None else [outside])]
+    states = [np.full(samples, P.initial) for P in signals]
+    mine = [np.full(samples, P.initial) for P in A]
+    alive = np.ones(samples, bool)
+    for k in range(min(max(P.n_states for P in [*signals, *A]), 200) + 10):
+        drawn = [_timed.draw(P, st, rng) for P, st in zip(signals, states)]
+        states = [d[1] for d in drawn]
+        alive &= np.all([st >= 0 for st in states], axis=0)
+        y = np.hstack([d[0] for d in drawn[: len(shown)]])
+        e = np.zeros((samples, 0)) if outside is None else drawn[-1][0]
+        got = np.asarray(coupling(y, e), dtype=float).reshape(samples, -1)
+        for i, P in enumerate(A):
+            if rows[i] == rows[i + 1]:
+                continue
+            before, mine[i] = mine[i], P.read(mine[i], got[:, rows[i] : rows[i + 1]])
+            bad = np.flatnonzero(alive & (before >= 0) & (mine[i] < 0))
+            if bad.size:
+                v = np.round(got[bad[0], rows[i] : rows[i + 1]], 6).tolist()
+                return [
+                    f"component {net.names[i]!r}: a history that keeps every promise sends {v} at "
+                    f"step {k}, which the assumption does not allow ({P.text})"
+                ]
+    return []
 
 
 def _linear_output(comp) -> bool:
@@ -510,13 +650,28 @@ def check_component(
     the assumed disturbance box; without it, or without an invariant, the contract is only
     tested on ``samples`` one-step draws (never proven). A local controller is part of the
     component (pass the closed loop).
+
+    With a :class:`~ddma.core.Promise` in the contract the certificate has one list of boxes per
+    combination of monitor states (R-0239, item 3); it is searched, and ``contract.invariant``
+    can help. A component can also bring its own proof: a method
+    ``certify_contract(contract, *, reads, initial, name)`` that returns a proven
+    :class:`ContractCheck` or None is asked first (parts with a controller from
+    :mod:`ddma.methods.promise_control` have one).
     """
     if not isinstance(getattr(comp, "time", None), DiscreteTime):
         raise NotImplementedError("contracts are checked in discrete time only")
     if reads not in ("output", "state"):
         raise ValueError('reads must be "output" or "state"')
+    own = getattr(comp, "certify_contract", None)
+    if callable(own):
+        done = own(contract, reads=reads, initial=initial, name=name)
+        if done is not None:
+            return done
     G = contract.guarantee
     U, W = _assumed(comp, contract)
+    if contract.timed:
+        X0 = _initial_box(comp, initial)
+        return _timed_component(comp, contract, reads, X0, U, W, name, samples, seed)
     inv = contract.invariant
     if inv is None and reads == "state":
         inv = G
@@ -586,6 +741,48 @@ def check_component(
             )
         how, proven = "samples", False
     return ContractCheck(name, "component", not fails, proven and not fails, how, tuple(fails))
+
+
+def _timed_component(comp, contract, reads, X0, U, W, name, samples, seed) -> ContractCheck:
+    """:func:`check_component` with promises about whole signals (R-0239, item 3)."""
+    G = as_promise(contract.guarantee)
+    received = _timed.received_promises(U, W)
+    rng = np.random.default_rng(seed)
+    found = _timed.break_component(comp, reads, G, received, _sample_box(X0, rng, samples), rng)
+    if found is not None:
+        line = (
+            f"a sampled run with allowed received values breaks the guarantee at step {found[0]}: "
+            f"signal {found[1]} ({G.text})"
+        )
+        return ContractCheck(name, "component", False, False, "samples", (line,))
+    C, D = getattr(comp, "C", None), getattr(comp, "D", None)
+    linear = C is not None and (D is None or not np.any(D)) and _linear_output(comp)
+    if not callable(getattr(comp, "successor_box", None)):
+        why = "the component has no successor boxes"
+    elif reads != "state" and not linear:
+        why = "the component's output is not linear"
+    else:
+
+        def read(B):
+            if reads == "state":
+                return Region.of(B), True
+            lo, hi = _affine_range(
+                np.asarray(C, dtype=float),
+                np.zeros((G.dim, 0)),
+                B.lo,
+                B.hi,
+                np.zeros(0),
+                np.zeros(0),
+            )
+            return Region.of(Box(lo, hi)), False
+
+        def step(B, u, w):
+            return _with_disturbance(comp, w).successor_box(B.lo, B.hi, u.lo, u.hi)
+
+        why = _timed.prove_component(step, read, G, received, X0, contract.invariant, reads)
+        if why is None:
+            return ContractCheck(name, "component", True, True, "boxes per monitor state")
+    return ContractCheck(name, "component", True, False, f"not decided: {why}")
 
 
 def _sampled_component(comp, contract, reads, X0, U, W, name, samples, seed) -> ContractCheck:
@@ -661,6 +858,9 @@ def check_contracts(
         "disturbances",
     )
     names = tuple(nm for nm, c in zip(net.names, cs) if c is not None)
+    if isinstance(Ue, Promise) or isinstance(We, Promise) or any(c and c.timed for c in cs):
+        g = _timed_guarantee(names, Ue, We, comp_checks)
+        return dataclasses.replace(report, guarantee=g)
     g = Guarantee(
         ContractsKept(names, Ue, We),
         assumptions=(
@@ -679,6 +879,31 @@ def check_contracts(
         ),
     )
     return dataclasses.replace(report, guarantee=g)
+
+
+def _timed_guarantee(names, Ue, We, checks) -> Guarantee:
+    """The guarantee of compatible contracts with promises about whole signals (R-0239)."""
+    return Guarantee(
+        ContractsKept(names, Ue, We),
+        assumptions=(
+            Assumption(
+                "environment",
+                "the external input and the external disturbance keep the promises E_u and E_w "
+                "(not checked by ddma)",
+                parameters={"inputs": Ue, "disturbances": We},
+            ),
+        ),
+        sources=(
+            Citation("abadi1995conjoining", "Thm. 3 (Composition Theorem), safety properties"),
+            Citation("saoud2018composition", "Def. 5, Thm. 1, Thm. 2 (strong satisfaction)"),
+        ),
+        results=("R-0239",),
+        note=(
+            "step-by-step reading on histories; parts proven by "
+            + ", ".join(sorted({c.how for c in checks}))
+            + "; floating-point rounding not directed"
+        ),
+    )
 
 
 def falsify_contracts(
@@ -713,19 +938,38 @@ def falsify_contracts(
     ends = np.cumsum([0] + list(_signal_dims(net)))
     from .interconnection import _signals
 
+    alive = np.ones(runs, bool)
+    shown = [
+        np.full(runs, c.guarantee.initial) if c and isinstance(c.guarantee, Promise) else None
+        for c in cs
+    ]
+    outside = [np.full(runs, E.initial) if isinstance(E, Promise) else None for E in (Ue, We)]
+
+    def external(E, j):
+        if not isinstance(E, Promise):
+            return _sample_box(E, rng, runs) if E.dim else np.zeros((runs, 0))
+        values, outside[j] = _timed.draw(E, outside[j], rng)
+        return values
+
     for k in range(steps + 1):
         z = _signals(net, x)
         for i, c in enumerate(cs):
             if c is None:
                 continue
             zi = z[:, ends[i] : ends[i + 1]]
-            bad = ~np.all((zi >= c.guarantee.lo - _TOL) & (zi <= c.guarantee.hi + _TOL), axis=1)
+            if shown[i] is not None:
+                shown[i] = c.guarantee.read(shown[i], zi)
+                bad = alive & (shown[i] < 0)
+            else:
+                G = c.guarantee
+                bad = alive & ~np.all((zi >= G.lo - _TOL) & (zi <= G.hi + _TOL), axis=1)
             if bad.any():
                 r = int(np.flatnonzero(bad)[0])
                 return (r, k, net.names[i], zi[r].tolist())
         if k == steps:
             break
-        v = _sample_box(Ue, rng, runs) if Ue.dim else np.zeros((runs, 0))
-        d = _sample_box(We, rng, runs) if We.dim else np.zeros((runs, 0))
+        v, d = external(Ue, 0), external(We, 1)
+        for st in outside:  # a run whose outside has no allowed value left proves nothing more
+            alive &= True if st is None else st >= 0
         x = np.asarray(net.system.step(x, v, d), dtype=float).reshape(runs, -1)
     return None

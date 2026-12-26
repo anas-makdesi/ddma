@@ -48,6 +48,8 @@ products of variables), nothing is claimed."""
 
 from __future__ import annotations
 
+import contextlib
+import gc
 import itertools
 import math
 import operator
@@ -890,6 +892,21 @@ def learn_bisimulation(
     )
 
 
+@contextlib.contextmanager
+def _collection_paused():
+    """No cyclic garbage collection meanwhile. Z3 reuses the numbers of freed terms, and its path
+    depends on them, so the moment at which Python frees terms must not change between two runs
+    (it depends on Python's random hashes of strings)."""
+    enabled = gc.isenabled()
+    gc.disable()
+    try:
+        yield
+    finally:
+        if enabled:
+            gc.enable()
+
+
+@_collection_paused()
 def search_bisimulation(
     program, verifier_class, learner_class, runs_class, compress, *, strong, features, samples,
     n_samples, sizes, budgets, seed, time_limit, query_timeout, log,
