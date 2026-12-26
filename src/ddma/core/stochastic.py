@@ -64,6 +64,7 @@ __all__ = [
     "LandingProbability",
     "LandingRange",
     "LandingRanges",
+    "LandingRangesPerInput",
     "StochasticDynamics",
     "StochasticSystem",
 ]
@@ -100,6 +101,18 @@ class LandingRanges(Protocol):
         ...
 
 
+@register_capability
+@runtime_checkable
+class LandingRangesPerInput(Protocol):
+    """Capability: over a box of inputs, how large the lower and how small the upper bound of
+    :meth:`LandingRanges.landing_range` can be for a single input of the box."""
+
+    def landing_range_per_input(self, x_lo, x_hi, u_lo, u_hi, targets):
+        """A :class:`LandingRange` ``r`` with ``landing_range(x_lo, x_hi, u, u, targets)`` having
+        ``lo <= r.lo`` and ``hi >= r.hi`` for every single input u of the box."""
+        ...
+
+
 @dataclass(frozen=True, eq=False)
 class LandingRange:
     """Bounds ``lo <= kappa(A | x, u, w) <= hi`` for all x and u of a cell and all w in W.
@@ -128,6 +141,15 @@ class LandingEstimate:
     hi: float
     beta: float
     n: int
+
+
+def _few_corners(n: int) -> np.ndarray:
+    """Corners of a box as masks (True: the upper end): all of them up to 6 dimensions, else the
+    first and last one and those that differ from them in one coordinate."""
+    if n <= 6:
+        return np.array(list(np.ndindex(*(2,) * n)), bool).reshape(-1, n)
+    one = np.eye(n, dtype=bool)
+    return np.vstack([np.zeros((1, n), bool), one, ~one, np.ones((1, n), bool)])
 
 
 @dataclass(frozen=True, eq=False)
@@ -379,6 +401,10 @@ class StochasticSystem(_PointSystem):
             out.append(LandingProbability)
         if form is not None and form.has_range and has(self.law, BoxProbabilityRange):
             out.append(LandingRanges)
+            # the statement is about this landing_range, not about one of a subclass
+            own = type(self).landing_range is StochasticSystem.landing_range
+            if own and has(self.law, BoxProbability):
+                out.append(LandingRangesPerInput)
         return tuple(out)
 
     # ------------------------------------------------------------------ simulation
@@ -527,6 +553,52 @@ class StochasticSystem(_PointSystem):
         p_lo, p_hi = self.law.box_range(lo, hi, m[0], m[1], s[0], s[1], beta=beta)
         exact = has(self.law, BoxProbability)
         return LandingRange(p_lo * reachable, p_hi * reachable, None if exact else float(beta))
+
+    def landing_range_per_input(self, x_lo, x_hi, u_lo, u_hi, targets) -> LandingRange:
+        """What :meth:`landing_range` can at most say for *one* input of a box of inputs. For every
+        single input :math:`u \\in [u_{lo}, u_{hi}]` the numbers ``lo`` and ``hi`` that
+        ``landing_range(x_lo, x_hi, u, u, targets)`` returns satisfy ``lo <= r.lo`` and
+        ``hi >= r.hi``. So ``r`` bounds what choosing the input well can gain (``R-0269``, item 2);
+        it is *not* a range of the landing probability, and ``r.lo > r.hi`` is possible.
+
+        Shift and noise scale of the cell under :math:`u` fill a box, which contains their values at
+        a few states of the cell (its corners). From the ranges of these values over the inputs
+        follows, for each :math:`u`, a point of that box, or a box inside it. The numbers come
+        closer to those of a single input when the box of inputs shrinks, if the extreme shifts and
+        scales are attained at the corners, as for a linear system. With a disturbance, or when an
+        extreme shift lies inside the cell, a gap remains. The law must be known. The inequalities
+        hold up to rounding, which matters only where a shift without noise lies exactly on the side
+        of a target."""
+        form = self._form("landing_range_per_input")
+        if not has(self, LandingRangesPerInput):
+            raise TypeError(
+                "landing_range_per_input needs a known law, bounds of the noise-free successor "
+                "over a cell, and the landing_range of StochasticSystem"
+            )
+        x_lo, x_hi = (np.atleast_2d(np.asarray(v, dtype=float)) for v in (x_lo, x_hi))
+        k, n = x_lo.shape
+        u_lo, u_hi = _rows(u_lo, k, self.n_u, "u_lo"), _rows(u_hi, k, self.n_u, "u_hi")
+        first, last = np.full((k, 2 * n), np.inf), np.full((k, 2 * n), -np.inf)
+        for corner in _few_corners(n):
+            x = np.where(corner, x_hi, x_lo)
+            m, s = form.nominal_box(x, x, u_lo, u_hi), form.scale_bounds(x, x, u_lo, u_hi)
+            # the box of u starts below every value in it, and ends above it
+            first = np.minimum(first, np.hstack([m[1], s[1]]))
+            last = np.maximum(last, np.hstack([m[0], s[0]]))
+        inside = first <= last  # then [first, last] lies in the box of every u
+        middle = 0.5 * (first + last)
+        whole = inside.all(axis=1)[:, None]
+        # otherwise the box of u has a point with these coordinates
+        a = np.where(whole, first, np.where(inside, middle, last))
+        b = np.where(whole, last, np.where(inside, middle, first))
+        lo, hi, _ = _boxes(targets, n)
+        lo, hi, reachable = form.pull_back(lo, hi)
+        least, most = self.law.box_range(
+            lo, hi, a[:, :n], b[:, :n], np.maximum(a[:, n:], 0.0), b[:, n:]
+        )
+        least, most = least * reachable, most * reachable
+        # box_range moves its ends outwards by rounding; that of the single input does so too
+        return LandingRange(np.where(whole, least, most), np.where(whole, most, least))
 
     def estimate_landing(self, rng, x, u, target, n: int, beta: float, w=None) -> LandingEstimate:
         """The probability of landing in ``target`` (any set with ``contains``) from one point,

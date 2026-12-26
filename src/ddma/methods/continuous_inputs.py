@@ -46,9 +46,9 @@ favour; the vertices are not enough for that, not even for affine bounds (item 4
   of Sec. 5.1 of the source. Its sets of distributions are smaller than those of the averaged
   bounds of the modes (:func:`mixture_bounds`), and it is an ordinary finite model.
 
-The numbers are about the finite model. Relations to a real system need numbered inputs so far, so
-no :class:`~ddma.core.Abstraction` record with a continuous input set is built. Computed in double
-precision without outward rounding.
+The numbers are about the finite model. For a real system :func:`ddma.core.vector_input_abstraction`
+builds a finite model with input vectors and its guarantee; it needs none of the three shapes.
+Computed in double precision without outward rounding.
 """
 
 from __future__ import annotations
@@ -70,6 +70,7 @@ from ..core import (
     StochasticTransitions,
 )
 from ..core.finite import ExplicitTransitions
+from ..core.input_vectors import numbered_intervals
 from ..core.sets import fixed_coordinates
 from .pwa_control import EuclideanBall
 
@@ -808,28 +809,11 @@ class ContinuousInputTransitions(StochasticModel):
 
     def numbered(self, states, inputs) -> IntervalTransitions:
         """The interval model with these inputs only, numbered per state in the order given."""
-        states, n = self._asked(states), self.n_states
+        states = self._asked(states)
         _refuse_missing(self.model, states)
-        count, number = np.zeros(n, np.int64), np.zeros(states.size, np.int64)
-        for i, q in enumerate(states):
-            number[i], count[q] = count[q], count[q] + 1
-        k = max(int(count.max()), 1)
-        order = np.argsort(states * k + number)
-        size, rows = np.zeros(n * k, np.int64), []
-        inputs, step = np.asarray(inputs, float), max(1, 2**22 // n)
-        for i in range(0, states.size, step):  # not all rows at once as a dense table
-            at = order[i : i + step]
-            lo, hi = _checked(self.model, states[at], inputs[at])
-            lo = np.clip(lo, 0.0, 1.0)  # as in _rows
-            hi = np.maximum(np.minimum(hi, 1.0), lo)
-            row, idx = np.nonzero(hi > 0)
-            size[states[at] * k + number[at]] = np.bincount(row, minlength=at.size)
-            rows.append((idx, lo[row, idx], hi[row, idx]))
-        idx, lo, hi = (
-            (np.concatenate(c) for c in zip(*rows, strict=True)) if rows else np.zeros((3, 0))
+        return numbered_intervals(
+            self.n_states, states, inputs, lambda q, a: _checked(self.model, q, a)
         )
-        ptr = np.concatenate([[0], np.cumsum(size)])
-        return IntervalTransitions(k, ptr, idx.astype(np.int64), lo, hi)
 
     def sharper(self) -> ContinuousInputTransitions:
         """The same model with ``tol = 0``: every maximisation that can matter is run, also of
