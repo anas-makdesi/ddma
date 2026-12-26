@@ -30,9 +30,9 @@ The range reads the noise-free part only through a box that contains its success
 box model of ddma serves: a linear system, a mixed-monotone or interval reachability oracle,
 or a model learnt from data. The box covers every disturbance, so the range does too.
 
-Room left on purpose: modes that switch at random (Soudjani and Abate 2013, Sec. 4) are one
-more kernel, offered by another record with the same capabilities; continuous-time random
-systems are another record too, since this one has a discrete time domain.
+Modes that switch at random are one more kernel, offered by :class:`~ddma.core.JumpSystem`, a record
+with one system of this kind per mode. Continuous-time random systems are another record, since this
+one has a discrete time domain.
 """
 
 from __future__ import annotations

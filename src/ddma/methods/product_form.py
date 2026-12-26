@@ -65,11 +65,11 @@ from ..core.finite_stochastic import (
 from ..core.guarantees import Citation, Guarantee, RelationHolds
 from ..core.noise import _pairs, coordinate_range
 from ..core.random_abstraction import KIND, _check_inputs, _enabled, _record
+from ..core.random_modes import _weight_mean
 from ..core.rectangular import RectangularPartition
 from ..core.relations import Precision
 from ..core.stochastic import LandingProbability, LandingRanges, StochasticDynamics
 from ..core.systems import _SignatureMixin
-from .jump_abstraction import _weight_mean
 
 try:  # optional compiled kernel
     from .. import _core
@@ -857,7 +857,7 @@ class MixtureSystem(_SignatureMixin):
     ([mathiesen2025scalable], Sec. 5.2): with probability :math:`w_k` the next state is that of
     ``systems[k]``. The choice is independent of everything else and is not seen by the
     controller (for a mode that is seen and remembered see
-    :class:`~ddma.methods.jump_abstraction.JumpSystem`).
+    :class:`~ddma.core.JumpSystem`).
 
     ``weights``: the probabilities :math:`w_k`, which are known. All ``systems`` are
     :class:`~ddma.core.StochasticSystem` records with the same state and input sets, without a

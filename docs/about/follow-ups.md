@@ -74,6 +74,7 @@ Two points hold for many methods and are not repeated:
 |---|---|
 | [Random systems](../guides/random-systems.md) (core) | modes that switch at random; exact landing probabilities for correlated noise cut off to a polytope; refinement of cells; systems without any input (core change) |
 | [Finite random models](../guides/stochastic.md) (core) | input vectors for a real system, temporal logic and costs; costs without a time limit and with a guarantee for the real system; the best cost among the most successful controllers |
+| [Random modes](../guides/random-modes.md) (core) | refinement loops, relations with a distance $\varepsilon > 0$, different cells and dimensions per mode, input vectors with resets, no time limit without multiplied intervals, continuous time |
 | [Guarantees](../guides/random-guarantees.md) (core) | chaining of the exact random relation; bounds rounded outward |
 | [Continuous time](../guides/random-continuous-time.md) (core) | shared jumps whose rate depends on the state |
 | [Badings et al. 2023, uncertain matrices](../methods/badings2023robust.md) | the AAAI version and the first author's thesis; the authors' program with PRISM for Figs. 7 and 11; joined goal cells; corners of input sets in very different units (core change) |
@@ -96,7 +97,7 @@ Two points hold for many methods and are not repeated:
 | [Schön et al. 2024](../methods/schoen2024bayesian.md) | the building with 7 states (a smaller model and correlated noise together); the comparison with Gaussian processes; a helper for goal regions that end on cell faces |
 | [Skovbekk et al. 2023](../methods/skovbekk2023formal.md) | the journal version; the learned example (data not published); joined cells for systems with inputs |
 | [Skovbekk et al. 2025](../methods/skovbekk2025formal.md) | the Dubins car example |
-| [Soudjani and Abate 2013](../methods/soudjani2013adaptive.md) | modes that switch at random (Tables 6.4, 6.5, Fig. 6.7); a cross-check with AMYTISS |
+| [Soudjani and Abate 2013](../methods/soudjani2013adaptive.md) | a grid of its own for each random mode (Fig. 6.7 (b), (d)); a cross-check with AMYTISS |
 | [van Huijgevoort and Haesaert 2022](../methods/vanhuijgevoort2020similarity.md) | the journal version; relations with several layers (their 2021 paper); a check for goals given as a list of cells (core change) |
 | [Zamani et al. 2014](../methods/zamani2014symbolic.md) | controllers that react to the real state; random jumps |
 

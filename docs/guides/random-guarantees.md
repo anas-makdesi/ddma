@@ -120,10 +120,9 @@ If the matrices are uncertain, or there are fewer inputs than states, use
 ({doc}`/methods/badings2023probabilities`). It steers to target sets, and its guarantees hold for all
 matrices in the hull of the given ones.
 
-If the system also has a mode that jumps at random (a heater that is in one room or the other, calm or
-strong wind), build an abstraction for each mode and put them together with
-{func}`~ddma.methods.jump_abstraction.jump_abstraction`
-({doc}`Rickard et al. 2023 </methods/rickard2023formal>`).
+If the system also has a mode that changes at random (a fan that fails, calm or strong wind), any of these
+methods can be used for each mode, and {func}`~ddma.core.random_mode_abstraction` puts the results together:
+{doc}`random-modes`.
 
 ## Safe between the sampling instants too
 

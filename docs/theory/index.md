@@ -167,6 +167,9 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0227](R-0227.md) | one step of dynamic programming on the finite model of a network from one small table per part, without the full table; with joint inputs, an extra state for the outside, its cost, and small probabilities dropped per part [elementary] | Esmaeil Zadeh Soudjani, Abate and Majumdar 2015 (`soudjani2015dynamic`), Secs. 3, 4; Boutilier, Dearden and Goldszmidt 2000 (`boutilier2000stochastic`) | {class}`ddma.core.FactoredTransitions` |
 | [R-0239](R-0239.md) | contracts with a time limit between the parts of a network in discrete time (timetables, deadlines, back within): composition of safety promises [published]; checks with monitors, sets of states per monitor state, controllers of single parts, timetables from attractors [elementary]; "some day" does not compose | published, additions elementary; Abadi and Lamport 1995 (`abadi1995conjoining`), Thm. 3; Apaza-Perez and Girard 2021 (`apazaperez2021compositional`), Alg. 1 | {func}`ddma.core.check_contracts`, {class}`ddma.core.Promise`, {mod}`ddma.methods.promise_control`, {mod}`ddma.methods.attractivity_contracts` |
 | [R-0269](R-0269.md) | a finite model of a random system that keeps the input vectors of the system: what it proves for every controller of the system, also without a time limit, and why no measurable choice of an input is needed; a bound on what the best input of a box can reach [elementary] | Delimpaltadakis et al. 2023, Secs. 5.1, 5.2 (expected rewards, stated without proof); Dutreix, Huh and Coogan 2022, Defs. 5, 6 and Sec. 5.3; rest elementary, written out | {func}`ddma.core.vector_input_abstraction`, {class}`ddma.core.VectorInputTransitions` |
+| [R-0284](R-0284.md) | random modes whose chances may depend on the state and the input, with resets and a worst-case disturbance: one finite model from those of the single modes, for any method on cells; one landing law for all next modes, solved at the corners of the chances; input vectors [elementary] | published in part, transfer elementary; Abate et al. 2008 (`abate2008probabilistic`), Def. 1; D'Innocenzo, Abate and Di Benedetto 2008 (`dinnocenzo2008approximate`); Schnitzer, Abate and Parker 2026 (`schnitzer2026efficient`) | {func}`ddma.core.random_mode_abstraction`, {class}`ddma.core.ModeTransitions` |
+| [R-0285](R-0285.md) | the error per step of a Markov chain with random modes from the errors of the landing and of the chances; a bound on the distance of two distributions from bounds per entry, up to half the usual one [elementary] | elementary | {func}`ddma.core.random_mode_abstraction` |
+| [R-0286](R-0286.md) | error of a Markov chain on a grid with random modes: the error of the landing counts once, not once per next mode [constant elementary] | published, constant elementary; Soudjani and Abate 2013 (`soudjani2013adaptive`), Thm. 4.1 | {func}`ddma.methods.density_gridding.mode_density_abstraction` |
 
 ## New results (statements kept private until published)
 
@@ -360,4 +363,7 @@ R-0223
 R-0227
 R-0239
 R-0269
+R-0284
+R-0285
+R-0286
 ```

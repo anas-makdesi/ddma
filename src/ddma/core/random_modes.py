@@ -1,0 +1,1296 @@
+"""Random modes for every method that makes a finite model of a random system (theory pages
+``R-0284``, ``R-0285``).
+
+The state is :math:`(z, x)` with a mode :math:`z \\in \\{0, \\dots, M - 1\\}` and a continuous part
+:math:`x`. The controller sees both and picks a switching action :math:`b` and an input :math:`u`.
+Then the next mode is drawn, and the next continuous part from a law that may depend on it:
+
+.. math:: z^+ \\sim t(\\cdot \\mid z, x, b, u), \\qquad
+          x^+ \\sim \\kappa_z(\\cdot \\mid x, u, w) \\ \\text{ or, with a reset, } \\
+          \\kappa_{z z^+}(\\cdot \\mid x, u, w).
+
+This is the discrete-time stochastic hybrid system of `abate2008probabilistic`, Def. 1 (chances,
+flow and reset), with one dimension for all modes, and with a worst-case disturbance :math:`w`
+beside the noise. A motor that fails, a fan that fails more often when it is hot, a tank that is
+refilled at a random time are examples.
+
+**One recipe for all methods.** A method abstracts each mode as a system of its own, and
+:func:`random_mode_abstraction` puts the results together::
+
+    model = random_mode_abstraction(system, lambda mode: interval_abstraction(mode, X, U))
+
+- :class:`JumpSystem` is the system record, :class:`ModeChances` the chances of the next mode when
+  they depend on :math:`x` or :math:`u`;
+- :class:`ModeTransitions` is the combined finite model for numbered inputs,
+  :class:`ModeVectorTransitions` the one for input vectors;
+- :class:`ModeAndCell` relates :math:`(z, x)` to the pair of the mode and the cell.
+
+The chances are bounded over each cell, as the intervals of `dinnocenzo2008approximate` are, but
+they are not multiplied with the landing probabilities.
+
+**Limits.** The model has :math:`M` times as many states as that of one mode. All modes have the
+same dimension and the same cells. Goals without a time limit need
+:meth:`ModeTransitions.to_intervals`. """
+
+from __future__ import annotations
+
+import itertools
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+import numpy as np
+
+from .abstractions import Abstraction, Method
+from .constrained_zonotope import ConstrainedZonotope
+from .finite import ExplicitTransitions
+from .finite_stochastic import (
+    BestInput,
+    IntervalTransitions,
+    MarkovTransitions,
+    StochasticModel,
+    StochasticTransitions,
+)
+from .guarantees import Assumption, Citation, Guarantee, RelationHolds
+from .input_vectors import numbered_intervals
+from .labels import box_tests
+from .modes import Modes
+from .polytope import Polytope
+from .products import ProductSet
+from .random_abstraction import (
+    APPROXIMATE,
+    KIND,
+    CellOrOutside,
+    FiniteStochasticSystem,
+    _inside_box,
+    _is_model_of,
+    next_state_law,
+)
+from .relations import CellInputs, Equal, Precision, Relation, SameInput
+from .sets import Box, FiniteSet, IndexSet, UnionSet
+from .stochastic import StochasticDynamics
+from .systems import _SignatureMixin, with_output
+from .zonotope import Zonotope
+
+__all__ = [
+    "JumpInputs",
+    "JumpSystem",
+    "ModeAndCell",
+    "ModeChances",
+    "ModeTransitions",
+    "ModeVectorTransitions",
+    "random_mode_abstraction",
+]
+
+_DTSHS = "abate2008probabilistic"
+_RESULT = "R-0284"
+_CHAIN = "R-0285"
+#: most modes for which the corners of an uncertain set of chances are listed
+_MAX_LISTED = 6
+_ROUNDING = 1e-12
+
+
+# ------------------------------------------------------------------ what is known about sets
+def _numbers_set(n: int) -> FiniteSet:
+    return FiniteSet(np.arange(n, dtype=float)[:, None])
+
+
+def _equal_sets(a, b) -> bool:
+    """True only when the sets are known to be equal: the same object, or the same data for the
+    kinds of sets whose plain form holds everything that decides membership."""
+    if a is b:
+        return True
+    if type(a) is not type(b):
+        return False
+    if type(a) in (ProductSet, UnionSet):
+        a, b = (s.factors if type(s) is ProductSet else s.members for s in (a, b))
+        return len(a) == len(b) and all(map(_equal_sets, a, b))
+    if type(a) in (Box, FiniteSet, Polytope, Zonotope, ConstrainedZonotope):
+        return bool(a.to_dict() == b.to_dict())
+    return False
+
+
+def _boxes_inside(S, lo, hi) -> np.ndarray:
+    """Per box: True only when ``S`` is known to hold it. As :func:`ddma.core.box_tests`, also for
+    products."""
+    if type(S) is ProductSet and S.flat:
+        if S.dim != lo.shape[1]:
+            raise ValueError("the set has another dimension")
+        parts = zip(S.factors, S.slices)
+        return np.all([_boxes_inside(f, lo[:, at], hi[:, at]) for f, at in parts], axis=0)
+    if type(S) is UnionSet:
+        return np.any([_boxes_inside(m, lo, hi) for m in S.members], axis=0)
+    if type(S) not in (Box, FiniteSet, Polytope, Zonotope, ConstrainedZonotope):
+        raise TypeError("not known for this kind of set")
+    return box_tests(S, lo, hi)[0]
+
+
+def _sure_hull(U) -> tuple[np.ndarray, np.ndarray]:
+    """Corners of a box that surely contains ``U``. Not offered for a polytope."""
+    if type(U) is ProductSet and U.flat:
+        parts = [_sure_hull(f) for f in U.factors]
+        return tuple(np.concatenate(side) for side in zip(*parts))
+    if type(U) is UnionSet:
+        lo, hi = zip(*(_sure_hull(m) for m in U.members))
+        return np.min(lo, axis=0), np.max(hi, axis=0)
+    if type(U) not in (Box, FiniteSet, Zonotope, ConstrainedZonotope):
+        raise TypeError("not known for this kind of set")
+    box = U.box_hull()
+    return box.lo, box.hi
+
+
+def _surely_holds(S, b: int, U) -> bool:
+    """True only when the set ``S`` is known to hold :math:`(b, u)` for every :math:`u` in ``U``."""
+    front = np.array([[float(b)]])
+    try:
+        if type(S) is ProductSet and len(S.factors) == 2 and _equal_sets(S.factors[1], U):
+            return bool(_boxes_inside(S.factors[0], front, front)[0])
+        if type(U) is FiniteSet:
+            lo = hi = U.points
+        else:
+            lo, hi = (side[None] for side in _sure_hull(U))
+        front = np.repeat(front, len(lo), axis=0)
+        return bool(np.all(_boxes_inside(S, np.hstack([front, lo]), np.hstack([front, hi]))))
+    except (AttributeError, ImportError, RuntimeError, TypeError, ValueError):
+        return False
+
+
+def _any_jump(n: int) -> IntervalTransitions:
+    """One switching action per mode, after which every mode may follow."""
+    return IntervalTransitions.from_dense(np.zeros((n, 1, n)), np.ones((n, 1, n)))
+
+
+@dataclass(frozen=True, eq=False)
+class ModeChances:
+    """Chances of the next mode that depend on the continuous state, and on the input if wanted:
+    the discrete transition kernel :math:`t(z' \\mid z, x, b, u)` of `abate2008probabilistic`,
+    Def. 1.
+
+    - ``n_modes``: :math:`M`;
+    - ``probability``: ``(z, b, x, u) -> (k, M)``, the chances on ``k`` rows of states and inputs,
+      for a mode number :math:`z` and an action number :math:`b`. None when only bounds are known;
+      the system can then not be simulated;
+    - ``bounds``: ``(z, b, x_lo, x_hi, u_lo, u_hi) -> (lo, hi)``, two arrays (k, M) that hold for
+      all states and inputs of ``k`` boxes;
+    - ``monotone``: instead of ``bounds``: the chance of each next mode is monotone in every
+      coordinate of :math:`x` (and of :math:`u`), rising or falling. Its extremes over a box then
+      lie at corners. The caller promises this, ddma does not check it;
+    - ``uses_input``: whether the chances depend on :math:`u`;
+    - ``n_inputs``: the number of switching actions; ``enabled`` (M, n_inputs): which of them each
+      mode has (default: all).
+
+    A fan whose chance of failing rises with the temperature, from 1 % at 20 to 6 % at 30 degrees,
+    and which is repaired with chance 0.3::
+
+        def chances(z, b, x, u):
+            fails = np.clip(0.01 + 0.005 * (x[:, 0] - 20), 0, 1)
+            p = fails if z == 0 else np.full(len(x), 0.7)
+            return np.column_stack([1 - p, p])
+
+        ModeChances(2, chances, monotone=True)
+    """
+
+    n_modes: int
+    probability: Callable | None = None
+    bounds: Callable | None = None
+    monotone: bool = False
+    uses_input: bool = False
+    n_inputs: int = 1
+    enabled: Any = None
+
+    def __post_init__(self):
+        M, B = int(self.n_modes), int(self.n_inputs)
+        if M < 1 or B < 1:
+            raise ValueError("n_modes and n_inputs must be at least 1")
+        if self.probability is None and self.bounds is None:
+            raise ValueError("give probability, bounds, or both")
+        if self.monotone and self.bounds is not None:
+            raise ValueError("give bounds or monotone=True, not both")
+        on = np.ones((M, B), bool) if self.enabled is None else np.array(self.enabled)
+        if on.shape != (M, B) or on.dtype != bool or not on.any(axis=1).all():
+            raise ValueError(f"enabled must hold ({M}, {B}) booleans, one True in every row")
+        on.setflags(write=False)
+        for name, value in (("n_modes", M), ("n_inputs", B), ("enabled", on)):
+            object.__setattr__(self, name, value)
+
+    @property
+    def n_states(self) -> int:
+        """:math:`M`, as for a finite model of the modes."""
+        return self.n_modes
+
+    @property
+    def enabled_mask(self) -> np.ndarray:
+        """(M, n_inputs) bool."""
+        return self.enabled
+
+    @property
+    def has_bounds(self) -> bool:
+        """Whether the chances are bounded over a cell."""
+        return self.monotone or self.bounds is not None
+
+    def at(self, z: int, b: int, x, u) -> np.ndarray:
+        """The chances (k, M) at the rows of ``x`` and ``u``."""
+        if self.probability is None:
+            raise TypeError("only bounds of the chances are known: give probability")
+        x, u = np.atleast_2d(np.asarray(x, float)), np.atleast_2d(np.asarray(u, float))
+        p = np.asarray(self.probability(int(z), int(b), x, u), float)
+        if p.shape != (len(x), self.n_modes):
+            raise ValueError(f"probability must return the shape ({len(x)}, {self.n_modes})")
+        s = p.sum(axis=1, keepdims=True)
+        if not (np.all(p >= 0) and np.all(np.abs(s - 1) <= 1e-9)):  # a NaN fails
+            raise ValueError("the chances of the next mode must be >= 0 and sum to 1")
+        return p / s
+
+    def over(self, z: int, b: int, x_lo, x_hi, u_lo, u_hi) -> tuple:
+        """Bounds ``(lo, hi)`` (k, M) of the chances over rows of boxes."""
+        boxes = [np.atleast_2d(np.asarray(v, float)) for v in (x_lo, x_hi, u_lo, u_hi)]
+        k = len(boxes[0])
+        if self.bounds is not None:
+            lo, hi = (np.asarray(v, float) for v in self.bounds(int(z), int(b), *boxes))
+            if lo.shape != (k, self.n_modes) or hi.shape != lo.shape:
+                raise ValueError(f"bounds must return two arrays of shape ({k}, {self.n_modes})")
+        elif self.monotone:
+            n, m = boxes[0].shape[1], boxes[2].shape[1] if self.uses_input else 0
+            if n + m > 12:
+                raise ValueError("too many coordinates to look at all corners: give bounds")
+            lo, hi = np.full((k, self.n_modes), np.inf), np.full((k, self.n_modes), -np.inf)
+            for c in itertools.product((False, True), repeat=n + m):
+                x = np.where(c[:n], boxes[1], boxes[0])
+                u = np.where(c[n:], boxes[3], boxes[2]) if m else boxes[2]
+                p = self.at(z, b, x, u)
+                lo, hi = np.minimum(lo, p), np.maximum(hi, p)
+        else:
+            raise TypeError(
+                "the chances depend on the state, but nothing bounds them over a cell: give "
+                "bounds, or monotone=True when every chance is monotone in every coordinate"
+            )
+        lo, hi = np.clip(lo, 0.0, 1.0), np.clip(hi, 0.0, 1.0)
+        fits = (lo <= hi).all(axis=1) & (lo.sum(axis=1) <= 1 + 1e-9) & (hi.sum(axis=1) >= 1 - 1e-9)
+        if not fits.all():  # a NaN fails
+            raise ValueError("the bounds of the chances leave no distribution in some cell")
+        return lo, hi
+
+
+@dataclass(frozen=True, eq=False)
+class JumpSystem(_SignatureMixin):
+    """A random system whose mode is drawn at random at every step: `abate2008probabilistic`,
+    Def. 1, with one dimension for all modes; for linear modes and chances that do not depend on the
+    state `rickard2023formal`, eq. (1).
+
+    - ``systems``: one :class:`~ddma.core.StochasticSystem` per mode, with the same numbers of
+      states and inputs and the same worst-case disturbance (or none);
+    - ``switching``: the chances of the next mode. A finite model with the modes as states and the
+      switching actions as inputs: :class:`~ddma.core.MarkovTransitions` when they are known,
+      :class:`~ddma.core.IntervalTransitions` when they are known up to intervals; a
+      :class:`ModeChances` when they depend on the state or the input; ``None`` when nothing is
+      known (one action, every next mode possible at every step);
+    - ``resets``: ``{(z, z'): system}``, the dynamics of a step in which the mode changes from
+      :math:`z` to :math:`z'`, where they differ from those of mode :math:`z`. Modes are given by
+      number or name, and the inputs must be those of mode :math:`z`;
+    - ``law``: the true chances, for simulation only (default: ``switching`` when it is
+      a :class:`~ddma.core.MarkovTransitions` or a :class:`ModeChances` with a probability). It must
+      have the enabled actions of ``switching``. No guarantee reads it;
+    - ``modes``: a :class:`~ddma.core.Modes` set or names (default: numbers);
+    - ``input_space``: only needed when the modes have different input sets. It must hold
+      :math:`(b, u)` for every switching action :math:`b` of a mode and every input :math:`u` of
+      that mode, because the abstractions use all of them. This is checked when an abstraction is
+      built, which is refused when it is not known to be true. It is known for the default,
+      for a product of numbers with the mode's own input set, and when a box, a finite set, a
+      product of these or one member of a union of these holds the box around the mode's
+      inputs (or every point, for a ``FiniteSet``). Inputs in a polytope are known only in the
+      first two cases.
+
+    A state is the vector :math:`(z, x)` and an input the vector :math:`(b, u)`, mode and action
+    as numbers. The step uses the dynamics and the noise of the *current* mode (or of the reset);
+    without resets :math:`x^+` and :math:`z^+` are independent given :math:`(z, x, b, u, w)`. The
+    chances do not depend on :math:`w`. They may change over time within the given set."""
+
+    systems: tuple = ()
+    switching: Any = None
+    law: Any = None
+    modes: Any = None
+    state_space: Any = field(default=None)
+    input_space: Any = None
+    output_space: Any = None
+    initial: Any = None
+    time: Any = None
+    disturbance: Any = field(default=None, init=False)
+    measurement_noise: Any = field(default=None, init=False)
+    output_map: Any = None
+    name: str = "jump_system"
+    resets: Mapping = field(default_factory=dict)
+
+    def __post_init__(self):
+        systems = tuple(self.systems)
+        if not systems:
+            raise ValueError("a jump system needs at least one mode")
+        M = len(systems)
+        modes = Modes(M) if self.modes is None else self.modes
+        modes = modes if isinstance(modes, Modes) else Modes(modes)
+        resets = {}
+        for pair, s in dict(self.resets).items():
+            z, to = (modes.index(m) for m in pair)
+            if z == to or (z, to) in resets:
+                raise ValueError("resets are given once per pair of two different modes")
+            resets[z, to] = s
+        every = systems + tuple(resets.values())
+        for s in every:
+            if getattr(s, "law", None) is None or not callable(getattr(s, "sample_step", None)):
+                raise TypeError("every mode must be a StochasticSystem")
+            if s.measurement_noise is not None:
+                raise TypeError("the controller needs the exact state: no measurement noise")
+        if len({(s.n_x, s.n_u) for s in every}) != 1:
+            raise ValueError("all modes need the same numbers of states and inputs")
+        first = systems[0]
+        supports = [getattr(s.disturbance, "support", None) for s in every]
+        if len({s.n_w for s in every}) != 1 or not all(
+            _equal_sets(supports[0], w) for w in supports
+        ):
+            raise ValueError("all modes need the same disturbance set")
+        for name in ("state_space", "input_space"):
+            if getattr(self, name) is None and not all(
+                _equal_sets(getattr(first, name), getattr(s, name)) for s in systems
+            ):
+                raise ValueError(
+                    f"the modes have different sets {name}: give {name}, a set of vectors that "
+                    "holds those of all modes, with the mode or action in front"
+                )
+        for (z, _), s in resets.items():
+            if not _equal_sets(systems[z].input_space, s.input_space):
+                raise ValueError("a reset needs the input set of the mode it leaves")
+        if len({s.time.period for s in every}) != 1:
+            raise ValueError("all modes need the same sampling period")
+        if modes.n != M:
+            raise ValueError(f"{modes.n} mode names for {M} modes")
+        switching = _any_jump(M) if self.switching is None else self.switching
+        if not isinstance(switching, (MarkovTransitions, IntervalTransitions, ModeChances)):
+            raise TypeError(
+                "switching must be MarkovTransitions, IntervalTransitions, ModeChances or None"
+            )
+        if switching.n_states != M or not switching.enabled_mask.any(axis=1).all():
+            raise ValueError(f"switching must have {M} states, each with an enabled action")
+        law = self.law
+        if law is None and (
+            isinstance(switching, MarkovTransitions)
+            or (isinstance(switching, ModeChances) and switching.probability is not None)
+        ):
+            law = switching
+        if law is not None:
+            if (
+                not isinstance(law, (MarkovTransitions, ModeChances))
+                or (isinstance(law, ModeChances) and law.probability is None)
+                or not np.array_equal(law.enabled_mask, switching.enabled_mask)
+            ):
+                raise ValueError(
+                    "law must be MarkovTransitions, or ModeChances with a probability, with the "
+                    "actions of switching"
+                )
+            if isinstance(law, MarkovTransitions) and not isinstance(switching, ModeChances):
+                for pair in np.flatnonzero(law.enabled_mask):
+                    if not switching.contains(int(pair), law.row(int(pair))):
+                        raise ValueError("law is not one of the jump probabilities of switching")
+        for name, value in (
+            ("systems", systems),
+            ("modes", modes),
+            ("switching", switching),
+            ("resets", resets),
+            ("law", law),
+            ("time", self.time or first.time),
+            ("disturbance", first.disturbance if first.n_w else None),
+        ):
+            object.__setattr__(self, name, value)
+        if self.state_space is None:
+            space = ProductSet((_numbers_set(M), first.state_space), ("mode", "x"))
+            object.__setattr__(self, "state_space", space)
+        if self.input_space is None:
+            space = ProductSet((_numbers_set(switching.n_inputs), first.input_space), ("b", "u"))
+            object.__setattr__(self, "input_space", space)
+        super().__post_init__()
+
+    @property
+    def n_modes(self) -> int:
+        """:math:`M`."""
+        return len(self.systems)
+
+    @property
+    def n_x(self) -> int:
+        """The length of a state :math:`(z, x)`."""
+        return 1 + self.systems[0].n_x
+
+    @property
+    def n_u(self) -> int:
+        """The length of an input :math:`(b, u)`."""
+        return 1 + self.systems[0].n_u
+
+    @property
+    def n_w(self) -> int:
+        """The length of a disturbance."""
+        return self.systems[0].n_w
+
+    def capabilities(self) -> tuple:
+        """What :func:`ddma.core.has` reports: random successors."""
+        return (StochasticDynamics,)
+
+    def state(self, mode, x) -> np.ndarray:
+        """The state :math:`(z, x)` of a mode (number or name) and a continuous part."""
+        return np.concatenate([[float(self.modes.index(mode))], np.ravel(x)])
+
+    def landing_system(self, z: int, to: int):
+        """The system that gives :math:`x^+` in a step from mode :math:`z` to mode ``to``."""
+        return self.resets.get((z, to), self.systems[z])
+
+    def _parts_of(self, x, u) -> tuple:
+        """``(z, x, b, u)`` of a state and an input vector, checked."""
+        x, u = np.ravel(np.asarray(x, float)), np.ravel(np.asarray(u, float))
+        z, b = int(x[0]), int(u[0])
+        if z != x[0] or not 0 <= z < self.n_modes:
+            raise ValueError(f"{x[0]} is not a mode number")
+        on = self.switching.enabled_mask
+        if b != u[0] or not 0 <= b < on.shape[1] or not on[z, b]:
+            raise ValueError(f"switching action {u[0]} is not enabled in mode {z}")
+        return z, x[1:], b, u[1:]
+
+    def chances(self, x, u) -> np.ndarray:
+        """The true chances (M,) of the next mode in the state :math:`(z, x)` under
+        :math:`(b, u)`. Needs ``law``."""
+        if self.law is None:
+            raise TypeError("the jump probabilities are not known: give law to simulate")
+        z, x, b, u = self._parts_of(x, u)
+        if isinstance(self.law, ModeChances):
+            return self.law.at(z, b, x, u)[0]
+        row = self.law.row(z * self.law.n_inputs + b)
+        return row / row.sum()
+
+    def sample_step(self, rng, x, u, w=None) -> np.ndarray:
+        """A random next state :math:`(z^+, x^+)`. Needs ``law``."""
+        if w is not None and not self.n_w:
+            raise ValueError("this jump system has no disturbance")
+        p = self.chances(x, u)
+        z, x, _, u = self._parts_of(x, u)
+        if self.resets:
+            to = int(rng.choice(p.size, p=p))
+            x_next = np.ravel(self.landing_system(z, to).sample_step(rng, x, u, w))
+        else:
+            x_next = np.ravel(self.systems[z].sample_step(rng, x, u, w))
+            to = int(rng.choice(p.size, p=p))
+        return np.concatenate([[float(to)], x_next])
+
+    def to_dict(self) -> dict:
+        """Plain-data form."""
+        return {
+            **self._signature_dict(),
+            "modes": self.modes.to_dict(),
+            "systems": [s.to_dict() for s in self.systems],
+            "switching": type(self.switching).__name__,
+            "resets": [[z, to, s.to_dict()] for (z, to), s in self.resets.items()],
+        }
+
+
+# ------------------------------------------------------------------ the form of the model
+def _table_chances(switching) -> tuple:
+    """``(lo, hi)`` of shape (M, B, 1, 1, M) for chances that do not depend on the state."""
+    M, B = switching.n_states, switching.n_inputs
+    ptr, idx, lower, upper = switching.to_intervals()[0].table()
+    out = np.zeros((2, M * B, M))
+    at = np.repeat(np.arange(M * B), np.diff(ptr))
+    out[0, at, idx], out[1, at, idx] = lower, upper
+    return tuple(out.reshape(2, M, B, 1, 1, M))
+
+
+def _weight_mean(inner, lower, upper, highest: bool) -> np.ndarray:
+    """The extreme mean of each row of ``inner`` over the weights between ``lower`` and ``upper``
+    (arrays of the same shape) that sum to 1."""
+    order = np.argsort(-inner if highest else inner, axis=1, kind="stable")
+    value = np.take_along_axis(inner, order, axis=1)
+    lo = np.take_along_axis(lower, order, axis=1)
+    gap = np.take_along_axis(upper, order, axis=1) - lo
+    spare = 1.0 - lo.sum(axis=1)
+    before = np.cumsum(gap, axis=1) - gap
+    given = np.clip(spare[:, None] - before, 0.0, gap)
+    # mass that is missing or in excess by rounding is counted against the side asked for
+    given[:, 0] += np.maximum(spare - given.sum(axis=1), 0.0)
+    given[:, -1] += np.minimum(spare, 0.0)
+    return ((lo + given) * value).sum(axis=1)
+
+
+def _corners(lo, hi) -> list:
+    """The corners of the set of distributions between ``lo`` and ``hi`` (M,): all entries but one
+    lie at a bound. None when rounding leaves no distribution."""
+    M = lo.size
+    if np.all(hi - lo <= _ROUNDING):
+        return [lo / lo.sum()]
+    out = []
+    for j in range(M):
+        others = np.delete(np.arange(M), j)
+        for ends in itertools.product((False, True), repeat=M - 1):
+            t = np.empty(M)
+            t[others] = np.where(ends, hi[others], lo[others])
+            t[j] = 1.0 - t[others].sum()
+            if lo[j] - _ROUNDING <= t[j] <= hi[j] + _ROUNDING:
+                out.append(np.maximum(t, 0.0))
+    return list(np.unique(np.round(out, 15), axis=0)) if out else []
+
+
+def _groups(z, lo, hi):
+    """The entries that have the same mode and the same bounds: ``(entries, first entry)`` each."""
+    key = np.column_stack([z, lo, hi])
+    _, first, group = np.unique(key, axis=0, return_index=True, return_inverse=True)
+    order = np.argsort(group.ravel(), kind="stable")
+    ends = np.cumsum(np.bincount(group.ravel()))
+    return zip(np.split(order, ends[:-1]), first)
+
+
+class ModeTransitions(StochasticTransitions):
+    """The finite model of a system with random modes, from one finite model per mode.
+
+    The state :math:`(z, s)` has the number ``z * S + s`` for the :math:`S` states of the single
+    models, and the input :math:`(b, p)` the number ``b * P + p``, where ``P`` is the largest number
+    of inputs of a single model. It is enabled when :math:`b` is enabled in :math:`z` and :math:`p`
+    in the model of mode :math:`z` at :math:`s`. With the sets :math:`\\mathcal T` of chances of the
+    next mode and :math:`\\Gamma_z(s, p)` of landing probabilities (``R-0284``, item 2):
+
+    - ``product="factored"``: all distributions
+      :math:`\\gamma(z', s') = t(z') \\, \\gamma_{z'}(s')` with :math:`t \\in \\mathcal T` and
+      a :math:`\\gamma_{z'}` of its own for each :math:`z'`. Right with and without resets;
+    - ``product="shared"``: all :math:`t(z') \\, \\gamma(s')` with *one* :math:`\\gamma`. This is
+      what a system without resets does, so its bounds are never worse. The lowest mean of
+      :math:`V` is found at a corner of :math:`\\mathcal T`, as the lowest mean of
+      :math:`\\sum_{z'} t(z') V(z', \\cdot)` in the model of one mode. Cheap when the chances are
+      the same in all cells; otherwise every cell asks on its own.
+
+    Arguments: ``switching``, the chances as a finite model or None; ``parts``, the models of the
+    modes; ``chances``: instead of ``switching`` a pair of arrays ``(lo, hi)`` that broadcast to
+    (M, actions, S, P, M), and ``actions`` (M, actions), the enabled ones; ``resets``: the models
+    of the steps ``(z, z')`` with a reset, with the inputs of ``parts[z]``.
+
+    Goals without a time limit need :meth:`to_intervals` first (they stop with
+    ``NotImplementedError`` otherwise)."""
+
+    PRODUCTS = ("factored", "shared")
+
+    def __init__(
+        self, switching, parts: Sequence, product: str = "factored", *, chances=None,
+        actions=None, resets: Mapping | None = None,
+    ):  # fmt: skip
+        if product not in self.PRODUCTS:
+            raise ValueError(f"product must be one of {self.PRODUCTS}")
+        self.switching, self.parts, self.product = switching, tuple(parts), product
+        self.resets = dict(resets or {})
+        self.M, self.S = len(self.parts), self.parts[0].n_states
+        if (switching is None) == (chances is None):
+            raise ValueError("give switching, or chances with actions")
+        if switching is not None:
+            if switching.n_states != self.M:
+                raise ValueError("needs one model per mode, all with the same states")
+            chances, actions = _table_chances(switching), switching.enabled_mask
+        if any(p.n_states != self.S for p in self.parts):
+            raise ValueError("needs one model per mode, all with the same states")
+        self.actions = np.asarray(actions, bool)
+        self.B, self.P = self.actions.shape[1], max(p.n_inputs for p in self.parts)
+        self._lo, self._hi = (np.asarray(c, float) for c in chances)
+        whole = (self.M, self.B, self.S, self.P, self.M)
+        if self._lo.shape != self._hi.shape or any(
+            n not in ((1, full) if i in (2, 3) else (full,))
+            for i, (n, full) in enumerate(zip(self._lo.shape, whole))
+        ):
+            raise ValueError("chances must have the shape (M, actions, S or 1, P or 1, M)")
+        if self.resets and product == "shared":
+            raise ValueError("with resets the landing depends on the next mode: use 'factored'")
+        for (z, _), part in self.resets.items():
+            mine = self.parts[z]
+            if part.n_states != self.S or part.n_inputs != mine.n_inputs or np.any(
+                mine.enabled_mask & ~part.enabled_mask
+            ):  # fmt: skip
+                raise ValueError("a reset needs the states and the inputs of the mode it leaves")
+        on = np.broadcast_to(self.actions[:, :, None], (self.M, self.B, self.M))
+        self._known = bool(np.all((self._hi - self._lo)[on.nonzero()[:2]] <= _ROUNDING))
+        if product == "shared" and not self._known and self.M > _MAX_LISTED:
+            raise ValueError(
+                f"'shared' lists the corners of the chances, for at most {_MAX_LISTED} modes when "
+                "these are uncertain: use 'factored'"
+            )
+        #: whether every pair has one distribution, given by :meth:`row`
+        self.one_law = self._known and all(
+            getattr(p, "one_law", False) for p in (*self.parts, *self.resets.values())
+        )
+        mask = np.zeros((self.M, self.S, self.B, self.P), bool)
+        for z, part in enumerate(self.parts):
+            can = np.zeros((self.S, self.P), bool)
+            can[:, : part.n_inputs] = part.enabled_mask
+            mask[z] = can[:, None, :] & self.actions[z][None, :, None]
+        self._mask = mask.reshape(self.n_states, self.n_inputs)
+
+    @property
+    def n_states(self) -> int:
+        """:math:`M S`."""
+        return self.M * self.S
+
+    @property
+    def n_inputs(self) -> int:
+        """The number of switching actions times that of the inputs of a mode."""
+        return self.B * self.P
+
+    @property
+    def enabled_mask(self) -> np.ndarray:
+        """(M S, B P) bool."""
+        return self._mask
+
+    def landing(self, z: int, to: int) -> StochasticTransitions:
+        """The model that gives the next cell in a step from mode ``z`` to mode ``to``."""
+        return self.resets.get((z, to), self.parts[z])
+
+    def split(self, pairs) -> tuple:
+        """``(z, b, k)`` of pair numbers: mode, switching action, and the pair number in the model
+        of the mode."""
+        q, a = np.divmod(np.asarray(pairs, np.int64), self.n_inputs)
+        z, s = np.divmod(q, self.S)
+        b, p = np.divmod(a, self.P)
+        sizes = np.array([m.n_inputs for m in self.parts])
+        return z, b, s * sizes[z] + p
+
+    def chances(self, pairs) -> tuple:
+        """Bounds ``(lo, hi)`` (k, M) of the chances of the next mode for pair numbers."""
+        q, a = np.divmod(np.asarray(pairs, np.int64), self.n_inputs)
+        z, s = np.divmod(q, self.S)
+        b, p = np.divmod(a, self.P)
+        at = z, b, s * (self._lo.shape[2] > 1), p * (self._lo.shape[3] > 1)
+        return self._lo[at], self._hi[at]
+
+    # -------------------------------------------------------------- the solver's question
+    def mean(self, V, highest: bool = False, pairs=None, backend: str = "auto") -> np.ndarray:
+        """As :meth:`ddma.core.StochasticTransitions.mean`."""
+        V, pairs = self._values(V), self._pairs(pairs)
+        z, _, k = self.split(pairs)
+        lo, hi = self.chances(pairs)
+        if self.product == "shared":
+            return self._shared_mean(V, highest, z, k, lo, hi, backend)
+        return self._factored_mean(V, highest, z, k, lo, hi, backend)
+
+    def _factored_mean(self, V, highest, z, k, lo, hi, backend) -> np.ndarray:
+        inner = np.zeros((z.size, self.M))
+        for m in range(self.M):
+            at = np.flatnonzero(z == m)
+            if not at.size:
+                continue
+            used, back = np.unique(k[at], return_inverse=True)
+            for to in range(self.M):
+                values = V[to * self.S : (to + 1) * self.S]
+                inner[at, to] = self.landing(m, to).mean(values, highest, used, backend)[back]
+        return _weight_mean(inner, lo, hi, highest)
+
+    def _shared_mean(self, V, highest, z, k, lo, hi, backend) -> np.ndarray:
+        W, out = V.reshape(self.M, self.S), np.empty(z.size)
+        worst = np.maximum if highest else np.minimum
+        for at, i in _groups(z, lo, hi):
+            corners = _corners(lo[i], hi[i])
+            if not corners:  # by rounding only
+                args = (z[at], k[at], lo[at], hi[at], backend)
+                out[at] = self._factored_mean(V, highest, *args)
+                continue
+            used, back = np.unique(k[at], return_inverse=True)
+            part = self.parts[z[i]]
+            values = [part.mean(t @ W, highest, used, backend) for t in corners]
+            out[at] = worst.reduce(values)[back]
+        return out
+
+    def row(self, pair: int) -> np.ndarray:
+        """The distribution (|Q|,) of one pair, when there is only one (all 0 when disabled)."""
+        if not self.one_law:
+            raise TypeError("the pairs of this model have sets of distributions")
+        if not self._mask.flat[pair]:
+            return np.zeros(self.n_states)
+        z, _, k = (int(v[0]) for v in self.split([pair]))
+        t = self.chances([pair])[0][0]
+        return np.concatenate([p * self.landing(z, to).row(k) for to, p in enumerate(t / t.sum())])
+
+    def _contains(self, pair: int, gamma, tol: float) -> bool:
+        z, _, k = (int(v[0]) for v in self.split([pair]))
+        lo, hi = (v[0] for v in self.chances([pair]))
+        gamma = gamma.reshape(self.M, self.S)
+        t, room = gamma.sum(axis=1), self.S * tol
+        if np.any(t < lo - room) or np.any(t > hi + room):
+            return False
+        if self.product == "shared":
+            g = gamma.sum(axis=0)
+            return bool(np.all(np.abs(gamma - np.outer(t, g)) <= max(room, tol))) and (
+                self.parts[z].contains(k, g / g.sum(), max(tol, self.M * tol))
+            )
+        return all(
+            self.landing(z, to).contains(k, g / m, max(tol, tol * self.S / m))
+            for to, (g, m) in enumerate(zip(gamma, t))
+            if m > room
+        )
+
+    def to_intervals(self) -> tuple[IntervalTransitions, bool]:
+        """One interval per pair and next state, the products of the bounds: looser than the model
+        itself. For small models only; goals without a time limit need this form."""
+        n, A = self.n_states, self.n_inputs
+        tables = {
+            (z, to): self.landing(z, to).to_intervals()[0].table()
+            for z, to in itertools.product(range(self.M), repeat=2)
+            if (z, to) in self.resets or z == to
+        }
+        count, out = np.zeros(n * A, np.int64), [[], [], []]
+        pairs = np.flatnonzero(self._mask)
+        lows, highs = self.chances(pairs)
+        for pair, z, k, lo, hi in zip(pairs, *self.split(pairs)[::2], lows, highs):
+            for to in np.flatnonzero(hi > 0):
+                ptr, idx, lower, upper = tables.get((z, to)) or tables[z, z]
+                at = slice(ptr[k], ptr[k + 1])
+                out[0].append(to * self.S + idx[at])
+                out[1].append(lo[to] * lower[at])
+                out[2].append(hi[to] * upper[at])
+                count[pair] += idx[at].size
+        columns = (np.concatenate(o) for o in out)
+        return IntervalTransitions(A, np.append(0, np.cumsum(count)), *columns), True
+
+    def support(self) -> ExplicitTransitions:
+        """The possible next states. Written out per pair: for small models only."""
+        return self.to_intervals()[0].support()
+
+
+class ModeVectorTransitions(StochasticModel):
+    """The finite model of a system with random modes whose inputs are vectors :math:`(b, u)`: a
+    number :math:`b` of a switching action and an input vector :math:`u` of the models ``parts``,
+    one per mode (such as :class:`~ddma.core.VectorInputTransitions`). The states are numbered as in
+    :class:`ModeTransitions`, and the distributions are those of its ``"shared"`` product.
+
+    ``chances``: bounds ``(lo, hi)`` that broadcast to (M, actions, S, 1, M); every action must be
+    enabled in every mode. For uncertain chances the best input is searched at every corner of their
+    set, and the best one found is taken at its worst corner; ``limit`` says what may have been
+    missed (``R-0284``, item 4). Goals with a time limit only."""
+
+    def __init__(self, parts: Sequence, chances):
+        self.parts = tuple(parts)
+        self.M, self.S = len(self.parts), self.parts[0].n_states
+        self._lo, self._hi = (np.asarray(c, float) for c in chances)
+        self.B = self._lo.shape[1]
+        if any(p.n_states != self.S for p in self.parts):
+            raise ValueError("needs one model per mode, all with the same states")
+        boxes = [p.input_set for p in self.parts]
+        if not all(type(u) is Box and _equal_sets(boxes[0], u) for u in boxes):
+            raise ValueError("all modes need the same box of inputs")
+        if self._lo.shape[3] != 1:
+            raise ValueError("the bounds of the chances must hold for every input vector")
+        if self.M > _MAX_LISTED and np.any(self._hi - self._lo > _ROUNDING):
+            raise ValueError(f"uncertain chances are possible for at most {_MAX_LISTED} modes")
+        U = boxes[0]
+        if self.B == 1:
+            self._inputs = Box(np.append(0.0, U.lo), np.append(0.0, U.hi))
+        else:
+            self._inputs = ProductSet((_numbers_set(self.B), U), ("b", "u"))
+
+    @property
+    def n_states(self) -> int:
+        """:math:`M S`."""
+        return self.M * self.S
+
+    @property
+    def input_set(self):
+        """The vectors :math:`(b, u)`."""
+        return self._inputs
+
+    def _chances(self, z, b, s) -> tuple:
+        at = z, b, s * (self._lo.shape[2] > 1), 0
+        return self._lo[at], self._hi[at]
+
+    def _asks(self, V, states, b):
+        """Per group of the ``states`` with equal chances under the actions ``b``: the entries, the
+        model of the mode, the states in it, and the values :math:`\\sum_{z'} t(z') V(z', \\cdot)`
+        at the corners :math:`t`."""
+        W = V.reshape(self.M, self.S)
+        z, s = np.divmod(np.asarray(states, np.int64), self.S)
+        lo, hi = self._chances(z, b, s)
+        for at, i in _groups(z, lo, hi):
+            corners = _corners(lo[i], hi[i])
+            if not corners:
+                raise ValueError("the bounds of the chances leave no distribution")
+            yield at, self.parts[z[i]], s[at], [t @ W for t in corners]
+
+    def best_input(self, V, states, near=None, backend: str = "auto") -> BestInput:
+        """The best :math:`(b, u)` found, what it guarantees, and a bound for all of them."""
+        V, states = self._values(V), np.asarray(states, np.int64)
+        near = None if near is None else np.asarray(near, float)[:, 1:]
+        k, m = states.size, self.parts[0].input_set.dim
+        inputs, mean = np.zeros((k, 1 + m)), np.full(k, -np.inf)
+        limit = np.full(k, -np.inf)
+        for b in range(self.B):
+            for at, part, s, values in self._asks(V, states, np.full(k, b)):
+                start = None if near is None else near[at]
+                found = [part.best_input(v, s, start, backend) for v in values]
+                limit[at] = np.maximum(limit[at], np.min([f.limit for f in found], axis=0))
+                for f in found:
+                    got = [part.input_mean(v, s, f.inputs, False, backend) for v in values]
+                    got = np.min(got, axis=0)
+                    better = got > mean[at]
+                    mean[at[better]] = got[better]
+                    inputs[at[better], 0], inputs[at[better], 1:] = b, f.inputs[better]
+        return BestInput(inputs, mean, np.maximum(limit, mean))
+
+    def highest_mean(self, V, states, near=None, backend: str = "auto") -> np.ndarray:
+        """A number that no input, chance and landing law exceeds."""
+        V, states = self._values(V), np.asarray(states, np.int64)
+        near = None if near is None else np.asarray(near, float)[:, 1:]
+        out = np.full(states.size, -np.inf)
+        for b in range(self.B):
+            for at, part, s, values in self._asks(V, states, np.full(states.size, b)):
+                start = None if near is None else near[at]
+                for v in values:
+                    out[at] = np.maximum(out[at], part.highest_mean(v, s, start, backend))
+        return out
+
+    def _actions(self, inputs) -> np.ndarray:
+        b = inputs[:, 0]
+        if not np.all((b == np.round(b)) & (b >= 0) & (b < self.B)):
+            raise ValueError("an input does not start with the number of a switching action")
+        return b.astype(np.int64)
+
+    def input_mean(
+        self, V, states, inputs, highest: bool = False, backend: str = "auto"
+    ) -> np.ndarray:
+        """The lowest (``highest``: the highest) mean under given inputs :math:`(b, u)`."""
+        V, inputs = self._values(V), np.atleast_2d(np.asarray(inputs, float))
+        out, worst = np.empty(len(inputs)), np.maximum if highest else np.minimum
+        for at, part, s, values in self._asks(V, states, self._actions(inputs)):
+            u = inputs[at, 1:]
+            out[at] = worst.reduce([part.input_mean(v, s, u, highest, backend) for v in values])
+        return out
+
+    def numbered(self, states, inputs) -> IntervalTransitions:
+        """An interval model that contains the one with these inputs only: the bounds of the chances
+        and of the landing are multiplied. For checks of single pairs."""
+
+        def rows(q, a):
+            z, s = np.divmod(q, self.S)
+            t = self._chances(z, self._actions(a), s)
+            out = np.empty((2, q.size, self.M, self.S))
+            for m in np.unique(z):
+                at = z == m
+                for side, g in enumerate(self.parts[m].bounds(s[at], a[at, 1:])):
+                    out[side, at] = t[side][at][:, :, None] * g[:, None, :]
+            return out.reshape(2, q.size, -1)
+
+        inputs = np.atleast_2d(np.asarray(inputs, float))
+        return numbered_intervals(self.n_states, np.asarray(states, np.int64), inputs, rows)
+
+    def _unlimited(self, goal, free, policy, safety: bool, upper: bool):
+        raise NotImplementedError(
+            "random modes with input vectors are solved for goals with a time limit only; "
+            "use numbered inputs and ModeTransitions.to_intervals"
+        )
+
+
+# ------------------------------------------------------------------ witness and interface
+@dataclass(frozen=True, eq=False)
+class ModeAndCell:
+    """The abstract state of :math:`(z, x)`: ``z * (K + 1) + q`` for the cell :math:`q` of
+    :math:`x` (:math:`q = K` outside the grid), or only :math:`q` when ``see_mode`` is False."""
+
+    partition: Any
+    n_modes: int
+    see_mode: bool = True
+    name: str = field(default="mode_and_cell", init=False)
+
+    @property
+    def n_states(self) -> int:
+        """The number of abstract states."""
+        return (self.partition.n_cells + 1) * (self.n_modes if self.see_mode else 1)
+
+    def abstract_state(self, x_c):
+        """The abstract state of each row :math:`(z, x)` of ``x_c`` (an int for one state)."""
+        x = np.asarray(x_c, float)
+        rows = np.atleast_2d(x)
+        z = rows[:, 0].astype(np.intp)
+        if np.any(z != rows[:, 0]) or np.any((z < 0) | (z >= self.n_modes)):
+            raise ValueError("the first entry of a state must be a mode number")
+        q = np.asarray(CellOrOutside(self.partition).abstract_state(rows[:, 1:]))
+        q = q + z * (self.partition.n_cells + 1) * self.see_mode
+        return int(q[0]) if x.ndim <= 1 else q
+
+    def contains(self, x_c, x_a) -> bool:
+        """True when ``x_a`` is the abstract state of ``x_c`` (of every row)."""
+        return bool(np.all(self.abstract_state(x_c) == np.asarray(x_a)))
+
+    def lift(self, cells, modes=None) -> np.ndarray:
+        """A mask over the abstract states from a mask over the cells: ``cells`` has one entry per
+        cell and may have one more for the outside (default: False). ``modes`` lists the
+        mode numbers in which it holds (default: all). Both
+        :func:`ddma.core.probability_bounds` and :func:`ddma.synthesis.pctl.synthesize_formula`
+        take such masks; :meth:`set_masks` says which sets they take."""
+        cells = np.asarray(cells)
+        K = self.partition.n_cells
+        if cells.dtype != bool or cells.shape not in ((K,), (K + 1,)):
+            raise ValueError(f"cells must hold {K} or {K + 1} booleans")
+        cells = np.append(cells, False) if cells.size == K else cells.copy()
+        if not self.see_mode:
+            if modes is not None:
+                raise ValueError("this model does not record the mode")
+            return cells
+        on = np.ones(self.n_modes, bool) if modes is None else np.zeros(self.n_modes, bool)
+        if modes is not None:
+            modes = np.asarray(modes)
+            if modes.size and (
+                modes.dtype.kind not in "iu" or not 0 <= modes.min() <= modes.max() < on.size
+            ):
+                raise ValueError(f"modes must list mode numbers from 0 to {on.size - 1}")
+            on[modes.astype(int)] = True
+        return (on[:, None] & cells).ravel()
+
+    def set_masks(self, A) -> tuple:
+        """``(inside, meeting)`` per abstract state for a set of states: whether every (some) state
+        of it lies in ``A``; False (True) in doubt. ``A`` holds vectors :math:`x`, and then every
+        mode, or vectors :math:`(z, x)`: a :class:`~ddma.core.ProductSet` of a set of mode numbers
+        and a set of :math:`x`, or a :class:`~ddma.core.UnionSet` of such products."""
+        X, n = self.partition, self.partition.ndim
+        if not getattr(X, "cells_are_boxes", False):
+            raise TypeError("sets need cells that are boxes; give masks instead")
+        if A.dim == n:
+            inside, meeting = box_tests(A, *X.cell_boxes(np.arange(X.n_cells)))
+            inside, meeting = np.append(inside, False), np.append(meeting, True)
+            meeting[-1] = not _inside_box(A, X.lo, X.hi)
+            reps = self.n_modes if self.see_mode else 1
+            return np.tile(inside, reps), np.tile(meeting, reps)
+        if not self.see_mode:
+            raise ValueError("this model does not record the mode")
+        if isinstance(A, UnionSet) and A.dim == n + 1:
+            masks = [self.set_masks(m) for m in A.members]
+            return tuple(np.any([m[side] for m in masks], axis=0) for side in range(2))
+        if not (isinstance(A, ProductSet) and [f.dim for f in A.factors] == [1, n]):
+            raise TypeError(
+                "give a set of x, a ProductSet of a set of mode numbers and a set of x, a UnionSet "
+                "of such products, or a mask"
+            )
+        here = np.asarray(A.factors[0].contains(np.arange(self.n_modes, dtype=float)[:, None]))
+        width = X.n_cells + 1
+        return tuple(
+            (here[:, None] & m.reshape(-1, width)).ravel() for m in self.set_masks(A.factors[1])
+        )
+
+    def next_law(self, system, x, u, w=None) -> np.ndarray:
+        """The law of the abstract state after one step of the :class:`JumpSystem` ``system`` from
+        :math:`(z, x)` under :math:`(b, u)`, from its true chances and the landing probabilities.
+        :func:`ddma.core.check_relation` compares it with the model."""
+        t = system.chances(x, u)
+        z, x, _, u = system._parts_of(x, u)
+        cells = CellOrOutside(self.partition)
+        rows = [
+            p * next_state_law(system.landing_system(z, to), cells, x, u, w)
+            for to, p in enumerate(t)
+        ]
+        return np.concatenate(rows) if self.see_mode else np.sum(rows, axis=0)
+
+    def to_dict(self) -> dict:
+        """Plain-data form."""
+        return {"type": "witness", "name": self.name, "n_states": self.n_states}
+
+
+def _with_action(b: int, answer):
+    """The inputs :math:`(b, u)` with :math:`u` in the set ``answer``."""
+    if isinstance(answer, FiniteSet):
+        points = answer.points
+        return FiniteSet(np.hstack([np.full((len(points), 1), float(b)), points]))
+    if isinstance(answer, Box):
+        return Box(np.append(float(b), answer.lo), np.append(float(b), answer.hi))
+    return ProductSet((FiniteSet([[float(b)]]), answer), ("b", "u"))
+
+
+@dataclass(frozen=True, eq=False)
+class JumpInputs:
+    """The inputs :math:`(b, u)` that answer an abstract input: the switching action, and the answer
+    of the interface of the current mode ([rickard2023formal], Sec. 5.2)."""
+
+    interfaces: tuple
+    n_cells: int
+    n_inputs: int
+    see_mode: bool = True
+    name: str = field(default="jump_inputs", init=False)
+
+    def concrete_inputs(self, x_c, x_a, u_a):
+        """The set of inputs, or None when the mode's interface has no answer."""
+        x = np.ravel(np.asarray(x_c, float))
+        b, p = divmod(int(u_a), self.n_inputs)
+        q = int(x_a) % (self.n_cells + 1)
+        answer = self.interfaces[int(x[0])].concrete_inputs(x[1:], q, p)
+        return None if answer is None else _with_action(b, answer)
+
+    def to_dict(self) -> dict:
+        """Plain-data form."""
+        return {
+            "type": "interface",
+            "name": self.name,
+            "interfaces": [i.to_dict() for i in self.interfaces],
+        }
+
+
+# ------------------------------------------------------------------ the abstraction
+def _checked_parts(system, parts, resets=None) -> tuple:
+    """``(parts, resets, cells)``: the abstractions of the modes and of the resets, checked."""
+    if not isinstance(system, JumpSystem):
+        raise TypeError("needs a JumpSystem")
+    if callable(parts):
+        if resets is not None:
+            raise ValueError("give resets only together with a list of abstractions")
+        method, parts = parts, [parts(s) for s in system.systems]
+        resets = {pair: method(s) for pair, s in system.resets.items()}
+    parts = tuple(parts)
+    if len(parts) != system.n_modes:
+        raise ValueError(f"needs one abstraction for each of the {system.n_modes} modes")
+    given = {}
+    for (z, to), part in dict(resets or {}).items():
+        given[system.modes.index(z), system.modes.index(to)] = part
+    if set(given) != set(system.resets):
+        raise ValueError("needs one abstraction for each reset of the system")
+    grid = getattr(getattr(parts[0].relation, "witness", None), "partition", None)
+    kind = getattr(parts[0].relation, "kind", None)
+    pairs = [*zip(parts, system.systems), *((p, system.resets[k]) for k, p in given.items())]
+    for part, mode in pairs:
+        r = part.relation
+        if r is None or r.kind not in (KIND, APPROXIMATE) or not isinstance(
+            r.witness, CellOrOutside
+        ):  # fmt: skip
+            raise ValueError(f"each mode needs a {KIND} on cells (CellOrOutside)")
+        if r.kind != kind:
+            raise ValueError("the abstractions of the modes must have the same kind of relation")
+        X = r.witness.partition
+        if X is not grid and not (type(X) is type(grid) and X.same_as(grid)):
+            raise ValueError("the abstractions of the modes must have the same cells")
+        if not _is_model_of(part, mode):
+            raise ValueError("an abstraction belongs to another system than its mode")
+        if not _equal_sets(part.concrete.input_space, mode.input_space):
+            raise ValueError("an abstraction was built for another input set than its mode has")
+    for (z, _), part in given.items():
+        a, b = (p.relation.interface for p in (part, parts[z]))
+        if not (
+            isinstance(a, CellInputs)
+            and isinstance(b, CellInputs)
+            and type(a.partition) is type(b.partition)
+            and a.partition.same_as(b.partition)
+        ):
+            raise ValueError(
+                "a reset and the mode it leaves need the same cells of inputs: the controller "
+                "picks the input before the next mode is drawn"
+            )
+    for mode, enabled in zip(system.systems, system.switching.enabled_mask):
+        for b in np.flatnonzero(enabled):
+            if not _surely_holds(system.input_space, b, mode.input_space):
+                raise ValueError(
+                    "input_space of the jump system is not known to hold (b, u) for all actions b "
+                    "and inputs u of every mode"
+                )
+    return parts, given, grid
+
+
+def _input_cells(system, parts) -> list:
+    """Per mode: boxes ``(lo, hi)`` that hold the answers to each abstract input, or one box for all
+    of them. Per input only when every mode has cells of inputs, equally many."""
+    faces = [p.relation.interface for p in parts]
+    if all(isinstance(i, CellInputs) for i in faces):
+        sizes = {i.partition.n_cells for i in faces}
+        if len(sizes) == 1:
+            every = np.arange(sizes.pop())
+            return [tuple(map(np.atleast_2d, i.partition.cell_boxes(every))) for i in faces]
+    out = []
+    for mode in system.systems:
+        try:
+            out.append(tuple(np.atleast_2d(v) for v in _sure_hull(mode.input_space)))
+        except TypeError:
+            raise TypeError(
+                "the chances depend on the input, and no box around the inputs of a mode is known"
+            ) from None
+    return out
+
+
+def _cell_chances(system, X, parts, centre: bool) -> tuple:
+    """``(lo, hi, middle)`` of shape (M, B, K + 1, P or 1, M): bounds of the chances over each cell
+    and input cell and, with ``centre``, the chances at the centres. Outside the grid nothing is
+    known."""
+    law, M, K = system.switching, system.n_modes, X.n_cells
+    if not law.has_bounds:
+        law.over(0, 0, *([np.zeros((1, 1))] * 4))  # says what is missing
+    x_lo, x_hi = X.cell_boxes(np.arange(K))
+    if law.uses_input:
+        cells = _input_cells(system, parts)
+    else:
+        cells = [(np.zeros((1, system.n_u - 1)),) * 2] * M
+    P = len(cells[0][0])
+    lo, hi = np.zeros((M, law.n_inputs, K + 1, P, M)), np.ones((M, law.n_inputs, K + 1, P, M))
+    middle = np.full(lo.shape, 1.0 / M) if centre else None
+    for z, b in zip(*np.nonzero(law.enabled_mask)):
+        u_lo, u_hi = cells[z]
+        for p in range(P):
+            u = [np.repeat(v[p : p + 1], K, axis=0) for v in (u_lo, u_hi)]
+            lo[z, b, :K, p], hi[z, b, :K, p] = law.over(z, b, x_lo, x_hi, *u)
+            if centre:
+                at = 0.5 * (x_lo + x_hi), 0.5 * (u[0] + u[1])
+                middle[z, b, :K, p] = law.at(z, b, *at)
+    return lo, hi, middle
+
+
+def _chances_apart(lo, hi, middle) -> np.ndarray:
+    """A bound of the total variation distance between the chances ``middle`` and any others between
+    ``lo`` and ``hi`` (last axis: the next mode): the smallest
+    :math:`\\sum_j \\max(\\theta a_j, (1 - \\theta) b_j)` for the largest fall :math:`a_j` and rise
+    :math:`b_j` of each chance (``R-0285``, item 2)."""
+    below, above = np.maximum(middle - lo, 0), np.maximum(hi - middle, 0)
+    apart = np.minimum(below.sum(axis=-1), above.sum(axis=-1))
+    for j in range(lo.shape[-1]):  # the sum is convex and bends only at these theta
+        both = below[..., j] + above[..., j]
+        theta = np.divide(above[..., j], both, out=np.zeros_like(both), where=both > 0)[..., None]
+        apart = np.minimum(apart, np.maximum(theta * below, (1 - theta) * above).sum(axis=-1))
+    return np.minimum(apart, 1.0)
+
+
+def _chain_error(lo, hi, middle, on, deltas) -> float:
+    """:math:`\\max 1 - (1 - \\delta_t)(1 - \\delta_z)` with :math:`\\delta_t` from
+    :func:`_chances_apart` (``R-0285``)."""
+    apart = _chances_apart(lo, hi, middle)
+    apart = apart[:, :, : max(1, apart.shape[2] - 1)]  # not the outside, which has no input
+    joint = 1.0 - (1.0 - apart) * (1.0 - deltas[:, None, None, None])
+    return float(np.max(joint[on]))
+
+
+def _chance_assumptions(system) -> tuple:
+    law = system.switching
+    if not isinstance(law, ModeChances):
+        return ()
+    said = (
+        "the chance of each next mode is monotone in every coordinate"
+        if law.monotone
+        else "the given bounds hold the chances of the next mode in every cell"
+    )
+    return (
+        Assumption(
+            "mode_chances",
+            said + (" of x and u" if law.uses_input else " of x, and it does not depend on u"),
+            parameters={"n_modes": law.n_modes, "monotone": law.monotone},
+            source=Citation(_DTSHS, "Def. 1"),
+        ),
+    )
+
+
+def _record(
+    system, X, model, interface, see_mode, parts, note, method, *,
+    kind=KIND, delta=0.0, sources=None, results=(_RESULT, "R-0096"),
+) -> Abstraction:  # fmt: skip
+    """The abstraction record of a finite model on pairs of a mode and a cell."""
+    witness = ModeAndCell(X, system.n_modes, see_mode)
+    labels = IndexSet(model.n_states)
+    relation = Relation(kind, "abstract", Equal(), Precision(0.0, delta), witness, interface)
+    held = [g for p in parts for g in p.guarantees if isinstance(g.claim, RelationHolds)]
+    if sources is None:
+        sources = (
+            Citation(_DTSHS, "Def. 1 (the system)"),
+            Citation("badings2025probabilistic", "Def. 7 (the relation)")
+            if kind == KIND
+            else Citation("haesaert2017verification", "Def. 9 (the relation)"),
+        )
+    guarantee = Guarantee(
+        RelationHolds(relation),
+        assumptions=_chance_assumptions(system),
+        sources=sources,
+        results=results,
+        depends_on=tuple(held),
+        note=note + "the failure probabilities of the modes are added up; jump and landing are "
+        "independent given the current state and input"
+        + (", or the landing is that of the reset" if system.resets else "")
+        + "; the confidence is about the samples and "
+        "is not multiplied with any probability; not rounded outward",
+    )
+    return Abstraction(
+        with_output(system, labels, witness.abstract_state),
+        FiniteStochasticSystem(model, output_space=labels),
+        relation,
+        (guarantee,),
+        method,
+    )
+
+
+def random_mode_abstraction(
+    system: JumpSystem, parts, *, resets: Mapping | None = None, product: str | None = None
+) -> Abstraction:
+    """One finite model of a system with random modes, by any method that abstracts a random system
+    on cells (``R-0284``, ``R-0285``).
+
+    - ``parts``: the method, a function from a :class:`~ddma.core.StochasticSystem` to its
+      :class:`~ddma.core.Abstraction`, which is called for every mode and every reset. Or the list
+      of the abstractions, one per mode, all on the same cells; then ``resets`` holds those of the
+      resets, ``{(z, z'): abstraction}``. How they were made does not matter, and may differ between
+      modes. They have the relation of :func:`~ddma.core.interval_abstraction`, with numbered inputs
+      or input vectors, or all have that of :func:`~ddma.core.markov_abstraction`;
+    - ``product``: how jump and landing are put together, see :class:`ModeTransitions`. Default:
+      ``"shared"`` when there are no resets and the chances are the same everywhere, else
+      ``"factored"``, which is faster then and may be a little looser. ``"intervals"`` writes out
+      one interval per next state (:meth:`ModeTransitions.to_intervals`): the loosest, for small
+      models, and the only one for goals without a time limit (``horizon=None``).
+
+    Chances that depend on the state are bounded over each cell. With parts of
+    :func:`~ddma.core.markov_abstraction` the chances at the centre of the cell are used, and the
+    difference is added to the error :math:`\\delta` per step; they must then be known.
+
+    Use the result with :func:`~ddma.core.probability_bounds` or :mod:`ddma.synthesis.pctl`. Sets
+    are given as masks, which :meth:`ModeAndCell.lift` makes. With noise from samples the confidence
+    (:meth:`~ddma.core.Guarantee.overall_confidence`) is 1 minus the sum of the failure
+    probabilities of the parts, also when they share samples."""
+    parts, given, X = _checked_parts(system, parts, resets)
+    kind, varies = parts[0].relation.kind, isinstance(system.switching, ModeChances)
+    if product is None:
+        product = "factored" if given or varies else "shared"
+        uncertain = not varies and not isinstance(system.switching, MarkovTransitions)
+        if uncertain and system.n_modes > _MAX_LISTED:
+            product = "factored"
+    if product not in (*ModeTransitions.PRODUCTS, "intervals"):
+        raise ValueError(f"product must be one of {(*ModeTransitions.PRODUCTS, 'intervals')}")
+    every = parts + tuple(given.values())
+    models = [p.abstract.stochastic_model() for p in parts]
+    vectors = not all(isinstance(m, StochasticTransitions) for m in models)
+    on, delta = system.switching.enabled_mask, 0.0
+    if kind == APPROXIMATE:
+        if not varies and not isinstance(system.switching, MarkovTransitions):
+            raise ValueError(
+                "a chain has one law per state and input: the chances of the next mode must be "
+                "known"
+            )
+        if not all(getattr(m, "one_law", False) for m in models):
+            raise ValueError("a chain needs a finite model with one law per pair in every mode")
+    if varies:
+        lo, hi, middle = _cell_chances(system, X, parts, kind == APPROXIMATE)
+    else:
+        lo, hi = _table_chances(system.switching)
+        middle = lo
+    if kind == APPROXIMATE:
+        deltas = np.array([p.relation.precision.delta for p in parts], float)
+        for (z, _), p in given.items():
+            deltas[z] = max(deltas[z], p.relation.precision.delta)
+        delta = _chain_error(lo, hi, middle, on, deltas)
+        lo = hi = middle
+    if vectors:
+        if given or not on.all() or product != "shared" and not varies:
+            raise ValueError(
+                "input vectors need modes without resets, all actions enabled in every mode, and "
+                "product='shared'"
+            )
+        if any(isinstance(m, StochasticTransitions) for m in models):
+            raise ValueError("either all modes have input vectors or none")
+        product = "shared"
+        model, interface = ModeVectorTransitions(models, (lo, hi)), SameInput()
+    else:
+        kept = "factored" if product == "intervals" else product
+        model = ModeTransitions(
+            None, models, kept, chances=(lo, hi), actions=on,
+            resets={k: p.abstract.stochastic_transitions() for k, p in given.items()},
+        )  # fmt: skip
+        interface = JumpInputs(tuple(p.relation.interface for p in parts), X.n_cells, model.P)
+        if product == "intervals":
+            model = model.to_intervals()[0]
+    method = Method(
+        "ddma.core.random_mode_abstraction",
+        parameters={
+            "product": product,
+            "modes": [None if p.method is None else p.method.to_dict() for p in every],
+        },
+    )
+    results = (_RESULT, "R-0096") if kind == KIND else (_CHAIN, _RESULT, "R-0096")
+    return _record(
+        system, X, model, interface, True, every, f"{product} product; ", method,
+        kind=kind, delta=delta, results=results,
+    )  # fmt: skip
