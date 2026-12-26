@@ -225,22 +225,20 @@ class _Round:
     def controller(self, j: int, cells: np.ndarray) -> tuple[np.ndarray, int]:
         """The controller (5) of the source at level ``j``, and the largest number of steps from
         ``cells`` until the part is in :math:`\\{W_S \\le \\delta_j\\}`."""
-        out, steps = self.T.enabled_arr.copy(), 0
+        out = self.T.enabled_arr.copy()
         for k in range(j, -1, -1):  # each state aims at its own smallest level
             if k < j and not self.stay(k).winning.any():
                 break
             r = self.reach(k)
             out[r.winning] = np.asarray(r.allowed)[r.winning]
-        value = np.full(len(out), -1.0)
-        for k in range(j + 1):
-            if self.stay(k).winning.any():
-                r = self.reach(k)
-                mine = r.winning & (value < 0)
-                value[mine] = r.value[mine]
         there = self.stay(j)
         out[there.winning] = np.asarray(there.allowed)[there.winning]
-        if cells.any():
-            steps = int(value[cells & ~there.winning].max(initial=0))
+        # on the way a state may change to a smaller level, so follow all runs to the end; the
+        # level never grows and the steps to it shrink: this ends
+        steps, now = 0, cells & ~there.winning
+        while now.any():
+            now = _successors(self.T, out & now[:, None]) & ~there.winning
+            steps += 1
         return out, steps
 
 

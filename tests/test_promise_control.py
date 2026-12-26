@@ -17,9 +17,9 @@ from ddma.core import (
     falsify_contracts,
     interconnect,
 )
-from ddma.core.finite import as_finite
+from ddma.core.finite import IndexBoxTransitions, as_finite
 from ddma.core.promises import Region, _from_regions
-from ddma.methods.attractivity_contracts import _Round, attractivity_contracts
+from ddma.methods.attractivity_contracts import _Round, _successors, attractivity_contracts
 from ddma.methods.promise_control import PartAbstractions, cell_moves, control_part
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "reproductions"))
@@ -198,6 +198,24 @@ def test_levels_agree_with_the_fixed_points_of_the_source(four_rooms):
                             new[int(T.first[q, u][0]) : int(T.last[q, u][0]) + 1] = True
                     now = new
                 assert np.all(R.stay(j).winning[now])
+
+
+def test_steps_count_changes_of_the_aim_on_the_way():
+    """Cell 7 leads to 4 or 5. Both could go to the near goal 9 next, but 4 aims at the better
+    goal 0, four steps away: five steps in all."""
+    first = np.repeat(np.array([0, 0, 1, 2, 3, 9, 9, 4, 9, 9])[:, None], 2, axis=1)
+    last = first.copy()
+    last[7] = 5
+    first[4, 1] = last[4, 1] = 9
+    h = np.array([0.0, 2, 2, 2, 2, 2, 2, 2, 2, 1])
+    T = IndexBoxTransitions((10,), np.ones((10, 2), bool), first[..., None], last[..., None])
+    R = _Round(T, T.enabled_mask, h)
+    C, steps = R.controller(1, np.ones(10, bool))
+    assert steps == 5
+    now = np.ones(10, bool)
+    for _ in range(steps):
+        now = _successors(T, C & now[:, None])
+    assert np.all(R.stay(1).winning[now])
 
 
 def test_two_parts_nested_and_proven(four_rooms, two_parts):

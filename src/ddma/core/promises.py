@@ -147,8 +147,8 @@ class Region:
 
     def sample(self, rng, n: int) -> np.ndarray:
         """``n`` values, among them values near the sides."""
-        lo = np.where(np.isfinite(self.lo), self.lo, np.minimum(self.hi, 1e3) - 1e3)
-        lo = np.where(np.isfinite(lo), lo, -1e3)
+        below = np.where(np.isfinite(self.hi), self.hi, 0.0) - 1e3
+        lo = np.where(np.isfinite(self.lo), self.lo, below)
         hi = np.where(np.isfinite(self.hi), self.hi, lo + 2e3)
         pts = rng.uniform(lo, hi, size=(n, lo.size))
         side = rng.integers(0, 4, size=pts.shape)  # 0: low side, 1: high side, else inside
@@ -260,9 +260,14 @@ class Promise:
         """Whenever outside ``target``, back in it at most ``within`` steps later: if
         :math:`z(k)` is outside, some :math:`z(j)` with :math:`k < j \\le k +` ``within`` is inside.
         So at most ``within`` steps in a row are outside. ``limits``: where the signal stays all
-        the time (default: anywhere). The signal may start outside."""
+        the time (default: anywhere); of the target only the part inside the limits counts. The
+        signal may start outside the target."""
         T, D = _as_box(target, "target"), _steps(within, "within")
         X = _whole(T.dim) if limits is None else _as_box(limits, "limits")
+        lo, hi = np.maximum(T.lo, X.lo), np.minimum(T.hi, X.hi)
+        if np.any(lo > hi):
+            raise ValueError("the target lies outside the limits")
+        T = Box(lo, hi)
         states = [((T, 0), (X, k + 1)) for k in range(D)] + [((T, 0),)]
         return cls(
             tuple(states),
@@ -456,6 +461,27 @@ class Promise:
             else:
                 kept = False
         return out, kept
+
+    def reachable(self) -> list[int]:
+        """The monitor states that kept histories can reach, the initial one first."""
+        found = {self.initial: None}
+        todo = [self.initial]
+        for s in todo:
+            for _, t in self.regions(s):
+                if t not in found:
+                    found[t] = None
+                    todo.append(t)
+        return todo
+
+    def longest(self) -> float:
+        """The length of the longest kept history: infinite unless every history ends in a state
+        in which each next value breaks the promise."""
+        now, n = {self.initial}, len(self.reachable())
+        for k in range(n):
+            now = {t for s in now for _, t in self.regions(s)}
+            if not now:
+                return k
+        return math.inf
 
     def states_by_step(self) -> tuple[list, int]:
         """The sets of monitor states that are possible before step 0, 1, ... for someone who

@@ -257,7 +257,7 @@ def _ahead(Aw: Promise, knows: str, abstractions: PartAbstractions) -> tuple[dic
     values, next state), and the initial state."""
     if knows == "received":
         return {
-            m: [(abstractions.at(R.box), t) for R, t in Aw.regions(m)] for m in range(Aw.n_states)
+            m: [(abstractions.at(R.box), t) for R, t in Aw.regions(m)] for m in Aw.reachable()
         }, Aw.initial
     sets, back = Aw.states_by_step()
     out = {}
@@ -316,7 +316,7 @@ def control_part(
     if abst.grid is None:
         raise ValueError("the assumption allows no received value")
     lo, hi = abst.grid.cell_boxes(np.arange(abst.grid.n_cells))
-    moves = {g: cell_moves(G, g, lo, hi) for g in range(G.n_states)}
+    moves = {g: cell_moves(G, g, lo, hi) for g in G.reachable()}
 
     # nodes (g, m) before the state is read, in the order in which they are found
     nodes, needs = [(G.initial, m0)], {}

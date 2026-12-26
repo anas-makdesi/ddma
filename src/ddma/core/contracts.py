@@ -509,6 +509,7 @@ def _timed_compatibility(net, cs, assumed, external, samples, seed) -> tuple:
     for P, n in zip(shown, dims):
         if P.dim != n:
             raise ValueError(f"a guarantee has dimension {P.dim}, the component's signal {n}")
+    signals = [*shown, *(as_promise(E) for E in external if E.dim)]
     ends = np.cumsum([0, *dims])
     rng = np.random.default_rng(seed)
     out = []
@@ -538,7 +539,9 @@ def _timed_compatibility(net, cs, assumed, external, samples, seed) -> tuple:
                 ]
                 if outside is not None and np.any(Fv[r]):
                     heard.append((Fv[r], outside))
-                ok, text = _timed.compatible(as_promise(assumed[i][idx]), heard, rng, samples)
+                ok, text = _timed.compatible(
+                    as_promise(assumed[i][idx]), heard, rng, samples, signals
+                )
                 if ok is False:
                     fails.append(f"component {nm!r}, {what}: {text}")
                 elif ok is None:

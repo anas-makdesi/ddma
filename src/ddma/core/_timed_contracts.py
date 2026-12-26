@@ -18,6 +18,8 @@ import itertools
 from collections.abc import Mapping
 
 import numpy as np
+from scipy.sparse import coo_array
+from scipy.sparse.csgraph import connected_components
 
 from .promises import Promise, Region, as_promise
 from .sets import Box
@@ -56,9 +58,13 @@ def _sum(parts) -> Region:
     return Region(lo, hi, lo_open, hi_open)
 
 
-def compatible(assumed: Promise, drivers, rng, samples: int):
+def compatible(assumed: Promise, drivers, rng, samples: int, signals=()):
     """Whether every history that ``drivers`` can produce keeps the promise ``assumed``. A stacked
-    promise is taken apart: each part of the assumption alone, with only the parts it hears."""
+    promise is taken apart: each part of the assumption alone, with only the parts it hears.
+    ``signals``: the promises of all parts and of the outside; when one of them allows only short
+    histories, nothing after their end counts."""
+    ends = [P for Q in signals for P in getattr(Q, "factors", (Q,))]
+    horizon = min((P.longest() for P in ends), default=np.inf)
     pieces, row = [], 0
     for P in getattr(assumed, "factors", (assumed,)):
         heard = []
@@ -71,7 +77,7 @@ def compatible(assumed: Promise, drivers, rng, samples: int):
                 col += part.dim
         pieces.append((P, heard))
         row += P.dim
-    answers = [_compatible(P, heard, rng, samples) for P, heard in pieces]
+    answers = [_compatible(P, heard, rng, samples, horizon) for P, heard in pieces]
     for verdict in (False, None):
         for ok, text in answers:
             if ok is verdict:
@@ -79,7 +85,7 @@ def compatible(assumed: Promise, drivers, rng, samples: int):
     return True, None
 
 
-def _compatible(assumed: Promise, drivers, rng, samples: int):
+def _compatible(assumed: Promise, drivers, rng, samples: int, horizon=np.inf):
     """:func:`compatible` for one part of the assumption.
 
     ``drivers``: pairs ``(F, promise)``; the received value is the sum of the :math:`F v`.
@@ -96,9 +102,11 @@ def _compatible(assumed: Promise, drivers, rng, samples: int):
         for F, P in drivers
     ]
     start = (assumed.initial, tuple(P.initial for _, P in drivers))
-    parent, todo, steps = {start: None}, [start], 0
-    for node in todo:
+    parent, todo, steps, depth = {start: None}, [start], 0, {start: 0}
+    for node in todo:  # in the order of the shortest history that leads there
         a, states = node
+        if depth[node] >= horizon:
+            break
         for choice in itertools.product(*(m[s] for m, s in zip(moves, states))):
             steps += 1
             if steps > MAX_STEPS:
@@ -120,6 +128,7 @@ def _compatible(assumed: Promise, drivers, rng, samples: int):
                 new = (b, next_states)
                 if new not in parent:
                     parent[new] = (node, [c[0] for c in choice])
+                    depth[new] = depth[node] + 1
                     todo.append(new)
     return True, None
 
@@ -234,19 +243,17 @@ def explore(step, read, G: Promise, received, X0: Box, given, grow: bool) -> Non
 
 
 def _on_cycle(G: Promise) -> set:
-    """The states of the monitor that can come back to themselves."""
-    after = {s: {t for _, t in G.regions(s)} for s in range(G.n_states)}
-    out = set()
-    for s in after:
-        seen, todo = set(), list(after[s])
-        while todo:
-            t = todo.pop()
-            if t not in seen:
-                seen.add(t)
-                todo += after[t]
-        if s in seen:
-            out.add(s)
-    return out
+    """The reachable states of the monitor that can come back to themselves."""
+    states = G.reachable()
+    at = {s: j for j, s in enumerate(states)}
+    edges = np.array([(j, at[t]) for j, s in enumerate(states) for _, t in G.regions(s)])
+    if not edges.size:
+        return set()
+    graph = coo_array((np.ones(len(edges)), edges.T), shape=(len(states),) * 2)
+    _, group = connected_components(graph.tocsr(), directed=True, connection="strong")
+    size = np.bincount(group)
+    loops = set(edges[edges[:, 0] == edges[:, 1], 0])
+    return {s for j, s in enumerate(states) if size[group[j]] > 1 or j in loops}
 
 
 def prove_component(step, read, G: Promise, received, X0: Box, invariant, reads: str):
@@ -257,12 +264,13 @@ def prove_component(step, read, G: Promise, received, X0: Box, invariant, reads:
     if isinstance(invariant, Mapping):
         given = {int(s): B for s, B in invariant.items()}
     elif invariant is not None:
-        given = dict.fromkeys(range(G.n_states), invariant)
+        given = dict.fromkeys(G.reachable(), invariant)
     elif reads == "state":
-        given = {s: G.guards_at(s)[0][0] for s in range(G.n_states) if len(G.guards_at(s)) == 1}
+        given = {s: G.guards_at(s)[0][0] for s in G.reachable() if len(G.guards_at(s)) == 1}
     else:
         given = {}
-    loops = {s: B for s, B in given.items() if s in _on_cycle(G)}
+    cycles = _on_cycle(G)
+    loops = {s: B for s, B in given.items() if s in cycles}
     reason = None
     for boxes, grow in ((given, False), (loops, False), (loops, True), ({}, True)):
         try:

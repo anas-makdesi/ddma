@@ -20,7 +20,7 @@ from ddma.core import (
     steps_within,
 )
 from ddma.core._timed_contracts import compatible
-from ddma.core.promises import Region
+from ddma.core.promises import Region, _from_regions
 
 
 def I(a, b=None):  # noqa: E743 - an interval
@@ -190,7 +190,57 @@ def test_a_single_forbidden_value_stays_forbidden():
     assert Promise.always(I(1)).keeps([1 + 1e-13])  # rounding at a closed side is still forgiven
 
 
+def test_limits_cut_the_target():
+    P = Promise.back_within(I(19, 21), 10, limits=I(20, 30))
+    assert P.keeps([20.0, 29.0, 21.0]) and not P.keeps([19.0])
+    with pytest.raises(ValueError, match="outside the limits"):
+        Promise.back_within(I(1), 2, limits=I(3, 4))
+
+
+def test_unbounded_signals_are_tried_on_both_sides():
+    values = Region.of(Box([-np.inf], [np.inf])).sample(np.random.default_rng(0), 200)
+    assert values.min() < -100 and values.max() > 100
+    copy = LinearSystem(
+        [[0.0]],
+        [[0.0]],
+        E=[[1.0]],
+        input_space=I(0),
+        state_space=I(30),
+        disturbance=Box([-np.inf], [np.inf]),
+        initial=I(1),
+    )
+    assert not check_component(copy, Contract(Promise.always(Box([-1], [np.inf])))).holds
+
+
+def test_long_stacked_guarantees_visit_reachable_states_only():
+    s = falling(60)
+    G = Promise.stack([Promise.timetable([I(v) for v in s])] * 3)
+    assert G.n_states == 61**3 and len(G.reachable()) == 61
+    part = LinearSystem(
+        0.9 * np.eye(3),
+        np.zeros((3, 1)),
+        E=np.eye(3),
+        input_space=I(0),
+        state_space=Box([-30] * 3, [30] * 3),
+        disturbance=Box([-WEATHER] * 3, [WEATHER] * 3),
+        initial=Box([-5] * 3, [5] * 3),
+    )
+    assert check_component(part, Contract(G), reads="state").proven
+
+
 # ------------------------------------------------------------------------- compatibility
+
+
+def test_histories_that_another_promise_ends_do_not_count():
+    """Part 1 hears a value that is too large at step 1, but the promise of the outside allows no
+    history of two values, so this never happens."""
+    heard = Promise.timetable([I(1), I(3)])
+    once = _from_regions([[(Region.of(I(1)), 1)], []], "monitor", "one value only", 1)
+    assert once.longest() == 1 and heard.longest() == np.inf
+    rng = np.random.default_rng(0)
+    drivers = [(np.eye(1), heard)]
+    assert compatible(Promise.always(I(1)), drivers, rng, 50)[0] is False
+    assert compatible(Promise.always(I(1)), drivers, rng, 50, [heard, once])[0] is True
 
 
 def random_promise(rng):
