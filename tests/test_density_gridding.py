@@ -396,3 +396,102 @@ def test_benchmark_and_intervals(paper, capsys):
     for value, *_, lo, hi in r.values():
         assert lo <= r[800][0] <= hi and lo <= value <= hi
     capsys.readouterr()
+
+
+# ------------------------------------------------------------------ random modes (R-0286)
+def two_modes(varies=False, resets=False):
+    """Two modes on [-1, 1]; the second starts more often on the right when ``varies``."""
+
+    def chances(z, b, x, u):
+        p = 0.3 + 0.2 * x[:, 0] if z == 0 else np.full(len(x), 0.6)
+        return np.column_stack([1 - p, p])
+
+    modes = [linear([[0.8]], 0.3, S1), linear([[0.3]], 0.6, S1)]
+    after = {(0, 1): linear([[0.1]], 0.4, S1)} if resets else {}
+    system = core.JumpSystem(
+        [m.system for m in modes],
+        core.ModeChances(2, chances, monotone=True)
+        if varies
+        else core.MarkovTransitions.from_dense([[[0.7, 0.3]], [[0.4, 0.6]]]),
+        resets={k: s.system for k, s in after.items()},
+    )
+    return system, modes, after
+
+
+@pytest.mark.parametrize("resets", [False, True])
+@pytest.mark.parametrize("varies", [False, True])
+@pytest.mark.parametrize("kind", ["range", "variation"])
+def test_random_modes_error_holds(varies, resets, kind):
+    """Against an integration of the recursion with 400 nodes; the difference is at least a tenth of
+    the error of one step, so the bound is not empty."""
+    system, modes, after = two_modes(varies, resets)
+    grid = ddma.RectangularPartition.uniform([-1], [1], [60])
+    r = dg.mode_density_abstraction(system, modes, grid, resets=after, kind=kind)
+    steps = 3
+    answer = r.safety(steps)
+    y, w = np.polynomial.legendre.leggauss(400)
+    x = y[:, None]
+    V = np.ones((2, 400))
+    t = np.stack([system.chances([z, a], [0.0]) for z in range(2) for a in y]).reshape(2, 400, 2)
+    for _ in range(steps):
+        V = np.stack([
+            sum(t[z, :, to] * np.array([density(after.get((z, to), modes[z]), x, 0 * x + a)
+                                        for a in y]).dot(w * V[to]) for to in range(2))
+            for z in range(2)
+        ])  # fmt: skip
+    cell = r.index_of(x)
+    gap = np.abs(answer.value[:, cell] - V).max()
+    assert 0.03 * r.error(1) < gap <= r.error(steps)
+    assert np.all(answer.lower[:, cell] <= V + 1e-9) and np.all(V <= answer.upper[:, cell] + 1e-9)
+    assert "R-0286" in answer.guarantee.results
+    alone = [dg.density_abstraction(m, grid, kind=kind) for m in modes]
+    if not varies and not resets:  # the landing is counted once
+        assert r.error(1) == pytest.approx(max(a.error(1) for a in alone))
+    if varies and not resets:  # the chance of a failure moves by at most 0.2 / 60 from the centre
+        first = alone[0].cell_error + 0.2 / 60
+        np.testing.assert_allclose(r.cell_error[0], first, rtol=1e-9)
+        np.testing.assert_allclose(r.cell_error[1], alone[1].cell_error)
+
+
+def test_random_modes_refusals():
+    system, modes, after = two_modes(resets=True)
+    grid = ddma.RectangularPartition.uniform([-1], [1], [6])
+    with pytest.raises(ValueError, match="every reset"):
+        dg.mode_density_abstraction(system, modes, grid)
+    with pytest.raises(ValueError, match="made from the systems"):
+        dg.mode_density_abstraction(system, two_modes()[1], grid, resets=after)
+    unknown = core.JumpSystem([m.system for m in modes])
+    with pytest.raises(ValueError, match="must be known"):
+        dg.mode_density_abstraction(unknown, modes, grid)
+
+
+def test_tables_and_figure_of_the_gene_with_two_modes(capsys):
+    """Tables 6.4, 6.5 and Fig. 6.7 (a), (c): which printed numbers are met, and how."""
+    sys.path.insert(0, str(ROOT / "reproductions"))
+    try:
+        import siads2013_soudjani_modes as script
+    finally:
+        sys.path.pop(0)
+    system = script.gene.switching_system()
+    slopes = script.mode_slopes(system)
+    out = script.tables(slopes)
+    row = {k: v for k, v in out.items() if k[2] != "printed"}
+
+    def near(name, form, label, columns, tol, factor=1.0):
+        want = np.array(script.PRINTED[name, form])[columns]
+        np.testing.assert_allclose(row[name, form, label][columns] * factor, want, rtol=tol)
+
+    for name in script.GRIDS:  # the slope halved, as in Tables 6.2 and 6.3
+        near(name, "global", "slope halved", [0, 1, 2], 0.01)
+        for form in ("global", "local"):  # E5 is printed without the factor for the two modes
+            near(name, form, "ddma", [4], 0.002, 0.5)
+    near("Table 6.4", "global", "ddma", [3], 1e-3)
+    near("Table 6.4", "local", "same, no x3 neighbours", [0, 1, 2, 3], 0.005)
+    near("Table 6.5", "local", "slope halved", [0, 1, 2], 0.005)
+    # not met: E4 of Table 6.5. The global one does not depend on the grid.
+    assert row["Table 6.5", "global", "ddma"][3] == row["Table 6.4", "global", "ddma"][3]
+    r, got, V = script.figure(system, slopes)
+    assert np.abs(got - V).max() < 0.005 < 1 < r.error
+    np.testing.assert_allclose(r.value.max(axis=1), V.max(axis=1), rtol=0.01)
+    np.testing.assert_allclose(V.max(axis=1), [0.0276, 0.0167], atol=2e-4)
+    capsys.readouterr()
