@@ -17,6 +17,9 @@ guarantees a promise about :math:`x`; both can be timetables, deadlines or "back
 What the controller knows of its neighbours is chosen with ``knows``: ``"time"``, only the step
 number (it is then ready for every state of its neighbours' promises that is possible at that
 step), or ``"received"``, also every value :math:`w(k)` after the step in which it arrived.
+With ``sees`` it also reads some coordinates of :math:`w(k)` **before** it chooses :math:`u(k)`, for
+example the temperature of one neighbour now (the information structure of Saoud, Girard and
+Fribourg 2021, Sec. II-B, ``saoud2021contract``, here without a model of how the neighbour moves).
 
 :class:`ControlledPart` is the part with its controller inside. It is a component of
 :func:`ddma.core.interconnect` whose memory (monitor states) is part of its state, and it brings
@@ -26,6 +29,7 @@ the proof of its contract with it, so :func:`ddma.core.check_contracts` can comb
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -120,6 +124,9 @@ class PartController:
     _ahead: dict = field(repr=False, default_factory=dict)
     _assumed: Promise = field(repr=False, default=None)
     _allowed: dict = field(repr=False, default_factory=dict)
+    sees: tuple = ()
+    _views: dict = field(repr=False, default_factory=dict)
+    _edges: tuple = field(repr=False, default=())
 
     @property
     def found(self) -> bool:
@@ -138,17 +145,34 @@ class PartController:
         meets = np.all((lo <= S.hi) & (hi >= S.lo), axis=1)
         return bool(inside and np.all(self.winning[meets]))
 
-    def allowed(self, g: int, m: int) -> np.ndarray:
+    def allowed(self, g: int, m: int, slab: int = 0) -> np.ndarray:
         """``[cell, input]``: the inputs allowed after the own state was read (``g`` is the monitor
-        state after reading it)."""
-        if (g, m) not in self._allowed:
-            self._allowed[g, m] = _good_inputs(self._win, g, self._ahead[m], self.grid, self.inputs)
-        return self._allowed[g, m]
+        state after reading it). ``slab``: the number of the slab that holds the received values
+        that the controller sees (always 0 without ``sees``)."""
+        key = (g, m, slab)
+        if key not in self._allowed:
+            view = self._views[m][slab]
+            self._allowed[key] = _good_inputs(self._win, g, view, self.grid, self.inputs)
+        return self._allowed[key]
 
-    def act(self, memory, x) -> tuple[np.ndarray, tuple]:
+    def slab_of(self, w) -> int:
+        """The number of the slab that holds the seen coordinates of ``w``."""
+        if not self.sees:
+            return 0
+        if w is None:
+            raise ValueError("this controller reads received values: give w")
+        w = np.asarray(w, dtype=float).reshape(-1)
+        at = [
+            int(np.clip(np.searchsorted(e, w[j], "right") - 1, 0, len(e) - 2))
+            for j, e in zip(self.sees, self._edges, strict=True)
+        ]
+        return int(np.ravel_multi_index(at, [len(e) - 1 for e in self._edges]))
+
+    def act(self, memory, x, w=None) -> tuple[np.ndarray, tuple]:
         """The input for the state ``x`` (the allowed one with the smallest norm) and the memory
-        after reading ``x``. When the promises are already broken: the input with the smallest
-        norm, and a memory with :math:`g = -1`."""
+        after reading ``x``. ``w``: what is received in this step; only the coordinates ``sees`` are
+        read. When the promises are already broken: the input with the smallest norm, and a memory
+        with :math:`g = -1`."""
         g, m = memory
         x = np.asarray(x, dtype=float).reshape(-1)
         size = np.linalg.norm(self.inputs, axis=1)
@@ -156,7 +180,7 @@ class PartController:
             g2 = as_promise(self.contract.guarantee).step(g, x)
             if g2 is not None and all((g2, m2) in self._win for _, m2 in self._ahead[m]):
                 q = int(self.grid.index_of(x[None])[0])
-                row = self.allowed(g2, m)[q]
+                row = self.allowed(g2, m, self.slab_of(w))[q]
                 if row.any():
                     return self.inputs[int(np.argmin(np.where(row, size, np.inf)))], (g2, m)
         return self.inputs[int(np.argmin(size))], (-1, -1)
@@ -209,7 +233,8 @@ class ControlledPart(DiscreteTimeSystem):
             out = np.empty_like(X)
             for r, row in enumerate(X):
                 memory = tuple(int(v) for v in row[n:])
-                u, memory = controller.act(memory, row[:n])
+                seen = {"w": W[r]} if getattr(controller, "sees", ()) else {}
+                u, memory = controller.act(memory, row[:n], **seen)
                 out[r, :n] = np.asarray(s.step(row[:n], u, W[r])).reshape(-1)
                 out[r, n:] = controller.after(memory, W[r])
             return out
@@ -252,15 +277,18 @@ def _good_inputs(win, g: int, ahead, grid, inputs) -> np.ndarray:
     return good
 
 
-def _ahead(Aw: Promise, knows: str, abstractions: PartAbstractions) -> tuple[dict, int]:
+def _ahead(Aw: Promise, knows: str, abstractions: PartAbstractions) -> tuple[dict, dict, int]:
     """Per state of the controller's knowledge the pairs (abstraction for one box of received
-    values, next state), and the initial state."""
+    values, next state) and these boxes, and the initial state."""
     if knows == "received":
-        return {
-            m: [(abstractions.at(R.box), t) for R, t in Aw.regions(m)] for m in Aw.reachable()
-        }, Aw.initial
+        boxes = {m: [R.box for R, _ in Aw.regions(m)] for m in Aw.reachable()}
+        out = {
+            m: [(abstractions.at(B), t) for B, (_, t) in zip(Bs, Aw.regions(m), strict=True)]
+            for m, Bs in boxes.items()
+        }
+        return out, boxes, Aw.initial
     sets, back = Aw.states_by_step()
-    out = {}
+    out, kept = {}, {}
     for k, states in enumerate(sets):
         after = k + 1 if k + 1 < len(sets) else back
         boxes = [R.box for s in sorted(states) for R, _ in Aw.regions(s)]
@@ -273,8 +301,42 @@ def _ahead(Aw: Promise, knows: str, abstractions: PartAbstractions) -> tuple[dic
                 if j != i
             )
         ]
-        out[k] = [(abstractions.at(B), after) for B in largest]
-    return out, 0
+        out[k], kept[k] = [(abstractions.at(B), after) for B in largest], largest
+    return out, kept, 0
+
+
+def _slabs(ahead: dict, boxes: dict, sees: tuple, slices, abst: PartAbstractions):
+    """Per state of the controller's knowledge, and per slab of the seen coordinates, the pairs
+    (abstraction for the received values in the slab, next state); and the edges of the slabs."""
+    if not sees:
+        return {m: [pairs] for m, pairs in ahead.items()}, ()
+    every = [B for Bs in boxes.values() for B in Bs]
+    lo = np.min([B.lo for B in every], axis=0)[list(sees)]
+    hi = np.max([B.hi for B in every], axis=0)[list(sees)]
+    if not np.all(np.isfinite([lo, hi])):
+        raise ValueError("the assumption must bound the received values that the controller sees")
+    if np.ndim(slices) == 0:
+        if int(slices) != slices or slices < 1:
+            raise ValueError("slices must be a whole number >= 1")
+        edges = tuple(np.linspace(a, b, int(slices) + 1) for a, b in zip(lo, hi))
+    else:
+        edges = tuple(np.asarray(e, dtype=float).reshape(-1) for e in slices)
+        if len(edges) != len(sees) or any(e.size < 2 or np.any(np.diff(e) < 0) for e in edges):
+            raise ValueError("give one growing list of edges per seen coordinate")
+        if any(e[0] > a or e[-1] < b for e, a, b in zip(edges, lo, hi)):
+            raise ValueError("the edges must cover all received values that the assumption allows")
+    views: dict = {m: [] for m in ahead}
+    for at in np.ndindex(*(e.size - 1 for e in edges)):
+        for m, pairs in ahead.items():
+            view = []
+            for B, (_, t) in zip(boxes[m], pairs, strict=True):
+                a, b = B.lo.copy(), B.hi.copy()
+                for j, e, k in zip(sees, edges, at):
+                    a[j], b[j] = max(a[j], e[k]), min(b[j], e[k + 1])
+                if np.all(a <= b):
+                    view.append((abst.at(Box(a, b)), t))
+            views[m].append(view)
+    return views, edges
 
 
 def _same(B: Box, C: Box) -> bool:
@@ -282,7 +344,15 @@ def _same(B: Box, C: Box) -> bool:
 
 
 def control_part(
-    system, contract: Contract, cells, inputs, *, knows: str = "time", X: Box | None = None
+    system,
+    contract: Contract,
+    cells,
+    inputs,
+    *,
+    knows: str = "time",
+    X: Box | None = None,
+    sees: Sequence[int] = (),
+    slices: int | Sequence = 8,
 ) -> PartController:
     """A controller of one part that keeps ``contract`` (module docstring).
 
@@ -291,6 +361,9 @@ def control_part(
     by the network and by its controller. ``contract.disturbances`` is the assumption on
     :math:`w`; ``contract.inputs`` must be None, because the controller chooses :math:`u` among the
     points ``inputs``. ``cells``: cells per axis on the box ``X`` (default: the state set).
+    ``sees``: the coordinates of :math:`w(k)` that the controller reads before it chooses
+    :math:`u(k)`; their range is cut into ``slices`` equal parts per coordinate (or at the
+    given edges, one growing list per coordinate), and one input is chosen per part.
 
     Every part needs a promise that its neighbours can rely on at step 0 already: the monitor of
     the guarantee reads :math:`x(0)`. The result has ``found = False`` when no cell is winning,
@@ -312,11 +385,16 @@ def control_part(
     if Aw.dim != int(system.n_w):
         raise ValueError("the assumption has the wrong dimension")
     abst = PartAbstractions(system, X, cells, inputs)
-    ahead, m0 = _ahead(Aw, knows, abst)
+    sees = tuple(int(j) for j in sees)
+    if len(set(sees)) != len(sees) or any(not 0 <= j < Aw.dim for j in sees):
+        raise ValueError("sees lists different coordinates of the received signal")
+    ahead, boxes, m0 = _ahead(Aw, knows, abst)
     if abst.grid is None:
         raise ValueError("the assumption allows no received value")
     lo, hi = abst.grid.cell_boxes(np.arange(abst.grid.n_cells))
     moves = {g: cell_moves(G, g, lo, hi) for g in G.reachable()}
+
+    views, edges = _slabs(ahead, boxes, sees, slices, abst)
 
     # nodes (g, m) before the state is read, in the order in which they are found
     nodes, needs = [(G.initial, m0)], {}
@@ -341,8 +419,9 @@ def control_part(
             g, m = node
             new = win[node].copy()
             for cells_, t in moves[g][0]:
-                good = _good_inputs(win, t, ahead[m], abst.grid, abst.inputs)
-                new &= ~cells_ | good.any(axis=1)
+                for view in views[m]:
+                    good = _good_inputs(win, t, view, abst.grid, abst.inputs)
+                    new &= ~cells_ | good.any(axis=1)
             if not np.array_equal(new, win[node]):
                 win[node] = new
                 dirty |= users[node]
@@ -357,4 +436,7 @@ def control_part(
         win,
         ahead,
         Aw,
+        sees=sees,
+        _views=views,
+        _edges=edges,
     )

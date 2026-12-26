@@ -1337,7 +1337,7 @@ Contracts with a time limit (core part 14b, R-0239); see :doc:`../guides/composi
 
 .. autofunction:: ddma.methods.promise_control.control_part
 .. autoclass:: ddma.methods.promise_control.PartController
-   :members: found, winning_fraction, covers, allowed, act, after, certificate, closed_loop
+   :members: found, winning_fraction, covers, allowed, slab_of, act, after, certificate, closed_loop
 .. autoclass:: ddma.methods.promise_control.ControlledPart
    :members: make, certify_contract
 
@@ -1371,6 +1371,22 @@ Apaza-Perez and Girard 2021; see :doc:`../methods/apazaperez2021compositional`.
    :members: rounds, attractor_box, closed_loops
 .. autoclass:: ddma.methods.attractivity_contracts.CellController
    :members: act, certificate, follow, closed_loop
+
+Promises that fit together, found by search (``ddma.methods.promise_search``)
+-----------------------------------------------------------------------------
+
+Core part 14a, R-0240: Eqtami and Girard 2019, Saoud, Girard and Fribourg 2021; see
+:doc:`../methods/eqtami2019quantitative` and :doc:`../methods/saoud2021contract`.
+
+.. automodule:: ddma.methods.promise_search
+   :no-members:
+
+.. autofunction:: ddma.methods.promise_search.find_promises
+.. autofunction:: ddma.methods.promise_search.one_pass
+.. autoclass:: ddma.methods.promise_search.PromiseFamily
+   :members: scaled, layers, grid_box
+.. autoclass:: ddma.methods.promise_search.PromiseSearch
+   :members: promises, closed_network
 
 Search for contracts of linear networks (``ddma.methods.contract_search``)
 --------------------------------------------------------------------------

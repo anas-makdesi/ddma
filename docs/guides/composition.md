@@ -204,8 +204,8 @@ computations.
 
 Not covered: continuous time (refused here; the circular argument needs extra conditions, which
 {mod}`ddma.methods.continuous_contracts` checks, see
-{doc}`../methods/saoud2021assume`) and the synthesis method of
-`saoud2021contract`.
+{doc}`../methods/saoud2021assume`). The synthesis method of
+`saoud2021contract` is built in discrete time, see below.
 
 ## Contracts with a time limit
 
@@ -332,6 +332,19 @@ common proof. Method page: {doc}`../methods/lavaei2023compositional`.
 
 **Limits.** The noise of one step must be independent of the past. Noise laws that are known only from samples are refused. Controllers need a last step. When one part breaks its promise, nothing is claimed about the others from then on.
 
+## Promises found by the computer
+
+You do not have to write the promises yourself. Give a goal for each part, and {func}`ddma.methods.promise_search.find_promises` returns promises that fit
+together, a controller for each part, and the proof for the whole network.
+
+A promise is a trade: when part 1 promises to stay in a small box, part 2 has less to fear, but part 1 has more work. Take two parts with
+$x_i^+ = 1.2\, x_i + 0.3\, x_j + u_i$, $|u_i| \le 0.4$ and the goal $|x_i| \le 1$. If both promise only their goal, a part at 1 can be pushed to $1.2 + 0.3 - 0.4 = 1.1$, which is outside. If both
+promise 0.8, a part at 0.8 comes to at most $0.96 + 0.24 - 0.4 = 0.8$: both promises hold for ever. The pair $(1, 0.5)$ works too, so there
+is no single best answer. ddma gives every part the same share of its goal, as large as possible, and you can set weights. See
+{doc}`../methods/eqtami2019quantitative` and [R-0240](../theory/R-0240.md).
+
+A controller that sees a neighbour can promise more. `sees={"room 1": ["room 2"]}` says who reads whom.
+
 ## Where the rest goes (room left, not built)
 
 | need | where it goes | source to start from |
@@ -342,7 +355,7 @@ common proof. Method page: {doc}`../methods/lavaei2023compositional`.
 | dwell-time switching (mode and time since the last switch in the state) | the hybrid record above with a counter; today inside `ddma.methods.switched_symbolic` | `girard2010approximately`, Thm. 4.2 |
 | timed automata | built outside the core: {mod}`ddma.methods.timed_automata` puts timed automata side by side with common events ({func}`~ddma.methods.timed_automata.parallel`) and gives the result as a hybrid record with clocks as coordinates of slope 1 | Alur and Dill 1994 (`alur1994theory`), [R-0184](../theory/R-0184.md) |
 | assume-guarantee contracts on whole signals in continuous time; promises that hold again after a neighbour's fault; promises written in temporal logic | built: boxes, in discrete time (section above) and in continuous time ({doc}`../methods/saoud2021assume`), and promises with a time limit in discrete time, with controllers for single parts, for sure or with a probability (sections above); the rest is room left | `saoud2021contract`; Benveniste et al. 2018 (`benveniste2018contracts`) |
-| search for contracts that fit together | built for linear networks in discrete time, outside the core, in {mod}`ddma.methods.contract_search` (zonotopes; the core records of this page take boxes) | Ghasemi, Sadraddini and Belta 2020 (`ghasemi2020compositional`), [R-0167](../theory/R-0167.md) |
+| search for contracts that fit together | built for boxes and timetables on grids, any parts with `successor_box`: {mod}`ddma.methods.promise_search` (section above); and for linear networks in discrete time, outside the core, in {mod}`ddma.methods.contract_search` (zonotopes; the core records of this page take boxes) | Ghasemi, Sadraddini and Belta 2020 (`ghasemi2020compositional`), [R-0167](../theory/R-0167.md); `eqtami2019quantitative`, [R-0240](../theory/R-0240.md) |
 | controllers that see only noisy outputs (requirement 1) | a coupling that adds an external disturbance to an output (the couplings read $y$ and $w_e$), or a static measurement component; the serial composition $Q \circ S$ of a quantiser or measurement map with a system | `reissig2017feedback`, Def. III.2 and the measurement map after it |
 | coordinate frames per component (cones study) | each component keeps its own frame in its builder's `Scope`; the product of frames is the frame of the network | ddma-private R-0050 (new, reviewed) |
 | families of abstractions, symmetries (requirements 9, 11) | unaffected: a family is a tuple of records, a symmetry is a change of coordinates of one component | |

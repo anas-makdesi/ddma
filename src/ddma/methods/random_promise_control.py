@@ -435,7 +435,7 @@ def control_random_part(
     Aw = as_promise(assumed)
     if Aw.dim != model.n_w:
         raise ValueError("the assumption has the wrong dimension")
-    ahead, m0 = _ahead(Aw, knows, model)
+    ahead, _, m0 = _ahead(Aw, knows, model)
     moves = {g: cell_moves(G, g, model.lo, model.hi) for g in G.reachable()}
     N, K, P = contract.horizon, model.n_cells, len(model.inputs)
 

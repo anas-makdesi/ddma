@@ -112,6 +112,8 @@ Two points hold for many methods and are not repeated:
 | [Samari et al. 2026](../methods/samari2026smallgain.md) | the comparison with Swikir and Zamani 2019 on their ring of rooms; the journal version |
 | [Swikir and Zamani 2019](../methods/swikir2019compositional.md), [Saoud et al. 2021](../methods/saoud2021compositional.md) | long comparison runs of the two new networks; the journal versions |
 | [Apaza-Perez and Girard 2021](../methods/apazaperez2021compositional.md) | couplings that are not linear; neighbours that move during a step; promises that hold again after a neighbour's fault |
+| [Eqtami and Girard 2019](../methods/eqtami2019quantitative.md) | promises of other shapes than those listed; negotiated promises (`majumdar2020assume`); models of the parts learned from data |
+| [Saoud, Girard and Fribourg 2021 (TAC)](../methods/saoud2021contract.md) | parts with different sampling periods and goals between the samples in the library function; a model of how the neighbours move that a controller reads |
 | [Promises with a probability](../methods/lavaei2023compositional.md) | goals for ever; noise laws known only from samples; better numbers from neighbours that are described by more than one box; read Hampus and Nyberg 2026 (A Theory of Probabilistic Contracts) in full |
 | [Gleizer and Mazo 2021](../methods/gleizer2021computing.md) | lengthen only the strings on the best cycle, as their journal version does (more columns with three states); disturbances; several loops on one network |
 
