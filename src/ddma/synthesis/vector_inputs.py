@@ -138,7 +138,7 @@ class _Solver:
                 low = value[np.ix_(at, memories)].min(axis=1)
                 k = np.flatnonzero(best.mean > low + 1e-7)
                 if k.size:
-                    fresh |= listed.add(at[k], best.inputs[k], APART)
+                    fresh |= listed.add(at[k], best.inputs[k], APART if model is None else 1e-9)
         return fresh
 
     def controller(self, listed):
@@ -273,16 +273,29 @@ def solve_vector_inputs(model, memory, labels) -> tuple:
     listed.add(first.states, pieces.point(first.piece), tidy=False)
     prod, choice, lower = solver.controller(listed)
 
+    rounds, next_sharp, pause = 0, 0, 1
+
     def better(bound, known):
-        nonlocal prod, choice, lower
+        nonlocal prod, choice, lower, rounds, next_sharp, pause
         open_ = bound > known + pieces.tol
-        # the optimistic values first, then a more accurate search with the proven ones
-        if solver.add_better(listed, bound, known, open_) or solver.add_better(
-            listed, known, known, open_, model.sharper()
-        ):
+        searches = [(bound, None)]
+        if rounds >= next_sharp:
+            # a narrow range of inputs can be all that works: then only a more accurate search finds
+            # it. It is slow, so it pauses, longer each time, after a round where it brought little
+            sharp = model.sharper()
+            searches += [(known, sharp), (bound, sharp)]
+        gain = 0.0
+        for V, search in searches:
+            if not solver.add_better(listed, V, known, open_, search):
+                continue
             new = solver.controller(listed)
             if np.any(new[2] > lower + 1e-9) and np.all(new[2] >= lower - 1e-9):
+                gain = np.max(new[2] - lower)
                 prod, choice, lower = new
+                break
+        if gain <= pieces.tol and len(searches) > 1:
+            next_sharp, pause = rounds + 1 + pause, 2 * pause
+        rounds += 1
         return lower
 
     limit, _ = solver.refine(

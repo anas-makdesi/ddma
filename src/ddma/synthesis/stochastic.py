@@ -616,7 +616,11 @@ def _checked_goal(model, automaton, labels, input_labels):
     if labels is not None and labels.n_cells != n_q:
         raise ValueError(f"labels have {labels.n_cells} cells, the model {n_q} states")
     input_labels = {k: np.asarray(v, bool).reshape(-1) for k, v in (input_labels or {}).items()}
-    if input_labels and not isinstance(model, StochasticTransitions):
+    if (
+        input_labels
+        and isinstance(model, StochasticModel)
+        and not isinstance(model, StochasticTransitions)
+    ):
         raise ValueError("input propositions need a model with numbered inputs")
     for k, v in input_labels.items():
         if v.size != model.n_inputs:

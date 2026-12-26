@@ -31,7 +31,9 @@ from ddma.synthesis.random_goals import automaton_bounds
 
 U = core.Box([-0.05, -0.05], [0.05, 0.05])
 FIVE = [[0.0, 0.0], [0.05, 0.0], [-0.05, 0.0], [0.0, 0.05], [0.0, -0.05]]
-#: greatest gap between the two numbers when the source stopped, after 16,079 and 24,607 cells
+#: greatest suboptimality factor (eq. (9): what another input could still gain, over all pairs of a
+#: cell and an automaton state; close to, but not the same as, the gap printed here) when the source
+#: stopped, after 16,079 and 24,607 cells
 PRINTED = {1: 0.8705, 2: 0.7754}
 CELLS = 16
 
@@ -90,7 +92,7 @@ def main(quick: bool) -> None:
                     "      above 0.8 / below 0.8 / open: {:.3f} / {:.3f} / {:.3f}".format(*shares)
                 )
             print("(timing) seconds", round(time.perf_counter() - t0, 1))
-        print(f"  greatest gap printed in the source, after its refinement: {PRINTED[number]}")
+        print(f"  suboptimality factor in the source, after its refinement: {PRINTED[number]}")
         bad = simulated(b, number, np.random.default_rng(0))
         print(f"  simulated runs from 12 random states: {bad} below the guaranteed number")
 

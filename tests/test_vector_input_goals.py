@@ -204,3 +204,14 @@ def test_wrong_calls(solved):
         automaton_probability(model, aut, labels, policy=np.full_like(policy, 3.0))
     with pytest.raises(TypeError, match="numbered inputs"):
         extreme_runs(model, aut, labels, policy=policy)
+
+
+def test_a_narrow_range_of_inputs_is_found():
+    # only inputs near 0 keep the state in the one cell for ever; the others leak a little
+    law = core.GaussianNoise(std=[0.3], support=core.Box([-0.495], [0.495]))
+    nominal = core.LinearSystem([[0.5]], [[1.0]], core.Box([-1.0], [1.0]), core.Box([-1.0], [1.3]))
+    X = ddma.RectangularPartition.uniform([-1.0], [1.0], [1])
+    system = core.StochasticSystem.from_nominal(nominal, law)
+    model = core.vector_input_abstraction(system, X).abstract.model
+    r = automaton_probability(model, STAY, {"s": np.array([True, False])})
+    assert r.lower[0] == 1.0 and abs(r.policy[0, 0, 0]) <= 0.005 + 1e-9

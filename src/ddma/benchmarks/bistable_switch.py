@@ -153,7 +153,8 @@ def controlled_goal(number: int, partition) -> tuple:
     """Goal 1 or 2 of the controlled switch [majumdar2024symbolic], Sec. 6, for a partition that
     refines the 4 x 4 unit cells: ``(automaton, masks over the cells)``. Goal 1 is the formula of
     specification 1 above, on the same cells. The automaton of goal 2 is written by hand for
-    ddma."""
+    ddma. Both goals and their cells are also those of [dutreix2022abstraction], Sec. 6.2, where the
+    sets B, C, D of goal 2 are called A, B, C."""
     if number not in (1, 2):
         raise ValueError("the source has the goals 1 and 2")
     if number == 1:
