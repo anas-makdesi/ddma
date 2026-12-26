@@ -83,10 +83,13 @@ def _zonotope_tops(Z, H) -> np.ndarray:
 
 
 def _with_corners(P: Polytope) -> Polytope:
-    """The polytope with its right sides moved out where a given corner lies outside."""
+    """The polytope with its right sides moved out where a given corner lies outside, and without
+    the corners: its box is then the box around the rows, which can reach further."""
     if not len(P._points):
-        return P
+        return Polytope(P.H, P.k, P.H_eq, P.k_eq)
     H = np.vstack([P.H, P.H_eq, -P.H_eq])
     k = np.concatenate([P.k, P.k_eq, -P.k_eq])
     top = largest_on_points(H, P._points) if len(H) else k
-    return P if np.all(top <= k) else Polytope(H, np.maximum(top, k))
+    if np.all(top <= k):
+        return Polytope(P.H, P.k, P.H_eq, P.k_eq)
+    return Polytope(H, np.maximum(top, k))

@@ -530,6 +530,18 @@ class CertificateProblem:
         """A box around the free inputs."""
         return _hull(outward(self.free_set))
 
+    @cached_property
+    def _outer_systems(self) -> tuple:
+        """:attr:`systems` for successor boxes: a linear system takes the box around its set of
+        disturbances, and this box must contain the set as its rows describe it."""
+        out = []
+        for s in self.systems:
+            W = getattr(s.disturbance, "support", None) if isinstance(s, LinearSystem) else None
+            if W is not None and s.n_w and not isinstance(W, Box):
+                s = replace(s, disturbance=_hull(outward(W)))
+            out.append(s)
+        return tuple(out)
+
     def _rounded_sets(self) -> bool:
         """Whether a set in which something must stay was turned into a polytope with rounding."""
         sets = [s.state_space for s in self.systems] + [self.answer_set]
@@ -883,7 +895,7 @@ def _usual_numbers(p: CertificateProblem, *more) -> bool:
         parts += [p._free_hull.lo, p._free_hull.hi]
     if p._answering() is not None and p.answer_set.dim:
         parts += _rows_of(as_polytope(p.answer_set))
-    for s in p.systems:
+    for s in p._outer_systems:
         if isinstance(s, LinearSystem):
             parts += [s.A, s.B, s.c, s.E]
             if s.n_w:
@@ -961,7 +973,7 @@ def _successor_size(p: CertificateProblem, lo, hi, n_lo, n_hi, u) -> tuple:
             if F.L.shape[1]:
                 answer = answer + v @ np.abs(F.L).T
     parts, terms = [], n + v.shape[1]
-    for j, (s, x) in enumerate(zip(p.systems, p._split(z))):
+    for j, (s, x) in enumerate(zip(p._outer_systems, p._split(z))):
         if not isinstance(s, LinearSystem):
             continue
         q = x @ np.abs(s.A).T + np.abs(s.c)
@@ -998,7 +1010,7 @@ def _box_margins(p: CertificateProblem, lo, hi) -> tuple:
     i = p._answering()
     u = None if i is None else p.controller.bounds(z_lo, z_hi, v_lo, v_hi)
     parts = []
-    for j, (s, a, b) in enumerate(zip(p.systems, p._split(z_lo), p._split(z_hi))):
+    for j, (s, a, b) in enumerate(zip(p._outer_systems, p._split(z_lo), p._split(z_hi))):
         u_lo, u_hi = u if j == i else (v_lo, v_hi)
         parts.append(s.successor_box(a, b, u_lo, u_hi))
     n_lo, n_hi = (np.hstack([np.asarray(q[e], float) for q in parts]) for e in (0, 1))
