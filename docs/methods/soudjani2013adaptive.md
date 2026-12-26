@@ -127,7 +127,7 @@ for this; ddma adds the probability it moved to the error.
 
   So the same two slips as in Tables 6.2 and 6.3 explain E1 to E3 and the local E4 of Table 6.4. The
   printed E5 is half of the text's formula $2 N H$, so the factor 2 for the two modes was left out. By
-  [R-0286](../theory/R-0286.md) that factor is not needed, so these printed numbers are valid bounds.
+  [R-0286](../theory/R-0286.md) that factor is not needed, so these printed numbers are valid bounds up to rounding in the last digit.
 - **Fig. 6.7 (a), (c)** (probability of staying in the safe set for ten steps): 0.0060 to 0.0276 in the first
   mode, 0.0038 to 0.0167 in the second, over the cells of the 30 x 30 grid; the color bars run from 0.008 to 0.026 and from
   0.004 to 0.016. The largest values of a direct integration are the same to four digits.
@@ -156,8 +156,9 @@ for this; ddma adds the probability it moved to the error.
 
 - Fig. 6.7 (b), (d): an adaptive grid of its own for each random mode (3504 cells, errors 14.47 and 5.21).
   ddma needs the same cells in all modes.
-- E4 of Table 6.5: 111.56 (global) and 20.04 (local) are printed, ddma gets 364.7 and 27.31. The global
-  number does not depend on the grid, so it has to be the 364.7 of Table 6.4.
+- E4 of Table 6.5: 111.56 (global) and 20.04 (local) are printed, ddma gets 364.7 and 27.31. Taken over
+  the whole safe set the global number does not depend on the grid; read as the largest change inside one cell it is about 278.
+  Neither gives the printed one.
 - Figs. 6.1 to 6.5 beyond the point above: the random matrices are not printed.
 - The 15236-cell grid of Fig. 6.6 with its errors 7.68 and 1.94, and all run times.
 

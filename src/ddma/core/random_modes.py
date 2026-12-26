@@ -1233,6 +1233,7 @@ def random_mode_abstraction(
     probabilities of the parts, also when they share samples."""
     parts, given, X = _checked_parts(system, parts, resets)
     kind, varies = parts[0].relation.kind, isinstance(system.switching, ModeChances)
+    asked = product
     if product is None:
         product = "factored" if given or varies else "shared"
         uncertain = not varies and not isinstance(system.switching, MarkovTransitions)
@@ -1252,6 +1253,8 @@ def random_mode_abstraction(
             )
         if not all(getattr(m, "one_law", False) for m in models):
             raise ValueError("a chain needs a finite model with one law per pair in every mode")
+        if varies and any(m.enabled_mask[-1].any() for m in models):
+            raise ValueError("the outside of the grid may have no input: no chance is known there")
     if varies:
         lo, hi, middle = _cell_chances(system, X, parts, kind == APPROXIMATE)
     else:
@@ -1264,7 +1267,7 @@ def random_mode_abstraction(
         delta = _chain_error(lo, hi, middle, on, deltas)
         lo = hi = middle
     if vectors:
-        if given or not on.all() or product != "shared" and not varies:
+        if given or not on.all() or asked not in (None, "shared"):
             raise ValueError(
                 "input vectors need modes without resets, all actions enabled in every mode, and "
                 "product='shared'"

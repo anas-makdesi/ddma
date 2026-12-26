@@ -40,6 +40,7 @@ from ddma.methods.wasserstein_abstraction import (
     WassersteinBall,
     wasserstein_abstraction,
 )
+from ddma.synthesis.finite_traces import prefix_automaton, prefix_probability
 from ddma.synthesis.pctl import synthesize_formula
 from ddma.synthesis.random_goals import automaton_bounds
 
@@ -392,6 +393,10 @@ def test_input_vectors(switching):
     wide = model.numbered(states, inputs)
     assert np.all(wide.mean(V) <= model.input_mean(V, states, inputs) + 1e-9)
     assert not core.check_relation(free, rng=rng).refuted
+    with pytest.raises(ValueError, match="product='shared'"):
+        random_mode_abstraction(
+            system, lambda s: vector_input_abstraction(s, GRID), product="intervals"
+        )
     with pytest.raises(NotImplementedError, match="time limit only"):
         core.probability_bounds(free, None, target=goal)
 
@@ -468,10 +473,13 @@ def test_goals_without_a_time_limit():
 
 
 def test_temporal_goal():
-    """First warm, then the goal, for an automaton: random modes need no change there."""
+    """First warm, then the goal, at some time: the solver for goals that finitely many steps settle
+    works on the product; the one for all goals needs ``product="intervals"``."""
     a = random_mode_abstraction(_system(HOT), _by_points)
     sets = {"goal": core.Box([-0.6, -0.5], [0.6, 0.5]), "warm": core.Box([0.2, -1], [1, 1])}
-    b = automaton_bounds(a, "F (warm & F goal)", sets, 4)
+    b = automaton_bounds(
+        a, prefix_automaton("F (warm & F goal)"), sets, solve=prefix_probability
+    )  # fmt: skip
     assert np.all(b.lower <= b.upper + 1e-12) and b.lower.max() > 0.2
 
 
