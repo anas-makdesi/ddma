@@ -1035,6 +1035,7 @@ One finite model from an abstraction of each mode (Rickard et al. 2023; R-0135);
 .. autofunction:: ddma.methods.jump_abstraction.mode_blind_abstraction
 .. autoclass:: ddma.methods.jump_abstraction.JumpTransitions
    :members: mean, to_intervals, n_transitions, support
+
 The system record and the general part are in :mod:`ddma.core.random_modes`.
 
 One probability interval per coordinate (``ddma.methods.product_form``)
