@@ -273,10 +273,14 @@ class ClusteredTransitions(_TableTransitions):
         can fill every cluster up to its lower bound, and together they can take all mass."""
         if self.escape > 0:
             return self.listed().confined(label, pairs)
-        pairs = self._pairs(pairs)
+        return self._confined_to(*self._own_label(label, pairs))
+
+    def _confined_to(self, label, want, pairs):
+        if self.escape > 0:
+            return self.listed()._confined_to(label, want, pairs)
         ptr, e = _take(self._ptr, pairs)
         row, state = _rows_of(ptr), self._idx[e]
-        stays = self._stays(pairs[row] // self._n_inputs, state, label)
+        stays = label[state] == want[row]
         cptr, c = _take(self._cptr, pairs)
         number = self._cluster[e] - self._cptr[pairs][row] + cptr[row]
         most = np.bincount(number, self._upper[e] * stays, c.size)

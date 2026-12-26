@@ -77,7 +77,7 @@ import numpy as np
 
 from .finite import ExplicitTransitions, FiniteTransitions, _gather_csr, _mask, _use_cpp
 from .sets import IndexSet
-from .unlimited import solve_unlimited
+from .unlimited import centred_excess, solve_unlimited
 from .unlimited_inputs import solve_unlimited_inputs
 
 try:  # optional compiled kernel
@@ -633,6 +633,44 @@ class StochasticTransitions(StochasticModel):
             f"{type(self).__name__} has no confined(), which problems without a time limit need"
         )
 
+    def excess(self, V, centre, pairs) -> np.ndarray:
+        """For each pair number a bound from above on the highest mean of ``V`` minus the entry of
+        ``centre``, also against the rounding of the sum. A pair that surely stays where ``V`` is
+        ``centre`` gives 0, and a pair that leaves to larger values with probability 1e-17 gives a
+        positive number: without a time limit the two differ (R-0095, Rounding). This default
+        trusts the choice of :meth:`extreme`. A model that compares *sums* for this choice must
+        have its own rule, because such a small difference is lost in a sum (R-0300)."""
+        V = self._values(V)
+        return centred_excess(self.extreme(V, True, pairs), V, np.asarray(centre, float))
+
+    def _rough_excess(self, V, centre, pairs):
+        """``(bound, near)``: :meth:`excess` from :meth:`mean` with a wide margin for rounding, and
+        the positions where its sign is not settled by that."""
+        rough = self.mean(V, True, pairs) - centre
+        slack = 1e-7 * max(np.abs(V).max(initial=0.0), np.abs(centre).max(initial=0.0))
+        return rough + slack, np.flatnonzero(np.abs(rough) <= slack)
+
+    def _extreme_about(self, V, centre, highest: bool, pairs):
+        """:meth:`extreme`, where a model that compares sums takes them relative to ``centre``, one
+        number per pair (None: the value of the pair's own state)."""
+        return self.extreme(V, highest, pairs)
+
+    def _confined_to(self, label, want, pairs):
+        """:meth:`confined` where the next state of ``pairs[i]`` must have the label ``want[i]``,
+        whatever the label of its own state is. This default asks :meth:`embedded` for a copy in
+        which the pairs start from new states with these labels, which nothing leads to."""
+        pairs = np.asarray(pairs, np.int64)
+        if not pairs.size:
+            return np.zeros(0, bool), np.zeros(1, np.int64), np.zeros(0, np.int64)
+        per = -(-pairs.size // self.n_states)  # new states beside each old one
+        i = np.arange(pairs.size)
+        start = i // per * (per + 1) + 1 + i % per
+        big = np.zeros(self.n_states * (per + 1), np.int64)
+        big[:: per + 1], big[start] = label, want
+        model = self.embedded(1, start, pairs, per + 1, np.zeros(pairs.size, np.int64))
+        can, ptr, idx = model.confined(big, start)
+        return can, ptr, idx // (per + 1)
+
     def embedded(self, n_inputs: int, at, pairs, stride: int, shift) -> StochasticTransitions:
         """A model of the same form with ``n_states * stride`` states and ``n_inputs`` inputs
         whose pair ``at[i]`` (increasing) holds the distributions of the pair ``pairs[i]`` of
@@ -772,12 +810,12 @@ class _TableTransitions(StochasticTransitions):
         count = np.bincount(key // self._n_states, minlength=can.size)[can]
         return can, np.concatenate([[0], np.cumsum(count)]), key % self._n_states
 
-    def _stays(self, start, state, label):
-        """Does each move from ``start`` to ``state`` keep the label?"""
-        label = np.asarray(label)
+    def _own_label(self, label, pairs):
+        """``(label, want, pairs)``, checked, with the label of the state of each pair."""
+        label, pairs = np.asarray(label), self._pairs(pairs)
         if label.shape != (self._n_states,):
             raise ValueError(f"label must have {self._n_states} entries")
-        return label[start] == label[state]
+        return label, label[pairs // self._n_inputs], pairs
 
     def _support(self, row, state) -> ExplicitTransitions:
         """The transitions (pair ``row[i]`` to ``state[i]``), repeats dropped."""
@@ -852,10 +890,12 @@ class MarkovTransitions(_TableTransitions):
 
     def confined(self, label, pairs=None):
         """A pair can when all its successors with positive probability keep the label."""
-        pairs = self._pairs(pairs)
+        return self._confined_to(*self._own_label(label, pairs))
+
+    def _confined_to(self, label, want, pairs):
         ptr, e = _take(self._ptr, pairs)
         row, state, on = _rows_of(ptr), self._idx[e], self._prob[e] > 0
-        stays = self._stays(pairs[row] // self._n_inputs, state, label)
+        stays = label[state] == want[row]
         can = np.bincount(row[on & ~stays], minlength=pairs.size) == 0
         return self._confined(can, row[on], state[on])
 
@@ -1016,10 +1056,12 @@ class IntervalTransitions(_TableTransitions):
     def confined(self, label, pairs=None):
         """A pair can when every successor that changes the label has the lower bound 0 and the
         upper bounds of the others sum to at least 1 (up to a rounding error of 1e-9)."""
-        pairs = self._pairs(pairs)
+        return self._confined_to(*self._own_label(label, pairs))
+
+    def _confined_to(self, label, want, pairs):
         ptr, e = _take(self._ptr, pairs)
         row, state, lower, upper = _rows_of(ptr), self._idx[e], self._lower[e], self._upper[e]
-        stays = self._stays(pairs[row] // self._n_inputs, state, label)
+        stays = label[state] == want[row]
         must_leave = np.bincount(row[~stays & (lower > 0)], minlength=pairs.size)
         can = (must_leave == 0) & (_sums(ptr, upper * stays) >= 1 - SUM_TOLERANCE)
         on = stays & (upper > 0) & ((lower > 0) | (self._free_mass()[0, pairs][row] > 0))
@@ -1034,6 +1076,34 @@ class IntervalTransitions(_TableTransitions):
     def to_intervals(self) -> tuple[IntervalTransitions, bool]:
         """This model itself (never looser)."""
         return self, False
+
+
+def _weight_table(lower, upper) -> IntervalTransitions:
+    """Weights between ``lower`` and ``upper`` (k, M) that sum to 1 in each row, as an interval
+    model whose pair ``i`` has the successors ``i * M, ..., i * M + M - 1``: choices among weights
+    then follow the same rules for rounding as those among probabilities."""
+    k, M = lower.shape
+    ptr = np.minimum(np.arange(k * M + 1), k) * M
+    return IntervalTransitions(1, ptr, np.arange(k * M), lower.ravel(), upper.ravel())
+
+
+def _extreme_weights(inner, lower, upper, highest: bool) -> np.ndarray:
+    """The weights (k, M) with the lowest (highest) sum of weight times ``inner`` in each row."""
+    out = np.zeros(inner.size)
+    if inner.size:
+        table = _weight_table(lower, upper)
+        _, idx, prob = table.extreme(inner.ravel(), highest, np.arange(len(inner)))
+        out[idx] = prob
+    return out.reshape(inner.shape)
+
+
+def _highest_excess(inner, lower, upper) -> np.ndarray:
+    """:meth:`StochasticTransitions.excess` of a mixture from bounds ``inner`` (k, M) for the parts:
+    the largest sum of weight times ``inner``, rounded upwards. No sum is compared with another."""
+    k = len(inner)
+    if not k:
+        return np.zeros(0)
+    return _weight_table(lower, upper).excess(inner.ravel(), np.zeros(k), np.arange(k))
 
 
 class SetValuedTransitions(_TableTransitions):
@@ -1145,11 +1215,13 @@ class SetValuedTransitions(_TableTransitions):
     def confined(self, label, pairs=None):
         """A pair can when each of its clusters with positive probability holds a state with
         the label."""
-        pairs = self._pairs(pairs)
+        return self._confined_to(*self._own_label(label, pairs))
+
+    def _confined_to(self, label, want, pairs):
         ptr, c = _take(self._ptr, pairs)
         mptr, e = _take(self._mptr, c)
         row, cluster, state = _rows_of(ptr), _rows_of(mptr), self._members[e]
-        stays = self._stays(pairs[row[cluster]] // self._n_inputs, state, label)
+        stays = label[state] == want[row[cluster]]
         stays &= self._prob[c][cluster] > 0
         holds = np.bincount(cluster[stays], minlength=c.size) > 0
         can = np.bincount(row[~holds & (self._prob[c] > 0)], minlength=pairs.size) == 0
@@ -1178,3 +1250,127 @@ class SetValuedTransitions(_TableTransitions):
         looser = bool(np.any(_sums(self._ptr, wide) > 1))
         model = IntervalTransitions(self._n_inputs, ptr, key % self._n_states, lower, upper)
         return model, looser
+
+
+class ShiftedTransitions(StochasticTransitions):
+    """What :meth:`StochasticTransitions.embedded` returns for a model that is not a table: pair
+    ``at[i]`` holds the distributions of the pair ``pairs[i]`` of ``base`` with each next state
+    :math:`q'` renamed ``q' * stride + shift[i]``. Nothing is copied: every question is put to
+    ``base``, once per different shift. ``base`` needs ``extreme`` and ``_confined_to``."""
+
+    def __init__(self, base: StochasticTransitions, n_inputs, at, pairs, stride, shift):
+        self.base, self._n_inputs, self.stride = base, int(n_inputs), int(stride)
+        self._at, self._pair = np.asarray(at, np.int64), base._pairs(pairs)
+        self._shift = np.asarray(shift, np.int64)
+        size = self.n_states * self._n_inputs
+        if self._at.shape != self._pair.shape or np.any(np.diff(self._at) <= 0):
+            raise ValueError("at must be increasing, with one entry per pair")
+        if self._shift.shape != self._pair.shape:
+            raise ValueError("shift needs one entry per pair")
+        if self._at.size and (self._at[0] < 0 or self._at[-1] >= size):
+            raise ValueError("a pair number of the new model is out of range")
+        if self._shift.size and (self._shift.min() < 0 or self._shift.max() >= self.stride):
+            raise ValueError("shift must lie in 0..stride - 1")
+        self._place = np.full(size, -1)
+        self._place[self._at] = np.arange(self._at.size)
+
+    @property
+    def n_states(self) -> int:
+        """States of ``base`` times ``stride``."""
+        return self.base.n_states * self.stride
+
+    @property
+    def n_inputs(self) -> int:
+        """:math:`|P|`."""
+        return self._n_inputs
+
+    @property
+    def enabled_mask(self) -> np.ndarray:
+        """(|Q|, |P|) bool."""
+        return (self._place >= 0).reshape(self.n_states, self._n_inputs)
+
+    def _groups(self, pairs):
+        """``(shift, positions in pairs, pairs of base)`` per different shift."""
+        place = self._place[pairs]
+        shift = self._shift[place]
+        for z in np.unique(shift):
+            i = np.flatnonzero(shift == z)
+            yield int(z), i, self._pair[place[i]]
+
+    def _joined(self, n: int, parts):
+        """Rows given per group as ``(positions, ptr, idx, ...)``, put in the order of the pairs."""
+        size = np.zeros(n, np.int64)
+        for i, ptr, *_ in parts:
+            size[i] = np.diff(ptr)
+        out = np.append(0, np.cumsum(size))
+        columns = []
+        for c in range(len(parts[0]) - 2 if parts else 0):
+            a = np.zeros(out[-1], parts[0][c + 2].dtype)
+            for i, ptr, *rest in parts:
+                a[np.repeat(out[i] - ptr[:-1], np.diff(ptr)) + np.arange(ptr[-1])] = rest[c]
+            columns.append(a)
+        return out, *columns
+
+    def mean(self, V, highest: bool = False, pairs=None, backend: str = "auto") -> np.ndarray:
+        """See :meth:`StochasticTransitions.mean`."""
+        V, pairs = self._values(V), self._pairs(pairs)
+        out = np.zeros(pairs.size)
+        for z, i, k in self._groups(pairs):
+            out[i] = self.base.mean(V[z :: self.stride], highest, k, backend)
+        return out
+
+    def extreme(self, V, highest: bool = False, pairs=None):
+        """See :meth:`StochasticTransitions.extreme`."""
+        return self._extreme_about(V, None, highest, pairs)
+
+    def _extreme_about(self, V, centre, highest: bool, pairs):
+        V, pairs = self._values(V), self._pairs(pairs)
+        centre = V[pairs // self._n_inputs] if centre is None else centre
+        parts = []
+        for z, i, k in self._groups(pairs):
+            ptr, idx, prob = self.base._extreme_about(V[z :: self.stride], centre[i], highest, k)
+            parts.append((i, ptr, idx * self.stride + z, prob))
+        if not parts:
+            return np.zeros(1, np.int64), np.zeros(0, np.int64), np.zeros(0)
+        return self._joined(pairs.size, parts)
+
+    def excess(self, V, centre, pairs) -> np.ndarray:
+        """See :meth:`StochasticTransitions.excess`."""
+        V, pairs = self._values(V), self._pairs(pairs)
+        out = np.zeros(pairs.size)
+        for z, i, k in self._groups(pairs):
+            out[i] = self.base.excess(V[z :: self.stride], centre[i], k)
+        return out
+
+    def confined(self, label, pairs=None):
+        """See :meth:`StochasticTransitions.confined`."""
+        pairs, label = self._pairs(pairs), np.asarray(label)
+        if label.shape != (self.n_states,):
+            raise ValueError(f"label must have {self.n_states} entries")
+        label = np.unique(label, return_inverse=True)[1].astype(np.int64)
+        want = label[pairs // self._n_inputs]
+        can, parts = np.zeros(pairs.size, bool), []
+        for z, i, k in self._groups(pairs):
+            ok, ptr, idx = self.base._confined_to(label[z :: self.stride], want[i], k)
+            can[i] = ok
+            parts.append((i[ok], ptr, idx * self.stride + z))
+        if not can.any():
+            return can, np.zeros(1, np.int64), np.zeros(0, np.int64)
+        number = np.cumsum(can) - 1  # rows of the pairs that can
+        ptr, idx = self._joined(int(can.sum()), [(number[i], *rest) for i, *rest in parts])
+        return can, ptr, idx
+
+    def support(self) -> ExplicitTransitions:
+        """See :meth:`StochasticTransitions.support`."""
+        every = np.zeros(self.n_states, np.int64)
+        _, ptr, idx = self.confined(every, self._at)
+        count = np.zeros(self._place.size, np.int64)
+        count[self._at] = np.diff(ptr)
+        return ExplicitTransitions(self.enabled_mask, np.append(0, np.cumsum(count)), idx)
+
+    def _contains(self, pair: int, gamma, tol: float) -> bool:
+        place = self._place[pair]
+        mine = gamma[self._shift[place] :: self.stride]
+        if abs(gamma.sum() - mine.sum()) > tol:
+            return False
+        return self.base._contains(int(self._pair[place]), mine, tol)
