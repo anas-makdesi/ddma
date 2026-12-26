@@ -67,6 +67,8 @@ Table 2 cannot be compared number by number: the source does not print its model
 | CSMA/CD 5 | 5,139 (27,174) | 2,132 (10,569) | 267 (2,027) |
 | CSMA/CD 6 | 43,876 (287,109) | 14,506 (87,977) | 712 (6,296) |
 
+One-time check on 2026-12-26 with the [model files on UPPAAL's benchmark page](https://www.it.uu.se/research/group/darts/uppaal/benchmarks/) (generated in 2001; the source took other examples from UPPAAL's website and does not say which files of these two protocols it used). The numbers per location were set for each process by itself, without the value of the shared variable: Fischer with 5 processes 30,081 / 12,001 / 977 zones, CSMA/CD with 5 stations 5,574 / 2,227 / 664. The order stays the same, the counts of the source are still larger, and other ways to count (without inclusion, zones before the wait) do not give them either. Why is not known.
+
 From 5 to 6 processes the last column grows by 3.3 for Fischer and 2.7 for CSMA/CD in ddma, by 4.0 and 3.1 in the source; -n2 grows by 6.0 and 6.8 against 9.3 and 8.3. The three industrial models, times, memory and the convex hull column are not reproduced.
 
 ## Remarks on the source

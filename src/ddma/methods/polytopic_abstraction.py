@@ -62,6 +62,7 @@ from ..core.finite_stochastic import (
     _take,
 )
 from ..core.guarantees import Citation, Guarantee, RelationHolds
+from ..core.noise import beta_quantile_below
 from ..core.random_abstraction import KIND, _check_inputs, _enabled, _record
 from ..core.rectangular import RectangularPartition
 from ..core.relations import Precision
@@ -753,12 +754,11 @@ def _fractions(count, n: int, beta: float, bounds: str):
     if bounds == "hoeffding":
         eps = np.sqrt(np.log(2 / beta) / (2 * n))
         return np.clip(count / n - eps, 0, 1), np.clip(count / n + eps, 0, 1)
-    from scipy.special import betaincinv
-
     k, at = np.unique(count, return_inverse=True)
     # the upper one from the misses: 1 - beta / 2 would be rounded to 1 for a small beta
     low, high = (
-        np.where(j > 0, betaincinv(np.maximum(j, 1), n - j + 1, beta / 2), 0.0) for j in (k, n - k)
+        np.where(j > 0, beta_quantile_below(np.maximum(j, 1), n - j + 1, beta / 2), 0.0)
+        for j in (k, n - k)
     )
     return low[at], 1.0 - high[at]
 
