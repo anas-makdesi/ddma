@@ -266,6 +266,8 @@ OK_RUNS = {
     "ddma.adaptive_sequences.safety": 1,
     # the same entry in the source's continuous-time setting (batch H3)
     "ddma.switched_symbolic.safety.continuous": 1,
+    # the same entry, for switches that come late (Kido et al. 2018)
+    "ddma.late_switches.safety": 1,
     # the DC motor of Pola and Tabuada 2009 in continuous time (batch H3)
     "ddma.linear_symbolic.safety.continuous": 1,
     # multi-layered safety (Hsu et al. 2018): entries with a growth bound and a bounded safe
