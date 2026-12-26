@@ -77,6 +77,7 @@ from .relations import CellInputs, Equal, Precision, Relation, SameInput
 from .sets import Box, FiniteSet, IndexSet, UnionSet
 from .stochastic import StochasticDynamics
 from .systems import _SignatureMixin, with_output
+from .unlimited import product_above
 from .zonotope import Zonotope
 
 __all__ = [
@@ -544,7 +545,7 @@ def _corners(lo, hi) -> list:
 def _exact_corners_of(lo: bytes, hi: bytes) -> np.ndarray:
     lo, hi = np.frombuffer(lo), np.frombuffer(hi)
     if np.array_equal(lo, hi):
-        return lo[None] / max(lo.sum(), 1.0)
+        return lo[None] / lo.sum()
     # every corner is the greedy answer to some order of the entries
     order = np.array(list(itertools.permutations(range(lo.size))), float)
     n = len(order)
@@ -731,9 +732,13 @@ class ModeTransitions(StochasticTransitions):
             for to in range(self.M):
                 yield at, to, self.landing(m, to), k[at]
 
-    def _listed(self, lo, hi) -> bool:
-        """Whether the corners of all these sets of chances can be listed."""
-        return self.M <= _MAX_LISTED or np.array_equal(lo, hi)
+    def _check_listed(self, lo, hi) -> None:
+        """For ``"shared"``: stop when the corners of the chances cannot be listed."""
+        if self.product == "shared" and self.M > _MAX_LISTED and not np.array_equal(lo, hi):
+            raise NotImplementedError(
+                f"'shared' with more than {_MAX_LISTED} modes needs exactly known chances for "
+                "goals without a time limit, and these differ a little: use 'factored'"
+            )
 
     def extreme(self, V, highest: bool = False, pairs=None):
         """See :meth:`ddma.core.StochasticTransitions.extreme` (``R-0300``, item 1): the extreme
@@ -747,11 +752,10 @@ class ModeTransitions(StochasticTransitions):
         z, _, k = self.split(pairs)
         lo, hi = self.chances(pairs)
         W = V.reshape(self.M, self.S)
+        self._check_listed(lo, hi)
         # sums are compared relative to the centre: near 0.5 they would lose rare moves
-        if self.product == "factored" or not self._listed(lo, hi):
+        if self.product == "factored":
             inner, rows = np.zeros((z.size, self.M)), []
-            if self.product == "shared":  # known up to rounding, one corner
-                lo = hi = lo / lo.sum(axis=1, keepdims=True)
             for at, to, model, ask in self._by_landing(z, k):
                 ptr, idx, prob = model._extreme_about(W[to], centre[at], highest, ask)
                 row = at[_rows_of(ptr)]
@@ -795,14 +799,15 @@ class ModeTransitions(StochasticTransitions):
         return np.append(0, np.cumsum(np.bincount(at))), idx[by].astype(np.int64), prob[by]
 
     def excess(self, V, centre, pairs) -> np.ndarray:
-        """See :meth:`ddma.core.StochasticTransitions.excess` (``R-0300``, item 3): built from the
+        """See :meth:`ddma.core.StochasticTransitions.excess` (``R-0300``, item 4): built from the
         bounds of the landing models, so that no choice between sums is trusted."""
         V, pairs = self._values(V), self._pairs(pairs)
         centre = np.asarray(centre, float)
         z, _, k = self.split(pairs)
         lo, hi = self.chances(pairs)
         W = V.reshape(self.M, self.S)
-        if self.product == "factored" or not self._listed(lo, hi):  # factored holds shared
+        self._check_listed(lo, hi)
+        if self.product == "factored":
             inner = np.zeros((z.size, self.M))
             for at, to, model, ask in self._by_landing(z, k):
                 inner[at, to] = model.excess(W[to], centre[at], ask)
@@ -815,7 +820,8 @@ class ModeTransitions(StochasticTransitions):
         for at, i in _groups(z[near], np.column_stack([lo, c]), hi):
             D, at = W - c[i], near[at]
             for t in _exact_corners(lo[i], hi[i]):
-                values = t @ D + _CORNER_ERROR * (t @ np.abs(D))
+                terms = product_above(t[:, None], D)
+                values = terms.sum(axis=0) + _CORNER_ERROR * np.abs(terms).sum(axis=0)
                 got = self.parts[z[at[0]]].excess(values, np.zeros(at.size), k[at])
                 out[at] = np.maximum(out[at], got)
         return out
@@ -833,6 +839,7 @@ class ModeTransitions(StochasticTransitions):
         label, want = np.asarray(label), np.asarray(want)
         z, _, k = self.split(pairs)
         lo, hi = self.chances(pairs)
+        self._check_listed(lo, hi)
         L, must, may = label.reshape(self.M, self.S), lo > 0, hi > 0
         free = np.zeros(z.size) if not z.size else _weight_table(lo, hi)._free_mass()[0, : z.size]
         possible = may & (must | (free > 0)[:, None])  # modes that some chances allow
@@ -841,7 +848,7 @@ class ModeTransitions(StochasticTransitions):
         def found(at, to, ptr, idx):
             keys.append(at[_rows_of(ptr)] * self.n_states + to * self.S + idx)
 
-        if self.product == "shared" and (self.M <= _MAX_LISTED or np.array_equal(must, may)):
+        if self.product == "shared":
             if self.M <= _MAX_LISTED:
                 sets = np.array(list(itertools.product((False, True), repeat=self.M)))[1:]
             else:

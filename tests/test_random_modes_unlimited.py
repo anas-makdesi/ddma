@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import itertools
+from fractions import Fraction
 
 import numpy as np
 import pytest
@@ -38,6 +39,7 @@ from ddma.core.finite_stochastic import (
 )
 from ddma.core.random_modes import _corners, _exact_corners
 from ddma.methods.credible_set_abstraction import OverlapTransitions
+from ddma.methods.jump_abstraction import JumpTransitions
 from ddma.methods.product_form import MarginalRows, MixtureTransitions, ProductTransitions
 from ddma.methods.target_point_abstraction import target_point_abstraction
 from ddma.methods.target_set_abstraction import target_set_abstraction
@@ -192,6 +194,75 @@ def test_a_tiny_leak_decides(p):
         pairs = np.flatnonzero(model.enabled_mask)
         V = np.where(target, 1.0, np.where(np.arange(target.size) % 4 == 0, 0.5, 0.0))
         assert model.excess(V, V[pairs // model.n_inputs], pairs)[0] > 0
+
+
+@pytest.mark.parametrize("p", [1e-150, 1e-170, 1e-300])
+def test_products_too_small_for_a_double(p):
+    """A leak with probability p in a part that has the weight p."""
+    goal = np.array([False, True, False, False])
+    keeps, leaks = _with_exit(_leak(0, [1])), _with_exit(_leak(p, [1]))
+    m = MixtureTransitions([keeps, leaks], [0, 0], [1, p])
+    assert m.reach_avoid_probability(goal, horizon=None).upper[0] == pytest.approx(1.0)
+    rare = IntervalTransitions.from_dense(np.zeros((2, 1, 2)), np.array([[[1, p]], [[p, 1]]]))
+    models = [ModeTransitions(rare, [keeps] * 2, resets={(0, 1): leaks, (1, 0): leaks})]
+    models += [ModeTransitions(rare, [leaks] * 2, product) for product in ModeTransitions.PRODUCTS]
+    for model in models:  # the goal counts in the other mode only
+        V = np.array([0.5, 0.5, 0.0, 0.5, 0.5, 1.0, 0.0, 0.5])
+        assert model.excess(V, np.array([0.5]), np.array([0]))[0] > 0
+
+
+def _exact_highest(value, lower, upper, others, total):
+    """The highest mean over a row in rational arithmetic."""
+    value, lower, upper = ([Fraction(float(x)) for x in v] for v in (value, lower, upper))
+    left = 1 - sum(lower)
+    cap = None if np.isinf(total) else Fraction(float(total))
+    out = sum(a * b for a, b in zip(value, lower))
+    for j in sorted(range(len(value)), key=lambda j: -value[j]):
+        gap = upper[j] - lower[j]
+        if others[j] and cap is not None:
+            gap = min(gap, cap)
+        take = min(gap, left)
+        if others[j] and cap is not None:
+            cap -= take
+        out, left = out + take * value[j], left - take
+    return out if left == 0 else None
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_rows_against_exact_arithmetic(seed):
+    """Mass that only rounding creates must not hide a leak: slices "goal" (at most 1e-17), "stay"
+    (at most 1) and "dead" (at most 0.13), and random rows of this kind."""
+    rng, checked = np.random.default_rng(seed), 0
+    for trial in range(300):
+        n = 3 if not trial else int(rng.integers(2, 6))
+        upper = rng.choice([1e-20, 1e-17, 1e-9, 0.1, 0.13, 0.4, 0.9, 1.0], n)
+        lower = np.where(rng.random(n) < 0.3, upper * rng.choice([0.1, 0.5]), 0.0)
+        value = rng.choice([0.0, 0.0, 0.5, -0.5, 0.3], n)
+        rest = total = None
+        if not trial:
+            upper, lower, value = np.array([1e-17, 1, 0.13]), np.zeros(3), np.array([0.5, 0, -0.5])
+        elif rng.random() < 0.4:  # the last slices are not listed and share a bound
+            rest, total = [rng.choice([1e-17, 0.13, 0.5])], [rng.choice([1e-17, 0.13, 0.7])]
+        k = n if rest is None else max(1, n - 2)
+        try:
+            row = MarginalRows(n, [0, k], np.arange(k), lower[:k], upper[:k], rest, total)
+        except ValueError:  # no distribution
+            continue
+        want = _exact_highest(value, *(v[0] for v in row.dense([0])))
+        if want is None or 0 < 1 - sum(map(Fraction, row.lower.tolist())) < Fraction(1, 10**14):
+            continue  # sums that miss 1 by rounding are read as 1
+        m = ProductTransitions(n, 1, [row], [0], [[0]])
+        got = Fraction(float(m.excess(value, np.zeros(1), np.array([0]))[0]))
+        assert want <= got <= want + Fraction(1, 10**6), (value, lower, upper, rest, total)
+        checked += 1
+    assert checked > 100
+
+
+def test_a_leak_beside_an_optional_worse_slice():
+    row = MarginalRows.from_dense([[0, 0, 0]], [[1e-17, 1, 0.13]])
+    m = ProductTransitions(3, 1, [row], [0], [[0]], state_of=[1, 0, 2])
+    b = m.reach_avoid_probability(np.array([False, True, False]), horizon=None)
+    assert b.upper[0] == pytest.approx(1.0)
 
 
 def test_a_tiny_leak_in_one_coordinate():
@@ -361,6 +432,36 @@ def test_many_known_modes():
     shared, factored = (ModeTransitions(coin, parts, p) for p in ("shared", "factored"))
     b, c = (m.reach_avoid_probability(goal, horizon=None) for m in (shared, factored))
     assert np.all(c.lower <= b.lower + 1e-6) and np.all(b.upper <= c.upper + 1e-6)
+
+
+def test_many_modes_known_up_to_rounding_are_refused():
+    """With more than six modes "shared" lists no corners: a difference of 1e-12 in the chances is
+    refused, because without a time limit it can matter. "factored" takes it."""
+    p = np.full((7, 1, 7), 1 / 7)
+    near = IntervalTransitions.from_dense(p - 4e-13, p + 4e-13)
+    part = IntervalTransitions.from_dense(np.zeros((2, 1, 2)), np.ones((2, 1, 2)))
+    goal = np.arange(14) == 0
+    with pytest.raises(NotImplementedError, match="use 'factored'"):
+        ModeTransitions(near, [part] * 7, "shared").reach_avoid_probability(goal, horizon=None)
+    b = ModeTransitions(near, [part] * 7).reach_avoid_probability(goal, horizon=None)
+    assert np.all(b.lower <= b.upper)
+
+
+@pytest.mark.parametrize("product", ["factored", "shared", "intervals"])
+def test_the_model_of_rickard_2023(product):
+    """The older class with the source's product: a wrong rule for "intervals" is not used."""
+    rng = np.random.default_rng(2)
+    lower, upper = _some_zero(rng, (2, 3, 1, 3))
+    parts = [IntervalTransitions.from_dense(lower[z], upper[z]) for z in range(2)]
+    model = JumpTransitions(SOME, parts, product)
+    goal = np.arange(6) == 4
+    if product == "intervals":
+        with pytest.raises(NotImplementedError, match="to_intervals"):
+            model.reach_avoid_probability(goal, horizon=None)
+        model = model.to_intervals()[0]
+    b, c = (model.reach_avoid_probability(goal, horizon=n) for n in (None, 2000))
+    np.testing.assert_allclose(b.lower, c.lower, atol=1e-5)
+    np.testing.assert_allclose(b.upper, c.upper, atol=1e-5)
 
 
 def test_closed_loop_without_a_time_limit():

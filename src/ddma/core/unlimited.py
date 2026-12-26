@@ -84,6 +84,15 @@ def _mean(rows, V, start=None):
     return np.bincount(row, weights=prob * v, minlength=ptr.size - 1)
 
 
+def product_above(prob, value):
+    """``prob * value`` (``prob >= 0``), except that a product below the smallest normal number,
+    which may be lost, is replaced by that number when it is positive and by 0 when it is negative.
+    So a positive product never counts as 0."""
+    out, tiny = prob * value, np.finfo(float).tiny
+    lost = (np.abs(out) < tiny) & (prob > 0)
+    return np.where(lost, np.where(value > 0, tiny, 0.0), out)
+
+
 def centred_excess(rows, V, centre):
     """The mean of ``V - centre[i]`` over the ``i``-th row, plus what its rounding cannot exceed:
     relative to the sum of the
@@ -94,7 +103,7 @@ def centred_excess(rows, V, centre):
     ptr, idx, prob = rows
     row = _rows_of(ptr)
     v = V[idx] - centre[row]
-    drift = np.bincount(row, weights=prob * v, minlength=ptr.size - 1)
+    drift = np.bincount(row, weights=product_above(prob, v), minlength=ptr.size - 1)
     size = np.bincount(row, weights=prob * np.abs(v), minlength=ptr.size - 1)
     return drift + (np.diff(ptr) + 5) * np.finfo(float).eps * size
 

@@ -101,8 +101,8 @@ class JumpTransitions(ModeTransitions):
       all modes, which is sharper than an interval for each state. Otherwise it is used for each
       state.
 
-    Goals without a time limit need :meth:`to_intervals` first (they stop with
-    ``NotImplementedError`` otherwise)."""
+    Goals without a time limit work with the first two; ``"intervals"`` needs :meth:`to_intervals`
+    first (it stops with ``NotImplementedError`` otherwise)."""
 
     def __init__(self, switching, parts: Sequence, product: str = "factored"):
         if product not in PRODUCTS:
@@ -178,6 +178,13 @@ class JumpTransitions(ModeTransitions):
         # by row, because the pairs of this table would need a mask of all states and rows
         used, back = np.unique(self._interval_row(z, b, k), return_inverse=True)
         return self._table[0]._row_means(V, highest, used)[back] if used.size else np.zeros(0)
+
+    def _check_listed(self, lo, hi) -> None:
+        if self._table is not None:
+            raise NotImplementedError(
+                "goals without a time limit need to_intervals() for product='intervals'"
+            )
+        super()._check_listed(lo, hi)
 
     def _contains(self, pair: int, gamma, tol: float) -> bool:
         if self._table is None:
