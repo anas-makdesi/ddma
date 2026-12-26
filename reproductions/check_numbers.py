@@ -239,6 +239,8 @@ CHECKS = {
     "sicon2009_reis": (["reproductions/sicon2009_reis.py"], "quick"),
     "cdc2021_apazaperez": (["reproductions/cdc2021_apazaperez.py", "--no-plot"], "quick"),
     "cdc2025_monir": (["reproductions/cdc2025_monir.py"], "quick"),
+    "ecc2019_eqtami": (["reproductions/ecc2019_eqtami.py"], "quick"),
+    "tac2021_saoud": (["reproductions/tac2021_saoud.py", "--no-plot"], "quick"),
     "ojcsys2023_lavaei": (["reproductions/ojcsys2023_lavaei.py"], "quick"),
     "aaai2024_kazemi": (["reproductions/aaai2024_kazemi.py"], "quick"),
     "rooms_with_promises": (["examples/rooms_with_promises.py"], "quick"),
