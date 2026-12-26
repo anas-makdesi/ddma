@@ -94,7 +94,8 @@ ddma's run search differs from Alg. 1 in two points (R-0084):
 `SpecificationSatisfied` from every state in the interior of a cell of (10): Thm. 3
 (**published**), for ddma's runs with the two elementary steps of R-0084. Assumptions
 carried: initial states off every proposition hyperplane (Remark 1); the strict inequalities
-are decided in floating point (margin $> 10^{-9}$ of the velocity scale), not certified. A
+are decided in floating point (margin $> 10^{-9}$ of the velocity scale), not certified, so ddma calls the guarantee
+*conditional*. A
 strategy built on runs with reversals gets `new_unproven` and a note that Thm. 3 does not
 cover it.
 

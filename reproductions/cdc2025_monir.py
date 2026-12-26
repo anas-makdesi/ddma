@@ -5,6 +5,8 @@
 
 Example 2: be in the target exactly at step 3. Example 3: be in the target at some step up to 4.
 
+Source: ``monir2025computation`` (docs/references.bib).
+
 The paper searches the assumptions with a resilience metric and shows random runs (Figs. 3, 4). It
 does not print the start sets, and the targets in Figs. 3 and 4 do not have the printed size, so
 those figures cannot be redone (docs/REPRODUCTION.md). ddma starts from the other side: it takes a

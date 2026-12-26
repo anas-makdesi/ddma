@@ -283,6 +283,8 @@ CHECKS = {
     "tcs1994_alur": (["reproductions/tcs1994_alur.py"], "quick"),
     "sttt2006_behrmann": (["reproductions/sttt2006_behrmann.py"], "quick"),
     "sttt2006_behrmann_full": (["reproductions/sttt2006_behrmann.py", "--full"], "full"),
+    "tcad2024_habeeb": (["reproductions/tcad2024_habeeb.py"], "quick"),
+    "tcad2024_habeeb_full": (["reproductions/tcad2024_habeeb.py", "--full"], "full"),
     "hscc2018_hsu": (["reproductions/hscc2018_hsu.py"], "full"),
     "automatica2022_ivanova": (["reproductions/automatica2022_ivanova.py"], "quick"),
     "arxiv2026_saoud": (["reproductions/arxiv2026_saoud.py"], "quick"),
@@ -327,6 +329,8 @@ TOLERANCE = {
     "arxiv2026_luetzow_full": (0.015, 0.02),
     "tac2026_luetzow": (0.015, 0.02),
     "tac2026_luetzow_full": (0.015, 0.02),
+    "tcad2024_habeeb": (0.011, 0.05),  # short training of networks
+    "tcad2024_habeeb_full": (0.011, 0.05),
     "tac2012_besselink": (0.0, 0.001),  # the last of four printed digits
 }
 
@@ -353,6 +357,7 @@ SECONDS = {
     "adhs2024_online_mpc": 180,
     "hscc2025_mathiesen_full": 177,
     "qest2023_edwards_full": 173,
+    "tcad2024_habeeb_full": 172,
     "hscc2020_ghasemi_full": 169,
     "lcss2023_reed_table": 168,
     "cav2025_abate_full": 167,

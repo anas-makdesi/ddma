@@ -9,6 +9,7 @@ hull are among the points; (X - W) + W lies in X.
 
 from __future__ import annotations
 
+import math
 import pickle
 
 import numpy as np
@@ -327,3 +328,154 @@ def test_pontryagin_difference_errors_and_read_only_cache():
         S.pontryagin_difference(Box([0, -np.inf], [0, np.inf]))
     assert not S.vertices().flags.writeable
     assert not Polytope.empty(2).vertices().flags.writeable
+
+
+# ------------------------------------------------------------------ sides of very different length
+def _same_points(A, B, size):
+    """The same points up to order, each coordinate compared with the size of the set in it."""
+    A, B, size = np.asarray(A, float), np.asarray(B, float), np.asarray(size, float)
+    assert A.shape == B.shape
+    d = np.abs(A[:, None] - B[None]) / size
+    assert np.all(d.max(axis=2).min(axis=1) < 1e-6) and np.all(d.max(axis=2).min(axis=0) < 1e-6)
+
+
+@pytest.mark.parametrize("long", [1e3, 1e6, 1e9, 1e10])
+def test_a_box_keeps_its_corners_whatever_its_sides(long):
+    P = Polytope([[1, 0], [-1, 0], [0, 1], [0, -1]], [1, 0, long, 0])
+    want = [[0, 0], [1, 0], [0, long], [1, long]]
+    _same_points(P.vertices(), want, [1, long])
+    _same_points(Polytope.from_vertices(want).vertices(), want, [1, long])
+    assert P.volume() == pytest.approx(long)
+    assert len(P.facets()) == 4 and all(len(V) == 2 for _, _, V in P.facets())
+    assert P.triangulation().shape == (2, 3)
+    assert P.minimal().n_rows == 4
+    assert P.chebyshev_ball()[1] == pytest.approx(0.5)
+
+
+def test_a_long_triangle_keeps_its_short_side():
+    V = [[0, 0], [1e10, 0], [0, 1]]
+    P = Polytope.from_vertices(V)
+    _same_points(P.vertices(), V, [1e10, 1])
+    assert P.H.shape[0] == 3 and not P.H_eq.shape[0]
+    assert P.contains(V).all() and not P.contains([0, 1.001]) and not P.contains([-0.001, 0.5])
+    _same_points(Polytope(P.H, P.k).vertices(), V, [1e10, 1])
+
+
+@pytest.mark.parametrize("s", [1e-12, 1e-9, 1e9, 1e12])
+def test_a_scaled_square_keeps_its_corners(s):
+    """Scaled by 1e9 the rows have length 1e-9, which the solver took for zero rows."""
+    V = np.array([[1.0, 0], [-1, 0], [0, 1], [0, -1]])
+    P = Polytope.from_vertices(V).affine_preimage(np.eye(2) / s)
+    _same_points(P.vertices(), s * V, [s, s])
+    assert P.volume() == pytest.approx(2 * s**2)
+
+
+def test_small_sets_far_from_the_origin_are_not_flat():
+    rng = np.random.default_rng(0)
+    for _ in range(100):
+        angle = rng.uniform(0, 2 * np.pi)
+        c = 10 ** rng.uniform(7, 9) * np.array([np.cos(angle), np.sin(angle)])
+        V = c + rng.uniform(-0.5, 0.5, (5, 2))
+        P = Polytope.from_vertices(V)
+        assert P.H_eq.shape[0] == 0 and P.contains(V).all()
+    line = np.array([[1e8, 1e8], [1e8 + 1, 1e8 + 1], [1e8 + 3, 1e8 + 3]])
+    assert Polytope.from_vertices(line).H_eq.shape[0] == 1  # points on a line stay flat
+
+
+def test_contains_set_sees_the_short_side_of_a_long_set():
+    P = Polytope.from_box(Box([0, 0], [1, 1e9]))
+    assert P.contains_set(Box([0, 0], [1, 1e9])) and P.contains_set(Box([0.2, 5], [0.9, 1e8]))
+    assert not P.contains_set(Box([0, 0], [1.9, 1]))
+    assert not P.contains_set(Box([0, 0], [1.001, 1e9]))
+
+
+def test_random_long_sets_keep_corners_from_both_descriptions():
+    """The corners of a hull scaled per coordinate are the scaled corners [elementary]."""
+    rng = np.random.default_rng(3)
+    for _ in range(40):
+        n = int(rng.integers(2, 4))
+        size = 10 ** rng.uniform(-4, 5, n)
+        V = rng.normal(size=(n + 4, n))
+        V /= np.linalg.norm(V, axis=1, keepdims=True)  # on a sphere: every point is a corner
+        P = Polytope.from_vertices(V * size)
+        _same_points(P.vertices(), V * size, size)
+        _same_points(Polytope(P.H, P.k).vertices(), V * size, size)
+        assert P.volume() == pytest.approx(Polytope.from_vertices(V).volume() * np.prod(size))
+
+
+def test_flat_sets_with_rounding_noise_stay_flat():
+    """A planar polygon in space, moved by a map and back, or with noise of 1e-12."""
+    rng = np.random.default_rng(5)
+    for _ in range(40):
+        V = np.hstack([rng.normal(size=(6, 2)), np.zeros((6, 1))])
+        Q = np.linalg.qr(rng.normal(size=(3, 3)))[0]
+        M = rng.normal(size=(3, 3)) @ np.diag([1, 1, 1e-3]) @ Q
+        moved = np.linalg.solve(M, (V @ Q @ M.T).T).T
+        assert Polytope.from_vertices(moved).H_eq.shape[0] == 1
+        P = Polytope.from_vertices(V + 1e-12 * rng.normal(size=V.shape))
+        assert P.H_eq.shape[0] == 1
+        assert len(Polytope(P.H, P.k, P.H_eq, P.k_eq).vertices()) == len(P.vertices())
+
+
+@pytest.mark.parametrize("at", [1e5, 1e6, 1e8])
+def test_the_common_side_of_two_far_cells_with_a_rounding_gap(at):
+    """The two right sides differ in the last digit, so the rows as written contradict."""
+    H = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+    P = Polytope(H, [1, 0, at, -np.nextafter(at, np.inf)])
+    _same_points(P.vertices(), [[0, at], [1, at]], [1, 1])
+
+
+def test_slanted_thin_sets_are_triangulated_and_measured():
+    c, s = np.cos(0.5), np.sin(0.5)
+    for long in (1e5, 1e8, 1e9):
+        V = np.array([[1, 1], [1, -1], [-1, 1], [-1, -1]]) * [long, 1] @ [[c, s], [-s, c]]
+        P = Polytope.from_vertices(V)
+        assert P.volume() == pytest.approx(4 * long, rel=1e-5)
+        assert P.triangulation().shape == (2, 3)
+        assert [len(f[2]) for f in P.facets()] == [2] * 4
+    V = np.array([[1, 1], [1, -1], [-1, 1], [-1, -1]]) * [1e11, 1] @ [[c, s], [-s, c]]
+    with pytest.raises(ValueError, match="full-dimensional"):  # thinner than can be told from flat
+        Polytope.from_vertices(V).triangulation()
+
+
+def test_long_boxes_in_space_have_six_facets():
+    rng = np.random.default_rng(2)
+    B = np.array(np.meshgrid([-1, 1], [-1, 1], [-1, 1])).reshape(3, -1).T
+    for _ in range(20):
+        Q = np.linalg.qr(rng.normal(size=(3, 3)))[0]
+        P = Polytope.from_vertices(B * [1e7, 1, 1] @ Q)
+        assert P.H.shape[0] == 6 and len(P.facets()) == 6
+
+
+def test_facets_with_a_row_of_another_length():
+    P = Polytope([[1e9, 0], [-1, 0], [0, 1], [0, -1]], [1e9, 0, 1, 0])
+    assert [len(V) for _, _, V in P.facets()] == [2] * 4
+
+
+@pytest.mark.parametrize("factor", [1e5, 1e-5, 1e9])
+@pytest.mark.parametrize("k", [[0.1 + 0.2, -0.3], [1.0, -1.0], [np.nextafter(1, 2), -1.0]])
+def test_a_side_of_a_cell_with_a_row_of_another_length(factor, k):
+    """The second coordinate is constant, or one rounding error wide."""
+    P = Polytope([[factor, 0], [-1, 0], [0, 1], [0, -1]], [factor, 0, *k])
+    _same_points(P.vertices(), [[0, k[0]], [1, k[0]]], [1, 1])
+
+
+@pytest.mark.parametrize("n, at", [(3, 1e7), (4, 1e6)])
+def test_triangulations_far_from_the_origin_fill_the_set(n, at):
+    rng = np.random.default_rng(0)
+    for _ in range(10):
+        c = at * rng.normal(size=n)
+        A = rng.normal(size=(3, n))
+        A /= np.linalg.norm(A, axis=1, keepdims=True)
+        E = np.eye(n)
+        P = Polytope(np.vstack([E, -E, A]), np.r_[c + 1, 1 - c, A @ c + 0.8])
+        V, S = P.vertices(), P.triangulation()
+        parts = np.abs(np.linalg.det(V[S[:, 1:]] - V[S[:, :1]])).sum() / math.factorial(n)
+        assert parts == pytest.approx(P.volume(), rel=1e-5)
+
+
+def test_equality_rows_of_a_long_segment_are_orthonormal():
+    V = np.array([[0, 0, 0], [1, 3e9, 7e9]])
+    P = Polytope.from_vertices(V)
+    np.testing.assert_allclose(P.H_eq @ P.H_eq.T, np.eye(2), atol=1e-12)
+    assert np.all(np.abs(P.H_eq @ V.T - P.k_eq[:, None]) < 1e-5)

@@ -31,11 +31,13 @@ system once per period :math:`\\tau`, so flow and jump must be put together into
 - ``"until_event"``: no fixed length, the step ends when something happens. It is registered,
   and methods bring their own construction; the general builder refuses it.
 
-At most one jump may happen in a step of fixed length. The surroundings may jump at any time
-of the step (``environment="anytime"``), or only at the step instants, at most once per
-instant (``"step_instants"``). The latter is an assumption about them, which every guarantee
-names. Girard, Pola and Tabuada 2010, Sec. 4, assume the same instants for a switching that a
-*controller* does; asking it of the surroundings is ddma's reading.
+At most ``max_jumps`` jumps may happen in a step of fixed length (1 by default). The controller
+orders at most one of them, because it acts once per step; the others are made by the
+surroundings. They may jump at any time of the step (``environment="anytime"``), both ends
+included, or only at the step instants, at most once per instant (``"step_instants"``). The
+latter is an assumption about them, which every guarantee names. Girard, Pola and Tabuada 2010,
+Sec. 4, assume the same instants for a switching that a *controller* does; asking it of the
+surroundings is ddma's reading.
 
 :class:`HybridStep` is the resulting discrete-time system. Its finite model is built by
 :func:`ddma.core.build_hybrid_abstraction` (:mod:`ddma.core.hybrid_finite`).
@@ -555,8 +557,10 @@ class StepRule:
     - ``order``: a key of :func:`step_rules`;
     - ``period``: the length :math:`\\tau` of a step (continuous-time modes with a rule of
       fixed length; None otherwise);
-    - ``max_jumps``: most jumps in one step. Only 1 is built; the field is there so that the
-      limit can be raised later;
+    - ``max_jumps``: most jumps in one step, those of the controller (one at most) and of the
+      surroundings together. An input is possible only where no run could make more. A jump at
+      the very start or end of the step counts: a thermostat that needs one minute between two
+      jumps can make three in a step of two minutes;
     - ``environment``: when the surroundings may jump, ``"anytime"`` during the step or only
       at the ``"step_instants"``, at most once at each. The latter is an assumption about them,
       listed by :meth:`assumptions`. Discrete-time modes have step instants only; there
@@ -576,8 +580,8 @@ class StepRule:
             raise ValueError("environment must be 'anytime' or 'step_instants'")
         if self.period is not None and not 0 < float(self.period) < np.inf:
             raise ValueError("the period must be positive and finite")
-        if int(self.max_jumps) < 1:
-            raise ValueError("max_jumps must be at least 1")
+        if not isinstance(self.max_jumps, (int, np.integer)) or self.max_jumps < 1:
+            raise ValueError("max_jumps must be a whole number, at least 1")
 
     def assumptions(self, system: HybridSystem) -> tuple:
         """What the rule assumes about the real system beyond its record: that the
@@ -735,18 +739,27 @@ class HybridStep(_SignatureMixin):
         so kernels that pass rows of numbers cannot use it."""
         return ()
 
+    @property
+    def once_per_instant(self) -> bool:
+        """Whether the surroundings make at most one jump at an instant: by assumption
+        (``environment="step_instants"``) or as a fact of a discrete-time system
+        (:attr:`HybridSystem.one_jump_per_instant`)."""
+        H = self.hybrid
+        return self.rule.environment == "step_instants" or (H.discrete and H.one_jump_per_instant)
+
     def step(self, z, v, w=None, event=None) -> tuple:
         """One run over the step from ``z = (m, x)`` (one point): the state at its end.
 
         ``v``: the row :math:`(a, u)` of :class:`HybridInputs`. ``event``: what the
-        surroundings do, None for nothing, or ``(e, t)`` for their jump number ``e`` at time
-        ``t`` of the step (``t`` is ignored where they can jump at the step instants only).
-        ``w`` is held constant.
+        surroundings do, None for nothing, ``(e, t)`` for their jump number ``e`` at time
+        ``t`` of the step, or a sequence of such pairs in the order of the jumps (``t`` is
+        ignored where they can jump at the step instants only). At the instant of the
+        controller's jump, that jump comes first. ``w`` is held constant.
 
         For simulation: it follows *one* run, and raises ValueError when that run is not
-        allowed (a jump outside its guard, two jumps, a region left at a point where it is
-        looked at: before and after each jump and at the end). It does not look at the times
-        between."""
+        allowed (a jump outside its guard, more than ``max_jumps`` jumps, a region left at a
+        point where it is looked at: before and after each jump and at the end). It does not
+        look at the times between."""
         H, rule = self.hybrid, self.rule
         if rule.order == "until_event":
             raise TypeError("a step until an event has no fixed length: use flow and jump")
@@ -756,35 +769,60 @@ class HybridStep(_SignatureMixin):
             raise ValueError(f"not an input of this step: {v.tolist()}")
         a, u = int(v[0]), v[1:]
         self._need_region(z)
-        if a and event is not None:
-            raise ValueError("two jumps in one step")
-        if event is not None and H.jumps[int(event[0])].chosen_by != "environment":
+        events = _events(event)
+        n = len(events) + bool(a)
+        if n > rule.max_jumps:
+            word = "two" if n == 2 else str(n)
+            raise ValueError(f"{word} jumps in one step, but max_jumps is {rule.max_jumps}")
+        if any(H.jumps[e].chosen_by != "environment" for e, _ in events):
             raise ValueError("that jump is the controller's: order it with the input")
-        flows_in = H.jumps[a - 1].target if a and rule.order == "jump_first" else z[0]
-        if event is not None and (rule.order == "jump_first" or not self.instants_only):
-            self._need_input(H.jumps[int(event[0])].target, u)
-        if event is None or not (rule.order == "jump_first" and self.instants_only):
-            self._need_input(flows_in, u)
-        tau = None if H.discrete else float(rule.period)
+        if self.once_per_instant and len(events) > 1:
+            raise ValueError("the surroundings jump at most once at an instant")
+        order = [(a - 1, 0.0)] if a else []
         first = rule.order == "jump_first"
-        if event is not None and not self.instants_only:
-            e, t = int(event[0]), float(event[1])
-            if not 0 <= t <= tau:
-                raise ValueError("the event must lie in the step")
-            z = H.jump(self._need_region(H.flow(z, u, t, w)), e)
-            return self._need_region(H.flow(z, u, tau - t, w))
-        e = a - 1 if a else (None if event is None else int(event[0]))
-        if first and e is not None:
-            z = H.jump(z, e)
-        z = H.flow(z, u, tau, w)
-        if first or e is None:
-            return self._need_region(z)
-        j = H.jumps[e]
-        if j.source != z[0] or not j.in_guard(z[1]):
-            raise ValueError(f"jump {e} cannot be taken in {z!r}")
-        if a or not H.discrete:
-            self._need_region(z)
-        return H._land(z[1], j)
+        if self.instants_only:
+            jumps = [e for e, _ in order + events]
+            tau = None if H.discrete else float(rule.period)
+            if first:
+                for e in jumps:
+                    z = H.jump(z, e)
+            self._need_input(z[0], u)
+            z = H.flow(z, u, tau, w)
+            if first or not jumps:
+                return self._need_region(z)
+            j = H.jumps[jumps[0]]  # the end of a discrete-time flow may lie outside the region
+            if j.source != z[0] or not j.in_guard(z[1]):
+                raise ValueError(f"jump {jumps[0]} cannot be taken in {z!r}")
+            if a or not H.discrete:
+                self._need_region(z)
+            z = H._land(z[1], j)
+            for e in jumps[1:]:
+                z = H.jump(z, e)
+            return z
+        tau, now = float(rule.period), 0.0
+        if any(t is None for _, t in events):
+            raise ValueError("give the time of each jump of the surroundings: (e, t)")
+        events = [(e, float(t)) for e, t in events]
+        times = [t for _, t in events]
+        if any(not 0 <= t <= tau for t in times) or times != sorted(times):
+            raise ValueError("the events must lie in the step, in the order of their times")
+        if first:
+            events = order + events
+        elif a:  # at the end of the step, before what the surroundings do at that instant
+            k = sum(t < tau for t in times)
+            events = events[:k] + [(a - 1, tau)] + events[k:]
+        over = False  # the controller's jump at the end is taken: nothing flows any more
+        for e, t in events:
+            ordered = a > 0 and e == a - 1
+            if not over and not (first and ordered):
+                self._need_input(z[0], u)
+                z = self._need_region(H.flow(z, u, t - now, w))
+            z, now = H.jump(z, e), t
+            over = over or (ordered and not first)
+        if over:
+            return z
+        self._need_input(z[0], u)
+        return self._need_region(H.flow(z, u, tau - now, w))
 
     def _need_input(self, m, u):
         U = self.hybrid.systems[m].input_space
@@ -805,9 +843,20 @@ class HybridStep(_SignatureMixin):
         return out
 
 
+def _events(event) -> list:
+    """The jumps of the surroundings of :meth:`HybridStep.step` as a list of ``(e, t)``; ``t``
+    is None where none is given (it is read only where they can jump at any time)."""
+    if event is None:
+        return []
+    event = list(event)
+    if event and np.ndim(event[0]) == 0:
+        event = [event]
+    return [(int(e[0]), e[1] if len(e) > 1 else None) for e in event]
+
+
 class _Surroundings:
-    """What the surroundings may do in a step: pairs ``(event, w)`` with ``event`` None or
-    ``(e, t)`` (:meth:`HybridStep.step`) and ``w`` a disturbance of some mode."""
+    """What the surroundings may do in a step: pairs ``(event, w)`` with ``event`` as in
+    :meth:`HybridStep.step` and ``w`` a disturbance of some mode."""
 
     def __init__(self, system: HybridSystem, jumps: tuple):
         self.jumps = jumps
@@ -815,7 +864,7 @@ class _Surroundings:
 
     def contains(self, d) -> bool:
         event, w = d
-        if event is not None and int(event[0]) not in self.jumps:
+        if any(e not in self.jumps for e, _ in _events(event)):
             return False
         sup = [getattr(W, "support", None) for W in self.disturbances]
         return w is None or any(
