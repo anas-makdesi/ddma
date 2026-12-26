@@ -50,6 +50,18 @@ def _hand(delta_wanted=None, F=-0.9, n=None):
                                 K=np.zeros((1, 1)), R=np.eye(1))  # fmt: skip
 
 
+def test_read_as_a_distance_until_the_grid_is_left():
+    """delta = 0 here, but from the last cells the finite model leaves its grid with 29 % in one
+    step. Its outside state has no output, so the claim must say that it ends there."""
+    a = _hand(F=0.0).as_abstraction(core.FinitePointPartition([[-1.0], [0.0], [1.0]]))
+    claim = core.relation_distance(a, 20).claim
+    assert claim.value == 0.0 and "without an output" in claim.until
+    model, outside = a.abstract.stochastic_transitions(), a.relation.witness.outside
+    assert not model.enabled_mask[outside].any()
+    rows = np.argwhere(model.enabled_mask) @ [model.n_inputs, 1]
+    assert max(model.row(k)[outside] for k in rows) == pytest.approx(0.293, abs=1e-3)
+
+
 # ------------------------------------------------------------------ the coupling
 
 

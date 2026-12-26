@@ -209,6 +209,7 @@ from .goals import (
     tree_goal_needs,
 )
 from .guarantees import (
+    REACHED_AND_KNOWN,
     Assumption,
     ChainTransfer,
     Citation,
@@ -218,6 +219,7 @@ from .guarantees import (
     ControlledInvariance,
     CostBound,
     ErrorBound,
+    ExpectedCost,
     Guarantee,
     ModelContainment,
     NoController,
@@ -255,6 +257,7 @@ from .hybrid_finite import (
     RateFlow,
     build_hybrid_abstraction,
 )
+from .input_costs import CostBounds, InputCosts, QuadraticCost, expected_cost_bounds
 from .input_vectors import VectorInputTransitions, vector_input_abstraction
 from .interconnection import LinearCoupling, Network, interconnect
 from .invariant_sets import CellSet, InvariantSet, invariant_set
@@ -317,6 +320,7 @@ from .noise import (
     UniformNoise,
     clopper_pearson,
 )
+from .observation import Observation, seen_by
 from .partitions import BoxCells, FinitePointPartition, Partition
 from .polytope import Polytope, as_polytope
 from .probability_errors import (
@@ -326,6 +330,7 @@ from .probability_errors import (
     lipschitz_error,
     markov_abstraction,
     smallest_delta,
+    total_variation_bound,
     with_bounded_noise,
 )
 from .products import ProductSet, product
@@ -409,6 +414,22 @@ from .relations import (
     relation_kind,
     relation_kinds,
 )
+from .run_distance import (
+    CostTracker,
+    FiniteDistance,
+    GapAbove,
+    GapChances,
+    LargestGap,
+    Mismatch,
+    RandomDistance,
+    RunCost,
+    SumOfGaps,
+    gap_chances,
+    output_gaps,
+    random_distance,
+    register_distance_reader,
+    relation_distance,
+)
 from .sampling import (
     ANY_TRUE_TRANSITIONS,
     ANY_TRUE_TRANSITIONS_READ,
@@ -429,6 +450,7 @@ from .sampling import (
     sampling_schemes,
 )
 from .semiexplicit import NotIndexOneError, SemiExplicitSystem, unique_algebraic_solution
+from .sensors import NoisySensor, SensedAbstraction, reading_ranges, sensed_abstraction
 from .sets import (
     Box,
     BoxBounded,
@@ -601,6 +623,7 @@ __all__ = [
     "FiniteStochasticModel",
     "FiniteStochasticSystem",
     "ProbabilityBounds",
+    "ExpectedCost",
     "ProbabilityError",
     "RefinedPolicy",
     "RememberingPolicy",
@@ -615,11 +638,26 @@ __all__ = [
     "ModeTransitions",
     "ModeVectorTransitions",
     "random_mode_abstraction",
+    "CostTracker",
+    "FiniteDistance",
+    "GapAbove",
+    "GapChances",
+    "LargestGap",
+    "Mismatch",
+    "RandomDistance",
+    "RunCost",
+    "SumOfGaps",
+    "gap_chances",
+    "output_gaps",
+    "random_distance",
+    "register_distance_reader",
+    "relation_distance",
     "largest_coupling",
     "lipschitz_error",
     "markov_abstraction",
     "probability_bounds",
     "smallest_delta",
+    "total_variation_bound",
     "with_bounded_noise",
     "AffineNoise",
     "BoxProbability",
@@ -632,6 +670,10 @@ __all__ = [
     "LandingRanges",
     "LandingRangesPerInput",
     "NoiseLaw",
+    "NoisySensor",
+    "Observation",
+    "REACHED_AND_KNOWN",
+    "seen_by",
     "Normal1D",
     "SampledNoise",
     "StochasticDynamics",
@@ -874,6 +916,9 @@ __all__ = [
     "PlanTransitions",
     "ReadingModel",
     "Readings",
+    "SensedAbstraction",
+    "reading_ranges",
+    "sensed_abstraction",
     "MarkovTransitions",
     "FactoredTransitions",
     "ProbabilityResult",
@@ -1049,6 +1094,10 @@ __all__ = [
     "relation_kind",
     "relation_kinds",
     "vector_input_abstraction",
+    "CostBounds",
+    "InputCosts",
+    "QuadraticCost",
+    "expected_cost_bounds",
     "with_output",
 ]
 

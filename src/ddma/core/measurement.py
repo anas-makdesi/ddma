@@ -50,10 +50,12 @@ The pieces:
 - :class:`MeasuredController`: the refined controller that takes readings, with a closed-loop
   simulation.
 
-Late and lost readings are in :mod:`ddma.methods.late_readings`.
+Late and lost readings are in :mod:`ddma.methods.late_readings`, delays shorter than a period
+(Liu and Ozay 2016, Thm. 4.2) in :mod:`ddma.methods.short_delays`.
 
-Room left on purpose: delays shorter than a period (Liu and Ozay 2016, Thm. 4.2) are a later
-step; controllers with memory of the readings (Majumdar,
+The record that joins a sensor with losses and delays is :class:`ddma.core.Observation`.
+
+Room left on purpose: controllers with memory of the readings (Majumdar,
 Ozay, Schmuck 2020) are in :mod:`ddma.core.knowledge` (CR-6, step 2); readings with
 probabilities, on finite random models, are in :mod:`ddma.core.readings`. What the controller
 knows is a record (:class:`Measurement`), not only a set, for that reason.
@@ -66,7 +68,7 @@ from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
 
-from .guarantees import Citation
+from .guarantees import REACHED_AND_KNOWN, Citation
 from .sets import boxes_inside
 
 __all__ = [
@@ -93,20 +95,34 @@ LIU_OZAY = Citation("liu2016finite", "Def. 3.1, Thm. 4.2 (robustness margins, co
 
 @runtime_checkable
 class Measurement(Protocol):
-    """What the controller reads, as the builder needs it.
+    """A sensor: what one reading says about the state it was taken of. Errors with a hard limit
+    (:class:`BoxMeasurement`) and with a known law (:class:`ddma.core.NoisySensor`) answer the
+    same questions; :class:`ddma.core.Observation` adds losses and delays.
 
     - ``n_x``, ``n_y``: state and reading dimensions;
+    - ``uses_input``: whether the reading depends on the input too;
+    - ``unmeasured``: the coordinates that are not read on their own;
     - ``consistent_box(ylo, yhi, X)``: rows of boxes (k, n_x) containing every state of the
       box ``X`` that may be read in the reading boxes ``[ylo, yhi]`` (k, n_y), and a mask (k,)
       that is False when no state of ``X`` may be read there;
     - ``reading_box(xlo, xhi)``: rows of boxes (k, n_y) containing every reading of every state
       of the boxes ``[xlo, xhi]`` (k, n_x);
-    - ``read(x, rng)``: one reading per row of ``x`` (for simulation);
+    - ``box_range(x_lo, x_hi, lo, hi, u_lo, u_hi)``: bounds ``(least, most)``, (cells, boxes)
+      each, on the probability that a reading lies in the closed box ``[lo, hi]``, over all states
+      of each cell;
+    - ``read(x, rng, u=, error=)``: one reading per row of ``x`` (for simulation). ``error``: the
+      part of the error with a hard limit;
     - ``describe()``, ``to_dict()``.
     """
 
     n_x: int
     n_y: int
+    uses_input: bool
+
+    @property
+    def unmeasured(self) -> tuple:
+        """The coordinates that are not read on their own."""
+        ...
 
     def consistent_box(self, ylo, yhi, X):
         """States of ``X`` that may be read in the boxes ``[ylo, yhi]``."""
@@ -116,14 +132,46 @@ class Measurement(Protocol):
         """Readings of the states of the boxes ``[xlo, xhi]``."""
         ...
 
-    def read(self, x, rng=None):
+    def box_range(self, x_lo, x_hi, lo, hi, u_lo=None, u_hi=None):
+        """Lowest and highest probability of the reading boxes ``[lo, hi]`` per cell."""
+        ...
+
+    def read(self, x, rng=None, *, u=None, error=None):
         """One reading per row of ``x``."""
+        ...
+
+    def describe(self) -> str:
+        """One line in words."""
+        ...
+
+    def to_dict(self) -> dict:
+        """Plain-data form."""
         ...
 
 
 def _box_arrays(X):
     lo, hi = np.asarray(X.lo, float), np.asarray(X.hi, float)
     return lo, hi
+
+
+def bounded_sensor(seen, X, method: str):
+    """``(sensor, R)`` for a ``method`` that counts on the worst case: the sensor of ``seen``
+    and the box ``R`` of all its readings of states of ``X``. ValueError when the readings have
+    no hard limit or depend on the input."""
+    from .sets import Box
+
+    sensor = seen.sensor_for(np.size(X.lo))
+    if sensor.n_x != np.size(X.lo):
+        raise ValueError(f"X has dimension {np.size(X.lo)}, the sensor reads {sensor.n_x}")
+    if sensor.uses_input:
+        raise ValueError(f"{method} cannot handle readings that depend on the input")
+    lo, hi = sensor.reading_box(*_box_arrays(X))
+    if not (np.all(np.isfinite(lo)) and np.all(np.isfinite(hi))):
+        raise ValueError(
+            f"{method} needs readings with a hard limit; for noise without one use "
+            "ddma.core.sensed_abstraction, which works with probabilities"
+        )
+    return sensor, Box(lo, hi)
 
 
 @dataclass(frozen=True, eq=False)
@@ -147,6 +195,7 @@ class BoxMeasurement:
     error: Any = 0.0
     measured: tuple | None = None
     name: str = field(default="box_measurement")
+    uses_input = False  # not a field: no reading of this kind depends on the input
 
     def __post_init__(self):
         n = int(self.n_x)
@@ -233,10 +282,23 @@ class BoxMeasurement:
         lo, hi = self.reading_box(*_box_arrays(X))
         return Box(lo, hi)
 
-    def read(self, x, rng=None, error=None):
+    def box_range(self, x_lo, x_hi, lo, hi, u_lo=None, u_hi=None):
+        """``(least, most)``, (cells, boxes) each: bounds on the probability of a reading in the
+        closed box ``[lo, hi]`` over the states of a cell, however the error in its box is
+        chosen. ``least`` is 1 when every reading lies in the box, ``most`` is 0 when none
+        does [elementary, R-0303]. Sums are rounded outward."""
+        rlo, rhi = self.reading_box(np.atleast_2d(x_lo), np.atleast_2d(x_hi))
+        rlo = np.nextafter(rlo, -np.inf)[:, None]
+        rhi = np.nextafter(rhi, np.inf)[:, None]
+        lo, hi = np.atleast_2d(np.asarray(lo, float)), np.atleast_2d(np.asarray(hi, float))
+        least = np.all((rlo >= lo) & (rhi <= hi), axis=2)
+        most = np.all((rlo <= hi) & (rhi >= lo), axis=2)
+        return least.astype(float), most.astype(float)
+
+    def read(self, x, rng=None, *, u=None, error=None):
         """Readings of the rows of ``x`` (k, n_x): ``x_I + v`` with ``v`` drawn uniformly from
         the error box (``rng``: a NumPy generator; None draws with a fresh default one), or
-        the given ``error`` (k, n_y) (checked to lie in the box)."""
+        the given ``error`` (k, n_y) (checked to lie in the box). ``u`` is not used."""
         x = np.atleast_2d(np.asarray(x, float))
         if error is None:
             rng = np.random.default_rng() if rng is None else rng
@@ -280,15 +342,17 @@ class MeasuredOracle:
     the construction.
     """
 
-    def __init__(self, oracle, measurement, X):
+    def __init__(self, oracle, seen, X):
+        from .observation import Observation
+
         self.oracle = oracle
-        self.measurement = measurement
+        seen = Observation.of(seen).without("losses", "delay", method="an oracle on readings")
+        self.measurement, self.reading_space = bounded_sensor(seen, X, "an oracle on readings")
         self.X = X
         self.name = f"measured({getattr(oracle, 'name', 'oracle')})"
         self.sources = tuple(
             dict.fromkeys(tuple(getattr(oracle, "sources", ())) + MEASUREMENT_SOURCES)
         )
-        self.reading_space = measurement.reading_space(X)
         self.oracle_margin = getattr(oracle, "margin", 0.0)
 
     def assumption(self):
@@ -372,6 +436,7 @@ def _measured_class():
 
         method_name = "ddma.measured"
         measurement = None
+        seen = None
         state_box = None
         oracle_name = ""
 
@@ -443,7 +508,7 @@ def _measured_class():
 
 def build_measured_abstraction(
     oracle,
-    measurement,
+    seen,
     X,
     inputs,
     cells,
@@ -458,7 +523,10 @@ def build_measured_abstraction(
       ``box_image(lo, hi, u)`` contains every successor of every state of the box under ``u``
       and every disturbance; it is asked about boxes inside ``X`` (the states that may be read
       in a reading cell);
-    - ``measurement``: what the controller reads (:class:`BoxMeasurement`);
+    - ``seen``: what the controller reads: a sensor whose readings have a hard limit
+      (:class:`BoxMeasurement`, or a :class:`ddma.core.NoisySensor` with bounded noise, whose
+      probabilities are then not used), or an :class:`ddma.core.Observation` without losses and
+      delay;
     - ``X``: the box of true states (pairs whose successors may leave it are disabled);
     - ``inputs``: input points (p, m); ``cells``: reading cells per read axis, uniform on the
       reading space :math:`X_I + V` (or a :class:`ddma.RectangularPartition`,
@@ -471,14 +539,18 @@ def build_measured_abstraction(
     :class:`MeasuredController`.
     """
     from ..methods.symbolic import build_box_abstraction
+    from .observation import Observation
     from .relations import CellInputs, Relation
 
-    if int(np.asarray(X.lo).size) != measurement.n_x:
-        raise ValueError(
-            f"X has dimension {np.asarray(X.lo).size}, the measurement {measurement.n_x}"
-        )
-    mo = MeasuredOracle(oracle, measurement, X)
-    R = mo.reading_space
+    seen = Observation.of(seen).without(
+        "losses",
+        "delay",
+        method="a grid of reading cells",
+        instead="build it without them and pass it to ddma.methods.late_readings "
+        "(LostReadings, late_safety)",
+    )
+    mo = MeasuredOracle(oracle, seen, X)
+    measurement, R = mo.measurement, mo.reading_space
     base = build_box_abstraction(
         mo.box_image,
         R,
@@ -507,7 +579,7 @@ def build_measured_abstraction(
     cls = _measured_class()
     out = cls.__new__(cls)
     out.__dict__.update(base.__dict__)
-    out.measurement = measurement
+    out.measurement, out.seen = measurement, seen
     out.state_box = _as_box(X)
     out.oracle_name = getattr(oracle, "name", "oracle")
     out._relation = Relation(
@@ -621,16 +693,22 @@ class MeasuredController:
         self.target = None if target is None else np.asarray(target, bool).ravel()
 
     @property
+    def seen(self):
+        """What the controller sees (:class:`ddma.core.Observation`)."""
+        return self.abstraction.seen
+
+    @property
     def guarantee(self):
-        """``SpecificationSatisfied`` ("safety" for a controller without values, "reach_avoid"
-        otherwise) for the loop in which the controller reads the state with the error of the
+        """``SpecificationSatisfied`` ("safety" for a controller without values, otherwise
+        "reached and known", :data:`ddma.core.REACHED_AND_KNOWN`)
+        for the loop in which the controller reads the state with the error of the
         measurement: [reissig2017feedback] Thm. VI.4 and Cor. VI.5 (the abstract controller
         fed with a cell of :math:`\\hat Q = Q \\circ P_2` solves the concrete problem), the
         fixed points of Tabuada 2009 (Thm. 6.6 safety, Thm. 6.10 reach), labels from
         :func:`cells_inside` (R-0075). Depends on the abstraction's guarantee."""
         from .guarantees import Guarantee, SpecificationSatisfied
 
-        spec = "safety" if self.controller.value is None else "reach_avoid"
+        spec = "safety" if self.controller.value is None else REACHED_AND_KNOWN
         game = (
             Citation("tabuada2009verification", "Thm. 6.6")
             if spec == "safety"
@@ -650,7 +728,8 @@ class MeasuredController:
                 "set) [elementary]; holds at the sampling instants, from every state whose "
                 "first reading falls in a winning cell (every later reading then falls in a "
                 "successor cell, which is winning)"
-            ),
+            )
+            + self.seen.caveat,
         )
 
     def cell(self, y) -> int:
@@ -661,8 +740,9 @@ class MeasuredController:
         """True when the reading's cell is in the controller's winning set."""
         return bool(self.controller.domain[self.cell(y)])
 
-    def reached(self, y) -> bool:
-        """True when the reading's cell is in the target (reach-avoid)."""
+    def knows_reached(self, y) -> bool:
+        """True when the reading's cell is in the target (reach-avoid): then the state is in it,
+        and the controller knows it. The state can be there without this being True."""
         return self.target is not None and bool(self.target[self.cell(y)])
 
     def allowed_inputs(self, y) -> np.ndarray:
@@ -683,7 +763,9 @@ class MeasuredController:
 
     def closed_loop(self, x0, step, n_steps: int, rng=None, pick: str = "first"):
         """Simulate the loop: read, choose, step. ``step(x, u) -> x_next`` (one state (n,),
-        one input (m,)), ``rng`` draws the measurement errors (uniform in the box). Stops early
+        one input (m,)), ``rng`` draws the measurement errors
+        (:meth:`Measurement.read`: uniform in the box; for a :class:`ddma.core.NoisySensor` its
+        noise, with the offset at the centre of its box). Stops early
         when a reading falls in the target. Returns ``(xs, ys, us)``: states (T+1, n), readings
         (T+1 or T, n_y), inputs (T, m)."""
         rng = np.random.default_rng() if rng is None else rng
@@ -692,7 +774,7 @@ class MeasuredController:
         for _ in range(int(n_steps)):
             y = self.measurement.read(x[None], rng)[0]
             ys.append(y)
-            if self.reached(y):
+            if self.knows_reached(y):
                 break
             u = self(y, pick=pick, rng=rng)
             us.append(u)

@@ -42,7 +42,7 @@ import numpy as np
 
 from .finite import _mask
 
-__all__ = ["highest_reach", "lowest_reach", "solve_unlimited"]
+__all__ = ["centred_excess", "highest_reach", "lowest_reach", "solve_unlimited"]
 
 #: amounts added per step; the bounds lose this times the expected number of steps
 DELTAS = (1e-12, 1e-10, 1e-8, 1e-6)
@@ -84,16 +84,28 @@ def _mean(rows, V, start=None):
     return np.bincount(row, weights=prob * v, minlength=ptr.size - 1)
 
 
-def _mean_error(rows, V, start):
-    """What the rounding of ``_mean(rows, V, start)`` cannot exceed: relative to the sum of the
-    absolute terms, so 0 for a row that stays where ``V`` is equal. A difference, a product
+def product_above(prob, value):
+    """``prob * value`` (``prob >= 0``), except that a product below the smallest normal number,
+    which may be lost, is replaced by that number when it is positive and by 0 when it is negative.
+    So a positive product never counts as 0."""
+    out, tiny = prob * value, np.finfo(float).tiny
+    lost = (np.abs(out) < tiny) & (prob > 0)
+    return np.where(lost, np.where(value > 0, tiny, 0.0), out)
+
+
+def centred_excess(rows, V, centre):
+    """The mean of ``V - centre[i]`` over the ``i``-th row, plus what its rounding cannot exceed:
+    relative to the sum of the
+    absolute terms, so 0 for a row that stays where ``V`` is ``centre``. A difference, a product
     and a probability of :meth:`~ddma.core.IntervalTransitions.extreme` are off by a few units of
     rounding each, the sum by one unit per term [elementary]. A model with its own ``extreme`` must
     keep the relative error of its probabilities as small."""
     ptr, idx, prob = rows
     row = _rows_of(ptr)
-    size = np.bincount(row, weights=prob * np.abs(V[idx] - V[start][row]), minlength=ptr.size - 1)
-    return (np.diff(ptr) + 5) * np.finfo(float).eps * size
+    v = V[idx] - centre[row]
+    drift = np.bincount(row, weights=product_above(prob, v), minlength=ptr.size - 1)
+    size = np.bincount(row, weights=prob * np.abs(v), minlength=ptr.size - 1)
+    return drift + (np.diff(ptr) + 5) * np.finfo(float).eps * size
 
 
 def _select(rows, keep):
@@ -158,17 +170,7 @@ def lowest_reach(model, pairs, goal, deltas=None, certain: bool = True) -> np.nd
     zero = goal.astype(float)
     state = pairs // model.n_inputs
     pairs = pairs[~goal[state]]
-    # Z: the states from which the goal can be avoided for ever
-    Z, has = ~goal, np.zeros(n, bool)
-    has[state] = True
-    while True:
-        can = model.confined(Z.astype(np.int64), pairs)[0]
-        stay = np.zeros(n, bool)
-        stay[pairs[can] // model.n_inputs] = True
-        new = Z & (stay | ~has)
-        if np.array_equal(new, Z):
-            break
-        Z = new
+    Z = _avoidable(model, pairs, goal)
     # states that no move can take to Z reach the goal with probability 1
     sure = goal | ((_layers(model, pairs, Z) < 0) & ~Z) if certain else goal
     zero[sure] = 1.0
@@ -213,6 +215,23 @@ def lowest_reach(model, pairs, goal, deltas=None, certain: bool = True) -> np.nd
         if np.all((_mean(rows, L, state) >= delta / 2) | (L[state] == 0)):
             return L
     return zero
+
+
+def _avoidable(model, pairs, goal) -> np.ndarray:
+    """The states from which ``goal`` can be avoided for ever with certainty, when the input among
+    ``pairs`` (none of them in the goal) and the distribution are picked against it; states
+    without a pair count."""
+    n = model.n_states
+    Z, has = ~goal, np.zeros(n, bool)
+    has[pairs // model.n_inputs] = True
+    while True:
+        can = model.confined(Z.astype(np.int64), pairs)[0]
+        stay = np.zeros(n, bool)
+        stay[pairs[can] // model.n_inputs] = True
+        new = Z & (stay | ~has)
+        if np.array_equal(new, Z):
+            return Z
+        Z = new
 
 
 def _layers(model, pairs, goal) -> np.ndarray:
@@ -331,7 +350,8 @@ def highest_reach(model, pairs, goal, deltas=None) -> np.ndarray:
         rows = model.extreme(bound, True, pairs)
         drift = _mean(rows, bound, state)
         # where a run can circle, rounding upwards: only moves that leave count, however rare
-        circle = drift + _mean_error(rows, bound, state) <= 0
+        circle = np.ones(state.size, bool)
+        circle[loop] = model.excess(bound, bound[state[loop]], pairs[loop]) <= 0
         if np.all(np.where(loop, circle, drift <= -delta / 2) | (bound[state] == 1)):
             return bound
     U[free] = 1.0

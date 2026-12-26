@@ -57,6 +57,7 @@ from ..core.finite import ExplicitTransitions, _use_cpp
 from ..core.finite_stochastic import (
     SUM_TOLERANCE,
     IntervalTransitions,
+    ShiftedTransitions,
     StochasticTransitions,
     _rows_of,
     _take,
@@ -482,7 +483,7 @@ class TransportTransitions(StochasticTransitions):
         return out
 
     def _confined_to(self, label, want, pairs):
-        """:meth:`confined` with the wanted label per pair (:class:`_ShiftedTransitions` needs a
+        """:meth:`confined` with the wanted label per pair (:class:`ShiftedTransitions` needs a
         label that is not the one of the pair's own state)."""
         cost = self._label_costs(label, want, pairs)
         can = cost <= self.budget * (1 + _TOLERANCE)
@@ -570,9 +571,9 @@ class TransportTransitions(StochasticTransitions):
         return bool(result.fun <= self.budget * (1 + _TOLERANCE) + tol * max(cost.max(), 1e-300))
 
     # ------------------------------------------------------------------ other models
-    def embedded(self, n_inputs: int, at, pairs, stride: int, shift) -> _ShiftedTransitions:
+    def embedded(self, n_inputs: int, at, pairs, stride: int, shift) -> ShiftedTransitions:
         """See :meth:`ddma.core.StochasticTransitions.embedded`."""
-        return _ShiftedTransitions(self, n_inputs, at, pairs, stride, shift)
+        return ShiftedTransitions(self, n_inputs, at, pairs, stride, shift)
 
     def to_intervals(self) -> tuple[IntervalTransitions, bool]:
         """The smallest interval model that contains this one, in the manner of
@@ -596,118 +597,6 @@ class TransportTransitions(StochasticTransitions):
             upper[e] = self.mean(V, True, pairs)[number[row[e]]]
         lower, upper = np.clip(lower, 0, 1), np.clip(upper, 0, 1)
         return IntervalTransitions(self.n_inputs, ptr, idx, np.minimum(lower, upper), upper), True
-
-
-class _ShiftedTransitions(StochasticTransitions):
-    """The product form of :class:`TransportTransitions`: pair ``at[i]`` holds the distributions of
-    the pair ``pairs[i]`` of ``base`` with each next state :math:`q'` renamed
-    ``q' * stride + shift[i]``. Nothing is copied: every question is put to ``base``, once per
-    different shift."""
-
-    def __init__(self, base: TransportTransitions, n_inputs, at, pairs, stride, shift):
-        self.base, self._n_inputs, self.stride = base, int(n_inputs), int(stride)
-        self._at, self._pair = np.asarray(at, np.int64), base._pairs(pairs)
-        self._shift = np.asarray(shift, np.int64)
-        size = self.n_states * self._n_inputs
-        if self._at.shape != self._pair.shape or np.any(np.diff(self._at) <= 0):
-            raise ValueError("at must be increasing, with one entry per pair")
-        if self._shift.shape != self._pair.shape:
-            raise ValueError("shift needs one entry per pair")
-        if self._at.size and (self._at[0] < 0 or self._at[-1] >= size):
-            raise ValueError("a pair number of the new model is out of range")
-        if self._shift.size and (self._shift.min() < 0 or self._shift.max() >= self.stride):
-            raise ValueError("shift must lie in 0..stride - 1")
-        self._place = np.full(size, -1)
-        self._place[self._at] = np.arange(self._at.size)
-
-    @property
-    def n_states(self) -> int:
-        """States of ``base`` times ``stride``."""
-        return self.base.n_states * self.stride
-
-    @property
-    def n_inputs(self) -> int:
-        """:math:`|P|`."""
-        return self._n_inputs
-
-    @property
-    def enabled_mask(self) -> np.ndarray:
-        """(|Q|, |P|) bool."""
-        return (self._place >= 0).reshape(self.n_states, self._n_inputs)
-
-    def _groups(self, pairs):
-        """``(shift, positions in pairs, pairs of base)`` per different shift."""
-        place = self._place[pairs]
-        shift = self._shift[place]
-        for z in np.unique(shift):
-            i = np.flatnonzero(shift == z)
-            yield int(z), i, self._pair[place[i]]
-
-    def _joined(self, n: int, parts):
-        """Rows given per group as ``(positions, ptr, idx, ...)``, put in the order of the pairs."""
-        size = np.zeros(n, np.int64)
-        for i, ptr, *_ in parts:
-            size[i] = np.diff(ptr)
-        out = np.append(0, np.cumsum(size))
-        columns = []
-        for c in range(len(parts[0]) - 2 if parts else 0):
-            a = np.zeros(out[-1], parts[0][c + 2].dtype)
-            for i, ptr, *rest in parts:
-                a[np.repeat(out[i] - ptr[:-1], np.diff(ptr)) + np.arange(ptr[-1])] = rest[c]
-            columns.append(a)
-        return out, *columns
-
-    def mean(self, V, highest: bool = False, pairs=None, backend: str = "auto") -> np.ndarray:
-        """See :class:`TransportTransitions`."""
-        V, pairs = self._values(V), self._pairs(pairs)
-        out = np.zeros(pairs.size)
-        for z, i, k in self._groups(pairs):
-            out[i] = self.base.mean(V[z :: self.stride], highest, k, backend)
-        return out
-
-    def extreme(self, V, highest: bool = False, pairs=None):
-        """See :class:`TransportTransitions`."""
-        V, pairs = self._values(V), self._pairs(pairs)
-        parts = []
-        for z, i, k in self._groups(pairs):
-            ptr, idx, prob = self.base.extreme(V[z :: self.stride], highest, k)
-            parts.append((i, ptr, idx * self.stride + z, prob))
-        if not parts:
-            return np.zeros(1, np.int64), np.zeros(0, np.int64), np.zeros(0)
-        return self._joined(pairs.size, parts)
-
-    def confined(self, label, pairs=None):
-        """See :class:`TransportTransitions`."""
-        pairs, label = self._pairs(pairs), np.asarray(label)
-        if label.shape != (self.n_states,):
-            raise ValueError(f"label must have {self.n_states} entries")
-        label = np.unique(label, return_inverse=True)[1].astype(np.int64)
-        want = label[pairs // self._n_inputs]
-        can, parts = np.zeros(pairs.size, bool), []
-        for z, i, k in self._groups(pairs):
-            ok, ptr, idx = self.base._confined_to(label[z :: self.stride], want[i], k)
-            can[i] = ok
-            parts.append((i[ok], ptr, idx * self.stride + z))
-        if not can.any():
-            return can, np.zeros(1, np.int64), np.zeros(0, np.int64)
-        number = np.cumsum(can) - 1  # rows of the pairs that can
-        ptr, idx = self._joined(int(can.sum()), [(number[i], *rest) for i, *rest in parts])
-        return can, ptr, idx
-
-    def support(self) -> ExplicitTransitions:
-        """See :class:`TransportTransitions`."""
-        every = np.zeros(self.n_states, np.int64)
-        _, ptr, idx = self.confined(every, self._at)
-        count = np.zeros(self._place.size, np.int64)
-        count[self._at] = np.diff(ptr)
-        return ExplicitTransitions(self.enabled_mask, np.append(0, np.cumsum(count)), idx)
-
-    def _contains(self, pair: int, gamma, tol: float) -> bool:
-        place = self._place[pair]
-        mine = gamma[self._shift[place] :: self.stride]
-        if abs(gamma.sum() - mine.sum()) > tol:
-            return False
-        return self.base._contains(int(self._pair[place]), mine, tol)
 
 
 # ------------------------------------------------------------------ the abstraction

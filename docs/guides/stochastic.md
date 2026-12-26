@@ -160,7 +160,7 @@ r.policy  # (states, memory): input 0 in state 1
   not depend on it. In the tests `limit - lower` is below $10^{-8}$.
 - For a system with a real state, {func}`~ddma.synthesis.random_goals.automaton_bounds` carries the
   bounds over ({doc}`random-guarantees`).
-- A model of your own also needs `embedded` (the product with an automaton).
+- A model of your own also needs `embedded` (the product with an automaton), or `numbered` and `input_pieces` when its inputs are vectors.
 
 ## Expected cost
 
@@ -191,6 +191,9 @@ r.policy  # an input per step and state, -1 to stop
   worst-case solvers. `may_stop=False` makes every run last exactly $N$ steps.
 - **Without probabilities** (`SetValuedTransitions.from_transitions`) `upper` is the worst-case
   cost of {func}`~ddma.core.value_iteration` for the same horizon.
+- **Input vectors.** For a model of {func}`~ddma.core.vector_input_abstraction` give the costs as
+  {class}`~ddma.core.InputCosts`; `horizon=None` then goes on until the run ends ({doc}`random-guarantees`,
+  section on costs).
 - With costs of 0 and 1 the reach-avoid probability comes back as 1 minus the cost (R-0094,
   item 5).
 
@@ -267,7 +270,7 @@ r.lower[0], r.policy.shape  # 0.0, (2, 1): leaving state 0 is allowed, but not g
 numbered inputs ({doc}`R-0142 </theory/R-0142>`). Where a run can circle for ever, the search over a continuous set may be
 too inexact for this check; then `limit` or `upper` is 1 there.
 
-For a real system with input vectors see {doc}`random-guarantees`. Temporal logic and costs still need numbered inputs.
+For a real system with input vectors see {doc}`random-guarantees`, also for temporal logic ([R-0288](../theory/R-0288.md)) and for costs ([R-0289](../theory/R-0289.md)). For the models of this section costs and temporal logic still need numbered inputs.
 {func}`~ddma.methods.continuous_inputs.frozen_model` turns the inputs of a controller into numbers for those solvers.
 
 {class}`~ddma.methods.continuous_inputs.MixedInputs` is for inputs that are drawn at random, with

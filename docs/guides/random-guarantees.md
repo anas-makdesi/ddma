@@ -64,7 +64,64 @@ With the three inputs $-1, 0, 1$ the same system gets only 0.846, with five inpu
 - **`b.limit`**: no controller of the finite model guarantees more than this, so `b.limit - b.lower` is what the search may have missed. It is loose when the system has a disturbance, or when an extreme next state comes from the inside of a cell.
 - **Size.** Made for one or two inputs. Each further input multiplies the number of pieces.
 - **No time limit** (`horizon=None`) works too; the controller then uses the same input in a cell at every step.
-- **Not yet:** temporal logic, costs, and noise known only from samples. Use numbered inputs there.
+- **Not yet:** noise known only from samples. Use numbered inputs there.
+- **Costs** instead of probabilities: next section.
+
+Goals with an order work too ({doc}`stochastic`, section on temporal logic): *first the gate, then the train, and never leave the track*. The automaton below is the memory of the controller. State 0 waits for the gate, state 1 for the train, state 2 is done.
+
+```python
+from ddma.core import read_hoa
+from ddma.synthesis.random_goals import automaton_bounds
+
+order = read_hoa("""HOA: v1
+States: 3
+Start: 0
+AP: 3 "gate" "train" "track"
+Acceptance: 1 Inf(0)
+--BODY--
+State: 0
+[0&2] 1
+[!0&2] 0
+State: 1
+[1&2] 2
+[!1&2] 1
+State: 2
+[t] 2 {0}
+--END--""")
+sets = {
+    "gate": core.Box([0.6], [1.0]),
+    "train": core.Box([-1.0], [-0.6]),
+    "track": core.Box([-1.0], [1.0]),
+}
+model = core.vector_input_abstraction(system, grid, tol=0.01)
+b = automaton_bounds(model, order, sets)
+b.at([0.05])  # (0.805, 0.999)
+u, memory = b.controller.choose([0.75], 0)  # at the gate: the memory goes from 0 to 1
+```
+
+The three inputs $-1, 0, 1$ guarantee only 0.597 here, five inputs 0.725. `b.model.limit` is 0.814: no other choice of inputs guarantees more than that on this grid. The proof is on
+[R-0288](../theory/R-0288.md). The search takes seconds for tens of cells and about half a minute for 256 cells with two inputs; a larger `tol` makes it faster.
+
+## What a run costs on average
+
+Instead of a probability you can bound the average cost of a run. Say every step costs 1, an input $u$ costs $2 u^2$ more, the run ends when the state is in $[-0.25, 0.25]$, and leaving the grid costs 50:
+
+```python
+grid40 = ddma.RectangularPartition.uniform([-2], [2], [40])
+model = core.vector_input_abstraction(system, grid40)
+cost = core.QuadraticCost(constant=1.0, input_weight=2.0)
+b = core.expected_cost_bounds(model, None, cost, target=core.Box([-0.25], [0.25]), outside=50.0)
+b.at([1.5])  # (3.78, 5.10)
+b.controller.choose([1.5], 0)  # -0.59: not at full power, -1 would cost too much
+```
+
+From $x = 1.5$ the controller pays at most 5.10 on average, and no controller with any inputs in $[-1, 1]$ pays less than 3.78. With 20 cells the numbers are 3.12 and 5.38.
+
+- `horizon=None`: until the run ends in the target or outside the grid. A run that never ends counts as infinitely expensive, so a finite `b.upper` also proves that the run ends. With a number of steps `N`, `final=` is the price of the state after the last step.
+- {class}`~ddma.core.QuadraticCost` has a constant, a quadratic part in the state, and a quadratic and a linear part in the input. The cost must be at least 0 everywhere.
+- `outside` must be a finite price. The bounds are about this price too: with a small one, leaving the grid can be the cheapest way to end a run.
+- `b.limit`: as above, no controller of the finite model guarantees less.
+- The proof, and a room heater calculated by hand, are on [R-0289](../theory/R-0289.md). For costs of your own on the finite model see {class}`~ddma.core.InputCosts` and {func}`~ddma.core.expected_cost`.
 
 ## Independent noise in each coordinate
 
@@ -337,6 +394,11 @@ price of a larger $\delta$, and puts the system or a smaller one on a grid in on
 
 For a network of random systems, {doc}`../methods/lavaei2021compositional` gives every part its own smaller or finite model and
 bounds the error of the whole network from the errors of the parts.
+
+## How far apart two random systems are
+
+{doc}`random-distance` reads these relations as one kind of number, the distance over a whole run, and computes it exactly for
+small finite models.
 
 ## Testing a relation
 

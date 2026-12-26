@@ -174,12 +174,7 @@ def build_event_abstraction(
     out = EventGridAbstraction.__new__(EventGridAbstraction)
     out.__dict__.update(base.__dict__)
     keep = np.stack([s.inside & s.clear for s in steps], axis=1)
-    out.enabled = np.asarray(base.enabled, bool) & keep
-    if out.succ_ptr is not None:  # stored rows: a disabled pair has none
-        size = np.diff(out.succ_ptr)
-        on = np.repeat(out.enabled.ravel(), size)
-        out.succ_idx = np.asarray(out.succ_idx)[on]
-        out.succ_ptr = np.concatenate([[0], np.cumsum(np.where(out.enabled.ravel(), size, 0))])
+    keep_pairs(out, keep)
     out.rule = rule
     out.shortest_steps = np.stack([s.shortest for s in steps], axis=1)
     out.longest_steps = np.stack([s.longest for s in steps], axis=1)
@@ -189,6 +184,16 @@ def build_event_abstraction(
     if avoid is not None or stay_in is not None:
         out.between_samples = _between(avoid, stay_in, out._all_assumptions)
     return out
+
+
+def keep_pairs(abst: EventGridAbstraction, keep: np.ndarray) -> None:
+    """Disable, in place, the pairs :math:`(q, p)` with ``keep`` ((|Q|, |P|) bool) False."""
+    abst.enabled = np.asarray(abst.enabled, bool) & np.asarray(keep, bool)
+    if abst.succ_ptr is not None:  # stored rows: a disabled pair has none
+        size = np.diff(abst.succ_ptr)
+        on = np.repeat(abst.enabled.ravel(), size)
+        abst.succ_idx = np.asarray(abst.succ_idx)[on]
+        abst.succ_ptr = np.concatenate([[0], np.cumsum(np.where(abst.enabled.ravel(), size, 0))])
 
 
 def _between(avoid, stay_in, assumptions) -> Guarantee:

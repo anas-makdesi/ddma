@@ -63,12 +63,12 @@ from ..core import (
     ProbabilityError,
 )
 from ..core.builders import Scope
+from ..core.probability_errors import total_variation_bound
 from ..core.random_modes import (
     JumpSystem,
     ModeChances,
     ModeTransitions,
     _chance_assumptions,
-    _chances_apart,
     _table_chances,
     _weight_mean,
 )
@@ -779,7 +779,7 @@ def mode_density_abstraction(
             u = np.broadcast_to(slopes[z].u, (K, slopes[z].u.size))
             lo[z, 0, :K, 0], hi[z, 0, :K, 0] = law.over(z, 0, x_lo, x_hi, u, u)
             middle[z, 0, :K, 0] = law.at(z, 0, parts[z].representatives, u)
-        apart = _chances_apart(lo, hi, middle)[:, 0, :K, 0]
+        apart = total_variation_bound(middle, lo, hi)[:, 0, :K, 0]
     else:
         lo, hi = _table_chances(law)
         middle = lo
