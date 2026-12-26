@@ -152,7 +152,10 @@ def automaton_bounds(
     if not _single_valued(r.witness):
         raise NotImplementedError("the controller needs one abstract state per concrete state")
     if not has(abstraction.abstract, FiniteStochasticDynamics):
-        raise ValueError("the abstract system is not finite")
+        raise ValueError(
+            "needs a finite abstract system with numbered inputs (temporal goals with input "
+            "vectors are not offered yet)"
+        )
     finite = abstraction.abstract.stochastic_transitions()
     result = solve(finite, automaton, _state_labels(abstraction, sets))
     conditions = "upper bound: for " + (

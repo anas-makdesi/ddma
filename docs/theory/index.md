@@ -167,6 +167,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0227](R-0227.md) | one step of dynamic programming on the finite model of a network from one small table per part, without the full table; with joint inputs, an extra state for the outside, its cost, and small probabilities dropped per part [elementary] | Esmaeil Zadeh Soudjani, Abate and Majumdar 2015 (`soudjani2015dynamic`), Secs. 3, 4; Boutilier, Dearden and Goldszmidt 2000 (`boutilier2000stochastic`) | {class}`ddma.core.FactoredTransitions` |
 | [R-0239](R-0239.md) | contracts with a time limit between the parts of a network in discrete time (timetables, deadlines, back within): composition of safety promises [published]; checks with monitors, sets of states per monitor state, controllers of single parts, timetables from attractors [elementary]; "some day" does not compose | published, additions elementary; Abadi and Lamport 1995 (`abadi1995conjoining`), Thm. 3; Apaza-Perez and Girard 2021 (`apazaperez2021compositional`), Alg. 1 | {func}`ddma.core.check_contracts`, {class}`ddma.core.Promise`, {mod}`ddma.methods.promise_control`, {mod}`ddma.methods.attractivity_contracts` |
 | [R-0240](R-0240.md) | promises between the parts of a network found by a search over their sizes: valid choices keep all promises [published]; the smallest valid choice by an iteration that only grows, or none [algorithm published, proof elementary]; the largest equal share by bisection, growth of single promises, controllers that read a neighbour [elementary] | published, additions elementary; Eqtami and Girard 2019 (`eqtami2019quantitative`), Alg. 2; Saoud, Girard and Fribourg 2021 (`saoud2021contract`), Thm. 1 | {mod}`ddma.methods.promise_search`, {func}`ddma.methods.promise_control.control_part` |
+| [R-0269](R-0269.md) | a finite model of a random system that keeps the input vectors of the system: what it proves for every controller of the system, also without a time limit, and why no measurable choice of an input is needed; a bound on what the best input of a box can reach [elementary] | Delimpaltadakis et al. 2023, Secs. 5.1, 5.2 (expected rewards, stated without proof); Dutreix, Huh and Coogan 2022, Defs. 5, 6 and Sec. 5.3; rest elementary, written out | {func}`ddma.core.vector_input_abstraction`, {class}`ddma.core.VectorInputTransitions` |
 
 ## New results (statements kept private until published)
 
@@ -360,4 +361,5 @@ R-0223
 R-0227
 R-0239
 R-0240
+R-0269
 ```
