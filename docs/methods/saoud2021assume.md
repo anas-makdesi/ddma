@@ -104,7 +104,7 @@ loads in $[-1, 13]$ A and for no larger interval. The voltage for equal loads of
   allowance for rounding. The error is relative to the largest number met on the way: for `(x + 1e16) - 1e16` the bounds at $x = 1$ are 0 and the speed is 1. The guarantee lists this as
   the assumption `bounds_rounding`.
 - The boxes $K_i$ are given by the user; ddma does not search for them.
-- No contracts on whole signals (time windows, temporal logic), no controllers that enforce a contract.
+- No contracts on whole signals in continuous time, no controllers that enforce a contract. In discrete time both exist, see {doc}`../guides/composition`.
 - Components with a sampled or delayed output (Examples 7 and 8) can be declared strong in
   {func}`~ddma.methods.continuous_contracts.composition_rule`, but ddma's networks have no delays, so
   `check_network_contracts` does not cover them.

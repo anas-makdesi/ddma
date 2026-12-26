@@ -1,0 +1,25 @@
+two parts, as in the paper (<t>; paper: <t>)
+  rounds after round 0: 3 (paper: 6); the attractors lie in the targets; promises proven: True
+  basin: 87.6% of all start states, up to 24.00, 24.00 per part
+  round  from step  attractors (every room of the part)
+      0          4  [17.20, 22.80] [17.20, 22.80]
+      1         11  [18.08, 21.92] [18.08, 21.92]
+      2         17  [18.88, 21.12] [18.88, 21.12]
+      3         18  [19.04, 20.96] [19.04, 20.96]
+every room a part of its own, distance measured to 20 (<t>)
+  rounds after round 0: 6 (paper: 6); the attractors lie in the targets; promises proven: True
+  basin: 71.6% of all start states, up to 23.36, 23.36, 23.36, 23.36 per part
+  round  from step  attractors (every room of the part)   Fig. 1
+      0          1  [16.64, 23.36] [16.64, 23.36] [16.64, 23.36] [16.64, 23.36]   [16.64, 23.36]
+      1          4  [17.12, 22.88] [17.12, 22.88] [17.12, 22.88] [17.12, 22.88]   [17.12, 22.90]
+      2          8  [17.60, 22.40] [17.60, 22.40] [17.60, 22.40] [17.60, 22.40]   [17.60, 22.40]
+      3         11  [18.00, 22.00] [18.00, 22.00] [18.00, 22.00] [18.00, 22.00]   [18.00, 22.00]
+      4         14  [18.40, 21.60] [18.40, 21.60] [18.40, 21.60] [18.40, 21.60]   [18.40, 21.60]
+      5         17  [18.80, 21.20] [18.80, 21.20] [18.80, 21.20] [18.80, 21.20]   [18.80, 21.20]
+      6         21  [19.20, 20.80] [19.20, 20.80] [19.20, 20.80] [19.12, 20.88]   [19.17, 20.85]
+network check of the promises, from the start of Fig. 1:
+  2 parts: holds True, proven True; broken in a run: None
+  4 parts: holds True, proven True; broken in a run: None
+run of 200 min, two parts:
+  other part held for a step: all rooms in [19, 21] from 10 min on
+  model (12) of the paper: all rooms in [19, 21] from 10 min on

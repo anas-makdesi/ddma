@@ -3,6 +3,7 @@ and Schnitzer 2024)."""
 
 import dataclasses
 import itertools
+import os
 import subprocess
 import sys
 import threading
@@ -524,13 +525,19 @@ print(b.samples, b.rounds, b.trees, b.successor)
 
 
 def test_the_search_does_not_depend_on_the_speed_of_the_machine():
-    """Fresh starts of the learner are counted in steps of the solver, not in seconds. (One
-    process per search, because Z3 keeps a state between two searches.)"""
+    """Fresh starts of the learner are counted in steps of the solver, not in seconds, and
+    Python's random hashes of strings change nothing. (One process per search, because Z3 keeps a
+    state between two searches.) Hashes 0 and 1 gave two paths while Python's garbage collector
+    could free terms of Z3 in the middle of a search."""
     paths = [
         subprocess.run(
-            [sys.executable, "-c", PATH, delay], capture_output=True, text=True, check=True
+            [sys.executable, "-c", PATH, delay],
+            env={**os.environ, "PYTHONHASHSEED": hashes},
+            capture_output=True,
+            text=True,
+            check=True,
         ).stdout
-        for delay in ("0", "0.02")
+        for delay, hashes in (("0", "0"), ("0.02", "1"))
     ]
     assert paths[0] == paths[1]
     assert "clock" not in paths[0]
