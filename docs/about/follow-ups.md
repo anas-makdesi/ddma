@@ -74,14 +74,14 @@ Two points hold for many methods and are not repeated:
 
 | Method | Left to do |
 |---|---|
-| [Random systems](../guides/random-systems.md) (core) | modes that switch at random; exact landing probabilities for correlated noise cut off to a polytope; refinement of cells; systems without any input (core change) |
+| [Random systems](../guides/random-systems.md) (core) | exact landing probabilities for correlated noise cut off to a polytope; refinement of cells; systems without any input (core change) |
 | [Finite random models](../guides/stochastic.md) (core) | costs and temporal logic for input vectors of models with own bounds, and costs with random modes; for numbered inputs, costs without a time limit and with a guarantee for the real system; the best cost among the most successful controllers |
 | [Random modes](../guides/random-modes.md) (core) | refinement loops, relations with a distance $\varepsilon > 0$, different cells and dimensions per mode, input vectors with resets and without a time limit, no time limit for methods whose model cannot say where a run can stay (target bundles, target points without pilot samples), continuous time |
 | [Guarantees](../guides/random-guarantees.md) (core) | chaining of the exact random relation; bounds rounded outward |
 | [Continuous time](../guides/random-continuous-time.md) (core) | shared jumps whose rate depends on the state |
 | [Badings et al. 2023, uncertain matrices](../methods/badings2023robust.md) | the AAAI version and the first author's thesis; the authors' program with PRISM for Figs. 7 and 11; joined goal cells; corners of input sets in very different units (core change) |
 | [Coppola et al. 2024](../methods/coppola2024bundled.md) | Table I against the journal version; a rule that chooses good target points; nonlinear dynamics |
-| [Dutreix and Coogan 2021](../methods/dutreix2021specification.md) | the version with inputs (their 2022 paper) |
+| [Dutreix and Coogan 2021](../methods/dutreix2021specification.md) | splitting cells when there are inputs (their 2022 paper with Huh); its results are not reproduced |
 | [Gracia et al. 2023](../methods/gracia2025temporal.md) | the printed journal version |
 | [Gracia et al. 2025](../methods/gracia2025efficient.md) | several interval sets per input; the four heated rooms (about 200 million transitions); bounds per group in the other methods with noise from samples |
 | [Haesaert et al. 2017](../methods/haesaert2017verification.md) | a choice of how the noises of the two systems are coupled |
@@ -107,7 +107,7 @@ Two points hold for many methods and are not repeated:
 
 | Method | Left to do |
 |---|---|
-| [Contracts](../guides/composition.md) | contracts on whole signals (time windows, temporal logic); contract-based controller design of Saoud, Girard and Fribourg 2021 (IEEE TAC) |
+| [Contracts](../guides/composition.md) | promises written in temporal logic; promises with a time limit in continuous time; promises that hold again after a neighbour's fault |
 | [Ghasemi et al. 2020](../methods/ghasemi2020compositional.md) | Case Studies 1, 2 and 4 of the 2024 version; richer controllers per part |
 | [Kim et al. 2018](../methods/kim2018abstractions.md) | the two examples of the HSCC 2018 paper; the lunar lander of 2019; the decision-diagram store for other grid methods whose tables do not fit in memory |
 | [Lavaei et al. 2021](../methods/lavaei2021compositional.md) | finite models of networks with more than about five parts; goals without a time limit for more than about two; the journal version |

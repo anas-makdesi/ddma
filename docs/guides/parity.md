@@ -1,6 +1,6 @@
 # Python ↔ MATLAB
 
-ddma has two interfaces on one C++ core. Every feature exists in both, and the MATLAB results are tested against Python reference results in CI (`matlab/tests/run_tests.m`, reference data written by `matlab/tests/make_reference.py`; run under Octave on every push).
+ddma has two interfaces on one C++ core. The data-driven models, the grid abstraction with safety and reach-avoid, the safe envelopes and the assumption monitor exist in both. Most methods and core parts added since 11 December 2026 are Python only so far; the tables below and each [method page](../methods/index.md) say what exists. The MATLAB results are tested against Python reference results in CI (`matlab/tests/run_tests.m`, reference data written by `matlab/tests/make_reference.py`; run under Octave on every push).
 
 Python uses classes; MATLAB uses functions on structs (`S = ddma.bd_update(S, ...)`). The table maps one to the other.
 

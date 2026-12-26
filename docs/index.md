@@ -43,7 +43,8 @@ around any other one.
 
 - New to ddma: read {doc}`getting-started/concepts`, then work through the
   {doc}`tutorials <tutorials/index>` in order. Each one builds on the previous one.
-- Working in MATLAB: every function has a MATLAB counterpart, see {doc}`guides/parity`.
+- Working in MATLAB: {doc}`guides/parity` lists the MATLAB counterpart of each
+  Python function and what is in Python only so far.
   The tutorials show the MATLAB calls next to the Python ones.
 - Looking for a function: {doc}`api/index`.
 

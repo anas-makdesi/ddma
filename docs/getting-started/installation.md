@@ -51,9 +51,9 @@ speed. Limit it with {func}`ddma.set_num_threads`. When building from source on 
 examples, and pre-built MEX files (with threads) for Linux, Windows and macOS on Apple
 silicon. On other systems the `.m` code runs, with the same results.
 
-**From a clone (MATLAB or Octave).** The `matlab/` folder holds the `+ddma` package: the same
-methods as functions on structs, with the same results (tested against Python in CI). From
-that folder:
+**From a clone (MATLAB or Octave).** The `matlab/` folder holds the `+ddma` package:
+functions on structs, with the same results as Python (tested in CI). Most methods added since
+December 2026 are in Python only so far ({doc}`../guides/parity`). From that folder:
 
 ```matlab
 build_mex                 % optional: compiles the same C++ kernels as MEX files (with threads)
