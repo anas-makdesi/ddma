@@ -115,6 +115,7 @@ Two points hold for many methods and are not repeated:
 | [Eqtami and Girard 2019](../methods/eqtami2019quantitative.md) | promises of other shapes than those listed; negotiated promises (`majumdar2020assume`); models of the parts learned from data |
 | [Saoud, Girard and Fribourg 2021 (TAC)](../methods/saoud2021contract.md) | parts with different sampling periods and goals between the samples in the library function; a model of how the neighbours move that a controller reads |
 | [Promises with a probability](../methods/lavaei2023compositional.md) | goals for ever; noise laws known only from samples; better numbers from neighbours that are described by more than one box; read Hampus and Nyberg 2026 (A Theory of Probabilistic Contracts) in full |
+| [Controllers that see only noisy readings](../guides/noisy-readings.md) | systems with a real state; goals without a time limit; drawing one of several plans at random; a sensor whose unknown quality stays the same for the whole run |
 | [Gleizer and Mazo 2021](../methods/gleizer2021computing.md) | lengthen only the strings on the best cycle, as their journal version does (more columns with three states); disturbances; several loops on one network |
 
 ## Model reduction

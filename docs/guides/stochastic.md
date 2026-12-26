@@ -212,6 +212,10 @@ solvers then return `limit` beside `lower`: no controller guarantees more than `
 ({doc}`R-0137 </theory/R-0137>`). For goals without a time limit it also needs
 {meth}`~ddma.core.StochasticModel.numbered`: the model with a few given inputs as a finite one.
 
+## When the controller does not see the state
+
+All controllers on this page see the state of the model. If yours sees only a reading that can be wrong with some probability, see {doc}`noisy-readings`.
+
 ## Outside solvers
 
 ```python
