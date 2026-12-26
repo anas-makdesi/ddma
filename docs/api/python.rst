@@ -2995,6 +2995,7 @@ Real systems seen through noisy readings:
 .. autofunction:: ddma.core.reading_ranges
 .. autoclass:: ddma.core.SensedAbstraction
    :members: system, cell, reading
+   :exclude-members: cells
 .. autofunction:: ddma.core.sensed_abstraction
 
 .. automodule:: ddma.synthesis.noisy_systems
