@@ -104,6 +104,7 @@ from .durations import (
     input_durations,
     keep_clear,
     register_duration_chooser,
+    step_durations,
     with_durations,
 )
 from .dynamics import (
@@ -118,6 +119,19 @@ from .dynamics import (
     box_successors,
 )
 from .energy import EnergyBound, EnergyDistance, signal_energy
+from .events import (
+    AnyMoment,
+    ChangeTrigger,
+    EventRule,
+    EventSteps,
+    OracleTubes,
+    RelativeErrorTrigger,
+    SetTrigger,
+    StepTrigger,
+    StepView,
+    event_steps,
+    event_system,
+)
 from .exponential import ExponentialOutOfRange, linear_flow, matrix_exponential
 from .factored import FactoredTransitions
 from .falsify import Counterexample, FalsificationReport, check_relation
@@ -452,6 +466,7 @@ from .timed_goals import DeadlineTooShort, TimedFormula, always, eventually, rel
 from .timedomain import (
     ContinuousTime,
     DiscreteTime,
+    EventTime,
     SampledFrom,
     StaticMap,
     TimeDomain,
@@ -568,7 +583,20 @@ __all__ = [
     "input_durations",
     "keep_clear",
     "register_duration_chooser",
+    "step_durations",
     "with_durations",
+    "EventTime",
+    "AnyMoment",
+    "ChangeTrigger",
+    "EventRule",
+    "EventSteps",
+    "OracleTubes",
+    "RelativeErrorTrigger",
+    "SetTrigger",
+    "StepTrigger",
+    "StepView",
+    "event_steps",
+    "event_system",
     "AffineReset",
     "HybridInputs",
     "HybridStep",
