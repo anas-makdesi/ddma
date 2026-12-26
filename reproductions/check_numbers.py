@@ -63,6 +63,7 @@ CHECKS = {
     "tac2018_meyer": (["reproductions/tac2018_meyer.py"], "quick"),
     "tac2018_meyer_full": (["reproductions/tac2018_meyer.py", "--full"], "full"),
     "siads2013_soudjani": (["reproductions/siads2013_soudjani.py"], "full"),
+    "siads2013_soudjani_modes": (["reproductions/siads2013_soudjani_modes.py"], "full"),
     "tac2014_zamani": (["reproductions/tac2014_zamani.py"], "full"),
     "tac2025_jafarpour": (["reproductions/tac2025_jafarpour.py"], "full"),
     "tac2015_lahijanian": (["reproductions/tac2015_lahijanian.py"], "full"),
