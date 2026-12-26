@@ -50,10 +50,10 @@ The pieces:
 - :class:`MeasuredController`: the refined controller that takes readings, with a closed-loop
   simulation.
 
-Late and lost readings are in :mod:`ddma.methods.late_readings`.
+Late and lost readings are in :mod:`ddma.methods.late_readings`, delays shorter than a period
+(Liu and Ozay 2016, Thm. 4.2) in :mod:`ddma.methods.short_delays`.
 
-Room left on purpose: delays shorter than a period (Liu and Ozay 2016, Thm. 4.2) are a later
-step; controllers with memory of the readings (Majumdar,
+Room left on purpose: controllers with memory of the readings (Majumdar,
 Ozay, Schmuck 2020) are in :mod:`ddma.core.knowledge` (CR-6, step 2); controllers that keep a
 probability distribution over states wait for wave 6. What the controller knows is a record
 (:class:`Measurement`), not only a set, for that reason.

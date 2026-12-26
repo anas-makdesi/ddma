@@ -1021,6 +1021,29 @@ all (Yang and Ozay 2021; R-0266); see :doc:`../methods/yang2021missing`.
 .. autoclass:: ddma.methods.late_readings.LateHorizonController
    :members: horizon, certified, start, choose, update
 
+Inputs and readings that are late by less than a period (``ddma.methods.short_delays``)
+----------------------------------------------------------------------------------------
+
+The old input acts until an unknown moment within the period, then the new one (Liu and Ozay 2016;
+R-0267); see :doc:`../methods/liu2016finite`.
+
+.. automodule:: ddma.methods.short_delays
+   :no-members:
+
+.. autoclass:: ddma.methods.short_delays.SwitchedInputOracle
+   :members: box_image, assumption
+.. autoclass:: ddma.methods.short_delays.ShortDelay
+   :members: pair, number, lift, successors, all_in, n_transitions
+.. autofunction:: ddma.methods.short_delays.input_pairs
+.. autoclass:: ddma.methods.short_delays.WidenedStartOracle
+   :members: box_image, assumption
+.. autoclass:: ddma.methods.short_delays.InputRangeFlow
+   :members: image, assumption
+.. autoclass:: ddma.methods.short_delays.MonotoneFlow
+   :members: image, assumption
+.. autoclass:: ddma.methods.short_delays.MixedMonotoneFlow
+   :members: image, assumption
+
 Systems whose mode jumps at random (``ddma.methods.jump_abstraction``)
 ----------------------------------------------------------------------
 

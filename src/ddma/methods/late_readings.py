@@ -32,7 +32,9 @@ The two combine in any order, because both only change the finite system the gam
 The last two become a :class:`LostReadings` when readings may be lost. :func:`simulate_late`
 runs the loop with explicit packets.
 
-Delays are whole sampling periods. A delay shorter than a period counts as a full one.
+The delays given here are whole sampling periods. A delay shorter than a period belongs in the
+model: :class:`ddma.methods.short_delays.ShortDelay` (R-0267) wraps any of the models above, and
+whole periods are added to it as to the others.
 """
 
 from __future__ import annotations
@@ -49,6 +51,7 @@ from ..core.knowledge import KnowledgeAbstraction, KnowledgeController
 from ..core.losses import ReadingLosses
 from ..synthesis.controllers import _cells_of, reach_avoid, safety, safety_horizon
 from .networked_control import DelayedInputTransitions, NetworkDelays
+from .short_delays import LIU_OZAY_DELAY, ShortDelay
 
 __all__ = [
     "LateHorizonController",
@@ -230,6 +233,37 @@ class _Reader:
         return x.copy() if self.measurement is None else self.measurement.read(x[None], rng)[0]
 
 
+class _ShortReader:
+    """:class:`_Reader` for a :class:`~ddma.methods.short_delays.ShortDelay`: its states are pairs
+    of a state of the inner model and the input of the period before."""
+
+    def __init__(self, model: ShortDelay, initial_input: int):
+        self.model, self.u0 = model, int(initial_input)
+        self.inner = _Reader(model.model)
+        self.base, self.losses = self.inner.base, self.inner.losses
+        self.finite, self.inputs = model, model.inputs
+        self.read = self.inner.read
+
+    def first(self, y) -> int:
+        return int(self.model.number(self.inner.first(y), self.u0))
+
+    def next(self, q: int, p: int, y) -> int:
+        q, old = divmod(int(q), self.model.n_inputs)
+        return int(self.model.number(self.inner.next(q, self.model.pair(old, p), y), p))
+
+    def starts(self, x):
+        return tuple(int(self.model.number(q, self.u0)) for q in self.inner.starts(x))
+
+    def label(self, mask, name) -> np.ndarray:
+        return self.model.lift(self.inner.label(mask, name))
+
+
+def _reader(model, initial_input: int):
+    if isinstance(model, ShortDelay):
+        return _ShortReader(model, initial_input)
+    return _Reader(model)
+
+
 class _Shim:
     """Lets the reader use the start cells of :class:`KnowledgeController`."""
 
@@ -279,7 +313,7 @@ class LateReadingController:
     target: Optional[np.ndarray] = field(default=None, repr=False)
 
     def __post_init__(self):
-        self.reader = _Reader(self.model)
+        self.reader = _reader(self.model, self.initial_input)
         self.reset()
 
     # ---- guarantee
@@ -293,17 +327,21 @@ class LateReadingController:
         """``SpecificationSatisfied`` at the sampling instants from the true states that
         :meth:`guaranteed` accepts."""
         net = _network_assumption(self.delays, self.losses)
+        short = isinstance(self.model, ShortDelay)  # its delay is an assumption of the model
         dep = getattr(self.reader.base, "guarantee", None)
         game = "Thm. 6.6" if self.specification == "safety" else "Thm. 6.10, avoid states removed"
         return Guarantee(
             SpecificationSatisfied(self.specification),
             assumptions=(net,),
-            sources=LATE_SOURCES + (Citation("tabuada2009verification", game),),
+            sources=LATE_SOURCES
+            + ((LIU_OZAY_DELAY,) if short else ())
+            + (Citation("tabuada2009verification", game),),
             depends_on=() if dep is None else (dep,),
-            results=("R-0266",),
+            results=("R-0266",) + (("R-0267",) if short else ()),
             note="holds at the sampling instants, from instant 0 on, from every true state that "
             "LateReadingController.guaranteed accepts, when the safe and target masks mark "
-            "only abstract states all of whose true states lie in the set [elementary]",
+            "only abstract states all of whose true states lie in the set [elementary]; "
+            f"the input that acts before the first chosen one is input {self.initial_input}",
         )
 
     def _start(self, q) -> int:
@@ -388,8 +426,8 @@ class LateReadingController:
 
 
 def _setup(model, delays, initial_input):
-    r = _Reader(model)
     u0 = int(initial_input)
+    r = _reader(model, u0)
     if not 0 <= u0 < r.finite.n_inputs:
         raise ValueError(f"initial_input must be an input index below {r.finite.n_inputs}")
     d = delays.sensor_steps + delays.actuator_steps
@@ -402,14 +440,16 @@ def late_safety(
     """Keep the state in a safe set although readings are inexact, late and sometimes lost.
 
     - ``model``: a knowledge abstraction, a grid of reading cells, a grid abstraction of the
-      exact state, or one of the last two as :class:`LostReadings` (module docstring);
+      exact state, or one of the last two as :class:`LostReadings` (module docstring); or any
+      of them as a :class:`~ddma.methods.short_delays.ShortDelay`;
     - ``delays``: bounds in whole periods. ``sensor_losses`` and ``actuator_losses`` count lost
       *packets* when each packet repeats that many earlier readings or inputs, which turns a loss
       into a longer delay. Readings that are gone for good belong in the model;
     - ``safe``: mask over the states of the model (for a :class:`LostReadings`: of the
       abstraction inside it) all of whose true states are safe:
       :meth:`ddma.core.KnowledgeAbstraction.inside`, :func:`ddma.core.cells_inside`;
-    - ``initial_input``: index of the input that acts until the first chosen one does.
+    - ``initial_input``: index of the input that acts until the first chosen one does (with a
+      short delay also during that delay in the first period).
 
     The game has the model's states times :math:`M^{s + a}`, :math:`M` the number of inputs."""
     r, game, u0 = _setup(model, delays, initial_input)
@@ -429,7 +469,7 @@ def late_reach_avoid(
     target = r.label(target, "target")
     bad = np.zeros(r.finite.n_states, bool)
     if avoid is not None:  # a set of cells meets the avoid set when one of its cells does
-        n = r.finite.n_states if model is r.base else as_finite(r.base).n_states
+        n = as_finite(r.base).n_states
         bad = ~r.label(~_mask(avoid, n, "avoid"), "avoid")
     goal = target & ~bad
     ctrl = reach_avoid(game, game.lift(goal), game.lift(bad))
@@ -457,7 +497,7 @@ class LateHorizonController:
     measures_plant: bool = field(default=True, init=False)
 
     def __post_init__(self):
-        self.reader = _Reader(self.model)
+        self.reader = _reader(self.model, self.initial_input)
         self._rng = np.random.default_rng(0)
 
     @property
@@ -611,8 +651,10 @@ def simulate_late(
     the loss pattern or the bounds on lost packets allow it. The controller gets arrived
     packets only.
 
-    ``plant_step(x, u) -> x_next`` (it draws its own disturbance). A reach-avoid run ends when
-    the controller knows that the target was reached. Returns a dict: ``x`` (T+1, n), ``u``
+    ``plant_step(x, u) -> x_next`` (it draws its own disturbance). For a
+    :class:`~ddma.methods.short_delays.ShortDelay` it is ``plant_step(x, old, u)``, with the
+    input of the period before, and it draws the moment of the switch too. A reach-avoid run ends
+    when the controller knows that the target was reached. Returns a dict: ``x`` (T+1, n), ``u``
     (T, m) the inputs that acted, ``readings`` (T, n_y) with nan where the reading never
     arrived, ``reached``: the first instant for which the controller knows it (or None)."""
     rng = np.random.default_rng() if rng is None else rng
@@ -662,8 +704,13 @@ def simulate_late(
                 known.update(load)
         to_actuator = [m for m in to_actuator if m[0] > k]
         u = np.asarray(r.inputs[known[k - a] if k >= a else c.initial_input], float)
+        if isinstance(c.model, ShortDelay):
+            old = us[-1] if us else np.asarray(r.inputs[c.initial_input], float)
+            x = plant_step(x, old, u)
+        else:
+            x = plant_step(x, u)
         us.append(u)
-        x = np.asarray(plant_step(x, u), float).reshape(-1)
+        x = np.asarray(x, float).reshape(-1)
         xs.append(x)
     return {
         "x": np.array(xs),

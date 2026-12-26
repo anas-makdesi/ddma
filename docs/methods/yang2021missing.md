@@ -100,8 +100,8 @@ observations of discrete event systems: `zhu2023overview`.
 
 ## Gaps
 
-- Delays shorter than a period count as a full one. Then the input changes within a period, which needs another successor
-  oracle (Liu and Ozay 2016, Thm. 4.2 with $r > 0$).
+- Delays shorter than a period: done, {mod}`ddma.methods.short_delays` ([Liu and Ozay 2016](liu2016finite.md)); they combine
+  with everything on this page.
 - Early packets are not used before their largest delay.
 - A blind first input together with delays.
 - Probabilities of losses.

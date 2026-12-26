@@ -132,7 +132,9 @@ memory sizes, the comparison with Borri et al. 2012, the vehicle's controller, a
 ## Related work
 
 `borri2019design` builds a model of plant and network together, for plants with a Lyapunov-like function, and sends a new state only after the
-last input has been applied. `liu2016finite` allows delayed readings with errors. Both are not built in ddma.
+last input has been applied. Borri's method is not built in ddma.
+`liu2016finite` allows readings with errors that come late by less than a period; that is built
+([Liu and Ozay 2016](liu2016finite.md)).
 
 ## Complexity
 
