@@ -338,6 +338,11 @@ price of a larger $\delta$, and puts the system or a smaller one on a grid in on
 For a network of random systems, {doc}`../methods/lavaei2021compositional` gives every part its own smaller or finite model and
 bounds the error of the whole network from the errors of the parts.
 
+## How far apart two random systems are
+
+{doc}`random-distance` reads these relations as one kind of number, the distance over a whole run, and computes it exactly for
+small finite models.
+
 ## Testing a relation
 
 `core.check_relation(model, rng=rng)` computes the law of the next cell at random states and tests
