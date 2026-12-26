@@ -2705,6 +2705,7 @@ How the data were drawn (core change 9; see :doc:`../guides/data`):
 .. autoexception:: ddma.core.TooFewSamples
 .. autofunction:: ddma.core.require
 .. autoclass:: ddma.core.DiscreteTime
+.. autoclass:: ddma.core.EventTime
 .. autoclass:: ddma.core.ContinuousTime
 .. autoclass:: ddma.core.StaticMap
 .. autoclass:: ddma.core.Uncertainty
@@ -3595,6 +3596,7 @@ Steps of different length (core requirement 3, CR-7; :doc:`../methods/janssens20
 .. autoclass:: ddma.core.StackedTransitions
    :members: part_of, input_durations
 .. autofunction:: ddma.core.input_durations
+.. autofunction:: ddma.core.step_durations
 .. autofunction:: ddma.core.keep_clear
 
 .. automodule:: ddma.methods.durations
@@ -3603,6 +3605,34 @@ Steps of different length (core requirement 3, CR-7; :doc:`../methods/janssens20
 .. autofunction:: ddma.methods.durations.stack_durations
 .. autofunction:: ddma.methods.durations.build_duration_abstraction
 .. autofunction:: ddma.methods.durations.clear_between_instants
+
+Steps whose length the system decides (core part 11a; :doc:`../guides/time`):
+
+.. automodule:: ddma.core.events
+   :no-members:
+.. autoclass:: ddma.core.EventRule
+   :members: time, checks, describe, assumption
+.. autoclass:: ddma.core.StepTrigger
+   :members: holds, where, always, describe
+.. autoclass:: ddma.core.StepView
+.. autoclass:: ddma.core.ChangeTrigger
+   :members: holds, where, before, always, describe
+.. autoclass:: ddma.core.SetTrigger
+   :members: holds, where, before, always, describe
+.. autoclass:: ddma.core.RelativeErrorTrigger
+   :members: holds, where, always, describe
+.. autoclass:: ddma.core.AnyMoment
+   :members: holds, where, always, describe
+.. autofunction:: ddma.core.event_system
+.. autoclass:: ddma.core.OracleTubes
+   :members: tube_between, moved_between, assumptions, margin
+.. autofunction:: ddma.core.event_steps
+.. autoclass:: ddma.core.EventSteps
+
+.. automodule:: ddma.methods.event_steps
+   :no-members:
+.. autoclass:: ddma.methods.event_steps.EventGridAbstraction
+.. autofunction:: ddma.methods.event_steps.build_event_abstraction
 
 Families of abstractions, answers yes / no / undecided, refine step (core requirement 9, CR-8):
 

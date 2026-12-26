@@ -65,7 +65,7 @@ from .dynamics import PointDynamics, VectorField
 from .products import ProductSet
 from .sets import Box
 from .statespace import ContinuousTimeSystem, DiscreteTimeSystem
-from .timedomain import ContinuousTime, DiscreteTime, Uncertainty
+from .timedomain import ContinuousTime, DiscreteTime, EventTime, Uncertainty
 
 __all__ = ["LinearCoupling", "Network", "interconnect"]
 
@@ -319,6 +319,12 @@ def interconnect(
     if not (dt or ct):
         raise TypeError(
             "components must all be discrete-time with step or all continuous-time with rhs"
+        )
+    if any(isinstance(c.time, EventTime) for c in comps) and len(comps) > 1:
+        raise ValueError(
+            "a component whose steps end at events of its own cannot be wired to others step by "
+            "step: their steps end at different times. Wire the continuous-time systems and "
+            "give the network one rule (ddma.core.event_system)"
         )
     if dt:
         periods = {getattr(c.time, "period", None) for c in comps}

@@ -223,6 +223,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0236 | a controller found on a model refines to a real system that is a little early or late, when both carry a clock in the output | new, reviewed (2026-12-26); elementary | {func}`~ddma.core.carry_over`, {mod}`ddma.core.delays` |
 | R-0237 | the harder deadlines a model must meet when the real system may be early or late, with separate limits, and the number of moves of fixed length; with one tolerance for both directions the rules are published (Henzinger et al. 2005; Florescu et al. 2006; Quesel et al. 2011, Thm. 2, from the start only) | new, reviewed (2026-12-26); elementary | {meth}`ddma.core.TimedFormula.harder` |
 | R-0238 | order of events of two parts that each have their own delay: the gap the model needs | new, reviewed (2026-12-26); elementary | {meth}`ddma.core.TimeTolerance.gap_before` |
+| R-0275 | steps that end when a condition on the state holds (event-triggered): an interval of durations and the successors per cell and input, a feedback refinement of the system with events, time to target, all times of a step | new, reviewed (2026-12-26) | {func}`~ddma.core.event_steps`, {func}`ddma.methods.event_steps.build_event_abstraction` |
 
 ## Retired IDs
 

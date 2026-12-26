@@ -46,11 +46,11 @@ def test_durations_record_sorted_and_checked():
         Durations((0.2,), chooser="nobody")
 
 
-def test_system_chooser_is_room_only():
+def test_system_chooser_has_its_own_builder():
     assert set(duration_choosers()) >= {"controller", "system"}
     assert duration_choosers()["controller"][0] and not duration_choosers()["system"][0]
     d = Durations((0.1, 0.2), chooser="system")
-    with pytest.raises(NotImplementedError, match="room only"):
+    with pytest.raises(NotImplementedError, match="cannot be part of the input"):
         d.require_built()
     with pytest.raises(NotImplementedError):
         stack_durations([_grid_part(0.1), _grid_part(0.2)], d)
