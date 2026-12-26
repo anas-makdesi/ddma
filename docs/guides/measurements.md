@@ -49,6 +49,12 @@ the share of true states from which the controller is guaranteed to keep the car
 The last row is the limit of a controller without memory. The leader's speed may then be
 anything in [5, 25] m/s at every step.
 
+## When the model is learned through the same sensor
+
+The abstraction above needs a successor oracle for the true state. If the model is itself learned
+from readings, correct the data first ([data guide](data.md#data-read-by-a-sensor-with-an-error)).
+The two corrections are independent. `examples/sensor_error_room.py` uses both.
+
 ## Controllers that remember their readings
 
 {mod}`ddma.core.knowledge` gives the controller a memory: a *knowledge box*, the box of

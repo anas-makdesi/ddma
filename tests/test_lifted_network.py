@@ -260,7 +260,7 @@ def test_refusals():
     with pytest.raises(ValueError, match="other part"):
         relate_network([p] * 4, {(0, 0): p.concrete.C})
     with pytest.raises(ValueError, match="max_entries"):
-        relate_network([g] * 4, wiring).as_abstraction([[0.0]] * 4)
+        relate_network([g] * 4, wiring).as_abstraction([[0.0]] * 4, form="full")
     s = p.concrete
     few = SlopeSystem(0.1 * np.eye(3), np.eye(3)[:, :1], s.G)
     q = reduce_part(few, [[1.0], [1.0], [1.0]], A=0.1, K=np.zeros((1, 3)))

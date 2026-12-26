@@ -19,6 +19,7 @@ from __future__ import annotations
 import numpy as np
 
 from .._deprecation import deprecated_attribute, renamed_keywords
+from ..numerics._reading_error import error_bounds, shifted_points, sign_shift
 from ..numerics._signs import normalize_signs
 from ._records import RecordsData
 
@@ -45,6 +46,13 @@ def _as_bounds(w_lo, w_hi, m):
     return w_lo, w_hi
 
 
+def _same_error(a, b) -> bool:
+    """Whether two error boxes (None or (lo, hi)) are equal."""
+    if a is None or b is None:
+        return a is b
+    return np.array_equal(a[0], b[0]) and np.array_equal(a[1], b[1])
+
+
 class MinimalSimulatingMap(RecordsData):
     """Exact (pointwise) minimal simulating map of a data set.
 
@@ -54,6 +62,10 @@ class MinimalSimulatingMap(RecordsData):
     R : (K, m) array of data targets r_k (or (K,) for m = 1; TAC 2024 writes y_k).
     w_lo, w_hi : disturbance bounds, scalars or (m,) arrays.
     signs : optional (m, n) or (n,) monotonicity pattern (see ``ddma.numerics._signs``).
+    z_error, r_error : optional error boxes of data read by a sensor with an error, as in
+        :meth:`ddma.PartitionedSimulatingMap.from_data`. The map then contains the true
+        f + W (theory register R-0206); it is not claimed to be the smallest such map. With a
+        known part g subtracted from the values, ``r_error`` must also cover g(z) - g(z_read).
 
     Evaluation costs O(|K| n) per query point. For large data sets use
     :class:`ddma.PartitionedSimulatingMap`, which is computed once on a grid.
@@ -63,6 +75,9 @@ class MinimalSimulatingMap(RecordsData):
     Y = deprecated_attribute("Y", "R")
     d_lo = deprecated_attribute("d_lo", "w_lo")
     d_hi = deprecated_attribute("d_hi", "w_hi")
+
+    z_error = None
+    r_error = None
 
     #: assumption records that replace the given ones in :attr:`guarantee` (e.g.
     #: :func:`ddma.core.estimated_bounds_assumptions` for estimated bounds); None: given
@@ -77,10 +92,12 @@ class MinimalSimulatingMap(RecordsData):
         return model_guarantee(self)
 
     @renamed_keywords(Y="R", d_lo="w_lo", d_hi="w_hi")
-    def __init__(self, Z, R, w_lo=0.0, w_hi=0.0, signs=None):
+    def __init__(self, Z, R, w_lo=0.0, w_hi=0.0, signs=None, z_error=None, r_error=None):
         self.Z, self.R = _as_data(Z, R)
         self.w_lo, self.w_hi = _as_bounds(w_lo, w_hi, self.R.shape[1])
         self.signs = normalize_signs(signs, self.m, self.n)
+        self.z_error = error_bounds(z_error, self.n, "z_error")
+        self.r_error = error_bounds(r_error, self.m, "r_error")
 
     @property
     def _seen(self):
@@ -120,14 +137,39 @@ class MinimalSimulatingMap(RecordsData):
         if K == 0:
             return lower, upper
         step = max(1, chunk // max(1, K * self.n))
-        y_up = self.R + self.theta
-        y_lo = self.R - self.theta
+        v_lo, v_hi = (0.0, 0.0) if self.r_error is None else self.r_error
+        y_up = self.R - v_lo + self.theta
+        y_lo = self.R - v_hi - self.theta
+        if self.z_error is not None:
+            return self._bounds_of_readings(z, y_lo, y_up, step)
         for s in range(0, M, step):
             diff = self.Z[None, :, :] - z[s : s + step, None, :]  # (B, K, n): z_k - z
             for i in range(self.m):
                 sd = diff * self.signs[i]
                 above = np.all(sd >= 0, axis=2)  # z <= z_k in the order of output i
                 below = np.all(sd <= 0, axis=2)  # z_k <= z
+                upper[s : s + step, i] = np.where(above, y_up[None, :, i], np.inf).min(axis=1)
+                lower[s : s + step, i] = np.where(below, y_lo[None, :, i], -np.inf).max(axis=1)
+        return lower, upper
+
+    def _sided_places(self, i: int):
+        """``(Z_up, Z_lo)``: where the readings count for the upper and the lower bound of
+        output ``i`` (R-0206)."""
+        if self.z_error is None:
+            return self.Z, self.Z
+        h = 0.5 * (self.z_error[1] - self.z_error[0])
+        return shifted_points(self.Z, self.z_error, sign_shift(self.signs[i], h)[0])
+
+    def _bounds_of_readings(self, z, y_lo, y_up, step):
+        """:meth:`bounds` when the data places were read with an error."""
+        lower = np.full((z.shape[0], self.m), -np.inf)
+        upper = np.full((z.shape[0], self.m), np.inf)
+        for i in range(self.m):
+            Z_up, Z_lo = self._sided_places(i)
+            for s in range(0, z.shape[0], step):
+                q = z[s : s + step, None, :]
+                above = np.all((Z_up[None] - q) * self.signs[i] >= 0, axis=2)
+                below = np.all((Z_lo[None] - q) * self.signs[i] <= 0, axis=2)
                 upper[s : s + step, i] = np.where(above, y_up[None, :, i], np.inf).min(axis=1)
                 lower[s : s + step, i] = np.where(below, y_lo[None, :, i], -np.inf).max(axis=1)
         return lower, upper
@@ -199,12 +241,18 @@ class MinimalSimulatingMap(RecordsData):
             raise ValueError("maps must share disturbance bounds and sign pattern")
         if self.data_columns != other.data_columns:
             raise ValueError("maps must share data_columns (the same part of a transition)")
+        if not (
+            _same_error(self.z_error, other.z_error) and _same_error(self.r_error, other.r_error)
+        ):
+            raise ValueError("maps must share the reading errors z_error and r_error")
         out = MinimalSimulatingMap(
             np.vstack([self.Z, other.Z]),
             np.vstack([self.R, other.R]),
             self.w_lo,
             self.w_hi,
             self.signs,
+            z_error=self.z_error,
+            r_error=self.r_error,
         )
         out.data_columns = self.data_columns
         return out
@@ -215,6 +263,18 @@ class MinimalSimulatingMap(RecordsData):
         Equivalent to y_k in S_m(z_k) for every data point, i.e. y_k <= y_l + (w_hi - w_lo)
         whenever z_k <= z_l. A violation shows that the monotonicity assumption (or the
         sign pattern) or the disturbance bounds are wrong.
+
+        For data read with an error the test is only necessary: False shows, up to rounding
+        (allowed for on top of ``tol``), that an assumption or an error box is
+        wrong; True does not show that they are right.
         """
+        if self.z_error is not None or self.r_error is not None:
+            top = self.R if self.r_error is None else self.R - self.r_error[0]
+            tol = tol + 1e-15 * np.max(np.abs(self.R), axis=0, initial=0.0)
+            ok = [
+                self.bounds(self._sided_places(i)[0])[0][:, i] <= top[:, i] + tol[i]
+                for i in range(self.m)
+            ]
+            return bool(np.all(ok))
         lo, hi = self.bounds(self.Z)
         return bool(np.all((lo <= self.R + tol) & (self.R <= hi + tol)))

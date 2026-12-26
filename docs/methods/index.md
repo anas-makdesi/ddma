@@ -44,7 +44,10 @@ aspeel2024simulation
 lecoent2020guaranteed
 gleizer2021computing
 girard2012synthesis
+asarin2007hybridization
 alur1994theory
+behrmann2006lower
+habeeb2024approximate
 girard2010approximately
 girard2012controller
 zamani2012symbolic
@@ -58,6 +61,7 @@ hsu2018multilayered
 ivanova2022lazy
 saoud2026complete
 weber2017optimized
+makdesi2026rectangular
 kloetzer2008fully
 vanderschaft2004equivalence
 megawati2018bisimulation

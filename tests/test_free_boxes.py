@@ -4,7 +4,7 @@ refinement near the decided cells. Each against brute force or against the full 
 
 import numpy as np
 import pytest
-from test_core_hybrid import _check_random, heater
+from test_core_hybrid import _check_random, check_all_runs, heater, random_case
 from test_multiresolution import _in_cell, _points, _random_adaptive
 
 import ddma
@@ -578,6 +578,44 @@ def test_heater_on_free_cells():
         assert fine.as_abstraction().to_dict()["relation"]["witness"]["shapes"] == [[16], [4, 3]]
     with pytest.raises(TypeError, match="must be boxes"):
         core.build_hybrid_abstraction(S, ddma.FinitePointPartition([[0.0, 0.0]]), flows=flows)
+
+
+def test_several_jumps_in_one_step_on_free_cells():
+    """The cells of a grid give the grid's model; on cells of different sizes all runs of
+    random systems with up to four jumps per step end in the named successors."""
+    rng = np.random.default_rng(8)
+    built = several = ends = 0
+    for k in range(120):
+        S, G, flows = random_case(rng)
+        P = AdaptiveBoxPartition(G)
+        for _ in range(5):  # cells of 1/2 are cut to 1/4, where the runs are tried
+            q = rng.integers(P.n_cells)
+            wide = np.flatnonzero(np.diff(P.cell_boxes([q]), axis=0)[0, 0] > 0.3)
+            if wide.size:
+                P = P.split(q, axes=[int(rng.choice(wide))])
+        models = []
+        for X in (G, _as_free(G, k)[1], P):
+            try:
+                A = core.build_hybrid_abstraction(S, X, flows=flows, inside="tubes")
+            except ValueError as err:
+                assert "one too many" in str(err)
+                A = None
+            models.append(A)
+        ref, listed, free = models
+        assert (ref is None) == (listed is None)
+        if ref is not None:
+            at = [listed.cell_of(q)[:2] for q in range(listed.n_states)]
+            same = np.array([ref.state_of(m, lo + 1e-6) for m, lo in at])  # state of the grid
+            on = listed.transitions.enabled_mask
+            assert np.array_equal(on, ref.transitions.enabled_mask[same])
+            for q, p in np.argwhere(on)[::3]:
+                got = np.sort(same[listed.transitions.successors(q, p)])
+                assert np.array_equal(got, np.sort(ref.transitions.successors(same[q], p)))
+        if free is not None:
+            ends += check_all_runs(free, rng, 30)
+            built += 1
+            several += S.rule.max_jumps > 1
+    assert built > 40 and several > 25 and ends > 1000
 
 
 # ------------------------------------------------------------ small cells where needed

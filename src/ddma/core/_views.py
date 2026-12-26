@@ -58,8 +58,40 @@ def _disturbance(model) -> Assumption:
     )
 
 
+def _reading_errors(model) -> dict:
+    """The error boxes of the readings a model was learned from, by name; {} for exact data."""
+    boxes = {k: getattr(model, k, None) for k in ("v_error", "z_error", "r_error")}
+    return {k: b for k, b in boxes.items() if b is not None}
+
+
+def _reading_assumption(model) -> tuple:
+    """The assumption on the sensor of a model learned from readings (R-0206), or ()."""
+    boxes = _reading_errors(model)
+    if not boxes:
+        return ()
+    par = {f"{k}_{s}": _arr(b[i]) for k, b in boxes.items() for i, s in enumerate(("lo", "hi"))}
+    text = "every recorded value is the true one plus an error inside the given box"
+    if "v_error" in boxes:
+        text += (
+            "; the derivative bounds hold between the true points too, also where one lies "
+            "outside the partitioned box"
+        )
+    return (
+        Assumption(
+            "reading_error",
+            text,
+            parameters=par,
+        ),
+    )
+
+
 def default_model_assumptions(model) -> tuple:
     """The given assumptions a model was built with (origin ``"given"``)."""
+    return _exact_data_assumptions(model) + _reading_assumption(model)
+
+
+def _exact_data_assumptions(model) -> tuple:
+    """The assumptions on the system (all of them when the data are exact)."""
     from .. import BoundedDerivativeModel, GrowthMap, MinimalSimulatingMap, PartitionedSimulatingMap
 
     if isinstance(model, (MinimalSimulatingMap, PartitionedSimulatingMap)):
@@ -75,7 +107,8 @@ def default_model_assumptions(model) -> tuple:
         out = [
             Assumption(
                 "jacobian_bounds",
-                "A_lo <= df/dx <= A_hi and B_lo <= df/du <= B_hi on the partitioned box",
+                "A_lo <= df/dx <= A_hi and B_lo <= df/du <= B_hi on the partitioned box and "
+                "between it and every data point",
                 parameters={
                     "A_lo": _arr(model.Am),
                     "A_hi": _arr(model.Ap),
@@ -108,7 +141,7 @@ def default_model_assumptions(model) -> tuple:
         return (
             Assumption(
                 "jacobian_bounds",
-                "J_lo <= df/dz <= J_hi on the partitioned box",
+                "J_lo <= df/dz <= J_hi on the partitioned box and between it and every data point",
                 parameters={"J_lo": _arr(model.J_lo), "J_hi": _arr(model.J_hi)},
             ),
             _disturbance(model),
@@ -128,6 +161,11 @@ def model_source(model) -> Citation:
         return Citation(THESIS, "Sec. 3.1, Prop. 7; Sec. 3.1.2, Prop. 10")
     return Citation(TAC, "Thm. 2")
 
+
+#: data read by a sensor with a bounded error (theory register R-0206)
+READING_ERROR_SOURCE = Citation(
+    "jin2022datadriven", "Thm. 1, eqs. (3), (11): states and values read with an error"
+)
 
 #: note on a result applied in flipped coordinates (theory register R-0019)
 SIGN_FLIPS = (
@@ -158,14 +196,23 @@ def model_guarantee(model) -> Guarantee:
     R-0019 (thesis Sec. 2.4).
     """
     recs = getattr(model, "assumption_records", None)
-    assumptions = tuple(recs) if recs is not None else default_model_assumptions(model)
+    if recs is None:
+        assumptions = default_model_assumptions(model)
+    else:
+        assumptions = tuple(recs) + _reading_assumption(model)
     basis = getattr(model, "data_basis", None)
     ids = model_results(model) if recs is None else ()
+    sources = (model_source(model),)
+    errors = _reading_errors(model)
+    if errors:
+        if "v_error" in errors:  # the source needs slope bounds; monotone maps: R-0206 alone
+            sources += (READING_ERROR_SOURCE,)
+        ids += ("R-0206",)
     if _flipped(getattr(model, "signs", None)):
         return Guarantee(
             ModelContainment(),
             assumptions=assumptions,
-            sources=(model_source(model), SIGN_FLIPS_SOURCE),
+            sources=(*sources, SIGN_FLIPS_SOURCE),
             note=SIGN_FLIPS,
             results=ids + ("R-0019",),
             data=basis,
@@ -173,7 +220,7 @@ def model_guarantee(model) -> Guarantee:
     return Guarantee(
         ModelContainment(),
         assumptions=assumptions,
-        sources=(model_source(model),),
+        sources=sources,
         results=ids,
         data=basis,
     )
