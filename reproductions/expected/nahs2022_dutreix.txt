@@ -1,0 +1,21 @@
+Goal 1, 16 x 16 cells
+  no input     guaranteed 0.590, no controller above 0.999 (means over the cells); greatest gap 1.000
+      above 0.8 / below 0.8 / open: <t> / <t> / <t>
+(timing) seconds <t>
+  five inputs  guaranteed 0.661, no controller above 1.000 (means over the cells); greatest gap 1.000
+      above 0.8 / below 0.8 / open: <t> / <t> / <t>
+(timing) seconds <t>
+  whole box    guaranteed 0.675, no controller above 1.000 (means over the cells); greatest gap 1.000
+      above 0.8 / below 0.8 / open: <t> / <t> / <t>
+(timing) seconds <t>
+  suboptimality factor in the source, after its refinement: 0.8705
+  simulated runs from 12 random states: 0 below the guaranteed number
+Goal 2, 16 x 16 cells
+  no input     guaranteed 0.280, no controller above 0.543 (means over the cells); greatest gap 1.000
+(timing) seconds <t>
+  five inputs  guaranteed 0.313, no controller above 0.558 (means over the cells); greatest gap 1.000
+(timing) seconds <t>
+  whole box    guaranteed 0.332, no controller above 0.561 (means over the cells); greatest gap 1.000
+(timing) seconds <t>
+  suboptimality factor in the source, after its refinement: 0.7754
+  simulated runs from 12 random states: 0 below the guaranteed number
