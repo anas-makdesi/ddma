@@ -2790,6 +2790,19 @@ Which goals carry over to the real system (roadmap MS.3; see :doc:`../getting-st
 .. autofunction:: ddma.core.register_goal_feature
 .. autofunction:: ddma.core.cell_controller_guarantee
 
+Goals with deadlines, and the harder goal for the model when the real system may be late:
+
+.. automodule:: ddma.core.timed_goals
+   :no-members:
+
+.. autoclass:: ddma.core.TimedFormula
+   :members: of, implies, atoms, has_deadlines, goal_needs, holds, harder, in_moves
+.. autofunction:: ddma.core.eventually
+.. autofunction:: ddma.core.always
+.. autofunction:: ddma.core.until
+.. autofunction:: ddma.core.release
+.. autoexception:: ddma.core.DeadlineTooShort
+
 Games and omega-regular synthesis (roadmap MS; see :doc:`../guides/games`):
 
 .. automodule:: ddma.synthesis.games
@@ -3623,6 +3636,24 @@ Systems with a step counter:
 .. autoclass:: ddma.core.StepCounted
    :members: output, step
 .. autofunction:: ddma.core.with_step_counter
+
+Systems with a clock, and distances that forgive small delays:
+
+.. automodule:: ddma.core.delays
+   :no-members:
+
+.. autoclass:: ddma.core.Clocked
+   :members: output, step, period
+.. autofunction:: ddma.core.with_clock
+.. autoclass:: ddma.core.TimeTolerance
+   :members:
+.. autoclass:: ddma.core.TimedError
+   :members: exact
+.. autoclass:: ddma.core.TimedOutputs
+   :members: matches
+
+Witnesses:
+
 .. autoclass:: ddma.core.Identity
 .. autoclass:: ddma.core.CellMembership
 .. autoclass:: ddma.core.CornerOrder
