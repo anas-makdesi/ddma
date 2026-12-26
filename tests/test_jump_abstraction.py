@@ -538,7 +538,7 @@ def test_modes_are_given_as_numbers():
 
 def test_what_is_known_about_sets():
     from ddma.core.frames import Frame, FrameCell
-    from ddma.methods.jump_abstraction import _equal_sets, _surely_holds
+    from ddma.core.random_modes import _equal_sets, _surely_holds
 
     class Ball:
         dim = 2
@@ -578,7 +578,7 @@ def test_what_is_known_about_sets():
 
 
 def test_a_hull_that_needs_a_missing_solver_is_not_decided(monkeypatch):
-    from ddma.methods.jump_abstraction import _surely_holds
+    from ddma.core.random_modes import _surely_holds
 
     def missing(self):
         raise ImportError("SciPy is missing")

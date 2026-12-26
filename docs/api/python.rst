@@ -1030,17 +1030,13 @@ One finite model from an abstraction of each mode (Rickard et al. 2023; R-0135);
 .. automodule:: ddma.methods.jump_abstraction
    :no-members:
 
-.. autoclass:: ddma.methods.jump_abstraction.JumpSystem
-   :members: n_modes, n_x, n_u, state, sample_step
 .. autofunction:: ddma.methods.jump_abstraction.jump_abstraction
 .. autofunction:: ddma.methods.jump_abstraction.jump_target_abstraction
 .. autofunction:: ddma.methods.jump_abstraction.mode_blind_abstraction
 .. autoclass:: ddma.methods.jump_abstraction.JumpTransitions
    :members: mean, to_intervals, n_transitions, support
-.. autoclass:: ddma.methods.jump_abstraction.ModeAndCell
-   :members: abstract_state, lift
-.. autoclass:: ddma.methods.jump_abstraction.JumpInputs
-   :members: concrete_inputs
+
+The system record and the general part are in :mod:`ddma.core.random_modes`.
 
 One probability interval per coordinate (``ddma.methods.product_form``)
 -----------------------------------------------------------------------
@@ -2970,6 +2966,21 @@ What a finite random model proves about a random system (wave 6; see
 .. autofunction:: ddma.core.vector_input_abstraction
 .. autoclass:: ddma.core.VectorInputTransitions
    :members: bounds, best_input, highest_mean, input_mean, numbered, looked, input_set
+.. automodule:: ddma.core.random_modes
+   :no-members:
+.. autofunction:: ddma.core.random_mode_abstraction
+.. autoclass:: ddma.core.JumpSystem
+   :members: n_modes, n_x, n_u, n_w, state, chances, landing_system, sample_step
+.. autoclass:: ddma.core.ModeChances
+   :members: at, over, has_bounds
+.. autoclass:: ddma.core.ModeTransitions
+   :members: mean, row, chances, landing, split, to_intervals, support
+.. autoclass:: ddma.core.ModeVectorTransitions
+   :members: input_set, best_input, highest_mean, input_mean, numbered
+.. autoclass:: ddma.core.ModeAndCell
+   :members: abstract_state, lift, set_masks, next_law
+.. autoclass:: ddma.core.JumpInputs
+   :members: concrete_inputs
 .. automodule:: ddma.core.probability_errors
    :no-members:
 .. autofunction:: ddma.core.markov_abstraction
@@ -2994,6 +3005,9 @@ Markov chains on adaptive grids with an error from the slope of the density (wav
 .. autoclass:: ddma.methods.density_gridding.DensityAbstraction
    :members: error, safety, index_of
 .. autoclass:: ddma.methods.density_gridding.SafetyEstimate
+.. autofunction:: ddma.methods.density_gridding.mode_density_abstraction
+.. autoclass:: ddma.methods.density_gridding.ModeDensityAbstraction
+   :members: error, safety, index_of
 
 Cells split where a temporal goal is undecided (:doc:`../methods/dutreix2021specification`):
 

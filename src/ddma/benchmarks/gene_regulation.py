@@ -15,11 +15,16 @@ state holds the concentrations (nM) of the active gene, the mRNA and the protein
 with independent standard normal :math:`\\varsigma_i`. The question is the probability of
 staying within 10 % of the steady state for a number of steps. The source does not print the
 sampling interval :math:`\\Delta`; its numbers :math:`l_1, l_2, p_1` in Sec. 6.2.2 give 1 s.
+
+:func:`switching_system` is the version of Sec. 6.2.2 with two random modes: the concentration
+:math:`x_1` of the active gene is replaced by one of two values, :math:`l_1` or :math:`l_2`.
 """
 
 import numpy as np
 
+from ..core.finite_stochastic import MarkovTransitions
 from ..core.noise import GaussianNoise
+from ..core.random_modes import JumpSystem
 from ..core.sets import Box
 from ..core.statespace import DiscreteTimeSystem
 from ..core.stochastic import StochasticSystem
@@ -34,6 +39,9 @@ M_SS = GAMMA_P / K_P * P_SS
 D_SS = GAMMA_R / K_R * M_SS
 STEADY = np.array([D_SS, M_SS, P_SS])
 SAFE = Box(0.9 * STEADY, 1.1 * STEADY)
+#: Sec. 6.2.2: the two values of the active gene, and the chances (rows: now, columns: next)
+LEVELS = (0.4295, 0.6311)
+SWITCHING = ((0.9990, 0.0010), (0.0010, 0.9990))
 
 
 def noise_free(x, u, w):
@@ -73,6 +81,35 @@ def noise_free_box(x_lo, x_hi, u_lo, u_hi):
 def noise_size_box(x_lo, x_hi, u_lo, u_hi):
     """The standard deviations increase in every state [elementary]."""
     return noise_size(x_lo, u_lo, None), noise_size(x_hi, u_hi, None)
+
+
+def _mode(level: float) -> StochasticSystem:
+    """mRNA and protein while the active gene has the concentration ``level``."""
+    safe = Box(SAFE.lo[1:], SAFE.hi[1:])
+
+    def with_level(function):
+        def part(x, u, w):
+            return function(np.column_stack([np.full(len(x), level), x]), u, w)[:, 1:]
+
+        return part
+
+    mean, size = with_level(noise_free), with_level(noise_size)
+    nominal = DiscreteTimeSystem(mean, safe, Box([], []), state_names=("M", "P"))
+    return StochasticSystem.from_nominal(
+        nominal,
+        GaussianNoise(0.0, std=np.ones(2)),
+        scale=size,
+        nominal_box=lambda a, b, u, v: (mean(a, u, None), mean(b, v, None)),
+        scale_box=lambda a, b, u, v: (size(a, u, None), size(b, v, None)),
+    )
+
+
+def switching_system() -> JumpSystem:
+    """The model of [soudjani2013adaptive], Sec. 6.2.2: the state is the mode (the concentration of
+    the active gene is ``LEVELS[z]``) with the concentrations of mRNA and protein. The mode is drawn
+    anew at every step with the chances ``SWITCHING``. The safe set is the same in both modes."""
+    chances = MarkovTransitions.from_dense(np.array(SWITCHING)[:, None, :])
+    return JumpSystem([_mode(v) for v in LEVELS], chances, modes=("q1", "q2"))
 
 
 def benchmark() -> Benchmark:
@@ -127,7 +164,7 @@ def benchmark() -> Benchmark:
             "give 1 s (reproductions/siads2013_soudjani.py, which also compares its errors).",
             "The source's states are all nonnegative concentrations; X is the box in which "
             "the process has to stay, the part the source grids.",
-            "Sec. 6.2 also treats a version whose gene switches between two modes at random; "
-            "ddma has no random modes yet.",
+            "Sec. 6.2.2 also treats a version whose gene switches between two modes at random: "
+            "ddma.benchmarks.gene_regulation.switching_system().",
         ),
     )
