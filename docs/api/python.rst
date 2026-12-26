@@ -1500,6 +1500,30 @@ R-0183); see :doc:`../methods/girard2012synthesis`.
 .. autofunction:: ddma.methods.simplex_control.simplex_feedback
 .. autofunction:: ddma.methods.simplex_control.invariance_feedback
 
+Two controllers of one plant (``ddma.methods.controller_conformance``)
+----------------------------------------------------------------------
+
+How different are two neural controllers, and how far apart do they drive the plant? (Habeeb, Gupta
+and Prabhakar 2024; R-0222, R-0223); see :doc:`../methods/habeeb2024approximate`.
+
+.. automodule:: ddma.methods.controller_conformance
+   :no-members:
+
+.. autofunction:: ddma.methods.controller_conformance.compare_closed_loops
+.. autoclass:: ddma.methods.controller_conformance.LoopComparison
+   :members: steps, second_loop, simulate, as_abstraction
+.. autofunction:: ddma.methods.controller_conformance.conformance_gap
+.. autofunction:: ddma.methods.controller_conformance.conformance_gaps
+.. autoclass:: ddma.methods.controller_conformance.ConformanceGap
+   :members: conformant
+.. autofunction:: ddma.methods.controller_conformance.deviation_bound
+.. autofunction:: ddma.methods.controller_conformance.best_bound
+.. autoclass:: ddma.methods.controller_conformance.BestBound
+   :members: L
+.. autofunction:: ddma.methods.controller_conformance.merge_networks
+.. autofunction:: ddma.methods.controller_conformance.append_layers
+.. autofunction:: ddma.methods.controller_conformance.as_abstraction
+
 Hybridization on a mesh (``ddma.methods.hybridization``)
 --------------------------------------------------------
 
@@ -2842,6 +2866,8 @@ Finite stochastic models (wave 6; see :doc:`../guides/stochastic`):
    :members: n_states, n_inputs, enabled_mask, support, mean, contains, to_intervals, safety_probability, reach_avoid_probability, extreme, confined, embedded
 .. autoclass:: ddma.core.MarkovTransitions
    :members: from_dense, table, row, support, mean, to_intervals
+.. autoclass:: ddma.core.FactoredTransitions
+   :members: n_parts, n_numbers, best_input, highest_mean, mean, row, probability, to_markov
 .. autoclass:: ddma.core.IntervalTransitions
    :members: from_dense, table, support, mean, to_intervals
 .. autoclass:: ddma.core.SetValuedTransitions
@@ -3317,7 +3343,7 @@ Hybrid systems: modes in the state, guards, resets, steps of fixed length (see
 .. autoclass:: ddma.core.HybridInputs
    :members: contains, to_dict
 .. autoclass:: ddma.core.HybridStep
-   :members: instants_only, capabilities, step, to_dict
+   :members: instants_only, once_per_instant, capabilities, step, to_dict
 .. autoclass:: ddma.core.HybridSystem
    :members: can_jump, jump, flow, capabilities, from_switched, from_piecewise, to_dict
 .. autoclass:: ddma.core.HybridTime
@@ -3346,7 +3372,7 @@ Hybrid systems: modes in the state, guards, resets, steps of fixed length (see
 .. autoclass:: ddma.core.OracleFlow
    :members: flow_box, period, assumptions
 .. autoclass:: ddma.core.RateFlow
-   :members: flow_box, system, flow, assumptions
+   :members: flow_box, tube_between, times_in, system, flow, assumptions
 .. autofunction:: ddma.core.build_hybrid_abstraction
 
 Static set-valued maps (roadmap M1.5):

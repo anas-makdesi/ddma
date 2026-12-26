@@ -32,6 +32,7 @@ Two points hold for many methods and are not repeated:
 | [Asarin, Dang and Girard 2007](../methods/asarin2007hybridization.md) | a mesh refined where the error is large; exact crossing of cell borders with polyhedra; systems that are hybrid from the start; an entry in the comparison for reachable sets for all times, which needs a benchmark |
 | [Alur and Dill 1994](../methods/alur1994theory.md) | endless runs with zones in place of regions; the untimed automaton as an input of the synthesis solvers; a controller for timed automata (a game) |
 | [Behrmann et al. 2006](../methods/behrmann2006lower.md) | the coarser inclusion test of Herbreteau et al. 2016; a compiled search for more than about 10,000 states; the counts of Table 2 with the authors' own models |
+| [Habeeb, Gupta and Prabhakar 2024](../methods/habeeb2024approximate.md) | joint bounds for the difference of two nearly equal networks; the gap only for inputs as close as the runs really are; other norms, to make $h$ smaller; nonlinear plants; the VCAS networks of Tables II and III |
 | [Kloetzer and Belta 2008](../methods/kloetzer2008fully.md) | an entry in the comparison, which needs a closed loop in continuous time |
 | [Symmetries](../guides/symmetry.md) | the translation-invariant abstraction for the other vehicle benchmarks (10 s against 424 s in the one case tried) |
 | [Zamani et al. 2018](../methods/zamani2018symbolic.md) | an unknown disturbance on the plant behind a network; measurement errors together with delays |
@@ -106,7 +107,7 @@ Two points hold for many methods and are not repeated:
 | [Contracts](../guides/composition.md) | contracts on whole signals (time windows, temporal logic); contract-based controller design of Saoud, Girard and Fribourg 2021 (IEEE TAC) |
 | [Ghasemi et al. 2020](../methods/ghasemi2020compositional.md) | Case Studies 1, 2 and 4 of the 2024 version; richer controllers per part |
 | [Kim et al. 2018](../methods/kim2018abstractions.md) | the two examples of the HSCC 2018 paper; the lunar lander of 2019; the decision-diagram store for other grid methods whose tables do not fit in memory |
-| [Lavaei et al. 2021](../methods/lavaei2021compositional.md) | finite models of networks with more than about two parts (core change); the journal version |
+| [Lavaei et al. 2021](../methods/lavaei2021compositional.md) | finite models of networks with more than about five parts; goals without a time limit for more than about two; the journal version |
 | [Samari et al. 2026](../methods/samari2026smallgain.md) | the comparison with Swikir and Zamani 2019 on their ring of rooms; the journal version |
 | [Swikir and Zamani 2019](../methods/swikir2019compositional.md), [Saoud et al. 2021](../methods/saoud2021compositional.md) | long comparison runs of the two new networks; the journal versions |
 | [Gleizer and Mazo 2021](../methods/gleizer2021computing.md) | lengthen only the strings on the best cycle, as their journal version does (more columns with three states); disturbances; several loops on one network |
