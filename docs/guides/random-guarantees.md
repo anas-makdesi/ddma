@@ -43,6 +43,29 @@ probability at least 0.935, whatever the disturbance does, and no controller get
   over the samples, if you chose the grid and the inputs without looking at them. This is not a
   probability of the system, and ddma never multiplies the two.
 
+## Inputs that can take any value
+
+Above the controller has three inputs, and the upper number says nothing about a controller with more. If the input of your system can take any value in a box, keep it that way:
+
+```python
+nominal = core.LinearSystem([[0.9]], [[1.0]], core.Box([-2], [2]), core.Box([-1], [1]))
+system = core.StochasticSystem.from_nominal(nominal, core.GaussianNoise(std=[0.3]))
+model = core.vector_input_abstraction(system, grid)
+b = core.probability_bounds(model, 10, safe=core.Box([-1], [1]))
+b.at([0.05])  # (0.985, 0.9997)
+b.guarantee.claim.conditions  # 'upper bound: for every controller'
+b.controller.choose([0.95], 0)  # an input vector
+```
+
+With the three inputs $-1, 0, 1$ the same system gets only 0.846, with five inputs 0.963. The room example on
+[R-0269](../theory/R-0269.md) shows the effect by hand.
+
+- **How it works.** The box of inputs is split where a better input may still hide. `tol` and `budget` say when to stop. They change how good the numbers are, not whether they hold.
+- **`b.limit`**: no controller of the finite model guarantees more than this, so `b.limit - b.lower` is what the search may have missed. It is loose when the system has a disturbance.
+- **Size.** Made for one or two inputs. Each further input multiplies the number of pieces.
+- **No time limit** (`horizon=None`) works too; the controller then uses the same input in a cell at every step.
+- **Not yet:** temporal logic, costs, and noise known only from samples. Use numbered inputs there.
+
 ## Independent noise in each coordinate
 
 If the noise acts independently on the coordinates and the grid is a full one, replace `core.interval_abstraction` by

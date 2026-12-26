@@ -370,7 +370,10 @@ def _model_of(abstraction: Abstraction):
     if not _single_valued(r.witness):
         raise NotImplementedError("needs one abstract state per concrete state")
     if not has(abstraction.abstract, FiniteStochasticDynamics):
-        raise ValueError("the abstract system is not finite")
+        raise ValueError(
+            "needs a finite abstract system with numbered inputs (temporal goals with input "
+            "vectors are not offered yet)"
+        )
     return abstraction.abstract.stochastic_transitions()
 
 
