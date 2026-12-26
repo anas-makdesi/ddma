@@ -3030,6 +3030,27 @@ Finite random models seen through noisy readings (see :doc:`../guides/noisy-read
 .. autoclass:: ddma.synthesis.noisy_readings.PlanResult
    :members: average, worst, average_between
 
+Real systems seen through noisy readings:
+
+.. automodule:: ddma.core.sensors
+   :no-members:
+.. autoclass:: ddma.core.NoisySensor
+   :members: linear, n_y, law, sample, box_probability, box_range
+.. autofunction:: ddma.core.reading_ranges
+.. autoclass:: ddma.core.SensedAbstraction
+   :members: system, cell, reading
+   :exclude-members: cells
+.. autofunction:: ddma.core.sensed_abstraction
+
+.. automodule:: ddma.synthesis.noisy_systems
+   :no-members:
+.. autofunction:: ddma.synthesis.noisy_systems.plan_bounds
+.. autoclass:: ddma.synthesis.noisy_systems.PlanBounds
+   :members: average, average_ceiling, worst, average_for, at
+.. autoclass:: ddma.synthesis.noisy_systems.PlanController
+   :members: start, choose, update, simulate
+.. autofunction:: ddma.synthesis.noisy_systems.start_probability
+
 .. automodule:: ddma.core.unlimited
    :no-members:
 .. autofunction:: ddma.core.unlimited.lowest_reach
@@ -3104,6 +3125,7 @@ What a finite random model proves about a random system (wave 6; see
    :no-members:
 .. autofunction:: ddma.core.markov_abstraction
 .. autofunction:: ddma.core.smallest_delta
+.. autofunction:: ddma.core.total_variation_bound
 .. autofunction:: ddma.core.largest_coupling
 .. autofunction:: ddma.core.lipschitz_error
 .. autofunction:: ddma.core.density_slope
@@ -3484,13 +3506,13 @@ Random systems in continuous time (wave 6; see :doc:`../guides/random-continuous
 .. autoclass:: ddma.core.LinearJump
    :members: displacement, rate_at
 .. autoclass:: ddma.core.Quadratic
-   :members: gradient, hessian
+   :members: gradient, hessian, bounds
 .. autoclass:: ddma.core.Generator
 .. autofunction:: ddma.core.joint_system
 .. automodule:: ddma.core.supermartingale
    :no-members:
 .. autoclass:: ddma.core.DriftCondition
-   :members: start, mean, exceedance, output_moment, output_exceedance, largest_output, average_output
+   :members: start, decrease, mean, exceedance, output_moment, output_exceedance, largest_output, average_output
 .. autoclass:: ddma.core.LargestOutput
 .. autoclass:: ddma.core.OutputMoment
 .. autofunction:: ddma.core.mean_bound
@@ -3533,6 +3555,47 @@ Modes, switched systems and networks (core change 3; see :doc:`../guides/composi
    :members: part, component_inputs, to_dict
 .. autoclass:: ddma.core.LinearCoupling
    :members: bind, to_dict
+
+Certificate functions of one system or of two (see :doc:`../guides/certificates`):
+
+.. automodule:: ddma.core.decrease
+   :no-members:
+.. autoclass:: ddma.core.Decrease
+   :members: steps, decreases, offset, at_input, next, keeps, limit, bound, largest, settling_time, chance, to_dict
+.. autofunction:: ddma.core.barrier_decrease
+.. autofunction:: ddma.core.run_bound
+.. automodule:: ddma.core.certificates
+   :no-members:
+.. autofunction:: ddma.core.check_certificate
+.. autoclass:: ddma.core.Certificate
+   :members: value, contains, largest_value, inside, safety, settles, safe_inputs, correct, new_run, precision, as_abstraction, to_dict
+.. autoexception:: ddma.core.CertificateNotProven
+.. autoclass:: ddma.core.Evidence
+   :members: to_dict
+.. autoclass:: ddma.core.MaxAffine
+   :members: distance, gap, bounds, sublevel, to_dict
+.. autoclass:: ddma.core.AffineFeedback
+   :members: answer, bounds, to_dict
+.. autoclass:: ddma.core.SystemPair
+   :members: to_dict
+.. autoclass:: ddma.core.CertificateProblem
+   :members: is_pair, systems, free_set, answer_set, domain, numbers, successor
+.. autoclass:: ddma.core.SomeInput
+   :members: answer
+.. autoclass:: ddma.core.RuleResult
+.. autoclass:: ddma.core.SublevelWitness
+   :members: contains
+.. autoclass:: ddma.core.SublevelCells
+   :members: abstract_state, contains
+.. autofunction:: ddma.core.register_certificate_rule
+.. autofunction:: ddma.core.certificate_rules
+.. automodule:: ddma.core.invariant_sets
+   :no-members:
+.. autofunction:: ddma.core.invariant_set
+.. autoclass:: ddma.core.InvariantSet
+   :members: contains, value, in_words, to_dict
+.. autoclass:: ddma.core.CellSet
+   :members: contains
 
 Contracts between the parts of a network (see :doc:`../guides/composition`):
 

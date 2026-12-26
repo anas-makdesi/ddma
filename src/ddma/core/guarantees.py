@@ -46,6 +46,7 @@ __all__ = [
     "ChainTransfer",
     "SpecificationSatisfied",
     "SatisfiedForMostStates",
+    "SettlesIn",
     "NoController",
     "ControlledInvariance",
     "ClosedLoopSimulated",
@@ -302,6 +303,25 @@ class SpecificationSatisfied:
 
     specification: str
     kind: str = field(default="specification_satisfied", init=False)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
+
+
+@dataclass(frozen=True, eq=False)
+class SettlesIn:
+    """Every run of the closed loop from the states the result names is in the target set at step
+    ``steps`` and at every later one ("eventually always", in temporal logic :math:`F\\,G`).
+    ``level``: the level of the certificate function that is not crossed again (R-0295)."""
+
+    steps: int
+    level: float
+    kind: str = field(default="settles_in", init=False)
+
+    def __post_init__(self):
+        if not self.steps >= 0:
+            raise ValueError("steps must be >= 0")
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""

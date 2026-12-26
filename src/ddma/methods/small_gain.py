@@ -48,6 +48,7 @@ from ..core import (
     BallWitness,
     Box,
     Citation,
+    Decrease,
     Distance,
     FiniteSet,
     FiniteTransitionSystem,
@@ -401,6 +402,16 @@ class NetworkFunction:
     rate: float
     eps: float
     offsets: np.ndarray
+
+    def decrease(self) -> Decrease:
+        """The inequality :math:`\\tilde V^+ \\le \\max\\{\\tilde\\sigma \\tilde V, \\tilde
+        \\varepsilon, \\tilde\\rho_{ext}(v)\\}` as the record shared by all certificate functions
+        (:class:`ddma.core.Decrease`, R-0295); its offset is :meth:`level`."""
+
+        def gain(v):
+            return max(float(d.inverse()(f.rho_ext(v))) for f, d in zip(self.functions, self.delta))
+
+        return Decrease(self.rate, self.eps, gain=gain, form="max")
 
     def level(self, input_bound=0.0) -> float:
         """:math:`\\max\\{\\tilde\\rho_{ext}(v), \\tilde\\varepsilon\\}` for abstract inputs with
