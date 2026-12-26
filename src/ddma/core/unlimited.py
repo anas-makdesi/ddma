@@ -49,7 +49,7 @@ DELTAS = (1e-12, 1e-10, 1e-8, 1e-6)
 #: most rounds of a policy or strategy iteration
 MAX_ROUNDS = 200
 #: most sweeps of the value iteration that starts the strategy iteration
-MAX_SWEEPS = 1000
+MAX_SWEEPS = 50
 
 #: most answers of the adversary tried for ``limit``
 MAX_ANSWERS = 5
@@ -82,6 +82,18 @@ def _mean(rows, V, start=None):
     row = _rows_of(ptr)
     v = V[idx] if start is None else V[idx] - V[start][row]
     return np.bincount(row, weights=prob * v, minlength=ptr.size - 1)
+
+
+def _mean_error(rows, V, start):
+    """What the rounding of ``_mean(rows, V, start)`` cannot exceed: relative to the sum of the
+    absolute terms, so 0 for a row that stays where ``V`` is equal. A difference, a product
+    and a probability of :meth:`~ddma.core.IntervalTransitions.extreme` are off by a few units of
+    rounding each, the sum by one unit per term [elementary]. A model with its own ``extreme`` must
+    keep the relative error of its probabilities as small."""
+    ptr, idx, prob = rows
+    row = _rows_of(ptr)
+    size = np.bincount(row, weights=prob * np.abs(V[idx] - V[start][row]), minlength=ptr.size - 1)
+    return (np.diff(ptr) + 5) * np.finfo(float).eps * size
 
 
 def _select(rows, keep):
@@ -240,7 +252,9 @@ def _circles(model, pairs, free):
 def highest_reach(model, pairs, goal, deltas=None) -> np.ndarray:
     """A proven upper bound, per state, on the highest probability of reaching ``goal`` when the
     input among ``pairs`` (enabled pair numbers) and the distribution are both picked for it.
-    States without a pair in ``pairs`` count as stuck. ``deltas``: as in :func:`lowest_reach`."""
+    States without a pair in ``pairs`` count as stuck. ``deltas``: as in :func:`lowest_reach`.
+    For interval rows read as in :meth:`~ddma.core.IntervalTransitions.extreme`: a rest of up to
+    2e-15 that their lower bounds leave is not distributed (R-0095, Rounding)."""
     n = model.n_states
     goal = _mask(goal, n, "goal")
     pairs = pairs[~goal[pairs // model.n_inputs]]
@@ -314,8 +328,11 @@ def highest_reach(model, pairs, goal, deltas=None) -> np.ndarray:
             on = (on & ~off) | back
         bound = np.clip(x, 0.0, 1.0)
         bound[goal], bound[~free & ~goal] = 1.0, 0.0
-        drift = _mean(model.extreme(bound, True, pairs), bound, state)
-        if np.all((drift <= np.where(loop, 0.0, -delta / 2)) | (bound[state] == 1)):
+        rows = model.extreme(bound, True, pairs)
+        drift = _mean(rows, bound, state)
+        # where a run can circle, rounding upwards: only moves that leave count, however rare
+        circle = drift + _mean_error(rows, bound, state) <= 0
+        if np.all(np.where(loop, circle, drift <= -delta / 2) | (bound[state] == 1)):
             return bound
     U[free] = 1.0
     return U
@@ -346,8 +363,9 @@ def _reaching_controller(model, pairs, goal):
     choice[state[first]] = pairs[first]
     sweeps, done = 0, False
     while not done:
-        s, k = _best(state, model.mean(V, False, pairs), True)
-        new = model.mean(V, False, pairs[k])
+        value = model.mean(V, False, pairs)
+        s, k = _best(state, value, True)
+        new = value[k]
         up = new > V[s]
         first_time = np.any(V[s[up]] == 0)
         sweeps += 1

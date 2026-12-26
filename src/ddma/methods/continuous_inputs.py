@@ -150,7 +150,7 @@ def _vertices(A):
         rank = np.linalg.matrix_rank(V - V[0], tol=1e-10 * max(np.ptp(V, axis=0).max(), 1e-300))
         rows = 0 if A.H_eq is None or not len(A.H_eq) else np.linalg.matrix_rank(A.H_eq)
         if rank < A.dim - rows:
-            # vertices closer than the tolerance of Polytope are merged, which would lose inputs
+            # a side below the rounding of the largest coordinate is lost, and inputs with it
             raise ValueError(
                 "the input polytope is too thin for its coordinates: scale and shift the inputs, "
                 "or give a flat set with equality rows"

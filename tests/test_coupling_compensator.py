@@ -291,6 +291,43 @@ def test_bounds_pay_delta_only_until_the_goal_is_decided():
     assert 1 - 5 * r.delta - 1e-3 < safe.at([0.0])[0] <= 1 - 5 * r.delta + 1e-9
 
 
+def test_masks_never_decide_the_state_for_the_outside():
+    """A mask says nothing about the outside, which is related to every concrete state: the
+    lower bound does not count it and the upper one does."""
+    r = dataclasses.replace(_hand(F=-0.6, n=[40]), delta_coupling=0.0)  # only the masks count
+    a = r.as_abstraction([-1, 0, 1])
+    centers = np.linspace(-9.75, 9.75, 40)
+    target = np.append(np.abs(centers) < 1, False)
+    safe = np.append(np.abs(centers) < 10, False)  # the whole grid
+    out = []
+    for t, s in ((False, False), (False, True), (True, False), (True, True)):
+        target[40], safe[40] = t, s
+        out.append(core.probability_bounds(a, 10, target=target.copy(), safe=safe.copy()))
+    for b in out[1:]:  # whatever the mask says about it
+        np.testing.assert_array_equal(b.lower, out[0].lower)
+        np.testing.assert_array_equal(b.upper, out[0].upper)
+    assert out[0].upper[40] == 1 and out[0].lower[40] == 0
+    model = a.abstract.stochastic_transitions()
+    target[40] = safe[40] = False
+    before = model.reach_avoid_probability(target, ~safe, 10).upper  # leaving = failing
+    assert np.any(out[0].upper[:40] > before[:40] + 0.01)
+
+
+@pytest.mark.parametrize("steps", [1, 2, 10, None])
+def test_staying_safe_outside_of_the_grid_is_possible(steps):
+    """Every state is safe, so the probability is 1. The outside has no input; leaving the grid
+    counted as a failure in the upper number."""
+    r = dataclasses.replace(_hand(F=0.0, n=[40]), delta_coupling=0.0)
+    b = core.probability_bounds(r.as_abstraction([-1, 0, 1]), steps, safe=np.ones(41, bool))
+    np.testing.assert_allclose(b.upper, 1, atol=1e-12)
+    assert b.lower[40] == 0
+    assert "success in upper" in b.guarantee.claim.conditions
+    assert "has failed" not in b.guarantee.claim.conditions
+    none = core.probability_bounds(r.as_abstraction([-1, 0, 1]), steps, safe=np.zeros(41, bool))
+    np.testing.assert_allclose(none.upper[40], 1)  # some of its states may be safe
+    assert not none.upper[:40].any() and not none.lower.any()
+
+
 def test_known_first_states():
     a = _hand(F=-0.6, n=[100]).as_abstraction([-1, 0, 1])
     b = robust_bounds(a, 10, target=CAR.spec.sets["target"], avoid=CAR.spec.sets["avoid"])

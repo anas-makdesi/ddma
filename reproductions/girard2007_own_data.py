@@ -50,9 +50,10 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from scipy.linalg import expm, solve_continuous_lyapunov
+from scipy.linalg import solve_continuous_lyapunov
 
 from ddma.core import Box
+from ddma.core.exponential import matrix_exponential
 from ddma.methods.approximate_bisimulation import (
     max_quadratic_on_box,
     projection_bisimulation,
@@ -79,7 +80,7 @@ def output_support(A, B, C, c0, G0, cu, ru, T, steps, n_dir=N_DIRECTIONS):
     ang = np.linspace(0, 2 * np.pi, n_dir, endpoint=False)
     L = np.c_[np.cos(ang), np.sin(ang)]
     dt = T / steps
-    E = expm(A * dt)
+    E = matrix_exponential(A * dt)
     G = np.asarray(C, float).copy()  # C e^{A t_k}
     h = np.empty((steps + 1, n_dir))
     Y = np.empty((steps + 1, n_dir, 2))
@@ -143,7 +144,7 @@ def max_output_error(sys1, sys2_A, sys2_B, sys2_C, H, X0: Box, U: Box, T, rng, r
     dt = T / steps
     Aj = np.block([[A1, np.zeros((n1, n2))], [np.zeros((n2, n1)), sys2_A]])
     Bj = np.r_[B1, sys2_B]
-    big = expm(np.block([[Aj, Bj], [np.zeros((m, n1 + n2 + m))]]) * dt)
+    big = matrix_exponential(np.block([[Aj, Bj], [np.zeros((m, n1 + n2 + m))]]) * dt)
     Ad, Bd = big[: n1 + n2, : n1 + n2], big[: n1 + n2, n1 + n2 :]
     Cj = np.c_[C1, -sys2_C]
     worst = 0.0
