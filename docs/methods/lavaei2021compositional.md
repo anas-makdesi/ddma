@@ -2,7 +2,7 @@
 
 **Source:** `lavaei2021compositional` (Nonlinear Analysis: Hybrid Systems 39, 2021), read in arXiv v1.
 **Code:** {mod}`ddma.methods.lifted_network`; theory register [R-0162](../theory/R-0162.md),
-[R-0100](../theory/R-0100.md), [R-0127](../theory/R-0127.md); reproduction `reproductions/nahs2021_lavaei.py`.
+[R-0100](../theory/R-0100.md), [R-0127](../theory/R-0127.md), [R-0227](../theory/R-0227.md); reproduction `reproductions/nahs2021_lavaei.py`.
 
 ## Status
 
@@ -55,11 +55,19 @@ bounds.at(np.zeros(6))  # at least 0.924
 
 `bounds.controller` controls the real network; it remembers the cells of the small models.
 
+The whole ring of four has 2.56 million states. Its finite model is then kept as one small table per part instead of one full table; nothing else changes:
+
+```python
+four = relate_network([small] * 4, b.setup["wiring"], delta=1e-4)
+model = four.as_abstraction([[-0.5, 0.0, 0.5]] * 4)  # 768,000 numbers instead of 5e14
+bounds = robust_bounds(model, 1, safe=core.Box([-0.04] * 4, [0.04] * 4))
+```
+
 ## Abstraction and relation
 
 - *Smaller model of a part:* given by a matrix $P$ (states are compared through $x_i - P \hat x_i$), optionally on a grid. The user can fix its matrices; ddma computes those not given, from the matching equations of R-0162.
 - *Relation* (kind `stochastic_simulation`): $\lVert L_i (x_i - P_i \hat x_i) \rVert \le r_i$ for every part. *Interface:* the source's (9.3), one feedback per part. It needs the state of the own part and the cells of the small models only.
-- *Finite network:* one state per combination of cells and one more for the outside. It is built explicitly, so this is for a few parts with small models; the two parts above have 1600 states. The relation itself costs next to nothing for many parts.
+- *Finite network:* one state per combination of cells and one more for the outside. Small networks are written out as one full table (the two parts above have 1600 states). Larger ones are kept as one small table per part, with the same probabilities ([R-0227](../theory/R-0227.md); `form=`): this reaches about four or five parts with small models. The number of states still grows with every part, and goals then need a time limit. The relation itself costs next to nothing for many parts.
 
 ## Guarantee
 
@@ -81,6 +89,7 @@ It needs exactly known matrices, slopes within the given bounds, independent Gau
 | output error of the network | 20 | 1.12 at radius 5; 0.080 at the smallest radius |
 | $\delta$, and failure within 5 steps | 0.005, 0.03 | 0.003994, 0.0237 |
 | ring of 2 nonlinear parts, both outputs within 0.04 for 10 steps | | at least 0.924, simulated 0.95 |
+| the whole ring of 4 nonlinear parts (12 states), all four outputs within 0.04 for 10 steps | | at least 0.768, at most 0.945 |
 
 The errors of the source are much larger because it takes the radius of the states as the bound for the outputs, which are 0.01 or 0.05 times a sum of states.
 
@@ -92,6 +101,7 @@ The errors of the source are much larger because it takes the radius of the stat
 - The error a part gets from each neighbour is a term of its own, in place of one ball for the whole signal [elementary] (R-0162, item 3).
 - The radii of all parts are found together, not chosen [elementary] (item 5).
 - The error of the network is $(\sum_i \varepsilon_i^2)^{1/2}$ in place of $\sum_i \varepsilon_i$ [elementary] (item 2).
+- The finite network is computed from one table per part (R-0227); the source does not say how it computes on the network.
 - The outside of the grids is a state of the finite model [elementary] (item 6).
 - Several nonlinear terms per part, which the source mentions (Remark 5.3), with any bounds on the slopes.
 
