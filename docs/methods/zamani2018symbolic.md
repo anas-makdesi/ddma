@@ -65,7 +65,8 @@ within the bounds. `steps_bound` counts the periods from the first instant, incl
 nothing has arrived yet. The guarantee rests on three assumptions, which `c.guarantee` lists: the
 bounds of the network hold and clocks agree; the plant follows the step used to compute the present state, and
 state packets carry the exact state; the plant's finite model is right. A disturbance or a measurement error is not
-allowed, because the present state could not be computed. The source leaves synthesis with partial information to later work
+allowed, because the present state could not be computed; {mod}`ddma.methods.late_readings` allows both
+([Yang and Ozay 2021](yang2021missing.md)). The source leaves synthesis with partial information to later work
 (its Remark 6.2).
 
 ## What the delays cost

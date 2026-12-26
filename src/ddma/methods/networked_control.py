@@ -374,6 +374,20 @@ class DelayedInputTransitions(FiniteTransitions):
         """Rows of :meth:`all_in`."""
         return self.all_in(W, backend)[np.asarray(states, np.intp).ravel()]
 
+    def all_in_row(self, q, W, cache=None) -> np.ndarray:
+        """One row of :meth:`all_in`, from the plant's successors of ``q`` alone."""
+        if self.delay == 0:
+            return self.plant.all_in_row(q, W, cache=cache)
+        W = _mask(W, self.n_states)
+        rest, now = divmod(int(q), self.n_inputs)
+        T = self.width // self.n_inputs
+        x, tail = divmod(rest, T)
+        nxt = np.asarray(self.plant.successors(x, now), np.int64)
+        if nxt.size == 0:
+            return np.zeros(self.n_inputs, bool)
+        k = nxt[:, None] * self.width + np.arange(self.n_inputs) * T + tail
+        return W[k].all(axis=0)
+
 
 # ----------------------------------------------------------------------------- synthesis
 

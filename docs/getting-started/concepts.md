@@ -170,6 +170,7 @@ own symbol is given in the last column.
 | $\hat x = x + v$, $v \in V$ | reading of a state in the data, with a sensor error in the box $V$ (the same symbols as for a controller's reading, next row) | Jin, Khajenejad and Yong 2022, eqs. (5), (6) ($\tilde y$, $\varepsilon_v$) | `Sampling.measured`, `Sampling.measurement_noise`, {meth}`~ddma.core.TransitionData.readings`; `v_error` (R-0206) |
 | $\hat y = x_I + v$, $v \in V$ | what a controller reads: the measured coordinates $I$ with an error in the box $V$; coordinates outside $I$ are not measured; $\hat Q = Q \circ P_2$ relates $x$ to every reading cell it may be read in | Reissig et al. 2017, Sec. VI-B ($P_2$, $Q$); Liu and Ozay 2016, Sec. 4.2 ($\hat x$, $\varepsilon$) | {class}`~ddma.core.BoxMeasurement`, {class}`~ddma.core.ReadingConsistency` (R-0075) |
 | $N^{sc}_{\min}, N^{sc}_{\max}$, $N^{ca}_{\min}, N^{ca}_{\max}$ | least and largest delay, in sampling periods, of a state on its way from the sensor to the controller and of an input on its way from the controller to the actuator | Zamani et al. 2018, Sec. 4 ({class}`~ddma.methods.networked_control.NetworkDelays`) |
+| $s$, $a$, $d = s + a$; $\bot$; $j \cdot 1$, $j \cdot \bot$ | largest delay, in sampling periods, of a reading and of an input ($N^{sc}_{\max}$, $N^{ca}_{\max}$ plus packets lost in a row); a lost reading; next state of the loss pattern after a reading that arrives and after a lost one | Yang and Ozay 2021, Sec. 4 (the pattern as an automaton) | {mod}`ddma.methods.late_readings`, {class}`~ddma.core.ReadingLosses` (R-0266) |
 | $z = (x, u) \in Z \subseteq \mathbb{R}^{n_z}$ | regressor of the learned map | TAC 2024 | `Z` (K, n_z) |
 | $\mathcal{D} = \{(x_i, u_i, x_i^+)\}_{i=1}^K$ | data set of transitions | TAC 2024 ($\mathcal{D}$, pairs $(z, y)$) | `X`, `U`, `Xnext`; {class}`~ddma.core.TransitionData` |
 | $z_i \sim \mu$ i.i.d.; runs with $x_k^+ = x_{k+1}$ | how the data were drawn: independent points of one law $\mu$ (Prop. 9 uses i.i.d. pairs of such points), or trajectories (any true transitions serve a worst-case model) | TAC 2024, Prop. 9; ADHS 2024 (`makdesi2024online`), Sec. 2 | {class}`~ddma.core.Sampling` (`"iid"`, `"trajectory"`, ...), {class}`~ddma.core.DataNeeds`; {doc}`../guides/data` |
@@ -178,6 +179,7 @@ own symbol is given in the last column.
 | $\tau$, $t$ | sampling period, continuous time | Pola and Tabuada 2009 | `DiscreteTime(period=tau)`, `ContinuousTime()` |
 | $\dot x = f(x, u, w)$, $T_\tau$ | continuous-time system and its time-$\tau$ sampled transition system | Pola and Tabuada 2009, Def. 3.2 | {class}`~ddma.core.ContinuousTimeSystem` (`vector_field`, `rhs`); `discretize(tau)` approximates the constant-signal labels of $T_\tau$ numerically |
 | $\mathcal{T}$; $(u, \tau)$; $t_k = \tau_0 + \dots + \tau_{k-1}$ | finite set of step durations the controller chooses from; input with its duration (held for $\tau$); the chosen instants (steps of different length) | Janssens, Banse, Calbert and Jungers 2025, eqs. (6), (7) ($\mathcal{T}$) | {class}`~ddma.core.Durations`, {func}`~ddma.core.with_durations`, `DiscreteTime(durations=...)`, time scope `"chosen_instants"`; {doc}`../guides/time` |
+| $C(x, \hat x, u)$; $\tau_{\min}, \tau_{\max}$; $[\underline\tau(q, p), \overline\tau(q, p)]$ | condition that ends a step (current state, state seen last, input); shortest and longest wait; bounds on the duration of a step from cell $q$ under $p$ | Sharifi Kolarijani and Mazo 2018, (5), Sec. II-B; Ding, Hashimoto and Takai 2023, (15) | {class}`~ddma.core.EventRule`, {class}`~ddma.core.EventTime`, {func}`~ddma.core.step_durations`, time scope `"event_instants"`; {doc}`../guides/time` |
 | $(A, B, C, D)$, $G(s)$ | linear state-space realization, transfer matrix ($G(s)$ enters through a realization) | | {class}`~ddma.core.LinearSystem`, `LinearSystem.from_control`; `affine_bounds(A, B, c)` for $g = Ax + Bu + c$ |
 | $x^+ = Ax + Bu + Ew + c$ | linear system with disturbance; $E$ is the disturbance matrix, $c$ a constant offset | hierarchical manuscript (there $D$; no $c$) | {class}`~ddma.core.LinearSystem` (`A`, `B`, `E`, `c`) |
 | $\upsilon_r$, $\Upsilon$; $\nu_r$; $\chi_{r,l} = \upsilon_r^\top A^l x$, $\chi = \Phi_\Upsilon x$; $D_\Upsilon$, $G_\Upsilon$ | adapted vectors of a linear system (rows of the observation map $\Upsilon$) with their numbers $\nu_r$; flat coordinates ($l < \nu_r$; not the regressor $z$); decoupling matrix (rows $\upsilon_r^\top A^{\nu_r - 1} B$, not the feedthrough $D$) and the matrix of rows $\upsilon_r^\top A^{\nu_r}$ | Tabuada and Pappas 2006 ($\Upsilon$); Tabuada 2009, Def. 8.8 and (8.9) ($c_r$, $\nu_r$, $D$) | {class}`~ddma.methods.linear_bisimulation.FlatCoordinates` (`Upsilon`, `nu`, `Phi`, `decoupling`, `drift`, `chi`) |
@@ -331,6 +333,9 @@ models ({doc}`../guides/stochastic`) are in ddma, and so are the relations betwe
 | $\mathcal A$, $\check P(q, a, q') \le \gamma(q') \le \hat P(q, a, q')$ | continuous input set of a finite random model, and the bounds on the probability of each next state as functions of the input vector $a$ | Delimpaltadakis et al. 2023, Def. 2.1; {class}`~ddma.methods.continuous_inputs.InputBounds` |
 | $A_q$, $\underline m_q(a; V)$, $\overline m_q(a; V)$ | inputs of any kind that are enabled in state $q$ of a finite random model; lowest and highest mean of $V$ over $\Gamma(q, a)$ | {doc}`R-0137 </theory/R-0137>`; {class}`~ddma.core.StochasticModel` |
 | $V_k(q)$ | largest probability of success that a controller can guarantee with $k$ steps left, for a finite stochastic model | Nilim and El Ghaoui 2005 (their worst-case cost $v_t$ at step $t = N - k$, with the sign changed) |
+| $y \in Y$, $O(p, q')$ | reading of a finite random model whose state is hidden, and the set of its distributions after input $p$ led to state $q'$ ({class}`~ddma.core.ReadingModel`); one distribution is a sensor known exactly. Here $y$ is a number of a reading, not an output of a system | Galesloot et al. 2025 ($z \in Z$, one reading per state) |
+| $s$, $\pi(s)$, $\eta(s, y)$, $V_k(q, s)$ | line of a plan (its memory), input applied in it, next line after the reading $y$, and the guarantee from state $q$ in line $s$ with $k$ steps left ({class}`~ddma.core.Plan`; {doc}`R-0234 </theory/R-0234>`) | Galesloot et al. 2025, Def. 2 (memory node $n$, $\delta$, $\eta$; there the input may also depend on the reading and be random) |
+| $b(q)$ | probability of starting in state $q$ of a finite random model; it chooses a plan and weights its guarantees, and the plan does not use it | Galesloot et al. 2025 ($b_0$) |
 | $\overline J_k(q)$, $\underline J_k(q)$ | expected total cost with $k$ steps left, for a finite stochastic model: the smallest that a controller can guarantee, and a value that no controller can beat ({func}`~ddma.core.expected_cost`; $\ell$, $\ell_f$ as under Costs) | Bertsekas 2017, Prop. 1.3.1 ($J_t$ at step $t = N - k$); Nilim and El Ghaoui 2005 ($v_t$) |
 | $M_a \preceq^{\delta}_{\varepsilon} M_c$ | $(\varepsilon, \delta)$-approximate probabilistic simulation, abstraction on the left; the interface maps abstract inputs to distributions over concrete inputs, $U_a \times X_a \times X_c \to \mathcal{P}(U_c)$, so an abstract policy refines to a concrete one (Thm. 3) | Haesaert et al. 2017, Def. 9; Sec. 4.2 ($M_1$ abstract, $M_2$ concrete) |
 | $M_a \preceq_{alt} M_c$ | probabilistic alternating simulation: the law of the next cell lies in $\Gamma(q, p)$ for every input that answers $p$ and every disturbance (relation kind `probabilistic_alternating_simulation`) | Badings and Abate 2025, Def. 7 ($M_2 \preceq_{alt} M_1$) |
@@ -577,6 +582,10 @@ not a probability error). The margin $\varepsilon$ enlarges $G_i$ (R-0159, item 
 **Contracts with a time limit** (Abadi and Lamport 1995, `abadi1995conjoining`; R-0239), in discrete time. $A_i$ and $G_i$ are then **promises**: sets of histories
 $r_i(0..k)$ and $z_i(0..k)$ closed under prefixes (once broken, always broken), and part $i$ satisfies its contract if $r_i(0..K-1) \in A_i$ implies $z_i(0..K) \in G_i$ for every $K$. A promise is
 stored as a **monitor** with states $s$ and boxes as guards. A box is the promise "always in this box". The source writes $E \stackrel{+}{\rightarrow} M$ (with a triangle) for such a contract.
+
+**Contracts with a probability** (Lavaei et al. 2023, `lavaei2023compositional`; Kazemi et al. 2024, `kazemi2024assume`; R-0241). Part $i$ has noise $\varsigma_i(k)$ and keeps its contract up to step $N$ with probability at least $p_i$, for the
+whole run and for every received signal that may react to the past. The **groups** $B$ sort the parts by shared noise: different groups have independent noise at each step, given the past. Lavaei et al. write $w_i$ for
+what part $i$ receives from its neighbours; here that is $r_i$.
 
 **Nonlinear dc gain** (Kawano, Besselink, Scherpen and Cao 2020, Def. 3.1, `kawano2020datadriven`). For a monotone system with $x, u \ge 0$ and $f(0, 0) = 0$, the **steady state** $w(a)$
 is the limit of the run from 0 with the constant input $a \mathbf 1$, and $h(w(a)) / a$ is the gain. In clustered models $\Gamma$ sums the states of each cluster and $\Pi$ maps the sums back to states
@@ -1102,6 +1111,58 @@ bool(answer), answer.reasons  # False, and why
 {func}`~ddma.synthesis.omega.synthesize_omega` asks this question before it solves the game, see
 [Games](../guides/games.md). New features and new kinds can be registered
 ({func}`~ddma.core.register_goal_feature`, {func}`~ddma.core.register_relation_kind`).
+
+### When the real system may be a little late or early
+
+The model says that the gate is closed at 5.0 s; the real gate is closed at 5.1 s. Compared at the
+same moment, say 5.05 s, one is closed and the other is not. Compared **move by move**, they do the
+same thing and the real one is 0.1 s late. ddma can compare in this second way
+({mod}`ddma.core.delays`): both systems get a clock ({func}`~ddma.core.with_clock`), the time
+becomes a part of the output, and two states may be related only if
+
+$$
+\rho(y_c, y_a) \le \varepsilon \qquad\text{and}\qquad -e \le t_c - t_a \le l,
+$$
+
+with $e$ the most the real system may be early and $l$ the most it may be late
+({class}`~ddma.core.TimeTolerance`). This is the approximate (alternating) simulation of Tabuada
+2009 (Def. 9.2, 9.6) for outputs with a clock, with a condition that is not a distance when
+$e \ne l$, so the order of events and the number of moves carry
+over unchanged. Deadlines do not: the model has to meet a **harder** goal. Take $e = 0$ and
+$l = 0.3$ s.
+
+| goal for the real system | goal for the model | example |
+|---|---|---|
+| within $T$ from the start | within $T - l$ | 5 s becomes 4.7 s |
+| not before $a$ from the start | not before $a + e$ | 5 s stays 5 s |
+| within $T$ after another event | within $T - e - l$ | 5 s becomes 4.7 s |
+| safe from $a$ to $b$ on the clock | safe from $a - l$ to $b + e$ | 10 to 12 s becomes 9.7 to 12 s |
+
+With moves of fixed length $P$ the model counts moves, rounded down: for $P = 2$ s, "within 5 s"
+leaves 2 moves and "within 4 s" only 1. The rules are new in part (R-0236, R-0237, see the
+[register](../theory/index.md)).
+
+```python
+from ddma.core import TimedFormula, TimeTolerance, always, eventually
+
+alarm = TimedFormula.of("alarm")
+goal = always(alarm.implies(eventually("closed", 0, 5)))
+harder = goal.harder(TimeTolerance(late=0.3))  # closed within 4.7 s after the alarm
+harder.in_moves(2.0)  # the same as a formula that counts moves of 2 s
+```
+
+{func}`~ddma.core.carry_over` does this by itself for a relation with a time tolerance and returns
+the harder goal as `on_model`. Four things to keep in mind:
+
+- The limits are against the clock, not per move. Ten moves of 1.0 s answered by moves of 1.1 s end
+  1.0 s apart.
+- All parts of the system share one clock. If car 1 leaves a crossing at 10.0 s, car 2 enters at
+  10.1 s and only car 1 can be 0.2 s late, both can be inside. The model then needs a gap of 0.2 s
+  ({meth}`~ddma.core.TimeTolerance.gap_before`, R-0238, new), and a little more if leaving and
+  entering at the same instant counts as a conflict.
+- Write times as limits of a timed formula. A set of the goal that reads the clock ("$t$ between 3.9
+  and 4.1") is not shifted by the rules.
+- Nothing is said about the times between two moves, and "no controller exists" does not carry over.
 
 ### Which relation ddma's abstraction satisfies today
 

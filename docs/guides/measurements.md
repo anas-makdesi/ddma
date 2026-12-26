@@ -107,10 +107,19 @@ from two gap readings has an error of up to 1.69 m/s. The memoryless constructio
 that error twice per step, and gives 0 % even for an error of 0.7 m/s. The knowledge box
 pays the error only once.
 
+## Readings that come late or not at all
+
+{mod}`ddma.methods.late_readings` takes any of the abstractions above. A reading may arrive some periods late,
+an input may act some periods late, and readings may be lost in a pattern such as "never two in a row"
+({class}`~ddma.core.ReadingLosses`). In a car-following example 85.3 % of the starts are guaranteed when every
+reading comes at once, 59.5 % when readings come up to one second late, and 85.3 % when one may be lost
+but not two in a row. See [Yang and Ozay 2021](../methods/yang2021missing.md) and
+[R-0266](../theory/R-0266.md). For exact states without disturbance:
+[Zamani et al. 2018](../methods/zamani2018symbolic.md).
+
 ## Not built yet
 
-- Delays and dropped packets together with measurement errors. Without errors: control over a
-  network, [Zamani et al. 2018](../methods/zamani2018symbolic.md).
+- Delays shorter than a sampling period (they count as a full period).
 - Output maps other than reading coordinates.
 - Error sets that are not boxes.
 - Other knowledge families: unions of boxes, the window of the last readings, KAM's

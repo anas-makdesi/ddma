@@ -1,0 +1,25 @@
+Table 6.4, 5 x 5 cells per mode: errors for 10 steps (above 1 they say nothing)
+                                     E1       E2       E3       E4       E5
+  global printed                      3352     1420     1004    364.7    15.59
+  global ddma                         6671     2817     1970    364.7    31.19
+  global slope halved                 3352     1409     1005    364.7    31.19
+  local  printed                     614.9    250.2    178.9    66.04    15.58
+  local  ddma                         3617     1462     1047    195.4    31.19
+  local  slope halved                 1819    730.9    523.4    195.4    31.19
+  local  same, no x3 neighbours      614.9    249.6    179.2    66.02        -
+  local  landing counted once         1809    730.9    523.4    97.68    15.59
+Table 6.5, 30 x 30 cells per mode: errors for 10 steps (above 1 they say nothing)
+                                     E1       E2       E3       E4       E5
+  global printed                     558.7    236.7    167.3    111.6    15.59
+  global ddma                         1112    469.6    328.4    364.7    31.19
+  global slope halved                558.6    234.8    167.5    364.7    31.19
+  local  printed                     53.67    28.58    20.69    20.04     8.36
+  local  ddma                        106.9    57.19    41.37    27.31    16.74
+  local  slope halved                53.69    28.59    20.68    27.31    16.74
+  local  same, no x3 neighbours      13.85    6.048    4.388    6.529        -
+  local  landing counted once        53.45    28.59    20.68    13.66    8.369
+Fig. 6.7 (a), (c): 30 x 30 cells per mode, error bound 15.7 (3.12)
+  mode   chain, smallest to largest   integration at nodes   largest difference
+  q1     0.0060 to 0.0276            0.0030 to 0.0276           0.00469
+  q2     0.0038 to 0.0167            0.0020 to 0.0167           0.00283
+  color bars of the figure: q1 0.008 to 0.026, q2 0.004 to 0.016

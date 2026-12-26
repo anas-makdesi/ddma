@@ -19,6 +19,7 @@ from typing import Any
 __all__ = [
     "TimeDomain",
     "DiscreteTime",
+    "EventTime",
     "SampledFrom",
     "link_schemes",
     "register_link_scheme",
@@ -183,6 +184,54 @@ class DiscreteTime(TimeDomain):
 
 
 @dataclass(frozen=True)
+class EventTime(DiscreteTime):
+    """Discrete time :math:`k = 0, 1, 2, \\dots` whose steps end when a condition on the state
+    is met: the system, not the controller, decides how long a step lasts
+    (:mod:`ddma.core.events`).
+
+    Step :math:`k` lasts :math:`\\tau_k \\in [\\tau_{\\min}, \\tau_{\\max}]` (``shortest``,
+    ``longest``); ``every``: the condition is looked at only every so often (periodic
+    checks), None: all the time; ``condition``: the condition in words. All of them take part
+    in equality (two conditions with the same words are told apart by the rule,
+    :class:`~ddma.core.EventRule`, not here), so a step of this kind never chains with one of
+    fixed length. ``period`` and ``durations`` stay None: no step has a length known in
+    advance. It is a kind of :class:`DiscreteTime`, because moves are counted, so every
+    solver for discrete time applies; what is lost is the clock.
+    """
+
+    shortest: float | None = None
+    longest: float | None = None
+    every: float | None = None
+    condition: str = ""
+
+    def __post_init__(self):
+        if self.period is not None or self.durations is not None:
+            raise ValueError("a step that ends at an event has no period and no list of durations")
+        try:
+            a, b = float(self.shortest), float(self.longest)
+        except TypeError as e:
+            raise ValueError("give the shortest and the longest duration of a step") from e
+        if not 0 < a <= b < float("inf"):
+            raise ValueError("durations need 0 < shortest <= longest < inf")
+        object.__setattr__(self, "shortest", a)
+        object.__setattr__(self, "longest", b)
+        if self.every is not None:
+            if not 0 < float(self.every) < float("inf"):
+                raise ValueError("every must be a positive number")
+            object.__setattr__(self, "every", float(self.every))
+
+    def to_dict(self) -> dict:
+        """Plain-data form."""
+        return {
+            "type": "event_time",
+            "shortest": self.shortest,
+            "longest": self.longest,
+            "every": self.every,
+            "condition": self.condition,
+        }
+
+
+@dataclass(frozen=True)
 class ContinuousTime(TimeDomain):
     """Continuous time :math:`t \\ge 0`."""
 
@@ -256,6 +305,8 @@ _SCOPES: dict[str, str] = {
     "chosen_instants": "the continuous-time system at the instants t_k = tau_0 + ... + "
     "tau_{k-1} only, where tau_i is the duration the controller chose for step i (steps of "
     "different length); nothing is claimed between them",
+    "event_instants": "the continuous-time system at the instants t_k at which a condition on "
+    "its state (or the longest wait) ended a step only; nothing is claimed between them",
     "steps": "every step k of the discrete-time system (no continuous-time claim)",
     "none": "no time (a static map)",
     "whole_runs": "a whole run of the continuous-time system, through the energy of its signals; "
@@ -289,7 +340,8 @@ class TimeScope:
       ``"sampling_instants"`` (a sampled continuous-time system: the claim holds for the
       continuous-time system at :math:`t = k\\tau` only), ``"chosen_instants"`` (steps of
       different length chosen by the controller: at :math:`t_k = \\tau_0 + \\dots +
-      \\tau_{k-1}` only, CR-7), ``"steps"`` (discrete time by
+      \\tau_{k-1}` only, CR-7), ``"event_instants"`` (steps that a condition on the state ends,
+      :mod:`ddma.core.events`), ``"steps"`` (discrete time by
       nature, or a discretisation taken as the system), ``"none"`` (static map),
       ``"whole_runs"`` (signals compared by their energy, :mod:`ddma.core.energy`),
       ``"jump_sides"`` and ``"event_order"`` (hybrid systems, :mod:`ddma.core.hybrid`).
@@ -301,6 +353,8 @@ class TimeScope:
     - ``note``: free text.
     - ``durations``: the finite set :math:`T` of step durations for ``"chosen_instants"``
       (the controller picks one per step); ``None`` otherwise.
+    - ``duration_range``: the shortest and longest step for ``"event_instants"``; ``None``
+      otherwise.
 
     Design new (sampling link, core change 5). That a guarantee on the sampled system holds
     for the continuous-time system at the sampling instants is the definition of the
@@ -317,19 +371,23 @@ class TimeScope:
     between_samples: Any = None
     note: str = ""
     durations: tuple | None = None
+    duration_range: tuple | None = None
 
     def __post_init__(self):
         if self.kind not in _SCOPES:
             raise ValueError(f"unknown time scope {self.kind!r}; registered: {sorted(_SCOPES)}")
         if self.durations is not None:
             object.__setattr__(self, "durations", tuple(float(t) for t in self.durations))
+        if self.duration_range is not None:
+            a, b = (float(t) for t in self.duration_range)
+            object.__setattr__(self, "duration_range", (a, b))
 
     @property
     def all_times(self) -> bool:
         """True if the claim holds at every time of the continuous-time system (directly,
         or between samples through ``between_samples``)."""
         return self.kind == "all_times" or (
-            self.kind in ("sampling_instants", "chosen_instants")
+            self.kind in ("sampling_instants", "chosen_instants", "event_instants")
             and self.between_samples is not None
         )
 
@@ -339,17 +397,23 @@ class TimeScope:
         numerical scheme the claim is about the integrator's model (error not bounded), and
         with a disturbance held constant it covers only disturbances that are constant on
         each period."""
-        if self.kind in ("sampling_instants", "chosen_instants"):
+        if self.kind in ("sampling_instants", "chosen_instants", "event_instants"):
             parts = [] if self.period is None else [f"tau = {self.period:g}"]
             if self.durations is not None:
                 parts.append("tau_k in {" + ", ".join(f"{t:g}" for t in self.durations) + "}")
+            if self.duration_range is not None:
+                parts.append("tau_k in [{:g}, {:g}]".format(*self.duration_range))
             link = self.sampled_from
             if link is not None and link.scheme == "numerical":
                 parts.append("of the numerically integrated model, error not bounded")
             if link is not None and link.disturbance == "constant":
                 parts.append("disturbance held constant over each period")
             q = f" ({'; '.join(parts)})" if parts else ""
-            where = "sampling instants" if self.kind == "sampling_instants" else "chosen instants"
+            where = {
+                "sampling_instants": "sampling instants",
+                "chosen_instants": "chosen instants",
+                "event_instants": "event instants",
+            }[self.kind]
             if self.between_samples is not None:
                 why = getattr(self.between_samples, "note", "")
                 return f"at {where}{q} and between them" + (f" ({why})" if why else "")
@@ -387,6 +451,9 @@ class TimeScope:
             "between_samples": None if b is None else b.to_dict(),
             "note": self.note,
             **({} if self.durations is None else {"durations": list(self.durations)}),
+            **(
+                {} if self.duration_range is None else {"duration_range": list(self.duration_range)}
+            ),
         }
 
 
@@ -397,8 +464,9 @@ def time_scope(obj: Any) -> TimeScope | None:
     Continuous time: ``"all_times"``. Discrete time with a :class:`SampledFrom` link whose
     scheme speaks at the instants (exact or numerical): ``"sampling_instants"``, period
     :math:`\\tau`, or ``"chosen_instants"`` with the durations when the steps have
-    different lengths chosen by the controller (CR-7). Other discrete time (no link, or an
-    approximation such as an Euler step):
+    different lengths chosen by the controller (CR-7), or ``"event_instants"`` with the range
+    of durations when a condition on the state ends each step (:class:`EventTime`). Other
+    discrete time (no link, or an approximation such as an Euler step):
     ``"steps"``. A static map: ``"none"``. Any other time domain: None (unknown).
     """
     try:
@@ -411,6 +479,9 @@ def time_scope(obj: Any) -> TimeScope | None:
         return TimeScope("none")
     if isinstance(t, DiscreteTime):
         link = t.sampled_from
+        if isinstance(t, EventTime):
+            kind = "event_instants" if link is not None and link.at_instants else "steps"
+            return TimeScope(kind, None, link, duration_range=(t.shortest, t.longest))
         if link is not None and link.at_instants:
             if t.durations is not None:
                 return TimeScope("chosen_instants", None, link, durations=t.durations)

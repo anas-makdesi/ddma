@@ -18,9 +18,9 @@ Two points hold for many methods and are not repeated:
 
 | Method | Left to do |
 |---|---|
-| [Liu and Ozay 2016](../methods/liu2016finite.md) | delays and lost measurements for controllers that see only measurements; delay plots, map of winning states, state count and timings |
+| [Liu and Ozay 2016](../methods/liu2016finite.md) | delays shorter than a sampling period (the input then changes within a period); delay plots, map of winning states, state count and timings |
 | [Majumdar, Ozay and Schmuck 2020](../methods/majumdar2020abstraction.md) | boxes open on one side, so that a state on a cell face is told apart (block size 0.2); their refinement method and second example; Büchi goals at run time |
-| [Step lengths](../guides/time.md) | step lengths chosen by the system (event-triggered, timed abstractions); distances that allow a timing mismatch |
+| [Step lengths](../guides/time.md) | for steps that end at an event: the examples of Sharifi Kolarijani and Mazo 2018 (cones and linear matrix inequalities, timed automaton) and of Ding, Hashimoto and Takai 2023 (epidemic model), an entry in the comparison; [distances that forgive small delays](../getting-started/concepts.md): one clock per part, events that change their order |
 | [Implicit equations](../guides/implicit.md) | the reachability method of Althoff and Krogh with the 14-bus power grid; index above 1; limits on the solved variables in specifications |
 | [Sets](../guides/sets.md) | the other order reductions of Kopetzki et al. 2017 and the Chisci-based one of Scott et al. 2016; sampling of constrained zonotopes |
 | [Families of abstractions](../guides/families.md) | a yes from an abstraction that holds its input for several steps, counted for the original system when every step in between is checked |
@@ -35,7 +35,8 @@ Two points hold for many methods and are not repeated:
 | [Habeeb, Gupta and Prabhakar 2024](../methods/habeeb2024approximate.md) | joint bounds for the difference of two nearly equal networks; the gap only for inputs as close as the runs really are; other norms, to make $h$ smaller; nonlinear plants; the VCAS networks of Tables II and III |
 | [Kloetzer and Belta 2008](../methods/kloetzer2008fully.md) | an entry in the comparison, which needs a closed loop in continuous time |
 | [Symmetries](../guides/symmetry.md) | the translation-invariant abstraction for the other vehicle benchmarks (10 s against 424 s in the one case tried) |
-| [Zamani et al. 2018](../methods/zamani2018symbolic.md) | an unknown disturbance on the plant behind a network; measurement errors together with delays |
+| [Zamani et al. 2018](../methods/zamani2018symbolic.md) | the vehicle of Table 1 once its obstacles are known |
+| [Yang and Ozay 2021](../methods/yang2021missing.md) | early packets used before their largest delay; a blind first input together with delays; losses with probabilities |
 | [Girard and Gössler 2020](../methods/girard2020safety.md) | reach goals with sequences of different lengths; the models with noise of 2015 and 2017; the examples of the tool QUEST |
 | [Ait Si et al. 2026](../methods/aitsi2026specification.md) | a comparison column "tolerated extra disturbance"; models on a tilted grid |
 | [Calbert et al. 2024](../methods/calbert2024memoryless.md) | feedbacks chosen separately for each cell; cells that are not boxes; the published version; rounding errors made while computing the boxes |
@@ -74,6 +75,7 @@ Two points hold for many methods and are not repeated:
 |---|---|
 | [Random systems](../guides/random-systems.md) (core) | modes that switch at random; exact landing probabilities for correlated noise cut off to a polytope; refinement of cells; systems without any input (core change) |
 | [Finite random models](../guides/stochastic.md) (core) | input vectors with costs, and with temporal logic for models with own bounds; costs without a time limit and with a guarantee for the real system; the best cost among the most successful controllers |
+| [Random modes](../guides/random-modes.md) (core) | refinement loops, relations with a distance $\varepsilon > 0$, different cells and dimensions per mode, input vectors with resets, no time limit without multiplied intervals, continuous time |
 | [Guarantees](../guides/random-guarantees.md) (core) | chaining of the exact random relation; bounds rounded outward |
 | [Continuous time](../guides/random-continuous-time.md) (core) | shared jumps whose rate depends on the state |
 | [Badings et al. 2023, uncertain matrices](../methods/badings2023robust.md) | the AAAI version and the first author's thesis; the authors' program with PRISM for Figs. 7 and 11; joined goal cells; corners of input sets in very different units (core change) |
@@ -96,7 +98,7 @@ Two points hold for many methods and are not repeated:
 | [Schön et al. 2024](../methods/schoen2024bayesian.md) | the building with 7 states (a smaller model and correlated noise together); the comparison with Gaussian processes; a helper for goal regions that end on cell faces |
 | [Skovbekk et al. 2023](../methods/skovbekk2023formal.md) | the journal version; the learned example (data not published); joined cells for systems with inputs |
 | [Skovbekk et al. 2025](../methods/skovbekk2025formal.md) | the Dubins car example |
-| [Soudjani and Abate 2013](../methods/soudjani2013adaptive.md) | modes that switch at random (Tables 6.4, 6.5, Fig. 6.7); a cross-check with AMYTISS |
+| [Soudjani and Abate 2013](../methods/soudjani2013adaptive.md) | a grid of its own for each random mode (Fig. 6.7 (b), (d)); a cross-check with AMYTISS |
 | [van Huijgevoort and Haesaert 2022](../methods/vanhuijgevoort2020similarity.md) | the journal version; relations with several layers (their 2021 paper); a check for goals given as a list of cells (core change) |
 | [Zamani et al. 2014](../methods/zamani2014symbolic.md) | controllers that react to the real state; random jumps |
 
@@ -111,6 +113,10 @@ Two points hold for many methods and are not repeated:
 | [Samari et al. 2026](../methods/samari2026smallgain.md) | the comparison with Swikir and Zamani 2019 on their ring of rooms; the journal version |
 | [Swikir and Zamani 2019](../methods/swikir2019compositional.md), [Saoud et al. 2021](../methods/saoud2021compositional.md) | long comparison runs of the two new networks; the journal versions |
 | [Apaza-Perez and Girard 2021](../methods/apazaperez2021compositional.md) | couplings that are not linear; neighbours that move during a step; promises that hold again after a neighbour's fault |
+| [Eqtami and Girard 2019](../methods/eqtami2019quantitative.md) | promises of other shapes than those listed; negotiated promises (`majumdar2020assume`); models of the parts learned from data |
+| [Saoud, Girard and Fribourg 2021 (TAC)](../methods/saoud2021contract.md) | parts with different sampling periods and goals between the samples in the library function; a model of how the neighbours move that a controller reads |
+| [Promises with a probability](../methods/lavaei2023compositional.md) | goals for ever; noise laws known only from samples; better numbers from neighbours that are described by more than one box; read Hampus and Nyberg 2026 (A Theory of Probabilistic Contracts) in full |
+| [Controllers that see only noisy readings](../guides/noisy-readings.md) | systems with a real state; goals without a time limit; drawing one of several plans at random; a sensor whose unknown quality stays the same for the whole run |
 | [Gleizer and Mazo 2021](../methods/gleizer2021computing.md) | lengthen only the strings on the best cycle, as their journal version does (more columns with three states); disturbances; several loops on one network |
 
 ## Model reduction

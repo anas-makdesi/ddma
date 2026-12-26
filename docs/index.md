@@ -101,6 +101,7 @@ guides/envelopes
 guides/frames
 guides/symmetry
 guides/measurements
+guides/noisy-readings
 guides/families
 guides/growing-data
 guides/games
@@ -108,6 +109,7 @@ guides/monitor
 guides/performance
 guides/random-systems
 guides/random-guarantees
+guides/random-modes
 guides/random-continuous-time
 guides/reproduction
 guides/sets
