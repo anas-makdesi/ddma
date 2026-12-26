@@ -1001,6 +1001,26 @@ behind it (Zamani, Mazo, Khaled and Abate 2018; R-0149); see :doc:`../methods/za
 .. autofunction:: ddma.methods.networked_control.network_transition_count
 .. autofunction:: ddma.methods.networked_control.newest_arrived
 
+Readings that are inexact, late or lost (``ddma.methods.late_readings``)
+------------------------------------------------------------------------
+
+Controllers for a plant with a disturbance whose readings have an error and arrive late or not at
+all (Yang and Ozay 2021; R-0266); see :doc:`../methods/yang2021missing`.
+
+.. automodule:: ddma.methods.late_readings
+   :no-members:
+
+.. autofunction:: ddma.methods.late_readings.late_safety
+.. autofunction:: ddma.methods.late_readings.late_reach_avoid
+.. autoclass:: ddma.methods.late_readings.LateReadingController
+   :members: losses, guarantee, guaranteed, steps_bound, reset, step
+.. autoclass:: ddma.methods.late_readings.LostReadings
+   :members: lift, after
+.. autofunction:: ddma.methods.late_readings.simulate_late
+.. autofunction:: ddma.methods.late_readings.late_horizon
+.. autoclass:: ddma.methods.late_readings.LateHorizonController
+   :members: horizon, certified, start, choose, update
+
 Systems whose mode jumps at random (``ddma.methods.jump_abstraction``)
 ----------------------------------------------------------------------
 
@@ -3556,10 +3576,14 @@ Controllers that read the state with an error (core requirement 1, CR-6):
 
 Controllers that remember their readings (core requirement 1, CR-6, step 2):
 
+.. automodule:: ddma.core.losses
+.. autoclass:: ddma.core.ReadingLosses
+   :members: n_states, most_in_a_row, none, in_a_row, in_window, draw, allows, to_dict
+
 .. automodule:: ddma.core.knowledge
 .. autofunction:: ddma.core.build_knowledge_abstraction
 .. autoclass:: ddma.core.KnowledgeAbstraction
-   :members: n_states, n_inputs, enabled, finite_transitions, boxes, inside, meeting, reading_cell, update, relation, guarantee, method_parameters
+   :members: n_states, n_inputs, enabled, finite_transitions, boxes, inside, meeting, reading_cell, update, update_lost, relation, guarantee, method_parameters
 .. autoclass:: ddma.core.KnowledgeController
    :members: guarantee, start, observe, in_domain, reached, choose, closed_loop, guaranteed
 

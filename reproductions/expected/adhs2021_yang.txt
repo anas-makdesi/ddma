@@ -1,0 +1,5 @@
+Yang and Ozay 2021, Example 3: car and pedestrian, up to 2 of any 4 readings missing
+  every reading: 4364 of 4653 states winning
+  (4, 2)-firm:   4364 winning (equal; source: equal)
+  only the first reading: 4364 winning
+  start (5, 7, 4), past the crossing after: 5 periods with every reading, 9 with readings missing, None with only the first one (source: never)

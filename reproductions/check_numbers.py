@@ -271,6 +271,8 @@ CHECKS = {
     "arxiv2018_kim": (["reproductions/arxiv2018_kim.py"], "full"),
     "tcns2018_zamani": (["reproductions/tcns2018_zamani.py"], "quick"),
     "tcns2018_zamani_network": (["reproductions/tcns2018_zamani_network.py"], "quick"),
+    "adhs2021_yang": (["reproductions/adhs2021_yang.py"], "quick"),
+    "late_readings_car": (["examples/late_readings_car.py"], "quick"),
     "hscc2021_gleizer": (["reproductions/hscc2021_gleizer.py"], "quick"),
     "hscc2021_gleizer_full": (["reproductions/hscc2021_gleizer.py", "--full"], "full"),
     "adhs2018_kido": (["reproductions/adhs2018_kido.py"], "quick"),
