@@ -1,4 +1,4 @@
-"""Monir, Rahimi, Jagtap et al. (IEEE CDC 2025), Examples 2 and 3 as promises with a time limit.
+"""Monir, Ait Si, Das, Jagtap, Saoud, Soudjani (CDC 2025), Examples 2 and 3 with a time limit.
 
     x_1+ = A x_1 + 0.001 x_2,   x_2+ = A x_2 + 0.0004 x_1,   A = [[0.1, -1], [-0.5, -0.2]]
     target 1: [-14, 10]^2, target 2: [-9, 9]^2
