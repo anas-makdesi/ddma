@@ -565,8 +565,10 @@ class StochasticSystem(_PointSystem):
         a few states of the cell (its corners). From the ranges of these values over the inputs
         follows, for each :math:`u`, a point of that box, or a box inside it. The numbers come
         closer to those of a single input when the box of inputs shrinks, if the extreme shifts and
-        scales are attained at the corners, as for a linear system. With a disturbance a gap of
-        about its size remains. The law must be known."""
+        scales are attained at the corners, as for a linear system. With a disturbance, or when an
+        extreme shift lies inside the cell, a gap remains. The law must be known. The inequalities
+        hold up to rounding, which matters only where a shift without noise lies exactly on the side
+        of a target."""
         form = self._form("landing_range_per_input")
         if not has(self, LandingRangesPerInput):
             raise TypeError(

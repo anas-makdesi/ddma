@@ -135,6 +135,32 @@ def test_the_best_input_of_a_known_case():
     assert np.all(got.inputs[[0, 20], 0] == [1.0, -1.0])  # exactly on the edge
 
 
+def test_good_inputs_are_found_where_the_bounds_say_nothing():
+    # a disturbance that is large against the target, one cell
+    X = ddma.RectangularPartition.uniform([-1.0], [1.0], [1])
+    nominal = core.LinearSystem([[0.0]], [[1.0]], core.Box([-1.0], [1.0]), core.Box([-1.0], [2.0]),
+                                E=[[1.0]], disturbance=core.Box([-1.0], [1.0]))  # fmt: skip
+    wide = core.StochasticSystem.from_nominal(nominal, core.GaussianNoise(std=[0.3]))
+
+    # the lowest next state comes from the middle of the cell, not from its corners
+    def box(x_lo, x_hi, u_lo, u_hi):
+        far = np.maximum(np.abs(x_lo), np.abs(x_hi))
+        near = np.maximum(np.maximum(x_lo, -x_hi), 0)
+        return 2 * near**2 + u_lo, 2 * far**2 + u_hi
+
+    bowl = core.StochasticSystem(
+        dynamics=core.AffineNoise(
+            nominal=lambda x, u, w: 2 * x**2 + u, scale=np.array([0.1]), nominal_box=box
+        ),
+        noise=core.GaussianNoise(std=[1.0]),
+        state_space=core.Box([-1.0], [1.0]), input_space=core.Box([-2.0], [1.0]),
+    )  # fmt: skip
+    for system in (wide, bowl):
+        model = core.vector_input_abstraction(system, X).abstract.model
+        got = model.best_input(np.array([1.0, 0.0]), np.array([0]))
+        assert got.mean[0] == pytest.approx(0.5, abs=1e-3) and got.limit[0] >= 0.5
+
+
 def test_answers_do_not_depend_on_what_was_asked_before(monkeypatch):
     system, states = _system(), np.arange(21)
     V = np.random.default_rng(5).random((4, 21))

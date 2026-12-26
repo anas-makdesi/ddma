@@ -61,7 +61,7 @@ With the three inputs $-1, 0, 1$ the same system gets only 0.846, with five inpu
 [R-0269](../theory/R-0269.md) shows the effect by hand.
 
 - **How it works.** The box of inputs is split where a better input may still hide. `tol` and `budget` say when to stop. They change how good the numbers are, not whether they hold.
-- **`b.limit`**: no controller of the finite model guarantees more than this, so `b.limit - b.lower` is what the search may have missed. It is loose when the system has a disturbance.
+- **`b.limit`**: no controller of the finite model guarantees more than this, so `b.limit - b.lower` is what the search may have missed. It is loose when the system has a disturbance, or when an extreme next state comes from the inside of a cell.
 - **Size.** Made for one or two inputs. Each further input multiplies the number of pieces.
 - **No time limit** (`horizon=None`) works too; the controller then uses the same input in a cell at every step.
 - **Not yet:** temporal logic, costs, and noise known only from samples. Use numbered inputs there.

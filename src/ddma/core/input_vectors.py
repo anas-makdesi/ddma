@@ -42,8 +42,10 @@ __all__ = ["VectorInputTransitions", "vector_input_abstraction"]
 _RESULT = "R-0269"
 #: parts per input coordinate at the start, by the number of coordinates (more of them: 2)
 _PIECES = {1: 8, 2: 4}
-#: pieces per state that are split in one round
-_WIDTH = 4
+#: pieces per state that are split in one round: those with the largest bound, and those with the
+#: best input found so far. The second kind keeps the search going where the bounds say little, as
+#: with a disturbance or when the extreme shift lies inside the cell
+_WIDTH, _NEAR_BEST = 2, 2
 #: about how many (piece, next state) entries are computed at once
 _CHUNK = 1_000_000
 #: how many probabilities a model remembers (8 bytes each)
@@ -91,6 +93,15 @@ def numbered_intervals(n: int, states, inputs, rows) -> IntervalTransitions:
     )
     ptr = np.concatenate([[0], np.cumsum(size)])
     return IntervalTransitions(k, ptr, idx.astype(np.int64), lo, hi)
+
+
+def _rank(group, key) -> np.ndarray:
+    """The place of each entry within its group, by increasing ``key``."""
+    order = np.lexsort((key, group))
+    start = np.flatnonzero(np.diff(group[order], prepend=-1))
+    rank = np.empty(group.size, np.int64)
+    rank[order] = np.arange(group.size) - np.repeat(start, np.diff(np.append(start, group.size)))
+    return rank
 
 
 class _Pieces:
@@ -286,8 +297,7 @@ class VectorInputTransitions(StochasticModel):
         spread = float(np.ptp(V))
         k = states.size
         inputs = self._start(near, k)
-        lo, hi = self._bounds(states, inputs, inputs)
-        best = sign * lowest_mean(W, lo, hi)
+        best = self.input_mean(V, states, inputs, highest)
         if spread == 0.0 or not k:
             return inputs, best, best.copy()
         room, limit = self.tol * spread, best.copy()
@@ -296,6 +306,7 @@ class VectorInputTransitions(StochasticModel):
         row = np.repeat(np.flatnonzero(~fixed), pieces.roots.size)
         piece = np.tile(pieces.roots, int((~fixed).sum()))
         top = np.full(row.size, float(V.max()))
+        own = np.full(row.size, -np.inf)  # the mean at the input tried in the piece
         fresh, seen = np.ones(row.size, bool), np.zeros(k, np.int64)
         while row.size:
             new = np.flatnonzero(fresh)
@@ -307,6 +318,7 @@ class VectorInputTransitions(StochasticModel):
                 )
                 top[at] = np.minimum(top[at], bound)
                 mean = sign * lowest_mean(W, *self._remembered("point", q, p))
+                own[at] = mean
                 order = at[np.argsort(-mean, kind="stable")]
                 value = np.sort(-mean, kind="stable") * -1.0
                 r, first = np.unique(row[order], return_index=True)
@@ -319,18 +331,14 @@ class VectorInputTransitions(StochasticModel):
             tiny = np.all(pieces.hi[piece] - pieces.lo[piece] <= 1e-12 * pieces.width, axis=1)
             done = (top <= best[row] + room) | tiny | (seen[row] >= self.budget)
             np.maximum.at(limit, row[done], top[done])
-            row, piece, top = row[~done], piece[~done], top[~done]
-            # the pieces that promise most in each state are split
-            order = np.lexsort((-top, row))
-            row, piece, top = row[order], piece[order], top[order]
-            start = np.flatnonzero(np.diff(row, prepend=-1))
-            rank = np.arange(row.size) - np.repeat(start, np.diff(np.append(start, row.size)))
-            cut = rank < _WIDTH
+            row, piece, top, own = row[~done], piece[~done], top[~done], own[~done]
+            cut = (_rank(row, -top) < _WIDTH) | (_rank(row, -own) < _NEAR_BEST)
             halves = pieces.split(piece[cut]).reshape(-1)
             fresh = np.append(np.zeros((~cut).sum(), bool), np.ones(halves.size, bool))
             row = np.append(row[~cut], np.repeat(row[cut], 2))
             piece = np.append(piece[~cut], halves)
             top = np.append(top[~cut], np.repeat(top[cut], 2))
+            own = np.append(own[~cut], np.full(halves.size, -np.inf))
         return inputs, best, np.maximum(limit, best)
 
     def best_input(self, V, states, near=None, backend: str = "auto") -> BestInput:
