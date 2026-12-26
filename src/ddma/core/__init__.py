@@ -79,9 +79,11 @@ from .contracts import (
     ContractCheck,
     ContractReport,
     ContractsKept,
+    KeptEstimate,
     check_compatibility,
     check_component,
     check_contracts,
+    estimate_contracts,
     falsify_contracts,
 )
 from .costs import (
@@ -104,6 +106,7 @@ from .durations import (
     input_durations,
     keep_clear,
     register_duration_chooser,
+    step_durations,
     with_durations,
 )
 from .dynamics import (
@@ -118,6 +121,19 @@ from .dynamics import (
     box_successors,
 )
 from .energy import EnergyBound, EnergyDistance, signal_energy
+from .events import (
+    AnyMoment,
+    ChangeTrigger,
+    EventRule,
+    EventSteps,
+    OracleTubes,
+    RelativeErrorTrigger,
+    SetTrigger,
+    StepTrigger,
+    StepView,
+    event_steps,
+    event_system,
+)
 from .exponential import ExponentialOutOfRange, linear_flow, matrix_exponential
 from .factored import FactoredTransitions
 from .falsify import Counterexample, FalsificationReport, check_relation
@@ -222,6 +238,7 @@ from .hybrid_finite import (
 )
 from .input_vectors import VectorInputTransitions, vector_input_abstraction
 from .interconnection import LinearCoupling, Network, interconnect
+from .joint_probability import joint_probability, share_probability
 from .knowledge import (
     KnowledgeAbstraction,
     KnowledgeController,
@@ -312,6 +329,16 @@ from .random_abstraction import (
     interval_abstraction,
     probability_bounds,
 )
+from .random_modes import (
+    JumpInputs,
+    JumpSystem,
+    ModeAndCell,
+    ModeChances,
+    ModeTransitions,
+    ModeVectorTransitions,
+    random_mode_abstraction,
+)
+from .readings import IntervalReadings, Plan, PlanTransitions, ReadingModel, Readings
 from .refinement import (
     AbstractController,
     RefinedController,
@@ -451,6 +478,7 @@ from .timed_goals import DeadlineTooShort, TimedFormula, always, eventually, rel
 from .timedomain import (
     ContinuousTime,
     DiscreteTime,
+    EventTime,
     SampledFrom,
     StaticMap,
     TimeDomain,
@@ -537,6 +565,13 @@ __all__ = [
     "bounded_noise_guarantee",
     "density_slope",
     "interval_abstraction",
+    "JumpInputs",
+    "JumpSystem",
+    "ModeAndCell",
+    "ModeChances",
+    "ModeTransitions",
+    "ModeVectorTransitions",
+    "random_mode_abstraction",
     "largest_coupling",
     "lipschitz_error",
     "markov_abstraction",
@@ -567,7 +602,20 @@ __all__ = [
     "input_durations",
     "keep_clear",
     "register_duration_chooser",
+    "step_durations",
     "with_durations",
+    "EventTime",
+    "AnyMoment",
+    "ChangeTrigger",
+    "EventRule",
+    "EventSteps",
+    "OracleTubes",
+    "RelativeErrorTrigger",
+    "SetTrigger",
+    "StepTrigger",
+    "StepView",
+    "event_steps",
+    "event_system",
     "AffineReset",
     "HybridInputs",
     "HybridStep",
@@ -639,10 +687,14 @@ __all__ = [
     "ContractCheck",
     "ContractReport",
     "ContractsKept",
+    "KeptEstimate",
     "check_compatibility",
     "check_component",
     "check_contracts",
+    "estimate_contracts",
     "falsify_contracts",
+    "joint_probability",
+    "share_probability",
     "Promise",
     "steps_within",
     "product",
@@ -773,7 +825,12 @@ __all__ = [
     "ReachResult",
     "SafetyResult",
     "as_finite",
+    "IntervalReadings",
     "IntervalTransitions",
+    "Plan",
+    "PlanTransitions",
+    "ReadingModel",
+    "Readings",
     "MarkovTransitions",
     "FactoredTransitions",
     "ProbabilityResult",

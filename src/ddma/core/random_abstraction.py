@@ -344,6 +344,8 @@ def next_state_law(system, witness, x, u, w=None) -> np.ndarray:
         row = model.row(int(np.ravel(x)[0]) * model.n_inputs + int(np.ravel(u)[0]))
         at = np.flatnonzero(row)
         return np.bincount([int(witness.abstract_state(s)) for s in at], row[at])
+    if callable(getattr(witness, "next_law", None)):  # a witness that sees more than the cell
+        return witness.next_law(system, x, u, w)
     X = getattr(witness, "partition", None)
     if not isinstance(witness, CellOrOutside) or not getattr(X, "cells_are_boxes", False):
         raise TypeError("landing probabilities need a CellOrOutside witness on a grid")
@@ -896,6 +898,8 @@ def _masks(abstraction, A) -> tuple:
         y = np.atleast_2d(np.asarray([abst.output(q) for q in range(n)], float))
         # a ball of any p-norm lies in the box of the same radius
         return box_tests(A, y - eps, y + eps)
+    if callable(getattr(r.witness, "set_masks", None)):
+        return r.witness.set_masks(A)
     X = getattr(r.witness, "partition", None)
     if not isinstance(r.witness, CellOrOutside) or not getattr(X, "cells_are_boxes", False):
         raise TypeError("sets need a CellOrOutside witness on a grid; give masks instead")

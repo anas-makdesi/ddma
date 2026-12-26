@@ -48,7 +48,7 @@ import numpy as np
 from .metrics import ErrorRange, _value, value_exact, value_to_dict
 from .products import product
 from .sets import IndexSet
-from .timedomain import DiscreteTime
+from .timedomain import DiscreteTime, EventTime
 
 __all__ = ["Clocked", "TimeTolerance", "TimedError", "TimedOutputs", "with_clock"]
 
@@ -248,7 +248,7 @@ class Clocked:
             d = float(d)
             if not 0 < d < math.inf:
                 raise ValueError("duration must be a positive finite time")
-            if b.time.durations is not None:
+            if b.time.durations is not None or isinstance(b.time, EventTime):
                 raise ValueError("base has moves of different length: give duration(x, u, w)")
         if known is not None and known != d:
             raise ValueError(f"base takes one move per period {known:g}, not another duration")
