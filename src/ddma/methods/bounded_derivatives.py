@@ -47,9 +47,10 @@ from .._deprecation import (
     removed_keywords,
     renamed_keywords,
 )
-from ..core.data import as_transition_arrays
+from ..core.data import TransitionData, as_transition_arrays
 from ..core.rectangular import RectangularPartition
-from ..core.sampling import TooFewSamples
+from ..core.sampling import ANY_TRUE_TRANSITIONS, ANY_TRUE_TRANSITIONS_READ, TooFewSamples
+from ..numerics._reading_error import error_bounds, shifted_points, slope_shift
 from ._bd_components import GrowthComponent, SignMatrixComponent
 from .data_abstraction import affine_bounds
 from .partitioned import PartitionedSimulatingMap
@@ -92,7 +93,15 @@ class BoundedDerivativeModel:
     methods other than "two_matrix", :meth:`update` refits exactly (same result as
     fitting all data at once), and for "growth" / "lin_growth" :meth:`update_local`
     offers the cheaper windowed update.
+
+    **Data read by a sensor with an error** (``v_error`` of :meth:`from_data`): the states and
+    successors are readings :math:`\\hat x = x + v`, :math:`v \\in V`, and the model still
+    contains the true f + g + W (theory register R-0206; Jin, Khajenejad and Yong 2022,
+    Thm. 1). Works with all five methods.
     """
+
+    #: error box ``(lo, hi)`` of the state readings the model learns from, None for exact states
+    v_error = None
 
     # deprecated names (roadmap M1.6)
     d_lo = deprecated_attribute("d_lo", "w_lo")
@@ -204,6 +213,7 @@ class BoundedDerivativeModel:
         compact: bool = False,
         method: str = "two_matrix",
         local: Optional[str] = None,
+        v_error=None,
     ) -> BoundedDerivativeModel:
         """Learn the model from transitions (x_k, u_k, x'_k).
 
@@ -216,6 +226,11 @@ class BoundedDerivativeModel:
         points in each cell (``"cell"``) or in the cell's slabs (``"slab"``, tighter and
         never looser than min over data of the cone's max over the cell); see
         :class:`ddma.methods._bd_components.GrowthComponent`.
+        ``v_error``: the error box V of the sensor when ``X`` and ``Xnext`` are readings
+        (class docstring): a number or array ``e`` for :math:`[-e, e]`, a tuple ``(lo, hi)`` or
+        a :class:`ddma.core.Box`; the inputs are exact. ``w_lo``, ``w_hi`` stay the bounds of
+        the disturbance alone. The derivative bounds must hold between the true points, so also
+        where a true state lies outside the partition.
         """
         if local is not None and method not in ("growth", "lin_growth"):
             raise ValueError("local is available for method='growth' or 'lin_growth'")
@@ -284,6 +299,7 @@ class BoundedDerivativeModel:
             method,
             components,
         )
+        model.v_error = error_bounds(v_error, n_x, "v_error")
         model.update(X, U, Xnext)
         return model
 
@@ -292,6 +308,66 @@ class BoundedDerivativeModel:
         y_minus = Xn - (gx + X @ self.Am.T + U @ self.Bm.T)
         y_plus = (gx + X @ self.Ap.T + U @ self.Bp.T) - Xn
         return np.hstack([X, U]), y_minus, y_plus
+
+    def _sided_data(self, X, U, Xn):
+        """The readings as exact points for one-sided bounds (R-0206): per output i the
+        tuple ``(Z_up, r_up, Z_lo, r_lo)`` with places (K, n_x + n_u) and values (K,)."""
+        v_lo, v_hi = self.v_error
+        r_up, r_lo = Xn - v_lo, Xn - v_hi
+        if self.g is not None:  # g at the true state: anywhere in its box
+            g_lo, g_hi = self.g_bounds(X - v_hi, X - v_lo, U, U)
+            r_up, r_lo = r_up - g_lo, r_lo - g_hi
+        zero = np.zeros(U.shape[1])
+        box = np.concatenate([v_lo, zero]), np.concatenate([v_hi, zero])
+        Z = np.hstack([X, U])
+        out = []
+        for i in range(self.n_x):
+            J_lo = np.concatenate([self.Am[i], self.Bm[i]])
+            J_hi = np.concatenate([self.Ap[i], self.Bp[i]])
+            shift, delta = slope_shift(J_lo, J_hi, 0.5 * (box[1] - box[0]))
+            Z_up, Z_lo = shifted_points(Z, box, shift)
+            out.append((Z_up, r_up[:, i] + delta.sum(), Z_lo, r_lo[:, i] - delta.sum()))
+        return out
+
+    def _update_readings(self, X, U, Xn):
+        """:meth:`update` with states read with the error ``v_error``."""
+        sides = self._sided_data(X, U, Xn)
+        if self.components is not None:
+            for (f, comp), (Z_up, r_up, Z_lo, r_lo) in zip(self.components, sides):
+                comp.update_sides(Z_up[:, f], r_up, Z_lo[:, f], r_lo)
+            return
+        Gm, Gp = np.hstack([self.Am, self.Bm]), np.hstack([self.Ap, self.Bp])
+        for k, (feats, outs, sm, sp) in enumerate(self.groups):
+            P = self.partition.project(feats)
+            signs = np.where((Gm[np.ix_(outs, feats)] == 0) & (Gp[np.ix_(outs, feats)] == 0), 0, 1)
+            signs = signs.astype(np.int8)
+            Zu = [sides[i][0] for i in outs]
+            Zl = [sides[i][2] for i in outs]
+            # y- = r - (A- x + B- u) and y+ = (A+ x + B+ u) - r at the shifted points; an
+            # upper bound of f is an upper bound of f- and a lower bound of f+
+            ym_up = np.column_stack([sides[i][1] - z @ Gm[i] for i, z in zip(outs, Zu)])
+            ym_lo = np.column_stack([sides[i][3] - z @ Gm[i] for i, z in zip(outs, Zl)])
+            yp_lo = np.column_stack([z @ Gp[i] - sides[i][1] for i, z in zip(outs, Zu)])
+            yp_up = np.column_stack([z @ Gp[i] - sides[i][3] for i, z in zip(outs, Zl)])
+            Zu, Zl = [z[:, feats] for z in Zu], [z[:, feats] for z in Zl]
+            w_lo, w_hi = self.w_lo[outs], self.w_hi[outs]
+            how = (signs, self.backend, self.compact)
+            sides_map = PartitionedSimulatingMap._from_sides
+            new_m = sides_map(Zu, ym_up, Zl, ym_lo, P, w_lo, w_hi, *how)
+            new_p = sides_map(Zl, yp_up, Zu, yp_lo, P, -w_hi, -w_lo, *how)
+            sm = new_m if sm is None else sm.intersect_(new_m)
+            sp = new_p if sp is None else sp.intersect_(new_p)
+            self.groups[k] = (feats, outs, sm, sp)
+
+    def _check_error(self, data) -> None:
+        """Refuse a data record whose reading error is not covered by ``v_error``."""
+        lo, hi = data.reading_error
+        v_lo, v_hi = (0.0, 0.0) if self.v_error is None else self.v_error
+        if np.any(lo < v_lo) or np.any(hi > v_hi):
+            raise ValueError(
+                "the data were read with an error outside the model's error box v_error; build "
+                "the model with a box that contains every error"
+            )
 
     def _component_data(self, X, U, Xn):
         gx = np.zeros_like(Xn) if self.g is None else self.g(X, U)
@@ -309,12 +385,23 @@ class BoundedDerivativeModel:
         data point separately, so the union of two batches transforms to the union of
         their transformed data.
 
-        ``X`` may also be a :class:`ddma.core.TransitionData` (``U``, ``Xnext`` left out).
+        ``X`` may also be a :class:`ddma.core.TransitionData` (``U``, ``Xnext`` left out). Its
+        reading error, if any, must lie in the model's ``v_error``. Plain arrays are taken as
+        read with ``v_error``.
         """
-        X, U, Xnext = as_transition_arrays(X, U, Xnext)
+        data, exact = X, self.v_error is None
+        X, U, Xnext = as_transition_arrays(
+            X, U, Xnext, needs=ANY_TRUE_TRANSITIONS if exact else ANY_TRUE_TRANSITIONS_READ
+        )
+        if isinstance(data, TransitionData):
+            self._check_error(data)
         X = np.atleast_2d(np.asarray(X, float))
         U = np.atleast_2d(np.asarray(U, float))
         Xn = np.atleast_2d(np.asarray(Xnext, float))
+        if not exact:
+            self._update_readings(X, U, Xn)
+            self._record(X, U, Xn)
+            return self
         if self.components is not None:
             Z, Y = self._component_data(X, U, Xn)
             for i, (f, comp) in enumerate(self.components):
@@ -371,6 +458,10 @@ class BoundedDerivativeModel:
         """
         if self.method not in ("growth", "lin_growth"):
             raise ValueError("update_local is available for method='growth' or 'lin_growth'")
+        if self.v_error is not None:
+            raise NotImplementedError(
+                "the windowed update does not take readings with an error; use update"
+            )
         X = np.atleast_2d(np.asarray(X, float))
         U = np.atleast_2d(np.asarray(U, float))
         Xn = np.atleast_2d(np.asarray(Xnext, float))
