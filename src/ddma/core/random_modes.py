@@ -63,6 +63,7 @@ from .input_vectors import numbered_intervals
 from .labels import box_tests
 from .modes import Modes
 from .polytope import Polytope
+from .probability_errors import total_variation_bound
 from .products import ProductSet
 from .random_abstraction import (
     APPROXIMATE,
@@ -1322,24 +1323,10 @@ def _cell_chances(system, X, parts, centre: bool) -> tuple:
     return lo, hi, middle
 
 
-def _chances_apart(lo, hi, middle) -> np.ndarray:
-    """A bound of the total variation distance between the chances ``middle`` and any others between
-    ``lo`` and ``hi`` (last axis: the next mode): the smallest
-    :math:`\\sum_j \\max(\\theta a_j, (1 - \\theta) b_j)` for the largest fall :math:`a_j` and rise
-    :math:`b_j` of each chance (``R-0285``, item 2)."""
-    below, above = np.maximum(middle - lo, 0), np.maximum(hi - middle, 0)
-    apart = np.minimum(below.sum(axis=-1), above.sum(axis=-1))
-    for j in range(lo.shape[-1]):  # the sum is convex and bends only at these theta
-        both = below[..., j] + above[..., j]
-        theta = np.divide(above[..., j], both, out=np.zeros_like(both), where=both > 0)[..., None]
-        apart = np.minimum(apart, np.maximum(theta * below, (1 - theta) * above).sum(axis=-1))
-    return np.minimum(apart, 1.0)
-
-
 def _chain_error(lo, hi, middle, on, deltas) -> float:
     """:math:`\\max 1 - (1 - \\delta_t)(1 - \\delta_z)` with :math:`\\delta_t` from
-    :func:`_chances_apart` (``R-0285``)."""
-    apart = _chances_apart(lo, hi, middle)
+    :func:`~ddma.core.total_variation_bound` (``R-0285``)."""
+    apart = total_variation_bound(middle, lo, hi)
     apart = apart[:, :, : max(1, apart.shape[2] - 1)]  # not the outside, which has no input
     joint = 1.0 - (1.0 - apart) * (1.0 - deltas[:, None, None, None])
     return float(np.max(joint[on]))

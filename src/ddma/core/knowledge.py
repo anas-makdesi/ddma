@@ -326,7 +326,10 @@ class KnowledgeAbstraction:
         ihi = np.empty_like(ilo)
         for p, u in enumerate(self.inputs):
             a, b = self.oracle.box_image(lo, hi, np.broadcast_to(u, (n_c, len(u))))
-            ilo[:, p], ihi[:, p] = np.asarray(a, float), np.asarray(b, float)
+            a, b = np.asarray(a, float), np.asarray(b, float)
+            if a.ndim == 3:  # a union of boxes: one knowledge box has to contain them all
+                a, b = a.min(axis=0), b.max(axis=0)
+            ilo[:, p], ihi[:, p] = a, b
         Xlo, Xhi = np.asarray(self.state_box.lo, float), np.asarray(self.state_box.hi, float)
         self._leave = ~boxes_inside(ilo, ihi, Xlo, Xhi, getattr(self.oracle, "margin", 0.0))
         rlo, rhi = self.measurement.reading_box(ilo, ihi)

@@ -7,7 +7,7 @@ import math
 import numpy as np
 import pytest
 
-from ddma import benchmarks
+from ddma import benchmarks, core
 from ddma.core import Box, GaussianNoise, SampledNoise, StochasticSystem, UniformNoise
 from ddma.core.statespace import DiscreteTimeSystem
 from ddma.methods import sampled_random_bisimulation as srb
@@ -290,6 +290,10 @@ def test_records(jet, model):
     assert a.relation.kind == "stochastic_simulation_function"
     assert a.relation.precision.epsilon == 0.2
     assert a.relation.precision.delta == model.gap(model.worst_start(), 5)
+    distance = core.relation_distance(a, 5)  # the bound is for the whole run, up to step 5
+    assert distance.claim.value == a.relation.precision.delta and distance.conditional()
+    with pytest.raises(ValueError, match="proven for 5 steps"):
+        core.relation_distance(a, 6)
     noise = np.array([[0.02, -0.01]])
     x, u = np.array([[0.11, 0.2]]), np.array([[0.5]])
     y = a.abstract.step(x, u, noise=noise)

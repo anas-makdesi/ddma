@@ -65,6 +65,7 @@ __all__ = [
     "lipschitz_error",
     "markov_abstraction",
     "smallest_delta",
+    "total_variation_bound",
     "with_bounded_noise",
 ]
 
@@ -91,6 +92,32 @@ def largest_coupling(p, q, related=None) -> float:
     if related.shape != (p.size, q.size):
         raise ValueError(f"related must have the shape ({p.size}, {q.size})")
     return float(min(largest_flow(p, q, related), 1.0))
+
+
+def total_variation_bound(law, lower, upper) -> np.ndarray:
+    """A bound of the total variation distance between a distribution ``law`` and every
+    distribution between ``lower`` and ``upper`` (arrays that broadcast to one shape; the last axis
+    lists the outcomes, the others are rows). With the largest fall
+    :math:`a_j = (\\hat\\kappa_j - \\underline\\kappa_j)^+` and the largest rise
+    :math:`b_j = (\\overline\\kappa_j - \\hat\\kappa_j)^+` of each outcome it is
+
+    .. math:: \\min_{\\theta \\in [0, 1]} \\sum_j \\max(\\theta a_j, (1 - \\theta) b_j).
+
+    :math:`\\theta = 1` and :math:`\\theta = 0` give the sum of all falls and of all rises, and
+    :math:`\\theta = 1/2` half the sum of the larger ones (``R-0285``, items 2 and 3: at most
+    :math:`\\max_j a_j b_j / (a_j + b_j)` more than the largest distance)."""
+    law, lower, upper = np.broadcast_arrays(*(np.asarray(v, float) for v in (law, lower, upper)))
+    fall, rise = np.maximum(law - lower, 0.0), np.maximum(upper - law, 0.0)
+    both = fall + rise
+    bend = np.divide(rise, both, out=np.zeros_like(both), where=both > 0)
+    # slope at theta: the sum of a_j with a smaller bend minus the sum of b_j with a larger one
+    order = np.argsort(bend, axis=-1, kind="stable")
+    slope = np.cumsum(np.take_along_axis(both, order, -1), -1) - rise.sum(-1, keepdims=True)
+    first = np.argmax(slope >= 0, axis=-1)[..., None]
+    theta = np.take_along_axis(np.take_along_axis(bend, order, -1), first, -1)
+    # every theta gives a bound, so a rounding error in theta does no harm
+    best = np.maximum(theta * fall, (1.0 - theta) * rise).sum(axis=-1)
+    return np.minimum(np.minimum(best, np.minimum(fall.sum(-1), rise.sum(-1))), 1.0)
 
 
 def smallest_delta(abstract: MarkovTransitions, concrete: MarkovTransitions, related=None):
@@ -227,12 +254,11 @@ def markov_abstraction(system, X, U, *, enabled=None, chunk: int = 2_000_000) ->
 
     With :math:`\\underline\\kappa \\le \\kappa \\le \\overline\\kappa` the bounds of
     :meth:`~ddma.core.StochasticSystem.landing_range` and :math:`\\hat\\kappa` the row at the
-    centre, :math:`\\delta = \\max_{q, p} \\min(\\sum_{q'} (\\hat\\kappa - \\underline\\kappa)^+,
-    \\sum_{q'} (\\overline\\kappa - \\hat\\kappa)^+)` bounds the largest total variation
-    distance (``R-0096``, item 8). The arguments are those of
-    :func:`~ddma.core.interval_abstraction`; the system has no worst-case disturbance and a known
-    law. The state for the outside of the grid has no enabled input: a run that leaves the grid
-    counts as failed.
+    centre, :math:`\\delta` is the largest :func:`total_variation_bound` of
+    :math:`\\hat\\kappa` over all cells and inputs (``R-0096``, item 8; ``R-0285``, item 2). The
+    arguments are those of :func:`~ddma.core.interval_abstraction`; the system has no worst-case
+    disturbance and a known law. The state for the outside of the grid has no enabled input: a run
+    that leaves the grid counts as failed.
 
     :func:`~ddma.core.interval_abstraction` keeps the bounds per cell instead of one number, so
     its probability bounds are usually tighter; this form gives a model without sets."""
@@ -253,9 +279,7 @@ def markov_abstraction(system, X, U, *, enabled=None, chunk: int = 2_000_000) ->
         row = np.array(system.landing_probability(x, u, (t_lo, t_inner)), float)
         row[:, -1] = np.maximum(1.0 - row[:, -1], 0.0)
         row /= row.sum(axis=1, keepdims=True)
-        below = np.maximum(row - lo, 0).sum(axis=1)
-        above = np.maximum(hi - row, 0).sum(axis=1)
-        delta = max(delta, float(np.minimum(below, above).max(initial=0.0)))
+        delta = max(delta, float(total_variation_bound(row, lo, hi).max(initial=0.0)))
         k, col = np.nonzero(row)
         count[pairs] = np.bincount(k, minlength=pairs.size)
         idx.append(col)
@@ -271,7 +295,7 @@ def markov_abstraction(system, X, U, *, enabled=None, chunk: int = 2_000_000) ->
         return Guarantee(
             RelationHolds(relation),
             sources=(Citation(_HAESAERT, "Def. 9, Thm. 7"),),
-            results=(_RESULT, "R-0090"),
+            results=(_RESULT, "R-0090", "R-0285"),
             note="noise independent over time; delta computed without outward rounding",
         )
 
