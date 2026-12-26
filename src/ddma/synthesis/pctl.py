@@ -392,7 +392,9 @@ def _guarantee(abstraction: Abstraction, f: PCTLFormula, conditions: str) -> Gua
         depends_on=abstraction.guarantees,
         results=("R-0096", "R-0108"),
         note="proved in R-0096, items 2, 10, and R-0108, item 1; noise independent over time; the "
-        "sets of states that satisfy inner formulas are measurable; not rounded outward",
+        "sets of states that satisfy inner formulas are measurable; a run that reaches a state "
+        "without an enabled input counts as one that fails its path formula, also in upper "
+        "bounds; not rounded outward",
     )
 
 

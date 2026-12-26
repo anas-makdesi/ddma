@@ -8,7 +8,7 @@ import pytest
 
 import ddma
 from ddma import core
-from ddma.core import Box, Goal, GoalRefused, carry_over, read_hoa
+from ddma.core import Box, Goal, GoalRefused, carry_over, goals, read_hoa
 from ddma.methods.pac_abstraction import build_pac_abstraction
 from ddma.methods.symbolic import build_abstraction
 from ddma.methods.timed_automata import check
@@ -587,6 +587,59 @@ def test_how_far_a_probability_moves():
     assert out.error == 0.0 and out.margin is None and "R-0096" in out.results
     out = carry_over(Goal(SAFE, horizon=10), _relation("moment_simulation"))
     assert out.error is None and any("11 (epsilon / l)^q" in c for c in out.conditions)
+
+
+def test_a_goal_with_a_horizon_says_so():
+    """Staying safe for ever does not carry over with an error per step, for 10 moves it does."""
+    out = carry_over(Goal(SAFE, horizon=10), _relation("stochastic_simulation", **PER_STEP))
+    assert "(G !b, on the first 10 moves only)" in out.describe()
+    with pytest.raises(ValueError, match="looks further ahead"):
+        Goal("X X c", horizon=1)
+    assert Goal("X X c", horizon=2)
+
+
+def test_the_time_limit_counts_when_the_horizon_is_shorter():
+    r = _relation("stochastic_simulation", **PER_STEP)
+    goal = Goal("F c", within=5, horizon=2)
+    assert goals._probability_error(goal, r, None, 5)[0] == pytest.approx(1 - 0.99**5)
+
+
+def test_a_probability_formula_has_to_hold_surely():
+    r = _relation("probabilistic_alternating_simulation")
+    out = carry_over(parse_pctl("!P>=0.5 [ X a ]"), r)
+    assert any("satisfies the formula surely" in c for c in out.conditions)
+    assert not any("surely" in c for c in carry_over(SAFE, r).conditions)
+
+
+def test_a_model_whose_record_cannot_be_built_is_solved():
+    class Broken:
+        """States a relation, but building it fails."""
+
+        def __init__(self, a):
+            self.a = a
+
+        @property
+        def relation(self):
+            raise ValueError("no record")
+
+        def as_abstraction(self):
+            raise ValueError("no record")
+
+    assert core.ask_carry_over("safety", Broken(None)) is None
+
+
+def test_a_model_without_a_choice_needs_verification_only():
+    """With one input there is nothing to choose, so a plain simulation is enough."""
+
+    class Model:
+        relation = _relation("simulation")
+        n_inputs = 1
+
+    out = core.ask_carry_over("safety", Model())
+    assert out and out.transfer == "verification"
+    Model.n_inputs = 2
+    with pytest.raises(GoalRefused, match="control"):
+        core.ask_carry_over("safety", Model())
 
 
 def test_a_no_says_that_no_result_is_known():

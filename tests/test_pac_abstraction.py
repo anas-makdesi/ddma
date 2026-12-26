@@ -161,7 +161,7 @@ def test_record_and_refusals():
     assert A.guarantee.status == "published" and A.guarantee.confidence == pytest.approx(0.99)
     paper = build_pac_abstraction(lambda x, u: x, X, [[0.0]], 0.1, 0.01)
     assert paper.guarantee.status == "published"
-    ctrl = ddma.reach_avoid(A, np.arange(6) == 5, np.zeros(6, bool))
+    ctrl = ddma.reach_avoid(A, np.arange(6) == 5, np.zeros(6, bool), model_only=True)
     with pytest.raises(ValueError, match="most states"):
         core.refine(ctrl, R)
     c = PacReachController(ctrl, A)
@@ -255,7 +255,7 @@ def test_progress_facts_are_refused():
     from types import SimpleNamespace
 
     A = build_pac_abstraction(lambda x, u: x + 0.5, _line(4), [[0.0]], 0.1, 0.01)
-    ctrl = ddma.reach_avoid(A, np.arange(4) == 3, np.zeros(4, bool))
+    ctrl = ddma.reach_avoid(A, np.arange(4) == 3, np.zeros(4, bool), model_only=True)
     fake = SimpleNamespace(value=ctrl.value, progress=("fact",))
     with pytest.raises(ValueError, match="progress"):
         PacReachController(fake, A)

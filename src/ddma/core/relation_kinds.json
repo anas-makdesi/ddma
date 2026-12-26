@@ -350,7 +350,7 @@
         "concrete": {}
       },
       "goal_conditions": {
-        "control_with_probability": "the bound on the abstraction holds against every choice of distributions, also one that remembers the past (for staying, reaching and an automaton solved on its product with the abstraction, one that does not remember is enough); for other goals than staying and reaching within a number of steps the sets of distributions are convex; the noise is independent over time and the controller sees the exact state; a run that reaches a state without an enabled abstract input counts as failed; an upper bound holds for controllers whose inputs answer enabled abstract inputs"
+        "control_with_probability": "the bound on the abstraction holds against every choice of distributions, also one that remembers the past (within a number of steps, one that sees only the step and the state is enough for staying and reaching; without a limit, and for an automaton on its product with the abstraction, one that sees only the state is enough if the sets of distributions are closed and polyhedral, such as intervals); for other goals than staying and reaching within a number of steps the sets of distributions are convex; the noise is independent over time and the controller sees the exact state; a run that reaches a state without an enabled abstract input counts as one that misses the goal, also in upper bounds; an upper bound holds for controllers whose inputs answer enabled abstract inputs"
       },
       "goal_sources": [
         {
@@ -421,7 +421,7 @@
         "concrete": {}
       },
       "goal_conditions": {
-        "control_with_probability": "the abstraction has one distribution per state and input and there is no worst-case disturbance; the first states are related, and where a state is related to several abstract states the controller remembers one (Haesaert et al. 2017, Alg. 3); the noise is independent over time and the controller sees the exact state; a run that reaches a state without an enabled abstract input counts as failed; an upper bound holds for controllers whose inputs answer enabled abstract inputs"
+        "control_with_probability": "the abstraction has one distribution per state and input and there is no worst-case disturbance; the first states are related, and where a state is related to several abstract states the controller remembers one (Haesaert et al. 2017, Alg. 3); the noise is independent over time and the controller sees the exact state; a run that reaches a state without an enabled abstract input counts as one that misses the goal, also in upper bounds; an upper bound holds for controllers whose inputs answer enabled abstract inputs"
       },
       "goal_sources": [
         {
@@ -696,7 +696,7 @@
         }
       },
       "goal_conditions": {
-        "control_with_probability": "the first states are a pair in the witness and the two systems are joined through the interface; a guarantee that lists 'inside_the_sets' counts only until a system leaves its state set: the probability of leaving is added to the error or shown to be 0",
+        "control_with_probability": "the first states are a pair in the witness; the controller sees the exact state and runs the abstraction beside the real system through the interface, with the joint noise that the bound on the gap assumes, independent over time; a guarantee that lists 'inside_the_sets' counts only until a system leaves its state set: the probability of leaving is added to the error or shown to be 0",
         "verification_with_probability": "the first states are a pair in the witness; with inputs, the probability on the abstraction holds for every abstract input that uses the past of both systems only; a guarantee that lists 'inside_the_sets' counts only until a system leaves its state set: the probability of leaving is added to the error or shown to be 0"
       },
       "goal_sources": [

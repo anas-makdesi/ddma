@@ -378,6 +378,8 @@ class Goal:
         if self.horizon is not None and (self.horizon != int(self.horizon) or self.horizon < 0):
             raise ValueError("horizon must be a number of moves")
         _needs_of(self.specification)  # refuses what is no goal
+        if self.horizon is not None and self.horizon < _next_depth(self.specification):
+            raise ValueError("the goal looks further ahead (next, X) than the horizon")
 
     def goal_needs(self) -> frozenset:
         """The features the goal needs."""
@@ -402,6 +404,8 @@ class Goal:
             text = type(s).__name__
         if self.within is not None:
             text += f", within {self.within:.15g} units of time"
+        if self.horizon is not None:
+            text += f", on the first {self.horizon} moves only"
         return text + (", at all times" if self.at_all_times else "")
 
 
@@ -410,6 +414,17 @@ _LINEAR = frozenset({"order", "any_direction", "every_run"})
 
 def _uses_next(f: Formula) -> bool:
     return f.op == "X" or any(_uses_next(a) for a in f.args)
+
+
+def _next_depth(s) -> int:
+    """How many moves an LTL formula looks ahead with ``X`` (0 for goals of another form)."""
+    if isinstance(s, TemporalSpecification):
+        s = s.formula
+    if isinstance(s, str) and s not in NAMED_GOALS:
+        s = parse_ltl(s)
+    if not isinstance(s, Formula):
+        return 0
+    return (s.op == "X") + max((_next_depth(a) for a in s.args), default=0)
 
 
 def _needs_of(s) -> frozenset:
@@ -513,7 +528,7 @@ class CarryOver:
     - ``conditions``: what has to be true besides the relation;
     - ``margin``: the :class:`~ddma.core.Precision` by which the sets of the goal have to be
       tightened on the abstraction, for ``"negative"`` relaxed; None when related outputs
-      are equal;
+      are equal, and when ``error`` is None for a probability: then a condition says by how much;
     - ``steps``: for a goal with a time bound, the number of moves in which the abstraction has
       to meet it, None when the bound is used as it is or there is none;
     - ``on_model``: the harder :class:`Goal` that the abstraction has to meet when the real
@@ -726,6 +741,13 @@ def _ask(goal, needs, relation, abstraction, transfer, asked=None):
             "what the goal says about inputs has the same truth value at an abstract input and at "
             "every real input that answers it"
         )
+    if "probability" in needs:
+        conditions.append(
+            "the abstraction satisfies the formula surely: where a state is undecided, an inner "
+            "formula is neither true nor false (R-0108, item 1; ddma.synthesis.pctl), and with "
+            "several abstract states per real state the inner formulas speak of the controllers "
+            "that follow the remembered one"
+        )
     if "some_run" in needs:
         conditions.append("every state of both systems has a move")
     if transfer in k.goal_conditions:
@@ -733,15 +755,17 @@ def _ask(goal, needs, relation, abstraction, transfer, asked=None):
     return reasons, conditions
 
 
-def _run_end(abstraction) -> float | None:
-    """The time up to which the bound on the largest output gap holds, None without an end."""
-    todo, ends = list(abstraction.guarantees), []
+def _run_end(abstraction) -> tuple:
+    """``(stated, end)``: whether a guarantee bounds the largest output gap, and the time up to
+    which it does, None without an end."""
+    todo, ends, stated = [] if abstraction is None else list(abstraction.guarantees), [], False
     while todo:
         g = todo.pop()
         todo += g.depends_on
-        if isinstance(g.claim, LargestOutput) and g.claim.horizon is not None:
-            ends.append(g.claim.horizon)
-    return min(ends, default=None)
+        if isinstance(g.claim, LargestOutput):
+            stated = True
+            ends += [] if g.claim.horizon is None else [g.claim.horizon]
+    return stated, min(ends, default=None)
 
 
 def _probability_error(goal, relation, abstraction, steps):
@@ -750,8 +774,8 @@ def _probability_error(goal, relation, abstraction, steps):
     k, delta = relation.kind_record, float(relation.precision.delta)
     who = f"the relation ({k.key})"
     moves = goal.horizon
-    if moves is None and steps is not None and _one_event(goal.specification):
-        moves = steps
+    if steps is not None and _one_event(goal.specification):
+        moves = max(steps, moves or 0)
     rule = k.probability_error
     if not rule:
         return None, [f"{who} does not state how far a probability can move"], []
@@ -775,11 +799,18 @@ def _probability_error(goal, relation, abstraction, steps):
             f"at most {int(moves) + 1} (epsilon / l)^q: the goal reads {int(moves) + 1} instants, "
             "and at each the average (E|gap|^q)^(1/q) is at most epsilon"
         ]  # fmt: skip
-    if abstraction is None:
+    stated, end = _run_end(abstraction)
+    if not stated:
         return delta, [], ["the bound on the output gap holds as long as the goal needs it"]
-    end = _run_end(abstraction)
     if end is not None:
-        period = _fixed_period(abstraction) or 1.0
+        period = _fixed_period(abstraction)
+        if period is None and not _continuous(abstraction):
+            times = [getattr(s, "time", None) for s in (abstraction.concrete, abstraction.abstract)]
+            if any(getattr(t, "period", None) is not None for t in times):
+                return None, [f"{who} bounds the output gap up to the time {end:g} only, and the "
+                              "two systems are not known to take one move per period of the same "
+                              "length"], []  # fmt: skip
+            period = 1.0  # times are counted in steps
         last = None if moves is None else moves * period
         if _continuous(abstraction):
             last = goal.within
@@ -1013,13 +1044,11 @@ def _stated(model):
     if model is None or isinstance(model, (Relation, Abstraction)):
         return model
     known = hasattr(type(model), "relation")
-    relation = getattr(model, "relation", None)
-    if callable(relation):
-        try:
-            relation = relation()
-        except (TypeError, ValueError, NotImplementedError):  # needs the real system
-            relation = None
-            known = False
+    try:
+        relation = getattr(model, "relation", None)  # may build the whole record
+        relation = relation() if callable(relation) else relation
+    except (TypeError, ValueError, NotImplementedError):  # no record, or it needs the real system
+        relation, known = None, False
     if isinstance(relation, Relation):
         return relation
     make = getattr(model, "as_abstraction", None)
@@ -1027,6 +1056,19 @@ def _stated(model):
         return None
     try:
         return make()
+    except (TypeError, ValueError, NotImplementedError):
+        return None
+
+
+def _inputs_of(model) -> int | None:
+    """The number of inputs of a finite model, None when it is not known."""
+    from .finite import as_finite
+
+    n = getattr(model, "n_inputs", None)
+    if n is not None:
+        return int(n)
+    try:
+        return as_finite(model).n_inputs
     except (TypeError, ValueError, NotImplementedError):
         return None
 
@@ -1042,13 +1084,21 @@ def ask_carry_over(
     :func:`carry_over` for ``transfer``; None when the model states no relation, since then
     nothing is claimed about a real system. A no raises :class:`GoalRefused` with the reasons,
     unless ``model_only``: then the caller solves for the model alone and nothing is known about
-    the real system. A no means that no result is known, not that the goal is missed."""
+    the real system. A no means that no result is known, not that the goal is missed.
+
+    A model with a single input leaves nothing to choose: a goal that its controller meets is met
+    by every run of the model, so a relation that gives ``"verification"`` is enough there."""
     relation = _stated(model)
     if relation is None:
         return None
+    r = relation.relation if isinstance(relation, Abstraction) else relation
+    given = () if r is None else r.transfers
+    if transfer == "control" and "control" not in given and "verification" in given:
+        if _inputs_of(model) == 1:
+            transfer = "verification"
     out = carry_over(goal, relation, transfer, inputs=inputs)
     if not out and not model_only:
-        hint = "model_only=True solves it for the model alone" if transfer == "control" else ""
+        hint = "" if transfer in _PROBABLE else "model_only=True solves it for the model alone"
         raise GoalRefused(out, hint)
     return out
 

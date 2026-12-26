@@ -114,7 +114,7 @@ def main():
               f"{abst.n_transitions():,} transitions")  # fmt: skip
         print(f"  time: abstraction {dt:.0f} s (reported 18 h)")
         for name, avoid in obstacle.items():
-            c = ddma.reach_avoid(abst, target & ~avoid, avoid)
+            c = ddma.reach_avoid(abst, target & ~avoid, avoid, model_only=True)
             win = c.domain & (c.value <= mv.STEPS)
             free = 100 * win.sum() / (~avoid).sum()
             print(f"  obstacle cells = {name:13s} ({int(avoid.sum()):3d} cells): controllable in "
@@ -124,7 +124,7 @@ def main():
     print("  (reported: more than 92 % of the state space)\n")
 
     abst, target, avoid = kept[True]
-    ctrl = ddma.reach_avoid(abst, target & ~avoid, avoid)
+    ctrl = ddma.reach_avoid(abst, target & ~avoid, avoid, model_only=True)
     pac = PacReachController(ctrl, abst)
     print("What the result is worth (heading wrapped, obstacle cells = meets):")
     print(f"  largest share of a cell missed by one pair, 20,000 new states: "
@@ -149,7 +149,7 @@ def main():
         print(f"  from ({s[0]:.1f}, {s[1]:.1f}, {s[2]:.2f}): target reached {when}")
 
     small = build(True, "visited")
-    c = ddma.reach_avoid(small, target & ~avoid, avoid)
+    c = ddma.reach_avoid(small, target & ~avoid, avoid, model_only=True)
     win = c.domain & (c.value <= mv.STEPS)
     print("\nSample size from the visited cells (R-0097, not in the source), same mu and delta:")
     print(f"  M = {small.n_samples:,} instead of {abst.n_samples:,}; controllable in 2 min "
