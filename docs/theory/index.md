@@ -162,6 +162,8 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0210](R-0210.md) | best cuts of a rectangular partition for a monotone model: cuts at data coordinates, one coordinate at a time, divide and conquer is exact; also for several outputs, other signs and bounds cut to a range | Makdesi and Zamani 2026 (CCTA), Prop. 2, Lemma 1, eqs. (8)-(18) | {func}`ddma.methods.partition_optimization.optimize_partition`, {func}`ddma.methods.partition_optimization.optimal_cuts` |
 | [R-0218](R-0218.md) | a nonlinear system replaced by affine or multi-affine ones on a mesh: every trajectory is kept, error bounds, distance after a finite time, attractors; an error bound without second derivatives, reachable cells for all times [elementary] | published with three corrections (Prop. 3, Thm. 4, Cor. 1), additions elementary; Asarin, Dang and Girard 2007 (`asarin2007hybridization`) |
 | [R-0220](R-0220.md) | reachable locations of a timed automaton found with zones, made larger with the largest numbers in comparisons from below and from above; numbers per location; letters at different times, zones inside others, a one-way simulation [elementary]; two corrections to a printed procedure that ddma does not use | published, additions known or elementary; Behrmann, Bouyer, Larsen, Pelánek 2006 (`behrmann2006lower`), Lemma 3, Prop. 2, Thm. 1; Behrmann, Bouyer, Fleury, Larsen 2003 (`behrmann2003static`), Thm. 1 | {mod}`ddma.methods.clock_zones` |
+| [R-0222](R-0222.md) | how far apart two controllers drive one linear plant, when they are conformant on a box; the condition that both runs stay in the box, checked from one loop alone; the pair of loops as an approximate bisimulation with a precision per step; the minimum of several bounds [elementary] | published, additions elementary; Habeeb, Gupta and Prabhakar 2024 (`habeeb2024approximate`), Def. 2, Thm. 1 | {mod}`ddma.methods.controller_conformance` |
+| [R-0223](R-0223.md) | the smallest gap between two controllers as a function of the slope: convex, not increasing, equal to the largest difference on equal inputs above the slope of one controller; which slope gives the best bound; bounds on pairs of boxes [elementary]; the merged network | elementary, item 5 published; Habeeb, Gupta and Prabhakar 2024 (`habeeb2024approximate`), Prop. 1, Thm. 2 | {mod}`ddma.methods.controller_conformance` |
 | [R-0227](R-0227.md) | one step of dynamic programming on the finite model of a network from one small table per part, without the full table; with joint inputs, an extra state for the outside, its cost, and small probabilities dropped per part [elementary] | Esmaeil Zadeh Soudjani, Abate and Majumdar 2015 (`soudjani2015dynamic`), Secs. 3, 4; Boutilier, Dearden and Goldszmidt 2000 (`boutilier2000stochastic`) | {class}`ddma.core.FactoredTransitions` |
 | [R-0269](R-0269.md) | a finite model of a random system that keeps the input vectors of the system: what it proves for every controller of the system, also without a time limit, and why no measurable choice of an input is needed; a bound on what the best input of a box can reach [elementary] | Delimpaltadakis et al. 2023, Secs. 5.1, 5.2 (expected rewards, stated without proof); Dutreix, Huh and Coogan 2022, Defs. 5, 6 and Sec. 5.3; rest elementary, written out | {func}`ddma.core.vector_input_abstraction`, {class}`ddma.core.VectorInputTransitions` |
 
@@ -349,6 +351,8 @@ R-0206
 R-0210
 R-0218
 R-0220
+R-0222
+R-0223
 R-0227
 R-0269
 ```

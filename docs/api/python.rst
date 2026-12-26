@@ -1500,6 +1500,30 @@ R-0183); see :doc:`../methods/girard2012synthesis`.
 .. autofunction:: ddma.methods.simplex_control.simplex_feedback
 .. autofunction:: ddma.methods.simplex_control.invariance_feedback
 
+Two controllers of one plant (``ddma.methods.controller_conformance``)
+----------------------------------------------------------------------
+
+How different are two neural controllers, and how far apart do they drive the plant? (Habeeb, Gupta
+and Prabhakar 2024; R-0222, R-0223); see :doc:`../methods/habeeb2024approximate`.
+
+.. automodule:: ddma.methods.controller_conformance
+   :no-members:
+
+.. autofunction:: ddma.methods.controller_conformance.compare_closed_loops
+.. autoclass:: ddma.methods.controller_conformance.LoopComparison
+   :members: steps, second_loop, simulate, as_abstraction
+.. autofunction:: ddma.methods.controller_conformance.conformance_gap
+.. autofunction:: ddma.methods.controller_conformance.conformance_gaps
+.. autoclass:: ddma.methods.controller_conformance.ConformanceGap
+   :members: conformant
+.. autofunction:: ddma.methods.controller_conformance.deviation_bound
+.. autofunction:: ddma.methods.controller_conformance.best_bound
+.. autoclass:: ddma.methods.controller_conformance.BestBound
+   :members: L
+.. autofunction:: ddma.methods.controller_conformance.merge_networks
+.. autofunction:: ddma.methods.controller_conformance.append_layers
+.. autofunction:: ddma.methods.controller_conformance.as_abstraction
+
 Hybridization on a mesh (``ddma.methods.hybridization``)
 --------------------------------------------------------
 
