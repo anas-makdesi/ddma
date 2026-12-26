@@ -95,11 +95,22 @@ works = core.ProductSet(
 core.probability_bounds(model, 10, target=works)
 ```
 
-Temporal goals ({mod}`ddma.synthesis.pctl`) take the same sets. For goals without a time limit build the model with `product="intervals"`.
+Temporal goals ({mod}`ddma.synthesis.pctl`) take the same sets.Goals without a time limit take `horizon=None`
+([R-0300](../theory/R-0300.md)):
+
+```python
+cool = core.probability_bounds(model, None, target=core.Box([20], [24]), safe=core.Box([15], [35]))
+cool.at(system.state("works", [34.0]))  # 0.610, 0.842
+```
+
+From 34 degrees with a working fan the controller brings the room to between 20 and 24 degrees, at some time and without ever passing 35 degrees, with probability at least 0.610. One
+thousand simulated runs gave 0.746. With `product="intervals"`, which multiplies the bounds of chance and landing, the number is 0.446. With 240 cells instead of 60 it is 0.721 (0.685 with multiplied intervals).
 
 ## Limits
 
 - The finite model has as many copies of the grid as there are modes. All modes have the same dimension and the same cells.
 - `product="shared"` is a little sharper when the chances depend on the state, and slower: it asks one question per cell. In the example above it changes nothing.
+- Goals without a time limit need a finite model that says which states a run can stay in for ever.
+  {func}`~ddma.methods.target_bundle_abstraction.target_bundle_abstraction` has none, and the other two target methods need `pilot` samples. Input vectors work with a time limit only.
 - Refinement loops ({func}`~ddma.methods.goal_refinement.answer_goal`), relations with a distance $\varepsilon > 0$, and random modes in continuous time
   are not covered yet.

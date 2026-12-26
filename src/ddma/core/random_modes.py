@@ -29,14 +29,15 @@ The chances are bounded over each cell, as the intervals of `dinnocenzo2008appro
 they are not multiplied with the landing probabilities.
 
 **Limits.** The model has :math:`M` times as many states as that of one mode. All modes have the
-same dimension and the same cells. Goals without a time limit need
-:meth:`ModeTransitions.to_intervals`. """
+same dimension and the same cells. Goals without a time limit are
+solved for numbered inputs (``R-0300``)."""
 
 from __future__ import annotations
 
 import itertools
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Any
 
 import numpy as np
@@ -45,11 +46,17 @@ from .abstractions import Abstraction, Method
 from .constrained_zonotope import ConstrainedZonotope
 from .finite import ExplicitTransitions
 from .finite_stochastic import (
+    SUM_TOLERANCE,
     BestInput,
     IntervalTransitions,
     MarkovTransitions,
+    ShiftedTransitions,
     StochasticModel,
     StochasticTransitions,
+    _extreme_weights,
+    _highest_excess,
+    _rows_of,
+    _weight_table,
 )
 from .guarantees import Assumption, Citation, Guarantee, RelationHolds
 from .input_vectors import numbered_intervals
@@ -88,6 +95,8 @@ _CHAIN = "R-0285"
 #: most modes for which the corners of an uncertain set of chances are listed
 _MAX_LISTED = 6
 _ROUNDING = 1e-12
+#: relative error of the entries of :func:`_exact_corners`
+_CORNER_ERROR = 2.0**-44
 
 
 # ------------------------------------------------------------------ what is known about sets
@@ -531,6 +540,27 @@ def _corners(lo, hi) -> list:
     return list(np.unique(np.round(out, 15), axis=0)) if out else []
 
 
+@lru_cache(maxsize=4096)
+def _exact_corners_of(lo: bytes, hi: bytes) -> np.ndarray:
+    lo, hi = np.frombuffer(lo), np.frombuffer(hi)
+    if np.array_equal(lo, hi):
+        return lo[None] / max(lo.sum(), 1.0)
+    # every corner is the greedy answer to some order of the entries
+    order = np.array(list(itertools.permutations(range(lo.size))), float)
+    n = len(order)
+    out = _extreme_weights(order, np.tile(lo, (n, 1)), np.tile(hi, (n, 1)), True)
+    digits, power = np.frexp(out)  # equal up to rounding, relative to each entry
+    key = np.hstack([np.round(digits * 2.0**46), power])
+    return out[np.unique(key, axis=0, return_index=True)[1]]
+
+
+def _exact_corners(lo, hi) -> np.ndarray:
+    """:func:`_corners` as rows, where each entry keeps a relative error of a few units of rounding
+    however small it is, up to :data:`_CORNER_ERROR`. For at most ``_MAX_LISTED`` entries unless
+    ``lo`` equals ``hi``."""
+    return _exact_corners_of(np.ascontiguousarray(lo).tobytes(), np.ascontiguousarray(hi).tobytes())
+
+
 def _groups(z, lo, hi):
     """The entries that have the same mode and the same bounds: ``(entries, first entry)`` each."""
     key = np.column_stack([z, lo, hi])
@@ -563,8 +593,7 @@ class ModeTransitions(StochasticTransitions):
     (M, actions, S, P, M), and ``actions`` (M, actions), the enabled ones; ``resets``: the models
     of the steps ``(z, z')`` with a reset, with the inputs of ``parts[z]``.
 
-    Goals without a time limit need :meth:`to_intervals` first (they stop with
-    ``NotImplementedError`` otherwise)."""
+    Goals without a time limit need parts that answer them (``R-0300``)."""
 
     PRODUCTS = ("factored", "shared")
 
@@ -693,6 +722,159 @@ class ModeTransitions(StochasticTransitions):
             out[at] = worst.reduce(values)[back]
         return out
 
+    # -------------------------------------------------------------- without a time limit
+    def _by_landing(self, z, k):
+        """``(positions, next mode, landing model, its pair numbers)`` for each mode of ``z`` and
+        each next mode."""
+        for m in np.unique(z):
+            at = np.flatnonzero(z == m)
+            for to in range(self.M):
+                yield at, to, self.landing(m, to), k[at]
+
+    def _listed(self, lo, hi) -> bool:
+        """Whether the corners of all these sets of chances can be listed."""
+        return self.M <= _MAX_LISTED or np.array_equal(lo, hi)
+
+    def extreme(self, V, highest: bool = False, pairs=None):
+        """See :meth:`ddma.core.StochasticTransitions.extreme` (``R-0300``, item 1): the extreme
+        landing of each next mode with the extreme chances (``"factored"``), or the best corner of
+        the chances with the landing that is extreme for it (``"shared"``)."""
+        return self._extreme_about(V, None, highest, pairs)
+
+    def _extreme_about(self, V, centre, highest: bool, pairs):
+        V, pairs = self._values(V), self._pairs(pairs)
+        centre = V[pairs // self.n_inputs] if centre is None else centre
+        z, _, k = self.split(pairs)
+        lo, hi = self.chances(pairs)
+        W = V.reshape(self.M, self.S)
+        # sums are compared relative to the centre: near 0.5 they would lose rare moves
+        if self.product == "factored" or not self._listed(lo, hi):
+            inner, rows = np.zeros((z.size, self.M)), []
+            if self.product == "shared":  # known up to rounding, one corner
+                lo = hi = lo / lo.sum(axis=1, keepdims=True)
+            for at, to, model, ask in self._by_landing(z, k):
+                ptr, idx, prob = model._extreme_about(W[to], centre[at], highest, ask)
+                row = at[_rows_of(ptr)]
+                value = prob * (W[to][idx] - centre[row])
+                inner[at, to] = np.bincount(row, value, z.size)[at]
+                rows.append((row, to, idx, prob))
+            t = _extreme_weights(inner, lo, hi, highest)
+            return self._put_together([(r, to * self.S + i, t[r, to] * p) for r, to, i, p in rows])
+
+        best, answers = np.full(z.size, -np.inf if highest else np.inf), []
+        chosen, number = np.zeros(z.size, np.int64), 0
+        for at, i in _groups(z, lo, hi):
+            for t in _exact_corners(lo[i], hi[i]):
+                ask = t @ W, centre[at], highest, k[at]
+                ptr, idx, prob = self.parts[z[i]]._extreme_about(*ask)
+                row, to = at[_rows_of(ptr)], np.flatnonzero(t > 0)
+                value = prob * (t[to] @ (W[to][:, idx] - centre[row]))
+                value = np.bincount(row, value, z.size)[at]
+                better = value > best[at] if highest else value < best[at]
+                best[at[better]], chosen[at[better]] = value[better], number
+                answers.append((row, to, t[to], idx, prob))
+                number += 1
+        rows = []
+        for j, (row, to, t, idx, prob) in enumerate(answers):
+            keep = chosen[row] == j
+            n, row = to.size, row[keep]
+            rows.append((
+                np.repeat(row, n), (to * self.S + idx[keep][:, None]).ravel(),
+                (t * prob[keep][:, None]).ravel(),
+            ))  # fmt: skip
+        return self._put_together(rows)
+
+    @staticmethod
+    def _put_together(rows) -> tuple:
+        """Entries ``(position, state, probability)`` as compressed rows. Every position has at
+        least one entry."""
+        if not rows:
+            return np.zeros(1, np.int64), np.zeros(0, np.int64), np.zeros(0)
+        at, idx, prob = (np.concatenate(v) for v in zip(*rows))
+        by = np.argsort(at, kind="stable")
+        return np.append(0, np.cumsum(np.bincount(at))), idx[by].astype(np.int64), prob[by]
+
+    def excess(self, V, centre, pairs) -> np.ndarray:
+        """See :meth:`ddma.core.StochasticTransitions.excess` (``R-0300``, item 3): built from the
+        bounds of the landing models, so that no choice between sums is trusted."""
+        V, pairs = self._values(V), self._pairs(pairs)
+        centre = np.asarray(centre, float)
+        z, _, k = self.split(pairs)
+        lo, hi = self.chances(pairs)
+        W = V.reshape(self.M, self.S)
+        if self.product == "factored" or not self._listed(lo, hi):  # factored holds shared
+            inner = np.zeros((z.size, self.M))
+            for at, to, model, ask in self._by_landing(z, k):
+                inner[at, to] = model.excess(W[to], centre[at], ask)
+            return _highest_excess(inner, lo, hi)
+        out, near = self._rough_excess(V, centre, pairs)
+        if near.size:
+            out[near] = -np.inf
+        # the values differ per centre: one question per different centre
+        lo, hi, c = lo[near], hi[near], centre[near]
+        for at, i in _groups(z[near], np.column_stack([lo, c]), hi):
+            D, at = W - c[i], near[at]
+            for t in _exact_corners(lo[i], hi[i]):
+                values = t @ D + _CORNER_ERROR * (t @ np.abs(D))
+                got = self.parts[z[at[0]]].excess(values, np.zeros(at.size), k[at])
+                out[at] = np.maximum(out[at], got)
+        return out
+
+    def confined(self, label, pairs=None):
+        """See :meth:`ddma.core.StochasticTransitions.confined` (``R-0300``, item 2). For
+        ``"shared"`` the states listed are those that the mixtures of its distributions reach."""
+        label, pairs = np.asarray(label), self._pairs(pairs)
+        if label.shape != (self.n_states,):
+            raise ValueError(f"label must have {self.n_states} entries")
+        label = np.unique(label, return_inverse=True)[1].astype(np.int64)
+        return self._confined_to(label, label[pairs // self.n_inputs], pairs)
+
+    def _confined_to(self, label, want, pairs):
+        label, want = np.asarray(label), np.asarray(want)
+        z, _, k = self.split(pairs)
+        lo, hi = self.chances(pairs)
+        L, must, may = label.reshape(self.M, self.S), lo > 0, hi > 0
+        free = np.zeros(z.size) if not z.size else _weight_table(lo, hi)._free_mass()[0, : z.size]
+        possible = may & (must | (free > 0)[:, None])  # modes that some chances allow
+        can, keys = np.zeros(z.size, bool), []
+
+        def found(at, to, ptr, idx):
+            keys.append(at[_rows_of(ptr)] * self.n_states + to * self.S + idx)
+
+        if self.product == "shared" and (self.M <= _MAX_LISTED or np.array_equal(must, may)):
+            if self.M <= _MAX_LISTED:
+                sets = np.array(list(itertools.product((False, True), repeat=self.M)))[1:]
+            else:
+                sets = np.unique(may, axis=0)
+            other = max(label.max(), want.max(initial=0)) + 1  # a label that nobody wants
+            for J in sets:  # the next modes that get a positive chance
+                fits = ~(must & ~J).any(axis=1) & ~(J & ~possible).any(axis=1)
+                fits &= (hi * J).sum(axis=1) >= 1 - SUM_TOLERANCE
+                same = np.where((L[J] == L[J][0]).all(axis=0), L[J][0], other)
+                for m in np.unique(z[fits]):
+                    at = np.flatnonzero(fits & (z == m))
+                    ok, ptr, idx = self.parts[m]._confined_to(same, want[at], k[at])
+                    can[at] |= ok
+                    for to in np.flatnonzero(J):
+                        found(at[ok], to, ptr, idx)
+        else:
+            stays, answers = np.zeros((z.size, self.M), bool), []
+            for at, to, model, ask in self._by_landing(z, k):
+                ok, ptr, idx = model._confined_to(L[to], want[at], ask)
+                stays[at, to] = ok
+                answers.append((at[ok], to, ptr, idx))
+            can = ~(must & ~stays).any(axis=1) & ((hi * stays).sum(axis=1) >= 1 - SUM_TOLERANCE)
+            for at, to, ptr, idx in answers:
+                keep = (can & possible[:, to])[at][_rows_of(ptr)]
+                keys.append(at[_rows_of(ptr)][keep] * self.n_states + to * self.S + idx[keep])
+        key = np.unique(np.concatenate([np.zeros(0, np.int64), *keys]))
+        count = np.bincount(key // self.n_states, minlength=z.size)[can]
+        return can, np.append(0, np.cumsum(count)), key % self.n_states
+
+    def embedded(self, n_inputs: int, at, pairs, stride: int, shift) -> ShiftedTransitions:
+        """See :meth:`ddma.core.StochasticTransitions.embedded`. Nothing is copied."""
+        return ShiftedTransitions(self, n_inputs, at, pairs, stride, shift)
+
     def row(self, pair: int) -> np.ndarray:
         """The distribution (|Q|,) of one pair, when there is only one (all 0 when disabled)."""
         if not self.one_law:
@@ -723,7 +905,7 @@ class ModeTransitions(StochasticTransitions):
 
     def to_intervals(self) -> tuple[IntervalTransitions, bool]:
         """One interval per pair and next state, the products of the bounds: looser than the model
-        itself. For small models only; goals without a time limit need this form."""
+        itself. For small models only."""
         n, A = self.n_states, self.n_inputs
         tables = {
             (z, to): self.landing(z, to).to_intervals()[0].table()
@@ -746,7 +928,14 @@ class ModeTransitions(StochasticTransitions):
 
     def support(self) -> ExplicitTransitions:
         """The possible next states. Written out per pair: for small models only."""
-        return self.to_intervals()[0].support()
+        pairs = np.flatnonzero(self._mask)
+        try:
+            _, ptr, idx = self._confined_to(np.zeros(self.n_states, np.int64), pairs * 0, pairs)
+        except NotImplementedError:  # a method without confined()
+            return self.to_intervals()[0].support()
+        count = np.zeros(self._mask.size, np.int64)
+        count[pairs] = np.diff(ptr)
+        return ExplicitTransitions(self._mask, np.append(0, np.cumsum(count)), idx)
 
 
 class ModeVectorTransitions(StochasticModel):
@@ -876,7 +1065,7 @@ class ModeVectorTransitions(StochasticModel):
     def _unlimited(self, goal, free, policy, safety: bool, upper: bool):
         raise NotImplementedError(
             "random modes with input vectors are solved for goals with a time limit only; "
-            "use numbered inputs and ModeTransitions.to_intervals"
+            "use numbered inputs"
         )
 
 
@@ -1221,7 +1410,7 @@ def random_mode_abstraction(
       ``"shared"`` when there are no resets and the chances are the same everywhere, else
       ``"factored"``, which is faster then and may be a little looser. ``"intervals"`` writes out
       one interval per next state (:meth:`ModeTransitions.to_intervals`): the loosest, for small
-      models, and the only one for goals without a time limit (``horizon=None``).
+      models.
 
     Chances that depend on the state are bounded over each cell. With parts of
     :func:`~ddma.core.markov_abstraction` the chances at the centre of the cell are used, and the

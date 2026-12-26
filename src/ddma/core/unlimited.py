@@ -42,7 +42,7 @@ import numpy as np
 
 from .finite import _mask
 
-__all__ = ["highest_reach", "lowest_reach", "solve_unlimited"]
+__all__ = ["centred_excess", "highest_reach", "lowest_reach", "solve_unlimited"]
 
 #: amounts added per step; the bounds lose this times the expected number of steps
 DELTAS = (1e-12, 1e-10, 1e-8, 1e-6)
@@ -84,16 +84,19 @@ def _mean(rows, V, start=None):
     return np.bincount(row, weights=prob * v, minlength=ptr.size - 1)
 
 
-def _mean_error(rows, V, start):
-    """What the rounding of ``_mean(rows, V, start)`` cannot exceed: relative to the sum of the
-    absolute terms, so 0 for a row that stays where ``V`` is equal. A difference, a product
+def centred_excess(rows, V, centre):
+    """The mean of ``V - centre[i]`` over the ``i``-th row, plus what its rounding cannot exceed:
+    relative to the sum of the
+    absolute terms, so 0 for a row that stays where ``V`` is ``centre``. A difference, a product
     and a probability of :meth:`~ddma.core.IntervalTransitions.extreme` are off by a few units of
     rounding each, the sum by one unit per term [elementary]. A model with its own ``extreme`` must
     keep the relative error of its probabilities as small."""
     ptr, idx, prob = rows
     row = _rows_of(ptr)
-    size = np.bincount(row, weights=prob * np.abs(V[idx] - V[start][row]), minlength=ptr.size - 1)
-    return (np.diff(ptr) + 5) * np.finfo(float).eps * size
+    v = V[idx] - centre[row]
+    drift = np.bincount(row, weights=prob * v, minlength=ptr.size - 1)
+    size = np.bincount(row, weights=prob * np.abs(v), minlength=ptr.size - 1)
+    return drift + (np.diff(ptr) + 5) * np.finfo(float).eps * size
 
 
 def _select(rows, keep):
@@ -331,7 +334,8 @@ def highest_reach(model, pairs, goal, deltas=None) -> np.ndarray:
         rows = model.extreme(bound, True, pairs)
         drift = _mean(rows, bound, state)
         # where a run can circle, rounding upwards: only moves that leave count, however rare
-        circle = drift + _mean_error(rows, bound, state) <= 0
+        circle = np.ones(state.size, bool)
+        circle[loop] = model.excess(bound, bound[state[loop]], pairs[loop]) <= 0
         if np.all(np.where(loop, circle, drift <= -delta / 2) | (bound[state] == 1)):
             return bound
     U[free] = 1.0

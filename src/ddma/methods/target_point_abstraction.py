@@ -353,15 +353,19 @@ class SharedRowTransitions(StochasticTransitions):
         pairs, label = self._pairs(pairs), np.asarray(label)
         if label.shape != (self._n,):
             raise ValueError(f"label must have {self._n} entries")
+        return self._confined_to(label, label[pairs // self.n_inputs], pairs)
+
+    def _confined_to(self, label, want, pairs):
         ptr, state, lower, upper = self._block_rows(pairs)
         n = self._n
         row = np.repeat(np.arange(pairs.size), np.diff(ptr))
         entry = state >= 0
         r, s, lo, up = row[entry], state[entry], lower[entry], upper[entry]
-        own = label[pairs // self.n_inputs]
+        own = want
         stays = label[s] == own[r]
         names, code = np.unique(label, return_inverse=True)
-        total = np.bincount(code)[np.searchsorted(names, own)]  # states with the own label
+        at = np.minimum(np.searchsorted(names, own), names.size - 1)
+        total = np.where(names[at] == own, np.bincount(code)[at], 0)  # states with the label
         others = total - np.bincount(r[stays], minlength=pairs.size)
         rest = np.where(others > 0, upper[ptr[1:] - 1], 0.0)
         must_leave = np.bincount(r[~stays & (lo > 0)], minlength=pairs.size)
