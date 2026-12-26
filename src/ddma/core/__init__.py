@@ -196,6 +196,8 @@ from .frames import (
     cell_set_tests,
     induced_norm,
 )
+from .gaussian_boxes import GridLanding, pair_below, set_probability_bounds
+from .gaussian_filter import FilterStep, GaussianFilter
 from .goals import (
     CarryOver,
     Goal,
@@ -669,6 +671,11 @@ __all__ = [
     "BoxProbability",
     "BoxProbabilityRange",
     "GaussianNoise",
+    "FilterStep",
+    "GaussianFilter",
+    "GridLanding",
+    "pair_below",
+    "set_probability_bounds",
     "IndependentNoise",
     "LandingEstimate",
     "LandingProbability",

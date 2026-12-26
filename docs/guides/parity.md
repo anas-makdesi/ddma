@@ -208,6 +208,7 @@ directions, witnesses, interfaces, sources, statuses, assumptions and confidence
 | `core.Observation` (what a controller sees: sensor, losses, delay) | none | planned |
 | `core.ReadingModel`, `core.Plan`, `synthesis.noisy_readings` (controllers that see only noisy readings) | none | planned |
 | `core.NoisySensor`, `core.sensed_abstraction`, `synthesis.noisy_systems` (the same for real systems) | none | planned |
+| `core.GaussianFilter`, `methods.kalman_abstraction` (controllers that act on a Kalman filter) | none | planned |
 | contracts with a probability: `core.joint_probability`, `core.share_probability`, `core.estimate_contracts`, `interconnect(noise=...)` (14c) | none | planned, after the networks |
 | `core.refine(ctrl, a)`; `rc(x)`, `rc.start`, `rc.choose`, `rc.update` (M1.1b) | `rc = ddma.refine(allowed, a)`; `rc.choose(x, m, pick)`, `rc.start(x)`, `rc.update(m, ua, xn)` | yes (inputs on a grid of states, guarantee) |
 | `core.check_relation(a, sim, rng, n, states=...)` (M1.1b) | `ddma.check_relation(a, sim, 'states', X, ...)`, `sim(x, u)` without an rng | yes (counts with given states and a deterministic simulator) |
