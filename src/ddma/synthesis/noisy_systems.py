@@ -20,8 +20,9 @@ import numpy as np
 
 from ..core.capability import has
 from ..core.guarantees import Citation, Guarantee, ValueBounds
+from ..core.labels import box_tests
 from ..core.noise import BoxProbability
-from ..core.random_abstraction import _masks, probability_bounds
+from ..core.random_abstraction import _cell_targets, _masks, probability_bounds
 from ..core.readings import Plan
 from ..core.refinement import _pick_point
 from ..core.sensors import SensedAbstraction
@@ -160,7 +161,9 @@ def start_probability(sensed: SensedAbstraction, start) -> np.ndarray:
         return b / b.sum()
     if not has(start, BoxProbability):
         raise TypeError("start must be a law with box probabilities, or an array of probabilities")
-    b = np.ravel(start.box_probability(*X.cell_boxes(np.arange(X.n_cells))))
+    # half-open cells: a coordinate without noise on the edge of two cells counts once
+    lo, _, inner = _cell_targets(X)
+    b = np.ravel(start.box_probability(lo[:-1], inner[:-1]))
     total = b.sum()
     if total > 1.0 + 1e-9:
         raise ValueError("the probabilities of the cells add up to more than 1")
@@ -195,7 +198,9 @@ def plan_bounds(
     ``choose="average"``. It chooses the plan and weights the numbers; carrying out the plan does
     not use it. ``places``: the possible starting places for ``choose="worst"`` and
     :attr:`PlanBounds.worst`, a set or a mask: the cells that meet it (default: the cells in which
-    the start has a positive probability and success is not ruled out). ``must_know``, ``choose``,
+    the start has a positive probability and success is not ruled out, which can include the outside
+    of the grid). Places where no guarantee is possible make ``worst`` 0, but are left out when the
+    plan is chosen. ``must_know``, ``choose``,
     ``search``, ``limit`` and ``plan`` (check this plan) are explained in
     :mod:`ddma.synthesis.noisy_readings`.
 
@@ -219,14 +224,23 @@ def plan_bounds(
         goal = (T_in, A_out | ~S_in) if inner else (T_out, A_in | ~S_out)
         return reach_avoid_plan(model, *goal, N, b, must_know=must_know, **options)
 
-    if places is not None:
-        places = _masks(abstraction, places)[1]
-    else:
-        places = (top.lower > 0) & (everywhere if b is None else b > 0)
+    if places is None:
+        places = (top.upper > 0) & (everywhere if b is None else b > 0)
         if not places.any():
             places = everywhere if b is None else b > 0
-    low = solve(True, places=places, choose=choose, search=search, limit=limit, plan=plan)
-    high = solve(False, places=places, plan=low.plan)
+    else:
+        touched = _masks(abstraction, places)[1].copy()
+        if not isinstance(places, np.ndarray):  # the cells are half-open
+            lo, _, inner = _cell_targets(sensed.cells)
+            touched[:-1] &= box_tests(places, lo[:-1], inner[:-1])[1]
+        places = touched
+        if not places.any():
+            raise ValueError("no state of the model lies in places")
+    # where no guarantee is possible every plan is equally bad: such places do not choose the plan
+    hopeful = places & (top.lower > 0)
+    chosen = hopeful if hopeful.any() else places
+    low = solve(True, places=chosen, choose=choose, search=search, limit=limit, plan=plan)
+    high = solve(False, places=chosen, plan=low.plan)
     conditions = (
         "lower and upper: for the plan found; ceiling: "
         + top.guarantee.claim.conditions.removeprefix("upper bound: ")

@@ -19,8 +19,9 @@ probability. Goal: 17.5 <= x <= 22 at the steps 0 to 5. The start is normal arou
 
 What is compared:
 
-1. a grid with one state per cell, as in the paper, against the red curve of Fig. 1(a) (read from
-   the picture inside the PDF, about 0.003 accurate), and the first input against Fig. 2;
+1. a grid with one state per cell (the middle; the paper takes end points) against the red curve of
+   Fig. 1(a) (read from the picture inside the PDF, about 0.003 accurate), and the first input
+   against Fig. 2;
 2. what ddma *proves* for the plan it finds (R-0233), and how often the plan succeeds in simulated
    runs. The paper has no such number: it warns that its grid values may lie above the truth.
 

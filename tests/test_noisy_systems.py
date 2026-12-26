@@ -298,6 +298,33 @@ def test_start_probability():
         start_probability(s, Box([0.0], [1.0]))
 
 
+def test_start_on_the_edge_of_two_cells():
+    """Speed exactly 0 at the start, on the edge of two cells: counted once."""
+    model = interval_abstraction(
+        linear(np.eye(2), np.eye(2), GaussianNoise([0.0, 0.0], std=[0.1, 0.1]), [[0.0, 0.0]]),
+        GRID([1.0, -1.0], [3.0, 1.0], [8, 4]),
+        FinitePointPartition([[0.0, 0.0]]),
+    )
+    noise = GaussianNoise([0.0, 0.0], std=[0.1, 0.1])
+    s = sensed_abstraction(model, NoisySensor(noise), GRID([1.0, -1.0], [3.0, 1.0], [2, 2]))
+    b = start_probability(s, GaussianNoise([0.5, 0.0], std=[1.0, 0.0]))
+    assert b[-1] == pytest.approx(1 - 0.30232, abs=1e-4)
+    assert start_probability(s, GaussianNoise([2.0, 1.0], std=[0.1, 0.0]))[-1] < 1e-9
+
+
+def test_worst_counts_every_possible_place():
+    s = cart(4)
+    # the last cell is only partly safe: possible, but nothing can be proven there
+    r = plan_bounds(s, 2, safe=Box([0.0], [1.9]), start=[0.5, 0, 0, 0.5, 0], choose="worst")
+    assert np.flatnonzero(r.places).tolist() == [0, 3] and r.worst == 0.0
+    assert r.lower[0] > 0 and r.ceiling[3] == 1.0  # the plan is still chosen for the first cell
+    # a set that ends on an edge does not count the neighbour that it only touches
+    r = plan_bounds(s, 2, safe=SAFE, places=Box([0.5], [0.9]), start=[0.25] * 4 + [0])
+    assert np.flatnonzero(r.places).tolist() == [1]
+    with pytest.raises(ValueError, match="lies in places"):
+        plan_bounds(s, 2, safe=SAFE, places=np.zeros(5, bool))
+
+
 def test_refusals():
     noise = GaussianNoise(0.0, std=[1.0])
     s = cart(4)

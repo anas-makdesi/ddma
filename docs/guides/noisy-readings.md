@@ -92,15 +92,24 @@ it proves holds for the real room ([R-0233](../theory/R-0233.md)).
 ```python
 from ddma import RectangularPartition
 from ddma.core import (
-    Box, DiscreteTimeSystem, FinitePointPartition, FiniteSet, GaussianNoise, NoisySensor,
-    StochasticSystem, interval_abstraction, sensed_abstraction,
+    Box,
+    DiscreteTimeSystem,
+    FinitePointPartition,
+    FiniteSet,
+    GaussianNoise,
+    NoisySensor,
+    StochasticSystem,
+    interval_abstraction,
+    sensed_abstraction,
 )
 from ddma.synthesis.noisy_systems import plan_bounds
 
 heater = FinitePointPartition([[0.0], [1.0]])
 step = lambda x, u, w=None: x + 0.0167 * (6 - x) + 0.8 * u
 room = StochasticSystem.from_nominal(
-    DiscreteTimeSystem(step, state_space=Box([-np.inf], [np.inf]), input_space=FiniteSet(heater.points)),
+    DiscreteTimeSystem(
+        step, state_space=Box([-np.inf], [np.inf]), input_space=FiniteSet(heater.points)
+    ),
     GaussianNoise(0.0, std=[0.5]),
     nominal_box=lambda lo, hi, u_lo, u_hi: (step(lo, u_lo), step(hi, u_hi)),
 )
@@ -134,6 +143,7 @@ No controller does better than 0.945, not even one that sees the temperature its
 - **Smaller reading intervals can lower the proven number**, although the controller knows more (R-0233, item 4). For every interval ddma takes the worst temperature of the cell separately. Smaller cells help.
 - **Other sensors**: `NoisySensor.linear(C, noise)` for $y = Cx + v$, so that for example only the position is measured and not the speed. `NoisySensor(noise, reading_map, reading_box)` for $y = h(x, u) + v$. `offset` for an additional error with a known limit and no probabilities, `scale` for an error whose
   size depends on the state or input.
+- **A sensor without any error in one coordinate**: choose reading intervals that are wider than the cells. If both have the same edges, a temperature on an edge could give either reading, and little can be proven.
 - **Outside the grid** nothing is known: every reading may come there with any probability. Choose the grid at least as large as the safe set.
 - **The errors must be independent** from step to step. Every input must be allowed in every cell, because the controller does not know the cell.
 - The number of cells grows quickly with the dimension of the state, as in {doc}`stochastic`.

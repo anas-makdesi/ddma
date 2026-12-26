@@ -33,12 +33,12 @@ The paper bounds the distance between its grid and the real room by an error tha
 
 **The paper does not print** the variances of $v$ and $w$, nor how often a command works. ddma uses the variance 0.06 of the benchmark that the paper cites for the room (Abate et al. 2008, `abate2008probabilistic`), and a standard deviation of 1 for the thermometer, which hardly matters (0.5 to 2 give the same within 0.015). A command changes the heater with probability 0.1. **This number is fitted to Fig. 1(a)**; the cited benchmark has 0.8, which gives values more than 0.2 too high.
 
-The start is normal around $\mu_0$ with variance 1, the heater is off. Fig. 1(a) was read from the picture.
+The start is normal around $\mu_0$ with variance 1, the heater is off. Fig. 1(a) was read from the picture (the red curve, cells of 0.01 degrees). ddma's row "one temperature per cell" uses cells of 0.1 degrees and their middle; the paper uses end points of the cells.
 
 | $\mu_0$ | 17.5 | 18 | 18.5 | 19 | 19.5 | 20 | 20.5 | 21 | 21.5 | 22 |
 |---|---|---|---|---|---|---|---|---|---|---|
 | paper, Fig. 1(a) | 0.247 | 0.391 | 0.546 | 0.691 | 0.811 | 0.879 | 0.882 | 0.811 | 0.668 | 0.488 |
-| ddma, grid as in the paper | 0.243 | 0.389 | 0.547 | 0.697 | 0.821 | 0.889 | 0.892 | 0.820 | 0.677 | 0.489 |
+| ddma, one temperature per cell | 0.243 | 0.389 | 0.547 | 0.697 | 0.821 | 0.889 | 0.892 | 0.820 | 0.677 | 0.489 |
 | ddma, proven, 45 cells | 0.193 | 0.317 | 0.463 | 0.622 | 0.760 | 0.848 | 0.868 | 0.805 | 0.667 | 0.481 |
 | ddma, proven, 450 cells | 0.238 | 0.381 | 0.539 | 0.690 | 0.815 | 0.886 | 0.890 | 0.819 | 0.676 | 0.488 |
 | ddma, simulated | 0.243 | 0.386 | 0.548 | 0.698 | 0.820 | 0.891 | 0.892 | 0.822 | 0.678 | 0.489 |
