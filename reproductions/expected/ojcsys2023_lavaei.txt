@@ -1,0 +1,14 @@
+rooms: 20 parts, 5 steps
+  Table 1, one part 0.999943, network at least 0.902585, simulated 0.99888
+  eq. (6) with the numbers of the paper: 0.9026
+  ddma, one part, worst start: 0.999995, best start 0.999995
+  ddma, network, any start: at least 0.9999
+    share of 4000 simulated runs: 1.000
+  ddma, network, start 17.5: at least 0.9999
+road: 7 parts, 2 steps
+  Table 1, one part 0.996837, network at least 0.932064, simulated 0.999999
+  eq. (6) with the numbers of the paper: 0.9321
+  ddma, one part, worst start: 0.997260, best start 0.998290
+  ddma, network, any start: at least 0.9810
+    share of 4000 simulated runs: 0.998
+  ddma, network, start 10: at least 0.9881
