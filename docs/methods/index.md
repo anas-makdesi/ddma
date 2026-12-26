@@ -44,6 +44,7 @@ girard2020safety
 aspeel2024simulation
 lecoent2020guaranteed
 gleizer2021computing
+sharifikolarijani2018formal
 girard2012synthesis
 asarin2007hybridization
 alur1994theory
