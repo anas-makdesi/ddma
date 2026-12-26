@@ -288,7 +288,7 @@ class TransportTransitions(StochasticTransitions):
         if not (np.isfinite(self.budget) and self.budget >= 0):
             raise ValueError("budget must be a finite number >= 0")
         self._table = nominal.table()
-        self._free = nominal._free_mass()  # rounding read as in IntervalTransitions
+        self._free = nominal._free_mass()[0]  # rounding read as in IntervalTransitions
         self._allowed = None if allowed is None else self._with_nominal(*allowed)
 
     def _with_nominal(self, ptr, idx):
