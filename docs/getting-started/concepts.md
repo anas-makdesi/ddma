@@ -1107,7 +1107,8 @@ $$
 
 with $e$ the most the real system may be early and $l$ the most it may be late
 ({class}`~ddma.core.TimeTolerance`). This is the approximate (alternating) simulation of Tabuada
-2009 (Def. 9.2, 9.6) for outputs with a clock, so the order of events and the number of moves carry
+2009 (Def. 9.2, 9.6) for outputs with a clock, with a condition that is not a distance when
+$e \ne l$, so the order of events and the number of moves carry
 over unchanged. Deadlines do not: the model has to meet a **harder** goal. Take $e = 0$ and
 $l = 0.3$ s.
 
@@ -1132,13 +1133,16 @@ harder.in_moves(2.0)  # the same as a formula that counts moves of 2 s
 ```
 
 {func}`~ddma.core.carry_over` does this by itself for a relation with a time tolerance and returns
-the harder goal as `on_model`. Three things to keep in mind:
+the harder goal as `on_model`. Four things to keep in mind:
 
 - The limits are against the clock, not per move. Ten moves of 1.0 s answered by moves of 1.1 s end
   1.0 s apart.
 - All parts of the system share one clock. If car 1 leaves a crossing at 10.0 s, car 2 enters at
   10.1 s and only car 1 can be 0.2 s late, both can be inside. The model then needs a gap of 0.2 s
-  ({meth}`~ddma.core.TimeTolerance.gap_before`, R-0238, new).
+  ({meth}`~ddma.core.TimeTolerance.gap_before`, R-0238, new), and a little more if leaving and
+  entering at the same instant counts as a conflict.
+- Write times as limits of a timed formula. A set of the goal that reads the clock ("$t$ between 3.9
+  and 4.1") is not shifted by the rules.
 - Nothing is said about the times between two moves, and "no controller exists" does not carry over.
 
 ### Which relation ddma's abstraction satisfies today

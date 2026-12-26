@@ -50,11 +50,12 @@ from typing import Any
 
 from .abstractions import Abstraction
 from .automata import Automaton
-from .delays import TimedError, TimedOutputs, _exact, _sum
+from .delays import _DOWN, TimedError, TimedOutputs, _exact, _sum
 from .guarantees import Assumption, ChainTransfer, Citation, Guarantee, SpecificationSatisfied
 from .ltl import Formula, parse_ltl
 from .metrics import PerStep
 from .relations import (
+    _WITH_CLOCK,
     AtStep,
     Distance,
     Equal,
@@ -653,6 +654,10 @@ def _ask(goal, needs, relation, abstraction, transfer, asked=None):
             f"move by move, the clock of the real system is {delay.describe()} against the clock "
             "of the abstraction, both start at 0, and all parts of the system share this one clock"
         )
+        conditions.append(
+            "the sets of the goal speak of the outputs y, not of the clock: times are written as "
+            "limits of a timed formula (ddma.core.eventually, always)"
+        )
     if out.sets:
         conditions.append(
             "an output of the abstraction is a set of real outputs: it counts as inside (outside) "
@@ -707,6 +712,10 @@ def carry_over(goal, abstraction, transfer: str | None = None, *, inputs=None) -
             () if reasons else tuple(dict.fromkeys((*conditions, *declared))), **known,
         )  # fmt: skip
 
+    if relation is not None and _delay(relation) is not None:
+        why = _clock_unfit(relation)
+        if why:
+            return answer([why])
     if relation is None:
         return _chain(goal, needs, abstraction, transfer, answer)
     asked, given = None, relation.transfers
@@ -726,7 +735,8 @@ def carry_over(goal, abstraction, transfer: str | None = None, *, inputs=None) -
     steps, period, on_model, results = None, _fixed_period(abstraction), None, k.goal_results
     within, delay = goal.within, _delay(relation)
     if delay is not None:
-        results = (*results, "R-0236")
+        if transfer == "control":
+            results = (*results, "R-0236")
         period = getattr(getattr(abstraction, "abstract", None), "period", None)
         if not delay.exact and "time" in needs:
             on_model, why = _harder_goal(goal, delay)
@@ -814,6 +824,16 @@ def cell_controller_guarantee(
     return answer, g, ""
 
 
+def _clock_unfit(relation) -> str:
+    """Why a relation with a time tolerance compares no clocks or is of a kind without a result
+    for them, or ``""`` (an :class:`~ddma.core.Abstraction` refuses such a relation itself)."""
+    if relation.kind not in _WITH_CLOCK:
+        return f"the relation ({relation.kind}) is not known to carry anything over with a clock"
+    if not isinstance(relation.output_match, TimedOutputs):
+        return f"the relation ({relation.kind}) has a time tolerance but compares no clocks"
+    return ""
+
+
 def _harder_goal(goal, delay):
     """``(goal for the model, "")`` when the real system may be early or late, or
     ``(None, reason)`` when no rule applies."""
@@ -832,7 +852,7 @@ def _harder_goal(goal, delay):
                 f"the time limit {within:g} leaves the abstraction no time when the real system "
                 f"may be {delay.describe()}"
             )
-        within = _sum(within, -delay.late)
+        within = _sum(within, -delay.late, toward=_DOWN)
     if isinstance(s, TimedFormula):
         try:
             return replace(goal, specification=s.harder(delay), within=within), ""

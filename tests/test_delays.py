@@ -41,6 +41,19 @@ def test_tolerance_compares_decimal_numbers_with_separate_limits():
             TimeTolerance(late=bad)
 
 
+def test_sums_without_a_short_form_are_rounded_to_the_safe_side():
+    rng = random.Random(3)
+    for _ in range(2000):
+        tol = TimeTolerance(rng.random(), rng.random() * 1e-3)
+        exact = [Fraction(repr(v)) for v in (tol.early, tol.late)]
+        T = rng.uniform(5, 50)
+        f, g = always(eventually("a", 1, T)).harder(tol), always("a", 3, T).harder(tol)
+        assert Fraction(repr(f.args[1].hi)) <= Fraction(repr(T)) - sum(exact)
+        assert Fraction(repr(f.args[1].lo)) >= 1 + sum(exact)
+        assert Fraction(repr(g.hi)) >= Fraction(repr(T)) + exact[0]
+        assert Fraction(repr(g.lo)) <= 3 - exact[1]
+
+
 def test_gap_between_parts_with_their_own_clocks():
     """Car 1 leaves a crossing at 10.0 s, car 2 enters at 10.1 s; only car 1 can be late."""
     car1, car2 = TimeTolerance(late=0.2), TimeTolerance()
@@ -337,6 +350,26 @@ def test_what_carries_over_with_a_delay():
 def test_refusals(goal, transfer, reason):
     answer = carry_over(goal, _crossing(), transfer, inputs=())
     assert not answer and any(reason in r for r in answer.reasons), answer.reasons
+
+
+def test_a_bare_relation_is_held_to_the_same_rules_as_an_abstraction():
+    timed, goal = core.Precision(TimedError(0.0, LATE)), eventually("c", 0, 5)
+    for kind in ("behaviour_inclusion", "simulation_function", "upper_alternating_simulation"):
+        r = core.Relation(kind, core.relation_kind(kind).usual_left,
+                          TimedOutputs(core.Distance()), timed)  # fmt: skip
+        assert "not known to carry" in carry_over(goal, r, inputs=()).reasons[0]
+    r = core.Relation("simulation", "concrete", core.Distance(), timed)
+    assert "compares no clocks" in carry_over(goal, r, inputs=()).reasons[0]
+    good = carry_over(goal, replace(r, output_match=TimedOutputs(core.Distance())), inputs=())
+    assert good.transfer == "verification" and "R-0236" not in good.results
+
+
+def test_sets_that_read_the_clock_are_excluded_in_the_conditions():
+    """The model is at 4.0 s after two moves, the late gate at 4.3 s."""
+    four = core.TemporalSpecification({"four": Box([3.9, 0.0], [4.1, 2.0])}, "F four")
+    answer = carry_over(four, _crossing(), inputs=())
+    assert any("not of the clock" in c for c in answer.conditions)
+    assert "not of the clock" in answer.guarantee(_crossing(), "at four").note
 
 
 def test_no_controller_is_never_answered_with_a_delay():

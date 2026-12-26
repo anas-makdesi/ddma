@@ -17,8 +17,9 @@ with :math:`t = 0` at the start. Two states match (:class:`TimedOutputs`) when
 where :math:`e` is the most the real system may be early and :math:`l` the most it may be late
 (:class:`TimeTolerance`). Both limits are against the clock, not per move: ten moves of 1.0 s
 answered by moves of 1.1 s end 1.0 s apart, so closeness of single moves is not enough. The
-relation is then the ordinary (alternating) simulation relation with an output condition
-(Tabuada 2009, Def. 9.2, 9.6), and controllers refine as for every such relation (R-0236).
+relation is then the ordinary (alternating) simulation relation (Tabuada 2009, Def. 9.2, 9.6) with
+this output condition, which is not a distance when :math:`e \ne l`; controllers refine as for
+every such relation (R-0236).
 
 **The model need not store its clock.** When every move of the model takes the same time
 :math:`P`, its clock after :math:`k` moves is :math:`kP`. Solve on the model without the clock
@@ -56,11 +57,19 @@ def _exact(t) -> Fraction:
     return Fraction(repr(float(t)))
 
 
-def _sum(*terms) -> float:
-    """The sum of the numbers as they are written, infinite if one of them is."""
+def _sum(*terms, toward: float | None = None) -> float:
+    """The sum of the numbers as they are written, infinite if one of them is. A sum with more
+    digits than a float holds is rounded to the nearest, or to the side of ``toward``."""
     if any(math.isinf(t) for t in terms):
         return math.fsum(terms)
-    return float(sum(map(_exact, terms)))
+    exact = sum(map(_exact, terms))
+    out = float(exact)
+    if toward is not None and (_exact(out) < exact if toward > 0 else _exact(out) > exact):
+        out = math.nextafter(out, toward)
+    return out
+
+
+_UP, _DOWN = math.inf, -math.inf
 
 
 @dataclass(frozen=True)
@@ -88,7 +97,7 @@ class TimeTolerance:
     @property
     def width(self) -> float:
         """:math:`e + l`: the most by which the time between two moves can differ."""
-        return _sum(self.early, self.late)
+        return _sum(self.early, self.late, toward=_UP)
 
     def allows(self, t_concrete, t_abstract) -> bool:
         """Whether the two clock readings are close enough (compared as decimal numbers, so
@@ -98,14 +107,18 @@ class TimeTolerance:
 
     def then(self, other: TimeTolerance) -> TimeTolerance:
         """The tolerance of two steps in a chain: early adds to early, late to late."""
-        return TimeTolerance(_sum(self.early, other.early), _sum(self.late, other.late))
+        return TimeTolerance(
+            _sum(self.early, other.early, toward=_UP), _sum(self.late, other.late, toward=_UP)
+        )
 
     def gap_before(self, other: TimeTolerance) -> float:
         """The gap a model needs between an event of a part with this tolerance and a later event
         of a part with its own clock and the tolerance ``other``, so that the real events keep
         their order: this part's ``late`` plus the other's ``early`` (R-0238, new). A car that
-        may leave a crossing 0.2 s late and one that is never early need 0.2 s in the model."""
-        return _sum(self.late, other.early)
+        may leave a crossing 0.2 s late and one that is never early need 0.2 s in the model. With
+        exactly this gap both events can fall on the same instant; if that counts as a conflict,
+        the gap has to be larger."""
+        return _sum(self.late, other.early, toward=_UP)
 
     def describe(self) -> str:
         """In words."""

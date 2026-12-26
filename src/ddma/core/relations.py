@@ -1379,8 +1379,9 @@ def _value_fits(match, value) -> str:
     return ""
 
 
-#: kinds whose definition and transfer are stated for any output condition, so also with a clock
-#: in the output (R-0236)
+#: kinds whose transfer needs of the output condition only that it holds at every related pair, so
+#: also with a clock in the output (control: R-0236; runs: the same induction with Tabuada 2009,
+#: Def. 9.2 [elementary])
 _WITH_CLOCK = frozenset({"simulation", "alternating_simulation"})
 
 

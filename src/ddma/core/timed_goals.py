@@ -25,8 +25,12 @@ from another event     [a + e + l, b - e - l]  [a - e - l, b + e + l]
 ====================  ======================  ==========================
 
 A lower end 0 stays 0, because time does not run backwards. Order and number of moves stay as
-they are. The published rules for relations between timed systems take one tolerance for both
-directions and so take off twice as much ([henzinger2005quantifying]).
+they are. The published rule for relations between timed systems has one tolerance for both
+directions and takes it off twice ([henzinger2005quantifying]); the table agrees with it when
+:math:`e = l` and asks for less when the system is only late or only early.
+
+The formulas speak of outputs. A set that reads the clock itself is not moved by these rules, so
+write every time as a limit.
 """
 
 from __future__ import annotations
@@ -34,7 +38,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, replace
 
-from .delays import TimeTolerance, _exact, _sum
+from .delays import _DOWN, _UP, TimeTolerance, _exact, _sum
 from .ltl import Formula, parse_ltl
 
 __all__ = ["DeadlineTooShort", "TimedFormula", "always", "eventually", "release", "until"]
@@ -45,7 +49,8 @@ _DUAL = {"true": "false", "false": "true", "ap": "not", "not": "ap", "and": "or"
 
 
 class DeadlineTooShort(ValueError):
-    """The tolerance is as long as the deadline leaves room for: no harder goal is left."""
+    """The tolerance is longer than the deadline leaves room for: the rules give no interval. The
+    goal may still be possible; ddma then says nothing."""
 
 
 @dataclass(frozen=True)
@@ -217,15 +222,16 @@ class TimedFormula:
         else:
             early = late = tol.width
         if self.op == "U":
-            lo = _sum(self.lo, early) if self.lo > 0 else 0.0
-            hi = _sum(self.hi, -late)
+            lo = _sum(self.lo, early, toward=_UP) if self.lo > 0 else 0.0
+            hi = _sum(self.hi, -late, toward=_DOWN)
             if hi < lo:
                 raise DeadlineTooShort(
                     f"[{self.lo:.15g}, {self.hi:.15g}] leaves the model no time when the real "
                     f"system may be {tol.describe()}"
                 )
         else:
-            lo, hi = max(0.0, _sum(self.lo, -late)), _sum(self.hi, early)
+            lo = max(0.0, _sum(self.lo, -late, toward=_DOWN))
+            hi = _sum(self.hi, early, toward=_UP)
         return replace(self, args=args, lo=lo, hi=hi)
 
     # ------------------------------------------------------------------ counting moves
@@ -234,7 +240,8 @@ class TimedFormula:
         ``period``: :math:`[a, b]` becomes the moves :math:`\\lceil a/P \\rceil` to
         :math:`\\lfloor b/P \\rfloor`, written out with the next operator [elementary]. So a
         solver for LTL can find a controller, and the model stores no clock. The formula grows
-        with the number of moves; more than ``max_moves`` is an error."""
+        with the number of moves; more than ``max_moves`` is an error. On a run that stops, the next
+        operator asks for a next move, so the result can ask for more than :meth:`holds`."""
         if not 0 < period < math.inf:
             raise ValueError("period must be a positive finite time")
         return self._in_moves(_exact(period), max_moves, True)
