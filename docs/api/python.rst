@@ -1404,6 +1404,29 @@ Sadraddini and Belta 2020; R-0167); see :doc:`../methods/ghasemi2020compositiona
 .. autofunction:: ddma.methods.contract_search.verify_contracts
 .. autofunction:: ddma.methods.contract_search.evaluate_potential
 
+Invariant sets of monotone systems (``ddma.methods.monotone_invariants``)
+-------------------------------------------------------------------------
+
+Check, grow and find sets that a monotone system can keep, from their corners (Saoud and Arcak
+2023; R-0309); see :doc:`../methods/saoud2023characterization`.
+
+.. automodule:: ddma.methods.monotone_invariants
+   :no-members:
+
+.. autoclass:: ddma.methods.monotone_invariants.MonotoneStep
+   :members: of, highest, successor_box, violation, system, guarantee
+.. autofunction:: ddma.methods.monotone_invariants.check_lower_set
+.. autofunction:: ddma.methods.monotone_invariants.feasible_run
+.. autoclass:: ddma.methods.monotone_invariants.Run
+.. autofunction:: ddma.methods.monotone_invariants.corner_above
+.. autofunction:: ddma.methods.monotone_invariants.largest_invariant
+.. autoclass:: ddma.methods.monotone_invariants.InvariantFront
+   :members: guarantee, contains, answer_at, safe_input
+.. autofunction:: ddma.methods.monotone_invariants.envelope_certificate
+.. autofunction:: ddma.methods.monotone_invariants.box_envelope_certificate
+.. autoclass:: ddma.methods.monotone_invariants.PairConeModel
+   :members: guarantee, successor_box
+
 Contracts in continuous time (``ddma.methods.continuous_contracts``)
 --------------------------------------------------------------------
 
@@ -3502,6 +3525,16 @@ Certificate functions of one system or of two (see :doc:`../guides/certificates`
    :members: abstract_state, contains
 .. autofunction:: ddma.core.register_certificate_rule
 .. autofunction:: ddma.core.certificate_rules
+
+Sets made of boxes, and controllers given box by box:
+
+.. automodule:: ddma.core.box_union
+   :no-members:
+
+.. autoclass:: ddma.core.BoxUnion
+   :members: lower_set, dim, n_pieces, bounds, pieces, largest_on, to_dict
+.. autoclass:: ddma.core.PieceInputs
+   :members: pieces_at, answer, nearest, to_dict
 .. automodule:: ddma.core.invariant_sets
    :no-members:
 .. autofunction:: ddma.core.invariant_set

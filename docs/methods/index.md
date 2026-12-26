@@ -65,6 +65,7 @@ yang2021missing
 hsu2018multilayered
 ivanova2022lazy
 saoud2026complete
+saoud2023characterization
 weber2017optimized
 makdesi2026rectangular
 kloetzer2008fully

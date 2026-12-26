@@ -175,6 +175,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0285](R-0285.md) | the error per step of a Markov chain with random modes from the errors of the landing and of the chances; a bound on the distance of two distributions from bounds per entry, up to half the usual one [elementary] | elementary | {func}`ddma.core.random_mode_abstraction` |
 | [R-0286](R-0286.md) | error of a Markov chain on a grid with random modes: the error of the landing counts once, not once per next mode [constant elementary] | published, constant elementary; Soudjani and Abate 2013 (`soudjani2013adaptive`), Thm. 4.1 | {func}`ddma.methods.density_gridding.mode_density_abstraction` |
 | [R-0295](R-0295.md) | one inequality behind Lyapunov, barrier and simulation functions, for one system or two: what its numbers say about every run (a level never crossed, settling, the gap between two systems) [published, comparison elementary]; the level set as a relation or as a finite model with two cells; the check by linear programs or boxes; "some input exists" from the vertices; relations and safe cells as sets that can be kept [elementary] | published, connections elementary; Girard and Pappas 2007 (`girard2007approximation`), Def. 7.1, Thm. 7.3; Girard and Pappas 2009 (`girard2009hierarchical`), Thm. 1; Tabuada 2009 (`tabuada2009verification`), Sec. 6.2, Def. 9.2, 9.6, 11.2 | {class}`ddma.core.Decrease`, {func}`ddma.core.check_certificate`, {func}`ddma.core.invariant_set` |
+| [R-0309](R-0309.md) | sets made of boxes: one step per box proves that the set can be kept, one per corner decides it for a monotone system; sets from runs that come back below themselves; the largest set by halving, and why this needs one largest disturbance; the data-driven envelope checked without a change of coordinates | published, connections elementary; counterexample our own; Saoud and Arcak 2023 (`saoud2023characterization`), Props. 6, 7, 10, Alg. 2 | {class}`ddma.core.BoxUnion`, {mod}`ddma.methods.monotone_invariants` |
 
 ## New results (statements kept private until published)
 
@@ -380,4 +381,5 @@ R-0284
 R-0285
 R-0286
 R-0295
+R-0309
 ```
