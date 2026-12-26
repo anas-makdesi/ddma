@@ -702,11 +702,15 @@ def _in_mixture(parts, weights, pair: int, gamma, tol: float) -> bool:
     E = coo_matrix(
         (np.concatenate(eq_val), tuple(map(np.concatenate, (eq_row, eq_col)))), (n_eq, n + 1)
     )
-    r = linprog(
-        cost, A.tocsr(), np.concatenate(limit), E.tocsr() if n_eq else None,
-        np.zeros(n_eq) if n_eq else None, [*box, (0, None)], method="highs",
-        options={"primal_feasibility_tolerance": 1e-10, "dual_feasibility_tolerance": 1e-10},
-    )  # fmt: skip
+    problem = (cost, A.tocsr(), np.concatenate(limit), E.tocsr() if n_eq else None)
+    rest = (np.zeros(n_eq) if n_eq else None, [*box, (0, None)])
+    options = {"primal_feasibility_tolerance": 1e-10, "dual_feasibility_tolerance": 1e-10}
+    # the program has a solution unless the weights have none; the HiGHS of SciPy 1.15 sometimes
+    # stops without one, because of its presolve
+    for more in ({}, {"presolve": False}):
+        r = linprog(*problem, *rest, method="highs", options={**options, **more})
+        if r.status == 0:
+            break
     return bool(r.status == 0 and r.fun <= tol + 1e-9)
 
 
