@@ -1,0 +1,69 @@
+# Certificate functions
+
+A grid proves something about a system by looking at every cell. A *certificate function* $V$ does it with one inequality: it says how $V$ can change in one step, and everything about long runs follows. This page shows the common base in ddma. The mathematics is [R-0295](../theory/R-0295.md), the symbols are on the [Concepts](../getting-started/concepts.md) page.
+
+What the base does **not** do yet is find $V$. You give it a function, and it proves the inequality or says why not. Methods that search for $V$ can use it as their last, independent check.
+
+## One system
+
+$x^+ = 0.5\,x + w$ with $|w| \le 1$, on $[-10, 10]$. Take $V(x) = |x|$, so $V^+ \le 0.5\,V + 1$.
+
+```python
+import numpy as np
+from ddma.core import Box, Decrease, LinearSystem, MaxAffine, check_certificate
+
+none = Box(np.zeros(0), np.zeros(0))  # no input
+system = LinearSystem([[0.5]], None, Box([-10], [10]), none, E=[[1.0]], disturbance=Box([-1], [1]))
+V = MaxAffine.distance([0.0])  # |x|
+certificate = check_certificate(system, V, Decrease(kappa=0.5, c=1.0))
+certificate.slacks  # decrease 0 (tight at every state), stays 4 (from 10 to at most 6)
+
+certificate.settles(Box([-2.5], [2.5])).claim.steps  # 4: 10, 6, 4, 3, 2.5
+certificate.safety(Box([-5], [5]), level=4.0)  # [-4, 4] is never left
+```
+
+`settles` is the claim "from some step on, for ever". `safety` only needs that one level is never crossed; $V$ may grow below it. If that is all you want, ask for less with `barrier_decrease(level)`.
+
+`certificate.as_abstraction(4.0)` gives the same fact as a finite model with two cells, inside and outside, so chains of abstractions and refinement apply to it.
+
+## Two systems
+
+Now the system has an input, and a model without disturbance is used to plan. $V(x, \hat x) = |x - \hat x|$ is the gap.
+
+```python
+from ddma.core import SystemPair
+
+plant = LinearSystem(
+    [[0.5]], [[1.0]], Box([-100], [100]), Box([-9], [9]), E=[[1.0]], disturbance=Box([-1], [1])
+)
+model = LinearSystem([[0.5]], [[1.0]], Box([-90], [90]), Box([-5], [5]))
+gap = MaxAffine.gap([[1.0]], [[1.0]])
+pair = check_certificate(SystemPair(plant, model), gap, Decrease(0.5, 1.0, level=2.0))
+pair.precision()  # 2.0
+pair.as_abstraction().relation.kind  # 'alternating_simulation'
+```
+
+Without a controller both systems take the same input. `AffineFeedback(K, k0, L)` gives another answer $u = K z + L \hat u + k_0$ with $z = (x, \hat x)$. With `answers="abstract"` the roles change: every input of the plant is answered by the model, and what holds for all runs of the model holds for the plant.
+
+## How the inequality is proven
+
+| rule | function | system | result |
+|---|---|---|---|
+| `"linear"` | `MaxAffine` | linear, affine controller | exact smallest slack |
+| `"boxes"` | anything with `V(z)` and `bounds(lo, hi)`, for example `Quadratic` | anything with `successor_box`, also models learned from data | a lower bound of the slack; needs a bounded state set and few dimensions |
+
+The rule is chosen automatically, and {func}`~ddma.core.register_certificate_rule` adds one. If a condition is not proven, {class}`~ddma.core.CertificateNotProven` holds the slacks and, when one was found, a state where it fails. Without such a state nothing is refuted. The boxes cannot prove an inequality that is tight on a whole region; give it a little room (a larger $c$).
+
+Three conditions are checked: the inequality, that the next state stays in the state set (outside it the model says nothing), and that the controller gives inputs the system has.
+
+## What a check covers
+
+{class}`~ddma.core.Evidence` keeps five things apart: the states covered (every state; all but a share; one new run), the confidence that drawn data did not mislead, the time covered, the assumptions, and whether $V$ was fixed before the data that check it. If the inequality may fail on a small share of the states, `safety`, `settles` and `as_abstraction` refuse: a run can step into that share (the example is in the notes of [R-0295](../theory/R-0295.md)).
+
+## Functions ddma already had
+
+`DriftCondition`, the simulation functions of hierarchical and compositional control, incremental Lyapunov functions and bisimulation functions have a method `decrease()` that gives their numbers as a {class}`~ddma.core.Decrease`. Their results are unchanged.
+
+## Not yet
+
+Continuous time in the shared check (`Decrease` itself has it), inequalities about a mean in the shared check, exact rules for quadratic and polynomial functions, and the methods that search for $V$.

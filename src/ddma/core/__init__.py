@@ -61,6 +61,21 @@ from .builders import (
     summarize_record,
 )
 from .capability import capabilities, has, register_capability, registered_capabilities
+from .certificates import (
+    AffineFeedback,
+    Certificate,
+    CertificateNotProven,
+    CertificateProblem,
+    Evidence,
+    MaxAffine,
+    RuleResult,
+    SublevelCells,
+    SublevelWitness,
+    SystemPair,
+    certificate_rules,
+    check_certificate,
+    register_certificate_rule,
+)
 from .cones import CONE_KINDS, OrderCone, maps_cone
 from .constants import (
     ConsistentConstants,
@@ -97,6 +112,7 @@ from .costs import (
 )
 from .coverage import MostStates, most_states_guarantee, success_probability
 from .data import TransitionData, as_transition_arrays
+from .decrease import Decrease, barrier_decrease, run_bound
 from .delays import Clocked, TimedError, TimedOutputs, TimeTolerance, with_clock
 from .descriptor import LinearDescriptorSystem, consistent_subspace
 from .durations import (
@@ -209,6 +225,7 @@ from .guarantees import (
     RelationHolds,
     SatisfiedForMostStates,
     SatisfiedWithProbability,
+    SettlesIn,
     SpecificationSatisfied,
     ValueBounds,
 )
@@ -533,6 +550,23 @@ __all__ = [
     "ExponentialOutOfRange",
     "linear_flow",
     "matrix_exponential",
+    "AffineFeedback",
+    "Certificate",
+    "CertificateNotProven",
+    "CertificateProblem",
+    "Evidence",
+    "MaxAffine",
+    "RuleResult",
+    "SublevelCells",
+    "SublevelWitness",
+    "SystemPair",
+    "certificate_rules",
+    "check_certificate",
+    "register_certificate_rule",
+    "SettlesIn",
+    "Decrease",
+    "barrier_decrease",
+    "run_bound",
     "DriftCheck",
     "DriftCondition",
     "LargestOutput",

@@ -3384,13 +3384,13 @@ Random systems in continuous time (wave 6; see :doc:`../guides/random-continuous
 .. autoclass:: ddma.core.LinearJump
    :members: displacement, rate_at
 .. autoclass:: ddma.core.Quadratic
-   :members: gradient, hessian
+   :members: gradient, hessian, bounds
 .. autoclass:: ddma.core.Generator
 .. autofunction:: ddma.core.joint_system
 .. automodule:: ddma.core.supermartingale
    :no-members:
 .. autoclass:: ddma.core.DriftCondition
-   :members: start, mean, exceedance, output_moment, output_exceedance, largest_output, average_output
+   :members: start, decrease, mean, exceedance, output_moment, output_exceedance, largest_output, average_output
 .. autoclass:: ddma.core.LargestOutput
 .. autoclass:: ddma.core.OutputMoment
 .. autofunction:: ddma.core.mean_bound
@@ -3433,6 +3433,38 @@ Modes, switched systems and networks (core change 3; see :doc:`../guides/composi
    :members: part, component_inputs, to_dict
 .. autoclass:: ddma.core.LinearCoupling
    :members: bind, to_dict
+
+Certificate functions of one system or of two (see :doc:`../guides/certificates`):
+
+.. automodule:: ddma.core.decrease
+   :no-members:
+.. autoclass:: ddma.core.Decrease
+   :members: steps, decreases, offset, at_input, next, keeps, limit, bound, largest, settling_time, chance, to_dict
+.. autofunction:: ddma.core.barrier_decrease
+.. autofunction:: ddma.core.run_bound
+.. automodule:: ddma.core.certificates
+   :no-members:
+.. autofunction:: ddma.core.check_certificate
+.. autoclass:: ddma.core.Certificate
+   :members: value, contains, largest_value, inside, safety, settles, new_run, precision, as_abstraction, to_dict
+.. autoexception:: ddma.core.CertificateNotProven
+.. autoclass:: ddma.core.Evidence
+   :members: to_dict
+.. autoclass:: ddma.core.MaxAffine
+   :members: distance, gap, bounds, sublevel, to_dict
+.. autoclass:: ddma.core.AffineFeedback
+   :members: answer, bounds, to_dict
+.. autoclass:: ddma.core.SystemPair
+   :members: to_dict
+.. autoclass:: ddma.core.CertificateProblem
+   :members: is_pair, systems, free_set, answer_set, domain, numbers, successor
+.. autoclass:: ddma.core.RuleResult
+.. autoclass:: ddma.core.SublevelWitness
+   :members: contains
+.. autoclass:: ddma.core.SublevelCells
+   :members: abstract_state, contains
+.. autofunction:: ddma.core.register_certificate_rule
+.. autofunction:: ddma.core.certificate_rules
 
 Contracts between the parts of a network (see :doc:`../guides/composition`):
 

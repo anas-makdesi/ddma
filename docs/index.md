@@ -93,6 +93,7 @@ guides/benchmarks
 guides/comparison
 guides/composition
 guides/hybrid
+guides/certificates
 guides/constants
 guides/implicit
 guides/data

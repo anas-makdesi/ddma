@@ -39,6 +39,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import cached_property
 from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
@@ -108,6 +109,26 @@ class Quadratic:
     def hessian(self, x) -> np.ndarray:
         """:math:`2 M` per row."""
         return np.broadcast_to(2.0 * self.M, (np.shape(x)[0], *self.M.shape))
+
+    def bounds(self, lo, hi) -> tuple:
+        """Per row numbers ``(low, high)`` with ``low`` :math:`\\le V(x) \\le` ``high`` for
+        :math:`x \\in [lo, hi]` (finite boxes; not directed against rounding). With the centre
+        :math:`c` and the half-widths :math:`r`, :math:`V(c + d) = c^\\top M c + 2 (M c)^\\top d +
+        d^\\top M d` with :math:`|(M c)^\\top d| \\le |M c|^\\top r` and :math:`|d^\\top M d| \\le
+        r^\\top |M| r`; the last term is not negative for a positive semidefinite :math:`M`
+        [elementary]."""
+        lo, hi = np.atleast_2d(np.asarray(lo, float)), np.atleast_2d(np.asarray(hi, float))
+        c, r = 0.5 * (lo + hi), 0.5 * (hi - lo)
+        mid = self(c)
+        slope = 2.0 * np.sum(np.abs(c @ self.M) * r, axis=1)
+        square = np.sum((r @ np.abs(self.M)) * r, axis=1)
+        low = mid - slope - (0.0 if self._semidefinite else square)
+        return (np.maximum(low, 0.0) if self._semidefinite else low), mid + slope + square
+
+    @cached_property
+    def _semidefinite(self) -> bool:
+        w = np.linalg.eigvalsh(self.M)
+        return bool(w[0] > 1e-12 * max(abs(w[-1]), 1.0))
 
 
 def _derivatives(V, X) -> tuple:
