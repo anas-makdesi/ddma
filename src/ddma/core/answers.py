@@ -277,7 +277,9 @@ class Answers:
         for p in self.pieces:
             if not isinstance(p, AnswerPiece):
                 raise TypeError("pieces must be AnswerPiece records")
-            if p.specification != self.specification:
+            # a proof of a goal answers "yes" to every goal that follows from it; a "no" does not
+            follows = p.value == YES and p.guarantee.claim.proves(self.specification)
+            if p.specification != self.specification and not follows:
                 raise ValueError(
                     f"a piece for {p.specification!r} cannot answer {self.specification!r}"
                 )

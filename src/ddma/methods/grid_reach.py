@@ -23,6 +23,7 @@ import numpy as np
 from ..core import (
     Box,
     Citation,
+    FiniteSet,
     Guarantee,
     RelationHolds,
     SpecificationSatisfied,
@@ -242,6 +243,8 @@ def bounded_derivative_abstraction(
     inputs = np.asarray(inputs, float)
     n, m = Xp.ndim, inputs.shape[1]
     axes = _input_axes(inputs)
+    if isinstance(U, FiniteSet):  # the bounds are about the box around the points
+        U = Box(inputs.min(axis=0), inputs.max(axis=0))
     Up, where = thin_input_partition(U, axes)
     joint = RectangularPartition.product(Xp, Up)
     J_lo, J_hi = np.asarray(J_lo, float), np.asarray(J_hi, float)

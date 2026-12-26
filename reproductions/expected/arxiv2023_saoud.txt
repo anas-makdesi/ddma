@@ -1,0 +1,20 @@
+Sec. 8.1: the set below (50, 25), (25, 50), (36, 31)
+  from (50, 25) with input 2: (22.7, 32.7), paper (22.7, 35.2)
+  from (25, 50) with input 1: (35.2, 30.2), paper (35.2, 30.1)
+  from (36, 31) with input 1: (46.5, 22.9), paper (35.2, 30.1)
+  the set can be kept, least room 0.80; paper: can be kept
+  (<t>; paper <t>, and <t> with a grid)
+  without the corner (50, 25): still kept
+  without the corner (25, 50): not kept, from (50, 25) for example to (22.7, 32.7)
+  without the corner (36, 31): not kept, from (25, 50) for example to (35.2, 30.2)
+Sec. 8.2: vehicle behind a vehicle
+  pairs of states in the wrong order after a step: none
+  green curve of the paper against the formula: at most 0.0002 m apart
+  least distance at 15 m/s: 37.32 m
+  fig5_run1: starts at (16.67, 9.00), drawn points and exact solution at most 0.000 apart; kept, 8 corners, 6.00 from the largest set
+  fig5_run2: starts at (33.33, 12.00), drawn points and exact solution at most 0.000 apart; kept, 10 corners, 9.35 from the largest set
+  fig6_run1: starts at (37.50, 15.00), drawn points and exact solution at most 0.000 apart; kept, 11 corners, 1.29 from the largest set
+  the two runs of Fig. 5 together: 3.14 from the largest set
+  precision 1.5: 58 corners, 268 steps of the system, 0.8075 from the largest set; at the same speed at most 4.62 m too careful (<t>)
+  precision 0.1: 724 corners, 3331 steps of the system, 0.0625 from the largest set; at the same speed at most 0.35 m too careful (<t>)
+  precision 0.01: 6714 corners, 34395 steps of the system, 0.0070 from the largest set; at the same speed at most 0.04 m too careful (<t>)

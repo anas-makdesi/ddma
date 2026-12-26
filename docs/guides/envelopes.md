@@ -44,6 +44,8 @@ Disturbances are given in state units: the change they can cause in `x+` in one 
 
 **Reproduced:** the synthesis paper's Sec. 6.1 (cruise control, Fig. 1) is regenerated exactly by `reproductions/ifac2026_acc_invariant.py`, which also shows that the published region is not certified for the stated leader-force range (reproduction report, note 9).
 
+**As certificates:** {func}`~ddma.methods.monotone_invariants.envelope_certificate` checks a monotone envelope again from the same data, without using how it was found: it takes every monotone system that agrees with the data and tests the set corner by corner ([R-0309](../theory/R-0309.md), item 5). The 61 published corners pass, and would pass with a disturbance of up to $\pm 0.0137$ instead of $\pm 0.01$ (`reproductions/ifac2026_certificates.py`). {func}`~ddma.methods.monotone_invariants.box_envelope_certificate` reads the sets of the second paper in the same way, with that paper's own bounds, so it is no second proof.
+
 ## Python / MATLAB
 
 | Python (`ddma.methods.invariance`) | MATLAB |

@@ -53,6 +53,7 @@ from typing import Optional
 import numpy as np
 
 from .._deprecation import renamed_keywords
+from ..core.invariant_sets import InvariantSet, invariant_set
 
 _DEBUG = False
 
@@ -622,3 +623,33 @@ def embedding_envelope(
     z = np.zeros((0, n))
     zu = np.zeros((0, m))
     return BoxEnvelope(z, z.copy(), zu, zu.copy(), np.zeros((0, 2), int), n_pairs, disturbed)
+
+
+# ---------------------------------------------------------------- the envelopes as sets
+
+
+@invariant_set.register
+def _of_monotone_envelope(source: MonotoneEnvelope) -> InvariantSet:
+    return _envelope_view(source, source.n_corners, source.pairs_U.shape[1])
+
+
+@invariant_set.register
+def _of_box_envelope(source: BoxEnvelope) -> InvariantSet:
+    return _envelope_view(source, source.n_boxes, source.ulo.shape[1])
+
+
+def _envelope_view(source, n_pieces: int, n_u: int) -> InvariantSet:
+    if not n_pieces:
+        raise ValueError("the envelope is empty")
+    order = (("some" if n_u else "every", "input"), ("every", "successor"))
+    return InvariantSet("states", _OneState(source), order, source.guarantee, source)
+
+
+class _OneState:
+    """An envelope as a set of single states."""
+
+    def __init__(self, envelope):
+        self.envelope = envelope
+
+    def contains(self, x) -> bool:
+        return bool(np.asarray(self.envelope.contains(np.asarray(x, float).reshape(1, -1)))[0])

@@ -1,0 +1,173 @@
+# Certificate functions
+
+A grid proves something about a system by looking at every cell. A *certificate function* $V$ does it with one inequality: it says how $V$ can change in one step, and everything about long runs follows. This page shows the common base in ddma. The mathematics is [R-0295](../theory/R-0295.md), the symbols are on the [Concepts](../getting-started/concepts.md) page.
+
+You give a function, and ddma proves the inequality or says why not. For linear systems it can also look for a quadratic function (section "Many states"); other methods that search for $V$ can use the check as their last, independent step.
+
+## One system
+
+$x^+ = 0.5\,x + w$ with $|w| \le 1$, on $[-10, 10]$. Take $V(x) = |x|$, so $V^+ \le 0.5\,V + 1$.
+
+```python
+import numpy as np
+from ddma.core import Box, Decrease, LinearSystem, MaxAffine, check_certificate
+
+none = Box(np.zeros(0), np.zeros(0))  # no input
+system = LinearSystem([[0.5]], None, Box([-10], [10]), none, E=[[1.0]], disturbance=Box([-1], [1]))
+V = MaxAffine.distance([0.0])  # |x|
+certificate = check_certificate(system, V, Decrease(kappa=0.5, c=1.0))
+certificate.slacks  # decrease 0 (tight at every state), stays 4 (from 10 to at most 6)
+
+certificate.settles(Box([-2.5], [2.5])).claim.steps  # 4: 10, 6, 4, 3, 2.5
+certificate.safety(Box([-5], [5]), level=4.0)  # [-4, 4] is never left
+```
+
+`settles` is the claim "from some step on, for ever". `safety` only needs that one level is never crossed; $V$ may grow below it. If that is all you want, ask for less with `barrier_decrease(level)`.
+
+`certificate.as_abstraction(4.0)` gives the same fact as a finite model with two cells, inside and outside, so chains of abstractions and refinement apply to it.
+
+If the system has an input, a certificate can also guard it. For $x^+ = 0.5\,x + u + w$ and the level 4, the inputs at $x = 4$ must satisfy $2 + u + 1 \le 4$. `safe_inputs(x)` is the set of these inputs, here $[-5, 1]$, and `correct(x, u)` changes a request $u = 3$ into the nearest safe one, 1, and leaves a safe request as it is. (Linear systems with a `MaxAffine` function.)
+
+```python
+from ddma.core import AffineFeedback, barrier_decrease
+
+driven = LinearSystem(
+    [[0.5]], [[1.0]], Box([-10], [10]), Box([-9], [9]), E=[[1.0]], disturbance=Box([-1], [1])
+)
+guard = check_certificate(driven, V, barrier_decrease(4.0), AffineFeedback([[0.0]]))
+guard.correct([4.0], [3.0])  # 1.0
+```
+
+## Is there an input at all?
+
+Take $x^+ = 2x + u + w$ with $|u| \le 5$ and $|w| \le 1$. Can a controller keep $|x| \le 4$? At $x = 4$ the best input is $-5$, and $8 - 5 + 1 = 4$: yes, just. Can it keep $|x| \le 5$? $10 - 5 + 1 = 6$: no controller can. `SomeInput()` in place of a controller asks this question:
+
+```python
+from ddma.core import CertificateNotProven, SomeInput
+
+pushed = LinearSystem(
+    [[2.0]], [[1.0]], Box([-10], [10]), Box([-5], [5]), E=[[1.0]], disturbance=Box([-1], [1])
+)
+kept = check_certificate(pushed, V, barrier_decrease(4.0), SomeInput())
+kept.correct([4.0], [0.0])  # -5.0
+kept.correct([1.0], [0.0])  # 0.0, nothing to correct
+try:
+    check_certificate(pushed, V, barrier_decrease(5.0), SomeInput())
+except CertificateNotProven as e:
+    print(e)  # at the state [-5.] (or [5.]) no input keeps the level 5 for every disturbance
+```
+
+$V$ is asked nothing outside the set, and inside it may grow: from $x = 1$ the run may go to 3.
+
+## Sets made of boxes, and monotone systems
+
+The set may also be a union of boxes. {class}`~ddma.core.BoxUnion` is the function $V$ that is at most 0 exactly there. The check takes one box after the other: some input must take the whole box into *one* box of the set. Boxes are not cut, so many states are no problem by themselves; many boxes are.
+
+For a *monotone* system (more now means more later, such as speed or temperature) and a set "everything below one of these corners", the worst state of each part is its corner. One step from each corner decides. The system $x^+ = 0.5\,x + 1$ from the corner 4 goes to $3 \le 4$: all $x \le 4$ can be kept.
+
+```python
+from ddma.methods.monotone_invariants import MonotoneStep, check_lower_set
+
+half = MonotoneStep(lambda x, u, d: 0.5 * x + 1, n=1, m=0)
+below = half.system(Box([-np.inf], [5]))
+check_lower_set(below, [[4.0]]).slacks  # decrease 1 (from 4 to 3), stays 2 (3 is below 5)
+```
+
+The page {doc}`../methods/saoud2023characterization` shows an example with two inputs, and `largest_invariant`, which finds the largest such set. Data-driven sets of this kind can be checked the same way: {func}`~ddma.methods.monotone_invariants.envelope_certificate` proves the result of {func}`ddma.monotone_envelope` a second time, on a way that does not use how it was found.
+
+A set for a system with 1,000 states can be proven this way in 1,000 dimensions with one step, if one corner is enough. This shows that the check is cheap. It does not show that problems with many states are easy: a set with a curved boundary needs many corners, and their number grows quickly with the number of states.
+
+## Two systems
+
+Now the system has an input, and a model without disturbance is used to plan. $V(x, \hat x) = |x - \hat x|$ is the gap.
+
+```python
+from ddma.core import SystemPair
+
+plant = LinearSystem(
+    [[0.5]], [[1.0]], Box([-100], [100]), Box([-9], [9]), E=[[1.0]], disturbance=Box([-1], [1])
+)
+model = LinearSystem([[0.5]], [[1.0]], Box([-90], [90]), Box([-5], [5]))
+gap = MaxAffine.gap([[1.0]], [[1.0]])
+pair = check_certificate(SystemPair(plant, model), gap, Decrease(0.5, 1.0, level=2.0))
+pair.precision()  # 2.0
+pair.as_abstraction().relation.kind  # 'alternating_simulation'
+```
+
+Without a controller both systems take the same input. `AffineFeedback(K, k0, L)` gives another answer $u = K z + L \hat u + k_0$ with $z = (x, \hat x)$. With `answers="abstract"` the roles change: every input of the plant is answered by the model, and what holds for all runs of the model holds for the plant.
+
+## Many states: one matrix
+
+For a linear system and $V(x) = x^\top P x$ no state has to be looked at one by one. Take
+
+$$x_1^+ = 0.5\, x_1 + x_2, \qquad x_2^+ = 0.5\, x_2, \qquad V(x) = x_1^2 + 4 x_2^2 .$$
+
+Does $V$ shrink by the factor 0.75 per step? $0.75\, V(x) - V(x^+) = 0.5\, x_1^2 - x_1 x_2 + x_2^2$ belongs to the matrix with rows $(0.5, -0.5)$ and $(-0.5, 1)$. Its corner 0.5 and its determinant 0.25 are positive, so the difference is never negative, at no state of the plane.
+
+```python
+from ddma.core import Quadratic
+
+plane = Box([-np.inf] * 2, [np.inf] * 2)
+system = LinearSystem([[0.5, 1.0], [0.0, 0.5]], None, plane, none)
+shrinks = check_certificate(system, Quadratic(np.diag([1.0, 4.0])), Decrease(0.75))
+shrinks.rule  # 'matrix'
+shrinks.settles(Box([-1, -1], [1, 1]), start=100.0).claim.steps  # 17: 100 * 0.75^17 < 1
+```
+
+With 50 states it is still one matrix. Disturbances, levels, inputs, limits and pairs of systems are allowed ([R-0307](../theory/R-0307.md)).
+
+{mod}`ddma.methods.invariant_ellipsoids` looks for $P$ and a feedback $u = K x$, and proves what it finds with the same rule. For $x^+ = 2x + u + w$ with $|u| \le 5$ and $|w| \le 1$ it finds the interval $[-4, 4]$, the best that any controller can do:
+
+```python
+from ddma.methods.invariant_ellipsoids import largest_ellipsoid  # needs CVXPY
+
+pushed = LinearSystem(
+    [[2.0]], [[1.0]], Box([-10], [10]), Box([-5], [5]), E=[[1.0]], disturbance=Box([-1], [1])
+)
+found = largest_ellipsoid(pushed, design=True)
+found.K, found.P[0, 0] ** -0.5  # -1.25 and 4.0
+```
+
+## Relations and safe cells are certificates too
+
+A certificate is first a *set that is never left*. $\{V \le \ell\}$ is one way to write such a set. The pairs of a simulation relation are another, and so are the safe cells of a grid. {func}`~ddma.core.invariant_set` reads all of them in the same way: who is in, what is proven, and who chooses when.
+
+```python
+from ddma.core import invariant_set
+
+pairs = invariant_set(pair.as_abstraction())
+pairs.contains([3.0], [1.0])  # True: the gap is 2
+pairs.in_words()
+# for every abstract input, some concrete input, every concrete successor,
+# some abstract successor: in the set again
+```
+
+The order matters. "Some concrete input" may depend on the abstract input before it, but not on the disturbance after it. For a grid, `invariant_set(abstraction, cells=mask)` checks that the marked cells can be kept and gives the set of states behind them. A relation asks one thing more than a set: the outputs of its pairs must match. That plays the part of the safe set.
+
+## How the inequality is proven
+
+| rule | function | system | result |
+|---|---|---|---|
+| `"linear"` | `MaxAffine` | linear, affine controller | exact smallest slack |
+| `"vertices"` | `MaxAffine`, only one level kept ($\kappa = 0$) | one linear system, `SomeInput()` | whether some input works at every corner of the set, which is enough for the whole set |
+| `"matrix"` | `Quadratic` | linear, affine controller, any number of states | a proven slack, exact for the multipliers found |
+| `"pieces"` | `BoxUnion`, a set made of boxes ($\kappa = 0$) | one system with `successor_box`; no controller, `SomeInput()` or `PieceInputs` | one step per box; for a monotone system one step per corner, and then exact |
+| `"boxes"` | anything with `V(z)` and `bounds(lo, hi)`, for example `Quadratic` | anything with `successor_box`, also models learned from data | a lower bound of the slack; needs a bounded state set and few dimensions |
+
+The rule is chosen automatically (in at most 6 dimensions the boxes are also tried when the matrix does not succeed), and {func}`~ddma.core.register_certificate_rule` adds one. If a condition is not proven, {class}`~ddma.core.CertificateNotProven` holds the slacks and, when one was found, a state where it fails. Without such a state nothing is refuted. The boxes cannot prove an inequality that is tight on a whole region; give it a little room (a larger $c$).
+
+An inequality that is tight may miss by the last digit of a computer number. Then the guarantee says so, as an assumption called "rounding". A little more room, or `tol=0`, avoids it.
+
+Three conditions are checked: the inequality, that the next state stays in the state set (outside it the model says nothing), and that the controller gives inputs the system has.
+
+## What a check covers
+
+{class}`~ddma.core.Evidence` keeps five things apart: the states covered (every state; all but a share; one new run), the confidence that drawn data did not mislead, the time covered, the assumptions, and whether $V$ was fixed before the data that check it. If the inequality may fail on a small share of the states, `safety`, `settles` and `as_abstraction` refuse: a run can step into that share (the example is in the notes of [R-0295](../theory/R-0295.md)).
+
+## Functions ddma already had
+
+`DriftCondition`, the simulation functions of hierarchical and compositional control, incremental Lyapunov functions and bisimulation functions have a method `decrease()` that gives their numbers as a {class}`~ddma.core.Decrease`. Their results are unchanged.
+
+## Not yet
+
+Continuous time in the shared check (`Decrease` itself has it), inequalities about a mean in the shared check, exact rules for polynomial functions, quadratic functions with `SomeInput()`, and the methods that search for $V$ for systems that are not linear.

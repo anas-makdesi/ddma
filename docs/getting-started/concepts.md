@@ -170,6 +170,7 @@ own symbol is given in the last column.
 | $\hat x = x + v$, $v \in V$ | reading of a state in the data, with a sensor error in the box $V$ (the same symbols as for a controller's reading, next row) | Jin, Khajenejad and Yong 2022, eqs. (5), (6) ($\tilde y$, $\varepsilon_v$) | `Sampling.measured`, `Sampling.measurement_noise`, {meth}`~ddma.core.TransitionData.readings`; `v_error` (R-0206) |
 | $\hat y = x_I + v$, $v \in V$ | what a controller reads: the measured coordinates $I$ with an error in the box $V$; coordinates outside $I$ are not measured; $\hat Q = Q \circ P_2$ relates $x$ to every reading cell it may be read in | Reissig et al. 2017, Sec. VI-B ($P_2$, $Q$); Liu and Ozay 2016, Sec. 4.2 ($\hat x$, $\varepsilon$) | {class}`~ddma.core.BoxMeasurement`, {class}`~ddma.core.ReadingConsistency` (R-0075) |
 | $N^{sc}_{\min}, N^{sc}_{\max}$, $N^{ca}_{\min}, N^{ca}_{\max}$ | least and largest delay, in sampling periods, of a state on its way from the sensor to the controller and of an input on its way from the controller to the actuator | Zamani et al. 2018, Sec. 4 ({class}`~ddma.methods.networked_control.NetworkDelays`) |
+| $(P, \text{losses}, s)$ | what a controller sees: the sensor $P$ (a set of possible readings per state, or their probabilities), which readings never arrive, and after how many sampling periods $s$ at most the others do | ddma's own record of the rows around this one | {class}`~ddma.core.Observation` (`sensor`, `losses`, `delay`; {doc}`R-0303 </theory/R-0303>`); `seen` on models and controllers |
 | $r_k \in [\underline r, \overline r]$ | moment, counted from the reading of instant $k$, at which the input chosen from it starts to act, at most one period; until then the old input acts | Liu and Ozay 2016, Sec. 4.2 ($r$) | {class}`~ddma.methods.short_delays.SwitchedInputOracle` (R-0267) |
 | $s$, $a$, $d = s + a$; $\bot$; $j \cdot 1$, $j \cdot \bot$ | largest delay, in sampling periods, of a reading and of an input ($N^{sc}_{\max}$, $N^{ca}_{\max}$ plus packets lost in a row); a lost reading; next state of the loss pattern after a reading that arrives and after a lost one | Yang and Ozay 2021, Sec. 4 (the pattern as an automaton) | {mod}`ddma.methods.late_readings`, {class}`~ddma.core.ReadingLosses` (R-0266) |
 | $z = (x, u) \in Z \subseteq \mathbb{R}^{n_z}$ | regressor of the learned map | TAC 2024 | `Z` (K, n_z) |
@@ -208,6 +209,7 @@ own symbol is given in the last column.
 | $S$, $S_m$ | a simulating map ($F \subseteq S$), the minimal one | TAC 2024, Def. 3, 4 | {class}`~ddma.MinimalSimulatingMap` |
 | $\sigma$, $\sigma_m$ | simulating map on a partition | TAC 2024 | {class}`~ddma.PartitionedSimulatingMap` |
 | $s_{ij} \in \{-1, 0, +1\}$ | monotonicity sign of $f_i$ in $z_j$ | | `signs` |
+| $\sigma_i = \pm 1$, $x \preceq y \iff \sigma_i x_i \le \sigma_i y_i$; ${\downarrow} a$ | order signs of the states and the order they give (not the simulating map $\sigma$); all states at or below $a$ | Saoud and Arcak 2023, Sec. 2.2 (orders in general) | `state_signs`; {class}`~ddma.core.BoxUnion` |
 | $\partial f / \partial x \in [\underline{A}, \overline{A}]$, $\partial f / \partial u \in [\underline{B}, \overline{B}]$ | Jacobian bounds (one name for all derivative bounds); for a linear $f$, $\underline{A} = \overline{A} = A$ | TAC 2024, Sec. III-C ($a_{ij}, b_{ij}$); IFAC 2026 embeddings | `A_lo`, `A_hi`, `B_lo`, `B_hi` in {class}`~ddma.BoundedDerivativeModel` and {func}`~ddma.embedding_envelope` |
 | $d(x, w, \hat x, \hat w)$ | decomposition function of a mixed-monotone system: $d(x, w, x, w) = f(x, u, w)$, nondecreasing in $(x, w)$, nonincreasing in $(\hat x, \hat w)$ (per input $u$) | Coogan and Arcak 2015, Defs. 2-3 ($f(x, d, y, e)$) | {class}`~ddma.methods.mixed_monotone.DecompositionFunction` |
 | $[f]$, $[\underline x, \overline x]$ | inclusion function ($f(z) \in [f]([\underline z, \overline z])$ for every $z$ in the box); a box as a pair of corners, the state of an embedding system | Harapanahalli et al. 2024, Def. 1; IFAC 2026 embeddings, eqs. (3)-(4) | {class}`~ddma.methods.embedding.InclusionFunction`, {class}`~ddma.methods.embedding.EmbeddingSystem`, {class}`~ddma.core.IntervalPairs` |
@@ -288,6 +290,8 @@ simulation with the abstraction on the left (thesis, Def. 10, 11).
 | $[e^-, e^+]$ | error range: $H_c(x_c) - H_a(x_a) \in [e^-, e^+]$ per output, not necessarily centred at 0, possibly one-sided (`ErrorRange`, output match `Deviation`) | R-0036, hypothesis (EB$_N$); one-sided case: Saoud et al. 2026, Def. 3 |
 | $\varepsilon(k)$, $[e^-(k), e^+(k)]$ | step-indexed precision for $k = 0, \dots, N$, between systems that carry a step counter $T^N$ and stop at the horizon $N$ (`PerStep`, `AtStep`, `with_step_counter`) | R-0036, R-0038 |
 | $V(x_c, x_a)$ | simulation function (the source writes $V(z, x)$, abstract state first) | Girard and Pappas 2009, Def. 1; hierarchical manuscript, Def. 1 |
+| $V(z)$ | certificate function of one system ($z = x$) or of two ($z = (x, \hat x)$): Lyapunov, barrier or simulation function, by what is asked of the numbers below | [R-0295](../theory/R-0295.md); {class}`~ddma.core.Certificate` |
+| $V^+ \le \kappa V + c + g(\nu)$ | the inequality of a certificate function: $\kappa$ a factor per step (in continuous time $\dot V \le -\kappa V + c + g(\nu)$ with $\kappa$ a rate), $c$ an offset, $g$ the gain of the free input, $\nu$ the size of that input; $\ell$ a level of $V$ | Girard and Pappas 2009, Def. 1; Swikir and Zamani 2019, Def. 1.3 (form with a maximum); {class}`~ddma.core.Decrease` |
 | $\hat x^\bullet = \hat A \hat x + \hat B \hat u$, $x_s + R \hat x$ | reduced model found from data and the concrete state it predicts; $R$ is a matrix here (the sources write $\Theta$ in 2025, $R$ later) | Samari et al. 2025, 2026 (`samari2025model`, `samari2026noisy`) |
 | $\mathcal S = \{\hat S + G^{1/2} \Delta (F^{1/2})^\top : \|\Delta\| \le 1\}$ | linear systems $S = [A\ B; C\ D]$ that explain noisy data; the source writes $\Sigma$ for the set and $N$ for the matrix of its quadratic inequality | Burohman et al. 2023 (`burohman2023data`), eqs. (8), (9) |
 | $\mathcal{K}(x_c, x_a, u_a)$ | interface: concrete input from the abstract one | Girard and Pappas 2009, Def. 1 ($u_V(v, z, x)$: abstract input, abstract state, concrete state) |
@@ -336,8 +340,9 @@ models ({doc}`../guides/stochastic`) are in ddma, and so are the relations betwe
 | $V_k(q)$ | largest probability of success that a controller can guarantee with $k$ steps left, for a finite stochastic model | Nilim and El Ghaoui 2005 (their worst-case cost $v_t$ at step $t = N - k$, with the sign changed) |
 | $y \in Y$, $O(p, q')$ | reading of a finite random model whose state is hidden, and the set of its distributions after input $p$ led to state $q'$ ({class}`~ddma.core.ReadingModel`); one distribution is a sensor known exactly. Here $y$ is a number of a reading, not an output of a system | Galesloot et al. 2025 ($z \in Z$, one reading per state) |
 | $s$, $\pi(s)$, $\eta(s, y)$, $V_k(q, s)$ | line of a plan (its memory), input applied in it, next line after the reading $y$, and the guarantee from state $q$ in line $s$ with $k$ steps left ({class}`~ddma.core.Plan`; {doc}`R-0234 </theory/R-0234>`) | Galesloot et al. 2025, Def. 2 (memory node $n$, $\delta$, $\eta$; there the input may also depend on the reading and be random) |
+| $y = h(x, u) + e + s(x, u) \odot v$, $Y_j$, $\underline o(j \mid p, q')$, $\overline o(j \mid p, q')$ | reading of a system with a real state: $x$ the state just entered, $u$ the input just used, $e$ an offset chosen by an adversary, $v$ noise ({class}`~ddma.core.NoisySensor`); the boxes of the readings, and the lowest and highest probability of $y \in Y_j$ over the cell $q'$ ({doc}`R-0233 </theory/R-0233>`). In the finite model the reading is the number $j$ | Lesser and Oishi 2017 ($y = h(x) + w$ there); Cleaveland et al. 2025 |
 | $b(q)$ | probability of starting in state $q$ of a finite random model; it chooses a plan and weights its guarantees, and the plan does not use it | Galesloot et al. 2025 ($b_0$) |
-| $\overline J_k(q)$, $\underline J_k(q)$ | expected total cost with $k$ steps left, for a finite stochastic model: the smallest that a controller can guarantee, and a value that no controller can beat ({func}`~ddma.core.expected_cost`; $\ell$, $\ell_f$ as under Costs) | Bertsekas 2017, Prop. 1.3.1 ($J_t$ at step $t = N - k$); Nilim and El Ghaoui 2005 ($v_t$) |
+| $\overline J_k(q)$, $\underline J_k(q)$ | expected total cost with $k$ steps left, for a finite stochastic model: the smallest that a controller can guarantee, and a value that no controller can beat ({func}`~ddma.core.expected_cost`; $\ell$, $\ell_f$ as under Costs; with input vectors $\ell(q, a)$, {doc}`R-0289 </theory/R-0289>`) | Bertsekas 2017, Prop. 1.3.1 ($J_t$ at step $t = N - k$); Nilim and El Ghaoui 2005 ($v_t$) |
 | $M_a \preceq^{\delta}_{\varepsilon} M_c$ | $(\varepsilon, \delta)$-approximate probabilistic simulation, abstraction on the left; the interface maps abstract inputs to distributions over concrete inputs, $U_a \times X_a \times X_c \to \mathcal{P}(U_c)$, so an abstract policy refines to a concrete one (Thm. 3) | Haesaert et al. 2017, Def. 9; Sec. 4.2 ($M_1$ abstract, $M_2$ concrete) |
 | $M_a \preceq_{alt} M_c$ | probabilistic alternating simulation: the law of the next cell lies in $\Gamma(q, p)$ for every input that answers $p$ and every disturbance (relation kind `probabilistic_alternating_simulation`) | Badings and Abate 2025, Def. 7 ($M_2 \preceq_{alt} M_1$) |
 | $\delta$ | probability error of a stochastic relation | Haesaert et al. 2017 |
@@ -352,6 +357,7 @@ models ({doc}`../guides/stochastic`) are in ddma, and so are the relations betwe
 | $\phi(x_c, x_a)$ | stochastic (bi)simulation function: at least the squared gap of the outputs, and it does not grow on average when both systems run on the same noise. Gives $\Pr[\sup_t \lVert y_c - y_a \rVert \ge \varepsilon] \le \phi_0 / \varepsilon^2$ (relation kind `stochastic_simulation_function`, with $\delta = \phi_0 / \varepsilon^2$ for the whole run, not per step) | Julius and Pappas 2009, Defs. 2, 5, Thm. 3 |
 | $V(x, \hat x)$, $c$ | the same in discrete time with growth: $\mathbb{E}[V^+] \le \kappa V + c$, so $\delta$ grows with the number of steps (same relation kind; for $T$ steps) | Lavaei, Soudjani and Zamani 2019, Def. 3.3, Thm. 3.6 |
 | $c(t)$, $\sigma(t)$, $\psi(t) = \int_0^t c$, $\Psi(t) = \int_0^t \sigma^2 e^{2(\psi(t) - \psi(s))} ds$ | contraction rate ($J^\top M + M J \preceq 2 c M$) and noise size in the norm of $M$; the gap to the noise-free copy is at most $\sqrt{\Psi(t)}\,q_n(\delta)$ with probability $1 - \delta$. Here $c$ is not the constant of the drift condition | Jafarpour, Liu and Chen 2025, Thm. 1 ($P$ for $M$); {class}`~ddma.methods.stochastic_deviation.DeviationBound` |
+| $D$, $C$, $\mathcal W$ | distance between two random systems over $N$ steps: the average cost $C$ of a pair of output runs when abstract inputs and disturbances are the worst, and answers and the joint draw $\mathcal W$ of the two next states the best, using the past only. Always for the whole run, while $\delta$ in $\preceq^{\delta}_{\varepsilon}$ is per step ({func}`~ddma.core.random_distance`; {doc}`../guides/random-distance`) | new (R-0242); without inputs the bicausal transport cost: Backhoff-Veraguas et al. 2017, eq. (5.1); same order of choices with inputs: de Alfaro et al. 2008, eq. (3.8) |
 | $\mu$ | a probability distribution | |
 
 Two kinds of probability stay apart: $\delta$ (the **system** is stochastic) and $1 - \beta$
@@ -1072,6 +1078,7 @@ none.
 | `steps` | reach $A$ within 3 moves; $X a$ | the same |
 | `time` | reach $A$ within 5 minutes | simulation functions between systems in continuous time; any kind that keeps `steps`, when both systems take one move per sampling period $\tau$ of the same known length: "within $T$" is then "within $\lfloor T/\tau \rfloor$ moves" **[elementary]** |
 | `between` | never leave the lane, also between two samples | simulation functions between systems in continuous time |
+| `knowing` | reach $A$ and know it: drop the parcel at the right door | feedback refinement, whose controller is fed the abstract state ([R-0303](../theory/R-0303.md)) |
 | `inputs` | never brake twice in a row | feedback refinement; alternating simulation, unless its interface ignores the abstract input; time-abstract simulation (the events) |
 | `any_direction` | stay above 2 (not lower-closed) | all kinds except the order-based ones, and only when outputs are not compared by an order |
 | `every_run` | for certain, not with a probability | the kinds that transfer control, verification or the negative answer |
@@ -1137,6 +1144,26 @@ is solved without a claim about a real system. The answer is kept in `controller
 
 New features and new kinds can be registered
 ({func}`~ddma.core.register_goal_feature`, {func}`~ddma.core.register_relation_kind`).
+
+### Reached, or reached and known
+
+**Reached** means that the system *was* in the target, in every method of ddma. Whether the
+controller noticed does not matter. The name of the goal is `reach_avoid`.
+
+**Reached and known** means that, moreover, the controller names an instant at which the system was in
+the target ({data}`ddma.core.REACHED_AND_KNOWN`, `reach_avoid_known`), from the readings taken up to that instant. This is a goal of its own, and it is harder.
+A robot vacuum has cleaned the spot when it was there. A parcel may only be dropped when the robot
+is sure to be at the right door.
+
+A thermometer that may be wrong by 0.3 degrees shows 19.9. The room has 20.1. The target "at
+least 20" is reached, and the controller cannot know it. When the state is read exactly and every reading
+arrives, the two goals are the same; with late readings the instant is named later.
+
+Which methods give which: controllers for inexact, late or lost readings
+({class}`~ddma.core.MeasuredController`, {class}`~ddma.core.KnowledgeController`,
+{func}`~ddma.methods.late_readings.late_reach_avoid_known`) guarantee "reached and known". Plans for noisy readings
+({mod}`ddma.synthesis.noisy_readings`) guarantee "reached", and "reached and known" with `must_know=True`. All
+others see the state. See [R-0303](../theory/R-0303.md).
 
 ### When the real system may be a little late or early
 

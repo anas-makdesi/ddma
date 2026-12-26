@@ -1011,7 +1011,7 @@ all (Yang and Ozay 2021; R-0266); see :doc:`../methods/yang2021missing`.
    :no-members:
 
 .. autofunction:: ddma.methods.late_readings.late_safety
-.. autofunction:: ddma.methods.late_readings.late_reach_avoid
+.. autofunction:: ddma.methods.late_readings.late_reach_avoid_known
 .. autoclass:: ddma.methods.late_readings.LateReadingController
    :members: losses, guarantee, guaranteed, steps_bound, reset, step
 .. autoclass:: ddma.methods.late_readings.LostReadings
@@ -1426,6 +1426,29 @@ Sadraddini and Belta 2020; R-0167); see :doc:`../methods/ghasemi2020compositiona
    :members: to_dict
 .. autofunction:: ddma.methods.contract_search.verify_contracts
 .. autofunction:: ddma.methods.contract_search.evaluate_potential
+
+Invariant sets of monotone systems (``ddma.methods.monotone_invariants``)
+-------------------------------------------------------------------------
+
+Check, grow and find sets that a monotone system can keep, from their corners (Saoud and Arcak
+2023; R-0309); see :doc:`../methods/saoud2023characterization`.
+
+.. automodule:: ddma.methods.monotone_invariants
+   :no-members:
+
+.. autoclass:: ddma.methods.monotone_invariants.MonotoneStep
+   :members: of, highest, successor_box, violation, system, guarantee
+.. autofunction:: ddma.methods.monotone_invariants.check_lower_set
+.. autofunction:: ddma.methods.monotone_invariants.feasible_run
+.. autoclass:: ddma.methods.monotone_invariants.Run
+.. autofunction:: ddma.methods.monotone_invariants.corner_above
+.. autofunction:: ddma.methods.monotone_invariants.largest_invariant
+.. autoclass:: ddma.methods.monotone_invariants.InvariantFront
+   :members: guarantee, contains, answer_at, safe_input
+.. autofunction:: ddma.methods.monotone_invariants.envelope_certificate
+.. autofunction:: ddma.methods.monotone_invariants.box_envelope_certificate
+.. autoclass:: ddma.methods.monotone_invariants.PairConeModel
+   :members: guarantee, successor_box
 
 Contracts in continuous time (``ddma.methods.continuous_contracts``)
 --------------------------------------------------------------------
@@ -2448,6 +2471,25 @@ bisimilar to stable linear systems (Pola and Tabuada 2009 Thm. 5.2; R-0043); see
 .. autoclass:: ddma.methods.linear_symbolic.LinearSafetyController
    :members: contains, input_sequence, safe_input, n_winning, guarantee
 
+Ellipsoids that are never left (``ddma.methods.invariant_ellipsoids``)
+----------------------------------------------------------------------
+
+Quadratic certificates and linear feedbacks for linear systems, found with Riccati equations or
+matrix inequalities and proven in exact arithmetic (Dogadin et al. 2024; R-0307, R-0308); see
+:doc:`../methods/dogadin2024optimal`.
+
+.. automodule:: ddma.methods.invariant_ellipsoids
+   :no-members:
+
+.. autofunction:: ddma.methods.invariant_ellipsoids.settling_certificate
+.. autofunction:: ddma.methods.invariant_ellipsoids.smallest_ellipsoid
+.. autofunction:: ddma.methods.invariant_ellipsoids.largest_ellipsoid
+.. autofunction:: ddma.methods.invariant_ellipsoids.tracking_certificate
+.. autofunction:: ddma.methods.invariant_ellipsoids.output_feedback
+.. autoclass:: ddma.methods.invariant_ellipsoids.EllipsoidCertificate
+   :members: ellipsoid, level, contains, safe_input, to_dict
+.. autoclass:: ddma.methods.invariant_ellipsoids.OutputFeedback
+
 Symbolic models of incrementally stable switched systems (``ddma.methods.switched_symbolic``)
 ---------------------------------------------------------------------------------------------
 
@@ -3033,6 +3075,27 @@ Finite random models seen through noisy readings (see :doc:`../guides/noisy-read
 .. autoclass:: ddma.synthesis.noisy_readings.PlanResult
    :members: average, worst, average_between
 
+Real systems seen through noisy readings:
+
+.. automodule:: ddma.core.sensors
+   :no-members:
+.. autoclass:: ddma.core.NoisySensor
+   :members: linear, n_y, law, read, box_probability, box_range, reading_box, consistent_box, unmeasured, describe, to_dict
+.. autofunction:: ddma.core.reading_ranges
+.. autoclass:: ddma.core.SensedAbstraction
+   :members: system, cell, reading, seen
+   :exclude-members: cells
+.. autofunction:: ddma.core.sensed_abstraction
+
+.. automodule:: ddma.synthesis.noisy_systems
+   :no-members:
+.. autofunction:: ddma.synthesis.noisy_systems.plan_bounds
+.. autoclass:: ddma.synthesis.noisy_systems.PlanBounds
+   :members: average, average_ceiling, worst, average_for, at
+.. autoclass:: ddma.synthesis.noisy_systems.PlanController
+   :members: start, choose, update, simulate
+.. autofunction:: ddma.synthesis.noisy_systems.start_probability
+
 .. automodule:: ddma.core.unlimited
    :no-members:
 .. autofunction:: ddma.core.unlimited.lowest_reach
@@ -3084,10 +3147,30 @@ What a finite random model proves about a random system (wave 6; see
    :members: abstract_state, lift, set_masks, next_law
 .. autoclass:: ddma.core.JumpInputs
    :members: concrete_inputs
+.. automodule:: ddma.core.run_distance
+   :no-members:
+.. autofunction:: ddma.core.random_distance
+.. autofunction:: ddma.core.gap_chances
+.. autofunction:: ddma.core.relation_distance
+.. autofunction:: ddma.core.register_distance_reader
+.. autofunction:: ddma.core.output_gaps
+.. autoclass:: ddma.core.RandomDistance
+.. autoclass:: ddma.core.GapChances
+   :members: at, average_bound
+.. autoclass:: ddma.core.FiniteDistance
+   :members: guarantee
+.. autoclass:: ddma.core.RunCost
+   :members: tracker
+.. autoclass:: ddma.core.CostTracker
+.. autoclass:: ddma.core.GapAbove
+.. autoclass:: ddma.core.Mismatch
+.. autoclass:: ddma.core.LargestGap
+.. autoclass:: ddma.core.SumOfGaps
 .. automodule:: ddma.core.probability_errors
    :no-members:
 .. autofunction:: ddma.core.markov_abstraction
 .. autofunction:: ddma.core.smallest_delta
+.. autofunction:: ddma.core.total_variation_bound
 .. autofunction:: ddma.core.largest_coupling
 .. autofunction:: ddma.core.lipschitz_error
 .. autofunction:: ddma.core.density_slope
@@ -3377,6 +3460,19 @@ Costs and proven cost bounds (core change CR-5; :doc:`../methods/reissig2019opti
 .. autofunction:: ddma.core.expected_cost
 .. autoclass:: ddma.core.ExpectedCostResult
 
+Expected cost with input vectors, and for the real system (:doc:`../theory/R-0289`):
+
+.. automodule:: ddma.core.input_costs
+   :no-members:
+.. autoclass:: ddma.core.InputCosts
+   :members: quadratic
+.. autofunction:: ddma.core.input_costs.solve_input_costs
+.. autoclass:: ddma.core.QuadraticCost
+   :members: state_range
+.. autofunction:: ddma.core.expected_cost_bounds
+.. autoclass:: ddma.core.CostBounds
+   :members: at
+
 .. automodule:: ddma.synthesis.optimal
    :no-members:
 .. autofunction:: ddma.cell_costs
@@ -3468,13 +3564,13 @@ Random systems in continuous time (wave 6; see :doc:`../guides/random-continuous
 .. autoclass:: ddma.core.LinearJump
    :members: displacement, rate_at
 .. autoclass:: ddma.core.Quadratic
-   :members: gradient, hessian
+   :members: gradient, hessian, bounds
 .. autoclass:: ddma.core.Generator
 .. autofunction:: ddma.core.joint_system
 .. automodule:: ddma.core.supermartingale
    :no-members:
 .. autoclass:: ddma.core.DriftCondition
-   :members: start, mean, exceedance, output_moment, output_exceedance, largest_output, average_output
+   :members: start, decrease, mean, exceedance, output_moment, output_exceedance, largest_output, average_output
 .. autoclass:: ddma.core.LargestOutput
 .. autoclass:: ddma.core.OutputMoment
 .. autofunction:: ddma.core.mean_bound
@@ -3517,6 +3613,65 @@ Modes, switched systems and networks (core change 3; see :doc:`../guides/composi
    :members: part, component_inputs, to_dict
 .. autoclass:: ddma.core.LinearCoupling
    :members: bind, to_dict
+
+Certificate functions of one system or of two (see :doc:`../guides/certificates`):
+
+.. automodule:: ddma.core.decrease
+   :no-members:
+.. autoclass:: ddma.core.Decrease
+   :members: steps, decreases, offset, at_input, next, keeps, limit, bound, largest, settling_time, chance, to_dict
+.. autofunction:: ddma.core.barrier_decrease
+.. autofunction:: ddma.core.run_bound
+.. automodule:: ddma.core.certificates
+   :no-members:
+.. autofunction:: ddma.core.check_certificate
+.. autoclass:: ddma.core.Certificate
+   :members: value, contains, largest_value, inside, safety, settles, safe_inputs, correct, new_run, precision, as_abstraction, to_dict
+.. autoexception:: ddma.core.CertificateNotProven
+.. autoclass:: ddma.core.Evidence
+   :members: to_dict
+.. autoclass:: ddma.core.MaxAffine
+   :members: distance, gap, bounds, sublevel, to_dict
+.. autoclass:: ddma.core.AffineFeedback
+   :members: answer, bounds, to_dict
+.. autoclass:: ddma.core.SystemPair
+   :members: to_dict
+.. autoclass:: ddma.core.CertificateProblem
+   :members: is_pair, systems, free_set, answer_set, domain, numbers, successor
+.. autoclass:: ddma.core.SomeInput
+   :members: answer
+.. autoclass:: ddma.core.RuleResult
+.. automodule:: ddma.core.matrix_check
+   :no-members:
+.. autofunction:: ddma.core.matrix_check.largest_on_ellipsoid
+.. autofunction:: ddma.core.matrix_check.largest_quadratic
+.. automodule:: ddma.core.ellipsoid
+   :no-members:
+.. autoclass:: ddma.core.Ellipsoid
+   :members: ball, dim, contains, support, box_hull, sample, to_dict
+.. autoclass:: ddma.core.SublevelWitness
+   :members: contains
+.. autoclass:: ddma.core.SublevelCells
+   :members: abstract_state, contains
+.. autofunction:: ddma.core.register_certificate_rule
+.. autofunction:: ddma.core.certificate_rules
+
+Sets made of boxes, and controllers given box by box:
+
+.. automodule:: ddma.core.box_union
+   :no-members:
+
+.. autoclass:: ddma.core.BoxUnion
+   :members: lower_set, dim, n_pieces, bounds, pieces, largest_on, to_dict
+.. autoclass:: ddma.core.PieceInputs
+   :members: pieces_at, answer, nearest, to_dict
+.. automodule:: ddma.core.invariant_sets
+   :no-members:
+.. autofunction:: ddma.core.invariant_set
+.. autoclass:: ddma.core.InvariantSet
+   :members: contains, value, in_words, to_dict
+.. autoclass:: ddma.core.CellSet
+   :members: contains
 
 Contracts between the parts of a network (see :doc:`../guides/composition`):
 
@@ -3626,6 +3781,7 @@ Guarantees:
 .. autoclass:: ddma.core.ValueBounds
 .. autoclass:: ddma.core.SatisfiedWithProbability
 .. autoclass:: ddma.core.ProbabilityError
+.. autoclass:: ddma.core.ExpectedCost
 .. autoclass:: ddma.core.CostBound
 .. autoclass:: ddma.core.ErrorBound
 .. autofunction:: ddma.core.estimated_bounds_assumptions
@@ -3679,10 +3835,17 @@ Coordinate frames and order cones (core change "frames and order cones"):
 
 Controllers that read the state with an error (core requirement 1, CR-6):
 
+.. automodule:: ddma.core.observation
+   :no-members:
+.. autoclass:: ddma.core.Observation
+   :members: of, exact, lossy, without, sensor_for, possible_states, possible_readings, chances, read, caveat, describe, to_dict
+.. autofunction:: ddma.core.seen_by
+.. autodata:: ddma.core.REACHED_AND_KNOWN
+
 .. automodule:: ddma.core.measurement
 .. autoclass:: ddma.core.Measurement
 .. autoclass:: ddma.core.BoxMeasurement
-   :members: n_y, error_lo, error_hi, unmeasured, consistent_box, reading_box, reading_space, read, describe
+   :members: n_y, error_lo, error_hi, unmeasured, consistent_box, reading_box, box_range, reading_space, read, describe
 .. autoclass:: ddma.core.MeasuredOracle
    :members: box_image, assumption
 .. autofunction:: ddma.core.build_measured_abstraction
@@ -3692,7 +3855,7 @@ Controllers that read the state with an error (core requirement 1, CR-6):
 .. autofunction:: ddma.core.cells_meeting
 .. autofunction:: ddma.core.label_readings
 .. autoclass:: ddma.core.MeasuredController
-   :members: guarantee, cell, in_domain, reached, allowed_inputs, closed_loop
+   :members: guarantee, seen, cell, in_domain, knows_reached, allowed_inputs, closed_loop
 
 Controllers that remember their readings (core requirement 1, CR-6, step 2):
 
@@ -3705,7 +3868,7 @@ Controllers that remember their readings (core requirement 1, CR-6, step 2):
 .. autoclass:: ddma.core.KnowledgeAbstraction
    :members: n_states, n_inputs, enabled, finite_transitions, boxes, inside, meeting, reading_cell, update, update_lost, relation, guarantee, method_parameters
 .. autoclass:: ddma.core.KnowledgeController
-   :members: guarantee, start, observe, in_domain, reached, choose, closed_loop, guaranteed
+   :members: guarantee, seen, start, observe, in_domain, knows_reached, choose, closed_loop, guaranteed
 
 Symmetries (core requirement 11, CR-10):
 
@@ -3768,6 +3931,20 @@ Steps whose length the system decides (core part 11a; :doc:`../guides/time`):
    :no-members:
 .. autoclass:: ddma.methods.event_steps.EventGridAbstraction
 .. autofunction:: ddma.methods.event_steps.build_event_abstraction
+
+Steps that end on the lines of a grid (:doc:`../methods/ding2023synthesis`):
+
+.. automodule:: ddma.methods.event_lines
+   :no-members:
+.. autofunction:: ddma.methods.event_lines.build_line_abstraction
+.. autoclass:: ddma.methods.event_lines.LineAbstraction
+   :members: n_points, n_states, n_inputs, enabled, points, guarantee, cell_boxes, states_inside, state_of, restrict
+.. autofunction:: ddma.methods.event_lines.reach_and_stay
+.. autoclass:: ddma.methods.event_lines.LineController
+   :members: guarantee, time_guarantee, inputs, fastest
+.. autoclass:: ddma.methods.event_lines.LineTrigger
+   :members: lines, holds, where, before, always, describe
+.. autofunction:: ddma.methods.event_lines.line_system
 
 Families of abstractions, answers yes / no / undecided, refine step (core requirement 9, CR-8):
 

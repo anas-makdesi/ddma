@@ -16,6 +16,7 @@
 - :mod:`ddma.synthesis.random_goals`: these bounds for a system with random noise;
 - :mod:`ddma.synthesis.noisy_readings`: controllers with a finite memory for random models that are
   seen only through noisy readings;
+- :mod:`ddma.synthesis.noisy_systems`: such controllers for real systems, with a proven probability;
 - :mod:`ddma.synthesis.pctl`: formulas of probabilistic computation tree logic (PCTL) on finite
   random models and on systems with random noise;
 - :mod:`ddma.synthesis.ctl`: formulas of computation tree logic (CTL) on finite transition systems

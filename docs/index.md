@@ -93,6 +93,7 @@ guides/benchmarks
 guides/comparison
 guides/composition
 guides/hybrid
+guides/certificates
 guides/constants
 guides/implicit
 guides/data
@@ -110,6 +111,7 @@ guides/performance
 guides/random-systems
 guides/random-guarantees
 guides/random-modes
+guides/random-distance
 guides/random-continuous-time
 guides/reproduction
 guides/sets

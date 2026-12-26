@@ -10,6 +10,7 @@ import pytest
 from ddma.core import (
     Box,
     BoxMeasurement,
+    Observation,
     ReadingLosses,
     build_knowledge_abstraction,
     build_measured_abstraction,
@@ -19,7 +20,12 @@ from ddma.core import (
 from ddma.core.finite import ExplicitTransitions, as_finite
 from ddma.core.oracles import SuccessorOracle, build_oracle_abstraction
 from ddma.methods.interval_reachability import JacobianBounds, MonotoneReachability, ode_flow
-from ddma.methods.late_readings import LostReadings, late_reach_avoid, late_safety, simulate_late
+from ddma.methods.late_readings import (
+    LostReadings,
+    late_reach_avoid_known,
+    late_safety,
+    simulate_late,
+)
 from ddma.methods.networked_control import DelayedInputTransitions, NetworkDelays
 from ddma.methods.short_delays import (
     InputRangeFlow,
@@ -199,7 +205,7 @@ def model(kind, losses, delay, cells=24):
         safe = cells_inside(m, Box([1.0], [11.0]))
     else:
         m = build_knowledge_abstraction(
-            o, BoxMeasurement(1, 0.2), X, P, [cells], [2 * cells], split=(0,), losses=losses
+            o, Observation(BoxMeasurement(1, 0.2), losses), X, P, [cells], [2 * cells], split=(0,)
         )
         safe = m.inside(Box([1.0], [11.0]))
     if losses is not None and kind != "knowledge":
@@ -301,7 +307,7 @@ def test_reach_with_packets_and_losses():
     m, _ = model("read", ReadingLosses.in_a_row(1), (0.1, 0.4), cells=60)
     base = m.model.abstraction
     goal, bad = Box([7.0], [11.5]), Box([0.0], [1.0])
-    c = late_reach_avoid(
+    c = late_reach_avoid_known(
         m, NetworkDelays((0, 1), 0), cells_inside(base, goal), cells_meeting(base, bad),
         initial_input=1,
     )  # fmt: skip
@@ -315,8 +321,8 @@ def test_reach_with_packets_and_losses():
     assert c.guaranteed([x0])[0]
     for _ in range(20):
         run = simulate_late(c, plant, x0, 60, rng=rng)
-        assert run["reached"] is not None and run["reached"] <= c.steps_bound([x0])[0]
-        assert 7.0 <= run["x"][run["reached"], 0] <= 11.5
+        assert run["known_reached"] is not None and run["known_reached"] <= c.steps_bound([x0])[0]
+        assert 7.0 <= run["x"][run["known_reached"], 0] <= 11.5
         assert run["x"].min() > 1.0
 
 

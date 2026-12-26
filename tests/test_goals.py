@@ -680,7 +680,7 @@ def test_the_usual_solvers_ask(name, growth_bound_model):
 
 def test_the_solvers_of_the_methods_ask():
     """The methods that solve their own table put the same question first."""
-    from ddma.core import answers, random_abstraction
+    from ddma.core import answers, input_costs, invariant_sets, random_abstraction
     from ddma.methods import (
         coupling_compensator,
         data_interface,
@@ -700,7 +700,7 @@ def test_the_solvers_of_the_methods_ask():
     from ddma.synthesis import pctl, random_goals
 
     solvers = [
-        answers.answer_finite, random_abstraction._ask_probability,
+        answers.answer_finite, random_abstraction._ask_probability, invariant_sets._of_abstraction,
         data_interface.interface_safety_controller,
         incremental_stability.safety_controller, input_sequences.sequence_safety_controller,
         input_sequences.sequence_reach_controller, late_readings._setup,
@@ -718,6 +718,7 @@ def test_the_solvers_of_the_methods_ask():
     random = [
         random_abstraction.probability_bounds, random_goals.automaton_bounds, pctl._model_of,
         coupling_compensator.robust_bounds, guided_abstraction.guided_reach_avoid,
+        input_costs.expected_cost_bounds,
     ]  # fmt: skip
     assert all("_ask_probability" in f.__code__.co_names for f in random)
 

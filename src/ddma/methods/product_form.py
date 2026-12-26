@@ -58,9 +58,11 @@ from ..core.finite_stochastic import (
     SUM_TOLERANCE,
     IntervalTransitions,
     StochasticTransitions,
+    _highest_excess,
     _pointer,
     _rows_of,
     _sums,
+    _two_sum,
 )
 from ..core.guarantees import Citation, Guarantee, RelationHolds
 from ..core.noise import _pairs, coordinate_range
@@ -70,6 +72,7 @@ from ..core.rectangular import RectangularPartition
 from ..core.relations import Precision
 from ..core.stochastic import LandingProbability, LandingRanges, StochasticDynamics
 from ..core.systems import _SignatureMixin
+from ..core.unlimited import product_above
 
 try:  # optional compiled kernel
     from .. import _core
@@ -149,9 +152,18 @@ class MarginalRows:
         if self._exact is None:
             low, ptr = self.lower.tolist(), self.ptr.tolist()
             free = np.array([-fsum([-1.0, *low[a:b]]) for a, b in zip(ptr, ptr[1:], strict=False)])
+            lost = np.array([
+                -fsum([-1.0, *low[a:b], f])
+                for f, a, b in zip(free.tolist(), ptr, ptr[1:], strict=False)
+            ])  # fmt: skip
             free[np.abs(free) <= FREE_MASS_TOLERANCE] = 0.0
-            self._exact = free
+            self._exact, self._lost = free, np.where(free == 0, 0.0, lost)
         return self._exact
+
+    @property
+    def lost_free(self) -> np.ndarray:
+        """What the rounding of :attr:`exact_free` lost."""
+        return self._lost if self._exact is not None else (self.exact_free, self._lost)[1]
 
     def dense(self, rows) -> tuple:
         """``(lower, upper, others, total)`` of the chosen rows, shape (rows, size) and (rows,);
@@ -273,6 +285,44 @@ def _greedy(value, lower, upper, others, total, free, highest: bool):
     given[rows, np.maximum(used.sum(axis=1) - 1, 0)] += np.minimum(free, 0.0)
     out = lower.copy()
     np.put_along_axis(out, order, np.take_along_axis(lower, order, axis=1) + given, axis=1)
+    return out
+
+
+def _greedy_exact(value, lower, upper, others, total, free, lost, highest: bool):
+    """As :func:`_greedy`, but slice by slice, keeping what each subtraction loses, as
+    :meth:`ddma.core.IntervalTransitions.extreme` does: no slice gets mass that only rounding
+    created. ``free + lost`` is the free mass."""
+    lower = lower / np.maximum(1.0 - np.minimum(free, 0.0), 1.0)[:, None]
+    upper = np.maximum(upper, lower)
+    key = np.where((upper > 0) | (lower > 0), -value if highest else value, np.inf)
+    order = np.argsort(key, axis=1, kind="stable")
+    low, up, them = (np.take_along_axis(a, order, axis=1) for a in (lower, upper, others))
+    prob, left = low.copy(), np.maximum(free, 0.0)
+    lost = np.where(free > 0, lost, 0.0)
+    cap, cap_lost = total.copy(), np.zeros(total.size)
+    for j in range(value.shape[1]):
+        on = left > 0
+        if not on.any():
+            break
+        gap, gap_lost = _two_sum(up[:, j], -low[:, j])
+        most = up[:, j]
+        capped = them[:, j] & (cap < gap)  # unlisted slices have the lower bound 0
+        gap, gap_lost = np.where(capped, cap, gap), np.where(capped, cap_lost, gap_lost)
+        most = np.where(capped, cap, most)
+        after, rest = _two_sum(left, -gap)
+        after, rest = _two_sum(after, rest + (lost - gap_lost))
+        full = after >= 0
+        prob[:, j] = np.where(on, np.where(full, most, low[:, j] + left), prob[:, j])
+        spends = on & full & them[:, j] & np.isfinite(cap)
+        new, new_lost = _two_sum(np.where(spends, cap, 0.0), np.where(spends, -gap, 0.0))
+        new, new_lost = _two_sum(new, new_lost + np.where(spends, cap_lost - gap_lost, 0.0))
+        cap = np.where(spends, np.maximum(new, 0.0), cap)
+        cap_lost = np.where(spends, np.where(new > 0, new_lost, 0.0), cap_lost)
+        left = np.where(on, np.where(full, after, 0.0), left)
+        lost = np.where(on & full, rest, 0.0)
+    prob[:, 0] += np.maximum(left, 0.0)  # upper bounds that miss 1 by rounding
+    out = np.empty_like(prob)
+    np.put_along_axis(out, order, prob, axis=1)
     return out
 
 
@@ -502,16 +552,41 @@ class ProductTransitions(StochasticTransitions):
             W = self._values_of(plan, V, highest, "auto", keep=True)
 
             def choose(i, row, to, W=W):
-                m = self.marginals[i]
-                lower, upper, others, total = m.dense(row)
-                value = np.where(to >= 0, W[i][to], 0.0)
-                free = m.exact_free[row]
-                lower = lower / np.maximum(1.0 - np.minimum(free, 0.0), 1.0)[:, None]
-                upper, free = np.maximum(upper, lower), np.maximum(free, 0.0)
-                return _greedy(value, lower, upper, others, total, free, highest)
+                return self._exact_step(i, row, to, W[i], highest)[0]
 
             ends.append(self._walk(plan, choose))
         return self._collect(pairs.size, ends)
+
+    def _exact_step(self, i: int, row, to, W, highest: bool) -> tuple:
+        """``(prob, value)`` per node and slice of step ``i``: the extreme distribution, with small
+        probabilities kept, and the values ``W`` of the next step."""
+        m = self.marginals[i]
+        lower, upper, others, total = m.dense(row)
+        value = np.where(to >= 0, W[to], 0.0)
+        free, lost = m.exact_free[row], m.lost_free[row]
+        return _greedy_exact(value, lower, upper, others, total, free, lost, highest), value
+
+    def excess(self, V, centre, pairs) -> np.ndarray:
+        """As :meth:`ddma.core.StochasticTransitions.excess`: the nested sums of the values minus
+        the centre, each rounded upwards."""
+        V, pairs = self._values(V), self._pairs(pairs)
+        out, near = self._rough_excess(V, centre, pairs)
+        for c in np.unique(centre[near]):
+            at = near[centre[near] == c]
+            for plan in self._plans(pairs[at]):
+                W = (V - c)[plan.state]
+                for i in range(self.n_dims - 1, -1, -1):
+                    size, new = self.marginals[i].size, np.empty(plan.levels[i].n_nodes)
+                    step = max(1, _CHUNK // size)
+                    for a in range(0, new.size, step):
+                        nodes = np.arange(a, min(a + step, new.size))
+                        prob, value = self._exact_step(i, *self._fan(plan, i, nodes), W, True)
+                        terms = product_above(prob, value)
+                        error = (size + 5) * np.finfo(float).eps * np.abs(terms).sum(axis=1)
+                        new[nodes] = terms.sum(axis=1) + error
+                    W = new
+                out[at[plan.where]] = W[plan.group]
+        return out
 
     def confined(self, label, pairs=None):
         """As :meth:`ddma.core.StochasticTransitions.confined`: a choice of slices can when the
@@ -788,16 +863,30 @@ class MixtureTransitions(StochasticTransitions):
 
     def extreme(self, V, highest: bool = False, pairs=None):
         """As :meth:`ddma.core.StochasticTransitions.extreme`."""
+        return self._extreme_about(V, None, highest, pairs)
+
+    def _extreme_about(self, V, centre, highest: bool, pairs):
         V, pairs = self._values(V), self._pairs(pairs)
+        centre = V[pairs // self.n_inputs] if centre is None else centre
         rows = [p.extreme(V, highest, pairs) for p in self.parts]
+        # relative to the centre: near 0.5 a sum would lose what a rare move adds (F-1080)
         inner = np.column_stack(
-            [np.bincount(_rows_of(r[0]), r[2] * V[r[1]], minlength=pairs.size) for r in rows]
+            [
+                np.bincount(at, r[2] * (V[r[1]] - centre[at]), minlength=pairs.size)
+                for r, at in ((r, _rows_of(r[0])) for r in rows)
+            ]
         )
         lower, upper, free = self._exact_weights(pairs)
         lower = lower / np.maximum(1.0 - np.minimum(free, 0.0), 1.0)[:, None]
         upper, free = np.maximum(upper, lower), np.maximum(free, 0.0)
         share = _greedy(inner, lower, upper, None, None, free, highest)
         return self._join(rows, share)
+
+    def excess(self, V, centre, pairs) -> np.ndarray:
+        """As :meth:`ddma.core.StochasticTransitions.excess`, from the bounds of the parts."""
+        pairs = self._pairs(pairs)
+        inner = np.column_stack([p.excess(V, centre, pairs) for p in self.parts])
+        return _highest_excess(inner, *self._weights(pairs))
 
     def confined(self, label, pairs=None):
         """As :meth:`ddma.core.StochasticTransitions.confined`: all mass must be able to go to

@@ -119,6 +119,7 @@ from typing import Callable
 import numpy as np
 
 from ..core import Box, Citation, Guarantee
+from ..core.decrease import Decrease
 from ..core.finite import DeterministicTransitions
 from ..core.goals import ask_carry_over
 from ..core.guarantees import Assumption, RelationHolds, SpecificationSatisfied
@@ -293,6 +294,16 @@ class IncrementalCertificate:
         """:math:`\\gamma`: :math:`|V(x, x') - V(x, x'')| \\le \\gamma\\|x' - x''\\Vert`
         (triangle inequality in the :math:`P`-norm, then :math:`\\overline\\alpha`)."""
         return self.alpha_hi
+
+    def decrease(self) -> Decrease:
+        """The inequality :math:`V^+ \\le c V + s\\omega` (discrete time) or :math:`\\dot V \\le
+        -\\lambda V + \\sigma\\omega` for two runs whose inputs differ by at most
+        :math:`\\omega`, as the record shared by all certificate functions
+        (:class:`ddma.core.Decrease`, R-0295)."""
+        if not self.n_input_vertices:
+            raise ValueError("no bounds of the input Jacobian were given: the gain is unknown")
+        time = "steps" if self.time == "discrete" else "continuous"
+        return Decrease(self.rate, gain=self.input_gain, time=time)
 
     def norm(self, e) -> np.ndarray:
         """:math:`\\|e\\|_P` of each row of ``e``."""

@@ -48,6 +48,7 @@ from ..core.finite import (
     as_finite,
 )
 from ..core.guarantees import Assumption, Citation
+from ..core.observation import seen_by
 from ..core.sets import unwiden, widen
 from .interval_reachability import (
     CT_MONO,
@@ -422,7 +423,7 @@ class ShortDelay(FiniteTransitions):
     of reading cells, knowledge boxes, or a
     :class:`~ddma.methods.late_readings.LostReadings` of one of the first two. Hand the result to
     :func:`ddma.methods.late_readings.late_safety` or
-    :func:`~ddma.methods.late_readings.late_reach_avoid`, with masks over the states of
+    :func:`~ddma.methods.late_readings.late_reach_avoid_known`, with masks over the states of
     ``model`` as usual."""
 
     explicit = False
@@ -465,6 +466,11 @@ class ShortDelay(FiniteTransitions):
         new_ptr = np.concatenate([[0], np.cumsum(lens)])
         take = np.arange(int(new_ptr[-1])) + np.repeat(ptr[i] - new_ptr[:-1], lens)
         return ExplicitTransitions(en, new_ptr, idx[take], check=False)
+
+    @property
+    def seen(self):
+        """What the controller sees, as in the model (:class:`ddma.core.Observation`)."""
+        return seen_by(self.model)
 
     @property
     def n_states(self) -> int:

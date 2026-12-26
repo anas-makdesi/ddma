@@ -20,9 +20,11 @@ choose the plan, and it weights these numbers, :math:`\\sum_q b(q)\\,\\mathrm{lo
   looks for one plan; drawing one of several plans at random before the start can guarantee more
   (`bovy2025multi`, Thm. 5; `brice2026multi` show that it is needed in general).
 
-**When a goal counts as reached** (``must_know``): by default when the system *was* in the target,
-even if the controller cannot tell. With ``must_know=True`` the controller has to end the run
-itself, and succeeds only if the system is in the target at that moment.
+**Reached, or reached and known** (``must_know``): a target counts as reached when the system *was*
+in it, even if the controller cannot tell. "Reached and known"
+(:data:`ddma.core.REACHED_AND_KNOWN`, R-0303) is a goal of its own, ``must_know=True``: the
+controller has to end the run itself, and succeeds only if the system is in the target at that
+moment.
 
 **How plans are found** (``search``):
 
@@ -173,8 +175,9 @@ def reach_avoid_plan(
     entering ``avoid`` up to and including step :math:`k` (masks; a state in both counts as
     avoid), with its guarantee per starting state.
 
-    ``must_know=True``: the plan has to end the run itself, after at most :math:`N` steps, and
-    succeeds only if the system is then in the target. The other options are those of
+    ``must_know=True`` (the goal "reached and known"): the plan has to end the run
+    itself, after at most :math:`N` steps, and succeeds only if the system is then in the target.
+    The other options are those of
     :func:`safety_plan`."""
     T = _mask(target, model.n_states, "target")
     A = np.zeros_like(T) if avoid is None else _mask(avoid, model.n_states, "avoid")
