@@ -46,6 +46,7 @@ gleizer2021computing
 girard2012synthesis
 asarin2007hybridization
 alur1994theory
+behrmann2006lower
 girard2010approximately
 girard2012controller
 zamani2012symbolic

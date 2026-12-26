@@ -274,6 +274,8 @@ CHECKS = {
     "acta2007_asarin": (["reproductions/acta2007_asarin.py"], "quick"),
     "acta2007_asarin_full": (["reproductions/acta2007_asarin.py", "--full"], "full"),
     "tcs1994_alur": (["reproductions/tcs1994_alur.py"], "quick"),
+    "sttt2006_behrmann": (["reproductions/sttt2006_behrmann.py"], "quick"),
+    "sttt2006_behrmann_full": (["reproductions/sttt2006_behrmann.py", "--full"], "full"),
     "hscc2018_hsu": (["reproductions/hscc2018_hsu.py"], "full"),
     "automatica2022_ivanova": (["reproductions/automatica2022_ivanova.py"], "quick"),
     "arxiv2026_saoud": (["reproductions/arxiv2026_saoud.py"], "quick"),
