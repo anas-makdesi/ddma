@@ -336,18 +336,29 @@ class VectorInputTransitions(StochasticModel):
         return memory.rows(pieces * self.n_states + states, compute)
 
     # -------------------------------------------------------------- the search
-    def _search(self, V, states, near, highest: bool):
+    def _search(self, V, states, near, highest: bool, price=None):
         """``(inputs, mean, limit)`` per state: an input with a large lowest (``highest``: highest)
-        mean, that mean, and a number that no input exceeds."""
+        mean, that mean, and a number that no input exceeds. With a ``price`` of the inputs
+        (:class:`~ddma.core.InputCosts`) "mean" is the mean minus the price of the input."""
         sign = -1.0 if highest else 1.0
         pieces, W = self._shared.pieces, sign * V
         spread = float(np.ptp(V))
         k = states.size
         inputs = self._start(near, k)
         best = self.input_mean(V, states, inputs, highest)
-        if spread == 0.0 or not k:
+        if price is not None and k:
+            best -= price.value(states, inputs)
+            box = np.tile(self.inputs.lo, (k, 1)), np.tile(self.inputs.hi, (k, 1))
+            cheap = None if price.cheapest is None else price.cheapest(states, *box)
+            if cheap is not None:
+                own = self.input_mean(V, states, cheap, highest) - price.value(states, cheap)
+                better = own > best
+                inputs[better], best[better] = cheap[better], own[better]
+        elif spread == 0.0 or not k:
             return inputs, best, best.copy()
-        room, limit = self.tol * spread, best.copy()
+        room, limit = np.full(k, self.tol * spread), best.copy()
+        if price is not None:  # relative to the cost of the state, which can be small beside V
+            room = self.tol * np.clip(-best, 1e-3 * spread, spread) + 1e-12 * np.abs(best)
         fixed = states == self.n_states - 1  # outside the grid no input changes anything
 
         row = np.repeat(np.flatnonzero(~fixed), pieces.roots.size)
@@ -363,8 +374,11 @@ class VectorInputTransitions(StochasticModel):
                 bound = sign * lowest_mean(
                     W, *self._remembered("range" if highest else "per_input", q, p)
                 )
-                top[at] = np.minimum(top[at], bound)
                 mean = sign * lowest_mean(W, *self._remembered("point", q, p))
+                if price is not None:  # the best mean and the smallest price over the piece
+                    bound = bound - price.lowest(q, pieces.lo[p], pieces.hi[p])
+                    mean = mean - price.value(q, pieces.point(p))
+                top[at] = np.minimum(top[at], bound)
                 own[at] = mean
                 order = at[np.argsort(-mean, kind="stable")]
                 value = np.sort(-mean, kind="stable") * -1.0
@@ -376,7 +390,7 @@ class VectorInputTransitions(StochasticModel):
             seen += np.bincount(row[new], minlength=k)
             # pieces that are settled leave the list, their numbers stay in the limit
             tiny = np.all(pieces.hi[piece] - pieces.lo[piece] <= 1e-12 * pieces.width, axis=1)
-            done = (top <= best[row] + room) | tiny | (seen[row] >= self.budget)
+            done = (top <= best[row] + room[row]) | tiny | (seen[row] >= self.budget)
             np.maximum.at(limit, row[done], top[done])
             row, piece, top, own = row[~done], piece[~done], top[~done], own[~done]
             cut = (_rank(row, -top) < _WIDTH) | (_rank(row, -own) < _NEAR_BEST)
@@ -396,6 +410,12 @@ class VectorInputTransitions(StochasticModel):
     def highest_mean(self, V, states, near=None, backend: str = "auto") -> np.ndarray:
         """A bound for all inputs, from the ranges of the probabilities over pieces of the box."""
         return self._search(self._values(V), self._asked(states), near, True)[2]
+
+    def priced_input(self, V, states, price, near=None, highest: bool = False) -> BestInput:
+        """The best input found for the lowest (``highest``: the highest) mean minus the price of
+        the input, and a bound for all inputs of the box: per piece the best mean minus the smallest
+        price (``R-0289``, item 1)."""
+        return BestInput(*self._search(self._values(V), self._asked(states), near, highest, price))
 
     def high_input(self, V, states) -> np.ndarray:
         """The best input found by the search of :meth:`highest_mean`."""

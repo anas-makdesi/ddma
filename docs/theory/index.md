@@ -175,6 +175,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0285](R-0285.md) | the error per step of a Markov chain with random modes from the errors of the landing and of the chances; a bound on the distance of two distributions from bounds per entry, up to half the usual one [elementary] | elementary | {func}`ddma.core.random_mode_abstraction` |
 | [R-0286](R-0286.md) | error of a Markov chain on a grid with random modes: the error of the landing counts once, not once per next mode [constant elementary] | published, constant elementary; Soudjani and Abate 2013 (`soudjani2013adaptive`), Thm. 4.1 | {func}`ddma.methods.density_gridding.mode_density_abstraction` |
 | [R-0288](R-0288.md) | temporal logic goals when the inputs of a finite random model form a box: bounds for all inputs from finitely many pieces of the box, also for the system behind the model [elementary] | Dutreix, Huh and Coogan 2022, Sec. 5 (stated without a separate proof; upper bound per piece in Sec. 5.3); rest elementary, written out | {func}`ddma.synthesis.stochastic.automaton_probability`, {func}`ddma.synthesis.random_goals.automaton_bounds` |
+| [R-0289](R-0289.md) | expected total cost when the inputs of a finite random model form a box, within $N$ steps and until the run ends: what a controller costs at most, what no controller undercuts, also for the system behind the model [elementary] | finitely many inputs: Bertsekas 2017, Prop. 1.3.1, Nilim and El Ghaoui 2005, Thms. 1, 2, and without a time limit Chatterjee et al. 2025, Props. 7, 9; rest elementary, written out | {func}`ddma.core.expected_cost`, {func}`ddma.core.expected_cost_bounds` |
 
 ## New results (statements kept private until published)
 
@@ -380,4 +381,5 @@ R-0284
 R-0285
 R-0286
 R-0288
+R-0289
 ```

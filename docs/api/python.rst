@@ -3335,6 +3335,19 @@ Costs and proven cost bounds (core change CR-5; :doc:`../methods/reissig2019opti
 .. autofunction:: ddma.core.expected_cost
 .. autoclass:: ddma.core.ExpectedCostResult
 
+Expected cost with input vectors, and for the real system (:doc:`../theory/R-0289`):
+
+.. automodule:: ddma.core.input_costs
+   :no-members:
+.. autoclass:: ddma.core.InputCosts
+   :members: quadratic
+.. autofunction:: ddma.core.input_costs.solve_input_costs
+.. autoclass:: ddma.core.QuadraticCost
+   :members: state_range
+.. autofunction:: ddma.core.expected_cost_bounds
+.. autoclass:: ddma.core.CostBounds
+   :members: at
+
 .. automodule:: ddma.synthesis.optimal
    :no-members:
 .. autofunction:: ddma.cell_costs
@@ -3584,6 +3597,7 @@ Guarantees:
 .. autoclass:: ddma.core.ValueBounds
 .. autoclass:: ddma.core.SatisfiedWithProbability
 .. autoclass:: ddma.core.ProbabilityError
+.. autoclass:: ddma.core.ExpectedCost
 .. autoclass:: ddma.core.CostBound
 .. autoclass:: ddma.core.ErrorBound
 .. autofunction:: ddma.core.estimated_bounds_assumptions

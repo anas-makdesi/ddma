@@ -59,7 +59,7 @@ time limit it also says what it is with a few numbered inputs (:meth:`Stochastic
 :mod:`ddma.core.unlimited_inputs`, R-0142). A finite model of a real system
 with input vectors is :class:`~ddma.core.VectorInputTransitions` (R-0269). For goals of temporal
 logic a model says what a piece of its input set can reach (:meth:`StochasticModel.input_pieces`,
-R-0288). Costs need :class:`StochasticTransitions` so far.
+R-0288), for costs :meth:`~StochasticModel.priced_input` (R-0289).
 
 **What the numbers are about.** They are probabilities of the finite model. That they bound
 those of a concrete system is the claim of a relation between the two, which this module does
@@ -334,6 +334,16 @@ class StochasticModel:
         """The lowest (``highest``: the highest) mean of ``V`` in each state of ``states`` under
         the input of the same position in ``inputs``. A state may be asked several times."""
         raise NotImplementedError  # pragma: no cover - abstract
+
+    def priced_input(self, V, states, price, near=None, highest: bool = False) -> BestInput:
+        """As :meth:`best_input` for the lowest mean of ``V`` minus the price of the input:
+        ``mean`` is that difference for the inputs returned, and no input exceeds ``limit``.
+        ``highest=True``: for the highest mean. ``price``: a :class:`~ddma.core.InputCosts`. Needed
+        for costs of input vectors (:func:`~ddma.core.expected_cost`, R-0289)."""
+        raise NotImplementedError(
+            f"{type(self).__name__} does not search for the best input at a price "
+            "(`priced_input`), which costs of input vectors need"
+        )
 
     # what goals without a time limit ask in addition
     def numbered(self, states, inputs) -> StochasticTransitions:

@@ -158,17 +158,7 @@ def lowest_reach(model, pairs, goal, deltas=None, certain: bool = True) -> np.nd
     zero = goal.astype(float)
     state = pairs // model.n_inputs
     pairs = pairs[~goal[state]]
-    # Z: the states from which the goal can be avoided for ever
-    Z, has = ~goal, np.zeros(n, bool)
-    has[state] = True
-    while True:
-        can = model.confined(Z.astype(np.int64), pairs)[0]
-        stay = np.zeros(n, bool)
-        stay[pairs[can] // model.n_inputs] = True
-        new = Z & (stay | ~has)
-        if np.array_equal(new, Z):
-            break
-        Z = new
+    Z = _avoidable(model, pairs, goal)
     # states that no move can take to Z reach the goal with probability 1
     sure = goal | ((_layers(model, pairs, Z) < 0) & ~Z) if certain else goal
     zero[sure] = 1.0
@@ -213,6 +203,23 @@ def lowest_reach(model, pairs, goal, deltas=None, certain: bool = True) -> np.nd
         if np.all((_mean(rows, L, state) >= delta / 2) | (L[state] == 0)):
             return L
     return zero
+
+
+def _avoidable(model, pairs, goal) -> np.ndarray:
+    """The states from which ``goal`` can be avoided for ever with certainty, when the input among
+    ``pairs`` (none of them in the goal) and the distribution are picked against it; states
+    without a pair count."""
+    n = model.n_states
+    Z, has = ~goal, np.zeros(n, bool)
+    has[pairs // model.n_inputs] = True
+    while True:
+        can = model.confined(Z.astype(np.int64), pairs)[0]
+        stay = np.zeros(n, bool)
+        stay[pairs[can] // model.n_inputs] = True
+        new = Z & (stay | ~has)
+        if np.array_equal(new, Z):
+            return Z
+        Z = new
 
 
 def _layers(model, pairs, goal) -> np.ndarray:
