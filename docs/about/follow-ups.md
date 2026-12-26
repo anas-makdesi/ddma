@@ -20,7 +20,7 @@ Two points hold for many methods and are not repeated:
 |---|---|
 | [Liu and Ozay 2016](../methods/liu2016finite.md) | delays shorter than a sampling period (the input then changes within a period); delay plots, map of winning states, state count and timings |
 | [Majumdar, Ozay and Schmuck 2020](../methods/majumdar2020abstraction.md) | boxes open on one side, so that a state on a cell face is told apart (block size 0.2); their refinement method and second example; Büchi goals at run time |
-| [Step lengths](../guides/time.md) | step lengths chosen by the system (event-triggered, timed abstractions); [distances that forgive small delays](../getting-started/concepts.md): one clock per part, events that change their order |
+| [Step lengths](../guides/time.md) | for steps that end at an event: the examples of Sharifi Kolarijani and Mazo 2018 (cones and linear matrix inequalities, timed automaton) and of Ding, Hashimoto and Takai 2023 (epidemic model), an entry in the comparison; [distances that forgive small delays](../getting-started/concepts.md): one clock per part, events that change their order |
 | [Implicit equations](../guides/implicit.md) | the reachability method of Althoff and Krogh with the 14-bus power grid; index above 1; limits on the solved variables in specifications |
 | [Sets](../guides/sets.md) | the other order reductions of Kopetzki et al. 2017 and the Chisci-based one of Scott et al. 2016; sampling of constrained zonotopes |
 | [Families of abstractions](../guides/families.md) | a yes from an abstraction that holds its input for several steps, counted for the original system when every step in between is checked |

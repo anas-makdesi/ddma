@@ -18,6 +18,7 @@ from typing import Callable, Optional
 import numpy as np
 
 from ..core.costs import CostResult, FiniteCosts, optimal_stopping
+from ..core.durations import step_durations
 from .controllers import Controller, _cells_of, _finite
 
 __all__ = [
@@ -65,7 +66,9 @@ def cell_costs(
     period for time to target, or one number per abstract input, e.g. the duration of each
     input of an abstraction with steps of different length,
     :func:`ddma.core.input_durations`: time to target is then the sum of the chosen
-    durations, `janssens2025agile`, Sec. IV-B, cost :math:`c_1 = \tau`; any other array is
+    durations, `janssens2025agile`, Sec. IV-B, cost :math:`c_1 = \\tau`; or an (|Q|, |P|)
+    array, e.g. the longest duration of each step when the system decides it,
+    ``ddma.core.step_durations(abs_)[1]``: a bound of the time from above; any other array is
     recorded as given by the user, so the guarantee is conditional) plus
     ``input_cost(lo, hi)``, a bound of the input cost over each input cell (e.g.
     :func:`quadratic_input_cost`; a function of the user's own is recorded as given, so the
@@ -78,6 +81,8 @@ def cell_costs(
     if target.size != n or avoid.size != n:
         raise ValueError("target and avoid must have one entry per state cell")
     step_arr = np.asarray(step, float)
+    if step_arr.ndim == 2 and step_arr.shape != (n, n_p) and 1 in step_arr.shape:
+        step_arr = step_arr.reshape(-1)  # a row or a column: one number per input
     user_step = False
     if step_arr.ndim == 0:
         step = float(step_arr)
@@ -85,6 +90,18 @@ def cell_costs(
             raise ValueError("step must be >= 0")
         g = np.full((n, n_p), step)
         parts = [f"{step} per step"] if step else []
+    elif step_arr.ndim == 2:  # one number per state and input
+        if step_arr.shape != (n, n_p) or np.isnan(step_arr).any() or (step_arr < 0).any():
+            raise ValueError("a two-dimensional step must be (n_states, n_inputs), all >= 0")
+        g = step_arr.copy()
+        longest = getattr(abs_, "longest_steps", None)
+        if longest is None and getattr(abs_, "input_durations", None) is not None:
+            longest = step_durations(abs_)[1]
+        if longest is not None and np.array_equal(longest, step_arr):
+            parts = ["the longest duration of each step"]
+        else:
+            parts = ["a cost per state and input given by the user"]
+            user_step = True
     else:
         step_arr = step_arr.reshape(-1)
         if step_arr.size != n_p or np.isnan(step_arr).any() or (step_arr < 0).any():

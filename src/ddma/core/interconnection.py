@@ -73,7 +73,7 @@ from .products import ProductSet
 from .sets import Box
 from .statespace import ContinuousTimeSystem, DiscreteTimeSystem
 from .stochastic import StochasticDynamics, StochasticSystem
-from .timedomain import ContinuousTime, DiscreteTime, Uncertainty
+from .timedomain import ContinuousTime, DiscreteTime, EventTime, Uncertainty
 
 __all__ = ["LinearCoupling", "Network", "interconnect"]
 
@@ -448,6 +448,12 @@ def interconnect(
         )
     if not any(noisy) and (noise is not None or noise_groups is not None):
         raise ValueError("noise is for networks with random components")
+    if any(isinstance(c.time, EventTime) for c in comps) and len(comps) > 1:
+        raise ValueError(
+            "a component whose steps end at events of its own cannot be wired to others step by "
+            "step: their steps end at different times. Wire the continuous-time systems and "
+            "give the network one rule (ddma.core.event_system)"
+        )
     if dt:
         periods = {getattr(c.time, "period", None) for c in comps}
         if len(periods) > 1:
