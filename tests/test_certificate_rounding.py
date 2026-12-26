@@ -17,6 +17,7 @@ from ddma.core import (
     Polytope,
     ProductSet,
     Quadratic,
+    SystemPair,
     UnionSet,
     Zonotope,
     check_certificate,
@@ -242,3 +243,67 @@ def test_extreme_values():
 
 def whole(n):
     return Box(np.full(n, -math.inf), np.full(n, math.inf))
+
+
+def test_state_set_from_corners():
+    """The stored rows reach 2e-8 past the box around the corners: the rows count."""
+    corners = [[-0.056748214617625574, -0.05642399905403759],
+               [-0.07444206931826267, -0.07401677761516869],
+               [-0.38046696666540597, -0.37829351238675424]]  # fmt: skip
+    S = Polytope.from_vertices(corners)
+    A = [[0.21273879771657586, 0.0], [0.2115235304785399, 0.0]]
+    s = LinearSystem(A, None, S, NONE, c=[-0.0896123507067844, -0.08910039912345656])
+    with pytest.raises(CertificateNotProven):  # V+ reaches c + 4.9e-9
+        check_certificate(s, Quadratic(np.eye(2)), Decrease(0.0, 0.05784487377806297), tol=0.0)
+
+
+def test_first_state_must_exist():
+    def first(initial, V, level):
+        s = LinearSystem([[1.0]], [[0.0]], interval(0, 4e16), interval(-1, 1), initial=initial)
+        zero = AffineFeedback([[0.0]])
+        c = check_certificate(s, V, Decrease(1.0, 0.0, level=level), zero, tol=0.0)
+        return names(c.as_abstraction().guarantees[0])
+
+    V = MaxAffine([[1.0]])
+    assert "first_states" in first(interval(1 + 1e-9, 2), V, 1.0)
+    assert "first_states" in first(interval(1e16 + 2, 1e16 + 4), MaxAffine([[1.0]], [-1e16]), 1.5)
+    for initial in (interval(1, 2), interval(0.3, 0.3), interval(0.1, 0.7)):
+        assert not first(initial, V, 1.0)
+
+
+def test_relation_is_the_proven_level_set():
+    s = LinearSystem([[2.0]], None, interval(1, 4), NONE, c=[-1.0])
+    c = check_certificate(s, MaxAffine([[1.0]]), Decrease(2.0, -1.0, level=1.0))
+    cells = c.as_abstraction().relation.witness
+    assert cells.abstract_state([1.0]) == 0 and cells.abstract_state([1 + 9e-10]) == 1
+    a = LinearSystem([[1.0]], None, interval(-4, 4), NONE)
+    c = check_certificate(
+        SystemPair(a, a), MaxAffine.gap([[1.0]], [[1.0]]), Decrease(1.0, level=1.0)
+    )
+    pairs = c.as_abstraction().relation.witness
+    assert pairs.contains([1.0], [0.0]) and not pairs.contains([1 + 9e-10], [0.0])
+    s = LinearSystem(np.eye(2), None, Box([0, 0], [4e16, 4e16]), NONE)
+    c = check_certificate(s, MaxAffine([[1.0, 1.0]]), Decrease(1.0, 0.0, level=1e16), tol=0.0)
+    assert c.contains([1e16, 0.0]) and not c.contains([1e16, 0.9])
+
+
+class HalfLine:
+    """A disturbance set of another kind, w <= 3."""
+
+    dim = 1
+
+    def box_hull(self):
+        return interval(-math.inf, 3)
+
+
+def test_other_sets_keep_their_infinite_sides():
+    box = outward(HalfLine())
+    assert box.lo[0] == -math.inf and 3 < box.hi[0] < 3 + 1e-12
+    s = LinearSystem([[0.5]], None, interval(-math.inf, 9), NONE, E=[[1.0]], disturbance=HalfLine())
+    check_certificate(s, MaxAffine([[1.0]]), Decrease(0.5, 3.0))
+
+
+def test_an_infinite_allowance_proves_nothing():
+    s = LinearSystem([[1e5]], None, whole(1), NONE)
+    with pytest.raises(CertificateNotProven):
+        check_certificate(s, MaxAffine([[1.0]]), Decrease(10.0, 0.0, level=1e308), rule="linear")

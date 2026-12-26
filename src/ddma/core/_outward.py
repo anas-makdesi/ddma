@@ -43,7 +43,8 @@ def outward(S):
         if not hasattr(S, "box_hull"):
             return S
         hull = S.box_hull()
-        more = 1e-14 * np.maximum(np.abs(hull.lo), np.abs(hull.hi))
+        ends = np.abs([hull.lo, hull.hi])
+        more = 1e-14 * np.max(np.where(np.isfinite(ends), ends, 0.0), axis=0)  # infinite: stays
         return Box(hull.lo - more, hull.hi + more)
     one = np.eye(S.dim)
     H = np.vstack([one, -one])

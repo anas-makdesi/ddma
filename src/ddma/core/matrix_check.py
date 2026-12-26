@@ -183,6 +183,10 @@ def largest_quadratic(V: Quadratic, S) -> float | None:
         # corners that can be the largest, up to the rounding of the products
         size = np.sum((np.abs(X) @ np.abs(V.M)) * np.abs(X), axis=1)
         near = X[v + 1e-14 * V.dim * size >= np.max(v - 1e-14 * V.dim * size)]
+        used = np.abs(np.concatenate([S.lo, S.hi, V.M.ravel()]))
+        used = used[used > 0]
+        if np.any((used < 1e-60) | (used > 1e60)):  # products can underflow: no choice by floats
+            near = X
         out = None
         for x in near:
             y = Dyadic.of(x[None])
