@@ -368,19 +368,24 @@ class ClusteredTransitions(_TableTransitions):
         # r.limit takes escaping mass as lost, but in the model proper it can still succeed
         return ProbabilityResult(r.lower[:n], r.upper[:n], r.policy[:n], None, r.upper[:n].copy())
 
-    def safety_probability(self, safe, horizon, policy=None, backend: str = "auto"):
+    def safety_probability(self, safe, horizon, policy=None, backend: str = "auto", *,
+                           upper: bool = True):  # fmt: skip
         """As :meth:`ddma.core.StochasticTransitions.safety_probability`. Without a time limit the
-        upper bound counts escaping mass as safe for ever; ``limit`` is then this bound."""
+        upper bound counts escaping mass as safe for ever; ``limit`` is then this bound, and it is
+        always computed."""
         if horizon is not None or self.escape == 0:
-            return super().safety_probability(safe, horizon, policy, backend)
+            return super().safety_probability(safe, horizon, policy, backend, upper=upper)
         safe = np.append(np.asarray(safe, bool), [False, True])
         return self._without_limit(lambda m, p: m.safety_probability(safe, None, p), policy)
 
     def reach_avoid_probability(self, target, avoid=None, horizon=1, policy=None,
-                                backend: str = "auto"):  # fmt: skip
-        """As :meth:`ddma.core.StochasticTransitions.reach_avoid_probability`."""
+                                backend: str = "auto", *, upper: bool = True):  # fmt: skip
+        """As :meth:`ddma.core.StochasticTransitions.reach_avoid_probability`; ``upper`` is always
+        computed without a time limit."""
         if horizon is not None or self.escape == 0:
-            return super().reach_avoid_probability(target, avoid, horizon, policy, backend)
+            return super().reach_avoid_probability(
+                target, avoid, horizon, policy, backend, upper=upper
+            )
         target = np.asarray(target, bool)
         avoid = np.zeros_like(target) if avoid is None else np.asarray(avoid, bool)
         target, avoid = np.append(target, [False, True]), np.append(avoid, [True, False])

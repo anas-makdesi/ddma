@@ -47,6 +47,7 @@ from .dynamics import PointDynamics
 from .falsify import Counterexample, Game, _concrete_inputs, _subset
 from .finite_stochastic import (
     IntervalTransitions,
+    StochasticModel,
     StochasticTransitions,
 )
 from .guarantees import Citation, Guarantee, RelationHolds, ValueBounds
@@ -63,6 +64,7 @@ from .relations import (
     Precision,
     Relation,
     RelationError,
+    SameInput,
     _covers,
     _generic_check,
     _is_random,
@@ -80,6 +82,7 @@ __all__ = [
     "CellOrOutside",
     "CoupledWitness",
     "FiniteStochasticDynamics",
+    "FiniteStochasticModel",
     "FiniteStochasticSystem",
     "ProbabilityBounds",
     "RefinedPolicy",
@@ -99,8 +102,20 @@ _INTERVAL = "ddma.core.interval_abstraction"
 
 @register_capability
 @runtime_checkable
+class FiniteStochasticModel(Protocol):
+    """Capability: a finite random model whose inputs are of any kind, numbers or vectors."""
+
+    def stochastic_model(self) -> StochasticModel:
+        """The model."""
+        ...
+
+
+@register_capability
+@runtime_checkable
 class FiniteStochasticDynamics(Protocol):
-    """Capability: a finite model with a set of distributions per state and input."""
+    """Capability: a finite model with a set of distributions per state and *numbered* input. A
+    model with input vectors does not offer it, so that methods which run through the inputs
+    refuse it (:class:`FiniteStochasticModel`)."""
 
     def stochastic_transitions(self) -> StochasticTransitions:
         """The model."""
@@ -110,11 +125,12 @@ class FiniteStochasticDynamics(Protocol):
 @dataclass(frozen=True, eq=False)
 class FiniteStochasticSystem(_SignatureMixin):
     """The system record of a finite random model: ``model`` is a
-    :class:`~ddma.core.StochasticTransitions`; states and inputs are its numbers. It does not
-    offer :class:`~ddma.core.FiniteDynamics`: methods for worst-case systems would read it
+    :class:`~ddma.core.StochasticTransitions`; states and inputs are its numbers. Or it is another
+    :class:`~ddma.core.StochasticModel`, whose inputs are the vectors of its ``input_set``. It does
+    not offer :class:`~ddma.core.FiniteDynamics`: methods for worst-case systems would read it
     without its probabilities (ask ``model.support()`` for that reading)."""
 
-    model: StochasticTransitions = None
+    model: StochasticModel = None
     state_space: Any = None
     input_space: Any = None
     output_space: Any = None
@@ -126,31 +142,45 @@ class FiniteStochasticSystem(_SignatureMixin):
     name: str = "M_a"
 
     def capabilities(self) -> tuple:
-        """What :func:`ddma.core.has` reports: a finite random model."""
-        return (FiniteStochasticDynamics,)
+        """What :func:`ddma.core.has` reports: a finite random model, and whether its inputs are
+        numbered."""
+        if isinstance(self.model, StochasticTransitions):
+            return (FiniteStochasticModel, FiniteStochasticDynamics)
+        return (FiniteStochasticModel,)
 
     def __post_init__(self):
-        if not isinstance(self.model, StochasticTransitions):
-            raise TypeError("model must be a StochasticTransitions")
-        for name, n in (("state_space", self.model.n_states), ("input_space", self.model.n_inputs)):
-            if getattr(self, name) is None:
-                object.__setattr__(self, name, IndexSet(n))
+        if not isinstance(self.model, StochasticModel):
+            raise TypeError("model must be a StochasticTransitions or another StochasticModel")
+        if self.state_space is None:
+            object.__setattr__(self, "state_space", IndexSet(self.model.n_states))
+        if self.input_space is None:
+            object.__setattr__(self, "input_space", self.model.input_set)
         super().__post_init__()
 
-    def stochastic_transitions(self) -> StochasticTransitions:
+    def stochastic_model(self) -> StochasticModel:
         """The model."""
         return self.model
 
-    def enabled(self, q) -> np.ndarray:
-        """The enabled inputs at state ``q``."""
-        return np.flatnonzero(self.model.enabled_mask[int(q)])
+    def stochastic_transitions(self) -> StochasticTransitions:
+        """The model with numbered inputs; TypeError when its inputs are vectors."""
+        if not isinstance(self.model, StochasticTransitions):
+            raise TypeError("the inputs of this model are vectors, not numbers: stochastic_model()")
+        return self.model
+
+    def enabled(self, q):
+        """The numbers of the enabled inputs at state ``q``. For input vectors the set of them, or
+        an :class:`~ddma.core.EmptySet`."""
+        if isinstance(self.model, StochasticTransitions):
+            return np.flatnonzero(self.model.enabled_mask[int(q)])
+        can = bool(self.model.can_act[int(q)])
+        return self.model.input_set if can else EmptySet(int(self.model.input_set.dim))
 
     def sample_step(self, rng, q, p, w=None) -> int:
         """A random next state; for a model with one distribution per pair. There is no
         disturbance, so ``w`` must be None."""
         if w is not None:
             raise ValueError("a finite stochastic system has no disturbance")
-        if not self.model.one_law:
+        if not getattr(self.model, "one_law", False):
             raise TypeError("only a model with one distribution per pair can be simulated")
         q, p = int(np.ravel(q)[0]), int(np.ravel(p)[0])
         row = self.model.row(q * self.model.n_inputs + p)
@@ -225,7 +255,10 @@ class CoupledWitness(Protocol):
 
 def _one_law(system) -> bool:
     """Whether the system has one law of the next state per state and input: random successors or
-    a single successor, and no worst-case disturbance."""
+    a single successor, and no worst-case disturbance. A finite model with input vectors holds
+    sets of distributions."""
+    if has(system, FiniteStochasticModel) and not has(system, FiniteStochasticDynamics):
+        return False
     return (_is_random(system) or has(system, PointDynamics)) and not (
         getattr(system, "n_w", 0) or getattr(system, "disturbance", None) is not None
     )
@@ -241,7 +274,8 @@ def _check_random_kind(concrete, abstract, relation: Relation, finite: bool = Tr
         raise RelationError(f"a {k} has the abstraction on the left and is one-sided")
     if not _is_random(concrete):
         raise RelationError(f"a {k} needs a concrete system with random successors")
-    if not has(abstract, FiniteStochasticDynamics) and (finite or not _one_law(abstract)):
+    known = FiniteStochasticModel if finite else FiniteStochasticDynamics
+    if not has(abstract, known) and (finite or not _one_law(abstract)):
         raise RelationError(
             f"a {k} needs a finite random model (FiniteStochasticSystem)"
             + ("" if finite else ", or a system with one law per state and input")
@@ -337,12 +371,28 @@ def _disturbances(system, rng, k: int) -> list:
     return out
 
 
+def _some_vectors(A, k: int | None, rng) -> list:
+    """``k`` input vectors of the set ``A`` (default 10): random ones, and for a box first its two
+    extreme corners."""
+    if isinstance(A, EmptySet):
+        return []
+    if not has(A, Sampleable):
+        raise TypeError("the set of input vectors cannot be sampled")
+    k = 10 if k is None else int(k)
+    ends = [A.lo, A.hi][:k] if isinstance(A, Box) else []
+    return ends + (list(A.sample(rng, k - len(ends))) if k > len(ends) else [])
+
+
 def _moves_probabilistic(game: Game, x, x_a) -> None:
     """The move condition at one state: for each enabled abstract input, answering input and
     disturbance, the law of the next cell must lie in :math:`\\Gamma(q, p)`."""
     r, conc, abst = game.relation, game.abstraction.concrete, game.abstraction.abstract
-    model = abst.stochastic_transitions()
-    for p in _subset(abst.enabled(x_a), game.abstract_inputs, game.rng):
+    model, vectors = abst.stochastic_model(), not has(abst, FiniteStochasticDynamics)
+    if vectors:
+        inputs = _some_vectors(abst.enabled(x_a), game.abstract_inputs, game.rng)
+    else:
+        inputs = _subset(abst.enabled(x_a), game.abstract_inputs, game.rng)
+    for p in inputs:
         answer = r.interface.concrete_inputs(x, x_a, p)
         if answer is None:
             game.violate(Counterexample("not_enabled", x, x_a, p))
@@ -352,7 +402,12 @@ def _moves_probabilistic(game: Game, x, x_a) -> None:
                 law = next_state_law(conc, r.witness, x, u, w)
                 law = np.append(law, np.zeros(max(model.n_states - law.size, 0)))
                 game.report.n_moves += 1
-                if not model.contains(int(x_a) * model.n_inputs + int(p), law):
+                if vectors:  # the model with this one input, which gets the number 0
+                    one = model.numbered(np.array([int(x_a)]), np.atleast_2d(p))
+                    fits = one.contains(int(x_a), law)
+                else:
+                    fits = model.contains(int(x_a) * model.n_inputs + int(p), law)
+                if not fits:
                     game.violate(Counterexample("distribution", x, x_a, p, u))
 
 
@@ -470,10 +525,12 @@ def _check_inputs(U, space) -> None:
 
 
 def _record(system, X, U, kind, model, precision, guarantee, method) -> Abstraction:
-    """The abstraction record of a finite model on the cells of ``X`` and one extra state."""
+    """The abstraction record of a finite model on the cells of ``X`` and one extra state. ``U``:
+    the partition of the inputs, or an interface."""
     witness = CellOrOutside(X)
     labels = IndexSet(X.n_cells + 1)
-    relation = Relation(kind, "abstract", Equal(), precision, witness, CellInputs(U))
+    interface = U if hasattr(U, "concrete_inputs") else CellInputs(U)
+    relation = Relation(kind, "abstract", Equal(), precision, witness, interface)
     return Abstraction(
         with_output(system, labels, witness.abstract_state),
         FiniteStochasticSystem(model, output_space=labels),
@@ -568,9 +625,18 @@ def interval_abstraction(
 # ------------------------------------------------------------------ bounds and controller
 
 
-def _abstract_input(policy, t: int, q) -> int:
-    """The abstract input at step ``t`` of ``policy[t, q]``, or of ``policy[q]`` (every step)."""
-    return int(policy[q] if policy.ndim == 1 else policy[t, q])
+def _same_every_step(policy) -> bool:
+    """Whether a table of inputs has no axis for the steps: (|Q|,) numbers or (|Q|, m) vectors."""
+    return policy.ndim == (2 if np.issubdtype(policy.dtype, np.floating) else 1)
+
+
+def _abstract_input(policy, t: int, q):
+    """The abstract input at step ``t`` in state ``q``, a number or a vector, from a table with one
+    row per step or with the same inputs at every step; None where there is none."""
+    p = policy[q] if _same_every_step(policy) else policy[t, q]
+    if np.ndim(p):
+        return None if np.isnan(p).any() else np.array(p)
+    return None if p < 0 else int(p)
 
 
 def _abstract_states(witness, x):
@@ -584,10 +650,10 @@ def _abstract_states(witness, x):
 
 def _run_length(policy, steps) -> int:
     if steps is not None:
-        if policy.ndim > 1 and steps > policy.shape[0]:
+        if not _same_every_step(policy) and steps > policy.shape[0]:
             raise ValueError(f"the controller is for {policy.shape[0]} steps")
         return int(steps)
-    if policy.ndim == 1:
+    if _same_every_step(policy):
         raise ValueError("give steps: the goal has no time limit")
     return policy.shape[0]
 
@@ -596,7 +662,8 @@ def _run_length(policy, steps) -> int:
 class RefinedPolicy:
     """The controller for the concrete system that applies, at step ``t`` in state ``x``, an
     input that answers ``policy[t, q(x)]``, or ``policy[q(x)]`` at every step when the goal has no
-    time limit. ``guarantee`` is that of the bounds it comes from."""
+    time limit. For a model with input vectors the table has one more axis, with NaN where no input
+    is needed. ``guarantee`` is that of the bounds it comes from."""
 
     policy: np.ndarray
     abstraction: Abstraction
@@ -612,8 +679,8 @@ class RefinedPolicy:
         decided) or none is known (``R-0096``: any input of the answer keeps the bound)."""
         r = self.abstraction.relation
         q = functional_image(r.witness, x)
-        p = -1 if q is None else _abstract_input(self.policy, t, q)
-        if p < 0:
+        p = None if q is None else _abstract_input(self.policy, t, q)
+        if p is None:
             return None
         return np.atleast_1d(_pick_point(r.interface.concrete_inputs(x, q, p), pick, rng))
 
@@ -696,8 +763,7 @@ class RememberingPolicy:
         over = limit is not None and t >= limit
         if x_a is not None and not over:
             if self.inner is None:
-                p = _abstract_input(self.policy, t, int(np.ravel(x_a)[0]))
-                u_a = None if p < 0 else p
+                u_a = _abstract_input(self.policy, t, int(np.ravel(x_a)[0]))
             else:
                 u_a = self.inner.choose(x_a, t, pick, rng)
             if u_a is not None:
@@ -745,7 +811,10 @@ class ProbabilityBounds:
       with a larger probability, for any disturbance;
     - ``controller``: a :class:`RefinedPolicy`, or a :class:`RememberingPolicy` when it has to
       remember the abstract state; ``guarantee``: a
-      :class:`~ddma.core.ValueBounds` claim that depends on the relation's guarantee.
+      :class:`~ddma.core.ValueBounds` claim that depends on the relation's guarantee;
+    - ``limit``: no controller of the finite model guarantees more than this there, so
+      ``limit - lower`` is what the search for the best inputs may have missed. It says nothing
+      about the system. None when ``lower`` is itself the best guarantee of the model.
     """
 
     lower: np.ndarray
@@ -753,6 +822,7 @@ class ProbabilityBounds:
     controller: Any
     guarantee: Guarantee
     horizon: int | None
+    limit: np.ndarray | None = field(default=None, kw_only=True)
 
     def at(self, x) -> tuple:
         """``(lower, upper)`` at the state ``x`` (or at each row of ``x``); (0, 1) when no
@@ -808,7 +878,7 @@ def _masks(abstraction, A) -> tuple:
     witness has a number ``outside`` and is no :class:`CellOrOutside`): some of these states may
     lie in ``A`` and others not, whatever the mask says, so it is in doubt (R-0127, items 5, 6)."""
     r, abst = abstraction.relation, abstraction.abstract
-    n = abst.stochastic_transitions().n_states
+    n = abst.stochastic_model().n_states
     if isinstance(A, np.ndarray):
         mask = np.asarray(A)
         if mask.dtype != bool or mask.shape != (n,):
@@ -884,7 +954,10 @@ def _covers_inputs(abstraction) -> bool:
     outside state of :class:`CellOrOutside` one enabled input with every distribution is enough."""
     U = getattr(abstraction.relation.interface, "partition", None)
     space = abstraction.concrete.input_space
-    model = abstraction.abstract.stochastic_transitions()
+    model = abstraction.abstract.stochastic_model()
+    if isinstance(abstraction.relation.interface, SameInput) and isinstance(model.input_set, Box):
+        A = model.input_set
+        return bool(_inside_box(space, A.lo, A.hi) and np.all(model.can_act))
     if not isinstance(abstraction.relation.interface, CellInputs):
         return False
     if isinstance(U, FinitePointPartition):
@@ -895,6 +968,15 @@ def _covers_inputs(abstraction) -> bool:
     if isinstance(abstraction.relation.witness, CellOrOutside):
         full = np.delete(full, abstraction.relation.witness.outside)
     return bool(same and np.all(full))
+
+
+def _both(solve, inner, outer) -> tuple:
+    """``(low, high)``: ``solve(sets, upper)`` for the lower number on the inner sets and for the
+    upper number on the outer ones; once when they are the same sets."""
+    if np.array_equal(inner, outer):
+        result = solve(inner, True)
+        return result, result
+    return solve(inner, False), solve(outer, True)
 
 
 def probability_bounds(
@@ -930,6 +1012,9 @@ def probability_bounds(
     ``model``: a finite model of it, such as :func:`interval_abstraction` builds; the numbers are
     then per state of ``model``.
 
+    A model with input vectors (:func:`~ddma.core.vector_input_abstraction`) gives a controller that
+    holds vectors, and ``limit`` beside the two numbers (``R-0269``).
+
     ``upper`` holds for controllers whose input answers some abstract input that is enabled in
     the cell of the state. When these are all inputs of the system, the claim says so."""
     r = abstraction.relation
@@ -958,14 +1043,14 @@ def probability_bounds(
             raise TypeError("model must answer its inputs by the cells of an input partition")
         # epsilon and delta hold for the inputs of the abstract system only
         _check_inputs(model.relation.interface.partition, abstraction.abstract.input_space)
-    elif not has(abstraction.abstract, FiniteStochasticDynamics):
+    elif not has(abstraction.abstract, FiniteStochasticModel):
         raise ValueError("the abstract system is not finite: give a finite model of it")
     N = None if horizon is None else _steps(horizon)
     finite = abstraction if model is None else model
     levels = [a.relation for a in (abstraction, model) if a is not None]
     if N is None:
         _no_error_per_step(levels)
-    transitions = finite.abstract.stochastic_transitions()
+    transitions = finite.abstract.stochastic_model()
     none = np.zeros(transitions.n_states, bool)
 
     def masks(A):
@@ -973,19 +1058,24 @@ def probability_bounds(
 
     S_in, S_out = (~none, ~none) if safe is None else masks(safe)
     if target is None:
-        low = transitions.safety_probability(S_in, N)
         outside = _doubtful(finite)
         if outside is None:
-            high = transitions.safety_probability(S_out, N)
+            low, high = _both(
+                lambda S, up: transitions.safety_probability(S, N, upper=up), S_in, S_out
+            )
         else:  # it has no input, and the run may still be safe there for ever
+            low = transitions.safety_probability(S_in, N, upper=False)
             done = none.copy()
             done[outside] = S_out[outside]
             high = transitions._staying(S_out, done, N)
     else:
         T_in, T_out = masks(target)
         A_in, A_out = (none, none) if avoid is None else masks(avoid)
-        low = transitions.reach_avoid_probability(T_in, A_out | ~S_in, N)
-        high = transitions.reach_avoid_probability(T_out, A_in | ~S_out, N)
+        low, high = _both(
+            lambda G, up: transitions.reach_avoid_probability(*G, N, upper=up),
+            np.array([T_in, A_out | ~S_in]),
+            np.array([T_out, A_in | ~S_out]),
+        )
     approximate = r.kind == APPROXIMATE
     gap = 0.0
     if N is not None:
@@ -1005,11 +1095,11 @@ def probability_bounds(
             else "controllers whose input at each step answers an abstract input enabled in the "
             "cell"
         )
-    acts = transitions.enabled_mask.any(axis=1)
+    acts = transitions.can_act
     if (outside := _doubtful(finite)) is not None:
         acts = np.delete(acts, outside)
         conditions += "; leaving the grid counts as a failure in lower and a success in upper"
-    if not acts.all():
+    if not np.all(acts):
         conditions += "; a run that reaches a state without an enabled abstract input has failed"
     item = "R-0100, items 1, 2" if memory else "R-0096, item 6"
     sources = (
@@ -1017,13 +1107,17 @@ def probability_bounds(
         if approximate
         else (Citation(_BADINGS, "Def. 7 (the relation); the bounds: R-0096, item 2"),)
     )
+    if has(finite.abstract, FiniteStochasticDynamics):
+        solver = ("R-0089",) if N is not None else ("R-0095",)
+    else:
+        solver = ("R-0269", "R-0137" if N is not None else "R-0142")
     guarantee = Guarantee(
         ValueBounds(
             specification or ("safety" if target is None else "reach-avoid"), N, conditions
         ),
         sources=sources,
         depends_on=abstraction.guarantees + (() if model is None else model.guarantees),
-        results=((_MEMORY,) if memory else ()) + (_RESULT, "R-0089" if N is not None else "R-0095"),
+        results=((_MEMORY,) if memory else ()) + (_RESULT, *solver),
         note="bounds elementary, proved in R-0096; the controller sees the exact state; noise "
         "independent over time; not rounded outward",
     )
@@ -1034,7 +1128,9 @@ def probability_bounds(
     else:
         inner = RefinedPolicy(low.policy, model, guarantee)
         controller = RememberingPolicy(abstraction, guarantee, inner=inner, recovery=recovery)
-    return ProbabilityBounds(lower, upper, controller, guarantee, N)
+    # what is guaranteed is also reached with helpful distributions
+    limit = None if low.limit is None else np.clip(low.limit - gap, lower, upper)
+    return ProbabilityBounds(lower, upper, controller, guarantee, N, limit=limit)
 
 
 def _refine_policy(controller, abstraction: Abstraction) -> RefinedPolicy:
