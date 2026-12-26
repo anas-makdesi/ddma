@@ -18,9 +18,9 @@ Two points hold for many methods and are not repeated:
 
 | Method | Left to do |
 |---|---|
-| [Liu and Ozay 2016](../methods/liu2016finite.md) | delays and lost measurements for controllers that see only measurements; delay plots, map of winning states, state count and timings |
+| [Liu and Ozay 2016](../methods/liu2016finite.md) | delays shorter than a sampling period (the input then changes within a period); delay plots, map of winning states, state count and timings |
 | [Majumdar, Ozay and Schmuck 2020](../methods/majumdar2020abstraction.md) | boxes open on one side, so that a state on a cell face is told apart (block size 0.2); their refinement method and second example; Büchi goals at run time |
-| [Step lengths](../guides/time.md) | step lengths chosen by the system (event-triggered, timed abstractions); distances that allow a timing mismatch |
+| [Step lengths](../guides/time.md) | step lengths chosen by the system (event-triggered, timed abstractions); [distances that forgive small delays](../getting-started/concepts.md): one clock per part, events that change their order |
 | [Implicit equations](../guides/implicit.md) | the reachability method of Althoff and Krogh with the 14-bus power grid; index above 1; limits on the solved variables in specifications |
 | [Sets](../guides/sets.md) | the other order reductions of Kopetzki et al. 2017 and the Chisci-based one of Scott et al. 2016; sampling of constrained zonotopes |
 | [Families of abstractions](../guides/families.md) | a yes from an abstraction that holds its input for several steps, counted for the original system when every step in between is checked |
@@ -35,7 +35,8 @@ Two points hold for many methods and are not repeated:
 | [Habeeb, Gupta and Prabhakar 2024](../methods/habeeb2024approximate.md) | joint bounds for the difference of two nearly equal networks; the gap only for inputs as close as the runs really are; other norms, to make $h$ smaller; nonlinear plants; the VCAS networks of Tables II and III |
 | [Kloetzer and Belta 2008](../methods/kloetzer2008fully.md) | an entry in the comparison, which needs a closed loop in continuous time |
 | [Symmetries](../guides/symmetry.md) | the translation-invariant abstraction for the other vehicle benchmarks (10 s against 424 s in the one case tried) |
-| [Zamani et al. 2018](../methods/zamani2018symbolic.md) | an unknown disturbance on the plant behind a network; measurement errors together with delays |
+| [Zamani et al. 2018](../methods/zamani2018symbolic.md) | the vehicle of Table 1 once its obstacles are known |
+| [Yang and Ozay 2021](../methods/yang2021missing.md) | early packets used before their largest delay; a blind first input together with delays; losses with probabilities |
 | [Girard and Gössler 2020](../methods/girard2020safety.md) | reach goals with sequences of different lengths; the models with noise of 2015 and 2017; the examples of the tool QUEST |
 | [Ait Si et al. 2026](../methods/aitsi2026specification.md) | a comparison column "tolerated extra disturbance"; models on a tilted grid |
 | [Calbert et al. 2024](../methods/calbert2024memoryless.md) | feedbacks chosen separately for each cell; cells that are not boxes; the published version; rounding errors made while computing the boxes |

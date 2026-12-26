@@ -97,6 +97,7 @@ from .costs import (
 )
 from .coverage import MostStates, most_states_guarantee, success_probability
 from .data import TransitionData, as_transition_arrays
+from .delays import Clocked, TimedError, TimedOutputs, TimeTolerance, with_clock
 from .descriptor import LinearDescriptorSystem, consistent_subspace
 from .durations import (
     Durations,
@@ -230,6 +231,7 @@ from .knowledge import (
     build_knowledge_abstraction,
 )
 from .labels import BoxTests, CellLabels, box_tests, label_balls, label_cells
+from .losses import ReadingLosses
 from .ltl import Formula, parse_ltl
 from .maps import ModelMap, SetValuedMap, UnknownMap
 from .matrix_zonotope import ConstrainedMatrixZonotope, MatrixZonotope
@@ -448,6 +450,7 @@ from .systems import (
     UnknownSystem,
     with_output,
 )
+from .timed_goals import DeadlineTooShort, TimedFormula, always, eventually, release, until
 from .timedomain import (
     ContinuousTime,
     DiscreteTime,
@@ -593,6 +596,7 @@ __all__ = [
     "KnowledgeAbstraction",
     "KnowledgeController",
     "build_knowledge_abstraction",
+    "ReadingLosses",
     "MeasuredOracle",
     "Measurement",
     "ReadingConsistency",
@@ -702,6 +706,17 @@ __all__ = [
     "PerStep",
     "StepCounted",
     "with_step_counter",
+    "Clocked",
+    "TimedError",
+    "TimedOutputs",
+    "TimeTolerance",
+    "with_clock",
+    "DeadlineTooShort",
+    "TimedFormula",
+    "always",
+    "eventually",
+    "release",
+    "until",
     "CellMembership",
     "CornerOrder",
     "OrderedInputPoints",

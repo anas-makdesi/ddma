@@ -11,6 +11,7 @@ BIB = ROOT / "docs" / "references.bib"
 
 # fields BibTeX requires for each entry type used here
 REQUIRED = {
+    "techreport": {"author", "title", "institution", "year"},
     "article": {"author", "title", "journal", "year"},
     "inproceedings": {"author", "title", "booktitle", "year"},
     "incollection": {"author", "title", "booktitle", "publisher", "year"},

@@ -43,17 +43,19 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from types import MappingProxyType
 from typing import Any
 
 from .abstractions import Abstraction
 from .automata import Automaton
+from .delays import _DOWN, TimedError, TimedOutputs, _exact, _sum
 from .guarantees import Assumption, ChainTransfer, Citation, Guarantee, SpecificationSatisfied
 from .ltl import Formula, parse_ltl
 from .metrics import PerStep
 from .relations import (
+    _WITH_CLOCK,
     AtStep,
     Distance,
     Equal,
@@ -64,6 +66,7 @@ from .relations import (
     RelationError,
 )
 from .specifications import TemporalSpecification
+from .timed_goals import DeadlineTooShort, TimedFormula
 from .timedomain import ContinuousTime, DiscreteTime, TimeScope
 
 __all__ = [
@@ -158,7 +161,15 @@ def _steps_rule(features, relation, abstraction):
     return "steps" in features, ""
 
 
+def _delay(relation):
+    """The :class:`~ddma.core.TimeTolerance` of a relation between systems with a clock."""
+    e = relation.precision.epsilon
+    return e.time if isinstance(e, TimedError) else None
+
+
 def _time_rule(features, relation, abstraction):
+    if _delay(relation) is not None:  # the clock is part of the outputs that are compared
+        return "steps" in features, ""
     if ("time" in features and _continuous(abstraction)) or (
         "steps" in features and _fixed_period(abstraction) is not None
     ):
@@ -172,6 +183,8 @@ def _time_rule(features, relation, abstraction):
 def _between_rule(features, relation, abstraction):
     if "between" not in features:
         return False, ""
+    if _delay(relation) is not None:
+        return False, "compares the systems at their moves only"
     scope = None if abstraction is None else abstraction.time_scope
     if scope is None or scope.kind != "all_times":
         return False, "is not known to hold at all times: " + (
@@ -221,6 +234,8 @@ def _outputs(relation) -> _Outputs:
     counted = isinstance(m, AtStep) or isinstance(eps, PerStep)
     if isinstance(m, AtStep):
         m = m.inner
+    if isinstance(m, TimedOutputs) and isinstance(eps, TimedError):
+        m, eps = m.inner, eps.value
     exact = Precision(eps).exact
     ordered, sets = isinstance(m, OrderedOutputs), isinstance(m, OutputInclusion)
     if m is None or isinstance(m, Equal) or ordered or sets:
@@ -346,10 +361,10 @@ class Goal:
         text = s if isinstance(s, str) else getattr(s, "name", "") or str(s)
         if isinstance(s, Automaton):
             text = f"automaton over {', '.join(s.aps)}" if s.aps else "automaton"
-        elif len(text) > 80:
+        elif len(text) > 80 and not isinstance(s, TimedFormula):  # its limits are never dropped
             text = type(s).__name__
         if self.within is not None:
-            text += f", within {self.within:g} units of time"
+            text += f", within {self.within:.15g} units of time"
         return text + (", at all times" if self.at_all_times else "")
 
 
@@ -464,6 +479,8 @@ class CarryOver:
       are equal;
     - ``steps``: for a goal with a time bound, the number of moves in which the abstraction has
       to meet it, None when the bound is used as it is or there is none;
+    - ``on_model``: the harder :class:`Goal` that the abstraction has to meet when the real
+      system may be early or late (R-0237, new), None when it is the goal itself;
     - ``time_scope``: where in time the goal then holds; ``sources``, ``results``: citations
       and theory-register IDs of the transfer."""
 
@@ -476,6 +493,7 @@ class CarryOver:
     margin: Any = None
     steps: int | None = None
     time_scope: Any = None
+    on_model: Any = None
     sources: tuple = ()
     results: tuple = ()
 
@@ -497,6 +515,8 @@ class CarryOver:
             )
         if self.time_scope is not None:
             out += " " + self.time_scope.describe()
+        if self.on_model is not None:
+            out += f"; the abstraction has to meet the harder goal ({self.on_model.describe()})"
         if self.steps is not None:
             out += f"; on the abstraction it has to be met within {self.steps} moves"
         return out + "".join("; " + c for c in self.conditions)
@@ -516,6 +536,7 @@ class CarryOver:
             "time_scope": None if self.time_scope is None else self.time_scope.to_dict(),
             "sources": [s.to_dict() for s in self.sources],
             "results": list(self.results),
+            **({} if self.on_model is None else {"on_model": self.on_model.describe()}),
         }
 
     def guarantee(
@@ -538,6 +559,9 @@ class CarryOver:
             assumptions = (*assumptions, Assumption("horizon", text, certified=False))
         if self.steps is not None:
             note = "; ".join(x for x in (note, f"met within {self.steps} moves") if x)
+        if self.on_model is not None:
+            harder = f"the abstraction meets the harder goal: {self.on_model.describe()}"
+            note = "; ".join(x for x in (note, harder) if x)
         return Guarantee(
             SpecificationSatisfied(name),
             assumptions=assumptions,
@@ -588,7 +612,14 @@ def _ask(goal, needs, relation, abstraction, transfer, asked=None):
     if kept is None:
         return [*reasons, f"{who} does not state which goals it keeps for {transfer!r}"], []
     out = _outputs(relation)
-    needs = set(needs) | ({"margin"} if out.close else set())
+    delay = _delay(relation)
+    delayed = delay is not None and not delay.exact
+    needs = set(needs) | ({"margin"} if out.close or delayed else set())
+    if delayed and transfer == "negative":
+        reasons.append(
+            f"{who} lets the real system be early or late, and no result is known by which "
+            "'no controller' then carries over"
+        )
     for name in [n for n in _FEATURES if n in needs]:
         f = _FEATURES[name]
         ok, why = name in kept, ""
@@ -617,6 +648,15 @@ def _ask(goal, needs, relation, abstraction, transfer, asked=None):
             "the abstraction has to meet the goal with a margin: a state counts as inside "
             "(outside) a set of the goal only if every output within the precision of the "
             "relation is"
+        )
+    if delayed:
+        conditions.append(
+            f"move by move, the clock of the real system is {delay.describe()} against the clock "
+            "of the abstraction, both start at 0, and all parts of the system share this one clock"
+        )
+        conditions.append(
+            "the sets of the goal speak of the outputs y, not of the clock: times are written as "
+            "limits of a timed formula (ddma.core.eventually, always)"
         )
     if out.sets:
         conditions.append(
@@ -672,6 +712,10 @@ def carry_over(goal, abstraction, transfer: str | None = None, *, inputs=None) -
             () if reasons else tuple(dict.fromkeys((*conditions, *declared))), **known,
         )  # fmt: skip
 
+    if relation is not None and _delay(relation) is not None:
+        why = _clock_unfit(relation)
+        if why:
+            return answer([why])
     if relation is None:
         return _chain(goal, needs, abstraction, transfer, answer)
     asked, given = None, relation.transfers
@@ -688,16 +732,29 @@ def carry_over(goal, abstraction, transfer: str | None = None, *, inputs=None) -
     if reasons:
         return answer(reasons)
     k = relation.kind_record
-    steps, period = None, _fixed_period(abstraction)
-    if goal.within is not None and period is not None:
-        steps = _periods(goal.within, period)
+    steps, period, on_model, results = None, _fixed_period(abstraction), None, k.goal_results
+    within, delay = goal.within, _delay(relation)
+    if delay is not None:
+        if transfer == "control":
+            results = (*results, "R-0236")
+        period = getattr(getattr(abstraction, "abstract", None), "period", None)
+        if not delay.exact and "time" in needs:
+            on_model, why = _harder_goal(goal, delay)
+            if why:
+                return answer([why])
+            within, results = on_model.within, (*results, "R-0237")
+    if within is not None and period is not None:
+        steps = _periods(within, period)
     return answer(
         (), conditions,
-        margin=relation.precision if _outputs(relation).close else None,
+        margin=relation.precision
+        if _outputs(relation).close or (delay is not None and not delay.exact)
+        else None,
         steps=steps,
         time_scope=None if abstraction is None else abstraction.time_scope,
+        on_model=on_model,
         sources=k.goal_sources or k.sources,
-        results=k.goal_results,
+        results=results,
     )  # fmt: skip
 
 
@@ -767,6 +824,60 @@ def cell_controller_guarantee(
     return answer, g, ""
 
 
+def _clock_unfit(relation) -> str:
+    """Why a relation with a time tolerance compares no clocks or is of a kind without a result
+    for them, or ``""`` (an :class:`~ddma.core.Abstraction` refuses such a relation itself)."""
+    if relation.kind not in _WITH_CLOCK:
+        return f"the relation ({relation.kind}) is not known to carry anything over with a clock"
+    if not isinstance(relation.output_match, TimedOutputs):
+        return f"the relation ({relation.kind}) has a time tolerance but compares no clocks"
+    return ""
+
+
+def _harder_goal(goal, delay):
+    """``(goal for the model, "")`` when the real system may be early or late, or
+    ``(None, reason)`` when no rule applies."""
+    s = goal.specification
+    if isinstance(s, TemporalSpecification) and s.formula is not None:
+        s = s.formula
+    within = goal.within
+    if within is not None:
+        if not _one_event(s):
+            return None, (
+                "it is not clear from which event the time limit of the goal counts: write it as a "
+                "timed formula (ddma.core.eventually, always), where every limit says so"
+            )
+        if not _exact(within) > _exact(delay.late):
+            return None, (
+                f"the time limit {within:g} leaves the abstraction no time when the real system "
+                f"may be {delay.describe()}"
+            )
+        within = _sum(within, -delay.late, toward=_DOWN)
+    if isinstance(s, TimedFormula):
+        try:
+            return replace(goal, specification=s.harder(delay), within=within), ""
+        except DeadlineTooShort as e:
+            return None, f"a time limit of the goal is too short: {e}"
+    if "time" in _needs_of(goal.specification):
+        return None, (
+            f"no rule is known for the time limits inside a {type(s).__name__} when the real "
+            "system may be early or late: write the goal as a timed formula (ddma.core.eventually)"
+        )
+    return replace(goal, within=within), ""
+
+
+def _one_event(s) -> bool:
+    """Whether the goal is that one thing happens, counted from the start (``a U b``)."""
+    if isinstance(s, str) and s in NAMED_GOALS:
+        return s == "reach_avoid"
+    try:
+        f = TimedFormula.of(s)
+    except TypeError:
+        return False
+    plain = ("true", "false", "ap", "not", "and", "or")
+    return f.op == "U" and all(n.op in plain for a in f.args for n in a._nodes())
+
+
 def _chain(goal, needs, abstraction, transfer, answer) -> CarryOver:
     claims = [g for g in abstraction.guarantees if isinstance(g.claim, ChainTransfer)]
     if not claims or len(abstraction.steps) != 2:
@@ -782,6 +893,8 @@ def _chain(goal, needs, abstraction, transfer, answer) -> CarryOver:
     steps = abstraction.steps
     if any(step.relation is None for step in steps):
         return answer([*reasons, f"{rule} joins a step that is a chain itself: ask each step"])
+    if any(_delay(step.relation) is not None for step in steps):
+        return answer([*reasons, f"{rule} is not known for systems with a clock in the output"])
     sampled = steps[0].relation.kind == "simulation_function"
     for step in steps:
         # a two-sided simulation gives controllers by the rule of the chain, not by itself: what

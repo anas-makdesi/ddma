@@ -167,6 +167,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0227](R-0227.md) | one step of dynamic programming on the finite model of a network from one small table per part, without the full table; with joint inputs, an extra state for the outside, its cost, and small probabilities dropped per part [elementary] | Esmaeil Zadeh Soudjani, Abate and Majumdar 2015 (`soudjani2015dynamic`), Secs. 3, 4; Boutilier, Dearden and Goldszmidt 2000 (`boutilier2000stochastic`) | {class}`ddma.core.FactoredTransitions` |
 | [R-0239](R-0239.md) | contracts with a time limit between the parts of a network in discrete time (timetables, deadlines, back within): composition of safety promises [published]; checks with monitors, sets of states per monitor state, controllers of single parts, timetables from attractors [elementary]; "some day" does not compose | published, additions elementary; Abadi and Lamport 1995 (`abadi1995conjoining`), Thm. 3; Apaza-Perez and Girard 2021 (`apazaperez2021compositional`), Alg. 1 | {func}`ddma.core.check_contracts`, {class}`ddma.core.Promise`, {mod}`ddma.methods.promise_control`, {mod}`ddma.methods.attractivity_contracts` |
 | [R-0241](R-0241.md) | promises between the parts of a network that hold with a probability for the whole run: product rule for independent noise, sum of the failures for shared noise [published]; one step-by-step proof for groups of parts, computing the numbers part by part, equal shares, the coin that comes back [elementary] | published, additions elementary; Lavaei et al. 2023 (`lavaei2023compositional`), Thm. 3.3; Kazemi et al. 2024 (`kazemi2024assume`), Thm. 10; Vin et al. 2025 (`vin2025scenicprover`), Thm. 4 | {func}`ddma.core.joint_probability`, {func}`ddma.core.check_contracts`, {func}`ddma.methods.random_promise_control.control_random_part` |
+| [R-0266](R-0266.md) | controllers whose readings have an error and arrive late or not at all: held packets make a game with late inputs that never needs the present state; lost readings as an automaton next to a knowledge box or a set of cells; first instants [elementary] | published ideas for exactly known states, joined form elementary; Chen et al. 2018 (`chen2018unsure`), Lemma 1, Remark 1; Yang and Ozay 2021 (`yang2021missing`), Assumption 1, Sec. 4 | {mod}`ddma.methods.late_readings`, {class}`ddma.core.ReadingLosses` |
 | [R-0269](R-0269.md) | a finite model of a random system that keeps the input vectors of the system: what it proves for every controller of the system, also without a time limit, and why no measurable choice of an input is needed; a bound on what the best input of a box can reach [elementary] | Delimpaltadakis et al. 2023, Secs. 5.1, 5.2 (expected rewards, stated without proof); Dutreix, Huh and Coogan 2022, Defs. 5, 6 and Sec. 5.3; rest elementary, written out | {func}`ddma.core.vector_input_abstraction`, {class}`ddma.core.VectorInputTransitions` |
 
 ## New results (statements kept private until published)
@@ -220,6 +221,9 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0180 | grids along two slanted directions: each is a codebook with one straight-line extra coordinate (R-0176), and a lower bound on the number of regions that two unstable states need | elementary (2026-12-24); no novelty claimed | not claimed in code |
 | R-0181 | finite model of a hybrid system (regions, guards, resets) with steps of fixed length: related by a feedback refinement when pairs that could leave a region or jump twice are refused | new, reviewed (2026-12-24) | {func}`~ddma.core.build_hybrid_abstraction` |
 | R-0230 | several jumps in one step of a hybrid system: feedback refinement when every run makes at most $K$ jumps (`max_jumps`), found by following the place and the time of each jump | new, reviewed (2026-12-25) | {func}`~ddma.core.build_hybrid_abstraction` |
+| R-0236 | a controller found on a model refines to a real system that is a little early or late, when both carry a clock in the output | new, reviewed (2026-12-26); elementary | {func}`~ddma.core.carry_over`, {mod}`ddma.core.delays` |
+| R-0237 | the harder deadlines a model must meet when the real system may be early or late, with separate limits, and the number of moves of fixed length; with one tolerance for both directions the rules are published (Henzinger et al. 2005; Florescu et al. 2006; Quesel et al. 2011, Thm. 2, from the start only) | new, reviewed (2026-12-26); elementary | {meth}`ddma.core.TimedFormula.harder` |
+| R-0238 | order of events of two parts that each have their own delay: the gap the model needs | new, reviewed (2026-12-26); elementary | {meth}`ddma.core.TimeTolerance.gap_before` |
 
 ## Retired IDs
 
@@ -361,5 +365,6 @@ R-0223
 R-0227
 R-0239
 R-0241
+R-0266
 R-0269
 ```
