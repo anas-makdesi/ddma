@@ -1500,6 +1500,28 @@ R-0183); see :doc:`../methods/girard2012synthesis`.
 .. autofunction:: ddma.methods.simplex_control.simplex_feedback
 .. autofunction:: ddma.methods.simplex_control.invariance_feedback
 
+Hybridization on a mesh (``ddma.methods.hybridization``)
+--------------------------------------------------------
+
+A nonlinear system replaced by affine or multi-affine ones on the cells of a mesh, and its reachable
+set for all times (Asarin, Dang and Girard 2007; R-0218); see
+:doc:`../methods/asarin2007hybridization`.
+
+.. automodule:: ddma.methods.hybridization
+   :no-members:
+
+.. autoclass:: ddma.methods.hybridization.MeshHybridization
+   :members: error, precision, linear_bounds, violation, hybrid_system, guarantee
+.. autofunction:: ddma.methods.hybridization.reachable_cells
+.. autoclass:: ddma.methods.hybridization.ReachableCells
+   :members: contains, hull
+.. autofunction:: ddma.methods.hybridization.affine_pieces
+.. autofunction:: ddma.methods.hybridization.lipschitz_error
+.. autofunction:: ddma.methods.hybridization.curvature_error
+.. autofunction:: ddma.methods.hybridization.multiaffine_error
+.. autofunction:: ddma.methods.hybridization.trace_distance
+.. autofunction:: ddma.methods.hybridization.attractor_precision
+
 Timed automata (``ddma.methods.timed_automata``)
 ------------------------------------------------
 

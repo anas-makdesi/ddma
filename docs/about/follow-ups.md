@@ -29,6 +29,7 @@ Two points hold for many methods and are not repeated:
 | [Tabuada and Pappas 2006](../methods/tabuada2006linear.md) | more general observation regions |
 | [Makdesi and Zamani 2026](../methods/makdesi2026rectangular.md) | a finer cruise control grid in place of Example 3; the lower bounds on the best volume that would show how far the end point is from the best grid |
 | [Girard and Martin 2012](../methods/girard2012synthesis.md) | an entry in the comparison, which needs a closed loop in continuous time; outside disturbances; a target of which only a part is kept invariant; error boxes worked out automatically |
+| [Asarin, Dang and Girard 2007](../methods/asarin2007hybridization.md) | a mesh refined where the error is large; exact crossing of cell borders with polyhedra; systems that are hybrid from the start; an entry in the comparison for reachable sets for all times, which needs a benchmark |
 | [Alur and Dill 1994](../methods/alur1994theory.md) | endless runs with zones in place of regions; the untimed automaton as an input of the synthesis solvers; a controller for timed automata (a game) |
 | [Behrmann et al. 2006](../methods/behrmann2006lower.md) | the coarser inclusion test of Herbreteau et al. 2016; a compiled search for more than about 10,000 states; the counts of Table 2 with the authors' own models |
 | [Kloetzer and Belta 2008](../methods/kloetzer2008fully.md) | an entry in the comparison, which needs a closed loop in continuous time |

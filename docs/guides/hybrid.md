@@ -141,7 +141,9 @@ Both readings are tested against the old records; the old ones are unchanged.
   {doc}`Girard and Martin 2012 <../methods/girard2012synthesis>` use the rule: their mode changes
   when the state reaches a cell border. {doc}`Timed automata
   <../methods/alur1994theory>` (Alur and Dill 1994) use both: their steps end with an event, and
-  what is checked is the order of the events.
+  what is checked is the order of the events. The {doc}`hybridization of a
+  nonlinear system on a mesh <../methods/asarin2007hybridization>` (Asarin, Dang and Girard 2007)
+  is a hybrid system in continuous time with one mode per cell and no controller.
 - Cells that are not boxes. Boxes of any size and place work in every mode
   ({class}`~ddma.core.AdaptiveBoxPartition`, {class}`~ddma.core.BoxPartition`).
 - MATLAB has no hybrid systems yet.

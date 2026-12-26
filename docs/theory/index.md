@@ -160,6 +160,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0184](R-0184.md) | timed automata checked on the finite automaton of clock regions: a relation that compares the order of events and not the delays, runs in which time grows, inclusion in a deterministic timed automaton; the condition for events at equal times, a rule for the times of a run, a specification about some of the events [elementary] | published, additions elementary; Alur and Dill 1994 (`alur1994theory`), Defs. 4.3 to 4.11, Lemma 4.13, Thms. 4.14, 4.16, 6.6, 7.8 | {mod}`ddma.methods.timed_automata`, {mod}`ddma.synthesis.emptiness` |
 | [R-0206](R-0206.md) | learning from states read with an error: each reading counts for upper bounds at one shifted point and for lower bounds at the mirrored one; bounded slopes published; monotone maps without slope bounds, the shifted point in closed form and the known part [elementary] | published, additions elementary; Jin, Khajenejad and Yong 2022 (`jin2022datadriven`), Prop. 2, Thm. 1; one Lipschitz constant: Jin, Khajenejad and Yong 2020 (`jin2020datadriven`), Thm. 1 | {class}`ddma.PartitionedSimulatingMap`, {class}`ddma.MinimalSimulatingMap`, {class}`ddma.BoundedDerivativeModel` |
 | [R-0210](R-0210.md) | best cuts of a rectangular partition for a monotone model: cuts at data coordinates, one coordinate at a time, divide and conquer is exact; also for several outputs, other signs and bounds cut to a range | Makdesi and Zamani 2026 (CCTA), Prop. 2, Lemma 1, eqs. (8)-(18) | {func}`ddma.methods.partition_optimization.optimize_partition`, {func}`ddma.methods.partition_optimization.optimal_cuts` |
+| [R-0218](R-0218.md) | a nonlinear system replaced by affine or multi-affine ones on a mesh: every trajectory is kept, error bounds, distance after a finite time, attractors; an error bound without second derivatives, reachable cells for all times [elementary] | published with three corrections (Prop. 3, Thm. 4, Cor. 1), additions elementary; Asarin, Dang and Girard 2007 (`asarin2007hybridization`) |
 | [R-0220](R-0220.md) | reachable locations of a timed automaton found with zones, made larger with the largest numbers in comparisons from below and from above; numbers per location; letters at different times, zones inside others, a one-way simulation [elementary]; two corrections to a printed procedure that ddma does not use | published, additions known or elementary; Behrmann, Bouyer, Larsen, Pelánek 2006 (`behrmann2006lower`), Lemma 3, Prop. 2, Thm. 1; Behrmann, Bouyer, Fleury, Larsen 2003 (`behrmann2003static`), Thm. 1 | {mod}`ddma.methods.clock_zones` |
 
 ## New results (statements kept private until published)
@@ -343,5 +344,6 @@ R-0183
 R-0184
 R-0206
 R-0210
+R-0218
 R-0220
 ```

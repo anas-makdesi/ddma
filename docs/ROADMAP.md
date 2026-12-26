@@ -48,7 +48,7 @@ then the comparison of all methods. What is left on finished methods is in
 |---|---|---|
 | M0 Foundations | done; follow-ups mostly done | — |
 | M1 Core records and contracts | done (MATLAB help-text names left) | — |
-| M2 External methods, deterministic | 64 of 64 items done (M2.1 to M2.31, M2.33 to M2.64, M2.66); M2.2 in Python, its MATLAB twin later | waves 1 to 4, 7 to 14 |
+| M2 External methods, deterministic | 65 of 65 items done (M2.1 to M2.31, M2.33 to M2.66); M2.2 in Python, its MATLAB twin later | waves 1 to 4, 7 to 14 |
 | MS Specifications and synthesis | MS.1 done; games for any automaton acceptance in Python ([#109](https://github.com/anas-makdesi/ddma/pull/109)); patrol problem of Reissig et al. (MS.6) and which goals carry over (MS.3, [#341](https://github.com/anas-makdesi/ddma/pull/341)) done; next: MS.4, MS.5 | — |
 | M3 Sets beyond boxes | wave 5 done, M3.2 done in Python; left: MATLAB | wave 4 (partition core), wave 5 |
 | M4 Stochastic systems | M4.2, M4.4 to M4.11, M4.13 to M4.33 done, M4.1 and M4.3 done in Python | waves 6, 9 and 12 |
@@ -206,6 +206,7 @@ join the wave whose machinery they need.
 | 14 Hybrid systems and timing | 66 (methods catalogue) | Girard, Martin 2012 | M2.63 | done [#333](https://github.com/anas-makdesi/ddma/pull/333) |
 | 14 Hybrid systems and timing | 43 (methods catalogue) | Alur, Dill 1994 | M2.64 | done [#335](https://github.com/anas-makdesi/ddma/pull/335) |
 | 14 Hybrid systems and timing | 44 (methods catalogue) | Behrmann, Bouyer, Larsen, Pelánek 2006 | M2.66 | done [#338](https://github.com/anas-makdesi/ddma/pull/338) |
+| 14 Hybrid systems and timing | 50 (methods catalogue) | Asarin, Dang, Girard 2007 | M2.65 | done [#339](https://github.com/anas-makdesi/ddma/pull/339) |
 | before wave 5 | 28 | Saoud et al. 2026, complete abstractions | M5.3 | done but for the data-driven part [#178](https://github.com/anas-makdesi/ddma/pull/178), [#184](https://github.com/anas-makdesi/ddma/pull/184) |
 
 ## M0: Foundations
@@ -403,6 +404,7 @@ in wave order. MATLAB parity of each method is tracked on the [parity](guides/pa
 | M2.62 | **Gleizer, Mazo (HSCC 2021 and IEEE L-CSS 2021)**: when an event-triggered controller samples, and how often on average. Wave 14, methods catalogue #76. | Finite models of sampling times, where the length of a step is decided by the state. | done: Python [#329](https://github.com/anas-makdesi/ddma/pull/329) (`ddma.methods.event_triggered_traffic`, `ddma.synthesis.mean_cycle`, R-0182), no core change; small errors in the sources corrected; not reproduced: one count of states (84, printed 109), five of the nine columns with three states of the journal version; not in the comparison (computes no controller); MATLAB planned |
 | M2.63 | **Girard, Martin (IEEE TAC 2012)**: reach a target and stay in it with a controller that changes at cell borders. Wave 14, methods catalogue #66. | The first controller built on the hybrid part of the core, with steps that end at an event. | done: Python [#333](https://github.com/anas-makdesi/ddma/pull/333) (`ddma.methods.simplex_control`, R-0183), no core change; the pendulum's table reproduced with another choice of one matrix than printed; not in the comparison yet (needs a closed loop in continuous time); MATLAB planned |
 | M2.64 | **Alur, Dill (TCS 1994)**: timed automata, checked on the finite automaton of clock regions. Wave 14, methods catalogue #43. | The first finite model that keeps the order of events and forgets the times. | done: Python [#335](https://github.com/anas-makdesi/ddma/pull/335) (`ddma.methods.timed_automata`, `ddma.synthesis.emptiness`, R-0184); core: relation kind `time_abstract_simulation`; two figures of the source corrected; not in the comparison (computes no controller); zones not built; MATLAB planned |
+| M2.65 | **Asarin, Dang, Girard (Acta Informatica 2007)**: a nonlinear system replaced by simple ones on a mesh, and its reachable set for all times. Wave 14, methods catalogue #50. | The approximation behind the controllers on simplices (M2.63), here for analysis without control. | done: Python [#339](https://github.com/anas-makdesi/ddma/pull/339) (`ddma.methods.hybridization`, R-0218), no core change; three statements of the source corrected; one figure only roughly reproduced (an input voltage is not printed); in the comparison; MATLAB planned |
 | M2.66 | **Behrmann, Bouyer, Larsen, Pelánek (STTT 2006)**: which locations of a timed automaton can be reached, with sets of clock readings (zones). Wave 14, methods catalogue #44. | The same exact answer as with clock regions from far fewer states, whatever the size of the constants. | done: Python [#338](https://github.com/anas-makdesi/ddma/pull/338) (`ddma.methods.clock_zones`, R-0220), no core change; reachability only, endless runs stay with M2.64; one printed procedure of the source corrected (not used by ddma); Table 2 only in its order (its models are not printed); not in the comparison (computes no controller); MATLAB planned |
 
 Before each method's pull request, a short reading thread checks the suspected errors noted in
@@ -688,6 +690,7 @@ linked in the M0 and M1 tables.
 | [#345](https://github.com/anas-makdesi/ddma/pull/345) | M3.2 (cells of any size without noise) |
 | [#337](https://github.com/anas-makdesi/ddma/pull/337) | M3.2 (grid lines where they help most) |
 | [#341](https://github.com/anas-makdesi/ddma/pull/341) | MS.3 |
+| [#339](https://github.com/anas-makdesi/ddma/pull/339) | M2.65 |
 | [#322](https://github.com/anas-makdesi/ddma/pull/322) | M2.61 |
 | [#316](https://github.com/anas-makdesi/ddma/pull/316) | M2.58 |
 | [#314](https://github.com/anas-makdesi/ddma/pull/314) | M2.59 |
