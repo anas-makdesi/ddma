@@ -7,8 +7,8 @@ controller with a finite memory (:class:`~ddma.core.Plan`) for N steps, and chec
 **Search and check are separate.** The search may use any approximation. Its plan is then put
 together with the model (:class:`~ddma.core.PlanTransitions`) and the solver for models without
 readings computes, for each starting state :math:`q`, a probability of success ``lower[q]`` that
-the plan has whatever the adversary does (theory register R-0234; for exactly known sensors
-`galesloot2025pessimistic`, Thm. 1). A probability :math:`b` for the start enters twice only: it can
+the plan has whatever the adversary does (theory register R-0234; the product is that of
+`galesloot2025pessimistic`, Def. 4). A probability :math:`b` for the start enters twice only: it can
 choose the plan, and it weights these numbers, :math:`\\sum_q b(q)\\,\\mathrm{lower}(q)`. If
 :math:`b` is wrong, the numbers per starting state still hold.
 
@@ -32,10 +32,13 @@ itself, and succeeds only if the system is in the target at that moment.
   probabilities (`pineau2006anytime`, Sec. 2) is *not* valid for sets here, so it is not used.
 - ``"beliefs"``: the plans that are best for the probabilities :math:`b_t` of the state
   that can occur after the possible readings, starting from ``start`` (point-based backups,
-  `pineau2006anytime`, Table 1). It finds the best average when all probabilities are exactly known
-  and no :math:`b_t` had to be dropped, and good plans otherwise.
+  `pineau2006anytime`, Table 1 and Sec. 4). It finds the best average when all probabilities are
+  exactly known and no :math:`b_t` had to be dropped, and good plans otherwise.
 - ``"auto"``: whichever of the two gives the best plan for certain, if one of them stays within
   ``limit``; otherwise ``"beliefs"``. ``PlanResult.best`` says whether it is certain.
+
+**Drawing at random during the run** is not used. With exactly known probabilities it cannot improve
+the average. With sets it can (R-0234, item 2), so ``best`` compares only plans without it.
 
 Numbers are computed in double precision without outward rounding.
 """
@@ -135,10 +138,12 @@ def safety_plan(
 
     ``start`` (|Q|,): the probability of each starting state, needed for
     ``choose="average"``. ``places``: mask of the possible starting places, for
-    ``choose="worst"`` and :attr:`PlanResult.worst` (default: where ``start`` is positive, or all
-    states). ``plan``: check this plan instead of looking for one. ``limit``: how many plans
-    per step and input, or probabilities of the state per step, the search may keep. The other
-    options are explained in the module docstring."""
+    ``choose="worst"`` and :attr:`PlanResult.worst` (default: where ``start`` is positive;
+    without ``start``, all states from which some controller could succeed). Places from which no
+    controller can succeed are left out of the choice of the plan. ``plan``: check this plan
+    instead of looking for one. ``limit``: how many plans per step and input, or probabilities
+    of the state per step, the search may keep. The other options are explained in the module
+    docstring."""
     S = _mask(safe, model.n_states, "safe")
     goal = _Goal(np.zeros_like(S), ~S, S.astype(float), False)
 
@@ -211,7 +216,9 @@ def _solve(model, goal, check, ceiling, horizon, start, places, choose, search, 
     if places is not None:
         places = _mask(places, n, "places")
     else:
-        places = np.ones(n, bool) if start is None else start > 0
+        places = ceiling > 0 if start is None else start > 0
+        if not places.any():
+            places = np.ones(n, bool)
     if not places.any():
         raise ValueError("there must be a possible starting place")
     best = False
@@ -221,7 +228,11 @@ def _solve(model, goal, check, ceiling, horizon, start, places, choose, search, 
         if int(limit) < 1:
             raise ValueError("limit must be at least 1")
         finder = _Search(model, goal, _steps(horizon), int(limit))
-        plan, best = finder.find(start, places, choose, search)
+        # where no controller can succeed, every plan has 0 and the worst place says nothing
+        open_places = places & (ceiling > 0)
+        if not open_places.any():
+            open_places = places
+        plan, best = finder.find(start, open_places, choose, search)
     under = PlanTransitions(model, plan)
     r = check(under)
     lower, upper = (_at_start(model, plan, a, high) for a, high in ((r.lower, 0), (r.upper, 1)))
@@ -376,8 +387,14 @@ class _Search:
         return self.plan(level[self.pick(values, start, places, choose)])
 
     def stuck(self) -> int:
-        """A line for the case that no input can be applied in any undecided state."""
-        return self.line(0, [0] * self.model.n_readings)
+        """A line in which the plan ends although steps are left: nothing in the undecided states.
+        For the case that no input can be applied, or that no undecided state can occur."""
+        if "stuck" not in self.known:
+            self.known["stuck"] = len(self.inputs)
+            self.inputs.append(-1)
+            self.following.append(np.zeros(self.model.n_readings, np.int64))
+            self.values.append(self.goal.won.astype(float))
+        return self.known["stuck"]
 
     def choices(self, readings, p, entered, level):
         """Which lines may follow the readings: all combinations that can be better than others
@@ -409,12 +426,12 @@ class _Search:
     # ---------------------------------------------------------------------------- beliefs
     def from_beliefs(self, start, places, choose):
         """``(plan, best)`` from the probabilities of the state that can occur."""
-        b = places / places.sum() if start is None else start
         if choose == "average":
-            line, _, complete, _ = self.backups(b)
+            line, _, complete, _ = self.backups(start)
             return self.plan(line), complete and self.model.one_law
         # the plan for one starting probability, then the starting probability that is worst for
         # the plans found so far, and so on
+        b = places / places.sum()
         starts, rows, later = [], [], set()
         for _ in range(_ROUNDS):
             line, value, _, level = self.backups(b)
@@ -480,8 +497,8 @@ class _Search:
         else:
             look = _middle(*first.bounds(0))
             joint = (b[:, None] * look).T * self.goal.free
-        stages, complete = [], True
-        beliefs, weights, _ = self.gather(joint, joint.sum(axis=1))
+        stages = []
+        beliefs, weights, complete = self.gather(joint, joint.sum(axis=1))
         for t in range(self.steps):
             if t:
                 beliefs, weights, all_kept = self.after(beliefs, weights)

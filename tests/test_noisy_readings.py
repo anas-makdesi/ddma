@@ -364,6 +364,41 @@ def test_limit():
     assert not r.best and full.best and r.average <= full.average + 1e-12
 
 
+def test_dropped_probabilities_after_the_first_reading_are_reported():
+    m = two_rooms()
+    m = ReadingModel(m.transitions, m.readings, first=m.readings)
+    r = reach_avoid_plan(m, TARGET, None, 1, law(0.5), limit=1, search="beliefs")
+    assert not r.best
+    r = reach_avoid_plan(m, TARGET, None, 1, law(0.5), limit=2)
+    assert r.best and r.average == pytest.approx(0.85)
+
+
+def test_places_where_nobody_can_succeed_do_not_hide_the_worst_place():
+    r = reach_avoid_plan(two_rooms(), TARGET, None, 3, choose="worst")
+    assert r.places.tolist() == [True, True, True, False]
+    assert r.worst == pytest.approx(0.85)
+    r = reach_avoid_plan(two_rooms(), TARGET, None, 3, places=[True] * 4, choose="worst")
+    np.testing.assert_allclose(r.lower[:2], [0.85, 0.85])
+    assert r.worst == 0
+
+
+def test_beliefs_when_the_start_is_already_lost():
+    """The start has all its probability on an unsafe state, the possible place is another one."""
+    rng = np.random.default_rng(9)
+    for _ in range(10):
+        m = random_model(rng)
+        r, full = (
+            safety_plan(
+                m, [True, True, False], 4, [0, 0, 1], places=[False, True, False],
+                choose="worst", search=search,
+            )
+            for search in ("beliefs", "all")
+        )  # fmt: skip
+        assert 0.5 * full.worst < r.worst <= full.worst + 1e-12
+        lost = safety_plan(m, [True, True, False], 4, [0, 0, 1], search="beliefs")
+        assert lost.average == 0
+
+
 def test_no_input_can_be_applied():
     T = MarkovTransitions.from_dense([[[0, 0]], [[0, 1]]])
     m = ReadingModel(T, IntervalReadings(np.ones((2, 1))))

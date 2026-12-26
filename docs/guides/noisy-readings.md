@@ -32,12 +32,12 @@ r.average  # 0.901
 r.plan.inputs, r.plan.following  # the table
 ```
 
-The plan looks twice and takes exit B only if both looks say B. From A it fails only after two wrong looks, $1 - 0.15^2 = 0.9775$; from B it needs two right ones, $0.85^2 = 0.7225$; and
+The plan looks twice (leaving at once after a first look that says A would be just as good) and takes exit B only if both looks say B. From A it fails only after two wrong looks, $1 - 0.15^2 = 0.9775$; from B it needs two right ones, $0.85^2 = 0.7225$; and
 $0.7 \cdot 0.9775 + 0.3 \cdot 0.7225 = 0.901$.
 
 - **`lower` does not depend on the 70 %.** The starting probability chooses the plan and weights these numbers. The robot carries out the table without using it.
 - **`upper`**: this plan does not succeed more often. **`ceiling`**: no controller does, not even one that sees the state. It can be far too high, here 1.
-- **`best`**: whether ddma is sure that no plan does better.
+- **`best`**: whether ddma is sure that no plan does better. This compares plans that do not draw at random. For exactly known probabilities that loses nothing in the average; for ranges, or for the worst place, drawing can help (R-0234, item 2).
 - If the start is only known roughly, `r.average_between([0.6, 0.2, 0, 0], [0.8, 0.4, 0, 0])` gives the lowest average, 0.8755.
 
 ## If you do not trust the starting probability
@@ -65,7 +65,7 @@ The numbers hold even if the quality changes at every step inside its range. If 
 
 - **What is read may depend on the input**: give arrays `(inputs, states, readings)`.
 - **A reading before the first input**: `ReadingModel(..., first=...)`.
-- **Errors must be independent** from step to step, given the state. A constant unknown offset has to be part of the state.
+- **Errors**: whatever happened before, the probabilities of the next reading must lie in the ranges for the state. For an exactly known sensor this means independent errors. A constant unknown offset has to be part of the state.
 
 ## Being there, or knowing it
 

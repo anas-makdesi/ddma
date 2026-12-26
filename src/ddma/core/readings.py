@@ -30,8 +30,9 @@ probabilities are only known to lie in sets.
 the plan and the whole past. A sensor with one fixed but unknown quality is therefore covered,
 but the number can be lower than for a fixed quality (`bovy2024imprecise` compare such choices).
 
-**Independence.** Given the state just entered and the input, the reading must not depend on
-earlier errors. A constant unknown offset has to be part of the state.
+**Independence.** Given the state just entered, the input and the whole past, the law of the reading
+must lie in its set. For an exactly known sensor this means that its errors are independent. A
+constant unknown offset has to be part of the state.
 
 Finding plans is in :mod:`ddma.synthesis.noisy_readings`. The class structure is a software design
 (new; no published source).

@@ -569,10 +569,17 @@ def check(
 
 
 # ------------------------------------------------------------------------ noisy readings
+#: PRISM's stopping threshold, passed on explicitly
+_POMDP_STOP = 1e-6
+
+
 @dataclass
 class PrismReadingBounds:
     """Bounds from PRISM on the largest probability of success with noisy readings, averaged over
     the starting probability: some plan reaches ``lower``, none exceeds ``upper`` (up to rounding).
+    PRISM stops iterating when a sweep changes no value by more than 1e-6. The later sweeps change
+    no more than that each, and at most ``horizon`` + 1 of them matter, so ``upper`` is PRISM's
+    number plus (``horizon`` + 1) 1e-6.
     ``seconds`` and ``log`` as in :class:`PrismResult`."""
 
     lower: float
@@ -683,6 +690,7 @@ def check_readings(
                 f.writelines(f"{s} {k} {t} {float(p)!r} {seen[t]}\n" for t, p in row)
         Path(f"{base}.lab").write_text('0="init" 1="deadlock" 2="good"\n0: 0\n1: 2\n')
         opts = ["-explicit", "-pf", 'Pmax=? [ F "good" ]', "-gridresolution", str(int(resolution))]
+        opts += ["-epsilon", repr(_POMDP_STOP)]
         if java_memory is not None:
             opts += ["-javamaxmem", java_memory]
         t0 = time.perf_counter()
@@ -698,4 +706,6 @@ def check_readings(
     found = re.findall(r"^Result bounds: \[([^,\]]+),([^\]]+)\]", out, re.M)
     if res.returncode != 0 or errors or not found:
         raise PrismError("\n".join(errors) or f"PRISM failed ({res.returncode}): {out[-2000:]}")
-    return PrismReadingBounds(float(found[-1][0]), float(found[-1][1]), seconds, out)
+    lower, upper = map(float, found[-1])
+    upper = min(1.0, upper + (int(horizon) + 1) * _POMDP_STOP)
+    return PrismReadingBounds(lower, upper, seconds, out)

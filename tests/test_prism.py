@@ -16,6 +16,7 @@ import pytest
 import test_noisy_readings as rooms
 from test_stochastic_synthesis import on_labels
 
+from ddma.core import IntervalReadings, MarkovTransitions, ReadingModel
 from ddma.synthesis.noisy_readings import reach_avoid_plan, safety_plan
 from ddma.synthesis.stochastic import automaton_probability
 from ddma.tools.probabilistic import from_interval_model, prism
@@ -602,7 +603,17 @@ def test_noisy_readings_wrong_use():
 @pytest.mark.parametrize("steps, value", [(0, 0), (1, 0.7), (2, 0.85), (3, 0.901)])
 def test_two_rooms_in_prism(real, steps, value):
     r = prism.check_readings(rooms.two_rooms(), steps, rooms.law(0.7), target=rooms.TARGET)
-    assert r.lower == pytest.approx(value, abs=1e-6) and r.upper == pytest.approx(value, abs=1e-6)
+    assert r.lower == pytest.approx(value, abs=1e-6) and r.upper == pytest.approx(value, abs=1e-5)
+
+
+@pytest.mark.tools
+def test_upper_bound_of_a_rare_event(real):
+    """9e-7 per step for 30 steps: PRISM stops after the first sweep and prints [0, 0]."""
+    move = MarkovTransitions.from_dense([[[1 - 9e-7, 9e-7]], [[0, 1]]])
+    m = ReadingModel(move, IntervalReadings(np.ones((2, 1))))
+    r = prism.check_readings(m, 30, [1, 0], target=[False, True])
+    ours = reach_avoid_plan(m, [False, True], None, 30, [1, 0]).average
+    assert ours == pytest.approx(2.7e-5, rel=1e-3) and r.lower <= ours <= r.upper
 
 
 @pytest.mark.tools
