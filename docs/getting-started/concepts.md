@@ -167,7 +167,7 @@ own symbol is given in the last column.
 | $f$, $g$ | unknown part, known part | thesis | `g`, `g_bounds` |
 | $[\underline{g}, \overline{g}]$ | interval image of $g$ over a cell pair | | `g_lo`, `g_hi` in {mod}`ddma.methods.data_abstraction` |
 | $y = H(x) \in Y$ | output and output map | Tabuada 2009 | |
-| $v \in \mathcal{V}$ | measurement noise on the data, *planned* | | `Sampling.measured`, `Sampling.measurement_noise` (fields read through $v$) |
+| $\hat x = x + v$, $v \in V$ | reading of a state in the data, with a sensor error in the box $V$ (the same symbols as for a controller's reading, next row) | Jin, Khajenejad and Yong 2022, eqs. (5), (6) ($\tilde y$, $\varepsilon_v$) | `Sampling.measured`, `Sampling.measurement_noise`, {meth}`~ddma.core.TransitionData.readings`; `v_error` (R-0206) |
 | $\hat y = x_I + v$, $v \in V$ | what a controller reads: the measured coordinates $I$ with an error in the box $V$; coordinates outside $I$ are not measured; $\hat Q = Q \circ P_2$ relates $x$ to every reading cell it may be read in | Reissig et al. 2017, Sec. VI-B ($P_2$, $Q$); Liu and Ozay 2016, Sec. 4.2 ($\hat x$, $\varepsilon$) | {class}`~ddma.core.BoxMeasurement`, {class}`~ddma.core.ReadingConsistency` (R-0075) |
 | $N^{sc}_{\min}, N^{sc}_{\max}$, $N^{ca}_{\min}, N^{ca}_{\max}$ | least and largest delay, in sampling periods, of a state on its way from the sensor to the controller and of an input on its way from the controller to the actuator | Zamani et al. 2018, Sec. 4 ({class}`~ddma.methods.networked_control.NetworkDelays`) |
 | $z = (x, u) \in Z \subseteq \mathbb{R}^{n_z}$ | regressor of the learned map | TAC 2024 | `Z` (K, n_z) |

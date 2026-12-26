@@ -46,6 +46,7 @@ Two points hold for many methods and are not repeated:
 |---|---|
 | [Alanwar et al. 2023](../methods/alanwar2023datadriven.md) | a noise bound computed from the data alone; a known polynomial form together with derivative bounds |
 | [Coppola, Peruffo and Mazo 2026](../methods/coppola2026datadriven.md) | the journal version and Coppola's thesis, for corrections |
+| [Data read by a sensor with an error](../guides/data.md) | slope and disturbance bounds estimated from readings (Jin, Khajenejad and Yong 2022, eq. (17)); one error per reading when it serves as successor and next state; updates in a window around the new readings; the monitor of assumptions; a noisy entry in the comparison; the examples of the 2022 paper |
 | [Devonport, Saoud and Arcak 2021](../methods/devonport2021symbolic.md) | guarantees for whole runs from sampled trajectories |
 | [Hashimoto et al. 2022](../methods/hashimoto2022learning.md) | one Gaussian-process class instead of two (with Reed et al. 2025) |
 | [Lützow et al. 2026](../methods/luetzow2026datadriven.md) | learned sets as the noise bound of the older grid methods; model structure by genetic programming; controller and sets together (Liu, Schürmann, Althoff 2023); the other sampled programs checked for a unique solution |

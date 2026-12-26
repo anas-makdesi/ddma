@@ -359,6 +359,7 @@ from .relations import (
 )
 from .sampling import (
     ANY_TRUE_TRANSITIONS,
+    ANY_TRUE_TRANSITIONS_READ,
     INDEPENDENT_DRAWS,
     DataNeeds,
     ImageLaw,
@@ -875,6 +876,7 @@ __all__ = [
     "UnknownConstants",
     "DataNeeds",
     "ANY_TRUE_TRANSITIONS",
+    "ANY_TRUE_TRANSITIONS_READ",
     "INDEPENDENT_DRAWS",
     "require",
     "Uncertainty",
