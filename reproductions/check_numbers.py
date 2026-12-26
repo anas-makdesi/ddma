@@ -272,6 +272,8 @@ CHECKS = {
     "tac2012_girard": (["reproductions/tac2012_girard.py"], "quick"),
     "tac2012_girard_full": (["reproductions/tac2012_girard.py", "--full"], "full"),
     "tcs1994_alur": (["reproductions/tcs1994_alur.py"], "quick"),
+    "sttt2006_behrmann": (["reproductions/sttt2006_behrmann.py"], "quick"),
+    "sttt2006_behrmann_full": (["reproductions/sttt2006_behrmann.py", "--full"], "full"),
     "tcad2024_habeeb": (["reproductions/tcad2024_habeeb.py"], "quick"),
     "tcad2024_habeeb_full": (["reproductions/tcad2024_habeeb.py", "--full"], "full"),
     "hscc2018_hsu": (["reproductions/hscc2018_hsu.py"], "full"),

@@ -45,6 +45,7 @@ lecoent2020guaranteed
 gleizer2021computing
 girard2012synthesis
 alur1994theory
+behrmann2006lower
 habeeb2024approximate
 girard2010approximately
 girard2012controller

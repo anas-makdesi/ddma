@@ -191,6 +191,7 @@ own symbol is given in the last column.
 | $e : m \to m'$, $G_e$, $R_e$ | jump between two modes, its guard (where it may be taken) and its reset (the state after it) | Tabuada 2009, Def. 7.3 ($\mathrm{Gu}$, $\mathrm{Re}$) | {class}`~ddma.core.ModeJump`, {class}`~ddma.core.AffineReset` |
 | $(a, u)$ | input of a step of a hybrid system: $a = 0$ no jump, $a = e + 1$ take jump $e$; $u$ held during the flow | new (R-0181) | {class}`~ddma.core.HybridStep`, {class}`~ddma.core.HybridInputs`, {class}`~ddma.core.StepRule` |
 | $\nu$, $c_x$, $\alpha$ | reading of the clocks of a timed automaton, largest constant that clock $x$ is compared with, clock region (a set of readings); here $x$ is a clock, not a state | Alur and Dill 1994, Defs. 3.6, 4.3 | {class}`~ddma.methods.timed_automata.TimedAutomaton`, {class}`~ddma.methods.timed_automata.Region` |
+| $L(x)$, $U(x)$; $x_i - x_j \prec c_{ij}$ | largest number that clock $x$ is compared with from below and from above; bounds of a zone, $x_0 = 0$ | Behrmann et al. 2006, Def. 4, Sec. 2 | {func}`~ddma.methods.clock_zones.clock_bounds`, {class}`~ddma.methods.clock_zones.Zone` |
 | $\varepsilon^*(L)$, $h$, $\Delta_k$ | smallest $\varepsilon$ for which two controllers are $(L, \varepsilon)$-conformant on a set; growth factor $\lVert A\rVert + \lVert B\rVert L$; bound on the one-norm distance of the two closed loops after $k$ steps | Habeeb et al. 2024, Def. 2, Thm. 1 ($\varepsilon^*$ is ddma's) | {class}`~ddma.methods.controller_conformance.ConformanceGap`, {func}`~ddma.methods.controller_conformance.deviation_bound` |
 | $X_1 \times \dots \times X_N$ | product set (a vector of concatenated coordinates when all factors are Euclidean, else a tuple) | Tabuada 2009, Def. 1.6 | {class}`~ddma.core.ProductSet`, {func}`~ddma.core.product` |
 | $S_a \times_I S_b$, $S_a \times S_b$ | composition with interconnection relation $I$; product (trivial $I$) | Tabuada 2009, Def. 1.6 | {func}`~ddma.core.interconnect` |
@@ -594,6 +595,8 @@ where $W_p$ holds the error for all $x \in S_p$, $u \in U$. $m_j$ is the outward
 
 **Timed automaton, clock regions** (Alur and Dill 1994, Defs. 3.6 to 3.10, 4.3 to 4.11, `alur1994theory`). A finite automaton with clocks that run at rate 1, guards that compare one clock with one number, and resets to 0. Two readings $\nu, \nu'$ of the clocks lie in the same **region** when no guard can tell them apart, now or later. A run of the finite
 **region automaton** is **progressive** when every clock is 0 or above its largest constant again and again; only these runs have times that grow without bound.
+
+**Zone, extrapolation** (Behrmann et al. 2006, Secs. 2 to 4, `behrmann2006lower`). A **zone** is a set of clock readings given by bounds on clocks and on differences of two clocks. **Extrapolation** makes it larger by dropping or loosening bounds, so that only finitely many zones are left and every added reading can do no more than one that was there.
 
 **Discretised reaction-diffusion equation** (Le Coënt and Fribourg 2020, Sec. 2.1, `lecoent2020guaranteed`). $\partial_t y = \sigma \partial_{xx} y + f(y)$
 with switched boundary values $u$, read at $M$ inner points of the interval: $\dot y = A y + B u + f(y)$, $y \in [a, b]^M$, an ordinary system with $n_x = M$ (written $y$ here because $x$ is the
