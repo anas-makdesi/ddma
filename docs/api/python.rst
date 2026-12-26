@@ -2677,6 +2677,25 @@ Specifications (roadmap MS.1; see :doc:`../guides/specifications`):
 .. autoclass:: ddma.core.TemporalSpecification
    :members:
 
+Which goals carry over to the real system (roadmap MS.3; see :doc:`../getting-started/concepts`):
+
+.. automodule:: ddma.core.goals
+   :no-members:
+
+.. autofunction:: ddma.core.carry_over
+.. autofunction:: ddma.core.require_carry_over
+.. autoclass:: ddma.core.Goal
+   :members:
+.. autoclass:: ddma.core.CarryOver
+   :members:
+.. autoexception:: ddma.core.GoalRefused
+.. autofunction:: ddma.core.goal_needs
+.. autofunction:: ddma.core.tree_goal_needs
+.. autofunction:: ddma.core.goal_features
+.. autoclass:: ddma.core.GoalFeature
+.. autofunction:: ddma.core.register_goal_feature
+.. autofunction:: ddma.core.cell_controller_guarantee
+
 Games and omega-regular synthesis (roadmap MS; see :doc:`../guides/games`):
 
 .. automodule:: ddma.synthesis.games
