@@ -170,10 +170,13 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0240](R-0240.md) | promises between the parts of a network found by a search over their sizes: valid choices keep all promises [published]; the smallest valid choice by an iteration that only grows, or none [algorithm published, proof elementary]; the largest equal share by bisection, growth of single promises, controllers that read a neighbour [elementary] | published, additions elementary; Eqtami and Girard 2019 (`eqtami2019quantitative`), Alg. 2; Saoud, Girard and Fribourg 2021 (`saoud2021contract`), Thm. 1 | {mod}`ddma.methods.promise_search`, {func}`ddma.methods.promise_control.control_part` |
 | [R-0241](R-0241.md) | promises between the parts of a network that hold with a probability for the whole run: product rule for independent noise, sum of the failures for shared noise [published]; one step-by-step proof for groups of parts, computing the numbers part by part, equal shares, the coin that comes back [elementary] | published, additions elementary; Lavaei et al. 2023 (`lavaei2023compositional`), Thm. 3.3; Kazemi et al. 2024 (`kazemi2024assume`), Thm. 10; Vin et al. 2025 (`vin2025scenicprover`), Thm. 4 | {func}`ddma.core.joint_probability`, {func}`ddma.core.check_contracts`, {func}`ddma.methods.random_promise_control.control_random_part` |
 | [R-0266](R-0266.md) | controllers whose readings have an error and arrive late or not at all: held packets make a game with late inputs that never needs the present state; lost readings as an automaton next to a knowledge box or a set of cells; first instants [elementary] | published ideas for exactly known states, joined form elementary; Chen et al. 2018 (`chen2018unsure`), Lemma 1, Remark 1; Yang and Ozay 2021 (`yang2021missing`), Assumption 1, Sec. 4 | {mod}`ddma.methods.late_readings`, {class}`ddma.core.ReadingLosses` |
+| [R-0267](R-0267.md) | an input that starts to act at an unknown moment within a period: successor boxes for pairs (old input, new input), tight for a monotone system with one input; the game that remembers the old input; two clocks; margins of Liu and Ozay as the form without memory [elementary] | published ideas, joined form elementary; Liu and Ozay 2016 (`liu2016finite`), Sec. 4.2, Thm. 4.2 | {mod}`ddma.methods.short_delays` |
 | [R-0269](R-0269.md) | a finite model of a random system that keeps the input vectors of the system: what it proves for every controller of the system, also without a time limit, and why no measurable choice of an input is needed; a bound on what the best input of a box can reach [elementary] | Delimpaltadakis et al. 2023, Secs. 5.1, 5.2 (expected rewards, stated without proof); Dutreix, Huh and Coogan 2022, Defs. 5, 6 and Sec. 5.3; rest elementary, written out | {func}`ddma.core.vector_input_abstraction`, {class}`ddma.core.VectorInputTransitions` |
 | [R-0284](R-0284.md) | random modes whose chances may depend on the state and the input, with resets and a worst-case disturbance: one finite model from those of the single modes, for any method on cells; one landing law for all next modes, solved at the corners of the chances; input vectors [elementary] | published in part, transfer elementary; Abate et al. 2008 (`abate2008probabilistic`), Def. 1; D'Innocenzo, Abate and Di Benedetto 2008 (`dinnocenzo2008approximate`); Schnitzer, Abate and Parker 2026 (`schnitzer2026efficient`) | {func}`ddma.core.random_mode_abstraction`, {class}`ddma.core.ModeTransitions` |
 | [R-0285](R-0285.md) | the error per step of a Markov chain with random modes from the errors of the landing and of the chances; a bound on the distance of two distributions from bounds per entry, up to half the usual one [elementary] | elementary | {func}`ddma.core.random_mode_abstraction` |
 | [R-0286](R-0286.md) | error of a Markov chain on a grid with random modes: the error of the landing counts once, not once per next mode [constant elementary] | published, constant elementary; Soudjani and Abate 2013 (`soudjani2013adaptive`), Thm. 4.1 | {func}`ddma.methods.density_gridding.mode_density_abstraction` |
+| [R-0288](R-0288.md) | temporal logic goals when the inputs of a finite random model form a box: bounds for all inputs from finitely many pieces of the box, also for the system behind the model [elementary] | Dutreix, Huh and Coogan 2022, Sec. 5 (stated without a separate proof; upper bound per piece in Sec. 5.3); rest elementary, written out | {func}`ddma.synthesis.stochastic.automaton_probability`, {func}`ddma.synthesis.random_goals.automaton_bounds` |
+| [R-0292](R-0292.md) | switched systems whose switches come late: error bound for the same sequence of modes, lattice models for controllers that read the state, at the same time [elementary] or switch by switch with a tolerance in time | published with corrections, additions elementary; Kido, Sedwards and Hasuo 2018 (`kido2018bounding`), Thm. 5.5, 6.3, A.5; Kader, Girard and Saoud 2018 (`kader2018symbolic`), Thm. 2 | {func}`ddma.methods.late_switches.late_switch_error`, {func}`ddma.methods.late_switches.build_late_switch_model` |
 
 ## New results (statements kept private until published)
 
@@ -232,6 +235,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0242 | a distance between two random systems over $N$ steps: a game with any cost of a pair of runs. Without inputs and disturbances it is published for any cost (Backhoff-Veraguas et al. 2017, Prop. 5.2), with inputs for single costs (de Alfaro et al. 2008, eq. (3.8), 0/1 gaps; Zurek et al. 2026, Def. 4.1) | new, reviewed (2026-12-26); elementary | {func}`~ddma.core.random_distance`, {func}`~ddma.core.gap_chances` |
 | R-0243 | errors per step, errors of whole runs and exact relations read as the distance of R-0242; when chances of single gaps may be added up to an average | new, reviewed (2026-12-26); elementary | {func}`~ddma.core.relation_distance`, {class}`~ddma.core.GapChances` |
 | R-0275 | steps that end when a condition on the state holds (event-triggered): an interval of durations and the successors per cell and input, a feedback refinement of the system with events, time to target, all times of a step | new, reviewed (2026-12-26) | {func}`~ddma.core.event_steps`, {func}`ddma.methods.event_steps.build_event_abstraction` |
+| R-0276 | finite models whose steps end on grid lines (`ding2023synthesis`, Def. 6), with both lines looked at together, durations and time to target; the source's Theorem 1 has a gap, with a counterexample | new, reviewed (2026-12-26) | {func}`ddma.methods.event_lines.build_line_abstraction`, {func}`ddma.methods.event_lines.reach_and_stay` |
 
 ## Retired IDs
 
@@ -376,8 +380,11 @@ R-0239
 R-0240
 R-0241
 R-0266
+R-0267
 R-0269
 R-0284
 R-0285
 R-0286
+R-0288
+R-0292
 ```

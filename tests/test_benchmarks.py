@@ -112,6 +112,7 @@ def test_registry():
         "rooms3_swikir",
         "scalar_map_tac",
         "scalar_map_thesis",
+        "sirs_epidemic",
         "six_state_samari",
         "thermal_two_zone",
         "thermal_two_zone_read",

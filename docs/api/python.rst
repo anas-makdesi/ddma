@@ -1021,6 +1021,29 @@ all (Yang and Ozay 2021; R-0266); see :doc:`../methods/yang2021missing`.
 .. autoclass:: ddma.methods.late_readings.LateHorizonController
    :members: horizon, certified, start, choose, update
 
+Inputs and readings that are late by less than a period (``ddma.methods.short_delays``)
+----------------------------------------------------------------------------------------
+
+The old input acts until an unknown moment within the period, then the new one (Liu and Ozay 2016;
+R-0267); see :doc:`../methods/liu2016finite`.
+
+.. automodule:: ddma.methods.short_delays
+   :no-members:
+
+.. autoclass:: ddma.methods.short_delays.SwitchedInputOracle
+   :members: box_image, assumption
+.. autoclass:: ddma.methods.short_delays.ShortDelay
+   :members: pair, number, lift, successors, all_in, n_transitions
+.. autofunction:: ddma.methods.short_delays.input_pairs
+.. autoclass:: ddma.methods.short_delays.WidenedStartOracle
+   :members: box_image, assumption
+.. autoclass:: ddma.methods.short_delays.InputRangeFlow
+   :members: image, assumption
+.. autoclass:: ddma.methods.short_delays.MonotoneFlow
+   :members: image, assumption
+.. autoclass:: ddma.methods.short_delays.MixedMonotoneFlow
+   :members: image, assumption
+
 Systems whose mode jumps at random (``ddma.methods.jump_abstraction``)
 ----------------------------------------------------------------------
 
@@ -2453,6 +2476,22 @@ and Tabuada 2010 Thm. 4.1, 4.2; R-0044); see :doc:`../methods/girard2010approxim
 .. autoclass:: ddma.methods.switched_symbolic.DwellSafetyController
    :members: contains, witness, next_mode, n_winning, guarantee
 
+Switches that come late (``ddma.methods.late_switches``)
+--------------------------------------------------------
+
+Error bounds and lattice models for switched systems whose switches come up to a known time late
+(Kido, Sedwards and Hasuo 2018; Kader, Girard and Saoud 2018, Thm. 2; R-0292); see
+:doc:`../methods/kido2018bounding`.
+
+.. automodule:: ddma.methods.late_switches
+   :no-members:
+
+.. autofunction:: ddma.methods.late_switches.late_switch_error
+.. autofunction:: ddma.methods.late_switches.mode_gap
+.. autofunction:: ddma.methods.late_switches.build_late_switch_model
+.. autoclass:: ddma.methods.late_switches.LateSwitchModel
+   :members: eps_delay, eps_grid, late_system, relation, as_abstraction, guarantee
+
 Networks that store a grid abstraction (``ddma.methods.network_compression``)
 ------------------------------------------------------------------------------
 
@@ -2886,6 +2925,11 @@ Temporal logic on finite stochastic models (roadmap M4.3; see :doc:`../guides/st
 .. autoclass:: ddma.synthesis.stochastic.ExtremeRuns
 .. autoclass:: ddma.synthesis.stochastic.CirclingSet
 
+.. automodule:: ddma.synthesis.vector_inputs
+   :no-members:
+
+.. autofunction:: ddma.synthesis.vector_inputs.solve_vector_inputs
+
 .. automodule:: ddma.synthesis.random_goals
    :no-members:
 
@@ -3018,8 +3062,10 @@ What a finite random model proves about a random system (wave 6; see
 .. automodule:: ddma.core.input_vectors
    :no-members:
 .. autofunction:: ddma.core.vector_input_abstraction
+.. autoclass:: ddma.core.input_vectors.InputPieces
+   :members: start, halves, size, can_split, point, hull, common
 .. autoclass:: ddma.core.VectorInputTransitions
-   :members: bounds, best_input, highest_mean, input_mean, numbered, looked, input_set
+   :members: bounds, best_input, highest_mean, input_mean, numbered, input_pieces, looked, input_set
 .. automodule:: ddma.core.random_modes
    :no-members:
 .. autofunction:: ddma.core.random_mode_abstraction
@@ -3738,6 +3784,20 @@ Steps whose length the system decides (core part 11a; :doc:`../guides/time`):
    :no-members:
 .. autoclass:: ddma.methods.event_steps.EventGridAbstraction
 .. autofunction:: ddma.methods.event_steps.build_event_abstraction
+
+Steps that end on the lines of a grid (:doc:`../methods/ding2023synthesis`):
+
+.. automodule:: ddma.methods.event_lines
+   :no-members:
+.. autofunction:: ddma.methods.event_lines.build_line_abstraction
+.. autoclass:: ddma.methods.event_lines.LineAbstraction
+   :members: n_points, n_states, n_inputs, enabled, points, guarantee, cell_boxes, states_inside, state_of, restrict
+.. autofunction:: ddma.methods.event_lines.reach_and_stay
+.. autoclass:: ddma.methods.event_lines.LineController
+   :members: guarantee, time_guarantee, inputs, fastest
+.. autoclass:: ddma.methods.event_lines.LineTrigger
+   :members: lines, holds, where, before, always, describe
+.. autofunction:: ddma.methods.event_lines.line_system
 
 Families of abstractions, answers yes / no / undecided, refine step (core requirement 9, CR-8):
 
