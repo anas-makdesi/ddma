@@ -1,0 +1,5 @@
+Monotone paper, Sec. 6.1: 61 corners, all pass the independent check with every input allowed there (<t>)
+  least room at a corner: 0.0074 (state units: m/s, m)
+  the same set and inputs pass up to W = [-0.0137, 0.0137]; the run used 0.01
+Embedding paper, Sec. 7.1, two species: 279 boxes, each keeps itself; least room 0.00019
+Embedding paper, Sec. 7.2, chain of ten: 2 boxes, each keeps itself; least room 0.01119

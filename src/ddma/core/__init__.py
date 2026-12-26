@@ -48,6 +48,7 @@ from .behaviours import (
     live_states,
     signal_distance,
 )
+from .box_union import BoxUnion, PieceInputs
 from .builders import (
     NoRecord,
     RecordSummary,
@@ -585,6 +586,8 @@ __all__ = [
     "linear_flow",
     "matrix_exponential",
     "AffineFeedback",
+    "BoxUnion",
+    "PieceInputs",
     "Certificate",
     "CertificateNotProven",
     "CertificateProblem",

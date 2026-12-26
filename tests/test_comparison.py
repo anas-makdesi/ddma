@@ -304,6 +304,8 @@ OK_RUNS = {
     "ddma.lazy_monotone.safety": 1,
     # model track (Saoud et al. 2026, complete pair): the same entry; yes set equal to the
     # lazy method's (both are the upper-sparse abstraction)
+    # model track (Saoud and Arcak 2023): the largest set by bisection, same entry
+    "ddma.monotone_invariants.largest": 1,
     "ddma.sparse_monotone.pair": 1,
     "ddma.sparse_monotone.lazy_lower": 1,
     # outside tools (CORA, JuliaReach): one tool problem per (cell, input) pair, so every quick

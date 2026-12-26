@@ -159,7 +159,8 @@ less the conflicts below. Only a
 result with `answer_at(x)` (capability {class}`ddma.catalogue.Answering`; 1, 0 or -1 per state)
 can answer no, today the methods with a lower abstraction: `ddma.sparse_monotone.pair` and
 `ddma.sparse_monotone.lazy_lower` (Saoud et al. 2026; the latter takes its yes side from the
-lazy method of Ivanova et al. 2022). Every other method answers yes or undecided, so its
+lazy method of Ivanova et al. 2022), and `ddma.monotone_invariants.largest` (Saoud and Arcak
+2023), which finds states from which every input sequence fails. Every other method answers yes or undecided, so its
 `answer_no_fraction` is 0. The answers are fractions of the same test points, so they compare
 methods whatever their grids. A result with `answer_at` also reports `answer_conflict_rate`,
 the points it calls both yes and no (0 for a sound result; above 0 the run is refuted).
