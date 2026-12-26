@@ -2471,6 +2471,25 @@ bisimilar to stable linear systems (Pola and Tabuada 2009 Thm. 5.2; R-0043); see
 .. autoclass:: ddma.methods.linear_symbolic.LinearSafetyController
    :members: contains, input_sequence, safe_input, n_winning, guarantee
 
+Ellipsoids that are never left (``ddma.methods.invariant_ellipsoids``)
+----------------------------------------------------------------------
+
+Quadratic certificates and linear feedbacks for linear systems, found with Riccati equations or
+matrix inequalities and proven in exact arithmetic (Dogadin et al. 2024; R-0307, R-0308); see
+:doc:`../methods/dogadin2024optimal`.
+
+.. automodule:: ddma.methods.invariant_ellipsoids
+   :no-members:
+
+.. autofunction:: ddma.methods.invariant_ellipsoids.settling_certificate
+.. autofunction:: ddma.methods.invariant_ellipsoids.smallest_ellipsoid
+.. autofunction:: ddma.methods.invariant_ellipsoids.largest_ellipsoid
+.. autofunction:: ddma.methods.invariant_ellipsoids.tracking_certificate
+.. autofunction:: ddma.methods.invariant_ellipsoids.output_feedback
+.. autoclass:: ddma.methods.invariant_ellipsoids.EllipsoidCertificate
+   :members: ellipsoid, level, contains, safe_input, to_dict
+.. autoclass:: ddma.methods.invariant_ellipsoids.OutputFeedback
+
 Symbolic models of incrementally stable switched systems (``ddma.methods.switched_symbolic``)
 ---------------------------------------------------------------------------------------------
 
@@ -3619,6 +3638,14 @@ Certificate functions of one system or of two (see :doc:`../guides/certificates`
 .. autoclass:: ddma.core.SomeInput
    :members: answer
 .. autoclass:: ddma.core.RuleResult
+.. automodule:: ddma.core.matrix_check
+   :no-members:
+.. autofunction:: ddma.core.matrix_check.largest_on_ellipsoid
+.. autofunction:: ddma.core.matrix_check.largest_quadratic
+.. automodule:: ddma.core.ellipsoid
+   :no-members:
+.. autoclass:: ddma.core.Ellipsoid
+   :members: ball, dim, contains, support, box_hull, sample, to_dict
 .. autoclass:: ddma.core.SublevelWitness
    :members: contains
 .. autoclass:: ddma.core.SublevelCells

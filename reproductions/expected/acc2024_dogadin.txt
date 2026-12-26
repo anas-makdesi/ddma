@@ -1,0 +1,18 @@
+Theorem 6, best observer and gain
+  size       241.20   printed 241.2
+  K        [[0.0928, -0.0643]]   printed [[0.0928, -0.0643]]
+  L        [[0.627, 0.2813], [0.5, 0.0]]   printed [[0.626, 0.281], [0.5, 0.0]]
+  largest |z_1|, |z_2|: 156.9, 182.9   read off Fig. 2: [157, 184]
+  proven in exact arithmetic: True
+Older method, with its printed (rounded) numbers
+  size       299.61   printed 299.0
+  K        [[0.0919, -0.0661]]   printed [[0.0919, -0.0661]]
+  L        [[1.32, 0.407], [0.681, 0.0927]]   printed [[1.32, 0.407], [0.681, 0.0927]]
+  largest |z_1|, |z_2|: 221.5, 201.6   read off Fig. 2: [219, 204]
+  proven in exact arithmetic: True
+  over the rounding of K and L: 297.5 to 301.9
+Fig. 1, best size for a given alpha
+  alpha = 0.2:  294.7   read off the figure: about 295
+  alpha = 0.4:  241.9   read off the figure: about 243
+  alpha = 0.6:  256.7   read off the figure: about 257
+  alpha = 0.8:  335.2   read off the figure: about 337

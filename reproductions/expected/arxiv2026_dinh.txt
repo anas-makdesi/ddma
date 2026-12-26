@@ -1,0 +1,8 @@
+best gain: size 0.305644 at alpha = 0.5574
+  printed reference 0.30564346 near 0.5574
+printed gain [-6.3577, -4.2834] at alpha = 0.5572
+  size 0.305644   printed 0.30564354
+  P = [[0.0388, -0.0587], [-0.0587, 0.2504]]   printed [[0.0388, -0.0587], [-0.0587, 0.2504]]
+  margin 0.5146   printed 0.5146
+  best: proven in exact arithmetic: True
+  printed: proven in exact arithmetic: True

@@ -2,7 +2,7 @@
 
 A grid proves something about a system by looking at every cell. A *certificate function* $V$ does it with one inequality: it says how $V$ can change in one step, and everything about long runs follows. This page shows the common base in ddma. The mathematics is [R-0295](../theory/R-0295.md), the symbols are on the [Concepts](../getting-started/concepts.md) page.
 
-What the base does **not** do yet is find $V$. You give it a function, and it proves the inequality or says why not. Methods that search for $V$ can use it as their last, independent check.
+You give a function, and ddma proves the inequality or says why not. For linear systems it can also look for a quadratic function (section "Many states"); other methods that search for $V$ can use the check as their last, independent step.
 
 ## One system
 
@@ -96,6 +96,38 @@ pair.as_abstraction().relation.kind  # 'alternating_simulation'
 
 Without a controller both systems take the same input. `AffineFeedback(K, k0, L)` gives another answer $u = K z + L \hat u + k_0$ with $z = (x, \hat x)$. With `answers="abstract"` the roles change: every input of the plant is answered by the model, and what holds for all runs of the model holds for the plant.
 
+## Many states: one matrix
+
+For a linear system and $V(x) = x^\top P x$ no state has to be looked at one by one. Take
+
+$$x_1^+ = 0.5\, x_1 + x_2, \qquad x_2^+ = 0.5\, x_2, \qquad V(x) = x_1^2 + 4 x_2^2 .$$
+
+Does $V$ shrink by the factor 0.75 per step? $0.75\, V(x) - V(x^+) = 0.5\, x_1^2 - x_1 x_2 + x_2^2$ belongs to the matrix with rows $(0.5, -0.5)$ and $(-0.5, 1)$. Its corner 0.5 and its determinant 0.25 are positive, so the difference is never negative, at no state of the plane.
+
+```python
+from ddma.core import Quadratic
+
+plane = Box([-np.inf] * 2, [np.inf] * 2)
+system = LinearSystem([[0.5, 1.0], [0.0, 0.5]], None, plane, none)
+shrinks = check_certificate(system, Quadratic(np.diag([1.0, 4.0])), Decrease(0.75))
+shrinks.rule  # 'matrix'
+shrinks.settles(Box([-1, -1], [1, 1]), start=100.0).claim.steps  # 17: 100 * 0.75^17 < 1
+```
+
+With 50 states it is still one matrix. Disturbances, levels, inputs, limits and pairs of systems are allowed ([R-0307](../theory/R-0307.md)).
+
+{mod}`ddma.methods.invariant_ellipsoids` looks for $P$ and a feedback $u = K x$, and proves what it finds with the same rule. For $x^+ = 2x + u + w$ with $|u| \le 5$ and $|w| \le 1$ it finds the interval $[-4, 4]$, the best that any controller can do:
+
+```python
+from ddma.methods.invariant_ellipsoids import largest_ellipsoid  # needs CVXPY
+
+pushed = LinearSystem(
+    [[2.0]], [[1.0]], Box([-10], [10]), Box([-5], [5]), E=[[1.0]], disturbance=Box([-1], [1])
+)
+found = largest_ellipsoid(pushed, design=True)
+found.K, found.P[0, 0] ** -0.5  # -1.25 and 4.0
+```
+
 ## Relations and safe cells are certificates too
 
 A certificate is first a *set that is never left*. $\{V \le \ell\}$ is one way to write such a set. The pairs of a simulation relation are another, and so are the safe cells of a grid. {func}`~ddma.core.invariant_set` reads all of them in the same way: who is in, what is proven, and who chooses when.
@@ -118,10 +150,11 @@ The order matters. "Some concrete input" may depend on the abstract input before
 |---|---|---|---|
 | `"linear"` | `MaxAffine` | linear, affine controller | exact smallest slack |
 | `"vertices"` | `MaxAffine`, only one level kept ($\kappa = 0$) | one linear system, `SomeInput()` | whether some input works at every corner of the set, which is enough for the whole set |
+| `"matrix"` | `Quadratic` | linear, affine controller, any number of states | a proven slack, exact for the multipliers found |
 | `"pieces"` | `BoxUnion`, a set made of boxes ($\kappa = 0$) | one system with `successor_box`; no controller, `SomeInput()` or `PieceInputs` | one step per box; for a monotone system one step per corner, and then exact |
 | `"boxes"` | anything with `V(z)` and `bounds(lo, hi)`, for example `Quadratic` | anything with `successor_box`, also models learned from data | a lower bound of the slack; needs a bounded state set and few dimensions |
 
-The rule is chosen automatically, and {func}`~ddma.core.register_certificate_rule` adds one. If a condition is not proven, {class}`~ddma.core.CertificateNotProven` holds the slacks and, when one was found, a state where it fails. Without such a state nothing is refuted. The boxes cannot prove an inequality that is tight on a whole region; give it a little room (a larger $c$).
+The rule is chosen automatically (in at most 6 dimensions the boxes are also tried when the matrix does not succeed), and {func}`~ddma.core.register_certificate_rule` adds one. If a condition is not proven, {class}`~ddma.core.CertificateNotProven` holds the slacks and, when one was found, a state where it fails. Without such a state nothing is refuted. The boxes cannot prove an inequality that is tight on a whole region; give it a little room (a larger $c$).
 
 An inequality that is tight may miss by the last digit of a computer number. Then the guarantee says so, as an assumption called "rounding". A little more room, or `tol=0`, avoids it.
 
@@ -137,4 +170,4 @@ Three conditions are checked: the inequality, that the next state stays in the s
 
 ## Not yet
 
-Continuous time in the shared check (`Decrease` itself has it), inequalities about a mean in the shared check, exact rules for quadratic and polynomial functions, and the methods that search for $V$.
+Continuous time in the shared check (`Decrease` itself has it), inequalities about a mean in the shared check, exact rules for polynomial functions, quadratic functions with `SomeInput()`, and the methods that search for $V$ for systems that are not linear.

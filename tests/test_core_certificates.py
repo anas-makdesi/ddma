@@ -195,7 +195,8 @@ def test_failure_is_not_a_verdict():
     with pytest.raises(CertificateNotProven) as e:
         check_certificate(s, MaxAffine.distance([0, 0]), barrier_decrease(1.0))
     assert e.value.counterexample is not None
-    c = check_certificate(s, Quadratic(np.eye(2)), barrier_decrease(0.9))
+    assert check_certificate(s, Quadratic(np.eye(2)), barrier_decrease(0.9)).rule == "matrix"
+    c = check_certificate(s, Quadratic(np.eye(2)), barrier_decrease(0.9), rule="boxes")
     assert c.rule == "boxes"
     assert c.safety(Box([-0.96, -0.96], [0.96, 0.96])).claim.specification == "safety"
     with pytest.raises(CertificateNotProven):
