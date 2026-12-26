@@ -237,7 +237,7 @@ def test_a_given_controller_is_checked_and_must_cover_the_set():
         check_certificate(s, V, BARRIER, wrong)
     assert np.allclose(e.value.counterexample["successor"][0], 62.7)
     part = PieceInputs(V.lo[:2], V.hi[:2], [[2.0], [1.0]], [[2.0], [1.0]])
-    with pytest.raises(CertificateNotProven, match="no input"):
+    with pytest.raises(CertificateNotProven, match="single state box"):
         check_certificate(s, V, BARRIER, part)
     outside = PieceInputs(V.lo, V.hi, [[2.0], [1.0], [1.5]], [[2.0], [1.0], [1.5]])
     with pytest.raises(CertificateNotProven) as e:
@@ -352,3 +352,60 @@ def test_plain_data():
     P = PieceInputs(V.lo, V.hi, [[0.0]], [[1.0]])
     assert P.to_dict()["u_hi"] == [[1.0]]
     assert P.nearest([2.0], [0.0]) is None and P.answer([2.0])[0] == 0.5
+
+
+# ------------------------------------------------------------- findings of the two first reviews
+
+
+def test_no_refutation_when_another_input_fails_only_at_the_bottom():
+    """On [0, 5]^2 the set can be kept (input 1 for x1 <= 4, input 2 for x1 >= 1), but not with one
+    input for the whole box: not proven, and not refuted."""
+
+    def f(x, u, d):
+        right = np.stack([x[:, 0] + 1, 0 * x[:, 0]], 1)
+        left = np.stack([x[:, 0] - 1, 0 * x[:, 0] + 3], 1)
+        return np.where(u == 1, right, left)
+
+    m = MonotoneStep(f, 2, 1)
+    with pytest.raises(CertificateNotProven) as e:
+        check_lower_set(m.system(Box([0, 0], [5, 5]), FiniteSet([[1.0], [2.0]])), [[10.0, 5.0]])
+    assert e.value.counterexample is None
+
+
+@pytest.mark.parametrize(
+    "f, corner",
+    [
+        (lambda x, u, d: 3 * x + 3 * 0.1 - 0.3, 0.0),  # 5.6e-17 in rounded numbers
+        (lambda x, u, d: x * np.nan, 1.0),
+    ],
+)
+def test_rounding_and_nan_refute_nothing(f, corner):
+    m = MonotoneStep(f, 1, 0)
+    with pytest.raises(CertificateNotProven) as e:
+        check_lower_set(m.system(Box([-np.inf], [np.inf])), [[corner]])
+    assert e.value.counterexample is None
+
+
+def test_an_unbounded_input_refutes_nothing():
+    m = MonotoneStep(lambda x, u, d: np.minimum(u, 1), 1, 1, input_signs=[1])
+    s = m.system(Box([-np.inf], [np.inf]), Box([-np.inf], [np.inf]))
+    with pytest.raises(CertificateNotProven) as e:
+        check_certificate(s, BoxUnion.lower_set([[2.0]]), BARRIER, rule="pieces")
+    assert e.value.counterexample is None
+
+
+def test_a_gain_is_left_to_the_other_rules():
+    s = LinearSystem([[0.5]], [[1.0]], state_space=Box([-9], [9]), input_space=Box([-1], [1]))
+    with pytest.raises(TypeError):
+        V = BoxUnion([[-1.0]], [[1.0]])
+        check_certificate(s, V, Decrease(0, 0, 1.0, level=0), rule="pieces")
+
+
+@pytest.mark.parametrize("given", [False, True])
+def test_listed_inputs_of_a_linear_system(given):
+    s = LinearSystem([[2.0]], [[1.0]], state_space=Box([-10], [10]),
+                     input_space=FiniteSet([[0.0], [1.0]]))  # fmt: skip
+    V = BoxUnion([[-5.0]], [[5.0]])
+    c = PieceInputs(V.lo, V.hi, [[0.0]], [[0.0]]) if given else SomeInput()
+    with pytest.raises(CertificateNotProven):
+        check_certificate(s, V, BARRIER, c)

@@ -2,8 +2,10 @@
 
 Sources: A. Makdesi, M. Zamani, "Data-driven synthesis of controlled invariant sets for monotone
 systems" [makdesi2026synthesis], Sec. 6.1; A. Makdesi, M. Zamani, S. Jafarpour, "Data-driven
-controlled invariance via monotone embeddings" [makdesi2026embeddings], Secs. 7.1 and 7.2. The runs are those of ``ifac2026_acc_invariant.py``,
-``ifac_embeddings_lv.py`` and ``ifac_embeddings_chain.py``; their numbers do not change.
+controlled invariance via monotone embeddings" [makdesi2026embeddings], Secs. 7.1 and 7.2.
+
+The runs are those of ``ifac2026_acc_invariant.py``, ``ifac_embeddings_lv.py`` and
+``ifac_embeddings_chain.py``; their numbers do not change.
 
 - Monotone paper: the published 61 points with their inputs. The check does not use how they
   were found. It takes every monotone system that agrees with the 1,000 transitions

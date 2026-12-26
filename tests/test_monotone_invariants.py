@@ -361,3 +361,100 @@ def test_the_recipe_answers_no_only_for_the_whole_input_set():
     assert r.status == "ok", r.message
     assert r.metrics["invariance_violation_rate"] == 0 and r.metrics["answer_no_fraction"] > 0
     assert r.metrics["safe_set_fraction"] > 0.9 and r.record.full
+
+
+# ------------------------------------------------------------- findings of the two first reviews
+
+
+def test_the_order_is_tested_at_the_least_disturbance_too():
+    m = MonotoneStep(lambda x, u, d: 3 + x * d, 1, 0, d_least=[-1.0], d_largest=[0.0])
+    assert m.violation(Box([1.5], [4])) is not None
+
+
+def test_a_wrong_order_of_listed_inputs_is_found():
+    m = MonotoneStep(lambda x, u, d: 0.5 * x - u, 1, 1, input_signs=[1])
+    assert m.violation(Box([0], [1]), FiniteSet([[0.0], [1.0]])) is not None
+
+
+def test_noisy_readings_are_refused():
+    s = LinearSystem([[0.5]], [[1.0]], state_space=below(9), input_space=Box([-1], [1]))
+    object.__setattr__(s, "measurement_noise", Box([-1], [1]))
+    with pytest.raises(ValueError, match="measurement_noise"):
+        MonotoneStep.of(s)
+
+
+def test_a_forgotten_input_set_is_an_error():
+    m = MonotoneStep(lambda x, u, d: 2 * x + 1 + u, 1, 1, input_signs=[1])
+    for call in (
+        lambda: feasible_run(m, [0.5], below(5)),
+        lambda: corner_above(m, [0.5], below(5)),
+        lambda: largest_invariant(m, below(5), Box([0], [5])),
+    ):
+        with pytest.raises(ValueError, match="input set"):
+            call()
+    F = largest_invariant(m, below(5), Box([0], [5]), Box([-10], [0]))
+    assert F.answer_at([[0.5]])[0] == 1
+
+
+def test_a_safe_set_with_a_lower_end_is_refused_by_the_searches():
+    m = MonotoneStep(lambda x, u, d: x - 1, 1, 0)
+    for search in (feasible_run, corner_above):
+        with pytest.raises(ValueError, match="lower closed"):
+            search(m, [0.5], Box([0], [1]))
+
+
+def test_a_state_outside_the_safe_set_is_answered_no():
+    m = MonotoneStep(lambda x, u, d: 0.5 * x, 1, 0)
+    F = largest_invariant(m, below(5), Box([0], [10]))
+    assert F.answer_at([[7.0], [4.0]]).tolist() == [-1, 1]
+
+
+def test_a_miss_in_the_last_digit_does_not_make_a_state_lost():
+    """0.1 + 0.2 is 0.30000000000000004 in rounded numbers."""
+    m = MonotoneStep(lambda x, u, d: 0 * x + 0.1 + 0.2, 1, 0)
+    F = largest_invariant(m, below(0.3), Box([-1], [0.3]))
+    assert not len(F.lost) and F.answer_at([[0.0]])[0] == 0 and np.all(np.isinf(F.precision))
+
+
+def test_rounding_never_discards_a_finished_search():
+    """The final check computes the steps exactly as the search did, one row at a time."""
+    rng = np.random.default_rng(0)
+    for _ in range(60):
+        M = rng.uniform(0, 0.3, (3, 3))
+        fix = np.array([rng.uniform(-1, 1), rng.uniform(-1, 1), 0.0])
+        shift = fix - M @ fix
+        m = MonotoneStep(lambda x, u, d, M=M, shift=shift: x @ M.T + shift, 3, 0)
+        F = largest_invariant(m, below(*fix), Box(fix - 1, fix), precision=0.5)
+        assert F.certificate is None or F.certificate.slacks["decrease"] >= 0
+
+
+def test_an_envelope_with_fewer_inputs_than_the_data():
+    X = np.array([[1.0], [2.0], [3.0]])
+    Xn, U = 0.2 * X, np.array([[1.0], [2.0], [3.0]])
+    env = ddma.monotone_envelope(X, Xn, U=U, w_lo=0, w_hi=0, x_hi=5, u_lo=[0], u_hi=[1.5])
+    c = envelope_certificate(env, X, Xn, U, x_hi=5)
+    assert c.problem.controller.u_hi.max() <= 1.5
+    env = ddma.monotone_envelope(X, Xn, U=U, w_lo=0, w_hi=0, x_hi=5, u_lo=[3.5], u_hi=[5])
+    if env.n_corners:
+        with pytest.raises(CertificateNotProven, match="allows an input"):
+            envelope_certificate(env, X, Xn, U, x_hi=5)
+
+
+def test_a_box_that_ends_at_minus_zero():
+    X, Xn = np.array([[-1.0], [-0.0]]), np.array([[-0.6], [-0.4]])
+    env = ddma.embedding_envelope(X, Xn, None, [[0.0]], [[0.3]])
+    assert env.n_boxes == 1
+    box_envelope_certificate(env, X, Xn, None, [[0.0]], [[0.3]])
+
+
+def test_envelopes_are_sets_without_a_further_import():
+    import subprocess
+    import sys
+
+    code = (
+        "import numpy as np, ddma; from ddma.core import invariant_set\n"
+        "X = np.array([[1.0], [2.0]])\n"
+        "e = ddma.monotone_envelope(X, 0.5 * X, w_lo=0, w_hi=0, x_hi=5)\n"
+        "assert invariant_set(e).contains([1.0])"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)

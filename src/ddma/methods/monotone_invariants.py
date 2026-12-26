@@ -39,11 +39,10 @@ import numpy as np
 
 from ..core.box_union import BoxUnion, PieceInputs
 from ..core.capability import has
-from ..core.certificates import Certificate, SomeInput, check_certificate
+from ..core.certificates import Certificate, CertificateNotProven, SomeInput, check_certificate
 from ..core.decrease import barrier_decrease
 from ..core.dynamics import PointDynamics
 from ..core.guarantees import Assumption, Citation, Guarantee, ModelContainment
-from ..core.invariant_sets import InvariantSet, invariant_set
 from ..core.sets import Box, FiniteSet
 from ..core.systems import DataDrivenSystem
 from ..core.timedomain import DiscreteTime
@@ -85,13 +84,16 @@ class MonotoneStep:
     ``d_least``, ``d_largest``: the disturbances with the least and the largest next state,
     for every x and u; both must be values that the
     disturbance can take (None: no disturbance). ``origin``: why f is monotone. It is an
-    assumption: :meth:`violation` looks for a counterexample, nothing proves it here."""
+    assumption: :meth:`violation` looks for a counterexample, nothing proves it here.
+    ``one_by_one``: call f with one row at a time, so that the last digit of a row does not
+    depend on the other rows."""
 
     #: the upper end of :meth:`successor_box` is a next state that occurs
     attains_corners = True
 
     def __init__(self, f: Callable, n: int, m: int, state_signs=None, input_signs=None,
-                 d_least=None, d_largest=None, origin: str = "given"):  # fmt: skip
+                 d_least=None, d_largest=None, origin: str = "given",
+                 one_by_one: bool = False):  # fmt: skip
         self.f, self.n, self.n_u = f, int(n), int(m)
         self.state_signs = _signs(state_signs, self.n, "state_signs")
         if input_signs is None and self.n_u:
@@ -105,7 +107,7 @@ class MonotoneStep:
         self.d_largest = empty if d_largest is None else np.array(d_largest, float).reshape(-1)
         if self.d_least.shape != self.d_largest.shape:
             raise ValueError("d_least and d_largest must have the same length")
-        self.origin = origin
+        self.origin, self.one_by_one = origin, bool(one_by_one)
         self.n_evaluations = 0
 
     @classmethod
@@ -116,6 +118,8 @@ class MonotoneStep:
         +1)."""
         if not has(system, PointDynamics):
             raise TypeError("the system must offer step(x, u, w)")
+        if getattr(system, "measurement_noise", None) is not None:
+            raise ValueError("the controller sees the exact state here; remove measurement_noise")
         least = largest = None
         if getattr(system, "n_w", 0):
             D = None if system.disturbance is None else system.disturbance.support
@@ -130,8 +134,12 @@ class MonotoneStep:
 
     def _f(self, x, u, d) -> np.ndarray:
         self.n_evaluations += len(x)
-        y = np.asarray(self.f(x, u, np.broadcast_to(d, (len(x), d.size))), float)
-        return y.reshape(len(x), self.n)
+        d = np.broadcast_to(d, (len(x), d.size))
+        if self.one_by_one and len(x) > 1:
+            y = [self.f(x[k : k + 1], u[k : k + 1], d[k : k + 1]) for k in range(len(x))]
+        else:
+            y = self.f(x, u, d)
+        return np.asarray(y, float).reshape(len(x), self.n)
 
     def highest(self, x, u) -> np.ndarray:
         """The largest next state of rows ``x`` under the inputs ``u``."""
@@ -181,14 +189,20 @@ class MonotoneStep:
         if not self.n_u:
             u = v = np.zeros((n, 0))
         elif isinstance(inputs, FiniteSet):
-            u = v = inputs.points[rng.integers(len(inputs), size=n)]
+            u, v = inputs.points[rng.integers(len(inputs), size=(2, n))]
+            t = self.input_signs
+            if t is None:
+                v = u
+            else:  # keep the pairs that are ordered
+                v = np.where(np.all(t * u <= t * v, axis=1)[:, None], v, u)
         elif inputs is None:
             raise ValueError("give the input set")
         elif self.input_signs is None:
             u = v = rng.uniform(inputs.lo, inputs.hi, (n, self.n_u))
         else:
             u, v = pair(inputs, self.input_signs)
-        for low, high in ((self.d_largest, self.d_largest), (self.d_least, self.d_largest)):
+        a, b = self.d_least, self.d_largest
+        for low, high in ((b, b), (a, b), (a, a)):
             p, q = self._f(x, u, low), self._f(y, v, high)
             wrong = self.state_signs * (p - q)
             bad = np.any(wrong > 1e-12 * (1 + np.abs(p) + np.abs(q)), axis=1)
@@ -273,8 +287,10 @@ class Run:
 
 def _input_list(model: MonotoneStep, inputs) -> np.ndarray:
     """The inputs that have to be tried (Thm. 5 (iv)): the least one if the input is ordered."""
-    if inputs is None or not model.n_u:
-        return np.zeros((1, model.n_u))
+    if not model.n_u:
+        return np.zeros((1, 0))
+    if inputs is None:
+        raise ValueError("give the input set")
     if isinstance(inputs, FiniteSet):
         U, t = inputs.points, model.input_signs
         # the minimal elements: every other input leads to a higher next state
@@ -287,8 +303,17 @@ def _input_list(model: MonotoneStep, inputs) -> np.ndarray:
     return u[None]
 
 
+def _top(model: MonotoneStep, safe: Box) -> np.ndarray:
+    """The upper ends of the safe set in ordered coordinates."""
+    s = model.state_signs
+    if not np.all(np.isneginf(np.where(s > 0, safe.lo, -safe.hi))):
+        raise ValueError("the safe set must be lower closed in the order: no lower ends")
+    return np.where(s > 0, safe.hi, -safe.lo)
+
+
 def feasible_run(model: MonotoneStep, x0, safe: Box, inputs=None, steps: int = 200,
-                 push=0.0, kept=None, lost=None, max_nodes: int = 20_000) -> Run:  # fmt: skip
+                 push=0.0, kept=None, lost=None, max_nodes: int = 20_000,
+                 tol: float = 1e-9) -> Run:  # fmt: skip
     """Look for a run from ``x0`` that comes back below itself (Def. 7 of the source, open loop).
 
     ``safe``: the lower closed safe set. ``steps``: longest run. ``push`` :math:`\\ge 0` (per
@@ -297,9 +322,13 @@ def feasible_run(model: MonotoneStep, x0, safe: Box, inputs=None, steps: int = 2
     [elementary: with :math:`f(x_k) \\preceq x_{k+1}` and :math:`f(x_{N-1}) \\preceq x_k` the
     proof of Prop. 7 is unchanged]. A state counts as lost only without push.
     ``kept``, ``lost``: corners known already; a run may end below a kept one, and is lost
-    above a lost one. Several inputs are tried depth first."""
+    above a lost one. Several inputs are tried depth first. A state is lost only if the runs pass
+    the safe set by more than ``tol`` times (1 + the size of the limit); a smaller miss may be
+    rounding and leaves the answer open."""
     s = model.state_signs
-    top = np.where(s > 0, safe.hi, -safe.lo)
+    top = _top(model, safe)
+    with np.errstate(invalid="ignore"):
+        edge = top + tol * (1 + np.abs(top))  # infinite where top is
     U = _input_list(model, inputs)
     push = np.broadcast_to(np.asarray(push, float), (model.n,))
     if np.any(push < 0):
@@ -311,8 +340,8 @@ def feasible_run(model: MonotoneStep, x0, safe: Box, inputs=None, steps: int = 2
     used: list = []
     dead: list = []
 
-    def gone(z) -> bool:
-        return bool(np.any(z > top)) or bool(np.any(np.all(lost <= z, axis=1)))
+    def gone(z, limit) -> bool:
+        return bool(np.any(z > limit)) or bool(np.any(np.all(lost <= z, axis=1)))
 
     def back(rows, z) -> bool:
         return bool(np.any(np.all(rows >= z, axis=1)))
@@ -321,7 +350,7 @@ def feasible_run(model: MonotoneStep, x0, safe: Box, inputs=None, steps: int = 2
         U_used = np.array(U_used, float).reshape(len(U_used), model.n_u)
         return Run(verdict, np.array(states).reshape(len(states), model.n) * s, U_used)
 
-    if gone(path[0]):
+    if gone(path[0], top):
         return result("lost", path, [])
     if back(kept, path[0]):
         return result("kept", [], [])
@@ -346,7 +375,10 @@ def feasible_run(model: MonotoneStep, x0, safe: Box, inputs=None, steps: int = 2
         z = y + push
         if np.all(y <= top) and (back(np.array(path), y) or back(kept, y)):
             return result("kept", path, [*used, U[j]])
-        if gone(z) or any(np.all(a <= z) for a, open_ in dead if not open_):
+        if gone(z, edge) or any(np.all(a <= z) for a, open_ in dead if not open_):
+            continue
+        if np.any(z > top):
+            cut = True
             continue
         if len(path) >= steps:
             cut = True
@@ -374,7 +406,7 @@ def corner_above(model: MonotoneStep, start, safe: Box, inputs=None, room=1e-3,
     U = _input_list(model, inputs)
     if len(U) != 1:
         raise ValueError("several inputs to choose from: use feasible_run or largest_invariant")
-    top = np.where(s > 0, safe.hi, -safe.lo)
+    top = _top(model, safe)
     z = np.asarray(start, float).reshape(model.n) * s
     for _ in range(int(steps)):
         if not np.all(z <= top):
@@ -396,14 +428,17 @@ class InvariantFront:
     """What :func:`largest_invariant` found, for the states of the box ``region``.
 
     ``certificate``: the check of the set :math:`K` with corners ``corners`` (None: nothing is
-    kept). ``lost``: states from which no controller stays safe; everything above them is lost
-    too. ``open_lo``, ``open_hi``: the boxes that hold every state of the region that is neither in
+    kept). ``safe``: the safe set. ``lost``: states from which no controller stays safe; everything
+    above them is lost too (computed without rounding outward, see :func:`feasible_run`).
+    ``open_lo``, ``open_hi``: the boxes that hold every safe state of the region that is neither in
     :math:`K` nor lost. ``precision``: where it is finite, every state that can be kept is in
     :math:`K` after moving down by at most this much in each coordinate (so :math:`K \\subseteq
-    K^* \\subseteq K +` this box, the guarantee of the source's Algorithm 2); infinite when the
+    K^* \\subseteq K +` this box in the region; the source's Algorithm 2 has a ball instead of a
+    box); infinite when the
     bottom of some open box was not decided. ``n_steps``: steps of the system computed."""
 
     region: Box
+    safe: Box
     state_signs: np.ndarray
     certificate: Certificate | None
     corners: np.ndarray
@@ -435,6 +470,7 @@ class InvariantFront:
             z = X[k : k + 1024, None, :] * s
             if len(self.lost):
                 out[k : k + 1024][np.any(np.all(self.lost * s <= z, axis=2), axis=1)] = -1
+        out[np.any((X < self.safe.lo) | (X > self.safe.hi), axis=1)] = -1
         return out.astype(np.int8)
 
     def safe_input(self, x, u=None) -> np.ndarray | None:
@@ -475,22 +511,19 @@ def largest_invariant(model: MonotoneStep, safe: Box, region: Box, inputs=None, 
 
     The region is halved where it is undecided. A box whose top is kept is kept, one whose bottom
     is lost is lost, and one that is smaller than the precision is left open. The strategy is
-    bisection, not the one of the multi-criteria optimisation paper that the source adapts; the
-    guarantee is the same. The work grows like the area of the boundary, so this is for few
+    bisection, not the one of the multi-criteria optimisation paper that the source adapts, with a
+    guarantee of the same kind. The work grows like the area of the boundary, so this is for few
     dimensions. The result is checked once more, corner by corner
     (:func:`check_lower_set`)."""
     n, s = model.n, model.state_signs
     eps = np.broadcast_to(np.asarray(precision, float), (n,))
     if not np.all(eps > 0):
         raise ValueError("precision must be positive")
-    ordered = np.where(s > 0, safe.lo, -safe.hi)
-    if not np.all(np.isneginf(ordered)):
-        raise ValueError("the safe set must be lower closed in the order: no lower ends")
+    top = _top(model, safe)
     ends = np.stack([region.lo * s, region.hi * s])
     a, b = ends.min(axis=0), ends.max(axis=0)
     if not (np.all(np.isfinite(a)) and np.all(np.isfinite(b))):
         raise ValueError("the region must be bounded")
-    top = np.where(s > 0, safe.hi, -safe.lo)
     b = np.minimum(b, top)
     if np.any(a > b):
         raise ValueError("the region has no safe state")
@@ -552,9 +585,16 @@ def largest_invariant(model: MonotoneStep, safe: Box, region: Box, inputs=None, 
         U = Box(np.zeros(0), np.zeros(0)) if inputs is None else inputs
         pieces = BoxUnion.lower_set(kept.Z * s, s)
         c = PieceInputs(pieces.lo, pieces.hi, kept.U, kept.U) if model.n_u else None
-        certificate = check_lower_set(model.system(safe, U), kept.Z * s, c)
+        # the same calls of f as in the search, so that rounding can't change an answer
+        again = MonotoneStep(
+            model.f, n, model.n_u, s, model.input_signs, model.d_least, model.d_largest,
+            model.origin, one_by_one=True,
+        )  # fmt: skip
+        certificate = check_lower_set(again.system(safe, U), kept.Z * s, c)
+        model.n_evaluations += again.n_evaluations
     return InvariantFront(
-        region, s, certificate, kept.Z * s, -lost.Z * s, np.minimum(lo, hi), np.maximum(lo, hi),
+        region, safe, s, certificate, kept.Z * s, -lost.Z * s,
+        np.minimum(lo, hi), np.maximum(lo, hi),
         widest if good else np.full(n, np.inf), model.n_evaluations - before,
         {"tests": len(verdicts)},
     )  # fmt: skip
@@ -591,8 +631,13 @@ def envelope_certificate(env: MonotoneEnvelope, X, Xn, U=None, w_lo=0.0, w_hi=0.
     system = DataDrivenSystem(Box(lo, hi), inputs, model=model)
     controller = None
     if m:
-        T = BoxUnion.lower_set(env.pairs_T, s)
+        # the limits come from the data; only inputs of [u_lo, u_hi] are certified
         P = np.asarray(env.pairs_U, float)
+        some = np.all(np.where(t > 0, P >= env.u_lo, P <= env.u_hi), axis=1)
+        if not some.any():
+            raise CertificateNotProven("no pair of the envelope allows an input of [u_lo, u_hi]")
+        P = np.clip(P[some], env.u_lo, env.u_hi)
+        T = BoxUnion.lower_set(np.asarray(env.pairs_T, float)[some], s)
         controller = PieceInputs(
             T.lo, T.hi, np.where(t > 0, env.u_lo, P), np.where(t > 0, P, env.u_hi)
         )
@@ -604,7 +649,8 @@ class PairConeModel:
     """Box dynamics from pairs of data points and bounds of the derivatives
     (`makdesi2026embeddings`, Props. 1 to 3): for the box spanned by a pair, the smallest
     box around what the growth cones of its two points allow. It answers for these boxes
-    only, and gives no bound for others."""
+    only, and gives no bound for others. The paper has no disturbance; with one, the cones are
+    those of :func:`ddma.embedding_envelope`, whose guarantee says what they rest on."""
 
     def __init__(self, env: BoxEnvelope, X, Xn, U, A_lo, A_hi, B_lo=None, B_hi=None,
                  w_lo=0.0, w_hi=0.0):  # fmt: skip
@@ -630,7 +676,7 @@ class PairConeModel:
 
     @staticmethod
     def _key(*parts) -> bytes:
-        return np.concatenate([np.ravel(p) for p in parts]).astype(float).tobytes()
+        return (np.concatenate([np.ravel(p) for p in parts]).astype(float) + 0.0).tobytes()
 
     @property
     def guarantee(self) -> Guarantee:
@@ -667,30 +713,3 @@ def box_envelope_certificate(env: BoxEnvelope, X, Xn, U=None, A_lo=None, A_hi=No
     controller = PieceInputs(env.lo, env.hi, env.ulo, env.uhi) if m else None
     V = BoxUnion(env.lo, env.hi)
     return check_certificate(system, V, barrier_decrease(0.0), controller, rule="pieces", tol=tol)
-
-
-@invariant_set.register
-def _of_monotone_envelope(source: MonotoneEnvelope) -> InvariantSet:
-    return _envelope_view(source, source.n_corners, source.pairs_U.shape[1])
-
-
-@invariant_set.register
-def _of_box_envelope(source: BoxEnvelope) -> InvariantSet:
-    return _envelope_view(source, source.n_boxes, source.ulo.shape[1])
-
-
-def _envelope_view(source, n_pieces: int, n_u: int) -> InvariantSet:
-    if not n_pieces:
-        raise ValueError("the envelope is empty")
-    order = (("some" if n_u else "every", "input"), ("every", "successor"))
-    return InvariantSet("states", _OneState(source), order, source.guarantee, source)
-
-
-class _OneState:
-    """An envelope as a set of single states."""
-
-    def __init__(self, envelope):
-        self.envelope = envelope
-
-    def contains(self, x) -> bool:
-        return bool(np.asarray(self.envelope.contains(np.asarray(x, float).reshape(1, -1)))[0])

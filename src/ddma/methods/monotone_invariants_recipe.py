@@ -102,7 +102,8 @@ def _largest(view, ctx):
         model, safe, G, inputs, (G.hi - G.lo) / cells, int(ctx.budget.options.get("steps", 200))
     )
     if isinstance(inputs, FiniteSet) and hasattr(U, "lo"):
-        F = replace(F, lost=F.lost[:0])  # a "no" would be about the chosen input points only
+        # a "no" and the distance to the largest set would be about the chosen input points only
+        F = replace(F, lost=F.lost[:0], precision=np.full(n, np.inf))
     notes = (
         f"{len(F.corners)} corners kept, {len(F.lost)} lost, {len(F.open_lo)} boxes not decided; "
         f"{F.n_steps} steps of the system",

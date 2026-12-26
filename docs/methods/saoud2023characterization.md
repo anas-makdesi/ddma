@@ -66,7 +66,7 @@ front.contains([[30.0, 30.0]])
 | $(25, 50)$ | 1 | $(35.2, 30.2)$ | $(35.2, 30.1)$ |
 | $(36, 31)$ | 1 | $(46.5, 22.9)$ | $(35.2, 30.1)$ |
 
-The first printed point is a slip, the third repeats the second. By hand for the first: $0.1 \cdot 50 + 1.1 \cdot 25 + 0.2 = 32.7$. The set can also be kept without the corner $(50, 25)$, but not without one of the others.
+The first printed point is a slip, the second is off by one in the last digit, the third repeats the second. By hand for the first: $0.1 \cdot 50 + 1.1 \cdot 25 + 0.2 = 32.7$. The set can also be kept without the corner $(50, 25)$, but not without one of the others.
 
 **Sec. 8.2**, a vehicle behind a vehicle that may stop at once. State: distance $h \ge 0$ and speed $v \le 15$ m/s; the best input is full braking. The largest set is known: $h \ge \frac{m}{2 f_2} \ln(1 + \frac{f_2 v^2}{f_0 - U_{\min}})$, for example 37.32 m at 15 m/s. The paper does not say how it steps the system. The runs drawn in its figures are those of the exact solution, to all digits of the drawing, and the green curve is the formula to 0.2 mm.
 

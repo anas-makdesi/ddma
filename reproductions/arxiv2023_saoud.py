@@ -8,7 +8,7 @@ set), here ``ddma.methods.monotone_invariants``.
 
 Sec. 8.1. x+ = A_u x + d with u in {1, 2}, d in [0, 0.2]^2, on [0, 50]^2. The set below the three
 corners (50, 25), (25, 50), (36, 31) can be kept. The paper prints the next state of each corner;
-two of the three printed points are wrong, the conclusion is right.
+none of the three is quite right (the second only in the last digit), the conclusion is.
 
 Sec. 8.2. Distance h' = d - v and speed m v' = u - f0 - f2 v^2 (no reversing), leader speed d in
 [0, 15] held for tau = 0.5 s. The paper does not say how it steps the system; the runs drawn in
@@ -173,9 +173,8 @@ def main(plot=True):
         print(f"  precision {eps}: {len(F.corners)} corners, {F.n_steps} steps of the system, "
               f"{missing(F.corners):.4f} from the largest set; at the same speed at most "
               f"{extra.max():.2f} m too careful ({t.dt:.1f}s)")  # fmt: skip
-    save(
-        "arxiv2023_saoud", {str(k): [len(F.corners), missing(F.corners)] for k, F in fronts.items()}
-    )
+    sizes = {str(k): [len(F.corners), missing(F.corners)] for k, F in fronts.items()}
+    save("arxiv2023_saoud", sizes)
     if plot:
         figure(fronts, fig)
 

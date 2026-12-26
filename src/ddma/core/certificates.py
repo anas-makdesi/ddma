@@ -940,6 +940,8 @@ def _counterexample(p: CertificateProblem, n: int = 4000, seed: int = 0):
     """A sampled point that breaks a condition by more than the allowance, or None."""
     if not all(has(s, PointDynamics) for s in p.systems):
         return None
+    if isinstance(p.controller, SomeInput) and not isinstance(p.V, MaxAffine):
+        return None  # its answer is a linear program of a MaxAffine V
     rng = np.random.default_rng(seed)
 
     def draw(box):
@@ -981,8 +983,11 @@ def _counterexample(p: CertificateProblem, n: int = 4000, seed: int = 0):
     fails = {"decrease": higher,
              "stays": ~np.asarray(p.domain.contains(nxt, tol=1e-7), bool)}  # fmt: skip
     if p.answer_set is not None and p.answer_set.dim:
-        U = as_polytope(p.answer_set)
-        fails["input"] = ~np.asarray(U.contains(p.controller.answer(z, v), tol=1e-7), bool)
+        u = p.controller.answer(z, v)
+        if isinstance(p.answer_set, FiniteSet):
+            fails["input"] = ~np.asarray(p.answer_set.contains(u), bool)
+        else:
+            fails["input"] = ~np.asarray(as_polytope(p.answer_set).contains(u, tol=1e-7), bool)
     for name, f in fails.items():
         f = np.asarray(f).reshape(-1)
         if f.any():

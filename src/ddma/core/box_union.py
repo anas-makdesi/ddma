@@ -188,7 +188,8 @@ class PieceInputs:
     """A controller given box by box: in the state box :math:`[\\ell_j, h_j]` every input of
     :math:`[u^\\ell_j, u^h_j]` may be used. Give it as the controller of a :class:`BoxUnion`; the
     check proves it for *every* one of these inputs. Its boxes need not be those of :math:`V`, but
-    they must cover them."""
+    each box of :math:`V` must lie in one of them, and each of them is checked in full, so boxes
+    that reach far out of the set can fail."""
 
     lo: Any
     hi: Any
@@ -263,7 +264,9 @@ def _pieces_apply(p: CertificateProblem) -> bool:
     d, s = p.decrease, p.system
     if p.is_pair or not isinstance(p.V, BoxUnion):
         return False
-    if d.kappa != 0 or not math.isfinite(d.level) or not has(s, BoxDynamics):
+    if d.kappa != 0 or callable(d.gain) or d.gain != 0:
+        return False
+    if not math.isfinite(d.level) or not has(s, BoxDynamics):
         return False
     if not isinstance(s.state_space, Box) or not isinstance(s.input_space, (Box, FiniteSet)):
         return False
@@ -337,7 +340,9 @@ def _pieces_rule(p: CertificateProblem) -> RuleResult:
         use = np.all(c_lo <= c_hi, axis=1)
         covered = _violation(c_lo[use], c_hi[use], lo, hi, 1.0) if use.any() else None
         if covered is None or np.any(covered.min(axis=1) > 0):
-            raise CertificateNotProven("the controller gives no input on a part of the set")
+            raise CertificateNotProven(
+                "a box of the set lies in no single state box of the controller"
+            )
         x_lo, x_hi, u_lo, u_hi = c_lo[use], c_hi[use], c.u_lo[use], c.u_hi[use]
         U = p.answer_set
         if isinstance(U, FiniteSet):
@@ -384,7 +389,9 @@ def _pieces_rule(p: CertificateProblem) -> RuleResult:
         # for "some input" the conditions must hold for one input together
         failed = failed or ["decrease"]
         if corner:
-            _refute(p, x_lo, x_hi, u_lo, u_hi, n_lo, n_hi, rows[np.argmin(ok)], slacks)
+            j = np.argmin(ok)
+            tried = np.arange(j * each, (j + 1) * each) if isinstance(c, SomeInput) else rows[[j]]
+            _refute(p, x_lo, x_hi, u_lo, u_hi, n_lo, n_hi, tried, slacks)
     found = None
     if isinstance(c, SomeInput) and not failed:
         found = PieceInputs(lo, hi, u_lo[rows], u_hi[rows])
@@ -397,18 +404,27 @@ def _pieces_rule(p: CertificateProblem) -> RuleResult:
     )  # fmt: skip
 
 
-def _refute(p, x_lo, x_hi, u_lo, u_hi, n_lo, n_hi, r: int, slacks: dict) -> None:
-    """Raise with the corner whose successor lies outside, when it is one that the set has: a
-    corner of the controller's own boxes may lie outside the set."""
-    m = _model(p.system)
+def _refute(p, x_lo, x_hi, u_lo, u_hi, n_lo, n_hi, rows, slacks: dict) -> None:
+    """Raise with a corner of the set from which every one of the inputs in ``rows`` leads out, by
+    more than rounding. (A corner of the controller's own boxes may lie outside the set, and a miss
+    at the lowest successor is another matter.)"""
+    m, r = _model(p.system), rows[0]
     s = np.asarray(m.state_signs, float)
     corner = np.where(s > 0, x_hi[r], x_lo[r])
     if not np.all(np.isfinite(corner)) or p.V(corner) > p.decrease.level:
         return
-    nxt = np.where(s > 0, n_hi[r], n_lo[r])
-    out = p.V(nxt) > p.decrease.c or not p.system.state_space.contains(nxt)
-    if not out:  # the lowest successor left the state set, not this one
+    ends = np.where(s > 0, n_hi[rows], n_lo[rows])
+    used = np.hstack([u_lo[rows], u_hi[rows]])
+    if not np.all(np.isfinite(ends)) or not np.all(np.isfinite(used)):
         return
+    size = np.maximum(np.abs(ends), np.abs(corner)) / p.V.scale
+    room = p.tol * (1 + size.max(axis=1))
+    D = p.system.state_space
+    over = np.maximum(_violation(D.lo, D.hi, ends, ends, p.V.scale)[:, 0], p.V(ends) - p.decrease.c)
+    if np.any(over <= room):
+        return
+    r = rows[np.argmin(over)]  # the input that comes closest
+    nxt = ends[np.argmin(over)]
     if isinstance(p.controller, SomeInput):
         who, u = "no input keeps every run in the set", u_lo[r]
     else:
