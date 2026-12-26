@@ -250,7 +250,7 @@ class LineAbstraction:
 
     @property
     def points(self) -> np.ndarray:
-        """(N, n): the grid points."""
+        """The grid points, an array of shape (N, n)."""
         return _points(self.eta, self.first, self.shape)
 
     @property
