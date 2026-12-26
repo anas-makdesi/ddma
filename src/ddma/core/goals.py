@@ -51,7 +51,14 @@ from typing import Any
 from .abstractions import Abstraction
 from .automata import Automaton
 from .delays import _DOWN, TimedError, TimedOutputs, _exact, _sum
-from .guarantees import Assumption, ChainTransfer, Citation, Guarantee, SpecificationSatisfied
+from .guarantees import (
+    REACHED_AND_KNOWN,
+    Assumption,
+    ChainTransfer,
+    Citation,
+    Guarantee,
+    SpecificationSatisfied,
+)
 from .ltl import Formula, parse_ltl
 from .metrics import PerStep
 from .relations import (
@@ -85,7 +92,7 @@ __all__ = [
 ]
 
 #: goals ddma solves under a name; all speak of the order of visits to sets of states
-NAMED_GOALS = ("safety", "reach_avoid", "generalized_buchi")
+NAMED_GOALS = ("safety", "reach_avoid", REACHED_AND_KNOWN, "generalized_buchi")
 
 
 class GoalRefused(RelationError):
@@ -305,6 +312,12 @@ for _f in (
         _some_run_rule,
     ),
     GoalFeature(
+        "knowing",
+        "that the controller can tell when the target was reached ('drop the parcel at the door')",
+        "is not known to give the controller of the real system what the controller of the "
+        "abstraction sees",
+    ),
+    GoalFeature(
         "margin",
         "the outputs of the two systems, which here are only close to each other",
         "is known to carry this over only when related outputs are equal",
@@ -386,7 +399,7 @@ def _needs_of(s) -> frozenset:
         return _needs_of(s.formula if s.formula is not None else s.automaton)
     if isinstance(s, str):
         if s in NAMED_GOALS:
-            return _LINEAR
+            return _LINEAR | {"knowing"} if s == REACHED_AND_KNOWN else _LINEAR
         s = parse_ltl(s)
     if isinstance(s, Formula):
         return _LINEAR | {"steps"} if _uses_next(s) else _LINEAR

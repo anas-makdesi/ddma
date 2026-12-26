@@ -16,6 +16,7 @@ from ddma.core import (
     ExplicitTransitions,
     FinitePointPartition,
     KnowledgeController,
+    Observation,
     ReadingLosses,
     build_knowledge_abstraction,
     build_measured_abstraction,
@@ -25,7 +26,7 @@ from ddma.core import (
 from ddma.methods.interval_reachability import MonotoneReachability
 from ddma.methods.late_readings import (
     LostReadings,
-    late_reach_avoid,
+    late_reach_avoid_known,
     late_safety,
     simulate_late,
 )
@@ -54,7 +55,7 @@ def reading_cells(n=25, inputs=INPUTS):
 
 def knowledge(losses=None):
     return build_knowledge_abstraction(
-        ORACLE, MEAS, X, INPUTS, [25], [48], split=(0,), losses=losses
+        ORACLE, Observation(MEAS, losses), X, INPUTS, [25], [48], split=(0,)
     )
 
 
@@ -242,7 +243,7 @@ def test_same_starts_as_the_network_controller_without_disturbance(s, a):
     assert np.array_equal(new.guaranteed(x), old.start_cells)
     target, avoid = np.arange(12) == 7, np.arange(12) == 3
     old = network_reach_avoid(g, d, target, avoid, initial_input=0)
-    new = late_reach_avoid(g, d, target, avoid, initial_input=0)
+    new = late_reach_avoid_known(g, d, target, avoid, initial_input=0)
     assert np.array_equal(new.steps_bound(x), old.start_value)
     assert old.start_cells.any()
 
@@ -364,7 +365,7 @@ def test_blind_first_input_counts_a_lost_second_reading():
     x = np.array([[5.0, 1.0], [5.0, 0.2], [5.0, -2.5]])
     for losses in (None, ReadingLosses((0, 1), (1, -1)), ReadingLosses.in_a_row(1)):
         ab = build_knowledge_abstraction(
-            orc, m, box, U, [40], [40, 12], first_inputs=(3,), losses=losses
+            orc, Observation(m, losses), box, U, [40], [40, 12], first_inputs=(3,)
         )
         kc = KnowledgeController(ddma.safety(ab, ab.inside(box)))
         guaranteed.append(kc.guaranteed(x, first_input=3))
@@ -373,7 +374,7 @@ def test_blind_first_input_counts_a_lost_second_reading():
     assert not guaranteed[1].any() and not guaranteed[2].any()
     # the box after the blind input was not built: not guaranteed, no error
     ab = build_knowledge_abstraction(
-        orc, m, box, U, [40], [40, 12], losses=ReadingLosses.in_a_row(1)
+        orc, Observation(m, ReadingLosses.in_a_row(1)), box, U, [40], [40, 12]
     )
     kc = KnowledgeController(ddma.safety(ab, ab.inside(box)))
     assert not kc.guaranteed(x, first_input=3).any()
@@ -386,7 +387,7 @@ def test_reach_with_late_and_lost_readings():
     a = reading_cells(25, 1.5 * INPUTS)
     model = LostReadings(a, ReadingLosses.in_a_row(1))
     goal, wall = Box([7.0], [12.0]), Box([0.0], [1.0])
-    c = late_reach_avoid(
+    c = late_reach_avoid_known(
         model, NetworkDelays(1, 0), cells_inside(a, goal), cells_meeting(a, wall), initial_input=1
     )
     x = GRID[:, None]
@@ -396,17 +397,17 @@ def test_reach_with_late_and_lost_readings():
     for x0 in GRID[ok]:
         bound = c.steps_bound([[x0]])[0]
         run = simulate_late(c, lambda x, u: x + u + rng.uniform(-0.4, 0.4), [x0], 60, rng=rng)
-        k = run["reached"]
+        k = run["known_reached"]
         assert k is not None and k <= bound
         assert run["x"][k, 0] >= 7 and np.all(run["x"][: k + 1, 0] > 1)
 
 
 def test_reach_run_that_starts_in_the_target_and_calls_after_the_end():
     a = reading_cells(25, 1.5 * INPUTS)
-    c = late_reach_avoid(a, NetworkDelays(0, 0), cells_inside(a, Box([7.0], [12.0])))
+    c = late_reach_avoid_known(a, NetworkDelays(0, 0), cells_inside(a, Box([7.0], [12.0])))
     assert c.guaranteed([[9.0]])[0] and c.steps_bound([[9.0]])[0] == 0
     run = simulate_late(c, lambda x, u: x + u, [9.0], 5)
-    assert run["reached"] == 0 and run["u"].shape == (0, 1)
+    assert run["known_reached"] == 0 and run["u"].shape == (0, 1)
     c.reset()
     assert [c.step(np.array([y])) for y in (9.0, 3.0, 9.0)] == [None] * 3
     c.reset()
@@ -429,7 +430,7 @@ def test_a_lost_reading_can_hide_that_the_target_was_reached():
 def test_refusals():
     a = reading_cells()
     safe = cells_inside(a, SAFE)
-    with pytest.raises(TypeError, match="losses="):
+    with pytest.raises(TypeError, match="Observation"):
         LostReadings(knowledge(), ReadingLosses.none())
     with pytest.raises(ValueError, match="max_states"):
         LostReadings(a, ReadingLosses.in_a_row(1), max_states=30)

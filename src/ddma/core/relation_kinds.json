@@ -190,6 +190,7 @@
             "any_direction",
             "every_run",
             "inputs",
+            "knowing",
             "order",
             "steps"
           ]
@@ -197,7 +198,7 @@
         "abstract": {}
       },
       "goal_conditions": {
-        "control": "the sets of the goal are put on the abstract states so that every state related to an abstract state agrees with it (Reissig et al. 2017, Def. VI.2); where the abstract controller stops, so does the real one: a goal that asks for something to happen has to be met by then"
+        "control": "the sets of the goal are put on the abstract states so that every state related to an abstract state agrees with it (Reissig et al. 2017, Def. VI.2); where the abstract controller stops, so does the real one: a goal that asks for something to happen has to be met by then; that a target was reached is known to the controller that is fed with the abstract state (R-0303)"
       },
       "goal_sources": [
         {
@@ -206,7 +207,8 @@
         }
       ],
       "goal_results": [
-        "R-0007"
+        "R-0007",
+        "R-0303"
       ]
     },
     {

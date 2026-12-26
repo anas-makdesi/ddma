@@ -46,8 +46,8 @@ set; unions of boxes, zonotopes, the window of the last :math:`l` readings (Moor
 ([majumdar2020abstraction] Alg. 2) are other families with the same invariant, and belief
 distributions are wave 6.
 
-**Lost readings** (theory register R-0266). With a loss pattern ``losses``
-(:class:`ddma.core.ReadingLosses`) an abstract state is a pair :math:`(K, j)` of a box and the
+**Lost readings** (theory register R-0266). With a loss pattern (``losses`` of an
+:class:`ddma.core.Observation`) an abstract state is a pair :math:`(K, j)` of a box and the
 state of the pattern. When the next reading is lost, the box becomes
 :math:`\\mathrm{round}(\\mathrm{hull}_c B_c)`: everything the oracle allows, not narrowed by a
 reading. Late readings are a shift in time: :mod:`ddma.methods.late_readings`.
@@ -59,8 +59,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .guarantees import Citation
-from .losses import ReadingLosses
+from .guarantees import REACHED_AND_KNOWN, Citation
+from .measurement import bounded_sensor
 from .sets import boxes_inside
 
 __all__ = [
@@ -139,13 +139,15 @@ def _unique_pairs(pair, t):
 class KnowledgeAbstraction:
     """A finite abstraction whose states are knowledge boxes (:func:`build_knowledge_abstraction`).
 
-    Attributes: ``measurement`` (what the controller reads), ``state_box`` (the box :math:`X`
-    of true states), ``inputs`` (the input points (p, m)), ``reading_edges`` (grid lines of the
+    Attributes: ``seen`` (what the controller sees, :class:`ddma.core.Observation`; its parts
+    are also ``measurement``, the sensor, and ``losses``, the loss pattern),
+    ``state_box`` (the box :math:`X` of true states), ``inputs`` (the input points (p, m)),
+    ``reading_edges`` (grid lines of the
     reading cells, per read axis), ``knowledge_edges`` (grid lines of the knowledge grid, per
     state axis), ``box_lo``/``box_hi`` (|Q|, n) the index boxes of the states,
     ``start`` (one entry per reading cell: the state the controller starts in when its first
     reading falls there, -1 when no state of :math:`X` can be read there),
-    ``losses`` (the loss pattern) and ``loss_state`` (|Q|,) the pattern's state in each
+    and ``loss_state`` (|Q|,) the pattern's state in each
     abstract state. Synthesis reads it through :meth:`finite_transitions`
     (:func:`ddma.safety`, :func:`ddma.reach_avoid`)."""
 
@@ -154,21 +156,21 @@ class KnowledgeAbstraction:
 
     def __init__(
         self,
-        measurement,
+        seen,
         X,
         inputs,
         reading_edges,
         knowledge_edges,
         oracle,
         split=None,
-        losses=None,
     ):
-        self.measurement = measurement
+        self.seen = seen
+        self.measurement = measurement = seen.sensor_for(np.size(X.lo))
         self.state_box = X
         self.inputs = np.atleast_2d(np.asarray(inputs, float))
         self.reading_edges = reading_edges
         self.knowledge_edges = knowledge_edges
-        self.losses = ReadingLosses.none() if losses is None else losses
+        self.losses = seen.losses
         self.oracle = oracle
         self.oracle_name = getattr(oracle, "name", "oracle")
         self.n = len(knowledge_edges)
@@ -581,7 +583,7 @@ class KnowledgeAbstraction:
 
     @property
     def _lossy(self) -> bool:
-        return max(self.losses.lost) >= 0
+        return self.seen.lossy
 
     def method_parameters(self) -> dict:
         """Grids, inputs, measurement, loss pattern and oracle (plain data)."""
@@ -598,7 +600,7 @@ class KnowledgeAbstraction:
 
 def build_knowledge_abstraction(
     oracle,
-    measurement,
+    seen,
     X,
     inputs,
     reading_cells,
@@ -609,14 +611,16 @@ def build_knowledge_abstraction(
     verbose: bool = False,
     first_inputs=(),
     split=None,
-    losses=None,
 ) -> KnowledgeAbstraction:
     """Finite abstraction on knowledge boxes (module docstring, R-0076).
 
     - ``oracle``: successor oracle on states (``box_image(lo, hi, u)`` contains every successor
       of the box under ``u`` and every disturbance; ``assumption()``); asked once per knowledge
       cell and input;
-    - ``measurement``: what the controller reads (:class:`ddma.core.BoxMeasurement`);
+    - ``seen``: what the controller sees: a sensor whose readings have a hard limit
+      (:class:`ddma.core.BoxMeasurement`), or an :class:`ddma.core.Observation` that also says
+      which readings may get lost. With losses each abstract state is a box and a state of the
+      loss pattern (R-0266). A delay belongs in :func:`ddma.methods.late_readings.late_safety`;
     - ``X``: the box of true states; pairs whose successors may leave it are disabled;
     - ``inputs``: input points (p, m);
     - ``reading_cells``: cells per read axis of the uniform grid on the reading space
@@ -630,29 +634,30 @@ def build_knowledge_abstraction(
     - ``split``: the state axes along which a box is split into its knowledge cells before
       the step (default: the unmeasured axes; ``range(n)`` splits along all). Along the other
       axes the successor box of a piece is the hull of its cells' boxes. Splitting more axes
-      keeps more information and costs more;
-    - ``losses``: which readings may get lost (:class:`ddma.core.ReadingLosses`; default: none).
-      Each abstract state is then a box and a state of the loss pattern (R-0266).
+      keeps more information and costs more.
 
     Only boxes reached from the start boxes (one per reading cell) are built. Use the result
     with :func:`ddma.safety` / :func:`ddma.reach_avoid` and labels
     :meth:`KnowledgeAbstraction.inside`, then :class:`KnowledgeController`.
     """
+    from .observation import Observation
     from .sets import Box
 
     X = Box(np.asarray(X.lo, float), np.asarray(X.hi, float))
-    if X.lo.size != measurement.n_x:
-        raise ValueError(f"X has dimension {X.lo.size}, the measurement {measurement.n_x}")
-    R = measurement.reading_space(X)
+    seen = Observation.of(seen).without(
+        "delay",
+        method="a knowledge abstraction",
+        instead="give the delay to ddma.methods.late_readings.late_safety",
+    )
+    R = bounded_sensor(seen, X, "a knowledge abstraction")[1]
     abst = KnowledgeAbstraction(
-        measurement,
+        seen,
         X,
         inputs,
         _edges(np.asarray(R.lo, float), np.asarray(R.hi, float), reading_cells, "reading_cells"),
         _edges(X.lo, X.hi, knowledge_cells, "knowledge_cells"),
         oracle,
         split,
-        losses,
     )
     abst._build(int(max_states), int(batch), verbose, tuple(first_inputs))
     return abst
@@ -697,6 +702,11 @@ class KnowledgeController:
         self._first = False
 
     @property
+    def seen(self):
+        """What the controller sees (:class:`ddma.core.Observation`)."""
+        return self.abstraction.seen
+
+    @property
     def guarantee(self):
         """``SpecificationSatisfied`` for the loop in which the controller reads the
         measurement and keeps its knowledge box: the box invariant (R-0076) makes the boxes a
@@ -704,7 +714,7 @@ class KnowledgeController:
         reach) keep that run in the labelled boxes, whose every state lies in the set."""
         from .guarantees import Guarantee, SpecificationSatisfied
 
-        spec = "safety" if self.controller.value is None else "reach_avoid"
+        spec = "safety" if self.controller.value is None else REACHED_AND_KNOWN
         game = (
             Citation("tabuada2009verification", "Thm. 6.6")
             if spec == "safety"
@@ -722,7 +732,8 @@ class KnowledgeController:
                 "lie in the safe set: pass it as safe), when the safe or target boxes were "
                 "labelled with KnowledgeAbstraction.inside [elementary]; exact arithmetic up "
                 "to the rounding tolerance SNAP"
-            ),
+            )
+            + self.seen.caveat,
         )
 
     def start(self, y) -> int:
@@ -755,8 +766,9 @@ class KnowledgeController:
         """True when the current knowledge box is winning."""
         return self.state is not None and bool(self.controller.domain[self.state])
 
-    def reached(self) -> bool:
-        """True when the current knowledge box is in the target (reach-avoid)."""
+    def knows_reached(self) -> bool:
+        """True when the current knowledge box is in the target (reach-avoid): then the state is
+        in it, and the controller knows it. The state can be there without this being True."""
         return self.target is not None and bool(self.target[self.state])
 
     def choose(self, pick: str = "first", rng=None) -> int:
@@ -789,7 +801,7 @@ class KnowledgeController:
         p = first_input
         for _ in range(int(n_steps)):
             if p is None:
-                if self.reached():
+                if self.knows_reached():
                     break
                 p = self.choose(pick, rng)
             u = self.abstraction.inputs[p]

@@ -267,7 +267,7 @@ def test_reach_avoid_controller_stops_in_target():
     assert np.array_equal(mc.target, target & c.domain) or np.array_equal(mc.target, target)
     rng = np.random.default_rng(2)
     xs, ys, us = mc.closed_loop([2.0], lambda x, u: shift_step(x, u, rng), 100, rng)
-    assert mc.reached(ys[-1]) and 6.0 <= xs[-1][0] <= 9.0
+    assert mc.knows_reached(ys[-1]) and 6.0 <= xs[-1][0] <= 9.0
     assert len(us) == len(ys) - 1
 
 

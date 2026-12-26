@@ -37,7 +37,7 @@ Two points hold for many methods and are not repeated:
 | [Kloetzer and Belta 2008](../methods/kloetzer2008fully.md) | an entry in the comparison, which needs a closed loop in continuous time |
 | [Symmetries](../guides/symmetry.md) | the translation-invariant abstraction for the other vehicle benchmarks (10 s against 424 s in the one case tried) |
 | [Zamani et al. 2018](../methods/zamani2018symbolic.md) | the vehicle of Table 1 once its obstacles are known |
-| [Yang and Ozay 2021](../methods/yang2021missing.md) | early packets used before their largest delay; a blind first input together with delays; losses with probabilities |
+| [Yang and Ozay 2021](../methods/yang2021missing.md) | early packets used before their largest delay; a blind first input together with delays; losses with probabilities; targets that are reached for sure although the controller cannot tell when ("reached" without "known") |
 | [Girard and Gössler 2020](../methods/girard2020safety.md) | reach goals with sequences of different lengths; the models with noise of 2015 and 2017; the examples of the tool QUEST |
 | [Ait Si et al. 2026](../methods/aitsi2026specification.md) | a comparison column "tolerated extra disturbance"; models on a tilted grid |
 | [Calbert et al. 2024](../methods/calbert2024memoryless.md) | feedbacks chosen separately for each cell; cells that are not boxes; the published version; rounding errors made while computing the boxes |
