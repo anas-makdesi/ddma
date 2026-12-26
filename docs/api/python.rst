@@ -1021,6 +1021,29 @@ all (Yang and Ozay 2021; R-0266); see :doc:`../methods/yang2021missing`.
 .. autoclass:: ddma.methods.late_readings.LateHorizonController
    :members: horizon, certified, start, choose, update
 
+Inputs and readings that are late by less than a period (``ddma.methods.short_delays``)
+----------------------------------------------------------------------------------------
+
+The old input acts until an unknown moment within the period, then the new one (Liu and Ozay 2016;
+R-0267); see :doc:`../methods/liu2016finite`.
+
+.. automodule:: ddma.methods.short_delays
+   :no-members:
+
+.. autoclass:: ddma.methods.short_delays.SwitchedInputOracle
+   :members: box_image, assumption
+.. autoclass:: ddma.methods.short_delays.ShortDelay
+   :members: pair, number, lift, successors, all_in, n_transitions
+.. autofunction:: ddma.methods.short_delays.input_pairs
+.. autoclass:: ddma.methods.short_delays.WidenedStartOracle
+   :members: box_image, assumption
+.. autoclass:: ddma.methods.short_delays.InputRangeFlow
+   :members: image, assumption
+.. autoclass:: ddma.methods.short_delays.MonotoneFlow
+   :members: image, assumption
+.. autoclass:: ddma.methods.short_delays.MixedMonotoneFlow
+   :members: image, assumption
+
 Systems whose mode jumps at random (``ddma.methods.jump_abstraction``)
 ----------------------------------------------------------------------
 
@@ -3783,6 +3806,20 @@ Steps whose length the system decides (core part 11a; :doc:`../guides/time`):
    :no-members:
 .. autoclass:: ddma.methods.event_steps.EventGridAbstraction
 .. autofunction:: ddma.methods.event_steps.build_event_abstraction
+
+Steps that end on the lines of a grid (:doc:`../methods/ding2023synthesis`):
+
+.. automodule:: ddma.methods.event_lines
+   :no-members:
+.. autofunction:: ddma.methods.event_lines.build_line_abstraction
+.. autoclass:: ddma.methods.event_lines.LineAbstraction
+   :members: n_points, n_states, n_inputs, enabled, points, guarantee, cell_boxes, states_inside, state_of, restrict
+.. autofunction:: ddma.methods.event_lines.reach_and_stay
+.. autoclass:: ddma.methods.event_lines.LineController
+   :members: guarantee, time_guarantee, inputs, fastest
+.. autoclass:: ddma.methods.event_lines.LineTrigger
+   :members: lines, holds, where, before, always, describe
+.. autofunction:: ddma.methods.event_lines.line_system
 
 Families of abstractions, answers yes / no / undecided, refine step (core requirement 9, CR-8):
 
