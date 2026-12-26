@@ -160,6 +160,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0184](R-0184.md) | timed automata checked on the finite automaton of clock regions: a relation that compares the order of events and not the delays, runs in which time grows, inclusion in a deterministic timed automaton; the condition for events at equal times, a rule for the times of a run, a specification about some of the events [elementary] | published, additions elementary; Alur and Dill 1994 (`alur1994theory`), Defs. 4.3 to 4.11, Lemma 4.13, Thms. 4.14, 4.16, 6.6, 7.8 | {mod}`ddma.methods.timed_automata`, {mod}`ddma.synthesis.emptiness` |
 | [R-0210](R-0210.md) | best cuts of a rectangular partition for a monotone model: cuts at data coordinates, one coordinate at a time, divide and conquer is exact; also for several outputs, other signs and bounds cut to a range | Makdesi and Zamani 2026 (CCTA), Prop. 2, Lemma 1, eqs. (8)-(18) | {func}`ddma.methods.partition_optimization.optimize_partition`, {func}`ddma.methods.partition_optimization.optimal_cuts` |
 | [R-0220](R-0220.md) | reachable locations of a timed automaton found with zones, made larger with the largest numbers in comparisons from below and from above; numbers per location; letters at different times, zones inside others, a one-way simulation [elementary]; two corrections to a printed procedure that ddma does not use | published, additions known or elementary; Behrmann, Bouyer, Larsen, Pelánek 2006 (`behrmann2006lower`), Lemma 3, Prop. 2, Thm. 1; Behrmann, Bouyer, Fleury, Larsen 2003 (`behrmann2003static`), Thm. 1 | {mod}`ddma.methods.clock_zones` |
+| [R-0239](R-0239.md) | contracts with a time limit between the parts of a network in discrete time (timetables, deadlines, back within): composition of safety promises [published]; checks with monitors, sets of states per monitor state, controllers of single parts, timetables from attractors [elementary]; "some day" does not compose | published, additions elementary; Abadi and Lamport 1995 (`abadi1995conjoining`), Thm. 3; Apaza-Perez and Girard 2021 (`apazaperez2021compositional`), Alg. 1 | {func}`ddma.core.check_contracts`, {class}`ddma.core.Promise`, {mod}`ddma.methods.promise_control`, {mod}`ddma.methods.attractivity_contracts` |
 
 ## New results (statements kept private until published)
 
@@ -342,4 +343,5 @@ R-0183
 R-0184
 R-0210
 R-0220
+R-0239
 ```

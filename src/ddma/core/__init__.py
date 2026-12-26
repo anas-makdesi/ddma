@@ -295,6 +295,7 @@ from .progress import (
     progress_assumptions,
     progress_from_increment_bound,
 )
+from .promises import Promise, steps_within
 from .random_abstraction import (
     CellOrOutside,
     CoupledWitness,
@@ -631,6 +632,8 @@ __all__ = [
     "check_component",
     "check_contracts",
     "falsify_contracts",
+    "Promise",
+    "steps_within",
     "product",
     "NoRecord",
     "RecordSummary",

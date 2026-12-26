@@ -204,9 +204,73 @@ computations.
 
 Not covered: continuous time (refused here; the circular argument needs extra conditions, which
 {mod}`ddma.methods.continuous_contracts` checks, see
-{doc}`../methods/saoud2021assume`), contracts on whole signals (time windows,
-temporal logic), probabilistic contracts (wave 6), and synthesis of controllers that enforce
-a contract on a network (the method of `saoud2021contract`, not built).
+{doc}`../methods/saoud2021assume`), probabilistic contracts, and the synthesis method of
+`saoud2021contract`.
+
+## Contracts with a time limit
+
+"I always stay between 15 and 25 degrees" is often not enough. A room that starts cold can promise "between 19 and 21
+**within 10 minutes**", and its neighbour would like to use that. Every box in a contract can therefore also be a
+{class}`~ddma.core.Promise` about the whole signal:
+
+| promise | in words | in ddma |
+|---|---|---|
+| timetable | at most 5 degrees off now, at most 4.6 after one step, ... | `Promise.timetable([Box([-5], [5]), Box([-4.6], [4.6]), ...])` |
+| deadline | in the target at some moment in the first 10 steps; the clock starts once | `Promise.deadline(target, 10, before=..., then=target)` |
+| back within | whenever outside the target, back in it within 10 steps; the clock starts each time | `Promise.back_within(target, 10, limits=...)` |
+| at most once | the door opens at most once in any 30 steps | `Promise.at_most_once(shut, open, 30)` |
+
+`both` joins two promises about one signal, `Promise.stack` puts promises about several signals side by side, and
+{func}`~ddma.core.steps_within` turns minutes into steps. `Promise.from_automaton` takes any deterministic automaton of the kind "once
+broken, always broken".
+
+**Why it works.** Room 1 needs what room 2 promises, and room 2 needs what room 1 promises. This is no vicious circle, because each room's
+promise for the *next* step uses only what the other one has kept *up to now*. Take $x_1^+ = 0.8\, x_1 + 0.1\, x_2 + d$, $|d| \le 0.1$, and the same for room 2. Both start
+at most 5 off, so after one step both are at most $0.8 \cdot 5 + 0.1 \cdot 5 + 0.1 = 4.6$ off, after two steps at most $4.24$, after ten at most $2.4$. (Published for
+promises of this kind: `abadi1995conjoining`, Thm. 3; see [R-0239](../theory/R-0239.md).)
+
+**Why "some day" is refused.** Two rooms copy each other's last temperature. Each can truthfully say "if you are warm some day, so am I".
+Both start cold, and both stay cold for ever. With time limits the trick is found out: "warm by step 5 if you are warm by step 4" is true for each
+room, but then someone has to be warm first, and the check says so. A promise without a limit raises an error.
+
+```python
+from ddma.core import Box, Contract, LinearCoupling, LinearSystem, Promise, interconnect
+
+sizes = [5.0]
+for _ in range(10):  # what both rooms can promise
+    sizes.append(0.9 * sizes[-1] + 0.1)
+table = Promise.timetable([Box([-s], [s]) for s in sizes])
+weather = Box([-0.1], [0.1])
+contract = Contract(table, disturbances=Promise.stack([table, weather]))
+room = LinearSystem(
+    [[0.8]],
+    E=[[0.1, 1.0]],
+    state_space=Box([-30], [30]),
+    input_space=Box([], []),
+    disturbance=Box([-30, -0.1], [30, 0.1]),
+    initial=Box([-5], [5]),
+)
+net = interconnect(
+    [room, room],
+    reads="state",
+    disturbance_coupling=LinearCoupling(
+        F_y=[[0, 1], [0, 0], [1, 0], [0, 0]], F_v=[[0, 0], [1, 0], [0, 0], [0, 1]]
+    ),
+    disturbance=Box([-0.1, -0.1], [0.1, 0.1]),
+    contracts=[contract, contract],
+)
+net.check_contracts().proven  # True: both rooms are at most 2.4 off after 10 steps
+```
+
+**What is checked.** Compatibility: the promises are run side by side, step by step, through all combinations that can occur. A part: boxes of
+states for each stage of its promise. Both give a proof, a counterexample, or "not decided" with the reason. `falsify_contracts` also reads promises.
+
+**Who builds the controller?** {func}`ddma.methods.promise_control.control_part` searches a controller for one part that keeps its promise as long as the others keep
+theirs. With `knows="time"` it uses only its own state and the clock, with `knows="received"` also what arrived in earlier steps; a door that opens now and then needs the second.
+{func}`ddma.methods.attractivity_contracts.attractivity_contracts` finds timetables and controllers for all parts together ({doc}`../methods/apazaperez2021compositional`). Give the promises a little
+slack (some percent): cells on the edge of a tight promise are lost.
+
+**Limits.** After a neighbour has broken its promise, a part owes nothing any more. All parts must share one step length. A promise without a limit, promises with probabilities and continuous time are not covered.
 
 ## Where the rest goes (room left, not built)
 
@@ -217,7 +281,7 @@ a contract on a network (the method of `saoud2021contract`, not built).
 | discrete-time step semantics of a hybrid automaton (jump then flow, or flow then jump) | **built**: {class}`~ddma.core.StepRule`, both orders, jump then flow by default (Anas, 24 Dec 2026) | new (R-0181) |
 | dwell-time switching (mode and time since the last switch in the state) | the hybrid record above with a counter; today inside `ddma.methods.switched_symbolic` | `girard2010approximately`, Thm. 4.2 |
 | timed automata | built outside the core: {mod}`ddma.methods.timed_automata` puts timed automata side by side with common events ({func}`~ddma.methods.timed_automata.parallel`) and gives the result as a hybrid record with clocks as coordinates of slope 1 | Alur and Dill 1994 (`alur1994theory`), [R-0184](../theory/R-0184.md) |
-| assume-guarantee contracts on whole signals, probabilistic; contract-based controller synthesis | invariance contracts are built, in discrete time (section above) and in continuous time ({doc}`../methods/saoud2021assume`); the rest is room left | `saoud2021assume`; `saoud2021contract`; Benveniste et al. 2018 (`benveniste2018contracts`) |
+| assume-guarantee contracts: probabilistic; on whole signals in continuous time; promises that hold again after a neighbour's fault; promises written in temporal logic | built: boxes, in discrete time (section above) and in continuous time ({doc}`../methods/saoud2021assume`), and promises with a time limit in discrete time, with controllers for single parts (section above); the rest is room left | `saoud2021contract`; Benveniste et al. 2018 (`benveniste2018contracts`) |
 | search for contracts that fit together | built for linear networks in discrete time, outside the core, in {mod}`ddma.methods.contract_search` (zonotopes; the core records of this page take boxes) | Ghasemi, Sadraddini and Belta 2020 (`ghasemi2020compositional`), [R-0167](../theory/R-0167.md) |
 | controllers that see only noisy outputs (requirement 1) | a coupling that adds an external disturbance to an output (the couplings read $y$ and $w_e$), or a static measurement component; the serial composition $Q \circ S$ of a quantiser or measurement map with a system | `reissig2017feedback`, Def. III.2 and the measurement map after it |
 | coordinate frames per component (cones study) | each component keeps its own frame in its builder's `Scope`; the product of frames is the frame of the network | ddma-private R-0050 (new, reviewed) |
