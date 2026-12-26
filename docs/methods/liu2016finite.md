@@ -100,8 +100,8 @@ and input.
 
 ## Gaps
 
-- Delays and dropped packets together with measurement errors: Thm. 4.2 with $r > 0$. Exact states
-  sent over a network: [Zamani et al. 2018](zamani2018symbolic.md).
+- Delays shorter than a sampling period: Thm. 4.2 with $r > 0$. Delays of whole periods and lost readings, together
+  with measurement errors: [Yang and Ozay 2021](yang2021missing.md).
 - Linear or nonlinear output maps, and error sets that are not boxes: the
   {class}`~ddma.core.Measurement` protocol leaves room for them.
 - Readings with memory: done in CR-6 step 2, {doc}`majumdar2020abstraction </methods/majumdar2020abstraction>`.
