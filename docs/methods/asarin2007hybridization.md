@@ -53,7 +53,7 @@ Three statements need a correction ([R-0218](../theory/R-0218.md), with countere
 - **Thm. 4** (the hybridization has an attractor near the one of the system) needs that all trajectories approach the attractor within a common time. That each one approaches it is not enough.
 - **Cor. 1** (the reachable set converges for all times) needs that the start set leads to every part of the attractor. The hybridization can drift inside an attractor in which the system stands still.
 
-Also: the factor 7 in eq. (11) is the number "(7)" that the same equation has in Dang, Donzé and Maler 2004 (FMCAD, LNCS 3312, Sec. on the lowpass filter), from which the example is taken.
+Also: the factor 7 in eq. (11) is the number "(7)" that the same equation has in `dang2004verification` (Dang, Donzé and Maler, FMCAD 2004, LNCS 3312), from which the example is taken.
 
 ## Reproduction (`reproductions/acta2007_asarin.py`)
 
@@ -72,7 +72,7 @@ The source shows two pictures and no numbers. The ranges below were read from th
 
 *Blue: cells that a trajectory may visit, for comparison with Figs. 1 and 3 of the source.*
 
-The initial set of the oscillator is only drawn in the source; its equation $(x-2)^2 + (y-2)^2 \le 0.25$ is in Asarin, Dang and Girard 2003 (HSCC, LNCS 2623, Sec. 5). **Fig. 3 is not reproduced as printed:** the source does not give the input voltage $U_i$ (ddma takes 0, and gets a set that is symmetric up to the grid, which the one in the figure is not), and it works in three variables on
+The initial set of the oscillator is only drawn in the source; its equation $(x-2)^2 + (y-2)^2 \le 0.25$ is in `asarin2003reachability` (HSCC 2003, LNCS 2623, Sec. 5). **Fig. 3 is not reproduced as printed:** the source does not give the input voltage $U_i$ (ddma takes 0, and gets a set that is symmetric up to the grid, which the one in the figure is not), and it works in three variables on
 the manifold of the circuit's algebraic equations, where ddma solves these for $u_o$ and covers the rest (at most $10^{-6}$ V) by an input.
 
 ## Limits

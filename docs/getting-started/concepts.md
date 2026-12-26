@@ -167,7 +167,7 @@ own symbol is given in the last column.
 | $f$, $g$ | unknown part, known part | thesis | `g`, `g_bounds` |
 | $[\underline{g}, \overline{g}]$ | interval image of $g$ over a cell pair | | `g_lo`, `g_hi` in {mod}`ddma.methods.data_abstraction` |
 | $y = H(x) \in Y$ | output and output map | Tabuada 2009 | |
-| $v \in \mathcal{V}$ | measurement noise on the data, *planned* | | `Sampling.measured`, `Sampling.measurement_noise` (fields read through $v$) |
+| $\hat x = x + v$, $v \in V$ | reading of a state in the data, with a sensor error in the box $V$ (the same symbols as for a controller's reading, next row) | Jin, Khajenejad and Yong 2022, eqs. (5), (6) ($\tilde y$, $\varepsilon_v$) | `Sampling.measured`, `Sampling.measurement_noise`, {meth}`~ddma.core.TransitionData.readings`; `v_error` (R-0206) |
 | $\hat y = x_I + v$, $v \in V$ | what a controller reads: the measured coordinates $I$ with an error in the box $V$; coordinates outside $I$ are not measured; $\hat Q = Q \circ P_2$ relates $x$ to every reading cell it may be read in | Reissig et al. 2017, Sec. VI-B ($P_2$, $Q$); Liu and Ozay 2016, Sec. 4.2 ($\hat x$, $\varepsilon$) | {class}`~ddma.core.BoxMeasurement`, {class}`~ddma.core.ReadingConsistency` (R-0075) |
 | $N^{sc}_{\min}, N^{sc}_{\max}$, $N^{ca}_{\min}, N^{ca}_{\max}$ | least and largest delay, in sampling periods, of a state on its way from the sensor to the controller and of an input on its way from the controller to the actuator | Zamani et al. 2018, Sec. 4 ({class}`~ddma.methods.networked_control.NetworkDelays`) |
 | $z = (x, u) \in Z \subseteq \mathbb{R}^{n_z}$ | regressor of the learned map | TAC 2024 | `Z` (K, n_z) |
@@ -1033,6 +1033,68 @@ ddma always stores $R \subseteq X_c \times X_a$; where the source order is (abst
 concrete), ddma's $R$ is the transpose of the source's relation.
 What a chain of two steps with these relations guarantees, for each pair of kinds, is on
 the page [Chaining relations](chaining.md).
+
+### Which goals carry over
+
+A goal that holds on an abstraction holds on the real system only if the relation keeps what the
+goal speaks of. Take a level crossing whose model is the finite graph of its clock regions. "The
+gate closes before the train arrives" speaks of an order of events, which the relation keeps.
+"The gate closes within 5 minutes" speaks of a duration, which it does not. So the first goal
+carries over and the second does not.
+
+ddma decides this in two steps ({mod}`ddma.core.goals`): a goal **needs** some features
+({func}`~ddma.core.goal_needs`), and the table of relation kinds says which features each kind
+**keeps**. {func}`~ddma.core.carry_over` compares the two and answers yes, with the conditions and
+the margin, or no, with the reasons. "No" means that no result is known by which the goal
+carries over; the real system may still meet it. A kind that says nothing about goals carries
+none.
+
+| feature | a goal that needs it | kept by |
+|---|---|---|
+| `order` | visit $A$ and $B$ again and again; close the gate before the train arrives | all kinds except those that compare energies |
+| `steps` | reach $A$ within 3 moves; $X a$ | the same |
+| `time` | reach $A$ within 5 minutes | simulation functions between systems in continuous time; any kind that keeps `steps`, when both systems take one move per sampling period $\tau$ of the same known length: "within $T$" is then "within $\lfloor T/\tau \rfloor$ moves" **[elementary]** |
+| `between` | never leave the lane, also between two samples | simulation functions between systems in continuous time |
+| `inputs` | never brake twice in a row | feedback refinement; alternating simulation, unless its interface ignores the abstract input; time-abstract simulation (the events) |
+| `any_direction` | stay above 2 (not lower-closed) | all kinds except the order-based ones, and only when outputs are not compared by an order |
+| `every_run` | for certain, not with a probability | the kinds that transfer control, verification or the negative answer |
+| `all_branches` | on every run, a state is reached from which every run avoids $B$ | simulation |
+| `some_run` | from everywhere, some run gets back to the start | exact bisimulation, related outputs equal, no state without a move |
+| `margin` | (any goal, when outputs are only $\varepsilon$-close) | approximate relations: the abstraction has to meet the goal tightened by $\varepsilon$ |
+
+The answer also names what it takes for granted: which first states are covered, what holds on
+runs that stop, and that no name in the goal stands for an input unless `inputs=` says so.
+
+*The negative answer* is another question: if no controller of the abstraction meets the goal,
+does none of the real system? It has to be asked for (`transfer="negative"`). With an approximate
+order-based relation the abstraction must then fail even the goal **relaxed** by $\varepsilon$
+(Saoud et al. 2026, Thm. 1 with the roles swapped).
+
+*Sources.* If every run of $T_c$ has a run of $T_a$ with the same outputs, every goal about single
+runs goes from $T_a$ to $T_c$ (Baier and Katoen 2008, Thm. 3.15); a simulation gives such runs
+(Tabuada 2009, Prop. 4.9). For a run on which $T_c$ stops, only what must never happen carries
+over (Baier and Katoen 2008, Thm. 7.67), which the answer states as a condition.
+Simulation keeps $\forall\mathrm{CTL}^*$ (Thm. 7.76), bisimulation $\mathrm{CTL}^*$ (Lemma 7.26, Thm. 7.20).
+Controllers for a goal go through an alternating simulation (Tabuada 2009, Prop. 8.7, with
+Prop. 4.9 for the closed loop) and, for every specification with an associated abstract one, also
+on inputs, through a feedback refinement relation (Reissig et al. 2017, Def. VI.2, Thm. VI.3).
+Order-based relations: Saoud et al. 2026, Thm. 1, Prop. 4. Clock regions: Alur and Dill 1994,
+Def. 4.10, Lemma 4.13. The split into features is ddma's way to write these results in one table.
+
+```python
+from ddma.core import Goal, carry_over
+
+model = crossing.region_automaton().as_abstraction()
+order = "G (approach -> (!in U down))"  # the names are events
+bool(carry_over(order, model, inputs=("approach", "in", "down")))  # True
+minutes = Goal("G (approach -> F down)", within=5)
+answer = carry_over(minutes, model, inputs=("approach", "down"))
+bool(answer), answer.reasons  # False, and why
+```
+
+{func}`~ddma.synthesis.omega.synthesize_omega` asks this question before it solves the game, see
+[Games](../guides/games.md). New features and new kinds can be registered
+({func}`~ddma.core.register_goal_feature`, {func}`~ddma.core.register_relation_kind`).
 
 ### Which relation ddma's abstraction satisfies today
 

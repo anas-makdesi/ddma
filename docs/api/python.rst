@@ -530,6 +530,20 @@ function of the network (Zamani and Arcak 2018; R-0046); see
 .. autoclass:: ddma.methods.compositional.NetworkSimulationFunction
    :members: value, level, output_bound, as_abstraction
 
+Optimized rectangular partitions (``ddma.methods.partition_optimization``)
+--------------------------------------------------------------------------
+
+Grid lines placed where they make the model of a monotone map tightest, for a given number of
+cells (Makdesi and Zamani 2026; R-0210); see :doc:`../methods/makdesi2026rectangular`.
+
+.. automodule:: ddma.methods.partition_optimization
+   :no-members:
+
+.. autofunction:: ddma.methods.partition_optimization.optimize_partition
+.. autoclass:: ddma.methods.partition_optimization.OptimizedPartition
+.. autofunction:: ddma.methods.partition_optimization.partition_volume
+.. autofunction:: ddma.methods.partition_optimization.optimal_cuts
+
 Optimized cell shapes (``ddma.methods.cell_shape``)
 ---------------------------------------------------
 
@@ -2684,6 +2698,25 @@ Specifications (roadmap MS.1; see :doc:`../guides/specifications`):
 
 .. autoclass:: ddma.core.TemporalSpecification
    :members:
+
+Which goals carry over to the real system (roadmap MS.3; see :doc:`../getting-started/concepts`):
+
+.. automodule:: ddma.core.goals
+   :no-members:
+
+.. autofunction:: ddma.core.carry_over
+.. autofunction:: ddma.core.require_carry_over
+.. autoclass:: ddma.core.Goal
+   :members:
+.. autoclass:: ddma.core.CarryOver
+   :members:
+.. autoexception:: ddma.core.GoalRefused
+.. autofunction:: ddma.core.goal_needs
+.. autofunction:: ddma.core.tree_goal_needs
+.. autofunction:: ddma.core.goal_features
+.. autoclass:: ddma.core.GoalFeature
+.. autofunction:: ddma.core.register_goal_feature
+.. autofunction:: ddma.core.cell_controller_guarantee
 
 Games and omega-regular synthesis (roadmap MS; see :doc:`../guides/games`):
 
