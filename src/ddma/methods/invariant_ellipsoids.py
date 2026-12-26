@@ -139,8 +139,9 @@ def _room(X) -> float:
 
     Rounding :math:`P = X^{-1}` to :data:`DIGITS` digits changes the inequality by about
     :math:`2^{-48}` times the condition number of ``X`` (states in units with diagonal 1). The room
-    is :math:`2^{16}` times that, between 1e-7 and 1e-5. So the last digits of a processor do not
-    decide whether the first try is proven, and the size that is returned is the same everywhere."""
+    is :math:`2^{16}` times that, but at least 1e-7 and at most 1e-5. So the last digits of a
+    processor do not decide whether the first try is proven, and the size that is returned changes
+    with them only in its last digits too."""
     d = np.sqrt(np.diag(X))
     return float(np.clip(2.0 ** (16 - DIGITS) * np.linalg.cond(X / d / d[:, None]), 1e-7, 1e-5))
 
@@ -370,7 +371,7 @@ def smallest_ellipsoid(
     1e-5 of its length, more only if that is not proven, so that the exact proof has room."""
     s = _linear(system)
     blocks = _outer(s)
-    if not blocks:
+    if not any(np.any(b) for b in blocks):
         raise ValueError("no disturbance: use settling_certificate")
     C, D = _weights(s, output)
     fixed = None if design else _gain(controller, s)
