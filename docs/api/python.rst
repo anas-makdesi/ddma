@@ -2476,6 +2476,22 @@ and Tabuada 2010 Thm. 4.1, 4.2; R-0044); see :doc:`../methods/girard2010approxim
 .. autoclass:: ddma.methods.switched_symbolic.DwellSafetyController
    :members: contains, witness, next_mode, n_winning, guarantee
 
+Switches that come late (``ddma.methods.late_switches``)
+--------------------------------------------------------
+
+Error bounds and lattice models for switched systems whose switches come up to a known time late
+(Kido, Sedwards and Hasuo 2018; Kader, Girard and Saoud 2018, Thm. 2; R-0292); see
+:doc:`../methods/kido2018bounding`.
+
+.. automodule:: ddma.methods.late_switches
+   :no-members:
+
+.. autofunction:: ddma.methods.late_switches.late_switch_error
+.. autofunction:: ddma.methods.late_switches.mode_gap
+.. autofunction:: ddma.methods.late_switches.build_late_switch_model
+.. autoclass:: ddma.methods.late_switches.LateSwitchModel
+   :members: eps_delay, eps_grid, late_system, relation, as_abstraction, guarantee
+
 Networks that store a grid abstraction (``ddma.methods.network_compression``)
 ------------------------------------------------------------------------------
 
@@ -2909,6 +2925,11 @@ Temporal logic on finite stochastic models (roadmap M4.3; see :doc:`../guides/st
 .. autoclass:: ddma.synthesis.stochastic.ExtremeRuns
 .. autoclass:: ddma.synthesis.stochastic.CirclingSet
 
+.. automodule:: ddma.synthesis.vector_inputs
+   :no-members:
+
+.. autofunction:: ddma.synthesis.vector_inputs.solve_vector_inputs
+
 .. automodule:: ddma.synthesis.random_goals
    :no-members:
 
@@ -3041,8 +3062,10 @@ What a finite random model proves about a random system (wave 6; see
 .. automodule:: ddma.core.input_vectors
    :no-members:
 .. autofunction:: ddma.core.vector_input_abstraction
+.. autoclass:: ddma.core.input_vectors.InputPieces
+   :members: start, halves, size, can_split, point, hull, common
 .. autoclass:: ddma.core.VectorInputTransitions
-   :members: bounds, best_input, highest_mean, input_mean, numbered, looked, input_set
+   :members: bounds, best_input, highest_mean, input_mean, numbered, input_pieces, looked, input_set
 .. automodule:: ddma.core.random_modes
    :no-members:
 .. autofunction:: ddma.core.random_mode_abstraction

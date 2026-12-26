@@ -175,6 +175,8 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0284](R-0284.md) | random modes whose chances may depend on the state and the input, with resets and a worst-case disturbance: one finite model from those of the single modes, for any method on cells; one landing law for all next modes, solved at the corners of the chances; input vectors [elementary] | published in part, transfer elementary; Abate et al. 2008 (`abate2008probabilistic`), Def. 1; D'Innocenzo, Abate and Di Benedetto 2008 (`dinnocenzo2008approximate`); Schnitzer, Abate and Parker 2026 (`schnitzer2026efficient`) | {func}`ddma.core.random_mode_abstraction`, {class}`ddma.core.ModeTransitions` |
 | [R-0285](R-0285.md) | the error per step of a Markov chain with random modes from the errors of the landing and of the chances; a bound on the distance of two distributions from bounds per entry, up to half the usual one [elementary] | elementary | {func}`ddma.core.random_mode_abstraction` |
 | [R-0286](R-0286.md) | error of a Markov chain on a grid with random modes: the error of the landing counts once, not once per next mode [constant elementary] | published, constant elementary; Soudjani and Abate 2013 (`soudjani2013adaptive`), Thm. 4.1 | {func}`ddma.methods.density_gridding.mode_density_abstraction` |
+| [R-0288](R-0288.md) | temporal logic goals when the inputs of a finite random model form a box: bounds for all inputs from finitely many pieces of the box, also for the system behind the model [elementary] | Dutreix, Huh and Coogan 2022, Sec. 5 (stated without a separate proof; upper bound per piece in Sec. 5.3); rest elementary, written out | {func}`ddma.synthesis.stochastic.automaton_probability`, {func}`ddma.synthesis.random_goals.automaton_bounds` |
+| [R-0292](R-0292.md) | switched systems whose switches come late: error bound for the same sequence of modes, lattice models for controllers that read the state, at the same time [elementary] or switch by switch with a tolerance in time | published with corrections, additions elementary; Kido, Sedwards and Hasuo 2018 (`kido2018bounding`), Thm. 5.5, 6.3, A.5; Kader, Girard and Saoud 2018 (`kader2018symbolic`), Thm. 2 | {func}`ddma.methods.late_switches.late_switch_error`, {func}`ddma.methods.late_switches.build_late_switch_model` |
 
 ## New results (statements kept private until published)
 
@@ -380,4 +382,6 @@ R-0269
 R-0284
 R-0285
 R-0286
+R-0288
+R-0292
 ```
