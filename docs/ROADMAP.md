@@ -48,10 +48,10 @@ then the comparison of all methods. What is left on finished methods is in
 |---|---|---|
 | M0 Foundations | done; follow-ups mostly done | — |
 | M1 Core records and contracts | done (MATLAB help-text names left) | — |
-| M2 External methods, deterministic | 64 of 64 items done (M2.1 to M2.31, M2.33 to M2.64, M2.66); M2.2 in Python, its MATLAB twin later | waves 1 to 4, 7 to 14 |
+| M2 External methods, deterministic | 66 of 66 items done (M2.1 to M2.31, M2.33 to M2.66, M2.68); M2.2 in Python, its MATLAB twin later | waves 1 to 4, 7 to 14 |
 | MS Specifications and synthesis | MS.1 done; games for any automaton acceptance in Python ([#109](https://github.com/anas-makdesi/ddma/pull/109)); patrol problem of Reissig et al. (MS.6) and which goals carry over (MS.3, [#341](https://github.com/anas-makdesi/ddma/pull/341)) done; next: MS.4, MS.5 | — |
 | M3 Sets beyond boxes | wave 5 done, M3.2 done in Python; left: MATLAB | wave 4 (partition core), wave 5 |
-| M4 Stochastic systems | M4.2, M4.4 to M4.11, M4.13 to M4.33 done, M4.1 and M4.3 done in Python | waves 6, 9 and 12 |
+| M4 Stochastic systems | M4.2, M4.4 to M4.11, M4.13 to M4.33 and M4.35 done, M4.1 and M4.3 done in Python | waves 6, 9 and 12 |
 | M5 Relations without a partition | 8 of 11 items done (M5.1, M5.5 to M5.11); M5.3 done but for its data-driven part, M5.4 in progress, M5.2 built outside this repository until its manuscript is published | waves 2, 3, 5 |
 | M6 Breadth | switched systems ([#94](https://github.com/anas-makdesi/ddma/pull/94)), networks (waves 3 and 12), stochastic differential equations (wave 6), neural networks (wave 8), time delays ([#292](https://github.com/anas-makdesi/ddma/pull/292)) and one reaction-diffusion method ([#306](https://github.com/anas-makdesi/ddma/pull/306)) are in | waves 3, 6, 8, 10, 12, 13 |
 | Long-term targets | hybrid automata and timing start with wave 14; the rest is kept open by every design choice | wave 14 |
@@ -206,6 +206,7 @@ join the wave whose machinery they need.
 | 14 Hybrid systems and timing | 66 (methods catalogue) | Girard, Martin 2012 | M2.63 | done [#333](https://github.com/anas-makdesi/ddma/pull/333) |
 | 14 Hybrid systems and timing | 43 (methods catalogue) | Alur, Dill 1994 | M2.64 | done [#335](https://github.com/anas-makdesi/ddma/pull/335) |
 | 14 Hybrid systems and timing | 44 (methods catalogue) | Behrmann, Bouyer, Larsen, Pelánek 2006 | M2.66 | done [#338](https://github.com/anas-makdesi/ddma/pull/338) |
+| 14 Hybrid systems and timing | 50 (methods catalogue) | Asarin, Dang, Girard 2007 | M2.65 | done [#339](https://github.com/anas-makdesi/ddma/pull/339) |
 | before wave 5 | 28 | Saoud et al. 2026, complete abstractions | M5.3 | done but for the data-driven part [#178](https://github.com/anas-makdesi/ddma/pull/178), [#184](https://github.com/anas-makdesi/ddma/pull/184) |
 
 ## M0: Foundations
@@ -403,7 +404,9 @@ in wave order. MATLAB parity of each method is tracked on the [parity](guides/pa
 | M2.62 | **Gleizer, Mazo (HSCC 2021 and IEEE L-CSS 2021)**: when an event-triggered controller samples, and how often on average. Wave 14, methods catalogue #76. | Finite models of sampling times, where the length of a step is decided by the state. | done: Python [#329](https://github.com/anas-makdesi/ddma/pull/329) (`ddma.methods.event_triggered_traffic`, `ddma.synthesis.mean_cycle`, R-0182), no core change; small errors in the sources corrected; not reproduced: one count of states (84, printed 109), five of the nine columns with three states of the journal version; not in the comparison (computes no controller); MATLAB planned |
 | M2.63 | **Girard, Martin (IEEE TAC 2012)**: reach a target and stay in it with a controller that changes at cell borders. Wave 14, methods catalogue #66. | The first controller built on the hybrid part of the core, with steps that end at an event. | done: Python [#333](https://github.com/anas-makdesi/ddma/pull/333) (`ddma.methods.simplex_control`, R-0183), no core change; the pendulum's table reproduced with another choice of one matrix than printed; not in the comparison yet (needs a closed loop in continuous time); MATLAB planned |
 | M2.64 | **Alur, Dill (TCS 1994)**: timed automata, checked on the finite automaton of clock regions. Wave 14, methods catalogue #43. | The first finite model that keeps the order of events and forgets the times. | done: Python [#335](https://github.com/anas-makdesi/ddma/pull/335) (`ddma.methods.timed_automata`, `ddma.synthesis.emptiness`, R-0184); core: relation kind `time_abstract_simulation`; two figures of the source corrected; not in the comparison (computes no controller); zones not built; MATLAB planned |
+| M2.65 | **Asarin, Dang, Girard (Acta Informatica 2007)**: a nonlinear system replaced by simple ones on a mesh, and its reachable set for all times. Wave 14, methods catalogue #50. | The approximation behind the controllers on simplices (M2.63), here for analysis without control. | done: Python [#339](https://github.com/anas-makdesi/ddma/pull/339) (`ddma.methods.hybridization`, R-0218), no core change; three statements of the source corrected; one figure only roughly reproduced (an input voltage is not printed); in the comparison; MATLAB planned |
 | M2.66 | **Behrmann, Bouyer, Larsen, Pelánek (STTT 2006)**: which locations of a timed automaton can be reached, with sets of clock readings (zones). Wave 14, methods catalogue #44. | The same exact answer as with clock regions from far fewer states, whatever the size of the constants. | done: Python [#338](https://github.com/anas-makdesi/ddma/pull/338) (`ddma.methods.clock_zones`, R-0220), no core change; reachability only, endless runs stay with M2.64; one printed procedure of the source corrected (not used by ddma); Table 2 only in its order (its models are not printed); not in the comparison (computes no controller); MATLAB planned |
+| M2.68 | **Core: several jumps in one step.** A hybrid system may change its mode more than once within one step of fixed length, up to a limit the user sets. | A heater that its thermostat turns off and on again within a step of two minutes. | done: Python [#344](https://github.com/anas-makdesi/ddma/pull/344) (`StepRule(max_jumps=)`, `inside="tubes"`, R-0230); the controller still orders at most one jump per step; not built: step lengths decided by the system; MATLAB planned |
 
 Before each method's pull request, a short reading thread checks the suspected errors noted in
 the method notes against the published version.
@@ -501,7 +504,8 @@ time, when a reproduction needs them.
 | M4.30 | **Laurenti, Lahijanian, Abate, Cardelli, Kwiatkowska (TAC 2021)**: linear random systems in continuous time with switched modes that must stay in a set at all times. Wave 9, methods catalogue #108. | Paper results reproduced; the bound for the time between two sampling instants proven. | done: Python [#285](https://github.com/anas-makdesi/ddma/pull/285) (`ddma.methods.switched_diffusion`, R-0143): the three case studies rerun with sharper, proven bounds; Theorem 3 and the upper bound for other durations corrected; not reproduced: the constants, maps cell by cell, smallest upper bounds, numbers of refined cells, run times; MATLAB planned |
 | M4.31 | **Mathiesen, Haesaert, Laurenti (HSCC 2025)**: one probability interval per coordinate instead of one per cell, with Nazeri et al. 2026 (the same from recorded transitions) and Esmaeil Zadeh Soudjani et al. 2015 (dynamic Bayesian networks). Wave 9, methods catalogue #175, #133, #193. | Paper results reproduced; bounds never worse than those of the interval model on the same grid. | done: Python [#286](https://github.com/anas-makdesi/ddma/pull/286) (`ddma.methods.product_form`, `ddma.methods.sampled_product`, `ddma.methods.bayesian_network`, R-0144), no core change. Four of ten benchmarks match every printed digit, the linear systems and Van der Pol are close, the switched system differs, two need the authors' models; the numbers of Nazeri et al. 2026 are not reproduced; MATLAB planned |
 | M4.32 | **Schön, van Huijgevoort, Haesaert, Soudjani (TAC 2024)**: systems learned by Bayesian linear regression, one finite model for a credible set of parameters. Wave 9, methods catalogue #130. | Paper results reproduced; the credible set has the stated probability. | done: Python [#288](https://github.com/anas-makdesi/ddma/pull/288) (`ddma.numerics.bayesian_regression`, `ddma.methods.credible_set_abstraction`, R-0145), no core change; package delivery and Van der Pol reproduced in part, the building not; not in the comparison harness yet (needs a task whose answer is a probability); MATLAB planned |
-| M4.33 | **Lavaei, Soudjani, Zamani (NAHS 2021)**: networks of random systems, one smaller model per part. Wave 12, methods catalogue #225. | How far every part can drift from its model, all parts together, with the failure probability per step; both examples of the paper checked. | done: Python [#305](https://github.com/anas-makdesi/ddma/pull/305) (`ddma.methods.lifted_network`, R-0162), no core change; the error bounds of both examples confirmed with another proof, two probabilities and one matrix corrected; the finite model of a network is written out in full, so only a few parts; not reproduced: three numbers of two older methods (87.94, 0.0117, 0.8911); not in the comparison harness yet (needs a task whose answer is a probability); MATLAB planned |
+| M4.33 | **Lavaei, Soudjani, Zamani (NAHS 2021)**: networks of random systems, one smaller model per part. Wave 12, methods catalogue #225. | How far every part can drift from its model, all parts together, with the failure probability per step; both examples of the paper checked. | done: Python [#305](https://github.com/anas-makdesi/ddma/pull/305) (`ddma.methods.lifted_network`, R-0162), no core change; the error bounds of both examples confirmed with another proof, two probabilities and one matrix corrected; the finite model of a network was written out in full, so only a few parts (more parts: M4.35); not reproduced: three numbers of two older methods (87.94, 0.0117, 0.8911); not in the comparison harness yet (needs a task whose answer is a probability); MATLAB planned |
+| M4.35 | **Core: larger networks of random systems.** The finite model of a network stays a product of small tables, one per part, instead of one full table. | Same guarantees as with the full table where both fit in memory; a network with four parts solved. | done: Python [#346](https://github.com/anas-makdesi/ddma/pull/346) (`ddma.core.FactoredTransitions`, R-0227), goals within N steps; four parts with 40 cells each in about 100 s, five rooms (`examples/five_rooms.py`); left: goals without a time limit and temporal logic (they need the full table), more than about five parts, MATLAB |
 
 ## M5: Relations without a partition, and ddma's own unpackaged results
 
@@ -546,7 +550,7 @@ names what the core must not rule out.
   [#330](https://github.com/anas-makdesi/ddma/pull/330)): modes, guards, resets, jumps chosen
   by the controller or by the surroundings, and steps of fixed length with both orders of jump
   and flow. Girard and Martin 2012 (#66)
-  is the first method on it, Alur and Dill 1994 (#43), with a relation without time, the second. Not covered yet: several jumps in one step.
+  is the first method on it, Alur and Dill 1994 (#43), with a relation without time, the second. Several jumps in one step: M2.68. Not covered yet: several jumps ordered by the controller in one step.
 - **Timed automata.** Built with regions (M2.64, `ddma.methods.timed_automata`) and, for reachability, with zones (M2.66, `ddma.methods.clock_zones`). Clocks as continuous states with rate one, clock constraints as guards,
   zone abstractions as a further abstract system type. The core must not assume a single
   sampling period for every system, and the abstract-system type must stay open beyond
@@ -688,6 +692,8 @@ linked in the M0 and M1 tables.
 | [#345](https://github.com/anas-makdesi/ddma/pull/345) | M3.2 (cells of any size without noise) |
 | [#337](https://github.com/anas-makdesi/ddma/pull/337) | M3.2 (grid lines where they help most) |
 | [#341](https://github.com/anas-makdesi/ddma/pull/341) | MS.3 |
+| [#339](https://github.com/anas-makdesi/ddma/pull/339) | M2.65 |
+| [#344](https://github.com/anas-makdesi/ddma/pull/344) | M2.68 |
 | [#322](https://github.com/anas-makdesi/ddma/pull/322) | M2.61 |
 | [#316](https://github.com/anas-makdesi/ddma/pull/316) | M2.58 |
 | [#314](https://github.com/anas-makdesi/ddma/pull/314) | M2.59 |
@@ -699,6 +705,7 @@ linked in the M0 and M1 tables.
 | [#308](https://github.com/anas-makdesi/ddma/pull/308) | M2.48 |
 | [#307](https://github.com/anas-makdesi/ddma/pull/307) | M2.51 |
 | [#305](https://github.com/anas-makdesi/ddma/pull/305) | M4.33 |
+| [#346](https://github.com/anas-makdesi/ddma/pull/346) | M4.35 |
 | [#309](https://github.com/anas-makdesi/ddma/pull/309) | M2.52 |
 | [#312](https://github.com/anas-makdesi/ddma/pull/312) | M2.50 |
 | [#306](https://github.com/anas-makdesi/ddma/pull/306) | M2.54 |

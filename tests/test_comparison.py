@@ -181,6 +181,8 @@ KNOWN_EMPTY = {
     ("ddma.neural_regions.safety", "acc2d_l4dc"),
     ("ddma.neural_regions.safety", "lorenz_tac"),
     ("ddma.neural_regions.safety", "jet_engine_lavaei"),
+    # Asarin et al. 2007: a mesh of at most 1500 simplices in three dimensions is as coarse
+    ("ddma.hybridization.safety", "lorenz_tac"),
     # Edwards et al. 2023, sigmoid: 16 neurons, errors 0.54, 1.0 and 0.023 on the same three
     ("ddma.neural_sigmoid.safety", "acc2d_l4dc"),
     ("ddma.neural_sigmoid.safety", "lorenz_tac"),
@@ -425,6 +427,8 @@ OK_RUNS = {
     # Abate et al. 2022, the linear pieces of a smaller network: the same entries
     "ddma.neural_constant.map": 2,
     "ddma.neural_constant.safety": 10,
+    "ddma.hybridization.map": 2,
+    "ddma.hybridization.safety": 10,
     "ddma.neural_regions.map": 2,
     "ddma.neural_regions.safety": 10,
     "ddma.neural_sigmoid.map": 2,

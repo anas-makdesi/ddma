@@ -24,6 +24,8 @@ that answers it; the solvers then work unchanged. The forms so far:
   input, a Markov chain);
 - :class:`IntervalTransitions`: a lower and an upper bound on the probability of each next
   state (interval or bounded-parameter MDP, `givan2000bounded`);
+- :class:`~ddma.core.FactoredTransitions`: one distribution per pair, kept as a product of small
+  tables, one per part of a network (:mod:`ddma.core.factored`);
 - :class:`SetValuedTransitions`: a fixed probability per cluster of states, and any landing
   inside the cluster (MDP with set-valued transition probabilities, `gracia2025beyond`,
   Def. 6). For an abstraction, a cluster holds the cells that one piece of the noise can
@@ -543,6 +545,8 @@ class StochasticTransitions(StochasticModel):
 
     #: how a pair is read (:attr:`ddma.core.FiniteTransitions.kind` is "nondeterministic")
     kind = "stochastic"
+    #: whether every :math:`\\Gamma(q, p)` holds one distribution, given by ``row(pair)``
+    one_law = False
 
     @property
     def n_states(self) -> int:  # pragma: no cover - abstract
@@ -767,6 +771,8 @@ class MarkovTransitions(_TableTransitions):
 
     ``lower`` and ``upper`` of the solvers are then the same number."""
 
+    one_law = True
+
     def __init__(self, n_inputs: int, ptr, idx, prob):
         self._ptr, self._n_inputs, self._n_states = _pair_pointer(ptr, n_inputs)
         self._idx = _successors(idx, self._ptr, self._n_states, "idx")
@@ -806,6 +812,13 @@ class MarkovTransitions(_TableTransitions):
         """The distribution (|Q|,) of the pair number ``pair`` (all 0 for a disabled pair)."""
         at = slice(self._ptr[pair], self._ptr[pair + 1])
         return np.bincount(self._idx[at], self._prob[at], self._n_states)
+
+    def probability(self, pair: int, state: int) -> float:
+        """The probability of one next state (0 for a disabled pair)."""
+        at = slice(self._ptr[pair], self._ptr[pair + 1])
+        k = int(np.searchsorted(self._idx[at], state))
+        found = k < self._idx[at].size and self._idx[at][k] == state
+        return float(self._prob[at][k]) if found else 0.0
 
     def extreme(self, V, highest: bool = False, pairs=None):
         """The distribution itself."""
