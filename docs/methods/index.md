@@ -11,6 +11,7 @@ Statements marked *new, unproven* are ddma's own and have no published proof.
 reissig2017
 reissig2019optimal
 janssens2025agile
+ding2023synthesis
 coogan2015
 makdesi2023bounded
 makdesi2024online
@@ -59,6 +60,7 @@ ghasemi2020compositional
 saoud2021assume
 apazaperez2021compositional
 eqtami2019quantitative
+lesser2017approximate
 saoud2021contract
 lavaei2023compositional
 zamani2018symbolic
@@ -66,6 +68,7 @@ yang2021missing
 hsu2018multilayered
 ivanova2022lazy
 saoud2026complete
+saoud2023characterization
 weber2017optimized
 makdesi2026rectangular
 kloetzer2008fully

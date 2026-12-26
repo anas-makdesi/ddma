@@ -1,0 +1,22 @@
+heated room of Lesser and Oishi 2017, start with the heater off
+  mu0   Fig. 1(a)  grid    proven, 45 cells  450 cells  simulated  first input
+  17.5  0.247      0.243   0.193             0.238      0.243      on
+  18.0  0.391      0.389   0.317             0.381      0.386      on
+  18.5  0.546      0.547   0.463             0.539      0.548      on
+  19.0  0.691      0.697   0.622             0.690      0.698      off
+  19.5  0.811      0.821   0.760             0.815      0.820      off
+  20.0  0.879      0.889   0.848             0.886      0.891      off
+  20.5  0.882      0.892   0.868             0.890      0.892      off
+  21.0  0.811      0.820   0.805             0.819      0.822      off
+  21.5  0.668      0.677   0.667             0.676      0.678      off
+  22.0  0.488      0.489   0.481             0.488      0.489      off
+  largest distance between the grid and the figure at most 0.015: True
+  proven numbers never above the simulated ones: True
+  heater on at first up to mu0 = 18.6 (paper: about 18.7)
+room whose heater obeys, noise 0.5 in the room and 1 in the thermometer, start 20 +- 1
+  cells  proven  simulated  same plan at most  sees the temperature, at most
+      9  0.733   0.909      0.954              0.965
+     18  0.845   0.907      0.940              0.958
+     45  0.888   0.909      0.924              0.950
+     90  0.899   0.908      0.917              0.947
+    180  0.904   0.908      0.913              0.945

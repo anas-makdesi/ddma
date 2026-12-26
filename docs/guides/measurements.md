@@ -34,6 +34,32 @@ mc.guarantee  # SpecificationSatisfied("safety"), R-0075
 `oracle` is any successor oracle on states ({mod}`ddma.core.oracles`). The examples use
 {class}`ddma.methods.interval_reachability.MonotoneReachability`.
 
+## One record for what the controller sees
+
+{class}`~ddma.core.Observation` puts three things together: the sensor, which readings get lost, and how late the
+others come. Everything that takes a sensor also takes this record.
+
+```python
+from ddma.core import Box, BoxMeasurement, Observation, ReadingLosses
+
+seen = Observation(BoxMeasurement(1, 0.3), losses=ReadingLosses.in_a_row(1))
+seen.possible_states([[19.9]], [[19.9]], Box([10.0], [30.0]))  # the state is in [19.6, 20.2]
+seen.describe()
+```
+
+- The sensor may be a {class}`~ddma.core.NoisySensor` whose noise has a hard limit, for example a uniform one. The
+  methods on this page then use only the limit. Noise without a limit, such as a normal law, is refused here and handled in
+  {doc}`noisy-readings`.
+- A method that cannot handle losses or delays refuses them and says what to use instead.
+- `model.seen` and `controller.seen` tell what a finished model or controller was built for.
+
+## Reaching a target, and knowing it
+
+With a target, the controllers on this page guarantee **reached and known**: the controller names an
+instant at which the system was in the target. The system may have been there before without the controller being able to
+tell. A room of 20.1 degrees has reached "at least 20", but a thermometer that shows 19.9 and may be wrong by 0.3 does not prove it. See
+[Concepts](../getting-started/concepts.md#reached-or-reached-and-known).
+
 ## What it costs (`examples/measured_cruise.py`)
 
 These results are for the TAC 2024 cruise control on 90 x 90 x 30 cells. The percentage is
@@ -117,10 +143,13 @@ but not two in a row. See [Yang and Ozay 2021](../methods/yang2021missing.md) an
 [R-0266](../theory/R-0266.md). For exact states without disturbance:
 [Zamani et al. 2018](../methods/zamani2018symbolic.md).
 
+A delay shorter than a period, for example the time the controller needs to compute, does not have to count as a full
+one. {mod}`ddma.methods.short_delays` lets the old input act until an unknown moment within the period and then the new
+one; the controller remembers the old input. See [Liu and Ozay 2016](../methods/liu2016finite.md) and
+[R-0267](../theory/R-0267.md).
+
 ## Not built yet
 
-- Delays shorter than a sampling period (they count as a full period).
-- Output maps other than reading coordinates.
 - Error sets that are not boxes.
 - Other knowledge families: unions of boxes, the window of the last readings, KAM's
   partition refinement.

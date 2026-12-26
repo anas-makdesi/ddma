@@ -253,7 +253,7 @@ class FamilyController:
             )
         if guarantee is not None and not (
             isinstance(guarantee.claim, SpecificationSatisfied)
-            and guarantee.claim.specification == self.specification
+            and guarantee.claim.proves(self.specification)
         ):
             raise ValueError(f"the joint guarantee must claim {self.specification!r}")
         self.switching = switching
@@ -348,8 +348,7 @@ class FamilyController:
         deps = tuple(self.controllers[n].guarantee for n in self.controllers)
         for g in deps:
             if not (
-                isinstance(g.claim, SpecificationSatisfied)
-                and g.claim.specification == self.specification
+                isinstance(g.claim, SpecificationSatisfied) and g.claim.proves(self.specification)
             ):
                 raise ValueError(
                     f"every member controller needs a guarantee for {self.specification!r}"

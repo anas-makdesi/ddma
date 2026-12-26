@@ -550,7 +550,9 @@ class SampledRandomModel:
             LargestOutput(self.epsilon, delta, end, "2-norm of the gap between the states"),
             assumptions=(
                 Assumption(
-                    "inside_the_sets", "counted until a system leaves its state set",
+                    "inside_the_sets",
+                    "counted until the system or the model leaves the set X of the cells, which "
+                    "may be smaller than the state set",
                     certified=False,
                 ),
                 *self._assumptions(),

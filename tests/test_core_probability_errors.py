@@ -31,7 +31,7 @@ def test_representative_chain_and_its_delta(built):
     from math import erf, sqrt
 
     exact = erf(0.9 * 0.01 / 0.3 / (2 * sqrt(2)))
-    assert exact <= delta < 2.01 * exact  # the ranges of the cells add up on both sides
+    assert exact <= delta < 1.02 * exact  # one theta for both sides (R-0285, item 2)
     # half of it is too small
     small = _with_model(built, built.abstract.model, precision=core.Precision(0.0, 0.4 * exact))
     rep = core.check_relation(small, rng=rng, states=corner)
@@ -247,12 +247,63 @@ def test_lipschitz_error_holds_and_a_small_constant_is_refuted():
             core.lipschitz_error(X, 3, bad)
 
 
+def _largest_distance(law, lower, upper):
+    """The largest total variation distance to a distribution between the bounds: each outcome
+    either falls or rises, and the mass that moves is what both sides allow."""
+    fall, rise, best = law - lower, upper - law, 0.0
+    for falls in itertools.product((False, True), repeat=law.size):
+        falls = np.array(falls)
+        best = max(best, min(fall[falls].sum(), rise[~falls].sum()))
+    return best
+
+
 def test_total_variation_bound_from_ranges():
-    # min(sum (a - lo)+, sum (hi - a)+) bounds the distance for every law between the bounds
-    rng = np.random.default_rng(2)
-    for _ in range(200):
-        laws = rng.dirichlet(np.ones(4), 6)
-        lo, hi, a = laws.min(axis=0), laws.max(axis=0), laws[0]
-        bound = min((a - lo).sum(), (hi - a).sum())
-        for v in itertools.islice(laws, 1, None):
-            assert 0.5 * np.abs(a - v).sum() <= bound + 1e-12
+    """Never below the largest distance, above it by at most max a b / (a + b), and the smallest
+    value over theta (R-0285, items 2 and 3)."""
+    rng, theta, better = np.random.default_rng(2), np.linspace(0, 1, 101)[:, None], 0
+    for n in (1, 2, 3, 6):
+        laws = rng.dirichlet(np.full(n, 0.7), (50, 5))
+        lo, hi, a = laws.min(axis=1), laws.max(axis=1), laws[:, 0]
+        bound = core.total_variation_bound(a, lo, hi)
+        assert bound.shape == (50,)
+        for k in range(50):
+            fall, rise = a[k] - lo[k], hi[k] - a[k]
+            true = _largest_distance(a[k], lo[k], hi[k])
+            with np.errstate(invalid="ignore"):
+                room = np.nanmax(fall * rise / (fall + rise), initial=0.0)
+            assert true - 1e-12 <= bound[k] <= true + room + 1e-12
+            grid = np.maximum(theta * fall, (1 - theta) * rise).sum(axis=1)
+            assert grid.min() - 0.02 <= bound[k] <= grid.min() + 1e-12
+            better += bound[k] < min(fall.sum(), rise.sum()) - 1e-3
+    assert better > 50
+
+
+def test_total_variation_bound_by_hand():
+    """The example of R-0285: 0.03 moves from one outcome to the other, the sums say 0.06."""
+    law, d = np.array([0.8, 0.2]), 0.03
+    assert core.total_variation_bound(law, law - d, law + d) == pytest.approx(0.03)
+    assert core.total_variation_bound(law, law, law) == 0
+    assert core.total_variation_bound(law, [0.0, 0.0], [1.0, 1.0]) == pytest.approx(0.8)
+    # its landing example: x+ = 0.8 x + uniform noise, from [0, 0.25] into cells of width 0.25
+    ends = np.array([[0.25, 0.25, 0.25, 0.25, 0.0], [0.05, 0.25, 0.25, 0.25, 0.20]])
+    centre = np.array([0.15, 0.25, 0.25, 0.25, 0.10])
+    assert core.total_variation_bound(centre, ends.min(0), ends.max(0)) == pytest.approx(0.10)
+    # nothing can rise, so nothing can fall
+    assert core.total_variation_bound(law, [0.0, 0.0], law) == 0
+
+
+def test_error_of_the_chain_is_close_to_the_true_one():
+    """x+ = 0.8 x + noise on [-1, 1]. The sums of all falls or all rises gave 0.1061 and 0.0266."""
+    from math import erf, sqrt
+
+    system = core.StochasticSystem.from_nominal(
+        core.LinearSystem([[0.8]], [[1.0]], core.Box([-1.0], [1.0]), core.FiniteSet([[0.0]])),
+        core.GaussianNoise(std=[0.3]),
+    )
+    for n, want in ((20, 0.0571), (80, 0.01356)):
+        X = ddma.RectangularPartition.uniform([-1.0], [1.0], [n])
+        chain = core.markov_abstraction(system, X, core.FinitePointPartition([[0.0]]))
+        delta = chain.relation.precision.delta
+        # two Gaussians whose means are half a cell apart, times 0.8
+        true = erf(0.8 / n / 0.3 / (2 * sqrt(2)))
+        assert delta == pytest.approx(want, abs=1e-4) and true <= delta < 1.08 * true

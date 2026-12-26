@@ -271,8 +271,8 @@ def test_what_the_rule_does_not_take():
         check_certificate(s, SQUARE, Decrease(0.5, 2.0), rule="vertices")
     with pytest.raises(CertificateNotProven, match="no state"):
         check_certificate(s, SQUARE, Decrease(0.5, 2.0, level=-1.0), rule="matrix")
-    assert certificate_rules()[:4] == ("linear", "vertices", "matrix", "boxes")
-    with pytest.raises(KeyError):
+    assert certificate_rules()[:5] == ("linear", "vertices", "matrix", "pieces", "boxes")
+    with pytest.raises(ValueError, match="come before"):
         register_certificate_rule("another", lambda p: False, None, before="unknown")
 
 

@@ -29,6 +29,8 @@ smallest *slack* of each condition. Built in, for discrete time:
 - ``"matrix"``: a quadratic :math:`V` (:class:`~ddma.core.Quadratic`), linear systems, an affine
   controller: one matrix inequality in exact arithmetic, in any dimension
   (:mod:`ddma.core.matrix_check`, R-0307);
+- ``"pieces"``: :math:`V` a :class:`~ddma.core.BoxUnion`, one box of successors per box of the
+  set; for a monotone system one step from each corner (:mod:`ddma.core.box_union`, R-0309);
 - ``"boxes"``: any :math:`V` with bounds on boxes and any system with ``successor_box``, so also
   the models ddma learns from data: the region is cut into boxes until each one is proven.
 
@@ -578,12 +580,14 @@ class RuleResult(NamedTuple):
     whether each of them is exact, a sentence for the guarantee, and the names of the conditions
     that are not proven (None: those with a negative slack). A rule leaves a condition with a
     negative slack out of ``failed`` only if the miss is within the allowance for rounding of that
-    very row (:func:`check_certificate`, ``tol``)."""
+    very row (:func:`check_certificate`, ``tol``). ``controller``: the answer that the rule found
+    for :class:`SomeInput` and proved; the certificate then holds it (None: keep the given one)."""
 
     slacks: dict
     exact: bool
     note: str = ""
     failed: tuple | None = None
+    controller: Any = None
 
 
 def _row_sizes(H, k, box: Box) -> np.ndarray:
@@ -966,24 +970,27 @@ _RULES: dict[str, tuple] = {}
 
 
 def register_certificate_rule(
-    name: str, applies: Callable, prove: Callable, *, before: str | None = None
+    name: str, applies: Callable, prove: Callable, before: str | None = None
 ) -> str:
-    """Add a rule to :func:`check_certificate` (open list, tried in order of registration, or
-    ahead of the rule ``before``).
+    """Add a rule to :func:`check_certificate` (open list, tried in order of registration; with
+    ``before`` the new rule is tried before the one of that name).
     ``applies(problem)`` says whether the rule can take a :class:`CertificateProblem`;
     ``prove(problem, **options)`` returns a :class:`RuleResult`. A slack it returns must be a
     proven lower bound. Returns ``name``."""
     if not name or name in _RULES:
         raise ValueError(f"a rule needs a new name, not {name!r}")
     if before is not None and before not in _RULES:
-        raise KeyError(f"unknown rule {before!r}; known: {tuple(_RULES)}")
-    later = {}
-    if before is not None:
-        order = list(_RULES)
-        later = {r: _RULES.pop(r) for r in order[order.index(before) :]}
+        raise ValueError(f"no rule {before!r} to come before")
+    later = {} if before is None else {k: _RULES[k] for k in list(_RULES)[_place_of(before) :]}
+    for k in later:
+        del _RULES[k]
     _RULES[name] = (applies, prove)
     _RULES.update(later)
     return name
+
+
+def _place_of(name: str) -> int:
+    return list(_RULES).index(name)
 
 
 def certificate_rules() -> tuple:
@@ -1001,6 +1008,8 @@ def _counterexample(p: CertificateProblem, n: int = 4000, seed: int = 0):
     """A sampled point that breaks a condition by more than the allowance, or None."""
     if not all(has(s, PointDynamics) for s in p.systems):
         return None
+    if isinstance(p.controller, SomeInput) and not isinstance(p.V, MaxAffine):
+        return None  # its answer is a linear program of a MaxAffine V
     rng = np.random.default_rng(seed)
 
     def draw(box):
@@ -1047,8 +1056,11 @@ def _counterexample(p: CertificateProblem, n: int = 4000, seed: int = 0):
     fails = {"decrease": higher,
              "stays": ~np.asarray(p.domain.contains(nxt, tol=1e-7), bool)}  # fmt: skip
     if p.answer_set is not None and p.answer_set.dim:
-        U = as_polytope(p.answer_set)
-        fails["input"] = ~np.asarray(U.contains(p.controller.answer(z, v), tol=1e-7), bool)
+        u = p.controller.answer(z, v)
+        if isinstance(p.answer_set, FiniteSet):
+            fails["input"] = ~np.asarray(p.answer_set.contains(u), bool)
+        else:
+            fails["input"] = ~np.asarray(as_polytope(p.answer_set).contains(u, tol=1e-7), bool)
     for name, f in fails.items():
         f = np.asarray(f).reshape(-1)
         if f.any():
@@ -1093,7 +1105,8 @@ def check_certificate(
             raise TypeError(
                 "no rule takes this problem: 'linear' needs a MaxAffine V, linear systems and an "
                 "affine controller, 'matrix' the same with a Quadratic V, 'vertices' a MaxAffine V "
-                "with SomeInput() and kappa = 0, 'boxes' V.bounds and systems with successor_box"
+                "with SomeInput() and kappa = 0, 'pieces' a BoxUnion V, kappa = 0 and one system "
+                "with successor_box, 'boxes' needs V.bounds and systems with successor_box"
             )
     elif rule not in _RULES:
         raise KeyError(f"unknown rule {rule!r}; known: {certificate_rules()}")
@@ -1120,6 +1133,8 @@ def check_certificate(
         what = ", ".join(f"{k} (slack {result.slacks[k]:.3g})" for k in failed)
         found = "it fails at a state that was found" if ce else "no state where it fails was found"
         raise CertificateNotProven(f"not proven: {what}; {found}", result.slacks, ce)
+    if result.controller is not None:
+        p = replace(p, controller=result.controller)
     return Certificate(p, evidence, result.slacks, rule, result.note)
 
 
@@ -1400,7 +1415,9 @@ class Certificate:
                 top = largest_quadratic(self.V, S.box_hull())
             if top is not None:
                 return top
-        lo, hi = _finite_box(_hull(S), "set")
+        lo, hi = _hull(S).lo, _hull(S).hi
+        if not getattr(self.V, "unbounded_boxes", False):
+            lo, hi = _finite_box(_hull(S), "set")
         return float(self.V.bounds(lo[None], hi[None])[1][0])
 
     def _largest_on(self, rows, level: float, max_boxes: int = 100_000) -> np.ndarray:
@@ -1413,6 +1430,8 @@ class Certificate:
             if proven_empty(H, k, P.H_eq, P.k_eq):
                 return np.full(len(rows), -np.inf)
             return upper_bounds(rows, H, k, P.H_eq, P.k_eq)
+        if hasattr(self.V, "largest_on"):
+            return self.V.largest_on(rows, level, p.domain_box)
         if isinstance(self.V, Quadratic):
             box = p.domain_box
             zero_in = level >= 0 and bool(p.domain.contains(np.zeros(p.n), tol=0))
@@ -1616,9 +1635,18 @@ class Certificate:
 
     def correct(self, x, u, level: float | None = None) -> np.ndarray:
         """The input of :meth:`safe_inputs` nearest to the request ``u`` in the Euclidean norm;
-        ``u`` itself when it is safe."""
+        ``u`` itself when it is safe. With a controller given box by box
+        (:class:`~ddma.core.PieceInputs`): the nearest among the inputs that were checked."""
         self._one_system("a corrected input")
         self._need_every_state("a corrected input")
+        nearest = getattr(self.problem.controller, "nearest", None)
+        if nearest is not None:
+            if level is not None and level != self.decrease.c:
+                raise ValueError(f"the inputs were checked for the level {self.decrease.c:g} only")
+            y = nearest(x, u) if self.contains(x) else None
+            if y is None:
+                raise ValueError(f"the state is not in the set V <= {self.decrease.level:g}")
+            return y
         G, h = self._input_rows(x, self._level(level))
         u = np.asarray(u, float).reshape(G.shape[1])
         if np.all(G @ u <= h):

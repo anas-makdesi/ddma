@@ -3,7 +3,7 @@
 **Source:** `yang2021missing` (Yang and Ozay, Safety control synthesis for systems with missing measurements, ADHS 2021,
 IFAC-PapersOnLine 54(5), pp. 97-102), read through an automatic web reader, not in the original PDF. For
 late readings: `chen2018unsure`, Lemma 1 and Remark 1. **Code:** {mod}`ddma.methods.late_readings`,
-{class}`ddma.core.ReadingLosses`, `losses=` of {func}`ddma.core.build_knowledge_abstraction`; tests
+{class}`ddma.core.ReadingLosses`, {class}`ddma.core.Observation` (sensor and losses, for {func}`ddma.core.build_knowledge_abstraction`); tests
 `tests/test_late_readings.py`; reproduction `reproductions/adhs2021_yang.py`; example `examples/late_readings_car.py`.
 **Theory:** [R-0266](../theory/R-0266.md).
 
@@ -46,7 +46,7 @@ c.guaranteed([[6.0], [0.1]])
 run = simulate_late(c, lambda x, u: x + u + np.random.uniform(-0.4, 0.4), [6.0], 100)
 ```
 
-`late_reach_avoid` brings the state to a target. With `build_knowledge_abstraction(..., losses=...)` in place of
+`late_reach_avoid_known` brings the state to a target, and the controller knows it ([reached and known](../getting-started/concepts.md#reached-or-reached-and-known)). With `build_knowledge_abstraction(oracle, Observation(sensor, losses), ...)` in place of
 the two first models the controller also remembers earlier readings, and coordinates may be unmeasured.
 
 ## Guarantee
@@ -80,7 +80,7 @@ nothing about finer grids or about delays shorter than a period.
   which gives the same winning starts (R-0266, item 3; compared in a test on random systems).
 - The source's game is exact for a finite system. With sensor errors or a grid the answer "no controller"
   only speaks about the finite model.
-- For a target, a run may pass it while readings are lost, without the controller knowing. ddma counts only what the controller knows.
+- For a target, a run may pass it while readings are lost, without the controller knowing. The goal here is "reached and known", so ddma counts only what the controller knows. The plain goal "reached" from more starts is not built for lost readings.
 
 ## Results
 
@@ -100,8 +100,8 @@ observations of discrete event systems: `zhu2023overview`.
 
 ## Gaps
 
-- Delays shorter than a period count as a full one. Then the input changes within a period, which needs another successor
-  oracle (Liu and Ozay 2016, Thm. 4.2 with $r > 0$).
+- Delays shorter than a period: done, {mod}`ddma.methods.short_delays` ([Liu and Ozay 2016](liu2016finite.md)); they combine
+  with everything on this page.
 - Early packets are not used before their largest delay.
 - A blind first input together with delays.
 - Probabilities of losses.

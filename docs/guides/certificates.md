@@ -59,6 +59,24 @@ except CertificateNotProven as e:
 
 $V$ is asked nothing outside the set, and inside it may grow: from $x = 1$ the run may go to 3.
 
+## Sets made of boxes, and monotone systems
+
+The set may also be a union of boxes. {class}`~ddma.core.BoxUnion` is the function $V$ that is at most 0 exactly there. The check takes one box after the other: some input must take the whole box into *one* box of the set. Boxes are not cut, so many states are no problem by themselves; many boxes are.
+
+For a *monotone* system (more now means more later, such as speed or temperature) and a set "everything below one of these corners", the worst state of each part is its corner. One step from each corner decides. The system $x^+ = 0.5\,x + 1$ from the corner 4 goes to $3 \le 4$: all $x \le 4$ can be kept.
+
+```python
+from ddma.methods.monotone_invariants import MonotoneStep, check_lower_set
+
+half = MonotoneStep(lambda x, u, d: 0.5 * x + 1, n=1, m=0)
+below = half.system(Box([-np.inf], [5]))
+check_lower_set(below, [[4.0]]).slacks  # decrease 1 (from 4 to 3), stays 2 (3 is below 5)
+```
+
+The page {doc}`../methods/saoud2023characterization` shows an example with two inputs, and `largest_invariant`, which finds the largest such set. Data-driven sets of this kind can be checked the same way: {func}`~ddma.methods.monotone_invariants.envelope_certificate` proves the result of {func}`ddma.monotone_envelope` a second time, on a way that does not use how it was found.
+
+A set for a system with 1,000 states can be proven this way in 1,000 dimensions with one step, if one corner is enough. This shows that the check is cheap. It does not show that problems with many states are easy: a set with a curved boundary needs many corners, and their number grows quickly with the number of states.
+
 ## Two systems
 
 Now the system has an input, and a model without disturbance is used to plan. $V(x, \hat x) = |x - \hat x|$ is the gap.
@@ -133,6 +151,7 @@ The order matters. "Some concrete input" may depend on the abstract input before
 | `"linear"` | `MaxAffine` | linear, affine controller | exact smallest slack |
 | `"vertices"` | `MaxAffine`, only one level kept ($\kappa = 0$) | one linear system, `SomeInput()` | whether some input works at every corner of the set, which is enough for the whole set |
 | `"matrix"` | `Quadratic` | linear, affine controller, any number of states | a proven slack, exact for the multipliers found |
+| `"pieces"` | `BoxUnion`, a set made of boxes ($\kappa = 0$) | one system with `successor_box`; no controller, `SomeInput()` or `PieceInputs` | one step per box; for a monotone system one step per corner, and then exact |
 | `"boxes"` | anything with `V(z)` and `bounds(lo, hi)`, for example `Quadratic` | anything with `successor_box`, also models learned from data | a lower bound of the slack; needs a bounded state set and few dimensions |
 
 The rule is chosen automatically (in at most 6 dimensions the boxes are also tried when the matrix does not succeed), and {func}`~ddma.core.register_certificate_rule` adds one. If a condition is not proven, {class}`~ddma.core.CertificateNotProven` holds the slacks and, when one was found, a state where it fails. Without such a state nothing is refuted. The boxes cannot prove an inequality that is tight on a whole region; give it a little room (a larger $c$).
