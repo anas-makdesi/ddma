@@ -48,7 +48,7 @@ then the comparison of all methods. What is left on finished methods is in
 |---|---|---|
 | M0 Foundations | done; follow-ups mostly done | — |
 | M1 Core records and contracts | done (MATLAB help-text names left) | — |
-| M2 External methods, deterministic | 65 of 65 items done (M2.1 to M2.31, M2.33 to M2.66); M2.2 in Python, its MATLAB twin later | waves 1 to 4, 7 to 14 |
+| M2 External methods, deterministic | 66 of 66 items done (M2.1 to M2.31, M2.33 to M2.66, M2.68); M2.2 in Python, its MATLAB twin later | waves 1 to 4, 7 to 14 |
 | MS Specifications and synthesis | MS.1 done; games for any automaton acceptance in Python ([#109](https://github.com/anas-makdesi/ddma/pull/109)); patrol problem of Reissig et al. (MS.6) and which goals carry over (MS.3, [#341](https://github.com/anas-makdesi/ddma/pull/341)) done; next: MS.4, MS.5 | — |
 | M3 Sets beyond boxes | wave 5 done, M3.2 done in Python; left: MATLAB | wave 4 (partition core), wave 5 |
 | M4 Stochastic systems | M4.2, M4.4 to M4.11, M4.13 to M4.33 and M4.35 done, M4.1 and M4.3 done in Python | waves 6, 9 and 12 |
@@ -406,6 +406,7 @@ in wave order. MATLAB parity of each method is tracked on the [parity](guides/pa
 | M2.64 | **Alur, Dill (TCS 1994)**: timed automata, checked on the finite automaton of clock regions. Wave 14, methods catalogue #43. | The first finite model that keeps the order of events and forgets the times. | done: Python [#335](https://github.com/anas-makdesi/ddma/pull/335) (`ddma.methods.timed_automata`, `ddma.synthesis.emptiness`, R-0184); core: relation kind `time_abstract_simulation`; two figures of the source corrected; not in the comparison (computes no controller); zones not built; MATLAB planned |
 | M2.65 | **Asarin, Dang, Girard (Acta Informatica 2007)**: a nonlinear system replaced by simple ones on a mesh, and its reachable set for all times. Wave 14, methods catalogue #50. | The approximation behind the controllers on simplices (M2.63), here for analysis without control. | done: Python [#339](https://github.com/anas-makdesi/ddma/pull/339) (`ddma.methods.hybridization`, R-0218), no core change; three statements of the source corrected; one figure only roughly reproduced (an input voltage is not printed); in the comparison; MATLAB planned |
 | M2.66 | **Behrmann, Bouyer, Larsen, Pelánek (STTT 2006)**: which locations of a timed automaton can be reached, with sets of clock readings (zones). Wave 14, methods catalogue #44. | The same exact answer as with clock regions from far fewer states, whatever the size of the constants. | done: Python [#338](https://github.com/anas-makdesi/ddma/pull/338) (`ddma.methods.clock_zones`, R-0220), no core change; reachability only, endless runs stay with M2.64; one printed procedure of the source corrected (not used by ddma); Table 2 only in its order (its models are not printed); not in the comparison (computes no controller); MATLAB planned |
+| M2.68 | **Core: several jumps in one step.** A hybrid system may change its mode more than once within one step of fixed length, up to a limit the user sets. | A heater that its thermostat turns off and on again within a step of two minutes. | done: Python [#344](https://github.com/anas-makdesi/ddma/pull/344) (`StepRule(max_jumps=)`, `inside="tubes"`, R-0230); the controller still orders at most one jump per step; not built: step lengths decided by the system; MATLAB planned |
 
 Before each method's pull request, a short reading thread checks the suspected errors noted in
 the method notes against the published version.
@@ -549,7 +550,7 @@ names what the core must not rule out.
   [#330](https://github.com/anas-makdesi/ddma/pull/330)): modes, guards, resets, jumps chosen
   by the controller or by the surroundings, and steps of fixed length with both orders of jump
   and flow. Girard and Martin 2012 (#66)
-  is the first method on it, Alur and Dill 1994 (#43), with a relation without time, the second. Not covered yet: several jumps in one step.
+  is the first method on it, Alur and Dill 1994 (#43), with a relation without time, the second. Several jumps in one step: M2.68. Not covered yet: several jumps ordered by the controller in one step.
 - **Timed automata.** Built with regions (M2.64, `ddma.methods.timed_automata`) and, for reachability, with zones (M2.66, `ddma.methods.clock_zones`). Clocks as continuous states with rate one, clock constraints as guards,
   zone abstractions as a further abstract system type. The core must not assume a single
   sampling period for every system, and the abstract-system type must stay open beyond
@@ -692,6 +693,7 @@ linked in the M0 and M1 tables.
 | [#337](https://github.com/anas-makdesi/ddma/pull/337) | M3.2 (grid lines where they help most) |
 | [#341](https://github.com/anas-makdesi/ddma/pull/341) | MS.3 |
 | [#339](https://github.com/anas-makdesi/ddma/pull/339) | M2.65 |
+| [#344](https://github.com/anas-makdesi/ddma/pull/344) | M2.68 |
 | [#322](https://github.com/anas-makdesi/ddma/pull/322) | M2.61 |
 | [#316](https://github.com/anas-makdesi/ddma/pull/316) | M2.58 |
 | [#314](https://github.com/anas-makdesi/ddma/pull/314) | M2.59 |
