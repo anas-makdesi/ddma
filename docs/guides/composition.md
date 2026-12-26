@@ -319,7 +319,7 @@ report = check_contracts(net)
 report.probability  # both rooms comfortable for 5 steps, at least: the square of one room's number
 ```
 
-{func}`~ddma.methods.random_promise_control.control_random_part` looks at one room only, so 100 rooms cost no more than one (`examples/rooms_with_promises.py`). The joint model of
+{func}`~ddma.methods.random_promise_control.control_random_part` looks at one room only, so 100 equal rooms cost no more than one (`examples/rooms_with_promises.py`). The joint model of
 {class}`~ddma.core.FactoredTransitions` ([Random systems](stochastic.md)) gives better numbers on the same grid, but ends at about five rooms. {func}`~ddma.core.estimate_contracts` simulates the network
 and counts how often all promises are kept: a test, no proof.
 

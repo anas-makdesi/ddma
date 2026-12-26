@@ -15,8 +15,9 @@ receives inside the assumption, also when that reacts to everything that happene
    ``nilim2005robust``, Thm. 1). The value is 0 where the own promise breaks and on leaving the
    grid.
 
-This is the local value function of Kazemi et al. 2024, eqs. (5), (6) (``kazemi2024assume``), with
-the order of the steps used here: the input is chosen first, the received value may answer to it. It
+Kazemi et al. 2024, eqs. (5), (6) (``kazemi2024assume``) have a recursion of the same kind for
+reaching a goal, where the controller knows the label of the neighbour's state before it chooses the
+input. Here promises are kept up to a last step, and the received value may answer to the input. It
 is the version for random parts of :mod:`ddma.methods.promise_control`; ``knows`` has the same
 meaning there.
 
@@ -45,6 +46,7 @@ from ..core.random_abstraction import interval_abstraction
 from ..core.rectangular import RectangularPartition
 from ..core.sets import Box
 from ..core.stochastic import StochasticSystem
+from ..core.systems import identity_output
 from .promise_control import KNOWS, _ahead, cell_moves
 
 __all__ = [
@@ -156,6 +158,13 @@ class _GridPart:
                 "the noise needs known box probabilities (independent coordinates); a law known "
                 "only from samples is not covered yet"
             )
+        if system.output_map is not identity_output:
+            raise ValueError(
+                "the part must show its whole state (output map: identity); put another output "
+                "into the couplings"
+            )
+        if system.measurement_noise is not None:
+            raise ValueError("a sensor with noise is not covered")
         counts = np.broadcast_to(np.asarray(cells, dtype=int), (X.dim,))
         self.system, self.name = system, system.name
         self.grid = RectangularPartition.uniform(X.lo, X.hi, counts.tolist())
@@ -299,6 +308,7 @@ class ControlledRandomPart(StochasticSystem):
     controller: Any = None
     start: Any = None
     contract: Any = None
+    sealed: Any = None
 
     @classmethod
     def make(cls, controller: RandomPartController, start: Box) -> ControlledRandomPart:
@@ -315,7 +325,7 @@ class ControlledRandomPart(StochasticSystem):
             p = controller.probability(start)
             contract = dataclasses.replace(contract, probability=p)
         extra = {} if f["time"] is None else {"time": f["time"]}
-        return cls(
+        loop = cls(
             dynamics=dynamics,
             state_space=Box(np.full(n + 3, -np.inf), np.full(n + 3, np.inf)),
             input_space=Box(np.zeros(0), np.zeros(0)),
@@ -331,6 +341,15 @@ class ControlledRandomPart(StochasticSystem):
             contract=contract,
             **extra,
         )
+        object.__setattr__(loop, "sealed", loop._parts())
+        return loop
+
+    def _parts(self) -> tuple:
+        """What the proof is about; a copy with another law, step, output or clock loses it."""
+        return (
+            self.dynamics, self.noise, self.output_map, self.disturbance, self.time,
+            self.measurement_noise, self.n_w, self.controller, self.start,
+        )  # fmt: skip
 
     def certify_contract(self, contract, *, reads, initial=None, name="") -> ContractCheck | None:
         """The proof of ``contract`` for this closed loop (:func:`ddma.core.check_component` asks
@@ -343,6 +362,8 @@ class ControlledRandomPart(StochasticSystem):
             and contract.disturbances is made.disturbances
             and contract.inputs is None
         )
+        if self.sealed is None or any(a is not b for a, b in zip(self.sealed, self._parts())):
+            return None
         if not same or reads != "output" or contract.probability is None:
             return None
         if contract.horizon is None or contract.horizon > c.horizon:
@@ -409,6 +430,8 @@ def control_random_part(
     assumed = W0 if contract.disturbances is None else contract.disturbances
     if assumed is None:
         raise ValueError("a FiniteRandomPart needs an assumption (Contract.disturbances)")
+    if contract.disturbances is None:  # say what was assumed: a copy may get another own set
+        contract = dataclasses.replace(contract, disturbances=assumed)
     Aw = as_promise(assumed)
     if Aw.dim != model.n_w:
         raise ValueError("the assumption has the wrong dimension")

@@ -1128,7 +1128,8 @@ def estimate_contracts(
     """How often a network with random components keeps all its promises in simulation, up to
     ``steps`` (default: the shortest horizon of the contracts). Start states and outside signals are
     drawn at random and do not react, so the number is usually above the proven one; a proven number
-    above ``hi`` would show a mistake. A test, never a proof."""
+    above ``hi`` (for no more steps than its horizon) would show a mistake, with the confidence of
+    the interval. A test, never a proof."""
     _require_dt(net)
     cs = _contracts_of(net, contracts)
     if steps is None:

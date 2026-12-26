@@ -246,6 +246,17 @@ def _as_noise(noise) -> Uncertainty:
     return Uncertainty(getattr(noise, "support", None), noise)
 
 
+class _BoxFor:
+    """``W -> successor_box`` of a noise-free system with the disturbance box ``W`` (a class, so
+    that the record pickles)."""
+
+    def __init__(self, nominal):
+        self.nominal = nominal
+
+    def __call__(self, W):
+        return replace(self.nominal, disturbance=W).successor_box
+
+
 @dataclass(frozen=True, eq=False)
 class StochasticSystem(_PointSystem):
     """:math:`x^+ = f(x, u, w, \\varsigma)` with random noise :math:`\\varsigma` and an optional
@@ -337,11 +348,7 @@ class StochasticSystem(_PointSystem):
         box_for = None
         if nominal_box is None and has(nominal, BoxDynamics):
             nominal_box = nominal
-            if is_dataclass(nominal):
-
-                def box_for(W):
-                    return replace(nominal, disturbance=W).successor_box
-
+            box_for = _BoxFor(nominal) if is_dataclass(nominal) else None
         if nominal_box is not None and has(nominal_box, BoxDynamics):
             nominal_box = nominal_box.successor_box
         return cls(
@@ -374,7 +381,10 @@ class StochasticSystem(_PointSystem):
         own = None if self.disturbance is None else self.disturbance.support
         smaller = isinstance(own, Box) and bool(np.all(W.lo >= own.lo) and np.all(W.hi <= own.hi))
         new = form
-        if form is not None:
+        if form is None:
+            if not smaller:
+                raise ValueError("ddma cannot say what this system does outside its own set")
+        else:
             if form.scale_box is not None and not smaller:
                 raise ValueError("scale_box is only known for the system's own disturbance set")
             if form.box_for is not None:

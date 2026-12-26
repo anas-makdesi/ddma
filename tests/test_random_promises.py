@@ -1,6 +1,8 @@
 """Promises with a probability between the parts of a network (core part 14c, R-0241)."""
 
+import dataclasses
 import itertools
+import pickle
 import sys
 from pathlib import Path
 
@@ -421,6 +423,73 @@ def test_groups_of_parts_that_share_noise():
         three(noise=GaussianNoise(std=[0.35]))
     with pytest.raises(ValueError, match="noise="):
         three(noise_groups=[["0", "1", "2"]])
+
+
+def test_a_joint_law_with_other_noise_than_the_parts_have_is_refused():
+    contract = Contract(B1, disturbances=B1, horizon=5)
+
+    def loop(noise):
+        return control_random_part(room(noise), contract, HEAT, cells=30).closed_loop()
+
+    uniform, gauss = loop(UniformNoise([-0.1], [0.1])), loop(GaussianNoise(std=[0.35]))
+    cut = loop(GaussianNoise(std=[0.35], support=Box([-1], [1])))
+    lamps = control_random_part(
+        lamp(0.01), Contract(ALWAYS, disturbances=ALWAYS, horizon=1)
+    ).closed_loop(Box([0], [0]))
+    two = Box([-1, -1], [1, 1])
+    corr = 0.35**2 * np.array([[1, -0.99], [-0.99, 1]])
+    for part, noise in (
+        (uniform, GaussianNoise(std=[5, 5])),
+        (lamps, GaussianNoise(std=[1, 1])),
+        (gauss, UniformNoise([-3, -3], [3, 3])),
+        (gauss, GaussianNoise(std=[0.35, 0.35], support=two)),
+        (cut, GaussianNoise(std=[0.35, 0.35])),
+        (cut, GaussianNoise(cov=corr, support=two)),
+    ):
+        with pytest.raises(ValueError, match="another law"):
+            pair(part, noise=noise)
+    with pytest.raises(ValueError, match="correlated"):
+        corr2 = 0.35**2 * np.array([[1, 0.5], [0.5, 1]])
+        pair(gauss, noise=GaussianNoise(cov=corr2), noise_groups=[["0"], ["1"]])
+    for part, noise in (
+        (uniform, UniformNoise([-0.1, -0.1], [0.1, 0.1])),
+        (cut, GaussianNoise(std=[0.35, 0.35], support=two)),
+        (lamps, UniformNoise([0, 0], [1, 1])),
+    ):
+        net = pair(part, noise=noise)
+        assert net.noise_groups == ((0,), (1,)) and net.noise_checked
+
+
+def test_a_changed_part_loses_its_proof():
+    contract = Contract(B1, horizon=5)  # the assumption: the part's own set
+    loop = control_random_part(
+        room(GaussianNoise(std=[0.35])), contract, HEAT, cells=30
+    ).closed_loop()
+    assert np.array_equal(loop.contract.disturbances.hi, [1.0])
+    assert check_contracts(pair(loop)).proven
+    for change in (
+        {"noise": GaussianNoise(std=[1.0])},
+        {"dynamics": lambda x, u, w, s: 3 * x},
+        {"output_map": lambda x: 5 * x[:, :1]},
+        {"disturbance": Box([-0.1], [0.1])},
+    ):
+        assert not check_contracts(pair(dataclasses.replace(loop, **change))).proven
+    with pytest.raises(ValueError):
+        loop.with_disturbance(Box([-30], [30]))
+
+
+def test_random_systems_with_box_successors_pickle():
+    s = pickle.loads(pickle.dumps(room(GaussianNoise(std=[0.35]))))
+    assert s.with_disturbance(Box([-2], [2])).disturbance.support.hi[0] == 2
+
+
+def test_a_part_that_shows_something_else_than_its_state_is_refused():
+    quiet = LinearSystem(
+        [[0.8]], [[1.0]], C=[[2.0]], E=[[0.1]], state_space=B1, input_space=B1, disturbance=B1
+    )
+    part = StochasticSystem.from_nominal(quiet, GaussianNoise(std=[0.35]))
+    with pytest.raises(ValueError, match="whole state"):
+        control_random_part(part, Contract(B1, horizon=3), HEAT, cells=10)
 
 
 def test_noise_is_only_for_random_parts():

@@ -35,7 +35,7 @@ Kazemi et al. add that the neighbours may be trusted to keep their *own* promise
 
 ## Guarantee
 
-A lower bound on the probability that all parts keep their promises for the whole run. The sources learn controllers from simulated runs, so their numbers hold when the learning has converged. ddma computes the controller from the
+A lower bound on the probability that all parts keep their promises for the whole run. Lavaei et al. learn the controller and check it afterwards by dynamic programming on the known model; Kazemi et al. report how often the learned controllers succeed in simulation. ddma computes the controller from the
 noise law, and the grid error is already inside the number. Lavaei et al. subtract it at the end.
 
 A small number does not mean that the network is bad: the grid may be coarse, or the promises too weak.
@@ -81,7 +81,7 @@ grid error is counted inside the backward pass and not once per part on top.
 
 This is not an error of the paper, which reports simulated frequencies there. It shows that the choice of the promise decides what can be proven.
 
-**Not reproduced:** the learning curves, the traffic lights and the grid world of Kazemi et al.; the controllers and Fig. 2 of Lavaei et al. See [the reproduction page](../REPRODUCTION.md).
+**Not reproduced:** the learning curves, the traffic lights and the grid world of Kazemi et al.; the controllers and Fig. 2 of Lavaei et al. See {doc}`/REPRODUCTION`.
 
 ## Pitfalls
 

@@ -6,8 +6,8 @@ The rooms of examples/five_rooms.py: x_i is the distance from 20 degrees C,
 
 There, one finite model holds all five rooms. Here every room promises "I stay within 1 degree for
 10 steps, as long as my neighbours do", with a probability that is computed from the room alone. The
-promises are then combined (ddma.core.check_contracts, theory page R-0241), so 100 rooms cost no
-more than one.
+promises are then combined (ddma.core.check_contracts, theory page R-0241), so 100 equal rooms
+cost no more than one.
 
 Run: python examples/rooms_with_promises.py        (about 5 seconds)
 """

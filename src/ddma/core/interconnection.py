@@ -68,7 +68,7 @@ import numpy as np
 
 from .capability import has
 from .dynamics import PointDynamics, VectorField
-from .noise import GaussianNoise
+from .noise import GaussianNoise, IndependentNoise, Normal1D, Uniform1D
 from .products import ProductSet
 from .sets import Box
 from .statespace import ContinuousTimeSystem, DiscreteTimeSystem
@@ -275,6 +275,33 @@ class _StackedNoise(_ProductLaw):
         return {"type": "stacked_noise", "laws": [law.to_dict() for law in self.laws]}
 
 
+def _same_law(joint, a: slice, law) -> bool | None:
+    """Whether the coordinates ``a`` of the joint noise have the law ``law``; None when ddma cannot
+    read one of the two laws. A correlated Gaussian with a cut-off counts as another law than any
+    that ddma can read, since the cut-off of one coordinate changes the others."""
+    known = (GaussianNoise, IndependentNoise)
+    if not isinstance(joint, known) or not isinstance(law, known):
+        return None
+    if joint.components is not None:  # independent coordinates
+        if law.components is None:
+            return False
+        pairs = list(zip(joint.components[a], law.components))
+        if any(type(p) is not type(q) for p, q in pairs):
+            return False
+        if any(type(p) not in (Normal1D, Uniform1D) for p, _ in pairs):
+            return True if all(p is q for p, q in pairs) else None
+        return all(
+            np.allclose(list(vars(p).values()), list(vars(q).values()), rtol=1e-12, atol=1e-12)
+            for p, q in pairs
+        )
+    if joint.cut_off is not None or not isinstance(law, GaussianNoise) or law.cut_off is not None:
+        return False
+    return bool(
+        np.allclose(law.mean, joint.mean[a], rtol=1e-12, atol=1e-12)
+        and np.allclose(law.cov, joint.cov[a, a], rtol=1e-12, atol=1e-15)
+    )
+
+
 def _joint_noise(comps, names, noise, groups) -> tuple:
     """``(law of all components' noise, groups of components that may share noise, whether each
     component keeps its own law)``."""
@@ -288,29 +315,25 @@ def _joint_noise(comps, names, noise, groups) -> tuple:
         return _StackedNoise([comps[i].law for i in at], [size[i] for i in at]), alone, True
     if int(noise.dim) != ends[-1]:
         raise ValueError(f"the joint noise has {noise.dim} coordinates, the components {ends[-1]}")
-    link = np.zeros((len(comps), len(comps)), bool)  # which components may depend on each other
-    checked = isinstance(noise, GaussianNoise) and noise.cut_off is None
-    if checked:
-        for i, c in enumerate(comps):
-            a = slice(ends[i], ends[i + 1])
-            if not size[i]:
-                continue
-            for j in range(len(comps)):
-                link[i, j] = np.any(noise.cov[a, ends[j] : ends[j + 1]])
-            law = c.law
-            if not isinstance(law, GaussianNoise) or law.cut_off is not None:
-                checked = False
-            elif not (
-                np.allclose(law.mean, noise.mean[a], rtol=1e-12, atol=1e-12)
-                and np.allclose(law.cov, noise.cov[a, a], rtol=1e-12, atol=1e-15)
-            ):
-                raise ValueError(
-                    f"component {names[i]!r} has another law alone than in the joint noise; its "
-                    "promise was made for its own law"
-                )
-    elif groups is None:
-        random = np.array(size) > 0
-        link = random[:, None] & random[None]
+    random = np.array(size) > 0
+    if isinstance(noise, GaussianNoise):  # also when it is cut off
+        block = [slice(a, b) for a, b in zip(ends, ends[1:])]
+        link = np.array([[bool(np.any(noise.cov[a, b])) for b in block] for a in block])
+        if not isinstance(noise.cut_off, Box | None) and groups is None:
+            link |= random[:, None] & random[None]  # the cut-off set may link them
+    elif isinstance(noise, IndependentNoise):
+        link = np.zeros((len(comps), len(comps)), bool)
+    else:  # nothing is known: one group, unless the user knows more
+        link = random[:, None] & random[None] & (groups is None)
+    noisy = np.flatnonzero(random)
+    same = [_same_law(noise, slice(ends[i], ends[i + 1]), comps[i].law) for i in noisy]
+    for i, ok in zip(noisy, same):
+        if ok is False:
+            raise ValueError(
+                f"component {names[i]!r} has another law alone than in the joint noise (or one of "
+                "a kind that ddma cannot compare); its promise was made for its own law"
+            )
+    checked = all(ok is True for ok in same)
     if groups is not None:
         groups = tuple(tuple(names.index(str(g)) for g in group) for group in groups)
         if sorted(i for g in groups for i in g) != list(range(len(comps))):
@@ -400,7 +423,8 @@ def interconnect(
         :meth:`Network.check_contracts`.
     noise : only with random components: the joint law of their noise, side by side in component
         order. Default: independent components, each with its own law. In a joint law every
-        component must keep its own one (checked for Gaussian noise, else assumed).
+        component must keep its own one: checked for Gaussian, uniform and independent noise,
+        else assumed. A part with finitely many states has uniform noise on [0, 1].
     noise_groups : lists of component names; the noise of different groups is independent. Default:
         read from the covariance of a Gaussian ``noise``, else one group of all random components.
     """
