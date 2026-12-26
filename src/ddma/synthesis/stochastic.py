@@ -43,7 +43,7 @@ import numpy as np
 
 from ..core.automata import Automaton, Edge, _parity_condition
 from ..core.finite import _gather_csr
-from ..core.finite_stochastic import StochasticTransitions
+from ..core.finite_stochastic import StochasticModel, StochasticTransitions
 from ..core.labels import CellLabels
 from ..core.unlimited import (
     _best,
@@ -524,7 +524,7 @@ def _controller(prod: _Product, rows):
 # ------------------------------------------------------------------ one adversary
 def _answer(prod: _Product, V, rows):
     """An answer of the adversary per choice, good against the values ``V``: ``(choices, model
-    with these answers, level per choice)``."""
+    with these answers, level per choice, row used per choice)``."""
     search, _, _, answers, value, bent, leaves = _classes(prod, V, rows, *CLASS_SETTINGS[0])
     group = rows // prod.n_open
     low = prod.model.mean(V, False, rows)
@@ -547,7 +547,7 @@ def _answer(prod: _Product, V, rows):
     shape = SimpleNamespace(n_states=V.size, n_inputs=prod.n_p)
     level = np.zeros(V.size * prod.n_p, np.int64)
     level[choices] = prod.level[use]
-    return choices, _fixed(shape, dist, choices), level
+    return choices, _fixed(shape, dist, choices), level, use
 
 
 def _limit(prod: _Product, lower, upper, rows):
@@ -555,7 +555,7 @@ def _limit(prod: _Product, lower, upper, rows):
     one adversary, the smallest over a few of them."""
     limit, V = upper, lower
     for _ in range(MAX_ANSWERS):
-        choices, fixed, level = _answer(prod, V, rows)
+        choices, fixed, level, _ = _answer(prod, V, rows)
         bound = highest_reach(fixed, choices, _ends(fixed, choices, level, 0))
         limit = np.minimum(limit, bound)
         if np.max(limit - lower, initial=0) < 1e-8:
@@ -576,7 +576,8 @@ class AutomatonProbability:
     - ``upper`` (|Q|,): no controller succeeds more often, even with a helpful adversary.
     - ``policy`` (|Q|, |S|): the input in state ``q`` when the memory is ``s``; -1 where
       nothing can be guaranteed (no input is enabled, or each may lead to a letter that the
-      automaton rejects), or where the memory ``s`` cannot occur in ``q``.
+      automaton rejects), or where the memory ``s`` cannot occur in ``q``. For a model with
+      input vectors (|Q|, |S|, m), with NaN there.
     - ``automaton``: the memory of the controller, a parity automaton for the goal
       (:func:`parity_automaton`); it starts in state 0 and reads one letter per step
       (:meth:`next_memory`).
@@ -605,7 +606,7 @@ class AutomatonProbability:
 
 def _checked_goal(model, automaton, labels, input_labels):
     """The parity automaton and the labels in one form, after checking that they fit."""
-    n_q, n_p = model.n_states, model.n_inputs
+    n_q = model.n_states
     if isinstance(labels, Mapping):
         masks = [np.asarray(v, bool).reshape(-1) for v in labels.values()]
         if any(m.size != n_q for m in masks):
@@ -615,16 +616,47 @@ def _checked_goal(model, automaton, labels, input_labels):
     if labels is not None and labels.n_cells != n_q:
         raise ValueError(f"labels have {labels.n_cells} cells, the model {n_q} states")
     input_labels = {k: np.asarray(v, bool).reshape(-1) for k, v in (input_labels or {}).items()}
+    if (
+        input_labels
+        and isinstance(model, StochasticModel)
+        and not isinstance(model, StochasticTransitions)
+    ):
+        raise ValueError("input propositions need a model with numbered inputs")
     for k, v in input_labels.items():
-        if v.size != n_p:
-            raise ValueError(f"input proposition {k!r} needs one value per input ({n_p})")
+        if v.size != model.n_inputs:
+            raise ValueError(
+                f"input proposition {k!r} needs one value per input ({model.n_inputs})"
+            )
     _check_automaton(automaton, labels, input_labels)
     memory = parity_automaton(automaton)
     return memory, labels, input_labels
 
 
+def _with_vectors(model, memory, labels, policy) -> AutomatonProbability:
+    """:func:`automaton_probability` for a model whose inputs are not numbered (R-0288)."""
+    from .vector_inputs import solve_vector_inputs
+
+    shape = (model.n_states, memory.n_states)
+    if policy is None:
+        lower, upper, limit, policy = solve_vector_inputs(model, memory, labels)
+        return AutomatonProbability(
+            lower[:, 0], upper[:, 0], limit[:, 0], policy, lower, memory, {}
+        )
+    policy = np.array(policy, float)
+    if policy.shape != (*shape, model.input_set.dim):
+        raise ValueError(f"policy must hold input vectors, shape {(*shape, model.input_set.dim)}")
+    q, s = np.nonzero(~np.isnan(policy).any(axis=2) & np.asarray(model.can_act, bool)[:, None])
+    if q.size and not np.all(model.input_set.contains(policy[q, s])):
+        raise ValueError("policy uses an input outside the input set")
+    number = np.full(shape, -1)
+    number[q, s] = np.arange(q.size) - np.searchsorted(q, q)
+    r = automaton_probability(model.numbered(q, policy[q, s]), memory, labels, policy=number)
+    policy[r.policy < 0] = np.nan
+    return AutomatonProbability(r.lower, r.upper, r.limit, policy, r.values, memory, {})
+
+
 def automaton_probability(
-    model: StochasticTransitions,
+    model: StochasticModel,
     automaton: Automaton,
     labels: CellLabels | Mapping | None = None,
     input_labels: Mapping | None = None,
@@ -638,8 +670,14 @@ def automaton_probability(
     ``policy`` (|Q|, |S|): evaluate this controller, with the memory
     ``parity_automaton(automaton)``.
 
+    A model whose inputs are vectors (:func:`ddma.core.vector_input_abstraction`) gives a policy of
+    vectors (|Q|, |S|, m), NaN where nothing can be guaranteed; ``input_labels`` needs numbered
+    inputs. ``limit - lower`` is then larger, about the tolerance of the model at best (R-0288).
+
     The bounds are about the finite model. Needs SciPy."""
     memory, labels, input_labels = _checked_goal(model, automaton, labels, input_labels)
+    if not isinstance(model, StochasticTransitions):
+        return _with_vectors(model, memory, labels, policy)
     n_q, n_p = model.n_states, model.n_inputs
     n_s = memory.n_states
     if not np.any(model.enabled_mask):
@@ -806,6 +844,8 @@ def extreme_runs(
 
     Arguments as in :func:`automaton_probability`; ``policy`` may be left out only when the model
     has one input."""
+    if not isinstance(model, StochasticTransitions):
+        raise TypeError("needs a model with numbered inputs")
     memory, labels, input_labels = _checked_goal(model, automaton, labels, input_labels)
     n_q, n_p, n_s = model.n_states, model.n_inputs, memory.n_states
     if policy is None and n_p > 1:
