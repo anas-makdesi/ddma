@@ -47,10 +47,10 @@ def _knowledge_applies(view):
     return None
 
 
-def _inputs(view, ctx) -> np.ndarray:
-    """``input_points`` (default 8) evenly spaced values per input axis of U, product grid."""
+def _inputs(view, ctx, option: str = "input_points", default: int = 8) -> np.ndarray:
+    """``options[option]`` evenly spaced values per input axis of U, product grid."""
     U = view.sets["U"]
-    k = int(ctx.budget.options.get("input_points", 8))
+    k = int(ctx.budget.options.get(option, default))
     axes = [np.linspace(a, b, k) for a, b in zip(U.lo, U.hi)]
     grids = np.meshgrid(*axes, indexing="ij")
     return np.stack([g.ravel() for g in grids], axis=1)
