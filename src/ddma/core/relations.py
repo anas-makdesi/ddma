@@ -1592,10 +1592,10 @@ def _check_feedback_refinement(concrete, abstract, relation: Relation) -> None:
 def _is_random(system) -> bool:
     """Whether the system record has random successors."""
     from .capability import has
-    from .random_abstraction import FiniteStochasticDynamics
+    from .random_abstraction import FiniteStochasticModel
     from .stochastic import StochasticDynamics
 
-    return has(system, StochasticDynamics) or has(system, FiniteStochasticDynamics)
+    return has(system, StochasticDynamics) or has(system, FiniteStochasticModel)
 
 
 def _refuse_uncertain(concrete, name: str, source: str) -> None:

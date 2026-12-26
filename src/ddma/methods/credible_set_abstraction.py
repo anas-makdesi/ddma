@@ -140,7 +140,7 @@ class OverlapTransitions(StochasticTransitions):
         self.nominal, self.error = nominal, error
         self._share = error.ravel()
         self._table = nominal.table()
-        self._free = nominal._free_mass()  # rounding read as in IntervalTransitions
+        self._free = nominal._free_mass()[0]  # rounding read as in IntervalTransitions
 
     @property
     def n_states(self) -> int:

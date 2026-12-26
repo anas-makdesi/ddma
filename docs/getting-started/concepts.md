@@ -192,6 +192,7 @@ own symbol is given in the last column.
 | $(a, u)$ | input of a step of a hybrid system: $a = 0$ no jump, $a = e + 1$ take jump $e$; $u$ held during the flow | new (R-0181) | {class}`~ddma.core.HybridStep`, {class}`~ddma.core.HybridInputs`, {class}`~ddma.core.StepRule` |
 | $\nu$, $c_x$, $\alpha$ | reading of the clocks of a timed automaton, largest constant that clock $x$ is compared with, clock region (a set of readings); here $x$ is a clock, not a state | Alur and Dill 1994, Defs. 3.6, 4.3 | {class}`~ddma.methods.timed_automata.TimedAutomaton`, {class}`~ddma.methods.timed_automata.Region` |
 | $L(x)$, $U(x)$; $x_i - x_j \prec c_{ij}$ | largest number that clock $x$ is compared with from below and from above; bounds of a zone, $x_0 = 0$ | Behrmann et al. 2006, Def. 4, Sec. 2 | {func}`~ddma.methods.clock_zones.clock_bounds`, {class}`~ddma.methods.clock_zones.Zone` |
+| $\varepsilon^*(L)$, $h$, $\Delta_k$ | smallest $\varepsilon$ for which two controllers are $(L, \varepsilon)$-conformant on a set; growth factor $\lVert A\rVert + \lVert B\rVert L$; bound on the one-norm distance of the two closed loops after $k$ steps | Habeeb et al. 2024, Def. 2, Thm. 1 ($\varepsilon^*$ is ddma's) | {class}`~ddma.methods.controller_conformance.ConformanceGap`, {func}`~ddma.methods.controller_conformance.deviation_bound` |
 | $X_1 \times \dots \times X_N$ | product set (a vector of concatenated coordinates when all factors are Euclidean, else a tuple) | Tabuada 2009, Def. 1.6 | {class}`~ddma.core.ProductSet`, {func}`~ddma.core.product` |
 | $S_a \times_I S_b$, $S_a \times S_b$ | composition with interconnection relation $I$; product (trivial $I$) | Tabuada 2009, Def. 1.6 | {func}`~ddma.core.interconnect` |
 | $u = \alpha(y, u_e)$, $w = \beta(y, w_e)$ | couplings of a network: component inputs from component outputs $y$ and the external input $u_e$ / disturbance $w_e$ ($v$ is kept for measurement noise) | Zamani and Arcak 2018, Def. 4.1 (linear: $w = M [h_{21}(x_1); \dots; h_{2N}(x_N)]$, internal outputs $h_{2i}$) | {class}`~ddma.core.Network`, {class}`~ddma.core.LinearCoupling` |
@@ -573,6 +574,10 @@ through $z_i = H_i(x_i)$. Its contract assumes $r_i(t) \in A_i$ and guarantees $
 as the assumption, **strongly** if the guarantee on $z_i$ holds at time 0 and always lasts a little longer than the assumption, for some $\delta > 0$ that may depend on the run and the time (here $\delta$ is a time,
 not a probability error). The margin $\varepsilon$ enlarges $G_i$ (R-0159, item 4). The source writes $S_{W_1}, S_{W_2}$ for $A_i$, $S_X$, $S_Y$ for the guarantees.
 
+**Contracts with a time limit** (Abadi and Lamport 1995, `abadi1995conjoining`; R-0239), in discrete time. $A_i$ and $G_i$ are then **promises**: sets of histories
+$r_i(0..k)$ and $z_i(0..k)$ closed under prefixes (once broken, always broken), and part $i$ satisfies its contract if $r_i(0..K-1) \in A_i$ implies $z_i(0..K) \in G_i$ for every $K$. A promise is
+stored as a **monitor** with states $s$ and boxes as guards. A box is the promise "always in this box". The source writes $E \stackrel{+}{\rightarrow} M$ (with a triangle) for such a contract.
+
 **Nonlinear dc gain** (Kawano, Besselink, Scherpen and Cao 2020, Def. 3.1, `kawano2020datadriven`). For a monotone system with $x, u \ge 0$ and $f(0, 0) = 0$, the **steady state** $w(a)$
 is the limit of the run from 0 with the constant input $a \mathbf 1$, and $h(w(a)) / a$ is the gain. In clustered models $\Gamma$ sums the states of each cluster and $\Pi$ maps the sums back to states
 (the source's letters; elsewhere $\Pi$ is not used for this).
@@ -589,6 +594,8 @@ two samples is $h \kappa(x)$, and its long-run average is what the method bounds
 
 **Affine system on a simplex** (Girard and Martin 2012, Defs. 3.1 and 3.2, `girard2012synthesis`). On the simplex $S_p$ the system $\dot x = f(x) + g(x) u$ is replaced by $\dot x = A_p x + B_p u + a_p + w$, $w \in W_p$,
 where $W_p$ holds the error for all $x \in S_p$, $u \in U$. $m_j$ is the outward unit normal of the facet opposite the vertex $v_j$, and $u_i$ is the input at $v_i$. A facet is **blocked** when no trajectory can cross it outward. $w$ is an error here, not a disturbance of the plant.
+
+**Conformant controllers** (Habeeb et al. 2024, Def. 2, `habeeb2024approximate`). $K_1$ and $K_2$ are $(L, \varepsilon)$-conformant on $D$ when $\lVert K_1(x_1) - K_2(x_2)\rVert_1 \le L \lVert x_1 - x_2\rVert_1 + \varepsilon$ for all $x_1, x_2 \in D$. It compares two controllers of one plant; the conformance of a model with data is another notion ([R-0222](../theory/R-0222.md)).
 
 **Hybridization on a mesh** (Asarin, Dang and Girard 2007, Defs. 5 to 7, `asarin2007hybridization`). On the cell $M_l$ of a mesh the system $\dot x = f(x)$ is replaced by $\dot x = f_l(x) + u$, $u \in U_l$, where $f_l$ interpolates $f$ at the corners and $U_l$ holds the error; $u$ is this error and not a control input. The **precision**
 $\pi$ is the largest distance between a speed of the hybridization and $f$ at the same state, at most twice the largest error $\bar\varepsilon$.

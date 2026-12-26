@@ -1307,6 +1307,34 @@ Girard 2021; R-0157); see :doc:`../methods/saoud2021compositional`.
 .. autofunction:: ddma.methods.approximate_composition.local_counterexample
 .. autofunction:: ddma.methods.approximate_composition.network_counterexample
 
+Controllers of single parts that keep promises (``ddma.methods.promise_control``)
+---------------------------------------------------------------------------------
+
+Contracts with a time limit (core part 14b, R-0239); see :doc:`../guides/composition`.
+
+.. automodule:: ddma.methods.promise_control
+   :no-members:
+
+.. autofunction:: ddma.methods.promise_control.control_part
+.. autoclass:: ddma.methods.promise_control.PartController
+   :members: found, winning_fraction, covers, allowed, act, after, certificate, closed_loop
+.. autoclass:: ddma.methods.promise_control.ControlledPart
+   :members: make, certify_contract
+
+Timetables that bring every part into its target (``ddma.methods.attractivity_contracts``)
+------------------------------------------------------------------------------------------
+
+Apaza-Perez and Girard 2021; see :doc:`../methods/apazaperez2021compositional`.
+
+.. automodule:: ddma.methods.attractivity_contracts
+   :no-members:
+
+.. autofunction:: ddma.methods.attractivity_contracts.attractivity_contracts
+.. autoclass:: ddma.methods.attractivity_contracts.AttractivityResult
+   :members: rounds, attractor_box, closed_loops
+.. autoclass:: ddma.methods.attractivity_contracts.CellController
+   :members: act, certificate, follow, closed_loop
+
 Search for contracts of linear networks (``ddma.methods.contract_search``)
 --------------------------------------------------------------------------
 
@@ -1499,6 +1527,30 @@ R-0183); see :doc:`../methods/girard2012synthesis`.
 .. autoclass:: ddma.methods.simplex_control.DerivativeBounds
 .. autofunction:: ddma.methods.simplex_control.simplex_feedback
 .. autofunction:: ddma.methods.simplex_control.invariance_feedback
+
+Two controllers of one plant (``ddma.methods.controller_conformance``)
+----------------------------------------------------------------------
+
+How different are two neural controllers, and how far apart do they drive the plant? (Habeeb, Gupta
+and Prabhakar 2024; R-0222, R-0223); see :doc:`../methods/habeeb2024approximate`.
+
+.. automodule:: ddma.methods.controller_conformance
+   :no-members:
+
+.. autofunction:: ddma.methods.controller_conformance.compare_closed_loops
+.. autoclass:: ddma.methods.controller_conformance.LoopComparison
+   :members: steps, second_loop, simulate, as_abstraction
+.. autofunction:: ddma.methods.controller_conformance.conformance_gap
+.. autofunction:: ddma.methods.controller_conformance.conformance_gaps
+.. autoclass:: ddma.methods.controller_conformance.ConformanceGap
+   :members: conformant
+.. autofunction:: ddma.methods.controller_conformance.deviation_bound
+.. autofunction:: ddma.methods.controller_conformance.best_bound
+.. autoclass:: ddma.methods.controller_conformance.BestBound
+   :members: L
+.. autofunction:: ddma.methods.controller_conformance.merge_networks
+.. autofunction:: ddma.methods.controller_conformance.append_layers
+.. autofunction:: ddma.methods.controller_conformance.as_abstraction
 
 Hybridization on a mesh (``ddma.methods.hybridization``)
 --------------------------------------------------------
@@ -2877,7 +2929,8 @@ What a finite random model proves about a random system (wave 6; see
 .. automodule:: ddma.core.random_abstraction
    :no-members:
 .. autoclass:: ddma.core.FiniteStochasticSystem
-   :members: stochastic_transitions, enabled, capabilities, to_dict
+   :members: stochastic_model, stochastic_transitions, enabled, capabilities, to_dict
+.. autoclass:: ddma.core.FiniteStochasticModel
 .. autoclass:: ddma.core.FiniteStochasticDynamics
 .. autoclass:: ddma.core.CellOrOutside
    :members: outside, abstract_state, contains
@@ -2891,6 +2944,11 @@ What a finite random model proves about a random system (wave 6; see
    :members: contains, first_abstract_state, next_abstract_state
 .. autoclass:: ddma.core.RememberingPolicy
    :members: start, choose, update, closed_loop, model_state
+.. automodule:: ddma.core.input_vectors
+   :no-members:
+.. autofunction:: ddma.core.vector_input_abstraction
+.. autoclass:: ddma.core.VectorInputTransitions
+   :members: bounds, best_input, highest_mean, input_mean, numbered, looked, input_set
 .. automodule:: ddma.core.probability_errors
    :no-members:
 .. autofunction:: ddma.core.markov_abstraction

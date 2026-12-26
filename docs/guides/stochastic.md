@@ -263,7 +263,7 @@ r.lower[0], r.policy.shape  # 0.0, (2, 1): leaving state 0 is allowed, but not g
 numbered inputs ({doc}`R-0142 </theory/R-0142>`). Where a run can circle for ever, the search over a continuous set may be
 too inexact for this check; then `limit` or `upper` is 1 there.
 
-Temporal logic, costs and guarantees for a real system still need numbered inputs.
+For a real system with input vectors see {doc}`random-guarantees`. Temporal logic and costs still need numbered inputs.
 {func}`~ddma.methods.continuous_inputs.frozen_model` turns the inputs of a controller into numbers for those solvers.
 
 {class}`~ddma.methods.continuous_inputs.MixedInputs` is for inputs that are drawn at random, with

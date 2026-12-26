@@ -699,6 +699,7 @@ class FacetController:
                     "floating_point",
                     "the strict inequalities of Cors. 1-2 decided by linear programs in "
                     "floating point (margin above 1e-9 of the velocity scale); not certified",
+                    certified=False,
                 ),
             ),
             sources=(

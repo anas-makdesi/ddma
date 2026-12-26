@@ -122,6 +122,9 @@ def test_example_closed_loop_follows_run(example):
     mod, T, aut = example
     K = control_strategy(T, aut, "phi")
     assert K.guarantee.status == "published" and not K.reversals
+    # the strict inequalities are checked in floating point only: the guarantee is conditional
+    assert K.guarantee.conditional()
+    assert [a.name for a in K.guarantee.assumptions if not a.certified] == ["floating_point"]
     r = K.runs[14]
     n = len(r.prefix) + len(r.suffix) + 3
     t, x, visited = K.simulate(mod.X0, t_max=500.0, max_switches=n)

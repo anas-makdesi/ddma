@@ -47,6 +47,7 @@ girard2012synthesis
 asarin2007hybridization
 alur1994theory
 behrmann2006lower
+habeeb2024approximate
 girard2010approximately
 girard2012controller
 zamani2012symbolic
@@ -55,6 +56,7 @@ swikir2019compositional
 saoud2021compositional
 ghasemi2020compositional
 saoud2021assume
+apazaperez2021compositional
 zamani2018symbolic
 hsu2018multilayered
 ivanova2022lazy

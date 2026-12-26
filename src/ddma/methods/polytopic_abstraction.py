@@ -62,6 +62,7 @@ from ..core.finite_stochastic import (
     _take,
 )
 from ..core.guarantees import Citation, Guarantee, RelationHolds
+from ..core.noise import beta_quantile_below
 from ..core.random_abstraction import KIND, _check_inputs, _enabled, _record
 from ..core.rectangular import RectangularPartition
 from ..core.relations import Precision
@@ -367,19 +368,24 @@ class ClusteredTransitions(_TableTransitions):
         # r.limit takes escaping mass as lost, but in the model proper it can still succeed
         return ProbabilityResult(r.lower[:n], r.upper[:n], r.policy[:n], None, r.upper[:n].copy())
 
-    def safety_probability(self, safe, horizon, policy=None, backend: str = "auto"):
+    def safety_probability(self, safe, horizon, policy=None, backend: str = "auto", *,
+                           upper: bool = True):  # fmt: skip
         """As :meth:`ddma.core.StochasticTransitions.safety_probability`. Without a time limit the
-        upper bound counts escaping mass as safe for ever; ``limit`` is then this bound."""
+        upper bound counts escaping mass as safe for ever; ``limit`` is then this bound, and it is
+        always computed."""
         if horizon is not None or self.escape == 0:
-            return super().safety_probability(safe, horizon, policy, backend)
+            return super().safety_probability(safe, horizon, policy, backend, upper=upper)
         safe = np.append(np.asarray(safe, bool), [False, True])
         return self._without_limit(lambda m, p: m.safety_probability(safe, None, p), policy)
 
     def reach_avoid_probability(self, target, avoid=None, horizon=1, policy=None,
-                                backend: str = "auto"):  # fmt: skip
-        """As :meth:`ddma.core.StochasticTransitions.reach_avoid_probability`."""
+                                backend: str = "auto", *, upper: bool = True):  # fmt: skip
+        """As :meth:`ddma.core.StochasticTransitions.reach_avoid_probability`; ``upper`` is always
+        computed without a time limit."""
         if horizon is not None or self.escape == 0:
-            return super().reach_avoid_probability(target, avoid, horizon, policy, backend)
+            return super().reach_avoid_probability(
+                target, avoid, horizon, policy, backend, upper=upper
+            )
         target = np.asarray(target, bool)
         avoid = np.zeros_like(target) if avoid is None else np.asarray(avoid, bool)
         target, avoid = np.append(target, [False, True]), np.append(avoid, [True, False])
@@ -748,12 +754,11 @@ def _fractions(count, n: int, beta: float, bounds: str):
     if bounds == "hoeffding":
         eps = np.sqrt(np.log(2 / beta) / (2 * n))
         return np.clip(count / n - eps, 0, 1), np.clip(count / n + eps, 0, 1)
-    from scipy.special import betaincinv
-
     k, at = np.unique(count, return_inverse=True)
     # the upper one from the misses: 1 - beta / 2 would be rounded to 1 for a small beta
     low, high = (
-        np.where(j > 0, betaincinv(np.maximum(j, 1), n - j + 1, beta / 2), 0.0) for j in (k, n - k)
+        np.where(j > 0, beta_quantile_below(np.maximum(j, 1), n - j + 1, beta / 2), 0.0)
+        for j in (k, n - k)
     )
     return low[at], 1.0 - high[at]
 

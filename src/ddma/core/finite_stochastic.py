@@ -56,8 +56,9 @@ also says how much no input exceeds, and the solvers carry that through all step
 :class:`StochasticModel` holds this contract and the N-step solvers. The first model with input
 vectors is :class:`ddma.methods.continuous_inputs.ContinuousInputTransitions`. Without a
 time limit it also says what it is with a few numbered inputs (:meth:`StochasticModel.numbered`;
-:mod:`ddma.core.unlimited_inputs`, R-0142). Products with automata, costs and relations to a real
-system need :class:`StochasticTransitions` so far.
+:mod:`ddma.core.unlimited_inputs`, R-0142). A finite model of a real system
+with input vectors is :class:`~ddma.core.VectorInputTransitions` (R-0269). Products with automata
+and costs need :class:`StochasticTransitions` so far.
 
 **What the numbers are about.** They are probabilities of the finite model. That they bound
 those of a concrete system is the claim of a relation between the two, which this module does
@@ -264,6 +265,13 @@ def _normalized(ptr, prob, n_inputs: int) -> np.ndarray:
     return prob / s[_rows_of(ptr)]
 
 
+def _two_sum(a, b):
+    """``(s, e)`` with ``s`` the rounded sum and ``s + e = a + b`` exactly (TwoSum)."""
+    s = a + b
+    t = s - a
+    return s, (a - (s - t)) + (b - t)
+
+
 def _take(ptr, pairs):
     """``(row pointers, entry numbers)`` of the chosen rows, one after the other."""
     size = np.diff(ptr)[pairs]
@@ -397,10 +405,16 @@ class StochasticModel:
         ``horizon=None``: safe for ever, with proven bounds (:mod:`ddma.core.unlimited`,
         R-0095; for inputs that are not numbered :mod:`ddma.core.unlimited_inputs`, R-0142)."""
         S = _mask(safe, self.n_states, "safe")
+        return self._staying(S, np.zeros_like(S), horizon, policy, backend, upper)
+
+    def _staying(self, S, done, horizon, policy=None, backend="auto", upper=True):
+        """:meth:`safety_probability` for a run that has succeeded once it is in ``done``, a mask
+        inside ``S``: these states have the value 1 and need no input."""
+        free = S & ~done
         if horizon is None:
-            return self._unlimited(~S, S, policy, True, upper)
-        zero = np.zeros(self.n_states)
-        return self._probability(S.astype(float), zero, S, horizon, policy, backend, upper)
+            return self._unlimited(~S, free, policy, True, upper)
+        settled = done.astype(float)
+        return self._probability(S.astype(float), settled, free, horizon, policy, backend, upper)
 
     def reach_avoid_probability(
         self,
@@ -944,35 +958,47 @@ class IntervalTransitions(_TableTransitions):
         return bool(np.all((gamma >= lower - tol) & (gamma <= upper + tol)))
 
     def _free_mass(self) -> np.ndarray:
-        """Per pair, 1 minus the sum of its lower bounds, rounded once. Up to 2e-15 (either way)
+        """Per pair, 1 minus the sum of its lower bounds, rounded once, and what the rounding
+        lost (two rows). Up to 2e-15 (either way)
         counts as 0: a smaller rest cannot be told from the rounding of the bounds, and without
         a time limit it would decide between 0 and 1."""
         if getattr(self, "_free", None) is None:
             low, ptr = self._lower.tolist(), self._ptr.tolist()
-            rest = np.array([-fsum([-1.0, *low[a:b]]) for a, b in zip(ptr, ptr[1:], strict=False)])
-            rest[np.abs(rest) <= FREE_MASS_TOLERANCE] = 0.0
+            rest = np.zeros((2, len(ptr) - 1))
+            for k, (a, b) in enumerate(zip(ptr, ptr[1:], strict=False)):
+                rest[0, k] = -fsum([-1.0, *low[a:b]])
+                if abs(rest[0, k]) > FREE_MASS_TOLERANCE:
+                    rest[1, k] = -fsum([-1.0, *low[a:b], rest[0, k]])
+                else:
+                    rest[0, k] = 0.0
             self._free = rest
         return self._free
 
     def extreme(self, V, highest: bool = False, pairs=None):
         """The distributions described in :meth:`mean`, for the bounds read as in
-        :meth:`_free_mass`."""
+        :meth:`_free_mass`. Every probability is a bound as stored, or what the others leave, with a
+        relative error of a few units of rounding however small it is: without a time limit the
+        ratio of two tiny probabilities can decide the value."""
         V, pairs = self._values(V), self._pairs(pairs)
         ptr, e = _take(self._ptr, pairs)
         if not pairs.size:
             return ptr, self._idx[e], self._lower[e]
         key = -V if highest else V
         e = e[np.lexsort((self._idx[e], key[self._idx[e]], _rows_of(ptr)))]  # rows best first
-        prob, gap = self._lower[e].copy(), self._upper[e] - self._lower[e]
-        left, size = self._free_mass()[pairs], np.diff(ptr)
+        lower, upper = self._lower[e], self._upper[e]
+        prob, (gap, gap_rest) = lower.copy(), _two_sum(upper, -lower)
+        (left, rest), size = self._free_mass()[:, pairs], np.diff(ptr)  # mass left = left + rest
         prob /= np.maximum(1.0 - np.minimum(left, 0), 1.0)[_rows_of(ptr)]  # an excess by rounding
         for j in range(int(size.max())):  # as in mean(): the j-th best successor of every row
             r = np.flatnonzero((size > j) & (left > 0))
             if not r.size:
                 break
-            take = np.minimum(gap[ptr[r] + j], left[r])
-            prob[ptr[r] + j] += take
-            left[r] -= take
+            at = ptr[r] + j
+            after, lost = _two_sum(left[r], -gap[at])
+            after, lost = _two_sum(after, lost + (rest[r] - gap_rest[at]))
+            full = after >= 0
+            prob[at] = np.where(full, upper[at], lower[at] + left[r])
+            left[r], rest[r] = np.where(full, after, 0.0), np.where(full, lost, 0.0)
         # upper bounds that miss 1 by rounding: against the side asked for, as in mean()
         prob[ptr[:-1]] += np.maximum(left, 0)
         return ptr, self._idx[e], prob
@@ -986,7 +1012,7 @@ class IntervalTransitions(_TableTransitions):
         stays = self._stays(pairs[row] // self._n_inputs, state, label)
         must_leave = np.bincount(row[~stays & (lower > 0)], minlength=pairs.size)
         can = (must_leave == 0) & (_sums(ptr, upper * stays) >= 1 - SUM_TOLERANCE)
-        on = stays & (upper > 0) & ((lower > 0) | (self._free_mass()[pairs][row] > 0))
+        on = stays & (upper > 0) & ((lower > 0) | (self._free_mass()[0, pairs][row] > 0))
         return self._confined(can, row[on], state[on])
 
     def embedded(self, n_inputs: int, at, pairs, stride: int, shift) -> IntervalTransitions:
