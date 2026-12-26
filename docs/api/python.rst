@@ -2902,6 +2902,27 @@ Finite stochastic models (wave 6; see :doc:`../guides/stochastic`):
    :members: from_clusters, from_transitions, table, support, mean, to_intervals
 .. autoclass:: ddma.core.ProbabilityResult
 
+Finite random models seen through noisy readings (see :doc:`../guides/noisy-readings`):
+
+.. automodule:: ddma.core.readings
+   :no-members:
+.. autoclass:: ddma.core.ReadingModel
+   :members: n_states, n_inputs, n_readings, one_law
+.. autoclass:: ddma.core.Readings
+   :members: n_states, n_readings, n_inputs, mean, bounds
+.. autoclass:: ddma.core.IntervalReadings
+.. autoclass:: ddma.core.Plan
+   :members: n_lines, first_line, next_line, tidied
+.. autoclass:: ddma.core.PlanTransitions
+   :members: mean, row, support
+
+.. automodule:: ddma.synthesis.noisy_readings
+   :no-members:
+.. autofunction:: ddma.synthesis.noisy_readings.reach_avoid_plan
+.. autofunction:: ddma.synthesis.noisy_readings.safety_plan
+.. autoclass:: ddma.synthesis.noisy_readings.PlanResult
+   :members: average, worst, average_between
+
 .. automodule:: ddma.core.unlimited
    :no-members:
 .. autofunction:: ddma.core.unlimited.lowest_reach

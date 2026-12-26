@@ -13,8 +13,10 @@ import sys
 
 import numpy as np
 import pytest
+import test_noisy_readings as rooms
 from test_stochastic_synthesis import on_labels
 
+from ddma.synthesis.noisy_readings import reach_avoid_plan, safety_plan
 from ddma.synthesis.stochastic import automaton_probability
 from ddma.tools.probabilistic import from_interval_model, prism
 from ddma.tools.probabilistic.models import IntervalMDPModel
@@ -565,3 +567,56 @@ def test_rows_that_miss_one_by_rounding(real):
 def test_errors_of_prism_are_raised(real):
     with pytest.raises(prism.PrismError):
         prism.check(build(ROUTES), 'Pmaxmin=? [ F "nowhere" ]', ROUTES_LABELS)
+
+
+# -------------------------------------------------------------------- noisy readings
+def test_noisy_readings_written_out_per_step():
+    """Two rooms, one look and one exit: 0 draws the start, 1 and 2 are the ends."""
+    m = rooms.two_rooms()
+    won, lost, zero = np.array(rooms.TARGET), np.zeros(4, bool), np.zeros(4)
+    rows, seen = prism._unfolded(m, won, lost, zero, 2, rooms.law(0.7))
+    assert rows[1:3] == [(1, 0, [(1, 1.0)]), (2, 0, [(2, 1.0)])]
+    assert dict(rows[0][2]) == pytest.approx({3: 0.7, 4: 0.3})
+    assert seen[3] == seen[4]  # the room is hidden
+    start_in_a = {k: dict(row) for s, k, row in rows if s == 3}
+    assert start_in_a[rooms.EXIT_A] == {1: 1.0} and set(start_in_a[rooms.LOOK]) == {5, 6}
+    assert start_in_a[rooms.LOOK][5] == pytest.approx(0.85) and seen[5] != seen[6]
+    assert all(sum(p for _, p in row) == pytest.approx(1) for _, _, row in rows)
+
+
+def test_noisy_readings_wrong_use():
+    m = rooms.two_rooms()
+    with pytest.raises(ValueError, match="exact"):
+        prism.check_readings(rooms.two_rooms(0.8, 0.9), 2, rooms.law(0.7), target=rooms.TARGET)
+    with pytest.raises(ValueError, match="either"):
+        prism.check_readings(m, 2, rooms.law(0.7))
+    with pytest.raises(ValueError, match="horizon"):
+        prism.check_readings(m, None, rooms.law(0.7), target=rooms.TARGET)
+    with pytest.raises(ValueError, match="start"):
+        prism.check_readings(m, 2, [0.5, 0.5], target=rooms.TARGET)
+    with pytest.raises(ValueError, match="mask"):
+        prism.check_readings(m, 2, rooms.law(0.7), target=[2])
+
+
+@pytest.mark.tools
+@pytest.mark.parametrize("steps, value", [(0, 0), (1, 0.7), (2, 0.85), (3, 0.901)])
+def test_two_rooms_in_prism(real, steps, value):
+    r = prism.check_readings(rooms.two_rooms(), steps, rooms.law(0.7), target=rooms.TARGET)
+    assert r.lower == pytest.approx(value, abs=1e-6) and r.upper == pytest.approx(value, abs=1e-6)
+
+
+@pytest.mark.tools
+@pytest.mark.parametrize("kind", [0, 2, 3])
+def test_best_plans_against_prism(real, kind):
+    """PRISM's bounds contain the best average that ddma found, on random models."""
+    rng = np.random.default_rng(kind)
+    m, start = rooms.random_model(rng, **rooms.KINDS[kind]), rng.dirichlet(np.ones(3))
+    safe, target, avoid = np.array([1, 1, 0], bool), np.array([0, 0, 1], bool), [0, 1, 0]
+    ours = safety_plan(m, safe, 3, start)
+    r = prism.check_readings(m, 3, start, safe=safe)
+    assert ours.best and r.lower - 1e-6 <= ours.average <= r.upper + 1e-6
+    assert r.upper - r.lower < 0.01
+    ours = reach_avoid_plan(m, target, np.array(avoid, bool), 3, start)
+    r = prism.check_readings(m, 3, start, target=target, avoid=avoid)
+    assert ours.best and r.lower - 1e-6 <= ours.average <= r.upper + 1e-6
+    assert r.upper - r.lower < 0.01

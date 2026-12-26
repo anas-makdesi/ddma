@@ -14,6 +14,9 @@ version 2, and ddma ships none of its code.
 - :func:`check` runs PRISM on a model and one property and returns the value at *every*
   state (:class:`PrismResult`), on request with an optimal strategy
   (:class:`PrismStrategy`).
+- :func:`check_readings` asks PRISM for the best probability of a goal within N steps when the
+  controller sees only noisy readings (:class:`~ddma.core.ReadingModel`), as bounds on both
+  sides (:class:`PrismReadingBounds`).
 
 **Properties** are PRISM's own strings, with labels in double quotes, for example
 ``'Pmaxmin=? [ !"unsafe" U "goal" ]'`` or ``'Pmaxmin=? [ G F "goal" ]'``. On an interval MDP
@@ -62,9 +65,11 @@ from .models import IntervalMDPModel
 
 __all__ = [
     "PrismError",
+    "PrismReadingBounds",
     "PrismResult",
     "PrismStrategy",
     "check",
+    "check_readings",
     "prism_binary",
     "prism_version",
     "read_model",
@@ -561,3 +566,136 @@ def check(
         log=out,
         command=opts,
     )
+
+
+# ------------------------------------------------------------------------ noisy readings
+@dataclass
+class PrismReadingBounds:
+    """Bounds from PRISM on the largest probability of success with noisy readings, averaged over
+    the starting probability: some plan reaches ``lower``, none exceeds ``upper`` (up to rounding).
+    ``seconds`` and ``log`` as in :class:`PrismResult`."""
+
+    lower: float
+    upper: float
+    seconds: float
+    log: str = ""
+
+
+def _unfolded(model, won, lost, at_end, horizon: int, start):
+    """The partially observable model of PRISM for ``horizon`` steps: rows ``(state, choice,
+    [(next state, probability)])`` and the observation of each state.
+
+    PRISM's observation is a function of the state and its queries have no step bound, so a state
+    is (step, state of the model, last reading), and the step and the reading are observed. State
+    0 draws the start; 1 and 2 are the good and the bad end, both observed. That a decided run
+    shows at once changes nothing: the inputs after it do not matter."""
+    n_readings, one_reading = model.n_readings, np.zeros((model.n_states, model.n_readings))
+    one_reading[:, 0] = 1.0
+    number, seen, rows = {}, [0, 1, 2], []
+
+    def after(law, readings, k):
+        """Next states for a law of the hidden state (its missing mass is lost) and what is read."""
+        good = law[won].sum() + (law @ (at_end * ~won * ~lost) if k == horizon else 0.0)
+        out = {1: good} if good > 0 else {}
+        if k < horizon:
+            joint = (law * ~won * ~lost)[:, None] * readings
+            for q, y in zip(*np.nonzero(joint)):
+                key = (k, int(q), int(y))
+                if key not in number:
+                    number[key] = len(seen)
+                    seen.append(3 + k * n_readings + int(y))
+                out[number[key]] = float(joint[q, y])
+        rest = 1.0 - sum(out.values())
+        if rest > 1e-15:
+            out[2] = rest
+        return sorted(out.items())
+
+    first = one_reading if model.first is None else model.first.bounds(0)[0]
+    rows.append((0, 0, after(np.asarray(start, float), first, 0)))
+    rows += [(1, 0, [(1, 1.0)]), (2, 0, [(2, 1.0)])]
+    done = 0
+    while done < len(number):
+        for (k, q, _), s in list(number.items())[done:]:
+            done += 1
+            for p in range(model.n_inputs):
+                law = model.transitions.row(q * model.n_inputs + p)  # zeros where not enabled
+                rows.append((s, p, after(law, model.readings.bounds(p)[0], k + 1)))
+    return rows, seen
+
+
+def check_readings(
+    model,
+    horizon: int,
+    start,
+    *,
+    safe=None,
+    target=None,
+    avoid=None,
+    resolution: int = 10,
+    java_memory: str | None = None,
+    timeout: float | None = None,
+    workdir=None,
+) -> PrismReadingBounds:
+    """The largest probability, over all controllers that see only the readings, of staying in
+    ``safe`` for ``horizon`` steps, or of reaching ``target`` within them without entering ``avoid``
+    (masks), with the starting probability ``start``. An outside check of
+    :mod:`ddma.synthesis.noisy_readings`.
+
+    ``model``: a :class:`~ddma.core.ReadingModel` whose probabilities are all exactly known;
+    PRISM 4.12 builds models with intervals but does not solve them when the state is hidden.
+    ``resolution``: PRISM's grid on the probabilities of the state (``-gridresolution``); a larger
+    one brings the bounds closer. The time grows quickly with the steps and states (the model is
+    written out for every step)."""
+    if not model.one_law:
+        raise ValueError("PRISM solves models with noisy readings only for exact probabilities")
+    if (safe is None) == (target is None) or (safe is not None and avoid is not None):
+        raise ValueError("give either safe, or target (and avoid)")
+    if horizon is None or horizon != int(horizon) or horizon < 0:
+        raise ValueError("horizon must be a non-negative integer")
+    n = model.n_states
+    start = np.asarray(start, float)
+    if start.shape != (n,) or not np.all(start >= 0) or abs(start.sum() - 1) > 1e-9:
+        raise ValueError(f"start must hold {n} probabilities that sum to 1")
+
+    def mask(a, name):
+        a = np.asarray(a, bool)
+        if a.shape != (n,):
+            raise ValueError(f"{name} must be a mask with {n} entries")
+        return a
+
+    if safe is not None:
+        lost, won = ~mask(safe, "safe"), np.zeros(n, bool)
+        at_end = np.ones(n)
+    else:
+        lost = np.zeros(n, bool) if avoid is None else mask(avoid, "avoid")
+        won = mask(target, "target") & ~lost
+        at_end = np.zeros(n)
+    exe = _require_binary()
+    rows, seen = _unfolded(model, won, lost, at_end, int(horizon), start)
+    seen = np.unique(seen, return_inverse=True)[1].ravel()  # numbered without gaps
+    size = sum(len(r) for _, _, r in rows)
+    with tempfile.TemporaryDirectory(dir=workdir) as d:
+        base = Path(d) / "model"
+        with open(f"{base}.tra", "w") as f:
+            f.write("# Transitions (POMDP)\n")
+            f.write(f"{seen.size} {len(rows)} {size} {seen.max() + 1}\n- - 0 - {seen[0]}\n")
+            for s, k, row in rows:
+                f.writelines(f"{s} {k} {t} {float(p)!r} {seen[t]}\n" for t, p in row)
+        Path(f"{base}.lab").write_text('0="init" 1="deadlock" 2="good"\n0: 0\n1: 2\n')
+        opts = ["-explicit", "-pf", 'Pmax=? [ F "good" ]', "-gridresolution", str(int(resolution))]
+        if java_memory is not None:
+            opts += ["-javamaxmem", java_memory]
+        t0 = time.perf_counter()
+        res = subprocess.run(
+            [exe, "-importmodel", f"{base}.tra,lab", *opts],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+        seconds = time.perf_counter() - t0
+    out = res.stdout + res.stderr
+    errors = [x for x in out.splitlines() if x.startswith("Error")]
+    found = re.findall(r"^Result bounds: \[([^,\]]+),([^\]]+)\]", out, re.M)
+    if res.returncode != 0 or errors or not found:
+        raise PrismError("\n".join(errors) or f"PRISM failed ({res.returncode}): {out[-2000:]}")
+    return PrismReadingBounds(float(found[-1][0]), float(found[-1][1]), seconds, out)
