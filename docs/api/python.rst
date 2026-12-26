@@ -1333,9 +1333,26 @@ Contracts with a time limit (core part 14b, R-0239); see :doc:`../guides/composi
 
 .. autofunction:: ddma.methods.promise_control.control_part
 .. autoclass:: ddma.methods.promise_control.PartController
-   :members: found, winning_fraction, covers, allowed, act, after, certificate, closed_loop
+   :members: found, winning_fraction, covers, allowed, slab_of, act, after, certificate, closed_loop
 .. autoclass:: ddma.methods.promise_control.ControlledPart
    :members: make, certify_contract
+
+Controllers of single random parts that keep promises with a probability (``ddma.methods.random_promise_control``)
+------------------------------------------------------------------------------------------------------------------
+
+Contracts with a probability (core part 14c, R-0241); see :doc:`../methods/lavaei2023compositional`
+and :doc:`../guides/composition`.
+
+.. automodule:: ddma.methods.random_promise_control
+   :no-members:
+
+.. autofunction:: ddma.methods.random_promise_control.control_random_part
+.. autoclass:: ddma.methods.random_promise_control.RandomPartController
+   :members: horizon, probability, act, after, closed_loop
+.. autoclass:: ddma.methods.random_promise_control.ControlledRandomPart
+   :members: make, certify_contract
+.. autoclass:: ddma.methods.random_promise_control.FiniteRandomPart
+   :members: at, index, meeting, shown, step, component
 
 Timetables that bring every part into its target (``ddma.methods.attractivity_contracts``)
 ------------------------------------------------------------------------------------------
@@ -1350,6 +1367,22 @@ Apaza-Perez and Girard 2021; see :doc:`../methods/apazaperez2021compositional`.
    :members: rounds, attractor_box, closed_loops
 .. autoclass:: ddma.methods.attractivity_contracts.CellController
    :members: act, certificate, follow, closed_loop
+
+Promises that fit together, found by search (``ddma.methods.promise_search``)
+-----------------------------------------------------------------------------
+
+Core part 14a, R-0240: Eqtami and Girard 2019, Saoud, Girard and Fribourg 2021; see
+:doc:`../methods/eqtami2019quantitative` and :doc:`../methods/saoud2021contract`.
+
+.. automodule:: ddma.methods.promise_search
+   :no-members:
+
+.. autofunction:: ddma.methods.promise_search.find_promises
+.. autofunction:: ddma.methods.promise_search.one_pass
+.. autoclass:: ddma.methods.promise_search.PromiseFamily
+   :members: scaled, layers, grid_box
+.. autoclass:: ddma.methods.promise_search.PromiseSearch
+   :members: promises, closed_network
 
 Search for contracts of linear networks (``ddma.methods.contract_search``)
 --------------------------------------------------------------------------
@@ -2932,6 +2965,27 @@ Finite stochastic models (wave 6; see :doc:`../guides/stochastic`):
    :members: from_clusters, from_transitions, table, support, mean, to_intervals
 .. autoclass:: ddma.core.ProbabilityResult
 
+Finite random models seen through noisy readings (see :doc:`../guides/noisy-readings`):
+
+.. automodule:: ddma.core.readings
+   :no-members:
+.. autoclass:: ddma.core.ReadingModel
+   :members: n_states, n_inputs, n_readings, one_law
+.. autoclass:: ddma.core.Readings
+   :members: n_states, n_readings, n_inputs, mean, bounds
+.. autoclass:: ddma.core.IntervalReadings
+.. autoclass:: ddma.core.Plan
+   :members: n_lines, first_line, next_line, tidied
+.. autoclass:: ddma.core.PlanTransitions
+   :members: mean, row, support
+
+.. automodule:: ddma.synthesis.noisy_readings
+   :no-members:
+.. autofunction:: ddma.synthesis.noisy_readings.reach_avoid_plan
+.. autofunction:: ddma.synthesis.noisy_readings.safety_plan
+.. autoclass:: ddma.synthesis.noisy_readings.PlanResult
+   :members: average, worst, average_between
+
 .. automodule:: ddma.core.unlimited
    :no-members:
 .. autofunction:: ddma.core.unlimited.lowest_reach
@@ -3317,7 +3371,7 @@ Random systems (wave 6; see :doc:`../guides/random-systems`):
 .. automodule:: ddma.core.stochastic
    :no-members:
 .. autoclass:: ddma.core.StochasticSystem
-   :members: from_nominal, step, sample_step, simulate, sample_transitions, landing_probability, landing_range, estimate_landing, capabilities, to_dict
+   :members: from_nominal, with_disturbance, step, sample_step, simulate, sample_transitions, landing_probability, landing_range, estimate_landing, capabilities, to_dict
 .. autoclass:: ddma.core.AffineNoise
    :members: scale_at, scale_bounds, pull_back
 .. autoclass:: ddma.core.LandingRange
@@ -3414,6 +3468,24 @@ Modes, switched systems and networks (core change 3; see :doc:`../guides/composi
    :members: part, component_inputs, to_dict
 .. autoclass:: ddma.core.LinearCoupling
    :members: bind, to_dict
+
+Contracts between the parts of a network (see :doc:`../guides/composition`):
+
+.. automodule:: ddma.core.contracts
+   :no-members:
+.. autoclass:: ddma.core.Contract
+   :members: to_dict
+.. autofunction:: ddma.core.check_contracts
+.. autofunction:: ddma.core.check_compatibility
+.. autofunction:: ddma.core.check_component
+.. autofunction:: ddma.core.falsify_contracts
+.. autofunction:: ddma.core.estimate_contracts
+.. autoclass:: ddma.core.KeptEstimate
+   :members: contradicts
+.. automodule:: ddma.core.joint_probability
+   :no-members:
+.. autofunction:: ddma.core.joint_probability.joint_probability
+.. autofunction:: ddma.core.joint_probability.share_probability
 
 Hybrid systems: modes in the state, guards, resets, steps of fixed length (see
 :doc:`../guides/hybrid`):
