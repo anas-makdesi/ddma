@@ -1,6 +1,6 @@
 # How it's tested
 
-The Python tests are in `tests/` and run in under a minute with `pytest`; the MATLAB tests are in `matlab/tests/`. They check the guarantees rather than the outputs alone:
+The Python tests are in `tests/` and run with `pytest` (more than 11,000 tests, about 20 to 30 minutes in CI); the MATLAB tests are in `matlab/tests/`. They check the guarantees rather than the outputs alone:
 
 - **Soundness**: the true system lies inside the learned map on thousands of random queries, for random monotone functions and sign patterns.
 - **Minimality**: the bounds are attained by monotone functions consistent with the data.

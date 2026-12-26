@@ -39,8 +39,8 @@ by item](#pull-requests-by-item) lists every merged pull request from #40 on wit
 
 ## Where we are (26 December 2026)
 
-Waves 1 to 13 are built. Wave 14 has started. After it come the core parts that belong to no wave,
-then the comparison of all methods. What is left on finished methods is in
+Waves 1 to 14 are built, except one parked method (wave 8). Now come the core parts that belong
+to no wave, then the comparison of all methods. What is left on finished methods is in
 [Open follow-ups per method](about/follow-ups.md).
 
 | Milestone | State | Waves in it |
@@ -53,7 +53,7 @@ then the comparison of all methods. What is left on finished methods is in
 | M4 Stochastic systems | M4.2, M4.4 to M4.11, M4.13 to M4.33, M4.35 to M4.42 done, M4.1 and M4.3 done in Python | waves 6, 9 and 12 |
 | M5 Relations without a partition | 8 of 11 items done (M5.1, M5.5 to M5.11); M5.3 done but for its data-driven part, M5.4 in progress, M5.2 built outside this repository until its manuscript is published | waves 2, 3, 5 |
 | M6 Breadth | switched systems ([#94](https://github.com/anas-makdesi/ddma/pull/94)), networks (waves 3 and 12), stochastic differential equations (wave 6), neural networks (wave 8), time delays ([#292](https://github.com/anas-makdesi/ddma/pull/292)) and one reaction-diffusion method ([#306](https://github.com/anas-makdesi/ddma/pull/306)) are in | waves 3, 6, 8, 10, 12, 13 |
-| Long-term targets | hybrid automata and timing start with wave 14; the rest is kept open by every design choice | wave 14 |
+| Long-term targets | hybrid automata and timed automata are built in Python (wave 14); partial differential equations: one method in, the general route is kept open by every design choice | wave 14 |
 
 ## Principles
 
@@ -67,9 +67,10 @@ then the comparison of all methods. What is left on finished methods is in
   waits for the maintainer's go-ahead. One M1 exception, approved:
   [#34](https://github.com/anas-makdesi/ddma/pull/34) changed the confidence of estimated
   derivative bounds (and the numbers that depend on it), because the old one did not hold.
-- **Python and MATLAB together.** Every feature ships in both languages with the same
-  results, checked in CI ([parity](guides/parity.md)). Shared numerical work goes into the C++
-  core.
+- **Python and MATLAB together.** The end goal is every feature in both languages with the same
+  results, checked in CI ([parity](guides/parity.md)). Most methods and core parts added since
+  11 December 2026 come in Python first; their MATLAB versions follow at a later stage. Shared
+  numerical work goes into the C++ core.
 
 ## What every pull request brings
 
@@ -95,9 +96,8 @@ Every item below is done only when its pull request has:
 ## Waves
 
 The order in which methods are taken. Status and pull requests are in each milestone's table.
-Waves 1 to 13 are done, except the rest of the partition core (wave 4) and one parked method
-(wave 8); wave 14 has started. Methods found later
-join the wave whose machinery they need.
+Waves 1 to 14 are done, except one parked method (wave 8). Methods found later join
+the wave whose machinery they need.
 
 | Wave | # | Method | Item | Status |
 |---|---|---|---|---|
@@ -115,7 +115,7 @@ join the wave whose machinery they need.
 | 3 Approximate bisimulation | 21 | Girard, Pola, Tabuada 2010, switched | M2.13 | done |
 | 3 Approximate bisimulation | 22 | Zamani, Pola, Mazo, Tabuada 2012 | M2.14 | done |
 | 3 Approximate bisimulation | 6 | Zamani, Arcak 2018, compositional | M5.9 | done |
-| 4 Scaling | — | Partition core (adaptive cells, layers) | M3.2 | in progress |
+| 4 Scaling | — | Partition core (adaptive cells, layers) | M3.2 | done in Python [#97](https://github.com/anas-makdesi/ddma/pull/97), [#337](https://github.com/anas-makdesi/ddma/pull/337), [#345](https://github.com/anas-makdesi/ddma/pull/345) |
 | 4 Scaling | 26 | Hsu et al. 2018, multi-layered | M2.15 | done |
 | 4 Scaling | 14 | Weber, Rungger, Reissig 2017, cell shapes | M2.16 | done |
 | 4 Scaling | 27 | Ivanova, Saoud, Girard 2022, lazy monotone | M2.17 | done |
@@ -126,7 +126,7 @@ join the wave whose machinery they need.
 | 5 Linear, PWA, DAE | 24 | Kloetzer, Belta 2008 | M3.5 | done |
 | 5 Linear, PWA, DAE | 25 | Yordanov et al. 2012 | M3.6 | done |
 | 5 Linear, PWA, DAE | 12 | Alanwar et al. 2023 (compared with wave 5) | M3.3 | linear part done [#206](https://github.com/anas-makdesi/ddma/pull/206); measurement noise and Alg. 2 in the harness done [#217](https://github.com/anas-makdesi/ddma/pull/217); polynomial and Lipschitz parts done [#214](https://github.com/anas-makdesi/ddma/pull/214) |
-| 6 Stochastic | — | Markov systems, interval MDPs | M4.2, M4.3 | M4.2 done [#212](https://github.com/anas-makdesi/ddma/pull/212), [#234](https://github.com/anas-makdesi/ddma/pull/234) (continuous time); M4.3 in progress [#209](https://github.com/anas-makdesi/ddma/pull/209), [#216](https://github.com/anas-makdesi/ddma/pull/216), [#218](https://github.com/anas-makdesi/ddma/pull/218), [#226](https://github.com/anas-makdesi/ddma/pull/226), [#236](https://github.com/anas-makdesi/ddma/pull/236), [#231](https://github.com/anas-makdesi/ddma/pull/231) |
+| 6 Stochastic | — | Markov systems, interval MDPs | M4.2, M4.3 | M4.2 done [#212](https://github.com/anas-makdesi/ddma/pull/212), [#234](https://github.com/anas-makdesi/ddma/pull/234) (continuous time); M4.3 done in Python [#209](https://github.com/anas-makdesi/ddma/pull/209), [#216](https://github.com/anas-makdesi/ddma/pull/216), [#218](https://github.com/anas-makdesi/ddma/pull/218), [#226](https://github.com/anas-makdesi/ddma/pull/226), [#236](https://github.com/anas-makdesi/ddma/pull/236), [#231](https://github.com/anas-makdesi/ddma/pull/231) |
 | 6 Stochastic | 29 | Soudjani, Abate 2013 | M4.6 | done [#223](https://github.com/anas-makdesi/ddma/pull/223), random mode switches [#356](https://github.com/anas-makdesi/ddma/pull/356) |
 | 6 Stochastic | 30 | Lahijanian, Andersson, Belta 2015 | M4.7 | done [#238](https://github.com/anas-makdesi/ddma/pull/238) |
 | 6 Stochastic | 31 | Dutreix, Coogan 2021 | M4.8 | done [#240](https://github.com/anas-makdesi/ddma/pull/240) |
@@ -512,7 +512,7 @@ time, when a reproduction needs them.
 | M4.21 | **Coppola, Peruffo, Romao, Abate, Mazo (L-CSS 2024)**: inputs that aim at one of several target points, noise known from samples. Wave 9, methods catalogue #85. | Paper results reproduced on M4.9; bundles compared with other choices of target points. | done: Python [#266](https://github.com/anas-makdesi/ddma/pull/266) (`ddma.methods.target_bundle_abstraction`, R-0134): Fig. 6 and the model sizes of Table I reproduced (0.86 to 1.18 of the printed sizes), the advantage of pairs on fine grids not; only linear dynamics; not in the comparison harness yet (needs a task whose answer is a probability); MATLAB planned |
 | M4.22 | **Rickard, Badings, Romao, Abate (QEST 2023)**: interval models of linear systems whose mode jumps at random, noise from samples. Wave 9, methods catalogue #210. | Averages of the room example reproduced; one controller for all parts of a goal. | done: Python [#271](https://github.com/anas-makdesi/ddma/pull/271) (`ddma.methods.jump_abstraction`, R-0135): averages of Figs. 5, 7 and 9 with four fitted settings; one controller per part of a goal, two joined steps of the drone and the input formula corrected; not reproduced: Fig. 3, numbers of transitions, run times; MATLAB planned |
 | M4.23 | **Delimpaltadakis, Lahijanian, Mazo, Laurenti (HSCC 2023)**: finite random models whose input is a vector from a continuous set. Wave 9, methods catalogue #176. | Loss of sampled inputs against the whole set reproduced; numbers with a proof of what the optimiser can have missed. | done: Python [#270](https://github.com/anas-makdesi/ddma/pull/270) (`ddma.methods.continuous_inputs`, R-0136), for finite models and a fixed number of steps, no core change: same order of losses as Table 1 on own random models; not reproduced: Fig. 1 and Table 1 as printed, the comparison of times; input vectors in the core, for goals without a time limit and for real systems, come separately; not in the comparison harness (its answers are probabilities or rewards); MATLAB planned |
-| M4.24 | **Core: input vectors for finite random models.** The N-step solvers ask a model for its best input, so inputs can come from a continuous set. | Numbered inputs give the same results to the last bit; a bound on what an inexact best input can lose. | done: Python [#274](https://github.com/anas-makdesi/ddma/pull/274) (`ddma.core.StochasticModel`, R-0137), goals within N steps. Goals without a time limit: M4.29. Open: guarantees for a real system, temporal logic, expected costs; MATLAB planned. |
+| M4.24 | **Core: input vectors for finite random models.** The N-step solvers ask a model for its best input, so inputs can come from a continuous set. | Numbered inputs give the same results to the last bit; a bound on what an inexact best input can lose. | done: Python [#274](https://github.com/anas-makdesi/ddma/pull/274) (`ddma.core.StochasticModel`, R-0137), goals within N steps. Goals without a time limit: M4.29, guarantees for a real system: M4.36, temporal logic: M4.38, expected costs: M4.39. MATLAB planned. |
 | M4.25 | **Gracia, Laurenti, Mazo, Abate, Lahijanian (L4DC 2025)** with **Gracia, Lahijanian (2025, 2026)**: bounds for clusters of cells, and noise cut into pieces that keep their probability. Wave 9, methods catalogue #167 and #166. | Paper results reproduced; the bounds hold for noise samples with one confidence for all steps. | done: Python [#283](https://github.com/anas-makdesi/ddma/pull/283) (`ddma.methods.polytopic_abstraction`, R-0138), no core change: the order of the models and the trends of Table 1 agree, most gaps are smaller than printed; the multi-interval model is not built; not in the comparison harness yet (needs a task whose answer is a probability); MATLAB later |
 | M4.26 | **Nazeri, Badings, Katoen, Trimpe, Soudjani, Schmuck, Abate (ICLR 2027)**: a finite model only on the cells and inputs near a learned controller. Wave 9, shortlist A3. | Paper results reproduced; the guarantee holds for every tube, with boxes that contain all next states. | done: Python [#284](https://github.com/anas-makdesi/ddma/pull/284) (`ddma.methods.guided_abstraction`, `ddma.methods.policy_training`, R-0139): Tables 1, 2, 4 and 5 for the systems that fit into memory; two own controllers below the paper's range; controllers trained with SAC, CartPole, Quadcopter6D, Crossroads and the figures not reproduced; not in the comparison harness (no task with probabilities there yet); MATLAB planned |
 | M4.27 | **Riccardi, Badings, Laurenti, Abate, De Schutter (2026)**: a box of inputs per cell with one proven probability, the input picked online by predicted cost. Wave 9, methods catalogue #207. | The paper's three examples run with their settings; best boxes checked against the solver without a time limit. | done: Python [#279](https://github.com/anas-makdesi/ddma/pull/279) (`ddma.methods.verified_input_sets`, R-0140), no core change: higher probabilities than printed in 11 of 12 rows; not reproduced: the printed probabilities, several costs, the cost curve of Fig. 3, run times; not in the comparison harness yet (needs a task whose answer is a probability); MATLAB planned |

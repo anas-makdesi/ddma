@@ -26,7 +26,7 @@ Python 3.10 or newer. Pre-built for Linux (x86_64, ARM), Windows (x86_64) and ma
 
 You have measured transitions of a system whose dynamics are partly unknown. You don't know a formula, but you know a little about its shape: the unknown part is **monotone** (larger states and inputs give larger next states, as in many thermal, traffic, vehicle and chemical processes) or its **derivatives are bounded**, and the disturbance is bounded. From the data, ddma computes a **set-valued model that is guaranteed to contain the true system**, with no model class fitted. For monotone systems it is the tightest such model. On top of it, ddma builds a finite abstraction and synthesizes controllers (safety, reach-avoid) whose guarantees carry over to the real system, for example as a **safety filter** around any other controller, including a learning agent. It can also compute safe operating envelopes straight from the data, without a grid, and check online that new data still agree with the assumptions.
 
-**Python and MATLAB.** Both interfaces share one C++ core, every feature is in both languages, and CI checks that they give the same results.
+**Python and MATLAB.** Both interfaces share one C++ core. The models learned from monotone data or bounded derivatives, the grid abstraction with safety and reach-avoid controllers, the safe envelopes and the assumption monitor are in both languages, and CI checks that they give the same results. Most methods added since December 2026 are in Python only so far; [each method page](https://anas-makdesi.github.io/ddma/methods/index.html) says what exists in MATLAB.
 
 ## Example
 
@@ -85,15 +85,15 @@ The scripts behind the figures and numbers below are in [`examples/`](https://gi
 - **No grid needed:** a safe envelope from 1,000 transitions covers about 98 % of the safe temperatures of a three-room cooling problem, against about 74 % for a grid abstraction from 200,000 ([tutorial 6](https://anas-makdesi.github.io/ddma/tutorials/06-gridless-envelopes.html)).
 - **Knows when its assumptions break:** an alarm is a proof that no system satisfying the assumptions could produce the data; under 1 ms per step with 2 million stored points ([tutorial 7](https://anas-makdesi.github.io/ddma/tutorials/07-assumption-monitor.html)).
 
-The methods come from peer-reviewed papers (IEEE TAC 2024, L4DC 2021, ADHS 2021, IFAC World Congress 2026) and a PhD thesis; their numerical experiments are [reproduced](https://anas-makdesi.github.io/ddma/guides/reproduction.html).
+The methods above come from peer-reviewed papers by the authors of ddma (IEEE TAC 2024, L4DC 2021, ADHS 2021, IFAC World Congress 2026) and a PhD thesis. ddma also implements methods from more than 100 papers, most of them by other authors, each with [a page](https://anas-makdesi.github.io/ddma/methods/index.html) that names its source. The papers' numerical experiments are recomputed, and what could not be is listed: [reproduction](https://anas-makdesi.github.io/ddma/guides/reproduction.html).
 
 ## How it's tested
 
-Over 490 tests check the guarantees, not only the outputs:
+More than 11,000 tests check the guarantees, not only the outputs:
 
 - **Soundness and minimality:** the true system lies inside every learned model, on random systems; the bounds are attained by systems consistent with the data.
 - **Fast algorithms against brute force:** the grid algorithms, the synthesis fixed points, the envelopes and the monitor equal their textbook definitions on random problems.
-- **Two languages, one result:** the C++, NumPy and MATLAB code (`.m` and MEX) give the same results, checked in CI in Octave and in MATLAB R2023b.
+- **Two languages, one result:** what exists in both languages gives the same results in C++, NumPy and MATLAB (`.m` and MEX), checked in CI in Octave and in MATLAB R2023b.
 - **Every package:** each wheel runs the whole test suite in CI, and the MATLAB toolbox is installed and run in a fresh MATLAB.
 
 Details: [how it's tested](https://anas-makdesi.github.io/ddma/guides/testing.html).
@@ -101,10 +101,10 @@ Details: [how it's tested](https://anas-makdesi.github.io/ddma/guides/testing.ht
 ## Authors
 
 - **Anas Makdesi**: implementation and maintenance.
-- **Antoine Girard** (Université Paris-Saclay, CNRS, CentraleSupélec, L2S) and **Laurent Fribourg** (Université Paris-Saclay, CNRS, ENS Paris-Saclay, LMF): co-authors of the methods implemented here (L4DC 2021, ADHS 2021, TAC 2024) and supervisors of the PhD thesis.
+- **Antoine Girard** (Université Paris-Saclay, CNRS, CentraleSupélec, L2S) and **Laurent Fribourg** (Université Paris-Saclay, CNRS, ENS Paris-Saclay, LMF): co-authors of the methods for monotone systems and bounded derivatives (L4DC 2021, ADHS 2021, TAC 2024) and supervisors of the PhD thesis.
 - **Majid Zamani** (University of Colorado Boulder; LMU Munich) and **Saber Jafarpour** (University of Colorado Boulder): co-authors of the safe-envelope methods (`ddma.methods.invariance`, IFAC World Congress 2026).
 
-The methods come from the papers above. This package was rewritten from the original MATLAB research code with the help of Claude (Anthropic): the Python package, the C++ core, the MATLAB interface, the tests and the reproductions of the papers' experiments.
+ddma started from the methods of the papers above; the authors of every other method are named on its page and in the references. This package was rewritten from the original MATLAB research code with the help of Claude (Anthropic): the Python package, the C++ core, the MATLAB interface, the tests and the reproductions of the papers' experiments.
 
 ## Contributing
 

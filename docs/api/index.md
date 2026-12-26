@@ -1,12 +1,13 @@
 # API reference
 
-ddma has two interfaces on one C++ core, with the same methods and the same results.
+ddma has two interfaces on one C++ core. What exists in both gives the same results; most
+methods added since December 2026 are in Python only so far.
 
 - {doc}`python`: classes, imported from the top-level package (`from ddma import ...`), plus
   the submodules {mod}`ddma.methods.invariance`, {mod}`ddma.tools.rl` and {mod}`ddma.plotting`.
 - {doc}`matlab`: the `+ddma` package, functions on structs (`S = ddma.fit(...)`).
 
-{doc}`../guides/parity` maps every Python name to its MATLAB counterpart.
+{doc}`../guides/parity` maps the Python names to their MATLAB counterparts.
 
 ## Package layout (Python)
 
