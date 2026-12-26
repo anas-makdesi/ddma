@@ -42,6 +42,7 @@ simulation relations); `tabuada2009verification`, Def. 9.2, 9.6 (order of the ch
 
 from __future__ import annotations
 
+import inspect
 import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
@@ -1021,16 +1022,19 @@ def check_certificate(
     at the states of its state set with :math:`V \\le` ``decrease.level``, for every disturbance;
     the conditions are listed at :class:`CertificateProblem`. ``controller``: gives the answer, for
     example an :class:`AffineFeedback`. ``rule``: a name of :func:`certificate_rules`; default the
-    first that applies. ``tol``: a condition may miss by ``tol`` times the size of its own numbers,
-    because one that holds with equality cannot be decided in rounded numbers (0: none). Where one
-    does miss, however little, every guarantee says so as an assumption that is not certified,
-    because small misses can add up over many steps. ``evidence``: assumptions, guarantees of
-    models and the history of ``V`` to be kept with the result. ``options`` go to the rule
-    (``max_boxes`` for ``"boxes"``)."""
+    first that applies and knows the ``options`` (in at most 6 dimensions ``"boxes"`` is also tried
+    when ``"matrix"`` does not succeed). ``tol``: a condition may miss by ``tol`` times the size of
+    its own numbers, because one that holds with equality cannot be decided in rounded numbers (0:
+    none). Where one does miss, however little, every guarantee says so as an assumption that is
+    not certified, because small misses can add up over many steps. ``evidence``: assumptions,
+    guarantees of models and the history of ``V`` to be kept with the result. ``options`` go to the
+    rule (``max_boxes`` for ``"boxes"``)."""
     p = CertificateProblem(system, V, decrease, controller, tol)
     p.numbers  # noqa: B018 - refuses a gain with unbounded inputs before the work starts
-    if rule is None:
-        rule = next((r for r, (applies, _) in _RULES.items() if applies(p)), None)
+    chosen = rule is None  # by the library
+    if chosen:
+        able = [r for r, (applies, _) in _RULES.items() if applies(p)]
+        rule = next((r for r in able if _takes(r, options)), able[0] if able else None)
         if rule is None:
             raise TypeError(
                 "no rule takes this problem: 'linear' needs a MaxAffine V, linear systems and an "
@@ -1048,16 +1052,36 @@ def check_certificate(
     models = _model_guarantees(p)
     if models:
         evidence = replace(evidence, depends_on=evidence.depends_on + models)
-    result = _RULES[rule][1](p, **options)
-    failed = result.failed
-    if failed is None:
-        failed = [k for k, slack in result.slacks.items() if not slack >= 0]
+    result, failed = _prove_by(rule, p, options)
     if failed:
         ce = _counterexample(p)
+        if chosen and ce is None and rule == "matrix" and p.n + p.n_free <= 6 and _boxes_apply(p):
+            # the matrix rule gives a sufficient condition; in few dimensions boxes may do more
+            try:
+                second, missing = _prove_by("boxes", p, options)
+            except (CertificateNotProven, TypeError, ValueError):
+                missing = True
+            if not missing:
+                return Certificate(p, evidence, second.slacks, "boxes", second.note)
         what = ", ".join(f"{k} (slack {result.slacks[k]:.3g})" for k in failed)
         found = "it fails at a state that was found" if ce else "no state where it fails was found"
         raise CertificateNotProven(f"not proven: {what}; {found}", result.slacks, ce)
     return Certificate(p, evidence, result.slacks, rule, result.note)
+
+
+def _takes(rule: str, options: dict) -> bool:
+    """Whether the rule knows all the options."""
+    known = inspect.signature(_RULES[rule][1]).parameters
+    return all(k in known or any(v.kind is v.VAR_KEYWORD for v in known.values()) for k in options)
+
+
+def _prove_by(rule: str, p: CertificateProblem, options: dict) -> tuple:
+    """The result of a rule and the names of the conditions that are not proven."""
+    result = _RULES[rule][1](p, **options)
+    failed = result.failed
+    if failed is None:
+        failed = [k for k, slack in result.slacks.items() if not slack >= 0]
+    return result, failed
 
 
 def _model_guarantees(p: CertificateProblem) -> tuple:
@@ -1340,7 +1364,21 @@ class Certificate:
             zero_in = level >= 0 and bool(p.domain.contains(np.zeros(p.n), tol=0))
             bounded = np.all(np.isfinite(np.r_[box.lo, box.hi]))
             if zero_in or not bounded or self.V.is_semidefinite and level < 0:
-                return largest_on_ellipsoid(self.V, level, rows, p.domain)
+                top = largest_on_ellipsoid(self.V, level, rows, p.domain)
+                if not bounded or level < 0 or p.n > 6 or self._whole_level_set(level):
+                    return top
+                # the set is cut off by the state set: boxes can be sharper than either bound
+                return np.minimum(top, self._largest_by_boxes(rows, level, max_boxes))
+        return self._largest_by_boxes(rows, level, max_boxes)
+
+    def _whole_level_set(self, level: float) -> bool:
+        """Whether the state set contains all points with :math:`V \\le` ``level``."""
+        H, k = _rows_of(self.problem.domain)
+        return bool(np.all(largest_on_ellipsoid(self.V, level, H) <= k)) if len(k) else True
+
+    def _largest_by_boxes(self, rows, level: float, max_boxes: int) -> np.ndarray:
+        """:meth:`_largest_on` by cutting the state set into boxes."""
+        p = self.problem
         a, b = _finite_box(p.domain_box, "state set")
         H, k = _rows_of(p.domain)
         out = []

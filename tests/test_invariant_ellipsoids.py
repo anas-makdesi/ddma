@@ -142,6 +142,42 @@ def test_random_systems_stay(ball):
             assert other.size >= found.size * (1 - 1e-5)
 
 
+def test_units_do_not_matter():
+    """The second state in other units: the same system, and it counts less in the size."""
+    M = np.array([[0.9, 0.3], [-0.2, 0.8]])
+    sizes = []
+    for unit in (1.0, 1e-3, 1e-6):
+        T = np.diag([1.0, unit])
+        A = T @ M @ np.linalg.inv(T)
+        out = ([[1.0, 0.0]], None)
+        s = LinearSystem(A, None, whole(2), NONE, E=T, disturbance=Box([-1, -1], [1, 1]))
+        sizes.append(smallest_ellipsoid(s, output=out).size)
+        assert settling_certificate(LinearSystem(A, None, whole(2), NONE)).alpha < 1
+    assert np.allclose(sizes, sizes[0], rtol=1e-4)
+
+
+def test_a_disturbance_with_one_value_in_a_coordinate():
+    s = LinearSystem([[0.5, 0.1], [0.0, 0.5]], None, Box([-5, -5], [5, 5]), NONE, E=np.eye(2),
+                     disturbance=Box([-1, 0], [1, 0]))  # fmt: skip
+    runs_stay(s, smallest_ellipsoid(s))
+    pytest.importorskip("cvxpy")
+    runs_stay(s, largest_ellipsoid(s))
+
+
+def test_random_plants_and_a_model_with_one_state():
+    rng, done = np.random.default_rng(4), 0
+    for _ in range(15):
+        A, B = rng.normal(size=(4, 4)), rng.normal(size=(4, 2))
+        A *= 0.95 / np.max(np.abs(np.linalg.eigvals(A)))
+        A[:, 0] = [0.875, 0, 0, 0]  # the first coordinate alone is a model
+        plant = LinearSystem(A, B, whole(4), whole(2), E=0.1 * np.eye(4),
+                             disturbance=Box(-np.ones(4), np.ones(4)))  # fmt: skip
+        model = LinearSystem([[0.875]], [[1.0]], whole(1), ONE)
+        found = tracking_certificate(plant, model, np.eye(4)[:, :1], design=True)
+        done += found.certificate.rule == "matrix"
+    assert done == 15
+
+
 def test_fifty_states_with_five_inputs():
     n, rng = 50, np.random.default_rng(1)
     A = rng.normal(size=(n, n))
@@ -254,6 +290,14 @@ def test_output_feedback_against_dogadin():
     # a gain that is a little off is not better
     worse = output_feedback(system, C_y, D_y, output, K=found.K * 1.05, L=found.L)
     assert worse.found.size > found.found.size
+
+
+def test_observer_refuses_limits():
+    s, C_y, D_y, output = reproduction("acc2024_dogadin").plant()
+    limited = LinearSystem(s.A, s.B, s.state_space, Box([-1], [1]), E=s.E,
+                           disturbance=s.disturbance)  # fmt: skip
+    with pytest.raises(ValueError, match="limits"):
+        output_feedback(limited, C_y, D_y, output)
 
 
 def test_state_feedback_against_dinh():

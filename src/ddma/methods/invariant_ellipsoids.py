@@ -43,6 +43,7 @@ from ..core import (
     CertificateNotProven,
     Decrease,
     Ellipsoid,
+    Guarantee,
     LinearSystem,
     Quadratic,
     SystemPair,
@@ -66,13 +67,15 @@ __all__ = [
 class EllipsoidCertificate:
     """What a search returns: the proven ``certificate``, the matrix ``P``, the gain ``K`` (None
     without one), the factor ``alpha`` of the inequality :math:`V^+ \\le \\alpha V + 1 - \\alpha`
-    (or :math:`V^+ \\le \\alpha V`), and the ``size`` that was made small or large."""
+    (or :math:`V^+ \\le \\alpha V`), and the ``size`` that was made small or large. ``guarantee``: the
+    statement about runs that was asked for (None: ask ``certificate`` for one)."""
 
     certificate: Certificate
     P: np.ndarray
     K: np.ndarray | None
     alpha: float
     size: float
+    guarantee: Guarantee | None = None
 
     @property
     def ellipsoid(self) -> Ellipsoid:
@@ -121,6 +124,29 @@ def _short(X, bits: int = 26) -> np.ndarray:
     return np.round(X / unit) * unit + 0.0
 
 
+def _short_form(P, bits: int = 26) -> np.ndarray:
+    """:func:`_short` for a quadratic form, in coordinates in which the diagonal is near 1, so that
+    the units of the states do not matter."""
+    d = 2.0 ** np.round(0.5 * np.log2(np.maximum(np.diag(P), 1e-300)))
+    return _short(0.5 * (P + P.T) / d / d[:, None], bits) * d * d[:, None]
+
+
+def _short_gain(K, bits: int = 24) -> np.ndarray:
+    """:func:`_short` per column, one column per state."""
+    return np.column_stack([_short(k, bits) for k in np.asarray(K, float).T])
+
+
+def _lyapunov(F, Q) -> np.ndarray:
+    """The solution of :math:`X = F X F^\\top + Q`. States in very different units make the equation
+    badly scaled; no warning, because every result is proven afterwards."""
+    from scipy.linalg import LinAlgWarning, solve_discrete_lyapunov
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", LinAlgWarning)
+        X = solve_discrete_lyapunov(F, Q)
+    return 0.5 * (X + X.T)
+
+
 def _radius(F) -> float:
     return float(np.max(np.abs(np.linalg.eigvals(F)), initial=0.0))
 
@@ -150,15 +176,20 @@ def _outer(system) -> list:
     return [system.E[:, [i]] * r[i] for i in range(len(r)) if r[i] > 0]
 
 
-def _one_ball(blocks: list, n: int, weight=None) -> np.ndarray:
-    """One matrix ``E`` with every sum of the blocks in :math:`\\{E p : \\|p\\|_2 \\le 1\\}`: block
-    j divided by :math:`\\sqrt{s_j}` with :math:`\\sum_j s_j = 1` (Cauchy-Schwarz); the shares
-    follow the sizes of the blocks, measured by ``weight``."""
-    if not blocks:
-        return np.zeros((n, 0))
-    size = np.array([np.linalg.norm(b if weight is None else weight @ b) for b in blocks])
+def _shares(blocks: list, effect) -> np.ndarray:
+    """Shares :math:`s_j` of the blocks, :math:`\\sum_j s_j = 1`, for the smallest size
+    :math:`\\sum_j t_j / s_j`, where :math:`t_j` is the size that block j has alone:
+    :math:`s_j \\propto \\sqrt{t_j}` [elementary: Cauchy-Schwarz]. ``effect`` is the matrix
+    :math:`Q` with :math:`t_j = \\operatorname{tr}(E_j^\\top Q E_j)`."""
+    size = np.sqrt([max(float(np.sum((effect @ b) * b)), 0.0) for b in blocks])
     size = np.maximum(size, 1e-6 * max(size.max(), 1e-300))
-    return np.hstack([b / math.sqrt(s) for b, s in zip(blocks, size / size.sum())])
+    return size / size.sum()
+
+
+def _one_ball(blocks: list, shares) -> np.ndarray:
+    """One matrix ``E`` with every sum of the blocks in :math:`\\{E p : \\|p\\|_2 \\le 1\\}`: block
+    j divided by :math:`\\sqrt{s_j}` (Cauchy-Schwarz)."""
+    return np.hstack([b / math.sqrt(s) for b, s in zip(blocks, shares)])
 
 
 def _least(f: Callable, lo: float, hi: float, points: int = 40, rounds: int = 60) -> float:
@@ -223,9 +254,7 @@ def _riccati(A, B, C, D, alpha: float) -> tuple:
 
 def _reach(F, E, alpha: float) -> np.ndarray:
     """:math:`X = F X F^\\top / \\alpha + E E^\\top / (1 - \\alpha)`, `dogadin2024optimal`, (2)."""
-    from scipy.linalg import solve_discrete_lyapunov
-
-    X = solve_discrete_lyapunov(F / math.sqrt(alpha), E @ E.T / (1 - alpha))
+    X = _lyapunov(F / math.sqrt(alpha), E @ E.T / (1 - alpha))
     return 0.5 * (X + X.T)
 
 
@@ -260,12 +289,10 @@ def settling_certificate(
     s = _linear(system)
     if s.n_w:
         raise ValueError("the system has a disturbance: use smallest_ellipsoid")
-    from scipy.linalg import solve_discrete_lyapunov
-
     if design:
         alpha = 0.9 if kappa is None else float(kappa)
         _, K = _riccati(s.A, s.B, *_weights(s, output), alpha)
-        K = _short(K, 24)
+        K = _short_gain(K)
     else:
         K = _gain(controller, s)
     F = s.A + s.B @ K
@@ -278,7 +305,11 @@ def settling_certificate(
         raise CertificateNotProven(
             f"no quadratic function has V+ <= {alpha:g} V: the closed loop has a factor {rho:.6g}"
         )
-    P = solve_discrete_lyapunov((F / math.sqrt(alpha)).T, np.eye(s.n_x))
+    # the state is measured in units in which the closed loop is near balanced
+    from scipy.linalg import matrix_balance
+
+    _, (unit, _) = matrix_balance(F, permute=False, separate=True)
+    P = _lyapunov((F / math.sqrt(alpha)).T, np.diag(unit**-2.0))
     P = 0.5 * (P + P.T) / np.linalg.eigvalsh(P)[-1]
     level = math.inf
     if _limits(s):
@@ -291,7 +322,7 @@ def settling_certificate(
             worst = max(worst, float(np.max(size / k**2, initial=0.0)))
         if worst > 0:  # else no limit is ever reached
             P, level = P * worst * (1 + 1e-6), 1.0
-    P = _short(P)
+    P = _short_form(P)
     c = _prove(s, P, K, Decrease(alpha, level=level))
     return EllipsoidCertificate(c, P, K if s.n_u else None, alpha, float(np.trace(P)))
 
@@ -328,7 +359,6 @@ def smallest_ellipsoid(
     if not blocks:
         raise ValueError("no disturbance: use settling_certificate")
     C, D = _weights(s, output)
-    E = _one_ball(blocks, s.n_x)
     fixed = None if design else _gain(controller, s)
     if design and not s.n_u:
         raise ValueError("the system has no input to design")
@@ -336,14 +366,20 @@ def smallest_ellipsoid(
     def gain(a):
         return _riccati(s.A, s.B, C, D, a)[1] if design else fixed
 
+    def effect(a, K):
+        """:math:`Q` of `dogadin2024optimal`, (3): the size of a disturbance alone is
+        :math:`\\operatorname{tr}(E^\\top Q E)`."""
+        Ck = C + D @ K
+        return _lyapunov((s.A + s.B @ K).T / math.sqrt(a), Ck.T @ Ck / (1 - a))
+
     def size(a, K=None):
         try:
             K = gain(a) if K is None else K
             F = s.A + s.B @ K
             if not _radius(F) ** 2 < a:
                 return math.inf
-            Ck = C + D @ K
-            return float(np.trace(Ck @ _reach(F, E, a) @ Ck.T))
+            t = [float(np.sum((effect(a, K) @ b) * b)) for b in blocks]
+            return float(np.sum(np.sqrt(np.maximum(t, 0.0)))) ** 2
         except (np.linalg.LinAlgError, ValueError):
             return math.inf
 
@@ -354,15 +390,19 @@ def smallest_ellipsoid(
     a = _short(a, 24).item()  # then 1 - a is a float too
     K = gain(a)
     if design:
-        K = _short(K, 24)
+        K = _short_gain(K)
     if not math.isfinite(size(a, K)):
         raise CertificateNotProven(f"no ellipsoid for alpha = {a:g}")
     F = s.A + s.B @ K
+    E = _one_ball(blocks, _shares(blocks, effect(a, K)))
     X = _reach(F, E, a)
+    unit = np.sqrt(np.maximum(np.diag(X), 0.0))
+    flat = unit < 1e-7 * unit.max()  # a state that no disturbance reaches gets a small width
     for room in (1e-7, 1e-6, 1e-5, 1e-4)[int(s.n_x > 20) :]:
-        more = math.sqrt(room * np.trace(X) / s.n_x * (1 - a)) * np.eye(s.n_x)
+        more = math.sqrt(room * (1 - a)) * np.diag(np.where(flat, 0.0, unit))
+        more = more + math.sqrt(1 - a) * 1e-3 * unit.max() * np.diag(flat)
         Y = _reach(F, np.hstack([E, more]), a) * (1 + room)
-        P = _short(np.linalg.inv(Y), 30)
+        P = _short_form(np.linalg.inv(Y), 30)
         try:
             c = _prove(s, P, K, Decrease(a, 1.0 - a, level=1.0 if _limits(s) else math.inf))
         except CertificateNotProven as err:
@@ -467,8 +507,8 @@ def largest_ellipsoid(
         if out is None:
             continue
         _, X, K = out
-        K = _short(K, 24) if design else K
-        P = _short(np.linalg.inv(0.5 * (X + X.T)), 30)
+        K = _short_gain(K) if design else K
+        P = _short_form(np.linalg.inv(0.5 * (X + X.T)), 30)
         try:
             c = _prove(s, P, K, Decrease(a, 1.0 - a, level=1.0))
             if start is not None:
@@ -558,9 +598,9 @@ def tracking_certificate(
     K = np.zeros((a.n_u, a.n_x)) if found.K is None else found.K
     D = np.hstack([np.eye(a.n_x), -T])
     last: Any = None
-    for bits in (24, 20, 16):
-        P = _short(found.P, bits)
-        K = _short(K, bits) if design else K
+    for bits, room in ((30, 0.0), (30, 1e-6), (30, 1e-4), (24, 1e-4), (18, 1e-2)):
+        # fewer digits need more room: V a little smaller, the ellipsoid a little larger
+        P = _short_form(found.P * (1 - room), bits)
         M, F = D.T @ P @ D, np.hstack([K, S - K @ T])
         exact_M = one(D).T @ one(P) @ one(D)
         exact_F = one(np.hstack([K, S])) + (-(one(K) @ one(T))).place(*F.shape, (0, a.n_x))
@@ -571,6 +611,7 @@ def tracking_certificate(
             c = check_certificate(
                 SystemPair(a, b), Quadratic(M), Decrease(found.alpha, 1.0 - found.alpha, level=1.0),
                 AffineFeedback(F, L=R) if a.n_u else None, rule="matrix", tol=0.0,
+                multipliers="formula",
             )  # fmt: skip
         except CertificateNotProven as err:
             last = err
@@ -602,10 +643,12 @@ def output_feedback(
     (`dogadin2024optimal`, Thm. 6: two Riccati equations; it assumes :math:`E D_y^\\top = 0`,
     :math:`C^\\top D = 0` and a disturbance in the unit ball). ``K`` and ``L``, both or neither:
     given gains are evaluated instead. The result is a certificate of the closed loop with twice as
-    many states."""
+    many states. The plant has no limits on state and input."""
     from scipy.linalg import solve_discrete_are
 
     s = _linear(system)
+    if _limits(s):
+        raise ValueError("limits on the state or the input are not taken into account here")
     C, D = _weights(s, output)
     C_y, D_y = np.atleast_2d(np.asarray(C_y, float)), np.atleast_2d(np.asarray(D_y, float))
     ball = None if s.disturbance is None else s.disturbance.support
@@ -642,7 +685,7 @@ def output_feedback(
 
     if K is None:
         alpha = _least(size, 0.0, 1.0) if alpha is None else float(alpha)
-        K, L = (_short(M, 24) for M in gains(alpha))
+        K, L = _short_gain(gains(alpha)[0]), _short(gains(alpha)[1], 24)
     K, L = np.atleast_2d(np.asarray(K, float)), np.atleast_2d(np.asarray(L, float))
     closed = loop(K, L)
     found = smallest_ellipsoid(closed, output=(closed.C, None), alpha=alpha)

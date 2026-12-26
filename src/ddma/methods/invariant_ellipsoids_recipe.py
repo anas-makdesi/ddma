@@ -77,9 +77,10 @@ def _applies(b):
         (
             ComplexityStep(
                 "search",
-                "one semidefinite program with n (n + 1) / 2 + m n unknowns per alpha",
+                "O(p^3) per step of the solver and per alpha, p = n (n + 1) / 2 + m n",
                 None,
-                "derived: X = P^-1 and Y = K X are the unknowns",
+                "derived: one semidefinite program with the unknowns X = P^-1 and Y = K X, matrices "
+                "with O(n + m) rows, dense linear algebra",
             ),
             ComplexityStep(
                 "check",
@@ -100,7 +101,7 @@ def _invariant_ellipsoids_safety(view, ctx):
     n = system.n_x
     return Outcome(
         _summary(guarantee),
-        found,
+        replace(found, guarantee=guarantee),
         {"representation_size": n * (n + 1) // 2 + system.n_u * n, "alpha": found.alpha},
         "numbers in P and K",
         (f"V+ <= {found.alpha:.4g} V + {1 - found.alpha:.4g} at every state",),

@@ -423,3 +423,33 @@ def test_largest_values_are_not_rounded_down():
     a = np.array([17.0, 28.0, 9.0])
     with pytest.raises(ValueError, match="positive definite"):
         Ellipsoid(np.outer(a, a))
+
+
+def test_boxes_help_where_the_matrix_does_not():
+    """On [-1, 1]^2: V = x1^2 - 0.1 x2^2 has negative values, so the formula does not apply."""
+    s = LinearSystem([[0.5, 0.1], [0.0, 0.5]], None, Box([-1, -1], [1, 1]), NONE)
+    V = Quadratic(np.diag([1.0, -0.1]))
+    with pytest.raises(CertificateNotProven):
+        check_certificate(s, V, Decrease(0.9, 0.2), rule="matrix", multipliers="formula")
+    monkey = pytest.MonkeyPatch()
+    with monkey.context() as m:
+        m.setattr(matrix_check, "_solver_there", lambda: False)
+        assert check_certificate(s, V, Decrease(0.9, 0.2)).rule == "boxes"
+    # an option that only the boxes know chooses them
+    ball = Quadratic(np.eye(2))
+    assert check_certificate(s, ball, Decrease(0.9), max_boxes=10_000).rule == "boxes"
+
+
+def test_level_set_cut_by_the_state_set():
+    """|x| <= 1 on [-1, 1] x [-0.5, 0.5]: x1 + x2 is at most sqrt(0.75) + 0.5 = 1.366, less than
+    sqrt(2) on the disc and 1.5 on the box."""
+    s = LinearSystem(0.5 * np.eye(2), None, Box([-1, -0.5], [1, 0.5]), NONE)
+    c = check_certificate(s, Quadratic(np.eye(2)), Decrease(0.5), tol=0)
+    assert c.inside(Polytope([[1.0, 1.0]], [1.4]), 1.0)
+    assert not c.inside(Polytope([[1.0, 1.0]], [1.36]), 1.0)
+
+
+def test_largest_value_with_twelve_states():
+    V = Quadratic(np.diag(np.r_[1.0, np.full(11, 1e-3)]))
+    top = matrix_check.largest_quadratic(V, Box(-np.ones(12), np.ones(12)))
+    assert 1.011 <= top <= 1.011 * (1 + 1e-9)

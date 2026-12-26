@@ -207,9 +207,7 @@ def test_too_few_boxes_say_so():
     a = 0.95 * np.array([[0.8, -0.6], [0.6, 0.8]])
     s = LinearSystem(a, None, Box([-1, -1], [1, 1]), NONE)
     with pytest.raises(CertificateNotProven, match="no state where it fails was found") as e:
-        check_certificate(
-            s, Quadratic(np.eye(2)), barrier_decrease(0.9), rule="boxes", max_boxes=10
-        )
+        check_certificate(s, Quadratic(np.eye(2)), barrier_decrease(0.9), max_boxes=10)
     assert e.value.counterexample is None
 
 

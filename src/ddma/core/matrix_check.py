@@ -136,22 +136,27 @@ def largest_quadratic_at(V: Quadratic, x) -> float:
     return _up((y @ Dyadic.of(V.M) @ y.T).row(0)[0])
 
 
+def _interval_top(V: Quadratic, S: Box) -> float:
+    """Interval arithmetic on a bounded box, with room for the rounding of a few n operations."""
+    top = float(V.bounds(S.lo[None], S.hi[None])[1][0])
+    r = np.maximum(np.abs(S.lo), np.abs(S.hi))
+    return math.nextafter(top + 1e-15 * (V.dim + 4) * float(r @ np.abs(V.M) @ r), math.inf)
+
+
 def largest_quadratic(V: Quadratic, S) -> float | None:
     """A bound on :math:`z^\\top P z` over the set ``S``, rounded upwards (None: no bound).
 
     For a :math:`P` without negative eigenvalues: exact, at a corner, for a box with at most 10
     sides of positive length; else by :math:`P \\preceq t S` for the ellipsoid ``S`` (centre 0)
-    or one around the box [elementary]. For other :math:`P`: interval arithmetic on a box."""
+    or one around the box, or by interval
+    arithmetic [elementary]. For other :math:`P`: interval arithmetic on a box."""
     from ._lp_bounds import _up
 
     P = Dyadic.of(V.M)
     if not V.is_semidefinite:
         if not isinstance(S, Box) or not np.all(np.isfinite(np.r_[S.lo, S.hi])):
             return None
-        # interval arithmetic, with room for the rounding of at most a few n operations
-        top = float(V.bounds(S.lo[None], S.hi[None])[1][0])
-        r = np.maximum(np.abs(S.lo), np.abs(S.hi))
-        return math.nextafter(top + 1e-15 * (V.dim + 4) * float(r @ np.abs(V.M) @ r), math.inf)
+        return _interval_top(V, S)
     if isinstance(S, Ellipsoid):
         if np.any(S.center):
             return None
@@ -175,8 +180,9 @@ def largest_quadratic(V: Quadratic, S) -> float | None:
         return _up(out)
     r = np.maximum(np.abs(S.lo), np.abs(S.hi))
     if not np.all(r > 0):
-        return None
-    return _scaled_bound(V.M, P, np.diag(1.0 / r**2 / len(r)), 1.0 + 1e-12)
+        return _interval_top(V, S)
+    top = _scaled_bound(V.M, P, np.diag(1.0 / r**2 / len(r)), 1.0 + 1e-12)
+    return _interval_top(V, S) if top is None else min(top, _interval_top(V, S))
 
 
 def _scaled_bound(M, P: Dyadic, shape, room: float) -> float | None:
@@ -361,13 +367,15 @@ def _zero_matrix(N: int) -> Dyadic:
 def _range(P) -> tuple:
     """``(L, Li)`` with :math:`P = L^\\top L` and :math:`L L_i = I` on the range of ``P``; None when
     ``P`` has a negative eigenvalue (in floats)."""
-    w, U = np.linalg.eigh(P)
+    d = np.sqrt(np.maximum(np.diag(P), 0.0))  # the units of the states do not matter
+    d[d <= 1e-150] = 1.0
+    w, U = np.linalg.eigh(P / d / d[:, None])
     top = max(float(w[-1]), 0.0)
     if w[0] < -1e-10 * top or top == 0:
         return None
     keep = w > 1e-12 * top
     r = np.sqrt(w[keep])
-    return (U[:, keep] * r).T, U[:, keep] / r
+    return (U[:, keep] * r).T * d, U[:, keep] / r / d[:, None]
 
 
 def _least_diagonal(Z, at, rounds: int = 300) -> np.ndarray:
@@ -393,11 +401,11 @@ def _least_diagonal(Z, at, rounds: int = 300) -> np.ndarray:
         or np.count_nonzero(size) == np.count_nonzero(rows)
     ):
         return rows
-    first = np.asarray(at[:-1])
+    first, width = np.asarray(at[:-1]), np.diff(at)
     V, before = Z, 0.0
     m = np.sqrt(np.add.reduceat(np.sum(V**2, axis=0), first))
     for _ in range(rounds):
-        V = V / np.repeat(np.maximum(m, 1e-300), np.diff(at)) @ X
+        V = V / np.repeat(np.maximum(m, 1e-300), width) @ X
         m = np.sqrt(np.add.reduceat(np.sum(V**2, axis=0), first))
         if m.sum() <= before * (1 + 1e-13):
             break
@@ -427,7 +435,7 @@ def _by_formula(t: _Terms):
     if np.linalg.norm(F - F @ Li @ L) > 1e-9 * max(np.linalg.norm(F), 1e-300):
         return None  # V+ grows in a direction that V does not see
     F = F @ Li
-    blocks, offset = [], M[:, 0].copy()
+    blocks, offset, fixed = [], M[:, 0].copy(), 0
     for j, (kind, _, data) in enumerate(t.sides[: t.n_outer]):
         if kind == "ball":
             at, S = data
@@ -440,7 +448,9 @@ def _by_formula(t: _Terms):
             offset += M[:, at] * 0.5 * (a + b)
             if r > 0:
                 blocks.append((j, M[:, [at]] * r, r, at if a == -b else None))
-    known = sum(b[1].shape[1] for b in blocks)
+            else:
+                fixed += 1  # already in the first column (_without_fixed)
+    known = sum(b[1].shape[1] for b in blocks) + fixed
     if known < t.N - 1 - n:
         return None  # an outer variable without two bounds
     has_offset = bool(np.any(offset))

@@ -7,7 +7,7 @@ Theory register [R-0307](../theory/R-0307.md) (the check) and [R-0308](../theory
 ## Status
 
 - MATLAB: planned (full parity, later stage).
-- Comparison: `ddma.invariant_ellipsoids.safety` (the largest ellipsoid, on linear entries with 0 inside the sets).
+- Comparison: registered (`ddma.invariant_ellipsoids.safety`: the largest ellipsoid, on linear entries with 0 inside the sets).
 
 ## Problem
 
@@ -55,7 +55,7 @@ Dogadin et al., Table I (size of the ellipsoid in the coordinates of $z$: the ro
 | $L$ | $(0.626, 0.281; 0.5, 0)$ | $(0.627, 0.281; 0.5, 0)$ |
 | older method, its printed $K$ and $L$ | 299.0 | 299.6 (297.5 to 301.9 over the rounding of the printed numbers) |
 
-Fig. 1 at $\alpha = 0.2, 0.4, 0.6, 0.8$: 294.6, 241.9, 256.6, 335.2 (read off: 295, 243, 257, 337). Fig. 2, largest $|z_1|$ and $|z_2|$: 156.9 and 182.9 (read off: 157 and 184).
+Fig. 1 at $\alpha = 0.2, 0.4, 0.6, 0.8$: 294.7, 241.9, 256.7, 335.2 (read off: 295, 243, 257, 337). Fig. 2, largest $|z_1|$ and $|z_2|$: 156.9 and 182.9 (read off: 157 and 184).
 
 Dinh et al., (27) and (28): with the printed gain at $\alpha = 0.5572$ the size is 0.305644 (printed 0.30564354), $P^{-1}$ has the entries 0.0388, $-0.0587$, 0.2504 and the margin is 0.5146, all as printed. The best size is 0.305644 at $\alpha = 0.5574$ (reference value 0.30564346).
 
