@@ -11,11 +11,12 @@ In every step the controller picks an input, an adversary picks a distribution f
 $\Gamma(q, p)$, and the next state is drawn from it. The adversary stands for what the model
 does not know, such as where in its cell the state is.
 
-## Three forms
+## Four forms
 
 | Form | $\Gamma(q, p)$ | Source |
 |---|---|---|
 | {class}`~ddma.core.MarkovTransitions` | one distribution | Markov decision process |
+| {class}`~ddma.core.FactoredTransitions` | one distribution, kept as a product of small tables, one per part of a network | `soudjani2015dynamic`; `boutilier2000stochastic` |
 | {class}`~ddma.core.IntervalTransitions` | all distributions between a lower and an upper bound per next state | `givan2000bounded`; `lahijanian2015formal`, Def. 5 |
 | {class}`~ddma.core.SetValuedTransitions` | a fixed probability per cluster of states, any landing inside the cluster | `gracia2025beyond`, Def. 6 |
 
@@ -64,6 +65,24 @@ What the numbers do and do not say:
 - The probability that the *system* succeeds is not the confidence in a *model* learned from
   data. ddma keeps the two apart (Concepts page, Stochastic systems).
 - They are computed in double precision, without outward rounding.
+
+## Networks: one small table per part
+
+In a network, the next state of a part depends only on its own input and on the parts it listens to. Two parts with two states each, where the second one listens to the first:
+
+```python
+import numpy as np
+from ddma.core import FactoredTransitions
+
+first = np.array([[[0.9, 0.1]], [[0.2, 0.8]]])  # [own state, input, next state]
+second = np.array(
+    [[[[0.9, 0.1]], [[0.5, 0.5]]], [[[0.6, 0.4]], [[0.0, 1.0]]]]
+)  # [first, own, input, next]
+network = FactoredTransitions([first, second], parents=[(0,), (0, 1)], outside=False)
+network.safety_probability([True, True, True, False], horizon=3).lower[0]  # 0.897
+```
+
+State number 3 is "both parts in state 1". For a ring of four parts with 40 cells and 3 inputs each, the small tables hold 768,000 numbers and the full table would hold $5 \cdot 10^{14}$. One step on its 2.56 million states takes a few seconds ([R-0227](../theory/R-0227.md)). The number of states still grows with every part, so this is for about four or five parts. Goals without a time limit and temporal logic write the full table out, so they work only for small models. `examples/five_rooms.py` is a complete example, for {doc}`networks of random systems </methods/lavaei2021compositional>`.
 
 ## Without a time limit
 

@@ -1528,6 +1528,28 @@ R-0183); see :doc:`../methods/girard2012synthesis`.
 .. autofunction:: ddma.methods.simplex_control.simplex_feedback
 .. autofunction:: ddma.methods.simplex_control.invariance_feedback
 
+Hybridization on a mesh (``ddma.methods.hybridization``)
+--------------------------------------------------------
+
+A nonlinear system replaced by affine or multi-affine ones on the cells of a mesh, and its reachable
+set for all times (Asarin, Dang and Girard 2007; R-0218); see
+:doc:`../methods/asarin2007hybridization`.
+
+.. automodule:: ddma.methods.hybridization
+   :no-members:
+
+.. autoclass:: ddma.methods.hybridization.MeshHybridization
+   :members: error, precision, linear_bounds, violation, hybrid_system, guarantee
+.. autofunction:: ddma.methods.hybridization.reachable_cells
+.. autoclass:: ddma.methods.hybridization.ReachableCells
+   :members: contains, hull
+.. autofunction:: ddma.methods.hybridization.affine_pieces
+.. autofunction:: ddma.methods.hybridization.lipschitz_error
+.. autofunction:: ddma.methods.hybridization.curvature_error
+.. autofunction:: ddma.methods.hybridization.multiaffine_error
+.. autofunction:: ddma.methods.hybridization.trace_distance
+.. autofunction:: ddma.methods.hybridization.attractor_precision
+
 Timed automata (``ddma.methods.timed_automata``)
 ------------------------------------------------
 
@@ -2848,6 +2870,8 @@ Finite stochastic models (wave 6; see :doc:`../guides/stochastic`):
    :members: n_states, n_inputs, enabled_mask, support, mean, contains, to_intervals, safety_probability, reach_avoid_probability, extreme, confined, embedded
 .. autoclass:: ddma.core.MarkovTransitions
    :members: from_dense, table, row, support, mean, to_intervals
+.. autoclass:: ddma.core.FactoredTransitions
+   :members: n_parts, n_numbers, best_input, highest_mean, mean, row, probability, to_markov
 .. autoclass:: ddma.core.IntervalTransitions
    :members: from_dense, table, support, mean, to_intervals
 .. autoclass:: ddma.core.SetValuedTransitions

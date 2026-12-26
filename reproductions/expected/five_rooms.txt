@@ -1,0 +1,4 @@
+each room stays within 0.110 degrees of its model
+161052 states, 243 inputs, 219615 numbers stored
+all rooms within 1 degree for 10 steps from 20 degrees: at least 0.9373
+the share of 200 simulated runs is above that: True

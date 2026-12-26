@@ -47,7 +47,6 @@ from .dynamics import PointDynamics
 from .falsify import Counterexample, Game, _concrete_inputs, _subset
 from .finite_stochastic import (
     IntervalTransitions,
-    MarkovTransitions,
     StochasticTransitions,
 )
 from .guarantees import Citation, Guarantee, RelationHolds, ValueBounds
@@ -151,7 +150,7 @@ class FiniteStochasticSystem(_SignatureMixin):
         disturbance, so ``w`` must be None."""
         if w is not None:
             raise ValueError("a finite stochastic system has no disturbance")
-        if not isinstance(self.model, MarkovTransitions):
+        if not self.model.one_law:
             raise TypeError("only a model with one distribution per pair can be simulated")
         q, p = int(np.ravel(q)[0]), int(np.ravel(p)[0])
         row = self.model.row(q * self.model.n_inputs + p)
@@ -306,7 +305,7 @@ def next_state_law(system, witness, x, u, w=None) -> np.ndarray:
     distribution per pair."""
     if has(system, FiniteStochasticDynamics):
         model = system.stochastic_transitions()
-        if not isinstance(model, MarkovTransitions):
+        if not model.one_law:
             raise TypeError("the concrete model has a set of distributions, not one law")
         row = model.row(int(np.ravel(x)[0]) * model.n_inputs + int(np.ravel(u)[0]))
         at = np.flatnonzero(row)

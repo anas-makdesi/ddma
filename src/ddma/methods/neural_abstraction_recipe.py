@@ -52,14 +52,27 @@ SIGMOID_PARAMETERS = {
 }
 
 
+def known_bounds(f, lo, hi, n_out, k):
+    """Affine bounds of the known map ``f`` on boxes and what they are: Taylor models where the
+    entry's code runs on them, else its Jacobian bounds."""
+    from ..numerics.taylor import EnclosureError, TaylorModel, taylor_variables
+    from .neural_abstraction import JacobianMeanValueBounds, TaylorBounds
+
+    try:
+        m = f(taylor_variables(lo[None], hi[None]))
+        taylor = isinstance(m, TaylorModel) and m.shape == (1, n_out)
+    except EnclosureError:  # yes, on smaller boxes: the proof splits
+        taylor = True
+    except (TypeError, ValueError, AttributeError, IndexError):
+        taylor = False
+    if taylor:
+        return TaylorBounds(f), "Taylor models"
+    return JacobianMeanValueBounds(f, k.J_lo, k.J_hi), "Jacobian bounds"
+
+
 def _train(f, lo, hi, k, ctx, hidden, activation="relu"):
     """Train a network on ``f`` (rows z to rows) on ``[lo, hi]``: ``(network, f, bounds of f, what
     they are, a function that tells how many points were evaluated)``."""
-    from ..numerics.taylor import EnclosureError, TaylorModel, taylor_variables
-    from .neural_abstraction import (
-        JacobianMeanValueBounds,
-        TaylorBounds,
-    )
     from .neural_network import fit_network, fit_step_network
 
     opts = ctx.budget.options
@@ -81,15 +94,8 @@ def _train(f, lo, hi, k, ctx, hidden, activation="relu"):
             f, lo, hi, hidden, rng=rng, iterations=int(opts.get("neural_iterations", 3000)),
             activation=activation, rate=1e-3 if activation == "relu" else 1e-2,
         )  # fmt: skip
-    try:  # does the entry's code run on Taylor models?
-        m = f(taylor_variables(lo[None], hi[None]))
-        taylor = isinstance(m, TaylorModel) and m.shape == (1, net.n_out)
-    except EnclosureError:  # yes, on smaller boxes: the proof splits
-        taylor = True
-    except (TypeError, ValueError, AttributeError, IndexError):
-        taylor = False
-    bounds = TaylorBounds(f) if taylor else JacobianMeanValueBounds(f, k.J_lo, k.J_hi)
-    return net, f, bounds, "Taylor models" if taylor else "Jacobian bounds", lambda: n_ev
+    bounds, kind = known_bounds(f, lo, hi, net.n_out, k)
+    return net, f, bounds, kind, lambda: n_ev
 
 
 def _approximate(f, lo, hi, k, ctx, activation="relu"):

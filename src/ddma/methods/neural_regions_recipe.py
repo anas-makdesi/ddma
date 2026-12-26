@@ -101,7 +101,7 @@ def _pieces(f, lo, hi, k, ctx, hidden, activation="relu"):
         w_hi=k.w_hi,
         check_cover=False,
     )
-    return net, A, metrics, notes
+    return {"hidden": list(net.hidden)}, A, metrics, notes
 
 
 TRAINING = ComplexityStep(
@@ -157,7 +157,7 @@ def _complexity(last, training=TRAINING):
     ),
     version="1",
 )
-def _regions_map(view, ctx, hidden=(32,), activation="relu"):
+def _regions_map(view, ctx, hidden=(32,), activation="relu", pieces=None):
     k = knowledge(view)
     n_out = k.J_lo.shape[0]
     sysm = view.system
@@ -167,7 +167,11 @@ def _regions_map(view, ctx, hidden=(32,), activation="relu"):
     def f(z):
         return sysm.evaluate(z, np.zeros((1, n_w)))
 
-    net, A, metrics, notes = _pieces(f, D.lo, D.hi, k, ctx, hidden, activation)
+    if pieces is None:
+        made = _pieces(f, D.lo, D.hi, k, ctx, hidden, activation)
+    else:
+        made = pieces(f, D.lo, D.hi, k, ctx)
+    parameters, A, metrics, notes = made
     P = _grid(D.lo, D.hi, ctx.budget.cells, ctx)
     res = _CellImage(_Boxes(A), P, n_out)
     return Outcome(
@@ -176,7 +180,7 @@ def _regions_map(view, ctx, hidden=(32,), activation="relu"):
         record=map_record(
             view, res, res.guarantee, name="ddma.PiecewiseAffineAbstraction", n_r=n_out,
             parameters={
-                "hidden": list(net.hidden),
+                **parameters,
                 "largest_epsilon": A.errors.largest.tolist(),
                 "cells": list(map(int, P.shape)),
             },
@@ -209,7 +213,7 @@ def _regions_map(view, ctx, hidden=(32,), activation="relu"):
     ),
     version="2",
 )
-def _regions_safety(view, ctx, hidden=(8,), activation="relu"):
+def _regions_safety(view, ctx, hidden=(8,), activation="relu", pieces=None):
     from ..core.oracles import build_oracle_abstraction
     from .mixed_monotone import safety_controller
 
@@ -225,7 +229,11 @@ def _regions_safety(view, ctx, hidden=(8,), activation="relu"):
         return step(z[:, :n], z[:, n:], np.zeros((len(z), n_w)))
 
     lo, hi = np.r_[X.lo, U.lo], np.r_[X.hi, U.hi]
-    _, A, metrics, notes = _pieces(f, lo, hi, k, ctx, hidden, activation)
+    if pieces is None:
+        made = _pieces(f, lo, hi, k, ctx, hidden, activation)
+    else:
+        made = pieces(f, lo, hi, k, ctx)
+    _, A, metrics, notes = made
     cells = int(ctx.budget.cells)
     inputs = input_points(U, int(ctx.budget.options.get("input_cells", cells)))
     abst = build_oracle_abstraction(A, X, inputs, [cells] * n, method_name=A.name)
