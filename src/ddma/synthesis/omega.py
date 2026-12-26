@@ -80,12 +80,16 @@ from __future__ import annotations
 import itertools
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
+from ..core.abstractions import Abstraction
 from ..core.automata import Acceptance, Automaton
 from ..core.finite import _facts, as_finite
+from ..core.guarantees import Citation
 from ..core.labels import CellLabels
+from ..core.relations import Relation
 from .games import Arena, GameSolution, solve_emerson_lei
 
 try:  # optional compiled kernel
@@ -323,6 +327,12 @@ def product_game(
     return ProductGame(arena, n_q, n_s, n_p, off_label, off_move, blocked, acc, facts, fact_colours)
 
 
+_OWN_LABELS = (
+    "labels given by the caller: the controller has to follow an abstract state "
+    "(ddma.core.tracking_controller gives it and its guarantee)"
+)
+
+
 @dataclass
 class OmegaController:
     """Controller with automaton memory from :func:`synthesize_omega`.
@@ -332,7 +342,13 @@ class OmegaController:
     ``automaton``, ``input_labels``, ``state_sets``: what the memory update reads.
     ``solution``: the game solution (both regions, the Zielonka tree). ``progress``: the
     progress facts the controller relies on (its guarantee rests on them: conditional for a
-    declared fact; R-0062)."""
+    declared fact; R-0062).
+
+    ``abstraction``: the model the game was solved on. ``carries``: whether the goal holds on
+    the real system (a :class:`ddma.core.CarryOver`; None when the model states no relation).
+    ``guarantee``: the :class:`ddma.core.Guarantee` of the controller on the real system, or
+    None, then ``no_guarantee`` says why. ``own_labels``: the caller gave the labels of the
+    abstract states, so nothing is known about reading cells."""
 
     winning: np.ndarray
     input: np.ndarray
@@ -341,6 +357,44 @@ class OmegaController:
     state_sets: dict
     solution: GameSolution
     progress: tuple = ()
+    abstraction: Any = None
+    carries: Any = None
+    guarantee: Any = None
+    no_guarantee: str = ""
+    own_labels: bool = False
+
+    def transfer(self, record=None) -> tuple:
+        """``(answer, guarantee, reason)``: what the controller is worth on the real system of
+        ``record`` (a :class:`ddma.core.Abstraction` of the same model; default its own), see
+        :func:`ddma.core.cell_controller_guarantee`."""
+        from ..core.goals import carry_over, cell_controller_guarantee
+
+        if self.own_labels:
+            if record is None:
+                relation = getattr(self.abstraction, "relation", None)
+                record = relation() if callable(relation) else relation
+            if not isinstance(record, (Relation, Abstraction)):
+                return None, None, _OWN_LABELS
+            answer = carry_over(self.automaton, record, "control", inputs=self.goal_inputs())
+            return answer, None, _OWN_LABELS
+        note = (
+            "controller with the automaton's state as memory, from every state whose cell is won "
+            "with the initial memory; it reads the cell of the state and the letter of the real "
+            "state (every run of the closed loop is a play that follows the winning strategy: "
+            "argument on the Games page [elementary]); the runs of the closed loop never end"
+        )
+        return cell_controller_guarantee(
+            self.automaton, "automaton", self.abstraction, record,
+            inputs=self.goal_inputs(),
+            sources=(Citation("gradel2002automata", "Ch. 1-2 (product with the automaton)"),),
+            assumptions=self.assumptions(),
+            results=("R-0062",) if self.progress else (),
+            note=note,
+        )  # fmt: skip
+
+    def goal_inputs(self) -> tuple:
+        """The propositions of the goal that speak of inputs."""
+        return tuple(a for a in self.input_labels if a in self.automaton.aps)
 
     def assumptions(self) -> tuple:
         """The progress facts as :class:`ddma.core.Assumption` records (empty without
@@ -362,6 +416,8 @@ class OmegaController:
         """The letter of the concrete pair (state ``x``, abstract input ``p``): the state
         propositions whose set contains ``x`` and the input propositions true at ``p``."""
         x = np.asarray(x, float)
+        if getattr(self.abstraction, "periodic", ()):  # as the cell is read
+            x = np.asarray(self.abstraction.wrap(x), float).reshape(-1)
         out = {a for a, A in self.state_sets.items() if bool(np.all(A.contains(x)))}
         out |= {a for a, v in self.input_labels.items() if v[p]}
         return frozenset(a for a in out if a in self.automaton.aps)
@@ -382,6 +438,7 @@ def synthesize_omega(
     backend: str = "auto",
     labels: CellLabels | None = None,
     progress=(),
+    model_only: bool = False,
 ) -> OmegaController:
     """Solve the product game of ``abst`` and the deterministic ``automaton``.
 
@@ -402,7 +459,15 @@ def synthesize_omega(
     ``progress``: progress facts (:mod:`ddma.core.progress`) assumed of every concrete run;
     the game is solved for "the automaton accepts, or some fact is broken" (module
     docstring; after `sun2014efficient`, Sec. III-C; R-0062, new). They transfer through
-    the cells only, so they cannot be combined with ``labels``."""
+    the cells only, so they cannot be combined with ``labels``.
+
+    **What the controller is worth.** When ``abst`` states its relation to a real system
+    (``as_abstraction()``), the goal has to carry over through it (:mod:`ddma.core.goals`);
+    otherwise :class:`ddma.core.GoalRefused` is raised before the game is solved, with the
+    reasons. ``model_only=True`` solves the game anyway, for the model only. The result's
+    ``guarantee`` speaks of the real system; it is None, with the reason in ``no_guarantee``,
+    when no relation is stated or more than the cell has to be known at run time."""
+    from ..core.goals import GoalRefused
     from ..core.labels import label_cells
 
     progress = _facts(progress)
@@ -414,12 +479,23 @@ def synthesize_omega(
 
     input_labels = {k: np.asarray(v, bool).reshape(-1) for k, v in (input_labels or {}).items()}
     names = [a for a in automaton.aps if a not in input_labels]
+    own_labels = labels is not None
     if labels is None:
         labels = label_cells(abst.X, dict(propositions), names=names) if names else None
     else:
         missing = [a for a in names if a not in labels.names or a not in propositions]
         if missing:
             raise ValueError(f"labels and propositions must name {sorted(missing)}")
+    out = OmegaController(
+        None, None, automaton, input_labels, {a: propositions[a] for a in names}, None, progress,
+        abst, own_labels=own_labels,
+    )  # fmt: skip
+    if model_only:
+        out.no_guarantee = "solved for the model only (model_only=True)"
+    else:
+        out.carries, out.guarantee, out.no_guarantee = out.transfer()
+    if out.carries is not None and not out.carries:
+        raise GoalRefused(out.carries)
     game = product_game(abst, automaton, labels, input_labels, backend=backend, progress=progress)
     sol = solve_emerson_lei(game.arena, game.acceptance, backend=backend)
     if sol.strategy is None:
@@ -433,12 +509,5 @@ def synthesize_omega(
     inp = np.full(n_ctrl, -1, np.int64)
     ok = e >= 0
     inp[ok] = (game.arena.dst[e[ok]] - game.off_label) % game.n_inputs
-    return OmegaController(
-        win,
-        inp.reshape(game.n_cells, game.n_aut),
-        automaton,
-        input_labels,
-        {a: propositions[a] for a in names},
-        sol,
-        progress,
-    )
+    out.winning, out.input, out.solution = win, inp.reshape(game.n_cells, game.n_aut), sol
+    return out

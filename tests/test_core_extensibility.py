@@ -280,7 +280,8 @@ def test_builtin_hooks_and_open_transfers():
     k = core.relation_kind("alternating_simulation")
     assert k.refine is not None and set(k.play) == {"abstract"}
     assert set(core.relation_kind("simulation").play) == {"concrete"}
-    assert core.relation_kind("feedback_refinement").refine is None
+    assert core.relation_kind("feedback_refinement").refine is not None
+    assert core.relation_kind("behaviour_inclusion").refine is None
     with pytest.raises(ValueError, match="drawn from"):
         _custom_kind("test_bad_transfer", transfers={"abstract": frozenset({"probability"})})
     core.register_transfer("test_probability", "a probability bound transfers")
@@ -520,7 +521,10 @@ def test_linear_model_keeps_its_disturbance_in_t_sys():
 
 def test_unused_names_still_importable():
     # names other modules may import keep working
-    assert ddma.core.refinement.REFINABLE_KINDS == ("alternating_simulation",)
+    assert ddma.core.refinement.REFINABLE_KINDS == (
+        "alternating_simulation",
+        "feedback_refinement",
+    )
     assert PartitionedSimulatingMap and ClosedLoopSimulated and SameInput
 
 
