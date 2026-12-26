@@ -117,9 +117,13 @@ but not two in a row. See [Yang and Ozay 2021](../methods/yang2021missing.md) an
 [R-0266](../theory/R-0266.md). For exact states without disturbance:
 [Zamani et al. 2018](../methods/zamani2018symbolic.md).
 
+A delay shorter than a period, for example the time the controller needs to compute, does not have to count as a full
+one. {mod}`ddma.methods.short_delays` lets the old input act until an unknown moment within the period and then the new
+one; the controller remembers the old input. See [Liu and Ozay 2016](../methods/liu2016finite.md) and
+[R-0267](../theory/R-0267.md).
+
 ## Not built yet
 
-- Delays shorter than a sampling period (they count as a full period).
 - Output maps other than reading coordinates.
 - Error sets that are not boxes.
 - Other knowledge families: unions of boxes, the window of the last readings, KAM's

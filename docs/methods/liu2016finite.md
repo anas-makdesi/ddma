@@ -4,14 +4,17 @@
 of the accepted manuscript on 2026-12-15: Def. 3.1, Thm. 4.1, Thm. 4.2, Sec. 6.
 `reissig2017feedback` (IEEE TAC 62(4), 2017), Sec. VI-B: Thm. VI.4, Cor. VI.5, Example VI.6.
 **Code:** {mod}`ddma.core.measurement`, with {func}`~ddma.core.build_measured_abstraction`,
-{class}`~ddma.core.BoxMeasurement` and {class}`~ddma.core.MeasuredController`. Theory
-register: [R-0075](../theory/R-0075.md). Reproduction: `reproductions/nahs2016_liu.py`.
-Example: `examples/measured_cruise.py`.
+{class}`~ddma.core.BoxMeasurement` and {class}`~ddma.core.MeasuredController`; delays:
+{mod}`ddma.methods.short_delays`. Theory
+register: [R-0075](../theory/R-0075.md), [R-0267](../theory/R-0267.md) (delays). Reproductions:
+`reproductions/nahs2016_liu.py`, `reproductions/nahs2016_liu_delay.py`.
+Examples: `examples/measured_cruise.py`, `examples/short_delay_car.py`.
 
 ## Status
 
 - MATLAB: planned (full parity, later stage).
-- Comparison: registered (`ddma.measured.reading_cells.horizon`).
+- Comparison: registered (`ddma.measured.reading_cells.horizon`), without delays: the shared entries with a reading
+  error are discrete-time models, inside whose step no input can change.
 
 ## System class
 
@@ -47,6 +50,55 @@ readings (R-0075, item 4).
 **Pitfall** (Reissig et al., Example VI.6). Widening only the successors, while the
 controller keeps using the cells of the state, is not sound. The start of the step must be
 widened too.
+
+## Delays shorter than a period
+
+The input chosen from a reading starts to act a little later, at an unknown moment $r_k \in [\underline r, \overline r]$ after the
+reading. Until then the old input goes on. So the next state depends on two inputs.
+
+```python
+import numpy as np
+from ddma.core import Box, BoxMeasurement, build_measured_abstraction, cells_inside
+from ddma.methods.interval_reachability import ode_flow
+from ddma.methods.late_readings import late_safety
+from ddma.methods.networked_control import NetworkDelays
+from ddma.methods.short_delays import MonotoneFlow, ShortDelay, SwitchedInputOracle, input_pairs
+
+
+def field(x, u, w):  # a gap, an input and an unknown push
+    return u + w
+
+
+X, U = Box([0.0], [12.0]), np.array([[-1.0], [0.0], [1.0]])
+flow = MonotoneFlow(
+    lambda t: ode_flow(field, t), eps=[0], input_signs=[0], delta=[0], W=Box([-0.2], [0.2])
+)
+oracle = SwitchedInputOracle(flow, tau=1.0, delay=(0.0, 0.5))  # up to half a period late
+gap = build_measured_abstraction(oracle, BoxMeasurement(1, 0.2), X, input_pairs(U), [60])
+c = late_safety(ShortDelay(gap, U), NetworkDelays(0, 0), cells_inside(gap, X), initial_input=1)
+c.guaranteed([[6.0], [0.1]])
+```
+
+- **Boxes.** The successor oracle takes pairs (old input, new input). While the switch may happen, the input may take any
+  value between the two. For a monotone system with one input this gives the smallest possible box (R-0267, item 2).
+- **Game.** The controller remembers the old input ({class}`~ddma.methods.short_delays.ShortDelay`). This works for grids,
+  reading cells, knowledge boxes and lost readings. Whole periods of delay are added with `NetworkDelays`.
+- **The source's form** (Thm. 4.2) forgets the old input and widens the start of a step by $\overline r M$, $M$ the largest speed:
+  {class}`~ddma.methods.short_delays.WidenedStartOracle`. Its next reading comes one period after the new input starts. The same
+  clock with memory is `clock="restart"`.
+
+What a short delay costs, in `examples/short_delay_car.py` (the car following of [Yang and Ozay 2021](yang2021missing.md),
+one input per second):
+
+| new input starts after | exactly $r$ | anywhere from 0 to $r$ |
+|---|---|---|
+| 0 s | 85.3 % | 85.3 % |
+| 0.1 s | 83.5 % | 83.5 % |
+| 0.2 s | 81.7 % | 81.7 % |
+| 0.5 s | 75.7 % | 75.7 % |
+| 1 s (a full period) | 59.5 % | 0 % |
+
+Until now every delay counted as a full period: 59.5 %.
 
 ## Main results
 
@@ -89,6 +141,15 @@ and input.
   readings recovers part of it ({doc}`majumdar2020abstraction </methods/majumdar2020abstraction>`).
 - **The error costs about two cells of margin per step.** An error the size of one gap cell
   (0.5 m on a 0.5 m grid) already leaves no controller on that example.
+- **A controller that remembers its last input tolerates longer delays** (`reproductions/nahs2016_liu_delay.py`). On the
+  cruise example with a period of 0.5 s, the form of Thm. 4.2 has a controller for delays up to 0.125 s in ddma. The source
+  reports one for 0.15 s and none from 0.2 s on. Remembering the old input gives 0.255 s on the same clock. With readings every
+  0.5 s there is a controller for every delay up to the full period, and at 0.2 s it still wins 3,189 of the 3,226 cells won without a
+  delay.
+- **The cruise control of the TAC 2024 paper** (as in the item above), with a gap reading error of 0.1 m and 90 x 90 x 30 cells, wins 25.3 % of the start
+  states without a delay and none one full period (0.7 s) late. A switch anywhere from 0 to 0.05 s still gives 24.2 %, up to 0.07 s
+  23.9 %, and up to 0.1 s none. A switch at exactly 0.1 s gives 23.3 %, and at exactly 0.35 s none. So on this grid not knowing the
+  moment costs more than the delay itself. (Single runs, old input 0, not in a script.)
 - **In the comparison** (batch H2, task `output_safety_control`, entries with a reading error
   `sets["V"]`; table on {doc}`reduced-control </methods/reduced-control>`): the reading-cell
   grid with a finite horizon (`ddma.measured.reading_cells.horizon`, robust safe labels,
@@ -100,9 +161,10 @@ and input.
 
 ## Gaps
 
-- Delays shorter than a sampling period: Thm. 4.2 with $r > 0$. Delays of whole periods and lost readings, together
-  with measurement errors: [Yang and Ozay 2021](yang2021missing.md).
+- Short delays: the controller does not learn when the input switched; the goal is checked at the readings (the margin for the times
+  between them is R-0267, item 8, applied by hand in the reproduction); flows need a model in continuous time.
+- Delays of whole periods and lost readings, together with measurement errors: [Yang and Ozay 2021](yang2021missing.md).
 - Linear or nonlinear output maps, and error sets that are not boxes: the
   {class}`~ddma.core.Measurement` protocol leaves room for them.
 - Readings with memory: done in CR-6 step 2, {doc}`majumdar2020abstraction </methods/majumdar2020abstraction>`.
-- The "Not yet reproduced" rows in `docs/REPRODUCTION.md` (delays, Fig. 4 map, timings).
+- The "Not yet reproduced" rows in `docs/REPRODUCTION.md` (the threshold for delays, Fig. 4 maps, timings).
