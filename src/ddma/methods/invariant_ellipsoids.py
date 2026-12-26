@@ -112,6 +112,9 @@ class EllipsoidCertificate:
 
 # --------------------------------------------------------------------------------- small helpers
 
+#: Binary digits of the matrix :math:`P` that a search returns.
+DIGITS = 48
+
 
 def _short(X, bits: int = 26) -> np.ndarray:
     """``X`` with ``bits`` binary digits after those of its largest entry. Few digits make the exact
@@ -129,6 +132,17 @@ def _short_form(P, bits: int = 26) -> np.ndarray:
     the units of the states do not matter."""
     d = 2.0 ** np.round(0.5 * np.log2(np.maximum(np.diag(P), 1e-300)))
     return _short(0.5 * (P + P.T) / d / d[:, None], bits) * d * d[:, None]
+
+
+def _room(X) -> float:
+    """How much larger than ``X`` the ellipsoid is made at first, as a share of ``X``.
+
+    Rounding :math:`P = X^{-1}` to :data:`DIGITS` digits changes the inequality by about
+    :math:`2^{-48}` times the condition number of ``X`` (states in units with diagonal 1). The room
+    is :math:`2^{16}` times that, between 1e-7 and 1e-5. So the last digits of a processor do not
+    decide whether the first try is proven, and the size that is returned is the same everywhere."""
+    d = np.sqrt(np.diag(X))
+    return float(np.clip(2.0 ** (16 - DIGITS) * np.linalg.cond(X / d / d[:, None]), 1e-7, 1e-5))
 
 
 def _short_gain(K, bits: int = 24) -> np.ndarray:
@@ -352,8 +366,8 @@ def smallest_ellipsoid(
     the ellipsoid of `dogadin2024optimal`, Thm. 1, and with ``design=True`` the gain of Thm. 4,
     which is the best one for this ``alpha``. ``alpha``: default the best one found on (0, 1). For a
     disturbance in a box a ball around it is used in the search, so that a smaller ellipsoid may
-    exist; the proof uses the box. Every axis is made a little longer, between about 1e-7 and
-    1e-4 of its length, so that the exact proof has room."""
+    exist; the proof uses the box. Every axis is made a little longer, first between 1e-7 and
+    1e-5 of its length, more only if that is not proven, so that the exact proof has room."""
     s = _linear(system)
     blocks = _outer(s)
     if not blocks:
@@ -398,11 +412,12 @@ def smallest_ellipsoid(
     X = _reach(F, E, a)
     unit = np.sqrt(np.maximum(np.diag(X), 0.0))
     flat = unit < 1e-7 * unit.max()  # a state that no disturbance reaches gets a small width
-    for room in (1e-7, 1e-6, 1e-5, 1e-4)[int(s.n_x > 20) :]:
+    first = _room(X + 1e-6 * unit.max() ** 2 * np.diag(flat))
+    for room in first * np.array([1, 10, 100, 1000]):
         more = math.sqrt(room * (1 - a)) * np.diag(np.where(flat, 0.0, unit))
         more = more + math.sqrt(1 - a) * 1e-3 * unit.max() * np.diag(flat)
         Y = _reach(F, np.hstack([E, more]), a) * (1 + room)
-        P = _short_form(np.linalg.inv(Y), 30)
+        P = _short_form(np.linalg.inv(Y), DIGITS)
         try:
             c = _prove(s, P, K, Decrease(a, 1.0 - a, level=1.0 if _limits(s) else math.inf))
         except CertificateNotProven as err:
@@ -508,7 +523,7 @@ def largest_ellipsoid(
             continue
         _, X, K = out
         K = _short_gain(K) if design else K
-        P = _short_form(np.linalg.inv(0.5 * (X + X.T)), 30)
+        P = _short_form(np.linalg.inv(0.5 * (X + X.T)), DIGITS)
         try:
             c = _prove(s, P, K, Decrease(a, 1.0 - a, level=1.0))
             if start is not None:
@@ -598,7 +613,7 @@ def tracking_certificate(
     K = np.zeros((a.n_u, a.n_x)) if found.K is None else found.K
     D = np.hstack([np.eye(a.n_x), -T])
     last: Any = None
-    for bits, room in ((30, 0.0), (30, 1e-6), (30, 1e-4), (24, 1e-4), (18, 1e-2)):
+    for bits, room in ((DIGITS, 0.0), (40, 1e-6), (30, 1e-4), (24, 1e-3), (18, 1e-2)):
         # fewer digits need more room: V a little smaller, the ellipsoid a little larger
         P = _short_form(found.P * (1 - room), bits)
         M, F = D.T @ P @ D, np.hstack([K, S - K @ T])

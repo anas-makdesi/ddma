@@ -314,6 +314,28 @@ def test_state_feedback_against_dinh():
     assert np.linalg.inv(given.P) == pytest.approx(np.array(p["P"]), abs=6e-5)
 
 
+def test_size_does_not_depend_on_the_last_digits(monkeypatch):
+    """The matrices of Dogadin et al. 2024, disturbed as another processor would do it: the first
+    ellipsoid is proven every time, and its size stays the same."""
+    from ddma.methods import invariant_ellipsoids as module
+
+    problem = reproduction("acc2024_dogadin").plant()
+    exact, prove = module._lyapunov, module._prove
+    tries, rng = [], np.random.default_rng(3)
+
+    def noisy(F, Q):
+        X = exact(F, Q)
+        N = rng.uniform(-1e-13, 1e-13, X.shape)
+        return X * (1 + 0.5 * (N + N.T))
+
+    monkeypatch.setattr(module, "_lyapunov", noisy)
+    monkeypatch.setattr(module, "_prove", lambda *a: tries.append(1) or prove(*a))
+    for alpha in (0.2, 0.4, 0.4336661100387573, 0.6, 0.8):
+        sizes = [output_feedback(*problem, alpha=alpha).found.size for _ in range(6)]
+        assert np.ptp(sizes) < 1e-8 * sizes[0]
+    assert len(tries) == 30
+
+
 def test_comparison_entry():
     pytest.importorskip("cvxpy")
     run = cmp.run_method("ddma.invariant_ellipsoids.safety", get("double_integrators_ghasemi"))
