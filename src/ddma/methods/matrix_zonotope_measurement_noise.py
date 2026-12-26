@@ -74,10 +74,13 @@ _NAMES = {"name": "[Y_-; U_-]", "rows": "n_x + n_u"}
 def measured_columns(data, inputs=None, successors=None):
     """The data matrices :math:`(Y_-, U_-, Y_+)` of the source (Sec. IV-C), one column per
     transition: from the measured outputs of a :class:`~ddma.core.TransitionData`
-    (``outputs`` and ``successor_outputs``, which must measure every state), or from three
+    (``outputs`` and ``successor_outputs``, which must measure every state) or from its
+    states when the record says that they were read with an error, or from three
     arrays ``data, inputs, successors`` with one transition per row. A record without
     measured outputs is refused: its states are exact, and Algs. 1-3 use them better."""
     if inputs is None and successors is None and hasattr(data, "successor_outputs"):
+        if data.has_states and not data.sampling.exact_states:
+            return data_columns(*data.readings())
         if data.outputs is None or data.successor_outputs is None:
             raise ValueError(
                 "the record holds no measured outputs (outputs and successor_outputs); for "
