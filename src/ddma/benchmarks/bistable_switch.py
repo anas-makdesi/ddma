@@ -153,7 +153,8 @@ def controlled_goal(number: int, partition) -> tuple:
     """Goal 1 or 2 of the controlled switch [majumdar2024symbolic], Sec. 6, for a partition that
     refines the 4 x 4 unit cells: ``(automaton, masks over the cells)``. Goal 1 is the formula of
     specification 1 above, on the same cells. The automaton of goal 2 is written by hand for
-    ddma."""
+    ddma. Both goals and their cells are also those of [dutreix2022abstraction], Sec. 6.2, where the
+    sets B, C, D of goal 2 are called A, B, C."""
     if number not in (1, 2):
         raise ValueError("the source has the goals 1 and 2")
     if number == 1:
@@ -186,9 +187,10 @@ def system(idle_input: bool = False) -> StochasticSystem:
     return StochasticSystem.from_nominal(nominal, noise, nominal_box=noise_free_box, clip_to=D)
 
 
-def controlled() -> StochasticSystem:
+def controlled(inputs=None) -> StochasticSystem:
     """The controlled switch of [majumdar2024symbolic], Sec. 6: the input, one of nine values, is
-    added to both states; noise and domain as in eq. (17)."""
+    added to both states; noise and domain as in eq. (17). ``inputs``: another input set, such as
+    the box :math:`[-0.05, 0.05]^2` of [dutreix2022abstraction], eq. (13)."""
 
     def step(x, u, w):
         return noise_free(x, u, w) + u
@@ -197,7 +199,7 @@ def controlled() -> StochasticSystem:
         lo, hi = noise_free_box(x_lo, x_hi, u_lo, u_hi)
         return lo + u_lo, hi + u_hi
 
-    U = FiniteSet([[a, b] for a in INPUTS for b in INPUTS])
+    U = FiniteSet([[a, b] for a in INPUTS for b in INPUTS]) if inputs is None else inputs
     nominal = DiscreteTimeSystem(
         step, D, U, state_names=("x1", "x2"), input_names=("u1", "u2"), name="controlled switch"
     )

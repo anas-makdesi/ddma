@@ -74,7 +74,7 @@ Two points hold for many methods and are not repeated:
 | Method | Left to do |
 |---|---|
 | [Random systems](../guides/random-systems.md) (core) | modes that switch at random; exact landing probabilities for correlated noise cut off to a polytope; refinement of cells; systems without any input (core change) |
-| [Finite random models](../guides/stochastic.md) (core) | input vectors for a real system, temporal logic and costs; costs without a time limit and with a guarantee for the real system; the best cost among the most successful controllers |
+| [Finite random models](../guides/stochastic.md) (core) | input vectors with costs, and with temporal logic for models with own bounds; costs without a time limit and with a guarantee for the real system; the best cost among the most successful controllers |
 | [Guarantees](../guides/random-guarantees.md) (core) | chaining of the exact random relation; bounds rounded outward |
 | [Continuous time](../guides/random-continuous-time.md) (core) | shared jumps whose rate depends on the state |
 | [Badings et al. 2023, uncertain matrices](../methods/badings2023robust.md) | the AAAI version and the first author's thesis; the authors' program with PRISM for Figs. 7 and 11; joined goal cells; corners of input sets in very different units (core change) |

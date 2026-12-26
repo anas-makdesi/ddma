@@ -235,6 +235,8 @@ CHECKS = {
     "arxiv2025_coppola": (["reproductions/arxiv2025_coppola.py", "--full"], "full"),
     "tac2021_dutreix_quick": (["reproductions/tac2021_dutreix.py", "--quick"], "quick"),
     "tac2021_dutreix": (["reproductions/tac2021_dutreix.py"], "full"),
+    "nahs2022_dutreix_quick": (["reproductions/nahs2022_dutreix.py", "--quick"], "quick"),
+    "nahs2022_dutreix": (["reproductions/nahs2022_dutreix.py"], "full"),
     "sicon2009_pola": (["reproductions/sicon2009_pola.py"], "quick"),
     "sicon2009_reis": (["reproductions/sicon2009_reis.py"], "quick"),
     "cdc2021_apazaperez": (["reproductions/cdc2021_apazaperez.py", "--no-plot"], "quick"),

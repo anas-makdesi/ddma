@@ -2,8 +2,8 @@
 
 :func:`automaton_bounds` solves the goal on the finite model of an abstraction
 (:func:`ddma.synthesis.stochastic.automaton_probability`, R-0103) and carries the bounds over to the
-concrete system (R-0096, item 10). That works without a time limit only when nothing is lost per
-step: for a ``probabilistic_alternating_simulation`` such as
+concrete system (R-0096, item 10; with input vectors R-0288). That works without a time limit only
+when nothing is lost per step: for a ``probabilistic_alternating_simulation`` such as
 :func:`ddma.core.interval_abstraction` builds, or a ``stochastic_simulation`` with
 :math:`\\delta = 0`.
 """
@@ -24,6 +24,8 @@ from ..core.random_abstraction import (
     APPROXIMATE,
     KIND,
     FiniteStochasticDynamics,
+    FiniteStochasticModel,
+    _abstract_input,
     _abstract_states,
     _covers_inputs,
     _masks,
@@ -65,8 +67,8 @@ class AutomatonPolicy:
         through the cell of ``x``)."""
         r = self.abstraction.relation
         q = _abstract_states(r.witness, x)
-        p = -1 if q < 0 else int(self.result.policy[q, memory])
-        if p < 0:
+        p = None if q < 0 else _abstract_input(self.result.policy[:, memory], 0, q)
+        if p is None:
             return None, memory
         try:
             after = self.result.next_memory(memory, self.propositions(x), p)
@@ -116,7 +118,7 @@ class AutomatonBounds:
 
 def _state_labels(abstraction, sets: Mapping) -> CellLabels:
     """The propositions ``sets`` per abstract state; open where a cell lies only partly in a set."""
-    n = abstraction.abstract.stochastic_transitions().n_states
+    n = abstraction.abstract.stochastic_model().n_states
     inside = np.zeros((n, len(sets)), bool)
     outside = inside.copy()
     for i, A in enumerate(sets.values()):
@@ -144,26 +146,27 @@ def automaton_bounds(
 
     ``solve(model, automaton, labels)`` bounds the probability on the finite model; the other
     choice is :func:`ddma.synthesis.finite_traces.prefix_probability`, for goals that are reached
-    after finitely many steps."""
+    after finitely many steps (numbered inputs only).
+
+    A model with input vectors (:func:`ddma.core.vector_input_abstraction`) gives a controller that
+    holds one vector per cell and memory state, and an upper bound for every input of the box
+    (R-0288)."""
     r = abstraction.relation
     if r is None or r.kind not in (KIND, APPROXIMATE):
         raise ValueError(f"automaton_bounds needs a {KIND} or a {APPROXIMATE} relation")
     _no_error_per_step([r])
     if not _single_valued(r.witness):
         raise NotImplementedError("the controller needs one abstract state per concrete state")
-    if not has(abstraction.abstract, FiniteStochasticDynamics):
-        raise ValueError(
-            "needs a finite abstract system with numbered inputs (temporal goals with input "
-            "vectors are not offered yet)"
-        )
-    finite = abstraction.abstract.stochastic_transitions()
+    if not has(abstraction.abstract, FiniteStochasticModel):
+        raise ValueError("needs a finite random model as the abstract system")
+    finite = abstraction.abstract.stochastic_model()
     result = solve(finite, automaton, _state_labels(abstraction, sets))
     conditions = "upper bound: for " + (
         "every controller"
         if _covers_inputs(abstraction)
         else "controllers whose input at each step answers an abstract input enabled in the cell"
     )
-    if not finite.enabled_mask.any(axis=1).all():
+    if not np.all(finite.can_act):
         conditions += "; a run that reaches a state without an enabled abstract input has failed"
     guarantee = Guarantee(
         ValueBounds(specification or "automaton goal", None, conditions),
@@ -171,7 +174,9 @@ def automaton_bounds(
         if r.kind == KIND
         else (Citation("haesaert2017verification", "Def. 9 (the relation)"),),
         depends_on=abstraction.guarantees,
-        results=("R-0096", "R-0103"),
+        results=("R-0096", "R-0103")
+        if has(abstraction.abstract, FiniteStochasticDynamics)
+        else ("R-0096", "R-0103", "R-0269", "R-0288"),
         note="bounds elementary, proved in R-0096, item 10; the controller sees the exact state; "
         "noise independent over time; not rounded outward",
     )

@@ -57,8 +57,9 @@ also says how much no input exceeds, and the solvers carry that through all step
 vectors is :class:`ddma.methods.continuous_inputs.ContinuousInputTransitions`. Without a
 time limit it also says what it is with a few numbered inputs (:meth:`StochasticModel.numbered`;
 :mod:`ddma.core.unlimited_inputs`, R-0142). A finite model of a real system
-with input vectors is :class:`~ddma.core.VectorInputTransitions` (R-0269). Products with automata
-and costs need :class:`StochasticTransitions` so far.
+with input vectors is :class:`~ddma.core.VectorInputTransitions` (R-0269). For goals of temporal
+logic a model says what a piece of its input set can reach (:meth:`StochasticModel.input_pieces`,
+R-0288). Costs need :class:`StochasticTransitions` so far.
 
 **What the numbers are about.** They are probabilities of the finite model. That they bound
 those of a concrete system is the claim of a relation between the two, which this module does
@@ -343,6 +344,15 @@ class StochasticModel:
         raise NotImplementedError(
             f"{type(self).__name__} does not say what it is with a few numbered inputs "
             "(`numbered`), which goals without a time limit need: give a horizon"
+        )
+
+    def input_pieces(self):
+        """Pieces that cover the input set, and what the inputs of a piece have in common, as an
+        object with the methods of :class:`~ddma.core.input_vectors.InputPieces`. Needed for goals
+        of temporal logic when the inputs are not numbered (R-0288)."""
+        raise NotImplementedError(
+            f"{type(self).__name__} does not say what a piece of its input set can reach "
+            "(`input_pieces`), which goals of temporal logic need"
         )
 
     def high_input(self, V, states) -> np.ndarray:
