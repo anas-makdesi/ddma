@@ -1,0 +1,89 @@
+# Controllers that see only noisy readings
+
+A robot is in room A or in room B and thinks that A has a chance of 70 %. It succeeds if it takes the exit that belongs to its room. Before that it may look at the door sign, but a look names the right room only with probability 0.85.
+What should it do, and how often does it succeed?
+
+In {doc}`stochastic` the controller sees the state. Here it sees only a **reading** after every step. ddma looks for a **plan**, a small table that says which input to apply and which line of the table comes next for each reading, and
+then proves how often the plan succeeds from each starting state (theory page [R-0234](../theory/R-0234.md)). The model is finite; the step from a system with a real state is not built yet.
+
+If the reading has an error with a hard limit and no probabilities, see {doc}`measurements`.
+
+## The two rooms
+
+```python
+import numpy as np
+from ddma.core import IntervalReadings, MarkovTransitions, ReadingModel
+from ddma.synthesis.noisy_readings import reach_avoid_plan
+
+A, B, OUT, LOST = range(4)
+LOOK, EXIT_A, EXIT_B = range(3)
+move = np.zeros((4, 3, 4))  # [state, input, next state]
+move[[A, B], LOOK, [A, B]] = 1  # looking changes nothing
+move[A, EXIT_A, OUT] = move[B, EXIT_B, OUT] = 1
+move[A, EXIT_B, LOST] = move[B, EXIT_A, LOST] = 1
+move[[OUT, LOST], :, [OUT, LOST]] = 1
+says = np.array([[0.85, 0.15], [0.15, 0.85], [0.5, 0.5], [0.5, 0.5]])  # [state, reading]
+model = ReadingModel(MarkovTransitions.from_dense(move), IntervalReadings(says))
+
+start = [0.7, 0.3, 0, 0]
+r = reach_avoid_plan(model, [False, False, True, False], horizon=3, start=start)
+r.lower[:2]  # [0.9775, 0.7225]: from A, from B
+r.average  # 0.901
+r.plan.inputs, r.plan.following  # the table
+```
+
+The plan looks twice (leaving at once after a first look that says A would be just as good) and takes exit B only if both looks say B. From A it fails only after two wrong looks, $1 - 0.15^2 = 0.9775$; from B it needs two right ones, $0.85^2 = 0.7225$; and
+$0.7 \cdot 0.9775 + 0.3 \cdot 0.7225 = 0.901$.
+
+- **`lower` does not depend on the 70 %.** The starting probability chooses the plan and weights these numbers. The robot carries out the table without using it.
+- **`upper`**: this plan does not succeed more often. **`ceiling`**: no controller does, not even one that sees the state. It can be far too high, here 1.
+- **`best`**: whether ddma is sure that no plan does better. This compares plans that do not draw at random. For exactly known probabilities that loses nothing in the average; for ranges, or for the worst place, drawing can help (R-0234, item 2).
+- If the start is only known roughly, `r.average_between([0.6, 0.2, 0, 0], [0.8, 0.4, 0, 0])` gives the lowest average, 0.8755.
+
+## If you do not trust the starting probability
+
+```python
+w = reach_avoid_plan(model, [False, False, True, False], horizon=3, start=start, choose="worst")
+w.lower[:2], w.worst  # [0.85, 0.85], 0.85
+```
+
+This plan is the best one in the worst starting place: one look, then follow the sign. The start only says which places are possible (or give `places`). Drawing one of several plans at random can guarantee more
+(`bovy2025multi`); ddma does not do this yet.
+
+## A sensor that is known only roughly
+
+Give a lower and an upper bound per reading, and the same for the next states with {class}`~ddma.core.IntervalTransitions` or any other form of {doc}`stochastic`:
+
+```python
+low = np.array([[0.8, 0.1], [0.1, 0.8], [0.5, 0.5], [0.5, 0.5]])
+high = np.array([[0.9, 0.2], [0.2, 0.9], [0.5, 0.5], [0.5, 0.5]])
+rough = ReadingModel(model.transitions, IntervalReadings(low, high))
+reach_avoid_plan(rough, [False, False, True, False], horizon=3, start=start).average  # 0.864
+```
+
+The numbers hold even if the quality changes at every step inside its range. If it is in truth constant they still hold, but may be too low.
+
+- **What is read may depend on the input**: give arrays `(inputs, states, readings)`.
+- **A reading before the first input**: `ReadingModel(..., first=...)`.
+- **Errors**: whatever happened before, the probabilities of the next reading must lie in the ranges for the state. For an exactly known sensor this means independent errors. A constant unknown offset has to be part of the state.
+
+## Being there, or knowing it
+
+A robot vacuum has cleaned a dirty spot when it was there, whether it noticed or not. That is the default. A parcel has to be left at the right door, so the controller must know. With `must_know=True` the plan has to end the run itself, and
+succeeds only if the system is in the target at that moment.
+
+Say the right door is the one in front of the robot with probability 0.7, and otherwise the next one, and there is no sensor. Walking past both has been at the right door for sure; leaving the parcel succeeds with 0.7.
+
+## Safety, and your own plan
+
+{func}`~ddma.synthesis.noisy_readings.safety_plan` finds plans for staying in a set. Both functions check a {class}`~ddma.core.Plan` of your own with `plan=`.
+
+## How the search works, and its limits
+
+- `search="all"` goes through all plans backwards and drops those that another plan beats in every state. The number of plans grows very quickly with the readings; `limit` stops the search.
+- `search="beliefs"` keeps only plans that are best for some probability of the state that can occur. It is certain to find the best average when all probabilities are exactly known and nothing had to be dropped.
+- `search="auto"` tries to be certain and otherwise takes good plans it found. The proven numbers never depend on the search.
+- The check has (states) x (lines of the plan) states.
+- Only goals within $N$ steps so far.
+
+An outside check: {func}`ddma.tools.probabilistic.prism.check_readings` asks PRISM for bounds on the best average, for exactly known probabilities.
