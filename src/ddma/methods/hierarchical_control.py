@@ -67,6 +67,7 @@ from typing import Any
 import numpy as np
 
 from ..core.abstractions import Abstraction, Method
+from ..core.decrease import Decrease
 from ..core.guarantees import Assumption, Citation, ErrorBound, Guarantee, RelationHolds
 from ..core.relations import Distance, Precision, Relation
 from ..core.sets import Box
@@ -427,6 +428,12 @@ class SimulationFunction:
         :class:`ddma.methods.approximate_bisimulation.LevelSetWitness`)."""
         e = np.ravel(x_c) - self.interface.P @ np.ravel(x_a)
         return float(self.certificate.norm(e))
+
+    def decrease(self) -> Decrease:
+        """The inequality :math:`\\dot V \\le -\\lambda V + \\lambda\\gamma(\\nu)` as the record
+        shared by all certificate functions (:class:`ddma.core.Decrease`, R-0295); its largest
+        value is :meth:`output_bound`."""
+        return Decrease(self.rate, gain=self.rate * self.gain, time="continuous")
 
     def gamma(self, nu: float) -> float:
         """:math:`\\gamma(\\nu)` (10)."""

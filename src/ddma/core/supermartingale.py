@@ -209,6 +209,13 @@ class DriftCondition:
             raise TypeError("the condition has no function V: give the number v0")
         return float(np.asarray(self.V(np.atleast_2d(np.asarray(x0, dtype=float)))).reshape(()))
 
+    def decrease(self):
+        """The inequality as the record shared by all certificate functions
+        (:class:`~ddma.core.Decrease`, R-0295), without the function and the assumptions."""
+        from .decrease import Decrease
+
+        return Decrease(self.kappa, self.c, time="continuous", average=True)
+
     def mean(self, v0, t=None):
         """:func:`mean_bound` with these constants."""
         return mean_bound(v0, self.kappa, self.c, t)

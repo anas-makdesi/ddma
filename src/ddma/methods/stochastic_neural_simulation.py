@@ -34,6 +34,7 @@ import numpy as np
 
 from ..core.abstractions import Abstraction, Method
 from ..core.capability import has
+from ..core.decrease import Decrease, run_bound
 from ..core.guarantees import Assumption, Citation, Guarantee, RelationHolds
 from ..core.noise import GaussianNoise
 from ..core.relations import Distance, Precision, Relation
@@ -60,43 +61,6 @@ __all__ = [
 
 
 ROUNDING = 1e2 * np.finfo(float).eps  # relative error that counts as rounding
-
-
-def run_bound(v0, level: float, kappa: float, c: float, steps: int | None = None):
-    """A bound on :math:`\\Pr[\\max_{0 \\le t \\le T} V_t \\ge \\ell]` for a process
-    :math:`V_t \\ge 0` with :math:`E[V_{t+1} \\mid \\text{past}] \\le \\kappa V_t + c`
-    while :math:`V_t < \\ell` (R-0115, item 2;
-    `lavaei2019compositional`, Lemma 3.5, after Kushner 1967):
-
-    - :math:`1 - (1 - v_0 / \\ell)(1 - c / \\ell)^T` for :math:`\\ell (1 - \\kappa) \\ge c`;
-    - :math:`\\bigl(\\kappa^T v_0 + c \\sum_{i < T} \\kappa^i\\bigr) / \\ell` otherwise.
-
-    ``steps = None`` is all times: :math:`v_0 / \\ell` for :math:`c = 0`, else 1 (no information).
-    At most 1. ``v0`` may be an array.
-    """
-    v0 = np.asarray(v0, dtype=float)
-    if not (np.all(v0 >= 0) and np.isfinite(level) and level > 0):
-        raise ValueError("v0 must be >= 0 and the level positive and finite")
-    if not (0 < kappa <= 1 and np.isfinite(c) and c >= 0):
-        raise ValueError("kappa must lie in (0, 1] and c must be finite and >= 0")
-    if steps is None:
-        out = v0 / level if c == 0 else np.ones_like(v0)
-    else:
-        if steps != int(steps) or steps < 0:
-            raise ValueError("steps must be a whole number >= 0")
-        T = int(steps)
-        if T == 0:
-            out = v0 / level
-        elif level * (1 - kappa) >= c:
-            # 1 - (1 - v0 / level) (1 - c / level)^T, exact also for a very small c / level
-            with np.errstate(divide="ignore"):
-                start = np.log1p(-np.minimum(v0 / level, 1.0))
-                out = -np.expm1(start + T * np.log1p(-c / level))
-        else:
-            total = T if kappa == 1 else -np.expm1(T * np.log(kappa)) / (1 - kappa)
-            out = (kappa**T * v0 + c * total) / level
-    out = np.where(v0 >= level, 1.0, np.minimum(out, 1.0))
-    return out if np.ndim(out) else float(out)
 
 
 def grid_slack(
@@ -309,6 +273,13 @@ class TransferCertificate:
     level: float
     rates: tuple
     cells: int
+
+    def decreases(self) -> tuple:
+        """The inequalities :math:`E[V^+] \\le \\kappa V + c` where :math:`V < \\ell`, one per pair
+        of ``rates``, as records shared by all certificate functions
+        (:class:`ddma.core.Decrease`, R-0295); the smallest of their chances is
+        :meth:`failure`."""
+        return tuple(Decrease(k, c, average=True, level=self.level) for k, c in self.rates)
 
     def failure(self, q0, steps: int):
         """A bound on the probability that the gap reaches ``epsilon`` within ``steps`` steps from
