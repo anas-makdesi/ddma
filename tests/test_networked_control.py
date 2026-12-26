@@ -491,3 +491,15 @@ def test_harness_pendulum():
 def test_harness_refuses_a_disturbance():
     run = cmp.run_method("ddma.networked.reach", "vehicle_reach_course")
     assert run.status == "not_applicable" and "disturbance" in run.message
+
+
+def test_one_row_of_the_delayed_game_is_the_row_of_the_table():
+    rng = np.random.default_rng(3)
+    T = table(random_system(rng, 6, 3, empty=0.2))
+    for d in (0, 1, 2):
+        G = DelayedInputTransitions(T, d)
+        W = rng.random(G.n_states) < 0.7
+        full = G.all_in(W)
+        assert full.any()
+        for q in range(G.n_states):
+            assert np.array_equal(G.all_in_row(q, W), full[q])

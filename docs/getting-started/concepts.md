@@ -170,6 +170,7 @@ own symbol is given in the last column.
 | $\hat x = x + v$, $v \in V$ | reading of a state in the data, with a sensor error in the box $V$ (the same symbols as for a controller's reading, next row) | Jin, Khajenejad and Yong 2022, eqs. (5), (6) ($\tilde y$, $\varepsilon_v$) | `Sampling.measured`, `Sampling.measurement_noise`, {meth}`~ddma.core.TransitionData.readings`; `v_error` (R-0206) |
 | $\hat y = x_I + v$, $v \in V$ | what a controller reads: the measured coordinates $I$ with an error in the box $V$; coordinates outside $I$ are not measured; $\hat Q = Q \circ P_2$ relates $x$ to every reading cell it may be read in | Reissig et al. 2017, Sec. VI-B ($P_2$, $Q$); Liu and Ozay 2016, Sec. 4.2 ($\hat x$, $\varepsilon$) | {class}`~ddma.core.BoxMeasurement`, {class}`~ddma.core.ReadingConsistency` (R-0075) |
 | $N^{sc}_{\min}, N^{sc}_{\max}$, $N^{ca}_{\min}, N^{ca}_{\max}$ | least and largest delay, in sampling periods, of a state on its way from the sensor to the controller and of an input on its way from the controller to the actuator | Zamani et al. 2018, Sec. 4 ({class}`~ddma.methods.networked_control.NetworkDelays`) |
+| $s$, $a$, $d = s + a$; $\bot$; $j \cdot 1$, $j \cdot \bot$ | largest delay, in sampling periods, of a reading and of an input ($N^{sc}_{\max}$, $N^{ca}_{\max}$ plus packets lost in a row); a lost reading; next state of the loss pattern after a reading that arrives and after a lost one | Yang and Ozay 2021, Sec. 4 (the pattern as an automaton) | {mod}`ddma.methods.late_readings`, {class}`~ddma.core.ReadingLosses` (R-0266) |
 | $z = (x, u) \in Z \subseteq \mathbb{R}^{n_z}$ | regressor of the learned map | TAC 2024 | `Z` (K, n_z) |
 | $\mathcal{D} = \{(x_i, u_i, x_i^+)\}_{i=1}^K$ | data set of transitions | TAC 2024 ($\mathcal{D}$, pairs $(z, y)$) | `X`, `U`, `Xnext`; {class}`~ddma.core.TransitionData` |
 | $z_i \sim \mu$ i.i.d.; runs with $x_k^+ = x_{k+1}$ | how the data were drawn: independent points of one law $\mu$ (Prop. 9 uses i.i.d. pairs of such points), or trajectories (any true transitions serve a worst-case model) | TAC 2024, Prop. 9; ADHS 2024 (`makdesi2024online`), Sec. 2 | {class}`~ddma.core.Sampling` (`"iid"`, `"trajectory"`, ...), {class}`~ddma.core.DataNeeds`; {doc}`../guides/data` |
@@ -1105,6 +1106,58 @@ bool(answer), answer.reasons  # False, and why
 {func}`~ddma.synthesis.omega.synthesize_omega` asks this question before it solves the game, see
 [Games](../guides/games.md). New features and new kinds can be registered
 ({func}`~ddma.core.register_goal_feature`, {func}`~ddma.core.register_relation_kind`).
+
+### When the real system may be a little late or early
+
+The model says that the gate is closed at 5.0 s; the real gate is closed at 5.1 s. Compared at the
+same moment, say 5.05 s, one is closed and the other is not. Compared **move by move**, they do the
+same thing and the real one is 0.1 s late. ddma can compare in this second way
+({mod}`ddma.core.delays`): both systems get a clock ({func}`~ddma.core.with_clock`), the time
+becomes a part of the output, and two states may be related only if
+
+$$
+\rho(y_c, y_a) \le \varepsilon \qquad\text{and}\qquad -e \le t_c - t_a \le l,
+$$
+
+with $e$ the most the real system may be early and $l$ the most it may be late
+({class}`~ddma.core.TimeTolerance`). This is the approximate (alternating) simulation of Tabuada
+2009 (Def. 9.2, 9.6) for outputs with a clock, with a condition that is not a distance when
+$e \ne l$, so the order of events and the number of moves carry
+over unchanged. Deadlines do not: the model has to meet a **harder** goal. Take $e = 0$ and
+$l = 0.3$ s.
+
+| goal for the real system | goal for the model | example |
+|---|---|---|
+| within $T$ from the start | within $T - l$ | 5 s becomes 4.7 s |
+| not before $a$ from the start | not before $a + e$ | 5 s stays 5 s |
+| within $T$ after another event | within $T - e - l$ | 5 s becomes 4.7 s |
+| safe from $a$ to $b$ on the clock | safe from $a - l$ to $b + e$ | 10 to 12 s becomes 9.7 to 12 s |
+
+With moves of fixed length $P$ the model counts moves, rounded down: for $P = 2$ s, "within 5 s"
+leaves 2 moves and "within 4 s" only 1. The rules are new in part (R-0236, R-0237, see the
+[register](../theory/index.md)).
+
+```python
+from ddma.core import TimedFormula, TimeTolerance, always, eventually
+
+alarm = TimedFormula.of("alarm")
+goal = always(alarm.implies(eventually("closed", 0, 5)))
+harder = goal.harder(TimeTolerance(late=0.3))  # closed within 4.7 s after the alarm
+harder.in_moves(2.0)  # the same as a formula that counts moves of 2 s
+```
+
+{func}`~ddma.core.carry_over` does this by itself for a relation with a time tolerance and returns
+the harder goal as `on_model`. Four things to keep in mind:
+
+- The limits are against the clock, not per move. Ten moves of 1.0 s answered by moves of 1.1 s end
+  1.0 s apart.
+- All parts of the system share one clock. If car 1 leaves a crossing at 10.0 s, car 2 enters at
+  10.1 s and only car 1 can be 0.2 s late, both can be inside. The model then needs a gap of 0.2 s
+  ({meth}`~ddma.core.TimeTolerance.gap_before`, R-0238, new), and a little more if leaving and
+  entering at the same instant counts as a conflict.
+- Write times as limits of a timed formula. A set of the goal that reads the clock ("$t$ between 3.9
+  and 4.1") is not shifted by the rules.
+- Nothing is said about the times between two moves, and "no controller exists" does not carry over.
 
 ### Which relation ddma's abstraction satisfies today
 

@@ -687,5 +687,10 @@ def value_from_dict(d):
             return ErrorRange(dec(d["lo"]), dec(d["hi"]))
         if d.get("type") == "per_step":
             return PerStep(tuple(value_from_dict(v) for v in d["values"]))
+        if d.get("type") == "timed_error":
+            from .delays import TimedError, TimeTolerance
+
+            t = d["time"]
+            return TimedError(value_from_dict(d["value"]), TimeTolerance(t["early"], t["late"]))
         raise ValueError(f"unknown precision value {d.get('type')!r}")
     return d

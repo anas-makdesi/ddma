@@ -163,6 +163,7 @@ def test_harness_quick(bas):
         "ddma.hierarchical_control.invariant.k3.measured",
         "ddma.jacobian_image.full_state.horizon",
         "ddma.knowledge.horizon",
+        "ddma.late_readings.knowledge.horizon",
         "ddma.measured.reading_cells.horizon",
         "ddma.reduced_control.bt.k1.measured",
         "ddma.reduced_control.bt.k2",
@@ -174,7 +175,8 @@ def test_harness_quick(bas):
     ]
     # the two grids for readings with an error run on the entries with sets["V"]
     # (tests/test_measured_control_compare.py)
-    names = [n for n in names if not n.startswith(("ddma.knowledge", "ddma.measured"))]
+    skip = ("ddma.knowledge", "ddma.measured", "ddma.late_readings")
+    names = [n for n in names if not n.startswith(skip)]
     r = cmp.compare(benchmarks=["bas7_control"], methods=names, raise_errors=True)
     by = {x.method: x for x in r.runs}
     assert all(x.status == "ok" for x in r.runs)
