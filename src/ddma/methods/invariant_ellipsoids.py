@@ -67,8 +67,8 @@ __all__ = [
 class EllipsoidCertificate:
     """What a search returns: the proven ``certificate``, the matrix ``P``, the gain ``K`` (None
     without one), the factor ``alpha`` of the inequality :math:`V^+ \\le \\alpha V + 1 - \\alpha`
-    (or :math:`V^+ \\le \\alpha V`), and the ``size`` that was made small or large. ``guarantee``: the
-    statement about runs that was asked for (None: ask ``certificate`` for one)."""
+    (or :math:`V^+ \\le \\alpha V`), and the ``size`` that was made small or large.
+    ``guarantee``: the statement about runs that was asked for (None: ask ``certificate``)."""
 
     certificate: Certificate
     P: np.ndarray

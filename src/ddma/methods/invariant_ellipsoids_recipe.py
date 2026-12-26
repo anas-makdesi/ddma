@@ -79,8 +79,8 @@ def _applies(b):
                 "search",
                 "O(p^3) per step of the solver and per alpha, p = n (n + 1) / 2 + m n",
                 None,
-                "derived: one semidefinite program with the unknowns X = P^-1 and Y = K X, matrices "
-                "with O(n + m) rows, dense linear algebra",
+                "derived: one semidefinite program with the unknowns X = P^-1 and Y = K X, "
+                "matrices with O(n + m) rows, dense linear algebra",
             ),
             ComplexityStep(
                 "check",
