@@ -43,9 +43,7 @@ Status: published (Lemmas 1 to 3, Thms. 1 to 3); the changes below are elementar
 ```python
 from ddma.methods.event_cones import HeldLinearLoop, cone_model, planar_cover
 
-loop = HeldLinearLoop.relative_error(
-    A=[[0, 1], [-2, 3]], B=[[0], [1]], K=[[1, -4]], alpha=0.05
-)
+loop = HeldLinearLoop.relative_error(A=[[0, 1], [-2, 3]], B=[[0], [1]], K=[[1, -4]], alpha=0.05)
 model = cone_model(loop, planar_cover(10), longest=1.0)
 model.interval_of([1.0, -0.05])  # (0.1730, 0.2415)
 model.precision  # 0.1133
