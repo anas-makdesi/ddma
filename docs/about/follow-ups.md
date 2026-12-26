@@ -20,7 +20,7 @@ Two points hold for many methods and are not repeated:
 |---|---|
 | [Liu and Ozay 2016](../methods/liu2016finite.md) | map of winning states, state count and timings; short delays for input vectors without a list, for models learned from data and with a report of when the input switched |
 | [Majumdar, Ozay and Schmuck 2020](../methods/majumdar2020abstraction.md) | boxes open on one side, so that a state on a cell face is told apart (block size 0.2); their refinement method and second example; Büchi goals at run time |
-| [Step lengths](../guides/time.md) | step lengths chosen by the system (event-triggered, timed abstractions); [distances that forgive small delays](../getting-started/concepts.md): one clock per part, events that change their order |
+| [Step lengths](../guides/time.md) | for steps that end at an event: the examples of Sharifi Kolarijani and Mazo 2018 (cones and linear matrix inequalities, timed automaton) and of Ding, Hashimoto and Takai 2023 (epidemic model), an entry in the comparison; [distances that forgive small delays](../getting-started/concepts.md): one clock per part, events that change their order |
 | [Implicit equations](../guides/implicit.md) | the reachability method of Althoff and Krogh with the 14-bus power grid; index above 1; limits on the solved variables in specifications |
 | [Sets](../guides/sets.md) | the other order reductions of Kopetzki et al. 2017 and the Chisci-based one of Scott et al. 2016; sampling of constrained zonotopes |
 | [Families of abstractions](../guides/families.md) | a yes from an abstraction that holds its input for several steps, counted for the original system when every step in between is checked |
@@ -112,6 +112,7 @@ Two points hold for many methods and are not repeated:
 | [Samari et al. 2026](../methods/samari2026smallgain.md) | the comparison with Swikir and Zamani 2019 on their ring of rooms; the journal version |
 | [Swikir and Zamani 2019](../methods/swikir2019compositional.md), [Saoud et al. 2021](../methods/saoud2021compositional.md) | long comparison runs of the two new networks; the journal versions |
 | [Apaza-Perez and Girard 2021](../methods/apazaperez2021compositional.md) | couplings that are not linear; neighbours that move during a step; promises that hold again after a neighbour's fault |
+| [Promises with a probability](../methods/lavaei2023compositional.md) | goals for ever; noise laws known only from samples; better numbers from neighbours that are described by more than one box; read Hampus and Nyberg 2026 (A Theory of Probabilistic Contracts) in full |
 | [Gleizer and Mazo 2021](../methods/gleizer2021computing.md) | lengthen only the strings on the best cycle, as their journal version does (more columns with three states); disturbances; several loops on one network |
 
 ## Model reduction
