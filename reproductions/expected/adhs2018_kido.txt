@@ -1,0 +1,24 @@
+1. converter: nu = 0.41 gives eps1 = 0.0294176 (printed 0.0294176)
+   nu on the safe set: at most 0.4156, at least 0.4092 (printed 0.41)
+   eps1 with the proven nu and the exact constants of M: 0.02982
+2. can the system without delay stay in the safe set shrunk by r on every side?
+   r = 0.0000: from at most 48.9 % of the shrunk set
+   r = 0.0100: from at most 36.8 % of the shrunk set
+   r = 0.0200: from at most 20.8 % of the shrunk set
+   r = 0.0290: from at most 0.0 % of the shrunk set
+   r = 0.0294: from at most 0.0 % of the shrunk set
+3. controllers for the late converter that read the state every period
+   delta0 = 0.0002: precision 0.02365 = 0.01165 (delay) + 0.01200 (lattice), 2924955 points, 73221 winning in the safe set
+   100 runs of 300 periods, twice: a state left the set: False
+   delta0 = 0.0005: precision 0.05512 = 0.02912 (delay) + 0.02600 (lattice), 623705 points, 252845 winning in the set enlarged by 0.0551
+   100 runs of 300 periods, twice: a state left the set: False
+4. water tank
+   printed mu = 1.6330, nu' = 2.94: eps = 0.747677 (printed 0.747678)
+   V_ON <= mu V_OFF needs mu = 1.8022; at x = 1, y = 1.1 the ratio is 1.8015
+   nu' = 2.9394 (V_ON 2.9394, V_OFF 2.7360)
+   eps with these constants: 0.8898
+   after 1 switches: 0.2939
+   after 2 switches: 0.4908
+   after 5 switches: 0.7700
+   OFF from level 5.75 upwards, else ON: stays in [1.890, 9.110]: True
+   largest error in 2000 runs of 200 periods: 0.147
