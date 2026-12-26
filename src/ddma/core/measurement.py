@@ -110,7 +110,7 @@ class Measurement(Protocol):
     - ``box_range(x_lo, x_hi, lo, hi, u_lo, u_hi)``: bounds ``(least, most)``, (cells, boxes)
       each, on the probability that a reading lies in the closed box ``[lo, hi]``, over all states
       of each cell;
-    - ``read(x, rng, u, error)``: one reading per row of ``x`` (for simulation). ``error``: the
+    - ``read(x, rng, u=, error=)``: one reading per row of ``x`` (for simulation). ``error``: the
       part of the error with a hard limit;
     - ``describe()``, ``to_dict()``.
     """
@@ -136,7 +136,7 @@ class Measurement(Protocol):
         """Lowest and highest probability of the reading boxes ``[lo, hi]`` per cell."""
         ...
 
-    def read(self, x, rng=None, u=None, error=None):
+    def read(self, x, rng=None, *, u=None, error=None):
         """One reading per row of ``x``."""
         ...
 
@@ -295,7 +295,7 @@ class BoxMeasurement:
         most = np.all((rlo <= hi) & (rhi >= lo), axis=2)
         return least.astype(float), most.astype(float)
 
-    def read(self, x, rng=None, u=None, error=None):
+    def read(self, x, rng=None, *, u=None, error=None):
         """Readings of the rows of ``x`` (k, n_x): ``x_I + v`` with ``v`` drawn uniformly from
         the error box (``rng``: a NumPy generator; None draws with a fresh default one), or
         the given ``error`` (k, n_y) (checked to lie in the box). ``u`` is not used."""
@@ -693,6 +693,11 @@ class MeasuredController:
         self.target = None if target is None else np.asarray(target, bool).ravel()
 
     @property
+    def seen(self):
+        """What the controller sees (:class:`ddma.core.Observation`)."""
+        return self.abstraction.seen
+
+    @property
     def guarantee(self):
         """``SpecificationSatisfied`` ("safety" for a controller without values, otherwise
         "reached and known", :data:`ddma.core.REACHED_AND_KNOWN`)
@@ -723,7 +728,8 @@ class MeasuredController:
                 "set) [elementary]; holds at the sampling instants, from every state whose "
                 "first reading falls in a winning cell (every later reading then falls in a "
                 "successor cell, which is winning)"
-            ),
+            )
+            + self.seen.caveat,
         )
 
     def cell(self, y) -> int:
@@ -757,7 +763,9 @@ class MeasuredController:
 
     def closed_loop(self, x0, step, n_steps: int, rng=None, pick: str = "first"):
         """Simulate the loop: read, choose, step. ``step(x, u) -> x_next`` (one state (n,),
-        one input (m,)), ``rng`` draws the measurement errors (uniform in the box). Stops early
+        one input (m,)), ``rng`` draws the measurement errors
+        (:meth:`Measurement.read`: uniform in the box; for a :class:`ddma.core.NoisySensor` its
+        noise, with the offset at the centre of its box). Stops early
         when a reading falls in the target. Returns ``(xs, ys, us)``: states (T+1, n), readings
         (T+1 or T, n_y), inputs (T, m)."""
         rng = np.random.default_rng() if rng is None else rng

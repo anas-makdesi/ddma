@@ -44,6 +44,11 @@ class PlanController:
     sensed: SensedAbstraction
     guarantee: Guarantee
 
+    @property
+    def seen(self):
+        """What the controller sees (:class:`ddma.core.Observation`)."""
+        return self.sensed.seen
+
     def start(self, y=None) -> int:
         """The first line; ``y``: the reading before the first input, if the plan uses one."""
         return self.plan.first_line(None if y is None else self.sensed.reading(y))
@@ -75,7 +80,7 @@ class PlanController:
 
         def read(t, X, U):
             e = None if offset is None else offset(t, X)
-            return S.reading(S.sensor.read(X, rng, U, e))
+            return S.reading(S.sensor.read(X, rng, u=U, error=e))
 
         if S.model.first is None:
             line = np.full(len(X), plan.start)

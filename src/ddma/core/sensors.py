@@ -155,7 +155,7 @@ class NoisySensor:
         U = np.atleast_2d(np.asarray(u, float))
         return X, np.broadcast_to(U, (X.shape[0], U.shape[1]))
 
-    def read(self, x, rng=None, u=None, error=None) -> np.ndarray:
+    def read(self, x, rng=None, *, u=None, error=None) -> np.ndarray:
         """One random reading per row of ``x``, (k, n_y). ``error``: the value of :math:`e`, in
         :math:`E` (default: its centre)."""
         rng = np.random.default_rng() if rng is None else rng
@@ -196,7 +196,13 @@ class NoisySensor:
                 f"the law {type(self.law).__name__} gives no probabilities over a cell; a sensor "
                 "known only from samples is not supported yet"
             )
-        return self.law.box_range(lo, hi, *self._enclosed(x_lo, x_hi, u_lo, u_hi))
+        m_lo, m_hi, s_lo, s_hi = self._enclosed(x_lo, x_hi, u_lo, u_hi)
+        if self.offset is not None or self.map_box is not None:
+            # a coordinate without noise is 0 or 1: the sums that place it are rounded outward
+            still = s_hi == 0
+            m_lo = np.where(still, np.nextafter(m_lo, -np.inf), m_lo)
+            m_hi = np.where(still, np.nextafter(m_hi, np.inf), m_hi)
+        return self.law.box_range(lo, hi, m_lo, m_hi, s_lo, s_hi)
 
     def _enclosed(self, x_lo, x_hi, u_lo=None, u_hi=None) -> tuple:
         """``(m_lo, m_hi, s_lo, s_hi)``: bounds of :math:`h(x, u) + e` and of the scale over each
@@ -250,6 +256,7 @@ class NoisySensor:
             v_lo, v_hi = self._noise_limits()
             e_lo = np.minimum(_times(s_lo, v_lo), _times(s_hi, v_lo))[0]
             e_hi = np.maximum(_times(s_lo, v_hi), _times(s_hi, v_hi))[0]
+            noise = np.maximum(np.abs(e_lo), np.abs(e_hi))  # the offset may cancel it
             if self.offset is not None:
                 e_lo, e_hi = e_lo + self.offset.lo, e_hi + self.offset.hi
             z_lo, z_hi = ylo - e_hi, yhi - e_lo
@@ -259,10 +266,13 @@ class NoisySensor:
                 rest_lo, rest_hi = up @ Xlo[0] + down @ Xhi[0], up @ Xhi[0] + down @ Xlo[0]
                 a, b = (z_lo[:, i] - rest_hi) / C[i, j], (z_hi[:, i] - rest_lo) / C[i, j]
                 a, b = np.minimum(a, b), np.maximum(a, b)
-                if C[i, j] != 1.0 or np.any(others):  # rounding of the sums and the quotient
-                    size = np.abs(C[i]) @ np.maximum(np.abs(Xlo[0]), np.abs(Xhi[0]))
-                    size = 1e-14 * C.shape[1] * size / abs(C[i, j])
-                    a, b = a - size - 1e-14 * np.abs(a), b + size + 1e-14 * np.abs(b)
+                # rounding of the reading, the sums and the quotient: a few units in the last
+                # place of the largest term
+                size = np.abs(others) @ np.maximum(np.abs(Xlo[0]), np.abs(Xhi[0]))
+                size += np.maximum(np.abs(ylo[:, i]), np.abs(yhi[:, i]))
+                size = size + np.maximum(np.abs(e_lo[i]), np.abs(e_hi[i])) + noise[i]
+                size *= 1e-15 * (C.shape[1] + 1) / abs(C[i, j])
+                a, b = a - size, b + size
                 xlo[:, j], xhi[:, j] = np.maximum(xlo[:, j], a), np.minimum(xhi[:, j], b)
         ok &= np.all(xlo <= xhi, axis=1)
         xlo[~ok], xhi[~ok] = Xlo[0], Xhi[0]

@@ -319,3 +319,65 @@ def test_reached_but_not_known():
     assert BOUNDED.read(x, error=[[-0.2]])[0] == pytest.approx(y)
     assert 20.1 >= warm.lo[0] and not c.knows_reached(y)
     assert c.knows_reached([20.5]) and not c.knows_reached([20.2])
+
+
+# ------------------------------------------------------------- repairs after the first review
+def test_a_random_sensor_says_with_probability_one():
+    for sensor, random in ((BOUNDED, False), (UNIFORM, True)):
+        m = build_measured_abstraction(ORACLE, sensor, X, INPUTS, [40])
+        c = MeasuredController(ddma.safety(m, cells_inside(m, SAFE)))
+        assert ("probability 1" in c.guarantee.note) == random
+        assert c.seen.sensor is sensor and seen_by(c) is c.seen
+
+
+def test_reached_and_known_answers_reached():
+    from ddma.core import Guarantee, SpecificationSatisfied
+    from ddma.core.answers import NO, YES, AnswerPiece, Answers
+    from ddma.core.guarantees import NoController
+
+    grid, cells = GRID([0.0], [1.0], [2]), np.array([True, False])
+    known = AnswerPiece(grid, cells, YES, Guarantee(SpecificationSatisfied(REACHED_AND_KNOWN)))
+    assert len(Answers("reach_avoid", [known]).pieces) == 1
+    reached = AnswerPiece(grid, cells, YES, Guarantee(SpecificationSatisfied("reach_avoid")))
+    never = AnswerPiece(grid, cells, NO, Guarantee(NoController(REACHED_AND_KNOWN)))
+    for goal, piece in ((REACHED_AND_KNOWN, reached), ("reach_avoid", never)):
+        with pytest.raises(ValueError, match="cannot answer"):
+            Answers(goal, [piece])
+
+
+@pytest.mark.parametrize("gain, shift", [(1e-6, 1.0), (1e-3, 1.0), (1.0, 1e6), (None, 1e9)])
+def test_no_state_is_lost_to_rounding(gain, shift):
+    """States at which the extreme reading was taken stay in the box, also when a large offset
+    cancels almost everything."""
+    rng = np.random.default_rng(4)
+    noise, E = UniformNoise(Box([-0.1], [0.1])), Box([shift], [shift + 0.1])
+    s = (
+        NoisySensor(noise, offset=E)
+        if gain is None
+        else NoisySensor.linear([[gain]], noise, offset=E)
+    )
+    space, x = Box([0.0], [10.0]), rng.uniform(0, 10, (500, 1))
+    for e, v in ((E.lo, -0.1), (E.hi, 0.1)):
+        y = (1.0 if gain is None else gain) * x + e + v
+        lo, hi, ok = s.consistent_box(y, y, space)
+        assert ok.all() and np.all((lo <= x) & (x <= hi))
+
+
+def test_the_verdict_does_not_look_back():
+    """0 -> 1 or 2, 1 -> 3, 2 -> 4, target {1, 4}. When the reading of instant 1 is lost, only
+    the next one tells whether the target was reached then: not reached and known (R-0303)."""
+    from ddma.core.finite import ExplicitTransitions
+
+    succ = [1, 2, 3, 4, 3, 4]  # of 0 (two), 1, 2, 3, 4
+    plant = ExplicitTransitions(np.ones((5, 1), bool), [0, 2, 3, 4, 5, 6], succ)
+    target = np.array([False, True, False, False, True])
+    assert ddma.reach_avoid(plant, target).domain[0]
+    lost = LostReadings(plant, ONE_LOST)
+    inside = np.array([target[list(q)].all() for q in lost.sets])
+    assert ddma.reach_avoid(lost, inside).domain[lost.single].tolist() == [
+        False,
+        True,
+        True,
+        False,
+        True,
+    ]

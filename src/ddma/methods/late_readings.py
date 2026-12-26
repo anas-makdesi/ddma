@@ -361,7 +361,8 @@ class LateReadingController:
             + "holds at the sampling instants, from instant 0 on, from every true state that "
             "LateReadingController.guaranteed accepts, when the safe and target masks mark "
             "only abstract states all of whose true states lie in the set [elementary]; "
-            f"the input that acts before the first chosen one is input {self.initial_input}",
+            f"the input that acts before the first chosen one is input {self.initial_input}"
+            + self.seen.caveat,
         )
 
     def _start(self, q) -> int:
@@ -484,8 +485,9 @@ def late_reach_avoid_known(
     sometimes lost readings. The controller names an instant at which the system was in the target
     (:data:`ddma.core.REACHED_AND_KNOWN`); with late readings it can do so only
     ``delays.sensor_steps`` periods after that instant, and nothing is claimed about the state in
-    between. So the target is also reached in the usual sense. From other starts the system may
-    reach it without the controller knowing; those are not found (R-0303).
+    between. So the target is also reached in the usual sense. The verdict on an instant uses only
+    readings taken up to that instant. From other starts the system may reach the target without
+    the controller knowing, or only knowing it from later readings; those are not found (R-0303).
 
     ``target``: mask of the states of the model all of whose true states are in the
     target; ``avoid``: mask of those with *some* true state in the set to avoid
@@ -525,6 +527,11 @@ class LateHorizonController:
     def __post_init__(self):
         self.reader = _reader(self.model, self.initial_input)
         self._rng = np.random.default_rng(0)
+
+    @property
+    def seen(self) -> Observation:
+        """What the controller sees."""
+        return replace(self.reader.seen, delay=self.delays.sensor_steps)
 
     @property
     def horizon(self) -> int:

@@ -126,7 +126,9 @@ class Observation:
     def chances(self, xlo, xhi, ylo, yhi, u_lo=None, u_hi=None):
         """``(least, most)``, (cells, boxes) each: bounds on the probability that a reading taken
         at a state of the cell ``[xlo, xhi]`` lies in the box ``[ylo, yhi]``, whatever the part
-        of the error with a hard limit does. ``u_lo``, ``u_hi``: the inputs, for a sensor that
+        of the error with a hard limit does. The boxes are closed, so two boxes that share an edge
+        both count a reading on it; :func:`~ddma.core.reading_ranges` gives the numbers for boxes
+        that split the readings. ``u_lo``, ``u_hi``: the inputs, for a sensor that
         depends on them."""
         sensor = self.sensor_for(np.shape(xlo)[-1])
         return sensor.box_range(xlo, xhi, ylo, yhi, u_lo, u_hi)
@@ -136,7 +138,18 @@ class Observation:
         state itself is copied, without using ``rng``."""
         if self.sensor is None:
             return np.array(np.atleast_2d(x), float)
-        return self.sensor.read(x, rng, u)
+        return self.sensor.read(x, rng, u=u)
+
+    @property
+    def caveat(self) -> str:
+        """What a guarantee for the worst case has to add for this sensor: with random noise that
+        has a hard limit it holds with probability 1 (R-0303, item 2). Otherwise empty."""
+        if getattr(self.sensor, "law", None) is None:
+            return ""
+        return (
+            "; the noise of the readings keeps its hard limit with probability 1, and so all of "
+            "this holds with probability 1 (R-0303)"
+        )
 
     # --------------------------------------------------------------------------------- records
     def describe(self) -> str:

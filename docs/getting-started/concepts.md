@@ -1122,7 +1122,7 @@ bool(answer), answer.reasons  # False, and why
 controller noticed does not matter. The name of the goal is `reach_avoid`.
 
 **Reached and known** means that, moreover, the controller names an instant at which the system was in
-the target ({data}`ddma.core.REACHED_AND_KNOWN`, `reach_avoid_known`). This is a goal of its own, and it is harder.
+the target ({data}`ddma.core.REACHED_AND_KNOWN`, `reach_avoid_known`), from the readings taken up to that instant. This is a goal of its own, and it is harder.
 A robot vacuum has cleaned the spot when it was there. A parcel may only be dropped when the robot
 is sure to be at the right door.
 

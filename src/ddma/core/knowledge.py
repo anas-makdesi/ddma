@@ -702,6 +702,11 @@ class KnowledgeController:
         self._first = False
 
     @property
+    def seen(self):
+        """What the controller sees (:class:`ddma.core.Observation`)."""
+        return self.abstraction.seen
+
+    @property
     def guarantee(self):
         """``SpecificationSatisfied`` for the loop in which the controller reads the
         measurement and keeps its knowledge box: the box invariant (R-0076) makes the boxes a
@@ -727,7 +732,8 @@ class KnowledgeController:
                 "lie in the safe set: pass it as safe), when the safe or target boxes were "
                 "labelled with KnowledgeAbstraction.inside [elementary]; exact arithmetic up "
                 "to the rounding tolerance SNAP"
-            ),
+            )
+            + self.seen.caveat,
         )
 
     def start(self, y) -> int:

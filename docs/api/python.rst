@@ -3677,7 +3677,7 @@ Controllers that read the state with an error (core requirement 1, CR-6):
 .. automodule:: ddma.core.observation
    :no-members:
 .. autoclass:: ddma.core.Observation
-   :members: of, exact, lossy, without, sensor_for, possible_states, possible_readings, chances, read, describe, to_dict
+   :members: of, exact, lossy, without, sensor_for, possible_states, possible_readings, chances, read, caveat, describe, to_dict
 .. autofunction:: ddma.core.seen_by
 .. autodata:: ddma.core.REACHED_AND_KNOWN
 
@@ -3694,7 +3694,7 @@ Controllers that read the state with an error (core requirement 1, CR-6):
 .. autofunction:: ddma.core.cells_meeting
 .. autofunction:: ddma.core.label_readings
 .. autoclass:: ddma.core.MeasuredController
-   :members: guarantee, cell, in_domain, knows_reached, allowed_inputs, closed_loop
+   :members: guarantee, seen, cell, in_domain, knows_reached, allowed_inputs, closed_loop
 
 Controllers that remember their readings (core requirement 1, CR-6, step 2):
 
@@ -3707,7 +3707,7 @@ Controllers that remember their readings (core requirement 1, CR-6, step 2):
 .. autoclass:: ddma.core.KnowledgeAbstraction
    :members: n_states, n_inputs, enabled, finite_transitions, boxes, inside, meeting, reading_cell, update, update_lost, relation, guarantee, method_parameters
 .. autoclass:: ddma.core.KnowledgeController
-   :members: guarantee, start, observe, in_domain, knows_reached, choose, closed_loop, guaranteed
+   :members: guarantee, seen, start, observe, in_domain, knows_reached, choose, closed_loop, guaranteed
 
 Symmetries (core requirement 11, CR-10):
 
