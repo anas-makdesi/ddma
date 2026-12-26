@@ -1514,6 +1514,33 @@ R-0184); see :doc:`../methods/alur1994theory`.
 .. autofunction:: ddma.methods.timed_automata.clock_regions
 .. autofunction:: ddma.methods.timed_automata.region_bound
 
+Timed automata with zones (``ddma.methods.clock_zones``)
+--------------------------------------------------------
+
+Which locations of a timed automaton can be reached, with sets of clock readings (Behrmann, Bouyer,
+Larsen and Pelánek 2006; R-0220); see :doc:`../methods/behrmann2006lower`.
+
+.. automodule:: ddma.methods.clock_zones
+   :no-members:
+
+.. autofunction:: ddma.methods.clock_zones.reach
+.. autoclass:: ddma.methods.clock_zones.ZoneReach
+.. autoclass:: ddma.methods.clock_zones.ZoneGraph
+   :members: n_states, n_edges, zone, reachable, find, run, letters, finite_transitions, as_abstraction
+.. autoclass:: ddma.methods.clock_zones.ZoneRun
+.. autoclass:: ddma.methods.clock_zones.ZoneMembership
+   :members: contains
+.. autofunction:: ddma.methods.clock_zones.with_invariants
+.. autoclass:: ddma.methods.clock_zones.Zone
+   :members: where, is_empty, contains, includes, describe
+.. autofunction:: ddma.methods.clock_zones.extrapolate
+.. autodata:: ddma.methods.clock_zones.EXTRAPOLATIONS
+   :no-value:
+.. autofunction:: ddma.methods.clock_zones.simulated
+.. autofunction:: ddma.methods.clock_zones.clock_bounds
+.. autoclass:: ddma.methods.clock_zones.ClockBounds
+   :members: at
+
 Is there an accepting run? (``ddma.synthesis.emptiness``)
 ---------------------------------------------------------
 
