@@ -34,6 +34,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..core.finite import ExplicitTransitions, as_finite
+from ..core.goals import tree_goal_needs
 from ..core.guarantees import Guarantee
 from ..core.progress import ProgressFact
 
@@ -63,6 +64,11 @@ class CTLFormula:
         """The names in the formula, in the order they appear."""
         own = (self.name,) if self.op == "ap" else ()
         return tuple(dict.fromkeys(own + tuple(n for a in self.args for n in a.propositions())))
+
+    def goal_needs(self) -> frozenset:
+        """What the formula speaks of (:mod:`ddma.core.goals`): the tree of runs, "for all runs"
+        and "for some run" (a negation swaps the two), and the next step if it is used."""
+        return tree_goal_needs(self, {"AX", "AU"}, {"EX", "EU"}, {"AX", "EX"})
 
     def __str__(self) -> str:
         """The formula as text; :func:`parse_ctl` reads it back."""

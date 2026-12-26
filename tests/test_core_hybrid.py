@@ -532,8 +532,9 @@ def test_refusals():
     with pytest.raises(NotImplementedError, match="until_event"):
         build_hybrid_abstraction(until, X, flows=flows)
     assert not until.rule.assumptions(H)[0].certified
-    with pytest.raises(NotImplementedError, match="one jump"):
-        build_hybrid_abstraction(HybridStep(H, StepRule(period=1, max_jumps=2)), X, flows=flows)
+    for bad in (0, 1.5):
+        with pytest.raises(ValueError, match="max_jumps"):
+            StepRule(period=1, max_jumps=bad)
     chance = HybridSystem(H.modes, H.systems, H.regions, (ModeJump(0, 1, chosen_by="chance"),))
     with pytest.raises(NotImplementedError, match="chance"):
         build_hybrid_abstraction(HybridStep(chance, S.rule), X, flows=flows)
@@ -695,3 +696,337 @@ def test_old_grid_builder_refuses_unbounded_cells():
     with pytest.raises(ValueError, match="bounded cells"):
         build_oracle_abstraction(One(), X, [[0.0]], UnboundedGrid([[0, 1, INF], [0, 1, INF]]))
     assert UnboundedGrid([[0, 2.0**60, INF]]).shape == (2,)
+
+
+# ------------------------------------------------------- several jumps in one step (R-0230)
+def thermostat(max_jumps, period=2.0, h=0.25):
+    """A heater whose thermostat turns it off at 21.5 degrees and on again at 20.5; one degree
+    per minute both ways. Nothing for the controller."""
+    on, off = Box([18], [21.5]), Box([20.5], [23])
+    flows = (RateFlow([-1.0]), RateFlow([1.0]))
+    H = HybridSystem(
+        modes=["off", "on"],
+        systems=(flows[0].system(off), flows[1].system(on)),
+        jumps=(
+            ModeJump("on", "off", Box([21.5], [INF]), chosen_by="environment"),
+            ModeJump("off", "on", Box([-INF], [20.5]), chosen_by="environment"),
+        ),
+        flows=tuple(f.flow for f in flows),
+    )
+    X = (
+        RectangularPartition([np.arange(20.5, 23 + h / 2, h)]),
+        RectangularPartition([np.arange(18, 21.5 + h / 2, h)]),
+    )
+    return HybridStep(H, StepRule(period=period, max_jumps=max_jumps)), flows, X
+
+
+def test_thermostat_off_and_on_again_in_one_step():
+    S, flows, X = thermostat(3)
+    A = build_hybrid_abstraction(S, X, flows=flows, inside="tubes")
+    assert A.transitions.enabled_mask.all()
+    # on at 21: off after half a minute, on again one minute later, and back at 21
+    z = S.step((ON, np.array([21.0])), [0], event=[(0, 0.5), (1, 1.5)])
+    assert z[0] == ON and z[1] == pytest.approx([21.0])
+    # the start cell 21 to 21.25 comes back to itself, up to the cell that touches it
+    succ = A.transitions.successors(A.state_of("on", [21.1]), 0)
+    assert [(m, lo[0], hi[0]) for m, lo, hi in map(A.cell_of, succ)] == [
+        (ON, 21.0, 21.25), (ON, 21.25, 21.5),
+    ]  # fmt: skip
+    assert A.guarantee.results == ("R-0181", "R-0230") and not A.guarantee.conditional()
+    # a goal that holds at all times from every state in it; off at exactly 21.5 is a state
+    # too, so the goal goes one cell further than the thermostat
+    goal = Box([20.5], [21.75])
+    B, scope = A.restrict(goal, "all_times")
+    C = ddma.safety(B, B.states_inside(goal))
+    assert scope.all_times and np.array_equal(C.domain, A.states_inside(goal))
+    # at 21.5 degrees the switch falls on the start, the middle and the end of the step
+    assert S.step((ON, np.array([21.5])), [0], event=[(0, 0), (1, 1), (0, 2)])[0] == OFF
+    with pytest.raises(ValueError, match="give the time"):
+        S.step((ON, np.array([21.0])), [0], event=(0, None))
+    for K, many in ((1, "twice"), (2, "more than 2 times")):
+        S, flows, X = thermostat(K)
+        with pytest.raises(ValueError, match=f"could jump {many} in one step.*Raise max_jumps"):
+            build_hybrid_abstraction(S, X, flows=flows, inside="tubes")
+    with pytest.raises(ValueError, match="3 jumps in one step, but max_jumps is 2"):
+        S.step((ON, np.array([21.5])), [0], event=[(0, 0), (1, 1), (0, 2)])
+
+
+def test_controller_and_thermostat_in_one_step():
+    """The controller may turn the heater on early; the thermostat then turns it off, and on."""
+    S, flows, X = thermostat(3)
+    H = S.hybrid
+    H = HybridSystem(H.modes, H.systems, H.regions, H.jumps + (ModeJump("off", "on"),), H.flows)
+    for K, possible in ((1, False), (2, True)):
+        A = build_hybrid_abstraction(
+            HybridStep(H, StepRule(period=0.75, max_jumps=K)), X, flows=flows, inside="tubes"
+        )
+        p, q = A.rows[:, 0].tolist().index(3), A.state_of("off", [21.1])
+        assert A.transitions.enabled_mask[q, p] == possible
+        if not possible:
+            assert "same step" in A.reasons[A.reason[q, p]]
+    z = A.step.step((OFF, np.array([21.1])), [3], event=(0, 0.4))
+    assert z[0] == OFF and z[1] == pytest.approx([21.15])
+    assert A.state_of(*z) in A.transitions.successors(q, p)
+    # at 20.5 the thermostat may be faster, and then the order cannot be carried out
+    low = A.state_of("off", [20.6])
+    assert not A.transitions.enabled_mask[low, p]
+
+
+def test_jumps_without_end_stop_the_build():
+    """Two modes that hand the state to each other at once: no max_jumps is enough."""
+    X = Box([0.0], [1.0])
+    f = RateFlow([0.0])
+    jumps = (ModeJump(0, 1, chosen_by="environment"), ModeJump(1, 0, chosen_by="environment"))
+    H = HybridSystem(2, (f.system(X),) * 2, jumps=jumps)
+    for K in (1, 2, 5):
+        with pytest.raises(ValueError, match="one too many"):
+            build_hybrid_abstraction(
+                HybridStep(H, StepRule(period=1.0, max_jumps=K)),
+                RectangularPartition([[0, 1]]), flows=f, inside="tubes",
+            )  # fmt: skip
+
+
+def test_several_jumps_at_one_instant_of_discrete_modes():
+    X = Box([0.0], [4.0])
+    s = _discrete(0.0, X)
+    up = AffineReset([[1.0]], [1.0])
+    jumps = tuple(ModeJump(i, i + 1, Box([0], [3]), up, "environment") for i in (0, 1))
+    H = HybridSystem(3, (s,) * 3, jumps=jumps)
+    grid = RectangularPartition([[0, 1, 2, 3, 4]])
+    for order in ("jump_first", "flow_first"):
+        A = build_hybrid_abstraction(HybridStep(H, StepRule(order, max_jumps=2)), grid)
+        succ = A.transitions.successors(A.state_of(0, [0.5]), 0)
+        assert {A.cell_of(q)[0] for q in succ} == {0, 1, 2}
+        z = A.step.step((0, [0.5]), [0], event=[(0, 0), (1, 0)])
+        assert z[0] == 2 and z[1].tolist() == [2.5]
+        assert A.step.step((0, [0.5]), [0], event=(0, None))[0] == 1  # no time is needed here
+        assert A.step.disturbance.support.contains(((0,), None))
+        once = StepRule(order, max_jumps=2, environment="step_instants")
+        B = build_hybrid_abstraction(HybridStep(H, once), grid)
+        succ = B.transitions.successors(B.state_of(0, [0.5]), 0)
+        assert {B.cell_of(q)[0] for q in succ} == {0, 1}
+        with pytest.raises(ValueError, match="at most once at an instant"):
+            B.step.step((0, [0.5]), [0], event=[(0, 0), (1, 0)])
+
+
+# -- all runs on a grid of points: rates -1, 0, 1 and everything else a multiple of 1/4
+TICK = 0.25
+
+
+class Plain:
+    """Bounds that know the end and the tube of the whole step only."""
+
+    def __init__(self, f):
+        self.flow_box, self.assumptions = f.flow_box, f.assumptions
+
+
+class Pieces(Plain):
+    """Bounds that also know the tube between two times, but not when a set is met."""
+
+    def __init__(self, f):
+        super().__init__(f)
+        self.tube_between = f.tube_between
+
+
+def random_hybrid(rng, n):
+    """A random system with two or three modes in the box from 0 to 3."""
+    M = int(rng.integers(2, 4))
+
+    def box(least):
+        lo = rng.integers(0, 13 - least, n)
+        return Box(lo * TICK, np.minimum(lo + least + rng.integers(0, 9, n), 12) * TICK)
+
+    regions = [
+        Box(np.zeros(n), np.full(n, 3.0)) if rng.random() < 0.5 else box(6) for _ in range(M)
+    ]
+    flows = [RateFlow(rng.integers(-1, 2, n).astype(float)) for _ in range(M)]
+    jumps = []
+    for _ in range(int(rng.integers(1, 5))):
+        a, b = rng.choice(M, 2, replace=rng.random() < 0.2)
+        guard = box(0)
+        if rng.random() < 0.7:  # a wall of the region
+            i, R = int(rng.integers(n)), regions[a]
+            lo, hi = R.lo.copy(), R.hi.copy()
+            lo[i] = hi[i] = (lo if rng.random() < 0.5 else hi)[i]
+            guard = Box(lo, hi)
+        reset = None
+        if rng.random() < 0.6:
+            reset = AffineReset.assign(n, {int(rng.integers(n)): float(rng.integers(13) * TICK)})
+        by = "control" if rng.random() < 0.35 else "environment"
+        jumps.append(ModeJump(int(a), int(b), guard, reset, by))
+    H = HybridSystem(
+        M, tuple(f.system(R) for f, R in zip(flows, regions)), tuple(regions), tuple(jumps),
+        flows=tuple(f.flow for f in flows),
+    )  # fmt: skip
+    return H, flows
+
+
+def all_runs(S, z, a):
+    """The ends of all runs from the point ``z`` under the order ``a`` whose jumps fall on
+    multiples of 1/4, or None when one of them blocks, lands outside a region or could make
+    more than ``max_jumps`` jumps (R-0230, "possible")."""
+    H, rule = S.hybrid, S.rule
+    N, K, first = round(rule.period / TICK), rule.max_jumps, rule.order == "jump_first"
+    anytime = rule.environment == "anytime"
+    rate = [H.flow((m, np.zeros(H.systems[m].n_x)), None, 1.0)[1] for m in range(H.modes.n)]
+    ends, seen = set(), set()
+
+    class Bad(Exception):
+        pass
+
+    def go(m, x, k, used, theirs, ordered):
+        """At tick ``k``; ``theirs``: jumps of the surroundings at the step instant."""
+        if (m, x, k, used, theirs, ordered) in seen:
+            return
+        seen.add((m, x, k, used, theirs, ordered))
+        p = np.array(x)
+        at_instant = k == (0 if first else N)
+        open_ = [
+            i for i, e in enumerate(H.jumps)
+            if e.chosen_by == "environment" and e.source == m and e.in_guard(p)
+            and (anytime or (at_instant and theirs == 0))
+        ]  # fmt: skip
+
+        def jump(i, ordered):
+            e = H.jumps[i]
+            y = e.apply(p)
+            if used == K or not H.regions[e.target].contains(y):
+                raise Bad
+            go(e.target, tuple(y), k, used + 1, theirs + (i in open_), ordered)
+
+        for i in open_:
+            jump(i, ordered)
+        if a and not ordered and at_instant:  # now the order must be possible
+            e = H.jumps[a - 1]
+            if e.source != m or not e.in_guard(p):
+                raise Bad
+            jump(a - 1, True)
+            return
+        if k == N:
+            ends.add((m, x))
+            return
+        y = p + TICK * rate[m]
+        if H.regions[m].contains(y):
+            go(m, tuple(y), k + 1, used, theirs, ordered)
+        elif not open_:
+            raise Bad
+
+    try:
+        go(z[0], tuple(z[1]), 0, 0, 0, False)
+    except Bad:
+        return None
+    return ends
+
+
+def check_all_runs(A, rng, n):
+    """Every enabled pair is possible at the points tried, and all ends lie in successors.
+    Returns the number of ends checked."""
+    pairs = np.argwhere(A.transitions.enabled_mask)
+    count = 0
+    for q, p in pairs[rng.permutation(len(pairs))[:n]]:
+        m, lo, hi = A.cell_of(q)
+        R = A.step.hybrid.regions[m]
+        lo, hi = np.maximum(lo, R.lo), np.minimum(hi, R.hi)
+        x = lo + TICK * np.array([rng.integers(0, round(w / TICK) + 1) for w in hi - lo])
+        if A.state_of(m, x) != q:
+            continue
+        ends = all_runs(A.step, (m, x), int(A.rows[p, 0]))
+        assert ends is not None, (m, x, A.rows[p])
+        succ = set(A.transitions.successors(q, p).tolist())
+        for z in ends:
+            assert A.state_of(*z) in succ, (m, x, A.rows[p], z)
+        count += len(ends)
+    return count
+
+
+def random_case(rng):
+    """A random step (rule and system) with its grid and bounds."""
+    n = int(rng.integers(1, 3))
+    H, flows = random_hybrid(rng, n)
+    rule = StepRule(
+        "jump_first" if rng.random() < 0.6 else "flow_first",
+        period=float(rng.integers(2, 9) * TICK),
+        max_jumps=int(rng.integers(1, 5)),
+        environment="anytime" if rng.random() < 0.8 else "step_instants",
+    )
+    return HybridStep(H, rule), RectangularPartition([np.arange(0, 3.5, 0.5)] * n), flows
+
+
+def test_all_runs_of_random_systems():
+    rng = np.random.default_rng(5)
+    built = ends = 0
+    for _ in range(150):
+        S, X, flows = random_case(rng)
+        models = []
+        for bounds in (flows, [Pieces(f) for f in flows], [Plain(f) for f in flows]):
+            try:
+                A = build_hybrid_abstraction(S, X, flows=bounds, inside="tubes")
+            except ValueError as err:
+                assert "one too many" in str(err)
+                break
+            ends += check_all_runs(A, rng, 15)
+            models.append(A)
+        built += len(models)
+        for fine, coarse in zip(models, models[1:]):  # knowing less never gives a smaller model
+            on = coarse.transitions.enabled_mask
+            assert np.all(fine.transitions.enabled_mask[on])
+            for q, p in np.argwhere(on)[::7]:
+                assert np.isin(
+                    fine.transitions.successors(q, p), coarse.transitions.successors(q, p)
+                ).all()
+    assert built > 150 and ends > 1500
+
+
+def test_rate_flow_times():
+    from fractions import Fraction as F
+
+    f = RateFlow([1.0, -2.0])
+    lo, hi = np.array([[0.0, 3.0]]), np.array([[0.5, 4.0]])
+    hit, a, b = f.times_in(lo, hi, None, np.array([1.0, -INF]), np.array([1.25, 2.0]), 5.0)
+    assert hit[0] and (a[0], b[0]) == (0.5, 1.25)  # the slow coordinate decides here
+    assert not f.times_in(lo, hi, None, np.array([1.0, 3.5]), np.array([INF, INF]), 5.0)[0][0]
+    T = f.tube_between(lo, hi, None, [0.5], [1.0])
+    assert (T[0].tolist(), T[1].tolist()) == ([[0.5, 1.0]], [[1.5, 3.0]])
+    rng = np.random.default_rng(6)
+    for _ in range(300):  # rounded outward: compared with exact fractions
+        r, x, s = rng.uniform(-3, 3, 3)
+        f, z = RateFlow([r]), np.array([[x]])
+        hit, a, b = f.times_in(z, z, None, np.array([s]), np.array([s]), 50.0)
+        t = (F(s) - F(x)) / F(r)
+        if 0 <= t <= 50:
+            assert hit[0] and F(float(a[0])) <= t <= F(float(b[0])) and b[0] - a[0] < 1e-12 * b[0]
+            c, d = f.tube_between(z, z, None, a, b)
+            assert c[0, 0] <= s <= d[0, 0]
+        elif t < -1e-9 or t > 50.1:
+            assert not hit[0]
+
+
+def test_oracle_flow_between():
+    S, flows, X = thermostat(3)
+
+    def flow(f, between):
+        class End:
+            tau = 2.0
+
+            def box_image(self, lo, hi, u):
+                F = f.flow_box(lo, hi, np.zeros(lo.shape, bool), None, 2.0)
+                return F.lo, F.hi
+
+        zeros = lambda lo: np.zeros(len(lo))  # noqa: E731
+        return OracleFlow(
+            End(),
+            tube=lambda lo, hi, u: f.tube_between(lo, hi, None, zeros(lo), zeros(lo) + 2.0),
+            between=(lambda lo, hi, u, a, b: f.tube_between(lo, hi, None, a, b))
+            if between
+            else None,
+        )
+
+    A = build_hybrid_abstraction(S, X, flows=[flow(f, True) for f in flows], inside="tubes")
+    assert A.transitions.enabled_mask.all() and A.guarantee.conditional()
+    # bounds of the whole step only: a next jump could always follow, so nothing is left
+    A = build_hybrid_abstraction(S, X, flows=[flow(f, False) for f in flows], inside="tubes")
+    q = A.state_of("on", [21.1])
+    assert not A.transitions.enabled_mask[q, 0]
+    assert "more than max_jumps" in A.reasons[A.reason[q, 0]]
+    with pytest.raises(ValueError, match="beside a tube"):
+        OracleFlow(flow(flows[0], False).oracle, between=lambda *a: None)

@@ -50,6 +50,7 @@ from .sets import Box
 from .statespace import (
     _checked,
     _iid_record,
+    _observed_transitions,
     _PointSystem,
     _rows,
     _sample_set,
@@ -433,13 +434,8 @@ class StochasticSystem(_PointSystem):
     def sample_transitions(self, rng, n: int, *, states=None, inputs=None):
         """``n`` random transitions as a :class:`~ddma.core.TransitionData`, drawn as in
         :meth:`ddma.core.DiscreteTimeSystem.sample_transitions` (states, inputs, disturbance),
-        then the noise from its law, which the record keeps as ``laws["noise"]``."""
-        from .data import TransitionData
-
-        if self.measurement_noise is not None:
-            raise NotImplementedError(
-                "sample_transitions does not yet measure noisy outputs (roadmap M4.1)"
-            )
+        then the noise from its law, which the record keeps as ``laws["noise"]``, then the
+        measurement errors, if any."""
         n = int(n)
         Xs = self.state_space if states is None else states
         Us = self.input_space if inputs is None else inputs
@@ -447,7 +443,9 @@ class StochasticSystem(_PointSystem):
         U = _sample_set(Us, rng, n, "the inputs")
         W = _sample_uncertainty(self.disturbance, rng, n, self.n_w)
         S = self.law.sample(rng, n)
-        return TransitionData(X, U, self.step(X, U, W, S), sampling=_iid_record(self, Xs, Us))
+        return _observed_transitions(
+            self, rng, X, U, self.step(X, U, W, S), _iid_record(self, Xs, Us)
+        )
 
     # ------------------------------------------------------------------ landing
     def _form(self, what: str) -> AffineNoise:

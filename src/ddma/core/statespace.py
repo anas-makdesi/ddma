@@ -128,6 +128,55 @@ def _data_disturbance(system):
     return Uncertainty(d.support, SetLaw(d.support))
 
 
+def _reading_record(system) -> dict:
+    """The fields ``measured`` and ``measurement_noise`` of the :class:`~ddma.core.Sampling`
+    of data from ``system``; {} when it has no measurement noise."""
+    from .sampling import SetLaw
+    from .timedomain import Uncertainty
+
+    v = getattr(system, "measurement_noise", None)
+    if v is None:
+        return {}
+    if v.distribution is None:  # drawn uniformly on the support
+        v = Uncertainty(v.support, SetLaw(v.support))
+    fields = ("states", "successors")
+    if not _reads_state(system):
+        fields = ("outputs", "successor_outputs")
+    return {"measured": fields, "measurement_noise": v}
+
+
+def _reads_state(system) -> bool:
+    """Whether the sensor shows the whole state (the output map is the identity)."""
+    from .systems import identity_output
+
+    return system.output_map is identity_output
+
+
+def _measured(system, rng, x) -> np.ndarray:
+    """Sensor values :math:`H(x) + v` of the rows of ``x``, a fresh :math:`v` per row, drawn
+    from its law, or uniformly on its support when no law is given."""
+    k = x.shape[0]
+    y = x if _reads_state(system) else np.asarray(system.output_map(x), float).reshape(k, -1)
+    noise = system.measurement_noise
+    for name in ("support", "distribution"):
+        d = _dim(getattr(noise, name))
+        if d is not None and d != y.shape[1]:
+            raise ValueError(f"the measurement noise has dim {d}, the output {y.shape[1]}")
+    return y + _sample_uncertainty(noise, rng, k, y.shape[1])
+
+
+def _observed_transitions(system, rng, X, U, Xn, sampling):
+    """The transitions as the system's sensor shows them (exact without measurement noise)."""
+    from .data import TransitionData
+
+    if system.measurement_noise is None:
+        return TransitionData(X, U, Xn, sampling=sampling)
+    Y, Yn = _measured(system, rng, X), _measured(system, rng, Xn)
+    if _reads_state(system):
+        return TransitionData(Y, U, Yn, sampling=sampling)
+    return TransitionData(None, U, None, outputs=Y, successor_outputs=Yn, sampling=sampling)
+
+
 def _iid_record(system, states, inputs):
     """The :class:`~ddma.core.Sampling` of :meth:`DiscreteTimeSystem.sample_transitions`:
     i.i.d. points, :math:`x` and :math:`u` drawn independently from their sets."""
@@ -143,6 +192,7 @@ def _iid_record(system, states, inputs):
         disturbance=_data_disturbance(system),
         period=getattr(system.time, "period", None),
         source=f"{system.name or type(system).__name__}.sample_transitions",
+        **_reading_record(system),
     )
 
 
@@ -283,23 +333,23 @@ class DiscreteTimeSystem(_PointSystem):
         disturbance from its law, or uniformly on its support when no law is given (a
         choice of ddma, as in the benchmark records; a worst-case guarantee does not depend
         on it). The record's sampling (:class:`~ddma.core.Sampling`) is ``"iid"`` with
-        the product law of the two sets' own ``sample`` and the disturbance's law. Raises
-        NotImplementedError when the system has measurement noise: noisy outputs arrive
-        with roadmap M4.1.
-        """
-        from .data import TransitionData
+        the product law of the two sets' own ``sample`` and the disturbance's law.
 
-        if self.measurement_noise is not None:
-            raise NotImplementedError(
-                "sample_transitions does not yet measure noisy outputs (roadmap M4.1)"
-            )
+        With ``measurement_noise`` the sensor values are recorded instead of the true ones: a
+        value plus an error :math:`v`, drawn last and separately for each state and each
+        successor (from its law, or uniformly on its support). When the output is the whole
+        state the data hold readings :math:`\\hat x_i = x_i + v_i`, :math:`\\hat x_i^+ = x_i^+ +
+        v_i'` in place of the states (:meth:`~ddma.core.TransitionData.readings`), and
+        methods that need exact states refuse them. With another output map :math:`H` they
+        hold the outputs :math:`H(x_i) + v_i` only, from which no method of ddma learns yet.
+        """
         n = int(n)
         Xs = self.state_space if states is None else states
         Us = self.input_space if inputs is None else inputs
         X = _sample_set(Xs, rng, n, "the states")
         U = _sample_set(Us, rng, n, "the inputs")
         W = _sample_uncertainty(self.disturbance, rng, n, self.n_w)
-        return TransitionData(X, U, self.step(X, U, W), sampling=_iid_record(self, Xs, Us))
+        return _observed_transitions(self, rng, X, U, self.step(X, U, W), _iid_record(self, Xs, Us))
 
     def sample_trajectories(self, rng, runs: int, length: int, *, initial=None, inputs=None):
         """``runs`` runs of ``length`` steps as trajectory data
@@ -312,16 +362,12 @@ class DiscreteTimeSystem(_PointSystem):
         (the data are true transitions wherever they go). Consecutive rows of a run are not
         independent: estimates with a confidence level refuse such data
         (:data:`ddma.core.INDEPENDENT_DRAWS`); worst-case models accept them (ADHS 2024,
-        Sec. 2). Raises NotImplementedError with measurement noise, as
-        :meth:`sample_transitions`.
+        Sec. 2). With ``measurement_noise`` each state of a run is read once, with its own
+        error drawn after the runs, and recorded as in :meth:`sample_transitions`.
         """
         from .data import TransitionData
         from .sampling import Sampling, SetLaw
 
-        if self.measurement_noise is not None:
-            raise NotImplementedError(
-                "sample_trajectories does not yet measure noisy outputs (roadmap M4.1)"
-            )
         runs, length = int(runs), int(length)
         if runs < 1 or length < 1:
             raise ValueError("give at least one run of at least one step")
@@ -346,8 +392,20 @@ class DiscreteTimeSystem(_PointSystem):
             disturbance=_data_disturbance(self),
             period=getattr(self.time, "period", None),
             source=f"{self.name or type(self).__name__}.sample_trajectories",
+            **_reading_record(self),
         )
-        return TransitionData.from_trajectories(zip(trajs, us), sampling=sampling)
+        if self.measurement_noise is None:
+            return TransitionData.from_trajectories(zip(trajs, us), sampling=sampling)
+        # one reading per state, so the rows of a run chain in the readings too
+        data = TransitionData.from_trajectories(
+            zip([_measured(self, rng, x) for x in trajs], us), sampling=sampling
+        )
+        if _reads_state(self):
+            return data
+        return TransitionData(
+            None, data.inputs, None, outputs=data.states, successor_outputs=data.successors,
+            sampling=sampling, run=data.run, step=data.step,
+        )  # fmt: skip
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""

@@ -202,6 +202,7 @@ directions, witnesses, interfaces, sources, statuses, assumptions and confidence
 | `Controller.guarantee` | `ddma.controller_guarantee(A, S, 'safety' / 'reach_avoid')` | yes |
 | `MonotoneEnvelope.guarantee`, `BoxEnvelope.guarantee` | `ddma.envelope_guarantee(E)` | yes |
 | `core.estimated_bounds_assumptions(...)`, `model.assumption_records = ...` | `ddma.estimated_bounds_assumptions(...)`, `S.assumption_records = ...` | yes |
+| `core.carry_over(goal, a)`, `core.Goal`, `core.refine` for feedback refinement and for controllers with memory (MS.3) | the fields `goals`, `goal_conditions`, `goal_sources`, `goal_results` of `ddma.relation_kind(key)` | partly: same table file; the check itself is planned |
 | `core.refine(ctrl, a)`; `rc(x)`, `rc.start`, `rc.choose`, `rc.update` (M1.1b) | `rc = ddma.refine(allowed, a)`; `rc.choose(x, m, pick)`, `rc.start(x)`, `rc.update(m, ua, xn)` | yes (inputs on a grid of states, guarantee) |
 | `core.check_relation(a, sim, rng, n, states=...)` (M1.1b) | `ddma.check_relation(a, sim, 'states', X, ...)`, `sim(x, u)` without an rng | yes (counts with given states and a deterministic simulator) |
 | `MinimalSimulatingMap.box_bounds(z_lo, z_hi)` (M1.2) | `ddma.msm_box_bounds(Z, Y, d_lo, d_hi, zlo, zhi, signs)` | equal to `fit` on cells, in both languages |

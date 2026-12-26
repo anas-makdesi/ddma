@@ -118,6 +118,7 @@ from .dynamics import (
 )
 from .energy import EnergyBound, EnergyDistance, signal_energy
 from .exponential import ExponentialOutOfRange, linear_flow, matrix_exponential
+from .factored import FactoredTransitions
 from .falsify import Counterexample, FalsificationReport, check_relation
 from .families import (
     AbstractionFamily,
@@ -158,6 +159,19 @@ from .frames import (
     FramePartition,
     cell_set_tests,
     induced_norm,
+)
+from .goals import (
+    CarryOver,
+    Goal,
+    GoalFeature,
+    GoalRefused,
+    carry_over,
+    cell_controller_guarantee,
+    goal_features,
+    goal_needs,
+    register_goal_feature,
+    require_carry_over,
+    tree_goal_needs,
 )
 from .guarantees import (
     Assumption,
@@ -345,6 +359,7 @@ from .relations import (
 )
 from .sampling import (
     ANY_TRUE_TRANSITIONS,
+    ANY_TRUE_TRANSITIONS_READ,
     INDEPENDENT_DRAWS,
     DataNeeds,
     ImageLaw,
@@ -471,6 +486,17 @@ from .zonotope_reduction import (
 )
 
 __all__ = [
+    "CarryOver",
+    "Goal",
+    "GoalFeature",
+    "GoalRefused",
+    "carry_over",
+    "cell_controller_guarantee",
+    "goal_features",
+    "goal_needs",
+    "register_goal_feature",
+    "require_carry_over",
+    "tree_goal_needs",
     "BestInput",
     "Generator",
     "Jump",
@@ -726,6 +752,7 @@ __all__ = [
     "as_finite",
     "IntervalTransitions",
     "MarkovTransitions",
+    "FactoredTransitions",
     "ProbabilityResult",
     "SetValuedTransitions",
     "StochasticModel",
@@ -848,6 +875,7 @@ __all__ = [
     "UnknownConstants",
     "DataNeeds",
     "ANY_TRUE_TRANSITIONS",
+    "ANY_TRUE_TRANSITIONS_READ",
     "INDEPENDENT_DRAWS",
     "require",
     "Uncertainty",
