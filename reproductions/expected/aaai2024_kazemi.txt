@@ -1,0 +1,5 @@
+promise of the paper: kept for sure from 21.00 to 22.00 degrees
+  with both neighbours at 17 and full heating a room reaches at most 19.16
+timetable: kept for sure from 100 % of the start cells
+  all 16 rooms in [21, 22] from step 31 on, proven: True
+  broken promises in simulation: None
