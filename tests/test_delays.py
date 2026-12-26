@@ -95,7 +95,11 @@ def _crossing(tolerance=LATE, **kw):
 def test_clock_adds_decimal_durations_and_starts_at_zero():
     c = with_clock(_gate(), 2.0)
     z = (0.0, np.array([0.0]))
-    assert c.initial.factor("t").contains([0.0]) and not c.initial.factor("t").contains([1.0])
+    assert c.initial.contains(z) and not c.initial.contains((1.0, z[1]))
+    late, w = _crossing().concrete, np.array([0.2])
+    z1 = late.step((0.0, np.zeros(2)), np.ones(1), w)
+    assert late.state_space.contains(z1) and late.output_space.contains(late.output(z1))
+    assert not late.state_space.contains((-1.0, z1[1]))
     for _ in range(3):
         z = c.step(z, np.array([1.0]))
     assert z[0] == 6.0 and c.output(z)[1] == 2.0 and c.period == 2.0
@@ -154,6 +158,7 @@ def test_relation_checks():
     with pytest.raises(ValueError, match="one clock"):
         TimedOutputs(TimedOutputs(core.Equal()))
     d = a.to_dict()["relation"]["precision"]["epsilon"]
+    assert core.metrics.value_from_dict(d) == a.relation.precision.epsilon
     assert d["time"] == {"type": "time_tolerance", "early": 0.0, "late": 0.3}
 
 
@@ -311,6 +316,13 @@ def test_what_carries_over_with_a_delay():
     assert timed and {"R-0236", "R-0237"} <= set(timed.results)
     assert "[0,4.7]" in timed.describe() and "[0,4.7]" in timed.to_dict()["on_model"]
     assert "harder goal" in timed.guarantee(a, "closed in time").note
+    north, south = (
+        TimedFormula.of(f"alarm_{s}").implies(eventually(f"gate_closed_{s}", 0, 1234567.8))
+        for s in ("north", "south")
+    )
+    long = carry_over(always(north & south), a, inputs=())
+    note = long.guarantee(a, "both gates").note
+    assert note.count("1234567.5") == long.to_dict()["on_model"].count("1234567.5") == 2
     same = carry_over(eventually("c", 0, 5), _crossing(TimeTolerance()), inputs=())
     assert same and same.on_model is None and same.margin is None
 

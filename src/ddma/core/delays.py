@@ -45,7 +45,7 @@ import numpy as np
 
 from .metrics import ErrorRange, _value, value_exact, value_to_dict
 from .products import product
-from .sets import Box, FiniteSet
+from .sets import IndexSet
 from .timedomain import DiscreteTime
 
 __all__ = ["Clocked", "TimeTolerance", "TimedError", "TimedOutputs", "with_clock"]
@@ -109,7 +109,7 @@ class TimeTolerance:
 
     def describe(self) -> str:
         """In words."""
-        return f"at most {self.early:g} early and {self.late:g} late"
+        return f"at most {self.early:.15g} early and {self.late:.15g} late"
 
     def to_dict(self) -> dict:
         """Plain-data form."""
@@ -182,7 +182,23 @@ class TimedOutputs:
         return {"type": "output_match", "name": self.name, "inner": self.inner.to_dict()}
 
 
-_CLOCK = Box([0.0], [math.inf])
+@dataclass(frozen=True)
+class _ClockTimes:
+    """The readings of a clock, :math:`t \\ge 0`: single numbers, not vectors, so that a state
+    ``(t, x)`` stays a pair in the product with any state set."""
+
+    def contains(self, t):
+        """Membership of a number (a boolean, or one per entry of an array)."""
+        a = np.asarray(t)
+        ok = (a >= 0) & np.isfinite(a) if a.dtype.kind in "fiu" else False
+        return bool(ok) if np.ndim(ok) == 0 else ok
+
+    def to_dict(self) -> dict:
+        """Plain-data form."""
+        return {"type": "clock_times"}
+
+
+_CLOCK = _ClockTimes()
 
 
 @dataclass(frozen=True, eq=False)
@@ -231,7 +247,7 @@ class Clocked:
         put(self, "output_space",
             product(_CLOCK, b.state_space if out is None else out, names=("t", "y")))  # fmt: skip
         put(self, "initial",
-            product(FiniteSet([[0.0]]), b.state_space if init is None else init,
+            product(IndexSet(1), b.state_space if init is None else init,
                     names=("t", "x")))  # fmt: skip
         put(self, "time", b.time if callable(d) else DiscreteTime(d, b.time.sampled_from))
         for a in ("disturbance", "measurement_noise", "noise"):

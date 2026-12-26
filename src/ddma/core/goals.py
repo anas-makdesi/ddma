@@ -360,10 +360,10 @@ class Goal:
         text = s if isinstance(s, str) else getattr(s, "name", "") or str(s)
         if isinstance(s, Automaton):
             text = f"automaton over {', '.join(s.aps)}" if s.aps else "automaton"
-        elif len(text) > 80:
+        elif len(text) > 80 and not isinstance(s, TimedFormula):  # its limits are never dropped
             text = type(s).__name__
         if self.within is not None:
-            text += f", within {self.within:g} units of time"
+            text += f", within {self.within:.15g} units of time"
         return text + (", at all times" if self.at_all_times else "")
 
 

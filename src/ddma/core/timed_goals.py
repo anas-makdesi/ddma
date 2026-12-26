@@ -145,7 +145,9 @@ class TimedFormula:
             return f"X {self.args[0]}"
         op = {"and": "&", "or": "|"}.get(self.op, self.op)
         if (self.lo, self.hi) != (0.0, math.inf):
-            op += f"[{self.lo:g},{self.hi:g}]" + (" from start" if self.since == "start" else "")
+            op += f"[{self.lo:.15g},{self.hi:.15g}]" + (
+                " from start" if self.since == "start" else ""
+            )
         a, b = self.args
         if self.op == "U" and a.op == "true":
             return f"(F{op[1:]} {b})"
@@ -219,8 +221,8 @@ class TimedFormula:
             hi = _sum(self.hi, -late)
             if hi < lo:
                 raise DeadlineTooShort(
-                    f"[{self.lo:g}, {self.hi:g}] leaves the model no time when the real system may "
-                    f"be {tol.describe()}"
+                    f"[{self.lo:.15g}, {self.hi:.15g}] leaves the model no time when the real "
+                    f"system may be {tol.describe()}"
                 )
         else:
             lo, hi = max(0.0, _sum(self.lo, -late)), _sum(self.hi, early)
