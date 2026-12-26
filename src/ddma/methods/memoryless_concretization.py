@@ -541,6 +541,14 @@ register_relation_kind(
         compose_sources=(Citation(CALBERT, "Prop. 1 (2)"),),
         compose_results=(THEORY,),
         results=(THEORY,),
+        goals={"concrete": {"control": {"order", "steps", "any_direction", "every_run"}}},
+        goal_conditions={
+            "control": "the sets of the goal are put on the abstract states so that every state "
+            "related to an abstract state agrees with it; where the abstract controller stops, so "
+            "does the real one"
+        },
+        goal_sources=(Citation(CALBERT, "Def. 7, Def. 8, Sec. IV"),),
+        goal_results=(THEORY,),
         refine=_refine_memoryless,
         play={"concrete": Player(_play_memoryless, requires=_requires_exact_finite)},
     ),

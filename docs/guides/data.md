@@ -98,7 +98,8 @@ stated by whoever produced the data (as the i.i.d. assumption of a guarantee alw
   field for them). The centre successors stay the builders' own arrays.
 - Functions that take a `TransitionData` (`transitions_to_data`,
   `BoundedDerivativeModel.update`) check {data}`~ddma.core.ANY_TRUE_TRANSITIONS`
-  (refuse output-only data and states read through noise, which they cannot use).
+  (refuse output-only data and states read through noise; a model built with `v_error`
+  takes readings).
 
 ### Trajectories and incremental data
 
@@ -135,6 +136,40 @@ under a coordinate change is new work (theory register R-0050, new; it belongs t
 core change on frames and cones). Data whose states are measured through noise are refused
 (the noise is not transported).
 
+### Data read by a sensor with an error
+
+A system with `measurement_noise` gives readings $\hat x = x + v$, $v \in V$, instead of states.
+A model that takes them for exact makes false claims. The models below correct for the error
+([R-0206](../theory/R-0206.md)) and contain the true $f + g + W$:
+
+```python
+data = system.sample_transitions(rng, 4000)  # system with measurement_noise=Box([-0.1], [0.1])
+X, U, Xn = data.readings()  # data.arrays() refuses: these states are not exact
+model = ddma.BoundedDerivativeModel.from_data(
+    X, U, Xn, partition, A_lo, A_hi, B_lo, B_hi, w_lo, w_hi, v_error=data.reading_error
+)
+```
+
+For monotone maps, {class}`ddma.PartitionedSimulatingMap` and {class}`ddma.MinimalSimulatingMap`
+take the error box of $z = (x, u)$ as `z_error` (0 on the inputs) and that of the values as
+`r_error`. If a known part $g$ was subtracted from the values, `r_error` must also cover the change
+of $g$ between the true state and its reading. Data that are combined keep an error box that covers all parts. The slope and
+disturbance bounds must be given: the estimates of ddma assume exact states.
+
+`examples/sensor_error_room.py` learns a heated room from 4,000 readings of a thermometer and
+controls it through the same thermometer. The temperature must stay in [19.5, 20.5] °C. The table
+shows how many of 5,000 true transitions lie outside the learned model:
+
+| sensor error | monotone, corrected | not corrected | bounded slopes, corrected | not corrected | share of the band guaranteed |
+|---|---|---|---|---|---|
+| 0 °C | 0 | 0 | 0 | 0 | 100 % |
+| 0.05 °C | 0 | 220 | 0 | 539 | 100 % |
+| 0.1 °C | 0 | 1,843 | 0 | 4,127 | 100 % |
+| 0.2 °C | 0 | 4,728 | 0 | 5,000 | 0 % |
+
+The guaranteed share is for the corrected monotone model. At 0.2 °C the band is too narrow for this
+sensor and this grid.
+
 ## Room left, and where it goes
 
 | requirement (accepted 11 Dec 2026) | where it goes |
@@ -142,15 +177,14 @@ core change on frames and cones). Data whose states are measured through noise a
 | trajectory data and incremental updates (core requirements, item 12) | built: scheme `trajectory`, `run`/`step`, `batch`, `extend`, `since`. Methods that learn from trajectories (Willems' fundamental lemma, `willems2005note`) register what they need, e.g. `DataNeeds(schemes=("trajectory",))` |
 | unknown constants vs disturbances (item 8) | {class}`~ddma.core.UnknownConstants` in the record ($\Lambda$, optional prior). Built in CR-4 ({doc}`constants`): families $\Sigma_\lambda$, the constant as a disturbance, one result per range of values, set membership from data; a Bayesian method (wave 6) reads the prior |
 | Bayesian and conformal statements beside confidence levels (item 8) | conformal: scheme `exchangeable` and `DataNeeds(exchangeable=True)`. Bayesian statements need a prior (`UnknownConstants.prior`) and a new statement kind in the guarantee record (a later change; the guarantee keeps $1 - \beta$ for the frequentist confidence) |
-| measurement noise: noisy data | `Sampling.measured` names the fields read through $v$ (default: the measured outputs; states exact), `measurement_noise` its support and law. A method that learns from noisy states declares `DataNeeds(exact_states=False)` |
+| measurement noise: noisy data | built: see [Data read by a sensor with an error](#data-read-by-a-sensor-with-an-error). A method that learns from readings declares `DataNeeds(exact_states=False)` ({data}`~ddma.core.ANY_TRUE_TRANSITIONS_READ`) |
 | measurement noise: controllers that see only noisy outputs | not a data question: the system's `measurement_noise` and output map (core change 3 page, and requirement 1); the data record only says what was measured |
 | data move with a coordinate frame, with their sampling law (cones requirement T) | built: `transform`, `Sampling.transformed`, `frame` (elementary steps only) |
 | distance as a general metric (later core change) | nothing in the data contract measures a distance; estimators that do (Lipschitz constants, nearby pairs) keep their own norm until the metric object exists |
 | sampled continuous-time systems as a recorded link (core change 5) | built: the time domain's {class}`~ddma.core.SampledFrom` link and the time scope of guarantees ([time guide](time.md)); `Sampling.period` and `TransitionData.times` hold $\tau$ and time stamps |
 | per-cell and designed sampling (Kazemi et al.; simulator queries) | built: schemes `per_cell`, `stratified`, `designed` and {class}`~ddma.core.PerCellLaw`; the simulator-track grid builders record their draw (`sampling`, `keep_draws`) |
 
-Not built: noisy-output sampling in `sample_transitions` (still raises, roadmap M4.1),
-the MATLAB side of the new fields
+Not built: the MATLAB side of the new fields
 (the MATLAB struct holds the arrays only; `to_dict` adds the new keys only when they are
 set, so the parity reference is unchanged).
 

@@ -27,8 +27,11 @@ Two points hold for many methods and are not repeated:
 | [Reissig and Rungger 2019](../methods/reissig2019optimal.md) | optimal costs on successor boxes without listing every transition (the pendulum's fourth grid needs about 60 GB today); pendulum and homicidal chauffeur as shared benchmarks (core change: ellipses and discs) |
 | [Saoud et al. 2026](../methods/saoud2026complete.md) | the data-driven part (Sec. V) and the 3-D example (Sec. VI-C); reach-avoid for the pair |
 | [Tabuada and Pappas 2006](../methods/tabuada2006linear.md) | more general observation regions |
+| [Makdesi and Zamani 2026](../methods/makdesi2026rectangular.md) | a finer cruise control grid in place of Example 3; the lower bounds on the best volume that would show how far the end point is from the best grid |
 | [Girard and Martin 2012](../methods/girard2012synthesis.md) | an entry in the comparison, which needs a closed loop in continuous time; outside disturbances; a target of which only a part is kept invariant; error boxes worked out automatically |
-| [Alur and Dill 1994](../methods/alur1994theory.md) | zones in place of regions, for larger constants and more clocks; the untimed automaton as an input of the synthesis solvers; a controller for timed automata (a game) |
+| [Asarin, Dang and Girard 2007](../methods/asarin2007hybridization.md) | a mesh refined where the error is large; exact crossing of cell borders with polyhedra; systems that are hybrid from the start; an entry in the comparison for reachable sets for all times, which needs a benchmark |
+| [Alur and Dill 1994](../methods/alur1994theory.md) | endless runs with zones in place of regions; the untimed automaton as an input of the synthesis solvers; a controller for timed automata (a game) |
+| [Behrmann et al. 2006](../methods/behrmann2006lower.md) | the coarser inclusion test of Herbreteau et al. 2016; a compiled search for more than about 10,000 states; the counts of Table 2 with the authors' own models |
 | [Kloetzer and Belta 2008](../methods/kloetzer2008fully.md) | an entry in the comparison, which needs a closed loop in continuous time |
 | [Symmetries](../guides/symmetry.md) | the translation-invariant abstraction for the other vehicle benchmarks (10 s against 424 s in the one case tried) |
 | [Zamani et al. 2018](../methods/zamani2018symbolic.md) | an unknown disturbance on the plant behind a network; measurement errors together with delays |
@@ -44,6 +47,7 @@ Two points hold for many methods and are not repeated:
 |---|---|
 | [Alanwar et al. 2023](../methods/alanwar2023datadriven.md) | a noise bound computed from the data alone; a known polynomial form together with derivative bounds |
 | [Coppola, Peruffo and Mazo 2026](../methods/coppola2026datadriven.md) | the journal version and Coppola's thesis, for corrections |
+| [Data read by a sensor with an error](../guides/data.md) | slope and disturbance bounds estimated from readings (Jin, Khajenejad and Yong 2022, eq. (17)); one error per reading when it serves as successor and next state; updates in a window around the new readings; the monitor of assumptions; a noisy entry in the comparison; the examples of the 2022 paper |
 | [Devonport, Saoud and Arcak 2021](../methods/devonport2021symbolic.md) | guarantees for whole runs from sampled trajectories |
 | [Hashimoto et al. 2022](../methods/hashimoto2022learning.md) | one Gaussian-process class instead of two (with Reed et al. 2025) |
 | [Lützow et al. 2026](../methods/luetzow2026datadriven.md) | learned sets as the noise bound of the older grid methods; model structure by genetic programming; controller and sets together (Liu, Schürmann, Althoff 2023); the other sampled programs checked for a unique solution |

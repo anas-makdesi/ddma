@@ -4,7 +4,8 @@ Roadmap milestone MS (specifications and controller synthesis), item MS.1. This 
 the mathematics behind ddma's specification records: specifications over named sets, LTL
 formulas and their negation normal form, automata in the HOA format, and the conservative
 labelling of partition cells. Solving games on the product of an abstraction with an automaton
-is MS.2; which relation kinds carry which specifications to the concrete system is MS.3;
+is MS.2 ([Games](games.md)); which relation kinds carry which specifications to the concrete
+system is MS.3 ([Which goals carry over](../getting-started/concepts.md));
 translating formulas into automata with Spot is MS.4. Notation follows the
 [Concepts](../getting-started/concepts.md) page; full references are in
 `docs/references.bib`.
@@ -219,7 +220,7 @@ checks the automaton against the formula on random words).
 ## Specification classes
 
 From the design of 7 Dec 2026; the games come with MS.2 and MS.6, the transfer to the concrete
-system with MS.3.
+system with MS.3 ({func}`ddma.core.carry_over`).
 
 | class | example | automaton | game | source |
 |---|---|---|---|---|

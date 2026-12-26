@@ -286,6 +286,8 @@ def reachable_targets(
             raise ValueError("states goes with inputs, not with data")
         if data.states is None:
             raise ValueError("the data must hold the states and their noise-free successors")
+        if not data.sampling.exact_states:
+            raise ValueError("the method needs exact states, but these were read with an error")
         U = np.asarray(data.inputs, float)
         inside = np.flatnonzero(X.contains(data.states))
         home = X.index_of(data.states[inside])

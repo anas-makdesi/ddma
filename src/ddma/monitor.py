@@ -492,13 +492,20 @@ class AssumptionMonitor:
         its partition). For ``BoundedDerivativeModel`` the slope intervals are those the
         method relies on: [min(J_lo, 0), max(J_hi, 0)] for "two_matrix", "all_matrix"
         and "lin_mono", [J_lo, J_hi] for the growth methods; zero outside ``features``.
-        Monotone models can only widen the disturbance.
+        Monotone models can only widen the disturbance. Models learned from data read with an
+        error (R-0206) are refused: the checks take every point as exact and would report
+        violations that are only sensor errors.
         """
         from .methods.bounded_derivatives import BoundedDerivativeModel
         from .methods.growth import GrowthMap
         from .methods.msm import MinimalSimulatingMap
         from .methods.partitioned import PartitionedSimulatingMap
 
+        if any(getattr(model, k, None) is not None for k in ("v_error", "z_error", "r_error")):
+            raise ValueError(
+                "this model was learned from data read by a sensor with an error; the monitor "
+                "takes its points as exact and would raise false alarms"
+            )
         if isinstance(model, (MinimalSimulatingMap, PartitionedSimulatingMap)):
             if kwargs.get("widen", "disturbance") != "disturbance":
                 raise ValueError(
