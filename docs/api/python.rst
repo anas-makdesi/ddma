@@ -3106,6 +3106,7 @@ What a finite random model proves about a random system (wave 6; see
    :no-members:
 .. autofunction:: ddma.core.markov_abstraction
 .. autofunction:: ddma.core.smallest_delta
+.. autofunction:: ddma.core.total_variation_bound
 .. autofunction:: ddma.core.largest_coupling
 .. autofunction:: ddma.core.lipschitz_error
 .. autofunction:: ddma.core.density_slope
