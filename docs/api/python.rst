@@ -1021,6 +1021,29 @@ all (Yang and Ozay 2021; R-0266); see :doc:`../methods/yang2021missing`.
 .. autoclass:: ddma.methods.late_readings.LateHorizonController
    :members: horizon, certified, start, choose, update
 
+Inputs and readings that are late by less than a period (``ddma.methods.short_delays``)
+----------------------------------------------------------------------------------------
+
+The old input acts until an unknown moment within the period, then the new one (Liu and Ozay 2016;
+R-0267); see :doc:`../methods/liu2016finite`.
+
+.. automodule:: ddma.methods.short_delays
+   :no-members:
+
+.. autoclass:: ddma.methods.short_delays.SwitchedInputOracle
+   :members: box_image, assumption
+.. autoclass:: ddma.methods.short_delays.ShortDelay
+   :members: pair, number, lift, successors, all_in, n_transitions
+.. autofunction:: ddma.methods.short_delays.input_pairs
+.. autoclass:: ddma.methods.short_delays.WidenedStartOracle
+   :members: box_image, assumption
+.. autoclass:: ddma.methods.short_delays.InputRangeFlow
+   :members: image, assumption
+.. autoclass:: ddma.methods.short_delays.MonotoneFlow
+   :members: image, assumption
+.. autoclass:: ddma.methods.short_delays.MixedMonotoneFlow
+   :members: image, assumption
+
 Systems whose mode jumps at random (``ddma.methods.jump_abstraction``)
 ----------------------------------------------------------------------
 
@@ -2452,6 +2475,22 @@ and Tabuada 2010 Thm. 4.1, 4.2; R-0044); see :doc:`../methods/girard2010approxim
    :members: contains, witness, safe_input, lazy_mode, n_winning, guarantee
 .. autoclass:: ddma.methods.switched_symbolic.DwellSafetyController
    :members: contains, witness, next_mode, n_winning, guarantee
+
+Switches that come late (``ddma.methods.late_switches``)
+--------------------------------------------------------
+
+Error bounds and lattice models for switched systems whose switches come up to a known time late
+(Kido, Sedwards and Hasuo 2018; Kader, Girard and Saoud 2018, Thm. 2; R-0292); see
+:doc:`../methods/kido2018bounding`.
+
+.. automodule:: ddma.methods.late_switches
+   :no-members:
+
+.. autofunction:: ddma.methods.late_switches.late_switch_error
+.. autofunction:: ddma.methods.late_switches.mode_gap
+.. autofunction:: ddma.methods.late_switches.build_late_switch_model
+.. autoclass:: ddma.methods.late_switches.LateSwitchModel
+   :members: eps_delay, eps_grid, late_system, relation, as_abstraction, guarantee
 
 Networks that store a grid abstraction (``ddma.methods.network_compression``)
 ------------------------------------------------------------------------------

@@ -17,7 +17,6 @@ import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from importlib import resources
-from types import MappingProxyType
 from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
@@ -121,17 +120,15 @@ def register_transfer(name: str, meaning: str) -> str:
 
 #: how the probability of a goal can move between two random systems, by the name that a relation
 #: kind states as ``probability_error``
-PROBABILITY_ERRORS = MappingProxyType(
-    {
-        "none": "not at all",
-        "per_step": "the systems separate with probability at most delta in every step, so by at "
-        "most 1 - (1 - delta)^N for a goal decided within N moves",
-        "whole_run": "the outputs get epsilon or more apart at some time of the run with "
-        "probability at most delta, so by at most delta",
-        "average": "only the average gap at each instant is bounded, so the error depends on the "
-        "margin that is chosen for the sets of the goal",
-    }
-)
+PROBABILITY_ERRORS = {
+    "none": "not at all",
+    "per_step": "the systems separate with probability at most delta in every step, so by at "
+    "most 1 - (1 - delta)^N for a goal decided within N moves",
+    "whole_run": "the outputs get epsilon or more apart at some time of the run with "
+    "probability at most delta, so by at most delta",
+    "average": "only the average gap at each instant is bounded, so the error depends on the "
+    "margin that is chosen for the sets of the goal",
+}
 
 #: transfers that speak of every state: a partial kind has none of them (R-0097)
 _EVERY_STATE = frozenset({"control", "verification", "negative"})
