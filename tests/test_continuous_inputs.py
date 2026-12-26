@@ -556,9 +556,11 @@ def test_the_units_of_the_reward_do_not_matter(scale):
 
 
 def test_a_polytope_too_small_for_its_coordinates_is_refused():
-    """The core merges its vertices, so inputs would be missing without a word."""
+    """A side below the rounding of the largest coordinate is lost, and inputs with it."""
     size = 1e-10
-    small = Polytope([[-1, 0], [0, -1], [1, 1]], [0, 0, size])
+    tiny = Polytope([[-1, 0], [0, -1], [1, 1]], [0, 0, size])  # small, but all of one size
+    assert len(ci._Inputs(tiny).vertices) == 3
+    small = Polytope([[-1, 0], [0, -1], [1, 1e-15], [0, 1]], [0, 0, size, 1e6])
     c1 = np.zeros((2, 2, 2))
     c1[:, 1, 0] = 0.9 / size
     with pytest.raises(ValueError, match="too thin"):
