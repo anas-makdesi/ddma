@@ -51,6 +51,7 @@ from typing import Any, Protocol, runtime_checkable
 import numpy as np
 
 from .finite_stochastic import (
+    SUM_TOLERANCE,
     IntervalTransitions,
     MarkovTransitions,
     SetValuedTransitions,
@@ -611,14 +612,18 @@ def _vertices(law: _Law) -> list:
             p[:, others] = np.where(up, hi[others], lo[others])
             p[:, j] = 0.0
             p[:, j] = 1.0 - p.sum(axis=1)
-            fits = (p[:, j] >= lo[j] - 1e-12) & (p[:, j] <= hi[j] + 1e-12)
+            room = 2 * SUM_TOLERANCE  # the bounds of a model may miss the sum 1 by this much
+            fits = (p[:, j] >= lo[j] - room) & (p[:, j] <= hi[j] + room)
             rows.append(np.maximum(p[fits], 0.0))
         rows = np.concatenate(rows)
+        if not len(rows):
+            raise ValueError("a range of probabilities of the real system allows no law")
     _, first = np.unique(np.round(rows, 14), axis=0, return_index=True)
     out = []
     for p in rows[np.sort(first)]:
         at = p > 0
-        out.append(_Law(idx[at], p[at], p[at]))
+        q = p[at] / p[at].sum()
+        out.append(_Law(idx[at], q, q))
     return out
 
 

@@ -31,7 +31,7 @@ from dataclasses import replace
 import numpy as np
 
 from .abstractions import ChainError, _differences
-from .guarantees import Citation, Guarantee
+from .guarantees import Assumption, Citation, Guarantee
 from .metrics import Metric
 from .relations import Distance, Equal
 from .run_distance import (
@@ -72,7 +72,7 @@ def _check_middle(first, second):
             "objects: use one record for both)"
         )
     laws = getattr(first.abstract, "stochastic_transitions", None)
-    if laws is not None and not laws().one_law:
+    if laws is not None and not getattr(laws(), "one_law", False):
         raise ChainError(
             "the middle model allows several laws per state and input, and no relation of ddma "
             "answers for all of them; random_distance does, for finite models"
@@ -84,6 +84,17 @@ def _check_middle(first, second):
         )
 
 
+def _up(a, b):
+    """``a + b`` for sizes of gaps, never below the true sum: the next number up where the sum was
+    rounded down (the rounding error of a sum is computed exactly, Knuth's two-sum)."""
+    a, b = np.broadcast_arrays(np.asarray(a, float), np.asarray(b, float))
+    total = a + b
+    with np.errstate(invalid="ignore"):
+        part = total - a
+        lost = (a - (total - part)) + (b - part)
+    return np.where(lost > 0, np.nextafter(total, np.inf), total)
+
+
 def _join_gap(g1, g2):
     """How the gap between the ends of the chain is measured."""
     if g1 is None or g2 is None:  # equal outputs: the other step decides
@@ -92,7 +103,7 @@ def _join_gap(g1, g2):
             raise ChainError("one gap is read from a table, the other from the outputs")
         return other
     if isinstance(g1, np.ndarray) and isinstance(g2, np.ndarray):
-        return np.min(g1[:, :, None] + g2[None, :, :], axis=1)
+        return np.min(_up(g1[:, :, None], g2[None, :, :]), axis=1)
     if not (isinstance(g1, Metric) and isinstance(g2, Metric)):
         raise ChainError("one gap is read from a table, the other from the outputs")
     if g1 != g2:
@@ -108,11 +119,16 @@ def _match(gap):
     return None if isinstance(gap, np.ndarray) else Distance(metric=gap)
 
 
+def _is_known(cost) -> bool:
+    """One of ddma's costs; a subclass may count something else."""
+    return type(cost) in _KNOWN
+
+
 def _limit(cost) -> float | None:
     """The size of the gap whose chance the cost asks for; None for an average."""
-    if isinstance(cost, GapAbove):
+    if type(cost) is GapAbove:
         return cost.epsilon
-    return 0.0 if isinstance(cost, Mismatch) else None
+    return 0.0 if type(cost) is Mismatch else None
 
 
 def _add_costs(c1, c2, gap):
@@ -121,10 +137,10 @@ def _add_costs(c1, c2, gap):
     if e1 is not None and e2 is not None:
         if isinstance(c1, Mismatch) and isinstance(c2, Mismatch):
             return Mismatch(_match(gap))
-        return GapAbove(e1 + e2, _match(gap))
-    if type(c1) is type(c2) and isinstance(c1, (LargestGap, SumOfGaps)):
+        return GapAbove(float(_up(e1, e2)), _match(gap))
+    if type(c1) is type(c2) and type(c1) in (LargestGap, SumOfGaps):
         return c1
-    if not isinstance(c1, _KNOWN) and hasattr(c1, "then"):
+    if not _is_known(c1) and hasattr(c1, "then"):
         return c1.then(c2)
     raise ChainError(
         f"no rule adds the costs {type(c1).__name__} and {type(c2).__name__}: bring both to one "
@@ -155,7 +171,7 @@ def _table(claim) -> GapChances:
 
 def _add_tables(t1, t2) -> tuple:
     """The smallest sum of chances over all ways to split each size of the gap."""
-    e = np.add.outer(t1.epsilons, t2.epsilons).ravel()
+    e = _up(np.array(t1.epsilons)[:, None], np.array(t2.epsilons)[None, :]).ravel()
     p = np.minimum(np.add.outer(t1.chances, t2.chances).ravel(), 1.0)
     order = np.lexsort((p, e))
     e, p = e[order], np.minimum.accumulate(p[order])
@@ -186,7 +202,7 @@ def _chain(first: Guarantee, second: Guarantee) -> Guarantee:
         )
         note = "for each size of the gap the best split between the two steps"
     else:
-        own = not (isinstance(c1.cost, _KNOWN) and isinstance(c2.cost, _KNOWN))
+        own = not (_is_known(c1.cost) and _is_known(c2.cost))
         cost = _add_costs(c1.cost, c2.cost, gap)
         if own and (until or c1.horizon != c2.horizon):
             raise ChainError(
@@ -254,7 +270,8 @@ def convert_distance(distance: Guarantee, cost, *, largest: float | None = None)
 
     - an average becomes a chance: :math:`\\Pr[G > \\varepsilon] \\le D / \\varepsilon`;
     - a chance becomes an average: :math:`D \\le \\varepsilon + (B - \\varepsilon)
-      \\Pr[G > \\varepsilon]`, if no gap can exceed :math:`B` (``largest``);
+      \\Pr[G > \\varepsilon]`, if no gap can exceed :math:`B` (``largest``; checked against a table
+      of gaps, else an assumption of the result);
     - the average largest gap is at most the average sum of the gaps, and this one at most
       :math:`N + 1` times the average largest gap;
     - the chance of a larger gap is at most that of a smaller one.
@@ -265,7 +282,7 @@ def convert_distance(distance: Guarantee, cost, *, largest: float | None = None)
     claim = _claim(distance, (RandomDistance,))
     if largest is not None and not 0 <= largest < np.inf:
         raise ValueError("largest must be a finite number >= 0")
-    if not isinstance(claim.cost, _KNOWN) or not isinstance(cost, _KNOWN):
+    if not (_is_known(claim.cost) and _is_known(cost)):
         raise TypeError("only GapAbove, Mismatch, LargestGap and SumOfGaps are converted")
     if isinstance(cost, Mismatch):
         raise TypeError("a chance that outputs ever differ can't be read from another cost")
@@ -277,7 +294,7 @@ def convert_distance(distance: Guarantee, cost, *, largest: float | None = None)
         if cost.match is not None and cost.match != match:
             raise ValueError("the gap of the new cost is measured in another way")
         cost = GapAbove(new, match)
-    value = claim.value
+    value, assumed = claim.value, ()
     if old is not None and new is not None:
         if new < old:
             raise ValueError(f"the distance says nothing about gaps between {new:g} and {old:g}")
@@ -291,6 +308,12 @@ def convert_distance(distance: Guarantee, cost, *, largest: float | None = None)
         if old is not None:
             if largest is None:
                 raise ValueError("give largest: a number that no gap can exceed")
+            table = None if claim.between is None else claim.between.gap
+            if not isinstance(table, np.ndarray):
+                text = f"no gap between the outputs exceeds {largest:g}"
+                assumed = (Assumption("largest_gap", text, certified=False),)
+            elif table.max(initial=0.0) > largest:
+                raise ValueError(f"largest is too small: the table has a gap of {table.max():g}")
             low = min(old, largest)
             value = low + (largest - low) * value
             note = f"gaps of at most {largest:g}"
@@ -302,7 +325,8 @@ def convert_distance(distance: Guarantee, cost, *, largest: float | None = None)
         claim, cost=cost, value=float(value), lower=0.0, proof="converted from another cost"
     )
     return Guarantee(
-        new_claim, depends_on=(distance,), results=("R-0243", RESULT), note=note,
+        new_claim, assumptions=assumed, depends_on=(distance,), results=("R-0243", RESULT),
+        note=note,
         sources=(Citation("gibbs2002choosing", "Thm. 2 and its proof (one law each)"),),
     )  # fmt: skip
 
@@ -337,7 +361,8 @@ class ChainedRun:
             u = run.input(x)
             if run.left_inputs:
                 inputs = run.pair._c.inputs
-                u = np.clip(u, inputs.lo, inputs.hi)
+                box = inputs if hasattr(inputs, "lo") else inputs.box_hull()
+                u = np.clip(u, box.lo, box.hi)
                 run._u = u  # what the system really gets
             return u
 

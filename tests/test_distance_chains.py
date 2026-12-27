@@ -180,6 +180,45 @@ def _inside(rng, real, x):
     return np.bincount(idx[at], p, real.n_states)
 
 
+def test_bounds_that_miss_the_sum_1_by_rounding():
+    """Such rows are accepted by the model; their laws must not get lost (distance 0 for 0.5)."""
+    never = fan(0.0)
+    for lo, hi in (([0.3, 0.3], [0.5, 0.5 - 5e-10]), ([0.5, 0.5 + 5e-10], [0.6, 0.6])):
+        real = IntervalTransitions.from_dense([[lo], [[0.5, 0.5]]], [[hi], [[0.5, 0.5]]])
+        assert step(real, never).claim.value == pytest.approx(0.5, abs=1e-8)
+
+
+def test_sums_of_limits_are_rounded_up():
+    """0.2 + 0.7 is 0.8999... in floating point, below the true gap 0.9."""
+    stay = MarkovTransitions.from_dense([[[1.0]]])
+    d1 = step(stay, stay, cost=core.GapAbove(0.2), gap=core.output_gaps([0.0], [0.2]))
+    d2 = step(stay, stay, cost=core.GapAbove(0.7), gap=core.output_gaps([0.2], [0.9]))
+    c = core.chain_distances(d1, d2).claim
+    assert c.value == 0.0 and c.cost.epsilon >= 0.9 and c.between.gap[0, 0] >= 0.9
+
+
+def test_certificate_must_be_about_the_sets_of_the_pair():
+    line = core.Box([-np.inf], [np.inf])
+
+    def pair_of(limit):
+        inputs = core.Box([-limit], [limit])
+        real = core.LinearSystem([[0.5]], [[1.0]], line, inputs)
+        return real, core.LinearSystem([[0.5]], [[0.0]], line, inputs)
+
+    V = core.Quadratic([[1.0, -1.0], [-1.0, 1.0]])
+    cert = core.check_certificate(core.SystemPair(*pair_of(0.01)), V, core.Decrease(0.5, 0.001))
+    small, large = (
+        core.GaussianPair(
+            *(core.StochasticSystem.from_nominal(s, core.GaussianNoise(std=0.1)) for s in p), 5
+        )
+        for p in (pair_of(0.01), pair_of(100.0))
+    )
+    d = core.certificate_chance(cert, small, 0.5, 5)
+    assert d.claim.between.concrete is small.concrete
+    with pytest.raises(ValueError, match="input set"):
+        core.certificate_chance(cert, large, 0.5, 5)
+
+
 def test_too_many_vertices_are_refused():
     n = 14
     wide = IntervalTransitions.from_dense(np.zeros((n, 1, n)), np.ones((n, 1, n)) * 0.2)
@@ -360,6 +399,16 @@ def test_conversions_by_hand():
         core.convert_distance(d, core.GapAbove(0.0))
     with pytest.raises(TypeError, match="differ"):
         core.convert_distance(d, core.Mismatch())
+    with pytest.raises(ValueError, match="too small"):
+        core.convert_distance(chance, core.LargestGap(), largest=0.5)
+    bare = core.Guarantee(core.RandomDistance(core.GapAbove(0.5), 1, 0.1))
+    assert core.convert_distance(bare, core.LargestGap(), largest=1.0).conditional()
+
+    class Squares(core.SumOfGaps):
+        """Counts something else."""
+
+    with pytest.raises(core.ChainError, match="then"):
+        core.chain_distances(*[step(fan(0.1), fan(0.1), cost=Squares())] * 2)
     with pytest.raises(ValueError, match="finite"):
         core.convert_distance(chance, core.LargestGap(), largest=np.inf)
 

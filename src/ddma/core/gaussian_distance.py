@@ -57,6 +57,7 @@ from .run_distance import (
     SumOfGaps,
     _check_horizon,
 )
+from .sets import same_set
 from .statespace import LinearSystem, _LinearOutput
 from .stochastic import StochasticSystem
 from .stochastic_ct import Quadratic
@@ -742,9 +743,10 @@ def certificate_chance(
     independent of the past.
 
     - ``noise``: a :class:`GaussianPair`, whose covariances of all steps are used and whose
-      matrices must be those of the certified systems (a mean of its noise belongs in their offset
-      ``c``). Or the covariance as a matrix, when it is the same in every step, or one matrix per
-      step; then the noise need not be Gaussian, and that its mean is 0 is up to the caller.
+      matrices, input sets and disturbances must be those of the certified systems (a mean of its
+      noise belongs in their offset ``c``). Or the covariance as a matrix, when it is the same in
+      every step, or one matrix per step; then the noise need not be Gaussian, and that its mean
+      is 0 is up to the caller.
     - ``start``: the two first states; for a pair by default its own.
 
     The number holds for the answers that the certificate was proven with."""
@@ -783,6 +785,16 @@ def certificate_chance(
                     raise ValueError(
                         f"{name} of the {who} system differs between the pair and the certificate "
                         "(a mean of the noise belongs in the offset c of the certified system)"
+                    )
+            W = getattr(s.disturbance, "support", s.disturbance)
+            for what, n, x, y in (
+                ("input set", s.B.shape[1], mine.inputs, s.input_space),
+                ("set of disturbances", s.E.shape[1], mine.disturbance, W),
+            ):
+                if n and not same_set(x, y):
+                    raise ValueError(
+                        f"the {what} of the {who} system differs between the pair and the "
+                        "certificate, which is proven for its own sets only"
                     )
         if horizon > noise.horizon:
             raise ValueError(f"the pair runs for {noise.horizon} steps only")
