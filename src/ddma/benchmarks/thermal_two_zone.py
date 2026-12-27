@@ -11,7 +11,7 @@ system (1) is :math:`x_{k+1} = A x_k + B u_k + D w_k`, :math:`y_k = C x_k`, with
 in deviation coordinates about 20 °C. The plant is not monotone (:math:`A_{12} < 0`).
 :math:`U = [-1, 1]^2`, :math:`w \\in [-0.4, 0.4]^2`, safe set (comfort band)
 :math:`C = [-1, 1]^2`. The disturbance matrix is :math:`D` in the manuscript and :math:`E` in
-ddma's notation table. No reproduction script yet.
+ddma's notation table. Reproduction: ``reproductions/cdc2026_makdesi.py``.
 """
 
 import numpy as np
@@ -75,7 +75,7 @@ def benchmark() -> Benchmark:
         status="verified",
         notes=(
             "The reported values are printed with the sign 'approximately' (3 digits).",
-            "The manuscript has no venue yet.",
+            "The paper is accepted at IEEE CDC 2026.",
             "The manuscript states no state set; X is the comfort band C.",
             "S0 (Sec. VI-A) is not a given initial set: it is the set the learned barrier "
             "certifies (a result, area in reported), so the entry's X0 is X.",

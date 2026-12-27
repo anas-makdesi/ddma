@@ -58,7 +58,7 @@ core struct.
 | `lotka_volterra_2d_euler` | A8 | the same as the code ran it: Euler step $\Delta t = 0.1$ | none | controlled invariant in $X$ | embeddings paper, Sec. 7.1; `reproductions/ifac_embeddings_lv.py` |
 | `nonlinear_chain_10d` | A9 | ring of ten coupled nonlinear units as printed, $u \in [-0.1, 0.1]^{10}$ | none | controlled invariant in $X$ | embeddings paper, Sec. 7.2 |
 | `nonlinear_chain_10d_open` | A9 | the same as the code ran it: an open chain ($x_0 = x_{N+1} = 0$) | none | controlled invariant in $X$ | embeddings paper, Sec. 7.2; author's script |
-| `thermal_two_zone` | A10 | linear two-zone thermal cell, not monotone | $w \in [-0.4, 0.4]^2$ | safety in $[-1, 1]^2$ | hierarchical manuscript, eqs. (1), (25) |
+| `thermal_two_zone` | A10 | linear two-zone thermal cell, not monotone | $w \in [-0.4, 0.4]^2$ | safety in $[-1, 1]^2$ | `makdesi_hierarchical`, eqs. (1), (25) |
 | `random_linear_lahijanian` | P1 | planar linear system, random | Gaussian noise cut off to $[-0.4, 0.4]^2$ | $P_{<0.05}$ of an obstacle in one step (and two more) | Lahijanian et al. 2015, Sec. VIII-A |
 | `random_switched_lahijanian` | P1 | planar linear system with three modes to choose from, random | uniform on $[-0.4, 0.4]^2$ | reach a destination past the obstacles, $P_{\ge 0.9}$ | Lahijanian et al. 2015, Sec. VIII-B |
 | `bistable_switch_dutreix` | P2 | nonlinear monotone switch on $[0, 4]^2$, random, the state stays on the boundary | Gaussian noise cut off to $[-0.4, -0.2]^2$ | probabilistic LTL | Dutreix and Coogan 2021, eq. (17); with nine inputs and other goals (`controlled`, `controlled_goal`) Majumdar et al. 2024, Sec. 6 |
