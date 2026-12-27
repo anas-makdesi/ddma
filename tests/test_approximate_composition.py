@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from ddma.core import Box, DiscreteTimeSystem
+from ddma.core import Box, DiscreteTimeSystem, split_system
 from ddma.methods import approximate_composition as ac
 
 RNG = np.random.default_rng
@@ -15,6 +15,14 @@ SCRIPT = runpy.run_path(
     str(Path(__file__).parents[1] / "reproductions" / "tcns2021_saoud.py"), run_name="script"
 )
 eye2 = np.eye(2, dtype=bool)
+
+
+def from_bounds(f, lo, hi, X, cells, U, **kw):
+    """The parts of x+ = f(x, u), taken apart by the derivative bounds."""
+    m = np.shape(lo)[1] - len(X.lo)
+    system = DiscreteTimeSystem(lambda x, u, w: f(x, u), X, Box([-3.0] * m, [3.0] * m))
+    net = split_system(system, depends=np.maximum(np.abs(lo), np.abs(hi)))
+    return ac.from_bounds(net, lo, hi, X, cells, U, **kw)
 
 
 def random_component(rng, k, m, outputs, near, density=0.35):
@@ -188,7 +196,7 @@ def nonlinear():
 def test_cells_contain_every_successor_and_record():
     f, lo, hi = nonlinear()
     X, U = Box([-1, -1], [1, 1]), [np.linspace(-0.5, 0.5, 3)[:, None]] * 2
-    net = ac.from_bounds(f, lo, hi, X, 12, U, w_lo=-0.01, w_hi=0.01)
+    net = from_bounds(f, lo, hi, X, 12, U, w_lo=-0.01, w_hi=0.01)
     T = net.transitions()
 
     system = DiscreteTimeSystem(
@@ -221,8 +229,8 @@ def test_refusals():
     f, lo, hi = nonlinear()
     J = lo.copy()
     J[1, 2] = 1  # input 1 moves both states
-    with pytest.raises(ValueError, match="more than one state"):
-        ac.from_bounds(f, J, J, Box([-1, -1], [1, 1]), 5, [np.zeros((1, 2))])
+    with pytest.raises(ValueError, match="one state"):
+        from_bounds(f, J, J, Box([-1, -1], [1, 1]), 5, [np.zeros((1, 2))])
 
 
 def test_harness_run_and_codec(tmp_path):
@@ -236,7 +244,7 @@ def test_harness_run_and_codec(tmp_path):
     a, b = (x.metrics["safe_set_fraction"] for x in r.runs)
     assert a == b > 0.5  # the same grid and, for a linear map, the same images
     f, lo, hi = nonlinear()
-    net = ac.from_bounds(
+    net = from_bounds(
         f, lo, hi, Box([-1, -1], [1, 1]), 12, [np.linspace(-0.5, 0.5, 3)[:, None]] * 2
     )
     g = net.safety([np.ones(12, bool)] * 2)
@@ -260,9 +268,7 @@ def test_the_guarantee_names_what_it_rests_on():
     J, U = np.hstack([A, np.eye(2)]), np.linspace(-1, 1, 5)[:, None]
 
     def make(**kw):
-        return ac.from_bounds(
-            lambda x, u: x @ A.T + u, J, J, Box([-1, -1], [1, 1]), 5, [U, U], **kw
-        )
+        return from_bounds(lambda x, u: x @ A.T + u, J, J, Box([-1, -1], [1, 1]), 5, [U, U], **kw)
 
     net, safe = make(), [np.ones(5, bool)] * 2
     good = net.safety(safe).guarantee
@@ -299,7 +305,7 @@ def test_codec_keeps_the_assumptions():
 
     J = np.array([[0.5, 0.1, 1.0, 0.0], [0.1, 0.5, 0.0, 1.0]])
     U = np.linspace(-1, 1, 3)[:, None]
-    net = ac.from_bounds(
+    net = from_bounds(
         lambda x, u: x @ J[:, :2].T + u, J, J, Box([-1, -1], [1, 1]), 4, [U, U], w_lo=-0.1, w_hi=0.1
     )
     g = net.safety([np.ones(4, bool)] * 2)
@@ -318,7 +324,7 @@ def test_a_wide_tolerance_does_not_leave_the_box_of_the_bounds():
 
     J = np.array([[0.0, 0.9, 0, 0], [0, 0, 0, 0]])
     zero = np.zeros((1, 1))
-    net = ac.from_bounds(f, J, J, Box([-1, -1], [1, 1]), 4, [zero, np.zeros((1, 1))])
+    net = from_bounds(f, J, J, Box([-1, -1], [1, 1]), 4, [zero, np.zeros((1, 1))])
     safe = [net.components[0].edges[1:] <= 0.5, np.ones(4, bool)]
     for tol in (None, [0.35, 0.35]):
         g = ac.Composition(net.components, tol, u_index=net.u_index).safety(safe)
@@ -331,7 +337,7 @@ def test_assumptions_are_merged_by_content_and_stored_in_full():
 
     J = np.array([[0.5, 0.1, 1.0, 0.0], [0.1, 0.5, 0.0, 1.0]])
     U = np.linspace(-1, 1, 3)
-    net = ac.from_bounds(lambda x, u: x @ J[:, :2].T + u, J, J, Box([-1, -1], [1, 1]), 4, [U, U])
+    net = from_bounds(lambda x, u: x @ J[:, :2].T + u, J, J, Box([-1, -1], [1, 1]), 4, [U, U])
     assert names(net.safety([np.ones(4, bool)] * 2).guarantee).count("derivative_bounds") == 1
     guess = Assumption(
         "guess",
@@ -360,14 +366,14 @@ def test_unused_states_and_inputs_take_values_in_their_sets():
 
     J = np.array([[0.5, 0.0, 0, 0], [0, 0, 0, 0]])
     one = np.zeros((1, 1))
-    net = ac.from_bounds(f, J, J, Box([-1, 2], [1, 3]), 4, [one, one])
+    net = from_bounds(f, J, J, Box([-1, 2], [1, 3]), 4, [one, one])
     assert not net.safety([np.ones(4, bool)] * 2).contains([[0.9, 2.5]])[0]
 
     def h(x, u):
         return np.stack([0.5 * x[:, 0] + np.clip(u[:, 1], 0, 1), u[:, 1] - 2.5], axis=1)
 
     J = np.array([[0.5, 0.0, 0, 0], [0, 0, 0, 1.0]])
-    net = ac.from_bounds(h, J, J, Box([-1, -1], [1, 1]), 4, [one, np.array([[2.0], [3.0]])])
+    net = from_bounds(h, J, J, Box([-1, -1], [1, 1]), 4, [one, np.array([[2.0], [3.0]])])
     assert not net.safety([np.ones(4, bool)] * 2).contains([[0.9, 0.0]])[0]
 
 

@@ -31,8 +31,8 @@ from ddma.benchmarks.linear_network import (
     three_parts,
     time_varying,
 )
-from ddma.core import Box, Zonotope
-from ddma.methods.contract_search import LinearNetwork, LinearPart, find_contracts
+from ddma.core import Box, LinearSystem, Zonotope, interconnect
+from ddma.methods.contract_search import LinearNetwork, find_contracts
 
 #: the ways to solve: one controller for the whole state (first column of Table 1), one program for
 #: all parts (second column), the same with boxes for what a part receives (ddma), and the
@@ -65,7 +65,7 @@ def solve_all(net, times=False, ways=tuple(WAYS)[1:], **settings):
     for name in ways:
         method, assumed = WAYS[name]
         if name == "one controller":
-            net_, given = net.merged(), {"k": 3 * sum(net.n_x)}
+            net_, given = LinearNetwork(net).merged(), {"k": 3 * net.system.n_x}
         else:
             net_, given = net, settings
         start = time.perf_counter()
@@ -80,10 +80,16 @@ def solve_all(net, times=False, ways=tuple(WAYS)[1:], **settings):
 
 def centre_example(beta: float):
     """One part with a state set that is not centred at 0, without input: x+ = 0.5 x + 2 + d."""
-    part = LinearPart(
-        [[0.5]], np.zeros((1, 0)), Zonotope([4.0], [[1.0]]), Box([], []), Zonotope([2.0], [[0.1]])
+    part = LinearSystem(
+        [[0.5]],
+        np.zeros((1, 0)),
+        state_space=Zonotope([4.0], [[1.0]]),
+        input_space=Box([], []),
+        E=[[1.0]],
+        disturbance=Zonotope([2.0], [[0.1]]),
     )
-    return find_contracts(LinearNetwork([part]), "single", assumed="full", beta=beta, k=1, k_max=12)
+    net = interconnect([part])
+    return find_contracts(net, "single", assumed="full", beta=beta, k=1, k_max=12)
 
 
 def main(full=False, times=False):

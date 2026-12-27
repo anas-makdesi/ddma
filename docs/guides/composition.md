@@ -16,6 +16,7 @@ method changes.
 | $x^+ = f_m(x, u_c, w_c)$ | {class}`~ddma.core.SwitchedSystem` | `girard2010approximately`, Def. 2.1 and the sampled system $T_{\tau_s}(\Sigma)$ of Sec. 4 (the mode is the label of a transition) | one system per mode; the mode is chosen by the controller ($U = \mathcal{M} \times U_c$) or by the environment ($W = \mathcal{M} \times W_c$) |
 | $x^+ = f_m(x, u, w)$, $m$ the region of $x$ | {class}`~ddma.core.PiecewiseSystem` | Belta, Yordanov and Aydin Gol 2017 (`belta2017formal`), Def. 6.2 (fixed affine $f_m$; Def. 6.1 has uncertain parameters per region), Sec. 6.1 (mode Out); any $f_m$ and continuous time are ddma's generalisation | one system and one region per mode; the mode is fixed by the state (first region that holds it, or a given `mode_of`); a state in no region stays |
 | network of systems | {func}`~ddma.core.interconnect`, {class}`~ddma.core.Network`, {class}`~ddma.core.LinearCoupling` | `tabuada2009verification`, Def. 1.6; Reissig, Weber and Rungger 2017 (`reissig2017feedback`), Def. III.2, III.3 (wiring, Moore condition); Zamani and Arcak 2018 (`zamani2018compositional`), Def. 4.1 | components wired by static couplings; `Network.system` is an ordinary `DiscreteTimeSystem` or `ContinuousTimeSystem` on the product of the component state sets |
+| one system taken apart | {func}`~ddma.core.split_system`, {func}`~ddma.core.finest_parts` | elementary: the equations are only sorted | the same `Network` record, made from one large system; `Network.system` is that system itself |
 
 ### Product sets
 
@@ -109,6 +110,39 @@ The test `test_network_agrees_with_zamani_arcak_interconnection` checks that the
 network with $w = M [h_{21}(x_1); \dots; h_{2N}(x_N)]$ (component outputs $H_i = h_{2i}$,
 their internal input carried on ddma's $w$) is the system that
 `ddma.methods.compositional.interconnect` builds from Zamani and Arcak 2018, Def. 4.1.
+
+### One system taken apart
+
+Many networks arrive as one large system. {func}`~ddma.core.split_system` sorts its equations into parts. Example with three states:
+
+$$
+x_1^+ = 0.5\, x_1 + 0.1\, x_3 + u_1, \qquad x_2^+ = 0.4\, x_2 + 0.2\, x_1 + u_2, \qquad x_3^+ = 0.9\, x_3 + x_1.
+$$
+
+States 1 and 3 as part $a$ and state 2 as part $b$: part $a$ has the state $(x_1, x_3)$ and the input $u_1$ and receives nothing. Part $b$ has the state $x_2$ and the input $u_2$ and receives $w_b = x_1$.
+
+```python
+import numpy as np
+from ddma.core import Box, LinearSystem, split_system
+
+A = np.array([[0.5, 0.0, 0.1], [0.2, 0.4, 0.0], [1.0, 0.0, 0.9]])
+B = np.array([[1.0, 0.0], [0.0, 1.0], [0.0, 0.0]])
+system = LinearSystem(A, B, state_space=Box([-1] * 3, [1] * 3), input_space=Box([-1] * 2, [1] * 2))
+net = split_system(system, [(0, 2), (1,)], [(0,), (1,)], names="ab")
+net.neighbours  # ((), (0,)): part b reads part a
+net.split([0.1, 0.2, 0.3])  # the states of a, (0.1, 0.3), and of b, (0.2,)
+net.component_inputs([0.1, 0.2, 0.3], [0.0, 0.0])[1]  # b gets u = 0 and w = 0.1
+```
+
+Without lists, `split_system` takes the smallest parts that share no input ({func}`~ddma.core.finest_parts`). For a system that is not linear, say with `depends` which state and input each next state depends on (for example from bounds of the derivatives);
+otherwise everything is taken to depend on everything. A part receives the states it reads, then the whole disturbance of the system, so a disturbance that reaches two parts is not lost. The state set must be a box. Systems with random noise are not split: wire them with `interconnect`.
+
+`Network.state_index` and `Network.input_index` say where a part's states, and the inputs it decides, stand in the whole state and input. After `interconnect` the parts stand one after the other.
+With an input coupling of your own, ddma cannot know who decides which external input: say it with `input_index`.
+
+**Methods for networks read this record**, whichever way it was made:
+{func}`~ddma.methods.small_gain.network_safety`, {func}`~ddma.methods.approximate_composition.from_bounds`,
+{func}`~ddma.methods.contract_search.find_contracts` and {func}`~ddma.methods.sampled_network.build_network_model`.
 
 ## What the records do not claim
 
@@ -355,7 +389,7 @@ A controller that sees a neighbour can promise more. `sees={"room 1": ["room 2"]
 | dwell-time switching (mode and time since the last switch in the state) | the hybrid record above with a counter; today inside `ddma.methods.switched_symbolic` | `girard2010approximately`, Thm. 4.2 |
 | timed automata | built outside the core: {mod}`ddma.methods.timed_automata` puts timed automata side by side with common events ({func}`~ddma.methods.timed_automata.parallel`) and gives the result as a hybrid record with clocks as coordinates of slope 1 | Alur and Dill 1994 (`alur1994theory`), [R-0184](../theory/R-0184.md) |
 | assume-guarantee contracts on whole signals in continuous time; promises that hold again after a neighbour's fault; promises written in temporal logic | built: boxes, in discrete time (section above) and in continuous time ({doc}`../methods/saoud2021assume`), and promises with a time limit in discrete time, with controllers for single parts, for sure or with a probability (sections above); the rest is room left | `saoud2021contract`; Benveniste et al. 2018 (`benveniste2018contracts`) |
-| search for contracts that fit together | built for boxes and timetables on grids, any parts with `successor_box`: {mod}`ddma.methods.promise_search` (section above); and for linear networks in discrete time, outside the core, in {mod}`ddma.methods.contract_search` (zonotopes; the core records of this page take boxes) | Ghasemi, Sadraddini and Belta 2020 (`ghasemi2020compositional`), [R-0167](../theory/R-0167.md); `eqtami2019quantitative`, [R-0240](../theory/R-0240.md) |
+| search for contracts that fit together | built for boxes and timetables on grids, any parts with `successor_box`: {mod}`ddma.methods.promise_search` (section above); and for linear networks in discrete time in {mod}`ddma.methods.contract_search`, which reads a `Network` (its promises are zonotopes; the contracts of this page take boxes) | Ghasemi, Sadraddini and Belta 2020 (`ghasemi2020compositional`), [R-0167](../theory/R-0167.md); `eqtami2019quantitative`, [R-0240](../theory/R-0240.md) |
 | controllers that see only noisy outputs (requirement 1) | a coupling that adds an external disturbance to an output (the couplings read $y$ and $w_e$), or a static measurement component; the serial composition $Q \circ S$ of a quantiser or measurement map with a system | `reissig2017feedback`, Def. III.2 and the measurement map after it |
 | coordinate frames per component (cones study) | each component keeps its own frame in its builder's `Scope`; the product of frames is the frame of the network | ddma-private R-0050 (new, reviewed) |
 | families of abstractions, symmetries (requirements 9, 11) | unaffected: a family is a tuple of records, a symmetry is a change of coordinates of one component | |

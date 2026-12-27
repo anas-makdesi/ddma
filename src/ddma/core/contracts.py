@@ -648,11 +648,13 @@ def _network_initial_parts(net) -> tuple:
     """Per component, a box containing its part of the network's initial set."""
     init = net.system.initial
     fs = getattr(init, "factors", None)
+    order = np.concatenate(net.state_index)
+    if fs is not None and np.any(np.diff(order) != 1):
+        fs = None  # the factors are not the components
     if fs is not None and len(fs) == len(net.components):
         return tuple(_support_box(f, "the network's initial set") for f in fs)
     B = _support_box(net.system.state_space if init is None else init, "the initial set")
-    ends = np.cumsum([0] + [int(c.n_x) for c in net.components])
-    return tuple(Box(B.lo[a:b], B.hi[a:b]) for a, b in zip(ends[:-1], ends[1:]))
+    return tuple(Box(B.lo[s], B.hi[s]) for s in net.state_index)
 
 
 def _initial_box(comp, given):
@@ -1024,7 +1026,7 @@ def _watch(net, cs, inputs, disturbances, steps: int, runs: int, rng):
         "disturbances",
     )
     parts = _network_initial_parts(net)
-    X0 = Box(np.concatenate([p.lo for p in parts]), np.concatenate([p.hi for p in parts]))
+    X0 = Box(net.join([p.lo for p in parts]), net.join([p.hi for p in parts]))
     x = _sample_box(X0, rng, runs)
     ends = np.cumsum([0] + list(_signal_dims(net)))
     from .interconnection import _signals

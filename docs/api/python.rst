@@ -1224,6 +1224,7 @@ network (Samari, Nejati and Lavaei 2026; R-0161); see :doc:`../methods/samari202
    :no-members:
 
 .. autofunction:: ddma.methods.sampled_network.build_agent_model
+.. autofunction:: ddma.methods.sampled_network.build_network_model
 .. autoclass:: ddma.methods.sampled_network.AgentModel
    :members: rho, eps, halfwidths, informative, n_simulations, relation, guarantee, as_abstraction
 .. autoclass:: ddma.methods.sampled_network.NetworkModel
@@ -1307,7 +1308,7 @@ see :doc:`../methods/swikir2019compositional`.
    :members: concrete_inputs
 .. autofunction:: ddma.methods.small_gain.network_error
 .. autofunction:: ddma.methods.small_gain.sum_form_error
-.. autofunction:: ddma.methods.small_gain.split_into_parts
+.. autofunction:: ddma.methods.small_gain.network_parts
 .. autoclass:: ddma.methods.small_gain.PowerGain
    :members: after, inverse
 .. autoclass:: ddma.methods.small_gain.AlternatingFunction
@@ -1416,9 +1417,8 @@ Sadraddini and Belta 2020; R-0167); see :doc:`../methods/ghasemi2020compositiona
 .. automodule:: ddma.methods.contract_search
    :no-members:
 
-.. autoclass:: ddma.methods.contract_search.LinearPart
 .. autoclass:: ddma.methods.contract_search.LinearNetwork
-   :members: get, couplings, from_system, merged
+   :members: get, couplings, merged
 .. autofunction:: ddma.methods.contract_search.find_contracts
 .. autoclass:: ddma.methods.contract_search.ContractSearchResult
    :members: iterations, factors, local_input, safe_input, safe_inputs, contains
@@ -3684,8 +3684,10 @@ Modes, switched systems and networks (core change 3; see :doc:`../guides/composi
 .. automodule:: ddma.core.interconnection
    :no-members:
 .. autofunction:: ddma.core.interconnect
+.. autofunction:: ddma.core.split_system
+.. autofunction:: ddma.core.finest_parts
 .. autoclass:: ddma.core.Network
-   :members: part, component_inputs, to_dict
+   :members: split, join, part, neighbours, component_inputs, check_contracts, to_dict
 .. autoclass:: ddma.core.LinearCoupling
    :members: bind, to_dict
 

@@ -41,23 +41,23 @@ only.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 
 from ..core import Assumption, Citation, Guarantee
 from ..core.guarantees import SpecificationSatisfied
+from ..core.interconnection import LinearCoupling, Network
+from ..core.products import ProductSet
 from ..core.sets import Box
-from ..core.statespace import LinearSystem
+from ..core.statespace import LinearSystem, _LinearOutput, identity_output
 from ..core.timedomain import DiscreteTime, Uncertainty
 from ..core.zonotope import Zonotope
 
 __all__ = [
     "ContractSearchResult",
     "LinearNetwork",
-    "LinearPart",
     "PartContract",
     "evaluate_potential",
     "find_contracts",
@@ -178,20 +178,168 @@ def _is_sequence(v) -> bool:
     return isinstance(v, (list, tuple)) and len(v) > 0 and not np.isscalar(v[0])
 
 
-def _matrix_or_list(M, rows, what, horizon):
-    """A float matrix, or a tuple of ``horizon`` of them (a list of matrices)."""
-    if _is_sequence(M) and np.ndim(M[0]) == 2:
-        if horizon is None:
-            raise ValueError(f"{what} changes with time: give the network a horizon")
-        if len(M) != horizon:
-            raise ValueError(f"{what} must have one matrix per step ({horizon}), got {len(M)}")
-        return tuple(_matrix(m, rows, what) for m in M)
-    return _matrix(M, rows, what)
+def _times(L, R, what: str) -> np.ndarray:
+    """``L @ R`` without any rounding: one of the two only picks entries, up to their sign."""
+
+    def picks(M):
+        return np.all((M == 0) | (np.abs(M) == 1)) and np.all((M != 0).sum(axis=1) <= 1)
+
+    if not (picks(L) or picks(R.T)):
+        raise ValueError(
+            f"{what}: the product of two full matrices would be rounded, and the proof is about "
+            "exact numbers. Put the product into the coupling (and take E = I or B = I)"
+        )
+    return L @ R
+
+
+class _Joint:
+    """A set for signals side by side (a box, or a product with one factor per block), of which
+    single blocks are asked for as zonotopes. ``outwards``: boxes are rounded outwards."""
+
+    def __init__(self, S, what: str, outwards: bool = False):
+        S = S.support if isinstance(S, Uncertainty) else S
+        self.S, self.what, self.outwards = S, what, outwards
+        self.product = isinstance(S, ProductSet) and S.flat and len(S.factors) > 1
+        if isinstance(S, ProductSet) and S.flat and len(S.factors) == 1:
+            self.S = S.factors[0]
+        if self.product:
+            self.owner = np.repeat(range(len(S.factors)), [a.stop - a.start for a in S.slices])
+
+    def _zonotope(self, S) -> Zonotope:
+        if isinstance(S, Box):
+            return _box_zonotope(S, self.what, self.outwards)
+        return _zonotope(S, self.what)
+
+    def block(self, idx) -> Zonotope:
+        """The set of the coordinates ``idx``, which must not cut through a factor that is no
+        box."""
+        idx = np.asarray(idx, dtype=np.intp)
+        if not self.product:
+            if isinstance(self.S, Box):
+                return self._zonotope(Box(self.S.lo[idx], self.S.hi[idx]))
+            Z = self._zonotope(self.S)
+            if not np.array_equal(idx, np.arange(Z.dim)):
+                raise TypeError(f"{self.what} must be a box, or a product with one factor per part")
+            return Z
+        touched = list(dict.fromkeys(self.owner[idx].tolist()))
+        if not touched:
+            return Zonotope(np.zeros(0))
+        at = [self.S.slices[f] for f in touched]
+        if np.array_equal(idx, np.concatenate([np.arange(a.start, a.stop) for a in at])):
+            return self.whole(touched)
+        lo, hi = np.empty(len(idx)), np.empty(len(idx))
+        for f, a in zip(touched, at):
+            B = self.S.factors[f]
+            if not isinstance(B, Box):
+                raise TypeError(f"{self.what} must be a box, or a product with one factor per part")
+            here = self.owner[idx] == f
+            lo[here], hi[here] = B.lo[idx[here] - a.start], B.hi[idx[here] - a.start]
+        return self._zonotope(Box(lo, hi))
+
+    def whole(self, factors) -> Zonotope:
+        """The product of the factors with these numbers."""
+        Z = self._zonotope(self.S.factors[factors[0]])
+        for f in factors[1:]:
+            Z = Z.cartesian_product(self._zonotope(self.S.factors[f]))
+        return Z
+
+    def image(self, M, c) -> Zonotope:
+        """A zonotope around :math:`M S + c`. Factors of a product that ``M`` does not use are left
+        out."""
+        if not self.product:
+            return _mapped(M, self._zonotope(self.S), c)
+        cols = np.flatnonzero(np.any(M != 0, axis=0))
+        touched = np.unique(self.owner[cols]).tolist()
+        if not touched:
+            return Zonotope(c)
+        at = np.concatenate([np.arange(*self.S.slices[f].indices(M.shape[1])) for f in touched])
+        return _mapped(M[:, at], self.whole(touched), c)
+
+
+def _blocks(M, owner, places) -> dict:
+    """``{j: columns of M that belong to part j}`` for the parts with an entry that is not zero.
+    ``owner``: the part of every column; ``places[j]``: the columns of part ``j``, in its order."""
+    used = np.unique(owner[np.any(M != 0, axis=0)])
+    return {int(j): M[:, places[j]] for j in used}
+
+
+def _read(net: Network, state_set=None) -> list:
+    """The matrices and sets of every part of a network of :class:`~ddma.core.LinearSystem`."""
+    for part, name in zip(net.components, net.names):
+        if not isinstance(part, LinearSystem) or not isinstance(part.time, DiscreteTime):
+            raise TypeError(f"part {name!r} is not a LinearSystem in discrete time")
+    alpha, beta, N = net.input_coupling, net.disturbance_coupling, len(net.components)
+    if not isinstance(alpha, LinearCoupling) or not isinstance(beta, LinearCoupling):
+        raise TypeError("the couplings must be linear (ddma.core.LinearCoupling)")
+    if np.any(alpha.F_y):
+        raise ValueError("an input that depends on the states of the parts is not supported")
+    if net.input_index is None:
+        raise ValueError("the network does not say which part decides which input (input_index)")
+    s, sysm = net.sizes, net.system
+    W = sysm.disturbance
+    if W is None and np.any(beta.F_v):
+        raise ValueError("the network has a disturbance input but no disturbance set")
+    W = None if W is None else _Joint(W, "the disturbance set", outwards=True)
+    U = _Joint(sysm.input_space, "the input set")
+    X = None if state_set is None else _Joint(state_set, "the state set")
+    n_y = [int(p.n_x) for p in net.components] if net.reads == "state" else list(s["n_ys"])
+    ends = np.cumsum([0, *n_y])
+    y_at = [np.arange(a, b) for a, b in zip(ends[:-1], ends[1:])]
+    y_owner = np.repeat(np.arange(N), n_y)
+    u_owner = np.empty(s["n_v"], np.intp)
+    for i, a in enumerate(net.input_index):
+        u_owner[a] = i
+    at_u, at_w = np.cumsum([0, *s["n_u"]]), np.cumsum([0, *s["n_w"]])
+    out = []
+    for i, part in enumerate(net.components):
+        rows_u, rows_w = slice(at_u[i], at_u[i + 1]), slice(at_w[i], at_w[i + 1])
+        what = f"part {net.names[i]!r}"
+        n, B, E = int(part.n_x), np.asarray(part.B), np.asarray(part.E)
+        from_x = {}
+        for j, F in _blocks(beta.F_y[rows_w], y_owner, y_at).items():
+            if j == i:
+                raise ValueError(f"{what} reads itself: put this into its own matrix A")
+            if net.reads == "output":
+                other = net.components[j]
+                if not isinstance(other.output_map, _LinearOutput) and (
+                    other.output_map is not identity_output
+                ):
+                    raise TypeError(f"part {net.names[j]!r} has an output that is not y = C x")
+                F = _times(F, np.asarray(other.C), f"output of part {net.names[j]!r}")
+            from_x[j] = _times(E, F, f"couplings of {what}")
+        from_u, own = {}, np.zeros((n, len(net.input_index[i])))
+        for j, F in _blocks(alpha.F_v[rows_u], u_owner, net.input_index).items():
+            M = _times(B, F, f"inputs of {what}")
+            if j == i:
+                own = M
+            elif np.any(M):
+                from_u[j] = M
+        if state_set is None:
+            state = _Joint(part.state_space, f"the state set of {what}").block(np.arange(n))
+        else:
+            state = X.block(net.state_index[i])
+        c = np.asarray(part.c, float)
+        if W is None:
+            D = Zonotope(c)
+        else:
+            D = W.image(_times(E, beta.F_v[rows_w], f"disturbance of {what}"), c)
+        out.append(
+            {
+                "A": _matrix(part.A, n, f"A of {what}"),
+                "B": _matrix(own, n, f"B of {what}"),
+                "X": state,
+                "U": U.block(net.input_index[i]),
+                "D": D,
+                "Ax": {j: _matrix(M, n, f"coupling of {what}") for j, M in from_x.items()},
+                "Bu": {j: _matrix(M, n, f"coupling of {what}") for j, M in from_u.items()},
+            }
+        )
+    return out
 
 
 def _matrix(M, rows, what):
     M = np.array(M, dtype=float)
-    if M.ndim != 2 or (rows is not None and M.shape[0] != rows):
+    if M.ndim != 2 or M.shape[0] != rows:
         raise ValueError(f"{what} must be a matrix with {rows} rows, got shape {M.shape}")
     if not np.all(np.isfinite(M)):
         raise ValueError(f"{what} must be finite")
@@ -199,97 +347,70 @@ def _matrix(M, rows, what):
     return M
 
 
-@dataclass(frozen=True, eq=False)
-class LinearPart:
-    """Part :math:`i` of a :class:`LinearNetwork`: :math:`x_i^+ = A x_i + B u_i + \\sum_j (A_{ij}
-    x_j + B_{ij} u_j) + d_i`.
-
-    - ``A``, ``B``: its own matrices;
-    - ``state_set`` :math:`X_i`, ``input_set`` :math:`U_i`, ``disturbance`` :math:`D_i` (in state
-      units; None: none): :class:`~ddma.core.Zonotope` or bounded :class:`~ddma.core.Box`;
-    - ``from_states``, ``from_inputs``: ``{j: A_ij}`` and ``{j: B_ij}`` for the parts it reads.
-
-    In a network with a horizon :math:`h` each of them may be a list with one entry per step
-    (:math:`h` entries; :math:`h + 1` for ``state_set``).
-    """
-
-    A: Any
-    B: Any
-    state_set: Any
-    input_set: Any
-    disturbance: Any = None
-    from_states: Mapping = field(default_factory=dict)
-    from_inputs: Mapping = field(default_factory=dict)
-
-
 class LinearNetwork:
-    """A network of :class:`LinearPart` in discrete time, over an unlimited time (``horizon`` None,
-    nothing changes with time) or over ``horizon`` steps."""
+    """The matrices and sets of a network of linear parts, read from ddma's description of networks.
 
-    def __init__(self, parts: Sequence[LinearPart], horizon: int | None = None):
-        self.horizon = None if horizon is None else int(horizon)
-        if self.horizon is not None and self.horizon < 1:
-            raise ValueError("the horizon must be at least 1")
-        self.steps = 1 if self.horizon is None else self.horizon
-        parts = tuple(parts)
-        if not parts:
-            raise ValueError("a network needs at least one part")
-        self.n_x, self.n_u, self._parts = [], [], []
-        for i, p in enumerate(parts):
-            A = _matrix_or_list(p.A, None, f"A of part {i}", self.horizon)
-            n = (A[0] if isinstance(A, tuple) else A).shape[0]
-            B = _matrix_or_list(p.B, n, f"B of part {i}", self.horizon)
-            m = (B[0] if isinstance(B, tuple) else B).shape[1]
-            D = Zonotope(np.zeros(n)) if p.disturbance is None else p.disturbance
-            self.n_x.append(n)
-            self.n_u.append(m)
-            self._parts.append(
-                {
-                    "A": A,
-                    "B": B,
-                    "X": self._sets(p.state_set, n, f"state set of part {i}", 1),
-                    "U": self._sets(p.input_set, m, f"input set of part {i}", 0),
-                    "D": self._sets(D, n, f"disturbance of part {i}", 0),
-                }
-            )
-        for i, p in enumerate(parts):
-            for key, given, size in (
-                ("Ax", p.from_states, self.n_x),
-                ("Bu", p.from_inputs, self.n_u),
-            ):
-                out = {}
-                for j, M in dict(given).items():
-                    j = int(j)
-                    if not 0 <= j < len(parts) or j == i:
-                        raise ValueError(f"part {i} cannot read part {j}")
-                    M = _matrix_or_list(M, self.n_x[i], f"coupling of part {i}", self.horizon)
-                    for one in M if isinstance(M, tuple) else (M,):
-                        if one.shape[1] != size[j]:
-                            raise ValueError(
-                                f"the coupling from part {j} to part {i} needs {size[j]} columns"
-                            )
-                        if key == "Ax" or size[j]:
-                            out[j] = M
-                self._parts[i][key] = out
+    ``network``: a :class:`~ddma.core.Network` whose parts are
+    :class:`~ddma.core.LinearSystem` in discrete time, wired from its parts
+    (:func:`~ddma.core.interconnect`) or one system taken apart (:func:`~ddma.core.split_system`).
+    A sequence of :math:`h + 1` such networks stands for a network that changes with time, over
+    :math:`h` steps: step ``t`` goes by ``network[t]``, and the state sets at time ``t`` are those
+    of ``network[t]``; of the last one only the state sets count.
+
+    What is read: with :math:`x_i^+ = A_i x_i + B_i u_i + E_i w_i + c_i` and linear couplings
+    :math:`u = F^u_v v`, :math:`w = F^w_y y + F^w_v d`, part :math:`i` has :math:`A_{ij} = E_i
+    F^w_{y, ij}` (times the output matrix of :math:`j` when the couplings read outputs),
+    :math:`B_{ij} = B_i F^u_{v, ij}` for the inputs :math:`v_j` that part :math:`j` decides
+    (``input_index``), and :math:`D_i \\supseteq E_i F^w_{v, i} W + c_i`. The products must be
+    exact: in each of them one matrix only picks entries. State sets: those of the parts, or
+    ``state_set`` for the whole state; input set and disturbance set: those of
+    ``network.system``. All are bounded boxes, or products with a zonotope or bounded box per part
+    (one zonotope is accepted as the whole disturbance set). A disturbance that acts on several
+    parts is given to each of them separately, which can only enlarge the set of runs."""
+
+    def __init__(self, network, state_set=None):
+        if isinstance(network, Network):
+            horizon, nets = None, [network]
+        else:
+            nets = list(network)
+            horizon = len(nets) - 1
+            if horizon < 1:
+                raise ValueError("a network over h steps needs h + 1 descriptions, h >= 1")
+        for n in nets:
+            if not isinstance(n, Network):
+                raise TypeError(f"needs a ddma.core.Network, got {type(n).__name__}")
+        index = [[a.tolist() for a in (*n.state_index, *(n.input_index or ()))] for n in nets]
+        if any(i != index[0] for i in index):
+            raise ValueError("the parts must have the same states and inputs at all times")
+        read = [_read(n, state_set) for n in nets]
+        parts = read[0]
+        if horizon is not None:
+            parts = []
+            for i in range(len(read[0])):
+                now = [r[i] for r in read]
+                part = {"X": tuple(p["X"] for p in now)}
+                now = now[:-1]
+                for key in "ABUD":
+                    part[key] = tuple(p[key] for p in now)
+                for key in ("Ax", "Bu"):
+                    met = {j: M for p in now for j, M in p[key].items()}
+                    part[key] = {
+                        j: tuple(p[key].get(j, np.zeros(met[j].shape)) for p in now)
+                        for j in sorted(met)
+                    }
+                parts.append(part)
+        self._set(parts, horizon, nets[0].state_index, nets[0].input_index)
+
+    def _set(self, parts, horizon, state_index, input_index):
+        self.horizon = horizon
+        self.steps = 1 if horizon is None else horizon
+        self._parts = parts
+        #: per part where its states and inputs stand in those of the whole network
+        self.state_index, self.input_index = tuple(state_index), tuple(input_index)
+        self.n_x = [len(i) for i in self.state_index]
+        self.n_u = [len(i) for i in self.input_index]
         #: the parts whose input another part reads
-        self.input_read = frozenset(j for q in self._parts for j in q["Bu"])
-
-    def _sets(self, S, n, what, extra):
-        many = _is_sequence(S)
-        if many and self.horizon is None:
-            raise ValueError(f"the {what} changes with time: give the network a horizon")
-        if many and len(S) != self.horizon + extra:
-            raise ValueError(f"the {what} needs {self.horizon + extra} entries, got {len(S)}")
-        out = []
-        for s in S if many else (S,):
-            s = s.support if isinstance(s, Uncertainty) else s
-            if isinstance(s, Box):  # constraints rounded inwards, disturbances outwards
-                s = _box_zonotope(s, f"the {what}", outwards=what.startswith("disturbance"))
-            out.append(_zonotope(s, f"the {what}"))
-        out = tuple(out)
-        if any(s.dim != n for s in out):
-            raise ValueError(f"the {what} must have dimension {n}")
-        return out if many else out[0]
+        self.input_read = frozenset(j for q in parts for j in q["Bu"])
 
     def __len__(self) -> int:
         return len(self._parts)
@@ -305,59 +426,6 @@ class LinearNetwork:
         for kind, key in (("x", "Ax"), ("u", "Bu")):
             for j, M in self._parts[i][key].items():
                 yield kind, j, (M[t] if isinstance(M, tuple) else M)
-
-    @classmethod
-    def from_system(cls, system: LinearSystem, states, inputs, *, horizon=None, state_set=None):
-        """Split a discrete-time :class:`~ddma.core.LinearSystem` into parts.
-
-        ``states`` and ``inputs`` hold one list of indices per part, each index once. State set
-        (``state_set``, default the system's), input set and the support of the disturbance must be
-        boxes. A disturbance that acts on several parts is given to each of them separately, which
-        can only enlarge the set of runs."""
-        if not isinstance(system, LinearSystem) or not isinstance(system.time, DiscreteTime):
-            raise TypeError("needs a LinearSystem in discrete time")
-        n, m = system.A.shape[0], system.B.shape[1]
-        states = [list(map(int, s)) for s in states]
-        inputs = [list(map(int, s)) for s in inputs]
-        if len(states) != len(inputs):
-            raise ValueError("give one list of states and one of inputs per part")
-        for lists, size, what in ((states, n, "state"), (inputs, m, "input")):
-            if sorted(k for s in lists for k in s) != list(range(size)):
-                raise ValueError(f"every {what} must belong to exactly one part")
-        X = system.state_space if state_set is None else state_set
-        U = system.input_space
-        if not isinstance(X, Box) or not isinstance(U, Box):
-            raise TypeError("the state set and the input set must be boxes")
-        W = system.disturbance
-        W = W.support if isinstance(W, Uncertainty) else W
-        if W is not None:
-            if isinstance(W, Box):
-                W = _box_zonotope(W, "the disturbance set", outwards=True)
-            W = _zonotope(W, "the disturbance set")
-        elif system.E.shape[1]:
-            raise ValueError("the system has a disturbance input but no disturbance set")
-        parts = []
-        for s, a in zip(states, inputs):
-            parts.append(
-                LinearPart(
-                    system.A[np.ix_(s, s)],
-                    system.B[np.ix_(s, a)],
-                    _box_zonotope(Box(X.lo[s], X.hi[s]), "the state set"),
-                    _box_zonotope(Box(U.lo[a], U.hi[a]), "the input set"),
-                    _mapped(system.E[s], W, system.c[s]),
-                    {
-                        j: system.A[np.ix_(s, o)]
-                        for j, o in enumerate(states)
-                        if o is not s and np.any(system.A[np.ix_(s, o)])
-                    },
-                    {
-                        j: system.B[np.ix_(s, o)]
-                        for j, o in enumerate(inputs)
-                        if o is not a and np.any(system.B[np.ix_(s, o)])
-                    },
-                )
-            )
-        return cls(parts, horizon)
 
     def merged(self) -> LinearNetwork:
         """The same network as one part (for a controller that reads every state)."""
@@ -381,13 +449,21 @@ class LinearNetwork:
                 Z = Z.cartesian_product(self.get(i, what, t))
             return Z
 
-        if self.horizon is None:
-            fields = [whole("A", 0), whole("B", 0), *(product(w, 0) for w in "XUD")]
-        else:
-            h = self.horizon
-            fields = [[whole(w, t) for t in range(h)] for w in "AB"]
-            fields += [[product(w, t) for t in range(h + (w == "X"))] for w in "XUD"]
-        return LinearNetwork([LinearPart(*fields)], self.horizon)
+        part = {"Ax": {}, "Bu": {}}
+        for w in "ABXUD":
+            make = whole if w in "AB" else product
+            if self.horizon is None:
+                part[w] = make(w, 0)
+            else:
+                part[w] = tuple(make(w, t) for t in range(self.horizon + (w == "X")))
+        out = object.__new__(LinearNetwork)
+        states, inputs = np.concatenate(self.state_index), np.concatenate(self.input_index)
+        out._set([part], self.horizon, [states], [inputs])
+        return out
+
+
+def _as_linear(network) -> LinearNetwork:
+    return network if isinstance(network, LinearNetwork) else LinearNetwork(network)
 
 
 def _box_zonotope(B: Box, what: str, outwards: bool = False) -> Zonotope:
@@ -965,7 +1041,7 @@ class ContractSearchResult:
         return A.center + A.generators @ z
 
     def safe_input(self, x, t: int = 0) -> np.ndarray | None:
-        """The stacked input for the stacked state, or None outside the sets."""
+        """The input of the network for its state, or None outside the sets."""
         u, has = self.safe_inputs(np.asarray(x, float).reshape(1, -1), t)
         return u[0] if has[0] else None
 
@@ -973,28 +1049,29 @@ class ContractSearchResult:
         """``(u, has)``: :meth:`safe_input` for every row of ``x``; ``has`` is False (and the row of
         ``u`` zero) outside the sets (up to the tolerance of :meth:`contains`)."""
         X = self._rows(x)
-        has, out, at = np.ones(len(X), bool), [], 0
-        for i, (n, c) in enumerate(zip(self.network.n_x, self.contracts)):
-            A = c.actions[0 if self.network.horizon is None else t]
-            z, inside = self._factors(i, X[:, at : at + n], t)
-            out.append(A.center + z @ A.generators.T)
+        net = self.network
+        has, out = np.ones(len(X), bool), np.zeros((len(X), sum(net.n_u)))
+        for i, (states, inputs, c) in enumerate(
+            zip(net.state_index, net.input_index, self.contracts)
+        ):
+            A = c.actions[0 if net.horizon is None else t]
+            z, inside = self._factors(i, X[:, states], t)
+            out[:, inputs] = A.center + z @ A.generators.T
             has &= inside
-            at += n
-        return np.where(has[:, None], np.hstack(out), 0.0), has
+        return np.where(has[:, None], out, 0.0), has
 
     def contains(self, x, t: int = 0):
-        """Whether each row of ``x`` (stacked states) lies in :math:`\\Omega_1 \\times \\dots
+        """Whether each row of ``x`` (states of the network) lies in :math:`\\Omega_1 \\times \\dots
         \\times \\Omega_N` at time ``t``, up to about 1e-7 of the largest radius. The guarantee
         covers the points inside only."""
         X = self._rows(x)
-        out, at = np.ones(X.shape[0], bool), 0
-        for i, n in enumerate(self.network.n_x):
-            out &= self._factors(i, X[:, at : at + n], t)[1]
-            at += n
+        out = np.ones(X.shape[0], bool)
+        for i, states in enumerate(self.network.state_index):
+            out &= self._factors(i, X[:, states], t)[1]
         return bool(out[0]) if np.ndim(x) == 1 else out
 
     def _rows(self, x):
-        """Stacked states as rows, their number of entries checked."""
+        """States of the network as rows, their number of entries checked."""
         self._needs_contracts()
         X = np.atleast_2d(np.asarray(x, float))
         if X.shape[1] != sum(self.network.n_x):
@@ -1054,7 +1131,7 @@ def _check_settings(network, assumed, beta):
 
 
 def evaluate_potential(
-    network: LinearNetwork,
+    network,
     alpha,
     *,
     k: int | None = None,
@@ -1067,7 +1144,8 @@ def evaluate_potential(
     one row per part (eqs. (31), (37) of the source; the gradient from the dual solution, Sec. 6.2).
     A part without any solution has the value ``inf`` and a gradient of NaN. The potential includes
     the last instant of a horizon, as in the longer version, and a relative room
-    of 1e-6 in every inclusion."""
+    of 1e-6 in every inclusion. ``network``: as in :func:`find_contracts`."""
+    network = _as_linear(network)
     _check_settings(network, assumed, beta)
     w = _Weights(network, base_states, base_inputs)
     alpha = np.asarray(alpha, float).reshape(-1)
@@ -1113,7 +1191,7 @@ def _default_k(net, w, assumed) -> int:
 
 
 def find_contracts(
-    network: LinearNetwork,
+    network,
     method: str = "compositional",
     *,
     k: int | None = None,
@@ -1134,6 +1212,9 @@ def find_contracts(
 
     Parameters
     ----------
+    network : a :class:`~ddma.core.Network` of :class:`~ddma.core.LinearSystem` parts, a sequence
+        of :math:`h + 1` of them for a network that changes over :math:`h` steps, or the
+        :class:`LinearNetwork` read from either.
     method : ``"single"`` (one program for all parts) or ``"compositional"`` (descent on the
         potential, one program per part and step).
     k, k_max : number of generators of the sets :math:`\\Omega_i` (at time 0 over a horizon).
@@ -1163,6 +1244,7 @@ def find_contracts(
         source gives no rule), followed by cutting the weights to their bounds.
     keep_path : keep the weights of every step.
     """
+    network = _as_linear(network)
     if method not in METHODS:
         raise ValueError(f"method must be one of {METHODS}, got {method!r}")
     if size not in SIZES:
@@ -1385,7 +1467,7 @@ def _inside_error(inner: Zonotope, outer: Zonotope) -> str | None:
     return None if np.all(a <= 1.0) else f"needs the generators scaled by {float(a.max()):.9g}"
 
 
-def verify_contracts(network: LinearNetwork, contracts) -> tuple:
+def verify_contracts(network, contracts) -> tuple:
     """``(guarantee, failures)``: prove from the stored numbers alone that the contracts are
     satisfied and fit together. The guarantee is None unless everything is proven.
 
@@ -1403,7 +1485,9 @@ def verify_contracts(network: LinearNetwork, contracts) -> tuple:
 
     Rounding errors are bounded and counted. The statement is about the network with the stored
     matrices and sets and exact arithmetic in the controller. The centre of the assumed set is not
-    used: the centre of what a part receives is computed again from the contracts of the others."""
+    used: the centre of what a part receives is computed again from the contracts of the others.
+    ``network``: as in :func:`find_contracts`."""
+    network = _as_linear(network)
     contracts = tuple(contracts)
     if len(contracts) != len(network):
         raise ValueError("give one contract per part")
