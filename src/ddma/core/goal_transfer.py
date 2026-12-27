@@ -18,7 +18,8 @@ between random games `dealfaro2008game`, Sec. 3.
 **Runs that end early.** A distance may count only until a run ends (``until`` in its claim). Then
 both of these are needed, and the functions refuse to go on without them: on the model a run
 that ends early counts as failed (or costs the largest cost), and the chance that the *real* system
-ends its run is subtracted too.
+ends its run is subtracted too. For a chain (:func:`~ddma.core.chain_distances`) this
+chance has to cover every end that is not one of the model, also those of the systems in the middle.
 """
 
 from __future__ import annotations
@@ -73,7 +74,8 @@ def _end(claim, model_end_fails, real_end) -> float:
         raise ValueError(
             f"the distance counts only until a run ends ({claim.until}). State that such a run "
             "of the model counted as failed, with the largest cost (model_end_fails=True), and "
-            "give the chance real_end that the real system ends its run (0 if only the model can)"
+            "give the chance real_end that the real system ends its run (0 if only the model can; "
+            "in a chain the systems in the middle count too)"
         )
     return float(real_end or 0.0)
 

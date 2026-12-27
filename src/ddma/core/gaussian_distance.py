@@ -49,6 +49,7 @@ from .matrix_check import largest_on_ellipsoid, largest_quadratic_at
 from .noise import GaussianNoise
 from .relations import Distance
 from .run_distance import (
+    ComparedSystems,
     GapAbove,
     GapChances,
     LargestGap,
@@ -612,7 +613,13 @@ class GaussianPair:
         sources = (_SPLIT, *sources, *((_INTERFACE,) if self.interface is not None else ()),
                    *((_ADAPTED,) if isinstance(self.draws, str) and self.draws == "best"
                      else ()))  # fmt: skip
+        claim = replace(claim, between=self._between)
         return Guarantee(claim, sources=sources, results=(RESULT, "R-0242"), note=note)
+
+    @property
+    def _between(self) -> ComparedSystems:
+        gap = Distance(self.norm).metric
+        return ComparedSystems(self.concrete, self.abstract, self.start, gap)
 
     def distance(self, cost=None) -> Guarantee:
         """The distance for ``cost`` (:class:`~ddma.core.GapAbove` with a number,
@@ -812,11 +819,16 @@ def certificate_chance(
         value = 1.0
     else:
         value = float(noisy.chance(v0, (epsilon / unit) ** 2, horizon))
+    between = None  # the noise laws of the two systems are not known from a covariance
+    if isinstance(noise, GaussianPair):
+        gap, first = Distance("inf").metric, tuple(np.split(z0, [p.systems[0].n_x]))
+        between = ComparedSystems(noise.concrete, noise.abstract, first, gap)
     claim = RandomDistance(
         GapAbove(epsilon, Distance("inf")),
         horizon,
         value,
         proof="a quadratic certificate of the two systems without noise",
+        between=between,
     )
     return Guarantee(
         claim,

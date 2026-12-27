@@ -37,13 +37,15 @@ What this module has:
 - :func:`random_distance` and :func:`gap_chances`: the exact numbers for two small finite models,
   backwards over the steps, with one small linear program per pair of states and choice of
   inputs.
+
+Distances add up along a chain of systems: :mod:`ddma.core.distance_chains`.
 """
 
 from __future__ import annotations
 
 import itertools
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
@@ -59,6 +61,7 @@ from .relations import Distance, Equal, RelationError
 from .timedomain import is_continuous_time
 
 __all__ = [
+    "ComparedSystems",
     "CostTracker",
     "FiniteDistance",
     "GapAbove",
@@ -228,6 +231,24 @@ def _check_direction(direction):
 
 
 @dataclass(frozen=True, eq=False)
+class ComparedSystems:
+    """Which two systems a distance compares, so that distances can be chained
+    (:func:`~ddma.core.chain_distances`).
+
+    - ``concrete``, ``abstract``: the records of the real system and the abstraction. For finite
+      models with a disturbance ``concrete`` is a tuple with one model per value.
+    - ``start``: the two first states; None in place of a state (or of both) when the distance
+      holds for the first states that a relation relates.
+    - ``gap``: how the gap is measured: a :class:`~ddma.core.Metric` on the outputs, a table
+      ``gap[c, a]``, or None when the outputs are compared by equality only."""
+
+    concrete: Any
+    abstract: Any
+    start: tuple = (None, None)
+    gap: Any = None
+
+
+@dataclass(frozen=True, eq=False)
 class RandomDistance:
     """The distance between two random systems is at most ``value`` (the claim of a guarantee).
 
@@ -240,7 +261,8 @@ class RandomDistance:
       systems exchanged.
     - ``proof``: how the bound was obtained, in words.
     - ``until``: when the run ends early, in words. Nothing is claimed from the step on at which
-      this happens, so its chance has to be bounded separately. Empty: it never happens."""
+      this happens, so its chance has to be bounded separately. Empty: it never happens.
+    - ``between``: the :class:`ComparedSystems`, or None when they are not known."""
 
     cost: RunCost
     horizon: int | None
@@ -249,6 +271,7 @@ class RandomDistance:
     direction: str = "one_way"
     proof: str = ""
     until: str = ""
+    between: ComparedSystems | None = field(default=None, repr=False)
     kind: str = field(default="random_distance", init=False)
 
     def __post_init__(self):
@@ -280,7 +303,7 @@ class GapChances:
     ``shared`` says whether one and the same way of running the two systems together, that is of
     answering inputs and drawing next states, gives all entries. If not, each entry has its own
     best way, and only one entry may be used at a time: the entries must not be added up.
-    ``until``: when a run ends early, as in :class:`RandomDistance`."""
+    ``until``, ``between``: as in :class:`RandomDistance`."""
 
     epsilons: tuple
     chances: tuple
@@ -288,6 +311,7 @@ class GapChances:
     shared: bool = False
     direction: str = "one_way"
     until: str = ""
+    between: ComparedSystems | None = field(default=None, repr=False)
     kind: str = field(default="gap_chances", init=False)
 
     def __post_init__(self):
@@ -466,6 +490,11 @@ def relation_distance(abstraction, horizon: int | None) -> Guarantee:
             f"systems; known: {', '.join(sorted(_READERS))}"
         )
     claim, sources, results = _READERS[r.kind](abstraction, horizon)
+    if claim.between is None:
+        metric = getattr(r.output_match, "metric", None)
+        known = isinstance(r.output_match, (Equal, Distance))
+        pair = ComparedSystems(abstraction.concrete, abstraction.abstract, gap=metric)
+        claim = replace(claim, between=pair) if known else claim
     return Guarantee(
         claim,
         depends_on=abstraction.guarantees,
@@ -547,6 +576,49 @@ def _laws(model) -> dict:
             cells = None if members is None else [members[c] for c in at]
             law = _Law(idx[at], lo[at], np.minimum(hi[at], 1.0), cells)
             out[divmod(k, model.n_inputs)] = law
+    return out
+
+
+#: most vertices of one set of laws of the real system
+_VERTICES = 4096
+
+
+def _vertices(law: _Law) -> list:
+    """The laws of the real system that an opponent may pick from the set ``law``: its vertices are
+    among them, and the worst law is a vertex (``R-0244``, item 6)."""
+    if law.members is not None:  # each cluster puts its mass on one of its states
+        if np.prod([float(len(m)) for m in law.members]) > _VERTICES:
+            raise ValueError(f"too many combinations of states in the clusters of a law: {_SMALL}")
+        picks = np.array(list(itertools.product(*law.members)), int)
+        rows = np.zeros((len(picks), law.reach.size))
+        for j, mass in enumerate(law.lo):
+            rows[np.arange(len(picks)), np.searchsorted(law.reach, picks[:, j])] += mass
+        idx = law.reach
+    elif np.array_equal(law.lo, law.hi):
+        return [law]
+    else:  # all coordinates at a bound, except at most one
+        lo, hi, idx = law.lo, law.hi, law.idx
+        free = np.flatnonzero(hi > lo)
+        if free.size * 2.0 ** (free.size - 1) > _VERTICES:
+            raise ValueError(
+                f"{free.size} next states with a range of probabilities are too many: {_SMALL}"
+            )
+        rows = []
+        for j in free:
+            others = free[free != j]
+            up = np.array(list(itertools.product((False, True), repeat=others.size)), bool)
+            p = np.tile(lo, (len(up), 1))
+            p[:, others] = np.where(up, hi[others], lo[others])
+            p[:, j] = 0.0
+            p[:, j] = 1.0 - p.sum(axis=1)
+            fits = (p[:, j] >= lo[j] - 1e-12) & (p[:, j] <= hi[j] + 1e-12)
+            rows.append(np.maximum(p[fits], 0.0))
+        rows = np.concatenate(rows)
+    _, first = np.unique(np.round(rows, 14), axis=0, return_index=True)
+    out = []
+    for p in rows[np.sort(first)]:
+        at = p > 0
+        out.append(_Law(idx[at], p[at], p[at]))
     return out
 
 
@@ -643,11 +715,21 @@ def _check_budget(needed, budget):
         )
 
 
+def _models(concrete) -> tuple:
+    models = (concrete,) if hasattr(concrete, "n_states") else tuple(concrete)
+    if not models:
+        raise TypeError("the concrete model is missing")
+    for m in models:
+        if not isinstance(m, (MarkovTransitions, IntervalTransitions, SetValuedTransitions)):
+            raise TypeError(f"the concrete system must be a finite model, not {type(m).__name__}")
+    return models
+
+
 @dataclass(frozen=True, eq=False)
 class _Game:
     """The data of the game between two finite models, one way."""
 
-    concrete: tuple  # one dict of laws per value of the disturbance
+    concrete: dict  # per state and input the laws that the opponent picks from
     abstract: dict
     inputs_c: list  # enabled inputs per state
     inputs_a: list
@@ -655,20 +737,19 @@ class _Game:
 
     @classmethod
     def of(cls, concrete, abstract, gap):
-        models = (concrete,) if hasattr(concrete, "n_states") else tuple(concrete)
-        if not models or not all(isinstance(m, MarkovTransitions) for m in models):
-            raise TypeError(
-                "the concrete model needs exact probabilities (MarkovTransitions); for a "
-                "disturbance give a list with one model per value"
-            )
+        models = _models(concrete)
         masks = [np.asarray(m.enabled_mask, bool) for m in models]
         if any(m.shape != masks[0].shape or np.any(m != masks[0]) for m in masks):
             raise ValueError("all concrete models need the same states and enabled inputs")
         shape = (models[0].n_states, abstract.n_states)
         if gap.shape != shape:
             raise ValueError(f"gap must have the shape {shape}: concrete, then abstract states")
+        laws = {}
+        for m in models:
+            for key, law in _laws(m).items():
+                laws.setdefault(key, []).extend(_vertices(law))
         return cls(
-            tuple(_laws(m) for m in models),
+            laws,
             _laws(abstract),
             [np.flatnonzero(row) for row in masks[0]],
             [np.flatnonzero(row) for row in np.asarray(abstract.enabled_mask, bool)],
@@ -686,11 +767,11 @@ class _Game:
                 f"{size} situations per step are too many ({tracker.final.size} notes for {nc} x "
                 f"{na} states): {_SMALL}"
             )
-        work = np.outer([len(u) for u in self.inputs_c], [len(u) for u in self.inputs_a])
-        work = work * len(self.concrete)
+        laws = [sum(len(self.concrete[c, u]) for u in us) for c, us in enumerate(self.inputs_c)]
+        work = np.outer(laws, [len(u) for u in self.inputs_a])
         step_c, step_a = np.zeros((nc, nc), int), np.zeros((na, na), int)
-        for laws in self.concrete:
-            for (c, _), law in laws.items():
+        for (c, _), laws in self.concrete.items():
+            for law in laws:
                 step_c[c, law.reach] = 1
         for (a, _), law in self.abstract.items():
             step_a[a, law.reach] = 1
@@ -777,8 +858,8 @@ class _Game:
                 last = m
             for u_a, u in itertools.product(self.inputs_a[a], self.inputs_c[c]):
                 law, key = self.abstract[a, u_a], (m, c, a, u_a, u)
-                for laws in self.concrete:
-                    real, flat = laws[c, u], None
+                for real in self.concrete[c, u]:
+                    flat = None
                     C, states = law.columns(real.idx, prices)
                     if np.ptp(C) == 0:  # every joint law is best
                         flat = C.max()
@@ -853,19 +934,22 @@ class FiniteDistance:
     cost: RunCost
     horizon: int
     direction: str = "one_way"
+    between: ComparedSystems | None = field(default=None, repr=False)
 
     def guarantee(self, c: int, a: int) -> Guarantee:
         """The guarantee for the concrete start ``c`` and the abstract start ``a``."""
         value = float(self.values[c, a])
         if np.isnan(value):
             raise ValueError("this pair of starts was not asked for")
+        pair = self.between and replace(self.between, start=(int(c), int(a)))
+        low = max(0.0, value - self.error)
         claim = RandomDistance(
-            self.cost, self.horizon, value, max(0.0, value - self.error), self.direction, _PROOF
+            self.cost, self.horizon, value, low, self.direction, _PROOF, between=pair
         )
         return Guarantee(
             claim,
             sources=_GAME_SOURCES,
-            results=("R-0242",),
+            results=_results(self.between),
             note=f"concrete start {int(c)}, abstract start {int(a)}",
         )
 
@@ -885,7 +969,10 @@ def random_distance(
     `R-0242`), for all pairs of starts or the pair ``start = (c, a)``.
 
     - ``concrete``: :class:`~ddma.core.MarkovTransitions`, or a list of them, one per value of the
-      disturbance, with the same states and enabled inputs.
+      disturbance, with the same states and enabled inputs. A model with sets of probabilities
+      (:class:`~ddma.core.IntervalTransitions`, :class:`~ddma.core.SetValuedTransitions`) is
+      possible too: then an opponent picks the worst law of the set in each step, knowing the
+      past and the input (`R-0244`).
     - ``abstract``: :class:`~ddma.core.MarkovTransitions`,
       :class:`~ddma.core.IntervalTransitions` or :class:`~ddma.core.SetValuedTransitions`.
     - ``gap``: the table ``gap[c, a]`` of the gaps between the outputs (:func:`output_gaps`).
@@ -910,15 +997,21 @@ def random_distance(
     if both_ways:
         other, e, _ = _solve(back, turned, mask.T, reached_back)
         values, error = np.maximum(values, other.T), max(error, e)
-    return FiniteDistance(
-        values, float(error), cost, horizon, "both_ways" if both_ways else "one_way"
-    )
+    between = ComparedSystems(_models(concrete), abstract, gap=gap)
+    direction = "both_ways" if both_ways else "one_way"
+    return FiniteDistance(values, float(error), cost, horizon, direction, between)
+
+
+def _results(between) -> tuple:
+    """Sets of laws on the real side rest on R-0244 too."""
+    exact = between is None or all(isinstance(m, MarkovTransitions) for m in between.concrete)
+    return ("R-0242",) if exact else ("R-0242", "R-0244")
 
 
 def _exchangeable(concrete, abstract):
     """The concrete model as one model, if the two systems can change places."""
-    models = (concrete,) if hasattr(concrete, "n_states") else tuple(concrete)
-    if len(models) != 1 or not isinstance(abstract, MarkovTransitions):
+    models = _models(concrete)
+    if len(models) != 1 or not all(isinstance(m, MarkovTransitions) for m in (*models, abstract)):
         raise TypeError(
             "both ways needs two models with exact probabilities and no disturbance, so that each "
             "can take the place of the other"
@@ -968,10 +1061,12 @@ def gap_chances(
             max_programs -= used
             games.append((tracker, reached))
         chances = [_solve(game, t, mask, reached)[0][tuple(start)] for t, reached in games]
-    claim = GapChances(tuple(eps), tuple(np.clip(chances, 0.0, 1.0)), horizon, shared)
+    pair = ComparedSystems(_models(concrete), abstract, (int(start[0]), int(start[1])), gap)
+    values = tuple(np.clip(chances, 0.0, 1.0))
+    claim = GapChances(tuple(eps), values, horizon, shared, between=pair)
     return Guarantee(
         claim,
         sources=_GAME_SOURCES,
-        results=("R-0242",),
+        results=_results(pair),
         note=f"concrete start {int(start[0])}, abstract start {int(start[1])}",
     )
