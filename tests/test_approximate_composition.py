@@ -282,7 +282,7 @@ def test_the_guarantee_names_what_it_rests_on():
     noisy = make(w_lo=-0.01, w_hi=0.01, certified=False).safety(safe).guarantee
     assert names(noisy).count("disturbance") == 2 and "derivative_bounds" in names(noisy, False)
     with pytest.raises(ValueError, match="disturbance"):
-        make(w_lo=1.9)
+        make(w_lo=1.9, w_hi=0)
     # a table is the caller's claim, and its own internal error widens the default tolerance
     T = np.ones((1, 1, 1, 1), bool)
     a, b = ac.TableComponent([0.0], T, error=0.2), None
@@ -375,6 +375,17 @@ def test_unused_states_and_inputs_take_values_in_their_sets():
     J = np.array([[0.5, 0.0, 0, 0], [0, 0, 0, 1.0]])
     net = from_bounds(h, J, J, Box([-1, -1], [1, 1]), 4, [one, np.array([[2.0], [3.0]])])
     assert not net.safety([np.ones(4, bool)] * 2).contains([[0.9, 0.0]])[0]
+
+
+def test_cells_of_a_wired_network_with_input_points():
+    from ddma.core import FiniteSet, interconnect
+
+    p = DiscreteTimeSystem(
+        lambda x, u, w: 0.5 * x + u, Box([-1], [1]), FiniteSet([[0.0], [0.5]])
+    )  # fmt: skip
+    J = np.hstack([0.5 * np.eye(2), np.eye(2)])
+    c = ac.cell_component(interconnect([p, p]), J, J, 0, -1, 1, 5, [[0.0], [0.5]])
+    assert c.n_states == 5 and c.n_inputs == 2
 
 
 def test_choice_among_internal_inputs_without_neighbours_is_not_certified():

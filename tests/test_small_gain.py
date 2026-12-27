@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from ddma.benchmarks import circular_rooms as cr
-from ddma.core import Box, DiscreteTimeSystem, FiniteSet, interconnect, split_system
+from ddma.core import Box, DiscreteTimeSystem, FiniteSet, LinearSystem, interconnect, split_system
 from ddma.methods import small_gain as sg
 from ddma.numerics.certificates import CertificateError
 
@@ -223,6 +223,9 @@ def test_a_disturbance_of_the_network_is_not_forgotten():
     net = split_system(s, depends=J)
     with pytest.raises(ValueError, match="w_lo"):
         sg.network_safety(net, J, J, S, S, 0.05, 5)
+    for bad in ({"w_lo": 0, "w_hi": 0}, {"w_hi": 0.1}, {"w_lo": -0.1}):
+        with pytest.raises(ValueError, match="w_lo"):
+            sg.network_safety(net, J, J, S, S, 0.05, 5, **bad)
     c = sg.network_safety(net, J, J, S, S, 0.05, 5, w_lo=W.lo, w_hi=W.hi)
     assert np.array_equal(c.w_hi, W.hi)
     from ddma.methods.approximate_composition import from_bounds
@@ -251,6 +254,20 @@ def test_wiring_the_rooms_gives_the_same_controller_as_splitting_the_ring():
     g = sg.max_form(0.8, 0.05, 0.01)
     p, q = sg.compose([g] * 3, net), sg.compose([g] * 3, ring(3))
     assert p.precision() == q.precision()
+    # behind a coupling that is not linear every other part may be a neighbour
+    hidden = interconnect([room] * 3, disturbance_coupling=lambda y, d: y @ F.T, reads="state")
+    assert sg.compose([g] * 3, hidden).precision() == p.precision()
+    shared = split_system(s, [(0,), (1,), (2,)], [(0,), (1, 2), ()])
+    with pytest.raises(ValueError, match="own inputs"):
+        sg.compose([g] * 3, shared)
+
+
+def test_a_zero_bound_against_a_linear_network_is_refused():
+    A, S = np.array([[0.5, 0.1], [0.0, 0.5]]), Box([-1, -1], [1, 1])
+    net = split_system(LinearSystem(A, np.eye(2), state_space=S, input_space=S))
+    J = np.hstack([np.diag([0.5, 0.5]), np.eye(2)])
+    with pytest.raises(ValueError, match="has an entry"):
+        sg.network_safety(net, J, J, S, S, 0.05, 5)
 
 
 @pytest.mark.parametrize("bound", ["sum", "max"])
@@ -410,7 +427,7 @@ def test_disturbance_bounds_are_checked():
     J = np.array([[0.5, 0.1, 1.0, 0.0], [0.1, 0.5, 0.0, 1.0]])
     box = Box([-1, -1], [1, 1])
     with pytest.raises(ValueError, match="disturbance"):
-        safety(lambda x, u: x @ J[:, :2].T + u, J, J, box, box, 0.05, 5, w_lo=1.9)
+        safety(lambda x, u: x @ J[:, :2].T + u, J, J, box, box, 0.05, 5, w_lo=1.9, w_hi=0)
 
 
 def test_harness_steps_stay_positive_when_one_part_drives_another():

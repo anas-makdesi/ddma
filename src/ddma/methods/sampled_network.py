@@ -688,23 +688,24 @@ def build_network_model(net: Network, inputs, cells, L_x, L_w, **settings) -> Ne
     runs of that part alone (:func:`build_agent_model`).
 
     Part ``i`` is run from the box of its state set, with its disturbance :math:`w_i` (what it
-    receives) anywhere in the box of its disturbance set. How the parts are wired is not used. That
-    the couplings only send values from these sets while all states are in theirs stays an
-    assumption of the result; :func:`~ddma.core.split_system` builds the sets so that it holds.
+    receives) anywhere in the box of its disturbance set. Every part must receive the inputs that
+    it decides, unchanged (:attr:`~ddma.core.Network.own_inputs`). Which part reads which is not
+    used. That the couplings only send values from these sets while all states are in theirs stays
+    an assumption of the result; :func:`~ddma.core.split_system` builds the sets so that it holds.
     ``inputs``, ``L_x``, ``L_w``: one entry per part; ``cells`` and the other settings of
     :func:`build_agent_model` are the same for all parts, ``cells`` may also be a list with one
     entry per part. Parts given as one and the same record with equal entries share one model."""
     N = len(net.components)
-    if net.input_index is None:
-        raise ValueError("the network does not say which part decides which input (input_index)")
+    if not net.own_inputs:
+        raise ValueError(
+            "every part must receive exactly the inputs that it decides (input_index), unchanged"
+        )
     cells = cells if isinstance(cells, list) else [cells] * N
     for name, given in (("inputs", inputs), ("cells", cells), ("L_x", L_x), ("L_w", L_w)):
         if len(given) != N:
             raise ValueError(f"{name} needs one entry per part ({N}), got {len(given)}")
     models, which, made = [], [], {}
     for i, part in enumerate(net.components):
-        if part.n_u != len(net.input_index[i]):
-            raise ValueError(f"part {net.names[i]!r} receives an input that another part decides")
         entry = inputs[i], cells[i], L_x[i], L_w[i]
         key = (id(part), *((np.shape(a), np.asarray(a, float).tobytes()) for a in entry))
         if key not in made:

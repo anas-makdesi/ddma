@@ -316,7 +316,7 @@ def cell_component(net, J_lo, J_hi, i, lo, hi, cells, inputs, *, w_lo=None, w_hi
     J_lo, J_hi = np.asarray(J_lo, float), np.asarray(J_hi, float)
     if not (np.all(np.isfinite(J_lo)) and np.all(np.isfinite(J_hi)) and np.all(J_lo <= J_hi)):
         raise ValueError("needs finite derivative bounds with J_lo <= J_hi")
-    w_lo, w_hi = (float(w[0]) for w in _disturbance(net, w_lo, w_hi, 1))
+    w_lo, w_hi = (float(w[0]) for w in _disturbance(net, w_lo, w_hi, 1, whole=False))
     n, n_u = J_lo.shape[0], J_lo.shape[1] - J_lo.shape[0]
     dep = np.flatnonzero((J_lo[i, :n] != 0) | (J_hi[i, :n] != 0))
     nb = tuple(int(j) for j in dep if j != i)

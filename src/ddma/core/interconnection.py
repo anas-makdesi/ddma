@@ -233,6 +233,19 @@ class Network:
                     found[i].update(range(N))
         return tuple(tuple(sorted(f)) for f in found)
 
+    @property
+    def own_inputs(self) -> bool:
+        """Whether every component receives exactly the external inputs that it decides
+        (``input_index``), unchanged and in that order. Then a controller of one component alone can
+        choose them."""
+        c = self.input_coupling
+        if self.input_index is None or not isinstance(c, LinearCoupling) or np.any(c.F_y):
+            return False
+        at, n = np.concatenate(self.input_index), int(self.sizes["n_v"])
+        return tuple(map(len, self.input_index)) == tuple(self.sizes["n_u"]) and np.array_equal(
+            c.F_v, np.eye(n)[at]
+        )
+
     def _pos(self, i) -> int:
         if isinstance(i, str):
             return self.names.index(i)
@@ -735,9 +748,11 @@ def _slice_of(S, idx, what: str):
 
 
 def _some_point(S, n: int) -> np.ndarray:
-    """A point of a box or finite set."""
+    """A point of a box, a finite set or a product of them."""
     if isinstance(S, FiniteSet):
-        return np.array(S.points[0])
+        return np.array(S.points[0], dtype=float)
+    if isinstance(S, ProductSet) and S.flat:
+        return np.concatenate([_some_point(f, int(f.dim)) for f in S.factors])
     S = _slice_of(S, range(n), "the set")
     lo = np.where(np.isfinite(S.lo), S.lo, np.where(np.isfinite(S.hi), S.hi, 0.0))
     hi = np.where(np.isfinite(S.hi), S.hi, lo)

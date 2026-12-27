@@ -56,6 +56,8 @@ from ..core import (
     Guarantee,
     IndexBoxTransitions,
     InputPoints,
+    LinearCoupling,
+    LinearSystem,
     Method,
     Network,
     OnDemandTransitions,
@@ -450,7 +452,12 @@ def compose(functions, neighbours, *, rounding=0.0, lam=1.0, chi=2.0, scaling="s
     functions = tuple(functions)
     n = len(functions)
     if isinstance(neighbours, Network):
-        neighbours = neighbours.neighbours
+        net = neighbours
+        if not net.own_inputs:
+            raise ValueError("every part must receive its own inputs only")
+        neighbours = net.neighbours
+        if not isinstance(net.disturbance_coupling, LinearCoupling):  # wiring unknown: all others
+            neighbours = tuple(tuple(j for j in b if j != i) for i, b in enumerate(neighbours))
     if len(neighbours) != n:
         raise ValueError("neighbours needs one list per part")
     r = np.broadcast_to(np.asarray(rounding, float), (n,))
@@ -529,6 +536,10 @@ def network_parts(net, J_lo, J_hi) -> tuple:
     if net.input_index is None:
         raise ValueError("the network does not say which part decides which input (input_index)")
     J = np.maximum(np.abs(np.asarray(J_lo, float)), np.abs(np.asarray(J_hi, float))) != 0
+    known = net.system
+    if isinstance(known, LinearSystem) and J.shape == (known.n_x, known.n_x + known.n_u):
+        if np.any((np.hstack([known.A, known.B]) != 0) & ~J):
+            raise ValueError("a derivative bound is zero where the linear network has an entry")
     n, m = net.system.n_x, net.system.n_u
     if J.shape != (n, n + m):
         raise ValueError(f"the derivative bounds must have shape {(n, n + m)}, got {J.shape}")
@@ -815,10 +826,13 @@ class NetworkSafetyController:
         )
 
 
-def _disturbance(net, w_lo, w_hi, n):
+def _disturbance(net, w_lo, w_hi, n, whole=True):
     """The bounds of an additive disturbance as two arrays (n,), checked. Without any (both None)
-    they are zero, and the network must have no disturbance."""
-    if w_lo is None and w_hi is None and net.system.n_w:
+    they are zero, and the network must have no disturbance. ``whole``: they are for all states, and
+    given bounds that are all zero contradict a disturbance of the network too."""
+    if (w_lo is None) != (w_hi is None):
+        raise ValueError("give both disturbance bounds, w_lo and w_hi, or neither")
+    if net.system.n_w and (w_lo is None or whole and not (np.any(w_lo) or np.any(w_hi))):
         W = net.system.disturbance
         W = None if W is None else W.support.box_hull()
         if W is None or np.any(W.lo) or np.any(W.hi):

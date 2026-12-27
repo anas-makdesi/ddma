@@ -649,11 +649,18 @@ def _network_initial_parts(net) -> tuple:
     init = net.system.initial
     fs = getattr(init, "factors", None)
     order = np.concatenate(net.state_index)
-    if fs is not None and np.any(np.diff(order) != 1):
-        fs = None  # the factors are not the components
-    if fs is not None and len(fs) == len(net.components):
+    sizes = [int(c.n_x) for c in net.components]
+    if (  # the factors are the components
+        fs is not None
+        and [getattr(f, "dim", None) for f in fs] == sizes
+        and np.array_equal(order, np.arange(len(order)))
+    ):
         return tuple(_support_box(f, "the network's initial set") for f in fs)
     B = _support_box(net.system.state_space if init is None else init, "the initial set")
+    if B.dim != len(order):
+        raise ValueError(
+            f"the network's initial set has dimension {B.dim}, its state has {len(order)}"
+        )
     return tuple(Box(B.lo[s], B.hi[s]) for s in net.state_index)
 
 

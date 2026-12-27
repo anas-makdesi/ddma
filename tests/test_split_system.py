@@ -12,6 +12,7 @@ from ddma.core import (
     FiniteSet,
     LinearCoupling,
     LinearSystem,
+    ProductSet,
     finest_parts,
     interconnect,
     split_system,
@@ -134,6 +135,35 @@ def test_contracts_of_a_split_system(states):
     assert net.check_contracts(good).holds
     small = [Contract(Box(c.guarantee.lo / 9, c.guarantee.hi / 9)) for c in good]
     assert not net.check_contracts(small).holds
+
+
+def test_the_initial_set_is_cut_at_the_parts():
+    """Two factors for two parts, but of other sizes."""
+    s = LinearSystem(
+        0.5 * np.eye(3), state_space=Box([-1] * 3, [1] * 3), input_space=Box([], []),
+        initial=ProductSet([Box([-1, -1], [1, 1]), Box([-0.05], [0.05])]),
+    )  # fmt: skip
+    net = split_system(s, [(0,), (1, 2)], [(), ()])
+    small = [Contract(Box([-1], [1])), Contract(Box([-0.1, -1], [0.1, 1]))]
+    assert not net.check_contracts(small).proven
+    good = [Contract(Box([-1], [1])), Contract(Box([-1, -0.1], [1, 0.1]))]
+    assert net.check_contracts(good).proven
+
+
+def test_a_shared_input_cannot_be_chosen_twice():
+    from ddma.methods.attractivity_contracts import attractivity_contracts
+
+    U, S, T = Box([-0.5], [0.5]), Box([-1, -1], [1, 1]), Box([-0.5], [0.5])
+    s = LinearSystem(0.9 * np.eye(2), [[1.0], [1.0]], state_space=S, input_space=U, c=[0.3, -0.3])
+    net = split_system(s, [(0,), (1,)], [(0,), ()])
+    assert not net.own_inputs
+    points = np.linspace(-0.5, 0.5, 5)[:, None]
+    with pytest.raises(ValueError, match="own input"):
+        attractivity_contracts(net, [T, T], [20, 20], [points, points])
+    assert split_system(systems("linear")[0], *SPLIT).own_inputs is False
+    alone = LinearSystem(np.eye(2), np.eye(2), state_space=S, input_space=S)
+    assert split_system(alone, [(1,), (0,)], [(1,), (0,)]).own_inputs
+    assert interconnect([alone, alone]).own_inputs
 
 
 def test_input_sets_of_points():

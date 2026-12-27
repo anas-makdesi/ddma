@@ -121,8 +121,9 @@ def _safety(view, ctx):
     opts = ctx.budget.options
     agents = _network(DiscreteTimeSystem(lambda x, u, w: view.simulate(x, u), X, U), k)
     order = np.concatenate(agents.state_index)
+    F_y = agents.disturbance_coupling.F_y
     groups = [  # what every agent has: states, inputs, states of others that act on it
-        (s, u, order[np.flatnonzero(agents.disturbance_coupling.F_y[a : a + p.n_w].any(axis=0))])
+        (s, u, np.sort(order[np.flatnonzero(F_y[a : a + p.n_w].any(axis=0))]))
         for s, u, p, a in zip(
             agents.state_index,
             agents.input_index,
