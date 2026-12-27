@@ -49,60 +49,62 @@ A_THREE = (
 )
 
 
-def _parts(points, lam, paper):
-    from ..core.zonotope import Zonotope
-    from ..methods.contract_search import LinearPart
+def _wired(parts, near, D):
+    """The :class:`~ddma.core.Network` of the parts ``(A_ii, B_i, X_i, U_i)`` with :math:`x_i^+ =
+    A_{ii} x_i + B_i u_i + \\sum_j A_{ij} x_j + d_i`; ``near[i]`` holds the matrices ``{j: A_ij}``
+    and ``D`` the set of each :math:`d_i`."""
+    from ..core import LinearCoupling, ProductSet, interconnect
 
+    systems = [
+        LinearSystem(A, B, state_space=X, input_space=U, E=np.eye(len(A))) for A, B, X, U in parts
+    ]
+    ends = np.cumsum([0, *(s.n_x for s in systems)])
+    F = np.zeros((ends[-1], ends[-1]))
+    for i, row in enumerate(near):
+        for j, A in row.items():
+            F[ends[i] : ends[i + 1], ends[j] : ends[j + 1]] = A
+    return interconnect(
+        systems,
+        disturbance_coupling=LinearCoupling(F, np.eye(ends[-1])),
+        disturbance=ProductSet(D),
+        reads="state",
+    )
+
+
+def coupled_at(points, lam: float, paper=None):
+    """Case Study 3 with the parts at the given ``points`` (N, 2) of the plane, as a
+    :class:`~ddma.core.Network`; ``lam`` and ``paper`` as in :func:`random_network`."""
+    from ..core.zonotope import Zonotope
+
+    paper = PAPER_2020 if paper is None else paper
     P = np.asarray(points, float)
     X, U = Zonotope(np.zeros(2), paper["X"]), Zonotope([0.0], [[paper["u"]]])
     D = Zonotope(np.zeros(2), paper["d"] * np.eye(2))
-    out = []
+    near = []
     for i in range(len(P)):
         dist = np.hypot(P[:, 0] - P[i, 0], P[:, 1] - P[i, 1])
-        near = [int(j) for j in np.flatnonzero(dist < REACH) if j != i]
-        out.append(
-            LinearPart(
-                paper["A"],
-                paper["B"],
-                X,
-                U,
-                D,
-                {j: lam / (1.0 + dist[j]) * np.ones((2, 2)) for j in near},
-            )
-        )
-    return out
+        found = [int(j) for j in np.flatnonzero(dist < REACH) if j != i]
+        near.append({j: lam / (1.0 + dist[j]) * np.ones((2, 2)) for j in found})
+    return _wired([(paper["A"], paper["B"], X, U)] * len(P), near, [D] * len(P))
 
 
 def random_network(n_parts: int, lam: float, rng, paper=None):
-    """Case Study 3 as a :class:`~ddma.methods.contract_search.LinearNetwork`: ``n_parts`` uniform
-    random points (drawn from the generator ``rng``) and the coupling constant ``lam``; ``paper`` is
-    :data:`PAPER_2020` (default) or :data:`PAPER_2024`."""
-    from ..methods.contract_search import LinearNetwork
-
-    points = rng.uniform(0.0, SIDE, size=(int(n_parts), 2))
-    return LinearNetwork(_parts(points, lam, PAPER_2020 if paper is None else paper))
+    """Case Study 3 as a :class:`~ddma.core.Network`: ``n_parts`` uniform random points (drawn from
+    the generator ``rng``) and the coupling constant ``lam``; ``paper`` is :data:`PAPER_2020`
+    (default) or :data:`PAPER_2024`."""
+    return coupled_at(rng.uniform(0.0, SIDE, size=(int(n_parts), 2)), lam, paper)
 
 
 def three_parts(d: float, u: float):
-    """Case Study 1 (2020) with :math:`D_i = [-d, d]^2` and :math:`U_i = [-u, u]`, which the paper
-    does not print."""
-    from ..methods.contract_search import LinearNetwork, LinearPart
-
+    """Case Study 1 (2020) as a :class:`~ddma.core.Network`, with :math:`D_i = [-d, d]^2` and
+    :math:`U_i = [-u, u]`, which the paper does not print."""
     A = np.array(A_THREE)
     s = [slice(2 * i, 2 * i + 2) for i in range(3)]
-    X = Box([-1.0, -1.0], [1.0, 1.0])
-    return LinearNetwork(
-        [
-            LinearPart(
-                A[s[i], s[i]],
-                [[0.0], [0.1]],
-                X,
-                Box([-u], [u]),
-                Box([-d, -d], [d, d]),
-                {j: A[s[i], s[j]] for j in range(3) if j != i},
-            )
-            for i in range(3)
-        ]
+    X, U = Box([-1.0, -1.0], [1.0, 1.0]), Box([-u], [u])
+    return _wired(
+        [(A[s[i], s[i]], [[0.0], [0.1]], X, U) for i in range(3)],
+        [{j: A[s[i], s[j]] for j in range(3) if j != i} for i in range(3)],
+        [Box([-d, -d], [d, d])] * 3,
     )
 
 
@@ -125,27 +127,23 @@ def half_widths(part: int, t: float, reading: str = "figure") -> np.ndarray:
 
 def time_varying(horizon: int = 14, reading: str = "figure"):
     """Case Study 2 (2020): three coupled parts whose state sets change with time
-    (:func:`half_widths`)."""
+    (:func:`half_widths`). A tuple of ``horizon + 1`` :class:`~ddma.core.Network`, one per
+    instant."""
     from ..core.zonotope import Zonotope
-    from ..methods.contract_search import LinearNetwork, LinearPart
 
-    C = 0.002 * np.ones((2, 2))
-    return LinearNetwork(
-        [
-            LinearPart(
-                [[1.0, 1.1], [0.0, 1.0]],
-                [[0.0], [0.1]],
-                [
-                    Zonotope(np.zeros(2), np.diag(half_widths(i, t, reading)))
-                    for t in range(horizon + 1)
-                ],
-                Box([-10.0], [10.0]),
-                Box([-0.4, -0.4], [0.4, 0.4]),
-                {j: C for j in near},
-            )
-            for i, near in enumerate(((1,), (0, 2), (1,)))
-        ],
-        horizon,
+    A, B, C = [[1.0, 1.1], [0.0, 1.0]], [[0.0], [0.1]], 0.002 * np.ones((2, 2))
+    U, D = Box([-10.0], [10.0]), Box([-0.4, -0.4], [0.4, 0.4])
+    near = [{j: C for j in who} for who in ((1,), (0, 2), (1,))]
+    return tuple(
+        _wired(
+            [
+                (A, B, Zonotope(np.zeros(2), np.diag(half_widths(i, t, reading))), U)
+                for i in range(3)
+            ],
+            near,
+            [D] * 3,
+        )
+        for t in range(horizon + 1)
     )
 
 

@@ -20,9 +20,9 @@ from ..catalogue import Complexity, ComplexityStep, NotApplicable, Outcome
 from ..catalogue._helpers import _needs, _summary, input_points
 from ..catalogue._knowledge import knowledge
 from ..comparison._core import register
-from ..core import Box, Citation
+from ..core import Box, Citation, DiscreteTimeSystem, finest_parts, split_system
 from ..core.builders import NoRecord, Scope, register_no_record_kind
-from .sampled_network import SNL, NetworkModel, build_agent_model
+from .sampled_network import SNL, build_network_model
 
 #: most states of one agent, and most neighbouring states of one agent
 MAX_AGENT_STATES = 2
@@ -41,28 +41,10 @@ register_no_record_kind(
 )
 
 
-def split_agents(J_lo, J_hi, n_x: int) -> list:
-    """``[(states, inputs, neighbours), ...]``: the finest splitting of the states in which no
-    input acts on two groups. ``neighbours``: the states of other groups that act on the group.
-    An input that acts on no state goes to the first group."""
-    acts = (np.asarray(J_lo) != 0) | (np.asarray(J_hi) != 0)
-    n_u = acts.shape[1] - n_x
-    label = np.arange(n_x)
-    for j in range(n_u):
-        rows = np.flatnonzero(acts[:, n_x + j])
-        if rows.size:
-            label[np.isin(label, label[rows])] = label[rows].min()
-    first = {}
-    for j in range(n_u):
-        rows = np.flatnonzero(acts[:, n_x + j])
-        first[j] = label[rows[0]] if rows.size else label[0]
-    groups = []
-    for g in np.unique(label):
-        states = np.flatnonzero(label == g)
-        inputs = np.array([j for j in range(n_u) if first[j] == g], dtype=np.int64)
-        near = np.flatnonzero(acts[states, :n_x].any(axis=0))
-        groups.append((states, inputs, np.setdiff1d(near, states)))
-    return groups
+def _network(system, k):
+    """The entry taken apart into agents that share no input, from the zeros of its Jacobian
+    bounds."""
+    return split_system(system, depends=np.maximum(np.abs(k.J_lo), np.abs(k.J_hi)))
 
 
 def _applies(b):
@@ -74,26 +56,16 @@ def _applies(b):
         return "needs a system without disturbance"
     if not hasattr(b.sets.get("U"), "lo"):
         return "needs a box input set"
-    groups = split_agents(k.J_lo, k.J_hi, b.n_x)
-    if len(groups) < 2:
+    acts = (np.asarray(k.J_lo) != 0) | (np.asarray(k.J_hi) != 0)
+    states, _ = finest_parts(acts)
+    if len(states) < 2:
         return "needs a network: at least two groups of states that share no input"
-    if max(len(s) for s, _, _ in groups) > MAX_AGENT_STATES:
+    if max(map(len, states)) > MAX_AGENT_STATES:
         return f"needs agents with at most {MAX_AGENT_STATES} states"
-    if max(len(w) for _, _, w in groups) > MAX_NEIGHBOURS:
+    near = [np.setdiff1d(np.flatnonzero(acts[list(s), : b.n_x].any(axis=0)), s) for s in states]
+    if max(map(len, near)) > MAX_NEIGHBOURS:
         return f"needs at most {MAX_NEIGHBOURS} neighbouring states per agent"
     return None
-
-
-def _agent_step(view, states, inputs, near, x0, u0):
-    """One step of one group of states; every state that does not act on it stays at ``x0``."""
-
-    def step(x, u, w):
-        full, inp = np.tile(x0, (len(x), 1)), np.tile(u0, (len(x), 1))
-        full[:, states], full[:, near] = x, w
-        inp[:, inputs] = u
-        return np.asarray(view.simulate(full, inp), float)[:, states]
-
-    return step
 
 
 @register(
@@ -142,13 +114,23 @@ def _safety(view, ctx):
     from ..core import DiscreteTime
     from ..core.systems import UnknownSystem
 
-    k, n = knowledge(view), view.n_x
+    k = knowledge(view)
     X, U = view.sets["X"], view.sets["U"]
-    lo, hi = np.asarray(X.lo, float), np.asarray(X.hi, float)
     ulo, uhi = np.asarray(U.lo, float), np.asarray(U.hi, float)
     L = np.maximum(np.abs(k.J_lo), np.abs(k.J_hi))
     opts = ctx.budget.options
-    models, groups = [], split_agents(k.J_lo, k.J_hi, n)
+    agents = _network(DiscreteTimeSystem(lambda x, u, w: view.simulate(x, u), X, U), k)
+    order = np.concatenate(agents.state_index)
+    F_y = agents.disturbance_coupling.F_y
+    groups = [  # what every agent has: states, inputs, states of others that act on it
+        (s, u, np.sort(order[np.flatnonzero(F_y[a : a + p.n_w].any(axis=0))]))
+        for s, u, p, a in zip(
+            agents.state_index,
+            agents.input_index,
+            agents.components,
+            np.cumsum([0, *agents.sizes["n_w"]]),
+        )
+    ]
     n_inputs = int(opts.get("input_cells", 5))
 
     def cells_of(states):
@@ -166,32 +148,22 @@ def _safety(view, ctx):
     # under a sample limit: the design with the most samples that fits, not finer than wanted
     designs = [(m, c) for m in range(wanted[0], 0, -1) for c in range(wanted[1], 0, -1)]
     per_cell, per_neighbour = ctx.fit_design(cost, sorted(designs, key=cost, reverse=True))
-    for states, inputs, near in groups:
-        cells = cells_of(states)
-        points = np.empty((1, 0))
-        if len(inputs):
-            points = input_points(Box(ulo[inputs], uhi[inputs]), n_inputs)
-        try:
-            models.append(
-                build_agent_model(
-                    _agent_step(view, states, inputs, near, (lo + hi) / 2, (ulo + uhi) / 2),
-                    Box(lo[states], hi[states]),
-                    Box(lo[near], hi[near]),
-                    points,
-                    cells,
-                    L[np.ix_(states, states)],
-                    L[np.ix_(states, near)],
-                    samples=per_cell,
-                    coupling_samples=per_neighbour,
-                )  # fmt: skip
-            )
-        except ValueError as e:
-            raise NotApplicable(str(e)) from None
-    net = NetworkModel(
-        tuple(models),
-        state_index=tuple(s for s, _, _ in groups),
-        input_index=tuple(u for _, u, _ in groups),
-    )
+    try:
+        net = build_network_model(
+            agents,
+            [
+                input_points(Box(ulo[u], uhi[u]), n_inputs) if len(u) else np.empty((1, 0))
+                for _, u, _ in groups
+            ],
+            [cells_of(s) for s, _, _ in groups],
+            [L[np.ix_(s, s)] for s, _, _ in groups],
+            [L[np.ix_(s, w)] for s, _, w in groups],
+            samples=per_cell,
+            coupling_samples=per_neighbour,
+        )
+    except ValueError as e:
+        raise NotApplicable(str(e)) from None
+    models = net.models
     ctrl = net.safety(view.spec.sets["safe"])
     metrics = {
         "n_samples": sum(m.n_simulations for m in models),

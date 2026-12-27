@@ -266,7 +266,7 @@ from .hybrid_finite import (
 )
 from .input_costs import CostBounds, InputCosts, QuadraticCost, expected_cost_bounds
 from .input_vectors import VectorInputTransitions, vector_input_abstraction
-from .interconnection import LinearCoupling, Network, interconnect
+from .interconnection import LinearCoupling, Network, finest_parts, interconnect, split_system
 from .invariant_sets import CellSet, InvariantSet, invariant_set
 from .joint_probability import joint_probability, share_probability
 from .knowledge import (
@@ -799,6 +799,8 @@ __all__ = [
     "HeldInput",
     "PiecewiseSystem",
     "interconnect",
+    "finest_parts",
+    "split_system",
     "Contract",
     "ContractCheck",
     "ContractReport",

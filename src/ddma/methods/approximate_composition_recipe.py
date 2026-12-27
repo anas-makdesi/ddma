@@ -18,10 +18,9 @@ from ..catalogue._knowledge import knowledge
 from ..catalogue._records import concrete_of
 from ..comparison._core import register
 from ..comparison._store import Codec, register_codec
-from ..core import Assumption, Box, Citation
+from ..core import Assumption, Box, Citation, finest_parts, split_system
 from ..core.builders import Scope
 from .approximate_composition import MSSM19, SJZG21, CellComponent, NetworkGame, from_bounds
-from .small_gain import split_into_parts
 from .small_gain_recipe import _sizes, network_applies
 
 _LIMIT = 4e7  # (network states) x (joint inputs) x states per axis list
@@ -45,15 +44,15 @@ _COMPLEXITY = Complexity(
 )
 
 
-def _inputs(U, split, k):
-    """Input points per part."""
+def _inputs(U, parts, k):
+    """Input points per part, for the inputs that every part decides."""
     if hasattr(U, "points"):
         rows = np.asarray(U.points, float)
-        return [np.unique(rows[:, list(c)], axis=0) for _, c in split]
+        return [np.unique(rows[:, list(c)], axis=0) for c in parts]
     out = []
-    for _, c in split:
+    for c in parts:
         g = np.meshgrid(*[np.linspace(U.lo[j], U.hi[j], k) for j in c], indexing="ij")
-        out.append(np.stack([a.ravel() for a in g], axis=1) if c else np.zeros((1, 0)))
+        out.append(np.stack([a.ravel() for a in g], axis=1) if len(c) else np.zeros((1, 0)))
     return out
 
 
@@ -63,12 +62,12 @@ def _applies(b):
     why = network_applies(b)
     if why:
         return why
-    split = split_into_parts(_sizes(knowledge(b)), _n_x(b))
-    if len(split) != _n_x(b):
+    states, inputs = finest_parts(_sizes(knowledge(b)))
+    if len(states) != _n_x(b):
         return "an input moves more than one state"
     budget = default_budget(b.id)
     cells = int(budget.cells)
-    sizes = [len(u) for u in _inputs(b.sets["U"], split, _input_cells(budget))]
+    sizes = [len(u) for u in _inputs(b.sets["U"], inputs, _input_cells(budget))]
     if float(cells) ** _n_x(b) * np.prod([float(s) for s in sizes]) * _n_x(b) > _LIMIT:
         return "the grid of the whole state is too large"
     return None
@@ -169,15 +168,11 @@ register_codec(
 def _safety(view, ctx):
     k = knowledge(view)
     S, sysm = view.spec.sets["safe"], view.system
-    split = split_into_parts(_sizes(k), view.n_x)
-    n_w = int(getattr(sysm, "n_w", 0) or 0)
-
-    def f(x, u):  # the step without disturbance; [w_lo, w_hi] bounds the difference
-        return np.asarray(sysm.step(x, u, np.zeros((x.shape[0], n_w))), float)
-
+    network = split_system(sysm, depends=_sizes(k))
     net = from_bounds(
-        f, k.J_lo, k.J_hi, S, int(ctx.budget.cells),
-        _inputs(view.sets["U"], split, _input_cells(ctx.budget)), w_lo=k.w_lo, w_hi=k.w_hi,
+        network, k.J_lo, k.J_hi, S, int(ctx.budget.cells),
+        _inputs(view.sets["U"], network.input_index, _input_cells(ctx.budget)),
+        w_lo=k.w_lo, w_hi=k.w_hi,
         origin=f"the entry's knowledge ({k.origin})",
     )  # fmt: skip
     game = net.safety([np.ones(c.n_states, bool) for c in net.components])

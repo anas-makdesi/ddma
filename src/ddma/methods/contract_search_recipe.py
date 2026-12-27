@@ -19,7 +19,7 @@ from ..catalogue import Complexity, ComplexityStep, Outcome
 from ..catalogue._helpers import _needs, _summary
 from ..catalogue._knowledge import knowledge
 from ..comparison._core import register
-from ..core import Box, Citation, LinearSystem
+from ..core import Box, Citation, LinearSystem, split_system
 from ..core.builders import NoRecord, Scope
 from .contract_search import LONG, SOURCE, LinearNetwork, find_contracts
 
@@ -99,7 +99,7 @@ COMPLEXITY = Complexity(
 )
 def _contract_search_safety(view, ctx):
     s = view.system
-    net = LinearNetwork.from_system(s, *_split(view), state_set=_safe(view))
+    net = LinearNetwork(split_system(s, *_split(view)), state_set=_safe(view))
     n = max(net.n_x)
     # the exact volume needs all choices of n generators: beyond a limit, that of the boxes around
     exact = comb(MULTIPLES[-1] * n, n) <= 500_000
