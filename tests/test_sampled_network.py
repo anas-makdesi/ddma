@@ -10,17 +10,17 @@ import pytest
 
 from ddma import benchmarks
 from ddma.benchmarks.ring_samari import agent, coupling, coupling_range, ring
-from ddma.core import Box, UnknownSystem
+from ddma.core import Box, UnknownSystem, finest_parts, split_system
 from ddma.methods.sampled_network import (
     NetworkModel,
     build_agent_model,
+    build_network_model,
     constant_certificate,
     coupling_floor,
     least_source_precision,
     source_precision,
     source_program,
 )
-from ddma.methods.sampled_network_recipe import split_agents
 
 ROOT = Path(__file__).resolve().parent.parent
 X1 = Box([-0.25], [0.25])
@@ -304,28 +304,78 @@ def test_coupling_range_is_tight():
     assert g.min() == pytest.approx(lo, abs=1e-15) and g.max() == pytest.approx(hi, abs=1e-15)
 
 
-def test_split_agents():
-    J = np.array(
-        [
-            [1, 0, 0, 1, 1, 0],
-            [0, 1, 1, 0, 0, 1],
-            [0, 0, 1, 0, 0, 1],
-            [0, 0, 0, 1, 0, 0],
-        ],
-        float,
-    )
-    g = split_agents(-J, 0 * J, 4)
-    assert [(list(s), list(u), list(w)) for s, u, w in g] == [
-        ([0], [0], [3]),
-        ([1, 2], [1], []),
-        ([3], [], []),
-    ]
-    k = benchmarks.get("nonlinear_ring_samari")
+def test_agents_of_the_ring():
     from ddma.catalogue._knowledge import knowledge
 
-    k = knowledge(k)
-    g = split_agents(k.J_lo, k.J_hi, 10)
-    assert len(g) == 10 and list(g[0][2]) == [1, 9] and list(g[4][2]) == [3, 5]
+    b = benchmarks.get("nonlinear_ring_samari")
+    k = knowledge(b)
+    J = np.maximum(np.abs(k.J_lo), np.abs(k.J_hi))
+    assert finest_parts(J) == (tuple((i,) for i in range(10)),) * 2
+    net = split_system(b.system, depends=J)
+    assert net.neighbours[0] == (1, 9) and net.neighbours[4] == (3, 5)
+
+
+def test_neighbours_of_interleaved_agents_keep_their_order(monkeypatch):
+    """Agents (0, 2), (1,), (3,): agent (3,) reads 1 and 2, and the Lipschitz matrix has the
+    columns in the order of its signal."""
+    from types import SimpleNamespace
+
+    from ddma.methods import sampled_network_recipe as recipe
+
+    J = np.zeros((4, 7))
+    J[:, :4] = 0.5 * np.eye(4)
+    J[3, 1], J[3, 2] = 0.3, 0.0001
+    J[0, 4] = J[2, 4] = J[1, 5] = J[3, 6] = 1
+    X, U = Box([-1, -4, -0.1, -4], [1, 4, 0.1, 4]), Box([-1] * 3, [1] * 3)
+    seen = {}
+
+    def stop(net, inputs, cells, L_x, L_w, **kw):
+        seen.update(net=net, L_w=L_w)
+        raise ValueError("stop")
+
+    monkeypatch.setattr(recipe, "build_network_model", stop)
+    monkeypatch.setattr(recipe, "knowledge", lambda v: SimpleNamespace(J_lo=-J, J_hi=J))
+    view = SimpleNamespace(
+        sets={"X": X, "U": U}, n_x=4, simulate=lambda x, u: x @ J[:, :4].T + u @ J[:, 4:].T
+    )
+    ctx = SimpleNamespace(
+        budget=SimpleNamespace(options={}, cells=5), fit_design=lambda cost, designs: designs[0]
+    )
+    with pytest.raises(recipe.NotApplicable, match="stop"):
+        recipe._safety(view, ctx)
+    assert [s.tolist() for s in seen["net"].state_index] == [[0, 2], [1], [3]]
+    assert seen["L_w"][2].tolist() == [[0.3, 0.0001]]
+    assert seen["net"].components[2].disturbance.support.box_hull().hi.tolist() == [4, 0.1]
+
+
+def test_models_read_from_a_network():
+    """The same models as from the agents one by one; equal agents share one."""
+    from ddma.core import DiscreteTimeSystem, LinearCoupling, interconnect
+
+    X, W, U = Box([-1, -1], [1, 1]), Box([-0.1], [0.1]), np.linspace(-0.2, 0.2, 3)[:, None]
+    part = DiscreteTimeSystem(step2, X, Box([-0.2], [0.2]), disturbance=W)
+    F = LinearCoupling([[0.0, 0.0, 0.1, 0.0], [0.1, 0.0, 0.0, 0.0]])
+    net = interconnect([part, part], disturbance_coupling=F, reads="state")
+    L = [np.abs(A2)] * 2, [np.abs(B2)[:, None]] * 2
+    got = build_network_model(net, [U, U], 8, *L)
+    one = build_agent_model(step2, X, W, U, 8, L[0][0], L[1][0])
+    assert len(got.models) == 1 and got.which.tolist() == [0, 0] and got.n_agents == 2
+    assert np.array_equal(got.models[0].successor, one.successor)
+    assert got.eps_agent == one.eps
+    assert len(build_network_model(net, [U, U[:2]], 8, *L).models) == 2
+    with pytest.raises(ValueError, match="one entry per part"):
+        build_network_model(net, [U], 8, *L)
+    free = DiscreteTimeSystem(step2, X, Box([-0.2], [0.2]), n_w=1)
+    net = interconnect([free, free], disturbance_coupling=F, reads="state")
+    with pytest.raises(ValueError, match="needs a set"):
+        build_network_model(net, [U, U], 8, *L)
+    for F_u in (-np.eye(2), np.eye(2)[::-1]):
+        net = interconnect(
+            [part, part], disturbance_coupling=F, reads="state", input_index=[(0,), (1,)],
+            input_coupling=LinearCoupling(None, F_u), input_space=Box([-0.2] * 2, [0.2] * 2),
+        )  # fmt: skip
+        with pytest.raises(ValueError, match="unchanged"):
+            build_network_model(net, [U, U], 8, *L)
 
 
 def test_reproduction_script_prints_the_expected_numbers():

@@ -60,21 +60,29 @@ which the guarantee does not cover.
 ```python
 import numpy as np
 
-from ddma.core import Box
-from ddma.methods.contract_search import LinearNetwork, LinearPart, find_contracts
+from ddma.core import Box, LinearCoupling, LinearSystem, interconnect
+from ddma.methods.contract_search import find_contracts
 
 A, B = [[1.0, 0.2], [0.0, 1.0]], [[0.0], [0.2]]
 X, U = Box([-5, -5], [5, 5]), Box([-5], [5])
-D = Box([-0.1, -0.1], [0.1, 0.1])
-near = 0.02 * np.ones((2, 2))
-net = LinearNetwork([LinearPart(A, B, X, U, D, {1: near}), LinearPart(A, B, X, U, D, {0: near})])
+part = LinearSystem(A, B, state_space=X, input_space=U, E=np.eye(2))  # x+ = A x + B u + w
+near, none = 0.02 * np.ones((2, 2)), np.zeros((2, 2))
+coupling = LinearCoupling(np.block([[none, near], [near, none]]), np.eye(4))  # w = near x_j + d
+net = interconnect(
+    [part, part],
+    disturbance_coupling=coupling,
+    disturbance=Box([-0.1] * 4, [0.1] * 4),
+    reads="state",
+)
 result = find_contracts(net)  # compositional; method="single" for one program
 result.contracts[0].states[0].radius()  # what part 0 promises
 result.safe_input([0.1, 0.0, -0.1, 0.0])  # both inputs
 result.local_input(1, [-0.1, 0.0])  # part 1 alone
 ```
 
-{meth}`LinearNetwork.from_system <ddma.methods.contract_search.LinearNetwork.from_system>` splits a {class}`~ddma.core.LinearSystem`.
+{func}`~ddma.core.split_system` makes such a network from one {class}`~ddma.core.LinearSystem`. For matrices and sets that change over $h$ steps, give $h + 1$ networks, one per instant.
+{class}`~ddma.methods.contract_search.LinearNetwork` holds the matrices $A_{ij}$, $B_{ij}$ and sets that the method reads from the network. It refuses a network for which they would have to be rounded, because the proof is about exact numbers.
+The couplings are stored as full matrices: 5000 parts with 10,000 states need about 4 GB of memory and 15 s to set up.
 
 ## Complexity
 

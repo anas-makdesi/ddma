@@ -21,19 +21,19 @@ Safety is solved **bottom-up**: first each part alone, helped by its neighbours,
 Discrete time. {class}`~ddma.methods.approximate_composition.CellComponent` cuts one state into cells, from the map and bounds on its derivatives.
 {func}`~ddma.methods.approximate_composition.sequence_component` abstracts a contracting part without neighbours by its last inputs.
 {class}`~ddma.methods.approximate_composition.TableComponent` takes any finite part. {class}`~ddma.methods.approximate_composition.Composition` puts them together, and
-its `safety` plays the games.
+its `safety` plays the games. {func}`~ddma.methods.approximate_composition.from_bounds` cuts every part of a {class}`~ddma.core.Network` whose parts have one state each.
 
 ```python
 import numpy as np
-from ddma.core import Box
+from ddma.core import Box, LinearSystem, split_system
 from ddma.methods.approximate_composition import from_bounds
 
 A = np.array([[0.6, -0.3], [0.2, 0.5]])
 J = np.hstack([A, np.eye(2)])
 levels = np.array([[-0.5], [0.0], [0.5]])
-network = from_bounds(
-    lambda x, u: x @ A.T + u, J, J, Box([-1, -1], [1, 1]), cells=12, U=[levels, levels]
-)
+X, U = Box([-1, -1], [1, 1]), Box([-0.5, -0.5], [0.5, 0.5])
+parts = split_system(LinearSystem(A, np.eye(2), state_space=X, input_space=U))
+network = from_bounds(parts, J, J, X, cells=12, U=[levels, levels])
 game = network.safety([np.ones(12, bool)] * 2)
 game.contains([[0.2, -0.3]]), game.safe_input([0.2, -0.3])
 ```

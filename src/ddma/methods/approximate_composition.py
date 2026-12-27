@@ -48,7 +48,7 @@ from ..core import (
     RelationHolds,
     SpecificationSatisfied,
 )
-from .small_gain import _disturbance, split_into_parts
+from .small_gain import _disturbance, network_parts
 
 __all__ = [
     "SJZG21",
@@ -280,22 +280,43 @@ class CellComponent:
         return post.reshape(k, m, *sizes, k), enabled.reshape(k, m, *sizes)
 
 
-def cell_component(f, J_lo, J_hi, i, lo, hi, cells, inputs, u_index, *, w_lo=0.0, w_hi=0.0,
-                   origin="given by the caller", certified=True, base=None):  # fmt: skip
-    """State ``i`` of a network :math:`x^+ \\in f(x, u) + [w^-, w^+]` as a :class:`CellComponent`.
+def _one_state_parts(net, J_lo, J_hi) -> tuple:
+    """Per part of the network the inputs that it decides, when part ``i`` is state ``i``."""
+    split = network_parts(net, J_lo, J_hi)
+    if [s for s, _ in split] != [(i,) for i in range(len(split))]:
+        raise ValueError("every part must have one state, and the parts the order of the states")
+    return tuple(c for _, c in split)
 
-    ``J_lo``, ``J_hi`` (n_x, n_x + n_u) bound the derivatives of ``f``; the neighbours are the
-    states on which row ``i`` depends. ``inputs`` (m, r) are the values of the inputs with the
-    column numbers ``u_index`` (r,). The image is ``f`` at the corners given by the signs of the
-    derivatives, exact for a linear ``f``; an axis whose derivative changes sign adds the size of
-    the derivative times the width. ``origin``, ``certified``: where the bounds come from and
+
+def _base_point(net) -> tuple:
+    """A state and an input of the network, taken from its sets."""
+    from ..core.interconnection import _some_point
+
+    sysm = net.system
+    return _some_point(sysm.state_space, sysm.n_x), _some_point(sysm.input_space, sysm.n_u)
+
+
+def cell_component(net, J_lo, J_hi, i, lo, hi, cells, inputs, *, w_lo=None, w_hi=None,
+                   origin="given by the caller", certified=True, base=None):  # fmt: skip
+    """Part ``i`` of a :class:`~ddma.core.Network` as a :class:`CellComponent`, for
+    :math:`x^+ \\in f(x, u) + [w^-, w^+]` with :math:`f` the step map of the network without
+    external disturbance. Every part has one state, and the parts have the order of the states.
+
+    ``J_lo``, ``J_hi`` (n_x, n_x + n_u) bound the derivatives of :math:`f`; the neighbours are the
+    parts on which row ``i`` depends. ``inputs`` (m, r) are the values of the r inputs that the
+    part decides. ``w_lo``, ``w_hi`` may be left out only when the network has no disturbance. The
+    image is :math:`f` at the corners given by the signs of the
+    derivatives, exact for a linear :math:`f`; an axis whose derivative changes sign adds the size
+    of the derivative times the width. ``origin``, ``certified``: where the bounds come from and
     whether they are known to hold (written into the guarantee). ``base``: a point ``(x, u)`` of the
     state box and the input set, whose values stand for the states and inputs that this state does
-    not depend on (default: zeros, which must then lie in these sets)."""
+    not depend on (default: a point of the network's own sets)."""
+    u_index = _one_state_parts(net, J_lo, J_hi)[i]
+    f = net.system.step
     J_lo, J_hi = np.asarray(J_lo, float), np.asarray(J_hi, float)
     if not (np.all(np.isfinite(J_lo)) and np.all(np.isfinite(J_hi)) and np.all(J_lo <= J_hi)):
         raise ValueError("needs finite derivative bounds with J_lo <= J_hi")
-    w_lo, w_hi = (float(w[0]) for w in _disturbance(w_lo, w_hi, 1))
+    w_lo, w_hi = (float(w[0]) for w in _disturbance(net, w_lo, w_hi, 1, whole=False))
     n, n_u = J_lo.shape[0], J_lo.shape[1] - J_lo.shape[0]
     dep = np.flatnonzero((J_lo[i, :n] != 0) | (J_hi[i, :n] != 0))
     nb = tuple(int(j) for j in dep if j != i)
@@ -304,7 +325,7 @@ def cell_component(f, J_lo, J_hi, i, lo, hi, cells, inputs, u_index, *, w_lo=0.0
     size = np.where(up | down, 0.0, np.maximum(-J_lo[i, cols], J_hi[i, cols]))
     inputs = np.asarray(inputs, float).reshape(len(inputs), -1)
     u_index = list(u_index)
-    base_x, base_u = (np.zeros(n), np.zeros(n_u)) if base is None else base
+    base_x, base_u = _base_point(net) if base is None else base
     base_x = np.asarray(base_x, float).reshape(n)
     base_u = np.asarray(base_u, float).reshape(n_u)
 
@@ -803,25 +824,26 @@ def network_counterexample(concrete: Composition, abstract: Composition, relatio
     return None
 
 
-def from_bounds(f, J_lo, J_hi, X, cells, U, *, w_lo=0.0, w_hi=0.0,
+def from_bounds(net, J_lo, J_hi, X, cells, U, *, w_lo=None, w_hi=None,
                 origin="given by the caller", certified=True) -> Composition:  # fmt: skip
-    """Every state of a network as a :class:`CellComponent`: ``cells`` per axis of the box ``X``
-    (a number or one per state), ``U`` the input points per component (list of arrays, in the
-    order of :func:`~ddma.methods.small_gain.split_into_parts`). Every input may move only one
-    state. ``origin``, ``certified``: as in :func:`cell_component`."""
+    """Every part of a :class:`~ddma.core.Network` as a :class:`CellComponent`
+    (:func:`cell_component`; :func:`~ddma.core.split_system` takes one system apart). ``cells`` per
+    axis of the box ``X`` (a number or one per state), ``U`` the input points per part (list of
+    arrays). Every input may move only one state. ``origin``, ``certified``: as in
+    :func:`cell_component`."""
     n = len(X.lo)
-    split = split_into_parts(np.maximum(np.abs(J_lo), np.abs(J_hi)), n)
+    split = _one_state_parts(net, J_lo, J_hi)
     if len(split) != n:
-        raise ValueError("an input moves more than one state")
+        raise ValueError(f"X has {n} axes, the network {len(split)} states")
     cells = np.broadcast_to(cells, (n,))
-    w_lo, w_hi = _disturbance(w_lo, w_hi, n)
-    base_u = np.zeros(np.shape(J_lo)[1] - n)
-    for (_, c), values in zip(split, U, strict=True):  # one input of the network
+    w_lo, w_hi = _disturbance(net, w_lo, w_hi, n)
+    base_u = np.zeros(net.system.n_u)
+    for c, values in zip(split, U, strict=True):  # one input of the network
         base_u[list(c)] = np.asarray(values, float).reshape(len(values), -1)[0]
     base = ((np.asarray(X.lo, float) + np.asarray(X.hi, float)) / 2, base_u)
     comps = tuple(
         cell_component(
-            f,
+            net,
             J_lo,
             J_hi,
             i,
@@ -829,13 +851,12 @@ def from_bounds(f, J_lo, J_hi, X, cells, U, *, w_lo=0.0, w_hi=0.0,
             X.hi[i],
             cells[i],
             U[i],
-            c,
             w_lo=w_lo[i],
             w_hi=w_hi[i],
             origin=origin,
             certified=certified,
             base=base,
         )
-        for i, (_, c) in enumerate(split)
+        for i in range(n)
     )
-    return Composition(comps, u_index=tuple(c for _, c in split))
+    return Composition(comps, u_index=split)

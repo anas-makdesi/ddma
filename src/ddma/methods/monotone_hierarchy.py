@@ -324,8 +324,8 @@ class HierarchicalModel:
             sources=(source,),
             status="published",
             note="a constant c, which the source does not have, moves both midpoint and state by c "
-            "and leaves their distance as it is; the radius covers the unmeasured disturbance and does "
-            "not depend on the abstract input",
+            "and leaves their distance as it is; the radius covers the unmeasured disturbance and "
+            "does not depend on the abstract input",
         )
         error = Guarantee(
             ErrorBound(
