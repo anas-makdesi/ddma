@@ -86,6 +86,68 @@ Two things to read in the claim before using the number:
 - `claim.cost` says how the gap is measured, for example with the 2-norm. In the third row the outputs are the numbers of the cells: 0 means that the real
   state is always in the cell that the model names, not that both show the same value.
 
+## Linear systems with Gaussian noise
+
+Systems with infinitely many states can't be solved exactly, but for linear ones with Gaussian noise ddma proves a bound (R-0312). A room and its
+model lose a tenth of the difference to the outside in every step; the noise of the room has the standard deviation 0.25, the model says 0.20:
+
+```python
+line, no_input = core.Box([-np.inf], [np.inf]), core.Box([], [])
+quiet = core.LinearSystem(A=[[0.9]], state_space=line, input_space=no_input)
+room = core.StochasticSystem.from_nominal(quiet, core.GaussianNoise(std=0.25))
+model = core.StochasticSystem.from_nominal(quiet, core.GaussianNoise(std=0.20))
+
+pair = core.GaussianPair(room, model, 60)  # both start at 0
+pair.chance(0.4)  # 0.0131: a gap above 0.4 at some point in 60 steps
+pair.average_largest()  # 0.250: the largest gap on average
+```
+
+With the same draws the gap follows $e^+ = 0.9 e + 0.05 \xi$. After one step its standard deviation is 0.05, after two
+$0.05 \sqrt{1 + 0.81} = 0.067$. From these numbers ddma takes the smaller of two bounds. This table compares them with a third one, which needs only the
+variance of the noise, and with simulation:
+
+| gap above | `certificate_chance` | steps added up | falling function | 4 million runs |
+|---|---|---|---|---|
+| 0.3 | 0.816 | 0.449 | 0.170 | 0.167 |
+| 0.4 | 0.611 | 0.0236 | 0.0131 | 0.0126 |
+| 0.5 | 0.453 | 0.0006 | 0.0004 | 0.0004 |
+
+- *Steps added up* always applies: several states and outputs, inputs, a disturbance, a model of another size or with other matrices.
+- The *falling function* is sharper. It applies when each output gap is a process of its own, as here.
+- {func}`~ddma.core.certificate_chance` starts from a certificate of the two systems without noise, proven by {func}`~ddma.core.check_certificate`. Pass it the pair, so that the
+  covariances of all steps are used.
+
+A model with inputs needs a rule that answers them, $u = R \hat u + Q \hat x + K (x - P \hat x)$: pass `interface=`
+({class}`~ddma.methods.hierarchical_control.LinearInterface`). The input set of the model has to be bounded, unless the two systems react to it in the same way.
+`pair.controller(policy, rng)` turns a controller of the model into one of the real system. It keeps the model's state, so it has to
+see the disturbance after each step if there is one.
+
+By default the noises are drawn together so that the sum of the squared gaps is as small as possible. Without inputs and disturbances, and
+if the outputs tell which noise has acted, this is the adapted Wasserstein distance of two Gaussian processes (Gunasingam and Wong 2025, Acciaio, Hou
+and Pammer 2025).
+
+## From the model to the real system
+
+The goal: the room stays within 2 for 60 steps. The gap is above 0.4 with at most 1.31 %, so look at a **harder** goal on the model, to stay
+within $2 - 0.4 = 1.6$. Then subtract:
+
+```python
+inside = 1 - core.GaussianPair(model, quiet, 60).chance(
+    1.6
+)  # 0.9869, the model against a room at rest
+d = pair.distance(core.GapAbove(0.4))
+goal = core.Goal("safety", horizon=60)
+g = core.carry_probability(d, goal, inside, harder_by=0.4)
+g.claim.probability  # 0.9738; the true number is 0.9874
+```
+
+{func}`~ddma.core.carry_cost` does the same for an average cost: if the cost changes by at most $L$ per unit of the gap, add $L$ times the average
+gap (R-0313).
+
+If a run can end early (`claim.until`), both functions ask for two more things. On the model such a run must have counted as failed
+(`model_end_fails=True`), and the chance that the *real* system ends its run is subtracted too (`real_end`; for a `GaussianPair`:
+`pair.input_exit`, the chance that the answer leaves the input set).
+
 ## Limits
 
 - The exact numbers are for small models: one linear program per pair of states, choice of inputs and disturbance in each step, and for the largest gap also per
@@ -93,5 +155,6 @@ Two things to read in the claim before using the number:
 - The real system needs exact probabilities, with one model per value of the disturbance. The abstraction may also be an
   {class}`~ddma.core.IntervalTransitions` or {class}`~ddma.core.SetValuedTransitions`.
 - The controller's answer is not randomised. In rare cases a randomised answer would give a smaller distance.
-- Not built yet: bounds for linear systems with Gaussian noise, the rules that carry a goal or a cost from the model to the
-  real system, and chains of several distances. Until then do not subtract the distance from a probability by hand and call it proven by ddma.
+- Bounds for linear systems with Gaussian noise hold up to floating-point rounding, for noise without a cut-off, and for equations that hold at every state. In
+  the 2-norm they are looser.
+- Not built yet: chains of several distances, and bounds for nonlinear systems.

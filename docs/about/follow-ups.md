@@ -80,6 +80,7 @@ Two points hold for many methods and are not repeated:
 | [Guarantees](../guides/random-guarantees.md) (core) | chaining of the exact random relation; bounds rounded outward |
 | [Continuous time](../guides/random-continuous-time.md) (core) | shared jumps whose rate depends on the state |
 | [Badings et al. 2023, uncertain matrices](../methods/badings2023robust.md) | the AAAI version and the first author's thesis; the authors' program with PRISM for Figs. 7 and 11; joined goal cells; corners of input sets in very different units (core change) |
+| [Badings et al. 2023, Kalman filter](../methods/badings2023correct.md) | the spacecraft, whose estimate jumps in four coordinates at once; goals without a time limit; finite sets of inputs when the jumps depend on each other; the first author's thesis |
 | [Coppola et al. 2024](../methods/coppola2024bundled.md) | Table I against the journal version; a rule that chooses good target points; nonlinear dynamics |
 | [Dutreix and Coogan 2021](../methods/dutreix2021specification.md) | splitting cells when there are inputs (their 2022 paper with Huh); its results are not reproduced |
 | [Gracia et al. 2023](../methods/gracia2025temporal.md) | the printed journal version |

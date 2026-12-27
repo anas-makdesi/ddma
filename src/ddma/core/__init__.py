@@ -196,6 +196,10 @@ from .frames import (
     cell_set_tests,
     induced_norm,
 )
+from .gaussian_boxes import GridLanding, pair_below, set_probability_bounds
+from .gaussian_distance import CoupledRun, GaussianPair, certificate_chance
+from .gaussian_filter import FilterStep, GaussianFilter
+from .goal_transfer import AverageCostBound, carry_cost, carry_probability
 from .goals import (
     CarryOver,
     Goal,
@@ -566,6 +570,12 @@ from .zonotope_reduction import (
 )
 
 __all__ = [
+    "certificate_chance",
+    "GaussianPair",
+    "CoupledRun",
+    "carry_probability",
+    "carry_cost",
+    "AverageCostBound",
     "CarryOver",
     "Goal",
     "GoalFeature",
@@ -669,6 +679,11 @@ __all__ = [
     "BoxProbability",
     "BoxProbabilityRange",
     "GaussianNoise",
+    "FilterStep",
+    "GaussianFilter",
+    "GridLanding",
+    "pair_below",
+    "set_probability_bounds",
     "IndependentNoise",
     "LandingEstimate",
     "LandingProbability",
