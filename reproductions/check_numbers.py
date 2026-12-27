@@ -245,6 +245,7 @@ CHECKS = {
     "cdc2021_apazaperez": (["reproductions/cdc2021_apazaperez.py", "--no-plot"], "quick"),
     "cdc2025_monir": (["reproductions/cdc2025_monir.py"], "quick"),
     "acc2024_dogadin": (["reproductions/acc2024_dogadin.py"], "quick"),
+    "ecp2025_gunasingam": (["reproductions/ecp2025_gunasingam.py"], "quick"),
     "arxiv2026_dinh": (["reproductions/arxiv2026_dinh.py"], "quick"),
     "ecc2019_eqtami": (["reproductions/ecc2019_eqtami.py"], "quick"),
     "arxiv2023_saoud": (["reproductions/arxiv2023_saoud.py", "--no-plot"], "quick"),
