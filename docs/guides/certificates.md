@@ -156,7 +156,9 @@ from ddma.core import SystemFromSamples
 from ddma.methods.sampled_certificates import find_barrier
 
 price = SystemFromSamples(
-    Box([0.5], [2.7]), slope_lo=[[0.7]], slope_hi=[[0.9]],
+    Box([0.5], [2.7]),
+    slope_lo=[[0.7]],
+    slope_hi=[[0.9]],
     ask=lambda x, u: 0.8 * x + 0.5,  # an experiment or a simulator; it may also be data=...
 )
 first, avoid = Box([0.5], [0.6]), Box([2.6], [2.7])

@@ -79,7 +79,9 @@ class SystemFromSamples(_PointSystem):
     ``ask``: a function ``(x, u) -> next states`` on rows, a simulator or an experiment. None: only
     ``data`` is used.
     ``disturbance``: a set that contains :math:`w` in every step, those of the data included. None:
-    there is none, and the data are exact.
+    there is none, and the data are exact. Stored numbers are rounded: with slopes that are known
+    exactly (``slope_lo = slope_hi``) no system fits rounded steps to the last digit. Then give a
+    tiny set, for example a box of size 1e-9.
     ``slope_assumption``: an :class:`~ddma.core.Assumption` that replaces "the limits are given",
     for example for limits that were estimated."""
 
@@ -303,9 +305,16 @@ class _Check:
         self.H, self.h = _rows_of(p.domain)
         self.stay = [_Piece(_affine(h, 0.0)) for h in self.H]
         self.Hu, self.hu = _limits(s.input_space)
-        self.free = [_Piece(_affine(h, 0.0)) for h in self.Hu] if self.n_free else []
+        # which free inputs exist is read from a set that contains all of them: the rows of a
+        # zonotope or of corners are rounded
+        self.Hv, self.hv = _limits(outward(s.input_space)) if self.n_free else (self.Hu, self.hu)
+        self.free = [_Piece(_affine(h, 0.0)) for h in self.Hv] if self.n_free else []
         maps = None if p.controller is None else _answers(p.controller)
-        self.k = None if maps is None else [_Piece(q) for q in maps]
+        if maps is not None and (len(maps) != s.n_u or any(q.n != self.n for q in maps)):
+            raise ValueError(
+                f"the controller needs one answer per input ({s.n_u}) in {self.n} state variables"
+            )
+        self.k = [_Piece(q) for q in maps] if maps else None
         self.allowed = []
         if maps is not None:
             for h, top in zip(self.Hu, self.hu):
@@ -325,7 +334,7 @@ class _Check:
             out |= q.bounds(x)[0] > level
         for q, top in zip(self.stay, self.h):
             out |= q.bounds(x)[0] > top
-        for q, top in zip(self.free, self.hu):
+        for q, top in zip(self.free, self.hv):
             out |= q.bounds(v)[0] > top
         return out
 
@@ -360,7 +369,12 @@ class _Check:
         if d.form == "sum":
             number = np.where(g == 0, d.c, _dn(d.c + g))
             return [(q, number) for q in moving or [None]]
-        return [*((q, zero) for q in moving), (None, d.c + zero), (None, g)]
+        sides = [*((q, zero) for q in moving), (None, d.c + zero)]
+        if not d.kappa:  # 0 times V
+            sides.append((None, zero))
+        if callable(d.gain) or d.gain:  # without a gain there is no such term, not the term 0
+            sides.append((None, g))
+        return sides
 
     # -- one step carried over to a box
 
@@ -557,14 +571,15 @@ def _sample_rule(
     each box. ``max_samples``: how many steps may be asked for."""
     s = p.system
     lo, hi = _finite_box(p.domain_box, "state set")
-    parts = [(lo, hi)]
-    if s.n_u:
-        parts.append(_finite_box(_hull(outward(s.input_space)), "input set"))
-    if p.n_free:
-        v_lo, v_hi = parts[1]
-        lo, hi = np.r_[lo, v_lo], np.r_[hi, v_hi]
-    scale = np.concatenate([b - a for a, b in parts])
     check = _Check(p)
+    scale = hi - lo
+    if p.n_free:
+        v_lo, v_hi = _finite_box(_hull(outward(s.input_space)), "input set")
+        lo, hi = np.r_[lo, v_lo], np.r_[hi, v_hi]
+        scale = hi - lo
+    elif check.k:  # only for the distance between steps: the size of the answers
+        ends = [q.bounds((lo[None], hi[None])) for q in check.k]
+        scale = np.r_[scale, [min(float(b[0] - a[0]), 1e300) for a, b in ends]]
     steps = _Steps(s, check, np.where(scale > 0, scale, 1.0))
     whole = np.where(hi > lo, hi - lo, 1.0)
 
@@ -614,9 +629,16 @@ def _sample_rule(
                 index = steps.near(mid[t, : p.n], U[t], 4 * near)
                 names, F, _ = _best(check, (mid[t], mid[t]), steps, index)
                 miss = np.min(F, axis=1)
-                if np.any(miss < 0):
-                    r = int(np.argmin(miss))
-                    raise _not_covered(names, F[r], mid[t[r]], p.n, len(steps))
+                every = np.arange(len(steps))[None]
+                for r in np.argsort(miss)[: np.count_nonzero(miss < 0)]:  # now with every step
+                    one = mid[t[r]][None]
+                    names, G, _ = _best(check, (one, one), steps, every)
+                    if np.any(G < 0):
+                        raise _not_covered(names, G[0], one[0], p.n, len(steps))
+                    part = box[0][t[r]][None], box[1][t[r]][None]
+                    names, G, blame[t[r]] = _best(check, part, steps, every)
+                    M[t[r]] = np.maximum(M[t[r]], G[0])
+                todo = ~np.all(M >= 0, axis=1)
         tiny = np.all(box[1] - box[0] <= 1e-12 * whole, axis=1)
         if todo.any() and (seen + len(lo) > max_boxes or np.any(tiny & todo)):
             r = int(np.flatnonzero(todo)[0])

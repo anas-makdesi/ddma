@@ -1,4 +1,4 @@
-two states: smallest W on the border 11.72, where V grows 13.20; printed level 9.2933, other printed number 11.4642
-  no run leaves W <= 9.2933: proven with 2145 steps (the paper checks 2012 samples)
-three states: smallest W on the border 1.92, where V grows 2.35; printed level 1.8459, other printed number 1.8584
+two states: smallest W where V grows 13.20 (printed 9.2933), on the border 11.72 (printed 11.4642)
+  no run leaves W <= 9.2933: proven with 2579 steps (the paper checks 2012 samples)
+three states: smallest W where V grows 2.35 (printed 1.8584), on the border 1.92 (printed 1.8459)
   no run leaves W <= 1.8459: proven with 21116 steps

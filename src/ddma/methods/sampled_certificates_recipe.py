@@ -11,13 +11,22 @@ Applies to entries in discrete time whose safe set and input set are boxes with 
 
 from __future__ import annotations
 
-from ..catalogue import Complexity, ComplexityStep, Outcome
+import numpy as np
+
+from ..catalogue import Complexity, ComplexityStep, NotApplicable, Outcome
 from ..catalogue._helpers import _needs, _summary
 from ..catalogue._knowledge import knowledge
 from ..comparison._core import register
-from ..core import ANY_TRUE_TRANSITIONS, Box, Citation, SystemFromSamples, TransitionData
+from ..core import (
+    ANY_TRUE_TRANSITIONS,
+    Box,
+    CertificateNotProven,
+    Citation,
+    SystemFromSamples,
+    TransitionData,
+)
 from ..core.builders import Scope
-from .polynomial_certificates_recipe import _state_box
+from .polynomial_certificates_recipe import ROUNDING, _state_box
 
 #: default number of transitions used (options["sc_data"])
 SC_DATA = 1000
@@ -68,6 +77,7 @@ def _applies(view):
         "slopes": "the entry's bounds on the Jacobian of the map, as for the methods with "
         "bounded derivatives",
         "boxes": f"options['sc_boxes'], default {SC_BOXES}: most boxes of one proof",
+        "noise": f"the entry's noise box, larger by {ROUNDING:g} for the rounding of the data",
         "P, K": "largest ellipsoid for a linear model fitted to the same data",
         "level": "halving, down to 2 % of the first level",
     },
@@ -78,9 +88,10 @@ def _applies(view):
         (
             ComplexityStep(
                 "search",
-                "one semidefinite program with O(n_x^2) unknowns per size of the error box",
+                "O(n_x^6) per step of the solver",
                 None,
-                "derived: at most 5 sizes",
+                "derived: one semidefinite program with O(n_x^2) unknowns for each of at most 5 "
+                "sizes of the error box",
             ),
             ComplexityStep(
                 "check",
@@ -98,12 +109,16 @@ def _sampled_certificates_safety(view, ctx):
     k = knowledge(view)
     options = ctx.budget.options
     X, U, Y = ctx.data(min(int(options.get("sc_data", SC_DATA)), ctx.budget.n_data))
-    noise = any(v != 0 for v in (*k.w_lo, *k.w_hi))
+    W = Box(np.asarray(k.w_lo, float) - ROUNDING, np.asarray(k.w_hi, float) + ROUNDING)
     system = SystemFromSamples(
         _state_box(view), k.J_lo, k.J_hi, data=TransitionData(X, U, Y), input_space=view.sets["U"],
-        disturbance=Box(k.w_lo, k.w_hi) if noise else None,
+        disturbance=W,
     )  # fmt: skip
-    found = find_controller(system, max_boxes=int(options.get("sc_boxes", SC_BOXES)))
+    try:
+        found = find_controller(system, max_boxes=int(options.get("sc_boxes", SC_BOXES)))
+    except CertificateNotProven as exc:
+        why = f"no set was proven, which says nothing about the entry: {exc}"
+        raise NotApplicable(why) from exc
     guarantee = found.safety(view.spec.sets["safe"])
     n = view.n_x
     return Outcome(

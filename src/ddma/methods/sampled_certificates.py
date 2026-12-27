@@ -54,9 +54,11 @@ def recording(system: SystemFromSamples) -> tuple:
     seen = [(X, U, Y)]
 
     def ask(x, u):
-        y = np.asarray(system.ask(x, u), float)
-        seen.append((np.array(x), np.array(u), np.array(y)))
-        return y
+        # copies: a simulator may change its arguments in place
+        x, u = np.array(x, float), np.array(u, float)
+        y = np.array(system.ask(x.copy(), u.copy()), float)
+        seen.append((x, u, y))
+        return y.copy()
 
     def steps():
         return TransitionData(*(np.vstack([s[k] for s in seen]) for k in range(3)))
@@ -122,7 +124,12 @@ def find_barrier(
     if system.ask is not None:
         X = _grid(system.state_space, points)
         if controller is not None:
-            system.ask(X, own_input(X))
+            V = own_input(X)
+            allowed = np.ones(len(X), bool)
+            if system.n_u:
+                allowed = np.asarray(system.input_space.contains(V), bool).reshape(-1)
+            if allowed.any():
+                system.ask(X[allowed], V[allowed])
         elif system.n_u:
             V = _grid(system.input_space, 2)
             system.ask(np.repeat(X, len(V), axis=0), np.tile(V, (len(X), 1)))
@@ -186,7 +193,8 @@ def largest_level(
 ) -> Certificate:  # fmt: skip
     """The certificate of the largest level :math:`\\ell \\in` (``low``, ``high``] for which "from
     :math:`V \\le \\ell` to :math:`V \\le \\ell`" was proven, by halving down to ``accuracy`` times
-    ``high``. The levels that can be proven need not form an interval, so a larger one may exist.
+    ``high - low``. The levels that can be proven need not form an interval, so a larger one may
+    exist.
     ``options``: for the rule ``"samples"``."""
     system, steps = recording(system)
 
@@ -202,9 +210,9 @@ def largest_level(
             best, a = attempt(level), level
         except CertificateNotProven as err:
             b, why = level, err
-        if b - a <= accuracy * abs(high) or a >= high:
-            break
         level = 0.5 * (a + b)
+        if b - a <= accuracy * (high - low) or not a < level < b:
+            break
     if best is None:
         raise CertificateNotProven(f"no level was proven; the last attempt: {why}")
     return best

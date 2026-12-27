@@ -46,7 +46,7 @@ def value_3(x):
     return (x[0] * x[0] + x[1] * x[1]) * (1 / 0.81) + x[2] * x[2] * (1 / 0.98**2)
 
 
-#: name: map, V, M, the set S, the printed level, the other printed number, printed samples
+#: name: map, V, M, the set S, the printed level (the smaller number), the other, printed samples
 EXAMPLES = {
     "two states": (map_2, value_2, 4, [1, 1.3], 9.2933, 11.4642, 2012),
     "three states": (map_3, value_3, 2, [0.9, 0.9, 0.98], 1.8459, 1.8584, None),
@@ -83,8 +83,6 @@ def from_grid(name, points):
 def prove(name, level, **options):
     f, V, M, half, *_ = EXAMPLES[name]
     n = len(half)
-    if n == 2:  # a box around W <= 9.2933; smaller than S, so that the slope limits are tighter
-        half = [0.9, 1.2]
     lo, hi = -np.array(half, float), np.array(half, float)
     z = polynomial_variables(n)
     slopes = [[PolynomialFunction(p.derivative(j)).bounds(lo[None], hi[None]) for j in range(n)]
@@ -100,8 +98,9 @@ def main():
     for name, points in (("two states", 1301), ("three states", 131)):
         *_, level, other, printed = EXAMPLES[name]
         border, grows = from_grid(name, points)
-        print(f"{name}: smallest W on the border {border:.2f}, where V grows {grows:.2f}; "
-              f"printed level {level}, other printed number {other}")  # fmt: skip
+        first, last = (level, other) if name == "two states" else (other, level)
+        print(f"{name}: smallest W where V grows {grows:.2f} (printed {first}), on the border "
+              f"{border:.2f} (printed {last})")  # fmt: skip
         proof = prove(name, level)
         steps = int(proof.note.split()[0])
         print(f"  no run leaves W <= {level}: proven with {steps} steps"

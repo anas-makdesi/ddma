@@ -11,6 +11,7 @@ logistic growth
 jet engine
   B - rho on the unsafe states: at least 0.0221, so the claim itself holds
   slope of B there: 5.0 to 7.4, printed L 0.2737
-  slope times the printed distance 0.0056: at least 0.0280, more than the printed margin 0.0253, so (9) does not hold
+  largest slope times the printed distance 0.0056: 0.041 (with the smallest one 0.028),
+  more than the printed margin 0.0253, so (9) does not hold
   largest B(next) - 0.95 B by time step (not printed): 0.001: +0.1098, 0.005: +0.0457, 0.01: -0.0266
   from (0.1, 1) the next state has x2 = 1.001 > 1, outside the state set

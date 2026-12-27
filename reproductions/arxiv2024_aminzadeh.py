@@ -1,6 +1,7 @@
 """Aminzadeh, Ashoori, Nejati and Lavaei (arXiv:2412.03932v2, 2024), Section 6 and Table 1:
 functions B that separate first from unsafe states, from samples of the state set and one slope L
-for all.
+for all. The paper prints physics models; the systems behind its data are not printed. All numbers
+here are about the printed models.
 
 1. The printed functions of the two systems with one state hold, although the printed L is the slope
    of one of the two conditions only, and condition (9) asks for the larger one.
@@ -9,7 +10,8 @@ for all.
    about 0.01. Runs leave the printed state set at x2 = 1, where the map is assumed to stay.
 3. Sample counts. ddma proves the printed functions, and finds functions of its own, with the steps
    that it asks for. The paper's Theorem 2 with an even grid and the right L is shown next to it.
-4. The printed counts and distances of the thinned data fit a coin toss for every sample.
+4. With one state, the printed counts and distances of the thinned data fit a coin toss for every
+   sample.
 
 Run:  python reproductions/arxiv2024_aminzadeh.py
 """
@@ -87,12 +89,13 @@ def jet(out):
     a, b = np.meshgrid(np.linspace(0.7, 1, 301), np.linspace(0.7, 1, 301))
     slope = np.hypot(a + 0.5 + 5 * b, b - 2.4726 + 5 * a)
     low = B(a, b) - 0.0254
-    least = float(slope.min())
+    least, most = float(slope.min()), float(slope.max())
     print("jet engine")
     print(f"  B - rho on the unsafe states: at least {low.min():.4f}, so the claim itself holds")
-    print(f"  slope of B there: {least:.1f} to {slope.max():.1f}, printed L 0.2737")
-    print(f"  slope times the printed distance 0.0056: at least {least * 0.0056:.4f}, "
-          "more than the printed margin 0.0253, so (9) does not hold")  # fmt: skip
+    print(f"  slope of B there: {least:.1f} to {most:.1f}, printed L 0.2737")
+    print(f"  largest slope times the printed distance 0.0056: {most * 0.0056:.3f} (with the "
+          f"smallest one {least * 0.0056:.3f}),")  # fmt: skip
+    print("  more than the printed margin 0.0253, so (9) does not hold")
     a, b = np.meshgrid(np.linspace(0.1, 1, 451), np.linspace(0.1, 1, 451))
     worst = {t: float((B(*step(a, b, t)) - 0.95 * B(a, b)).max()) for t in (0.001, 0.005, 0.01)}
     print("  largest B(next) - 0.95 B by time step (not printed): "
@@ -100,7 +103,7 @@ def jet(out):
     after = step(0.1, 1.0, 0.01)
     print(f"  from (0.1, 1) the next state has x2 = {after[1]:.3f} > 1, outside the state set")
     rounded = {str(t): round(v, 4) for t, v in worst.items()}
-    out["jet engine"] = {"slope": round(least, 3), "worst": rounded}
+    out["jet engine"] = {"slope": round(most, 3), "worst": rounded}
 
 
 def main():

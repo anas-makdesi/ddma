@@ -36,8 +36,12 @@ y = x @ np.array([[1, 0.1], [0, 1]]).T + u @ np.array([[0, 0.1]])
 y[:, 1] += 0.02 * np.sin(x[:, 0])
 
 system = SystemFromSamples(
-    Box([-1, -1], [1, 1]), input_space=Box([-3], [3]), data=TransitionData(x, u, y),
-    slope_lo=[[1, 0.1, 0], [-0.02, 1, 0.1]], slope_hi=[[1, 0.1, 0], [0.02, 1, 0.1]],
+    Box([-1, -1], [1, 1]),
+    input_space=Box([-3], [3]),
+    data=TransitionData(x, u, y),
+    slope_lo=[[1, 0.1, 0], [-0.02, 1, 0.1]],
+    slope_hi=[[1, 0.1, 0], [0.02, 1, 0.1]],
+    disturbance=Box([-1e-9] * 2, [1e-9] * 2),  # for the rounding of the recorded numbers
 )
 found = find_controller(system)  # needs CVXPY
 found.problem.controller.K, found.problem.decrease.level
@@ -50,12 +54,15 @@ found.safety(Box([-1, -1], [1, 1]))  # inside the ellipsoid for ever
 
 **Bobiti and Lazar 2016.** The printed levels hold. ddma proves "no run leaves $\{W \le L\}$" from single steps. That is a part of the paper's claim (runs also go to 0), and the paper's samples are counted for another inequality with a known system, so the counts are only of the same kind.
 
-| example | printed | ddma |
-|---|---|---|
-| two states, Sec. V-A | $L = 9.2933$, second number 11.4642; 2,012 samples (3,191 in their earlier paper) | the two limits on a dense grid are 13.20 and 11.72, so $L$ is safe; proven with 2,145 steps |
-| three states, Sec. V-C | $L = 1.8459$, second number 1.8584 | 2.35 and 1.92; proven with 21,116 steps |
+$L$ is the smaller of two numbers: $W$ where the decrease of $V$ first fails, and $W$ on the border of the search set. Theirs are bounds from below, so they must be smaller than the values on a dense grid.
 
-**Aminzadeh et al. 2024.** The two printed functions with one state hold.
+| example | decrease fails: printed, grid | border: printed, grid | samples printed | steps of ddma for $L$ |
+|---|---|---|---|---|
+| two states, Sec. V-A | 9.2933, 13.2 | 11.4642, 11.72 | 2,012 (3,191 in their earlier paper) | 2,579 |
+| three states, Sec. V-C | 1.8584, 2.35 | 1.8459, 1.92 | not printed | 21,116 |
+
+
+**Aminzadeh et al. 2024.** The paper prints equations for a *physics model* only. The real system, from which its data come, is not printed and may differ. Everything here is about the printed model: for it, the two printed functions with one state hold.
 
 | example | samples in the paper: all, thinned | their Thm. 2, even grid, right slopes | ddma: printed $B$, own $B$ |
 |---|---|---|---|
@@ -65,8 +72,8 @@ found.safety(Box([-1, -1], [1, 1]))  # inside the ellipsoid for ever
 So the large numbers come from very fine grids, not from the method. Three things in the paper are not right:
 
 - *The slope.* The condition asks for the larger of two slopes, $L = \max\{L_1, L_2\}$. The printed 0.1188 is $L_2$; $L_1$, the slope of $B$ on the unsafe states, is 1.1854 (logistic growth: 0.3415 and 0.6000). With the right one both examples still pass, because the grid is so fine.
-- *The jet engine.* There it matters: $L_1$ is at least 5.0, printed is 0.2737. $5.0 \cdot 0.0056 = 0.028$ is more than the printed margin 0.0253, so the condition does not hold. The function itself is fine on the unsafe states. The time step is not printed; the decrease holds for 0.01 but not for 0.005 or 0.001. Runs leave the printed state set (from $x_2 = 1$ the next $x_2$ is larger), where nothing was checked, so safety for ever does not follow.
-- *The thinned data.* The kept samples are said to be those where data and a physics model agree. The printed counts and distances are the ones of a coin toss for every sample (109,709 to 110,323 stay in five tries, largest distance $8.0$ to $9.5 \cdot 10^{-5}$, printed $8 \cdot 10^{-5}$). This is our reading, the paper does not say it.
+- *The jet engine.* There it matters: $L_1$ is 7.4, printed is 0.2737. $7.4 \cdot 0.0056 = 0.041$ is more than the printed margin 0.0253, so the condition does not hold. (Even at the unsafe state where $B$ is flattest its slope is 5.0, and $5.0 \cdot 0.0056 = 0.028$.) The function itself is fine on the unsafe states. The time step is not printed; the decrease holds for 0.01 but not for 0.005 or 0.001. Runs leave the printed state set (from $x_2 = 1$ the next $x_2$ is larger), where nothing was checked, so safety for ever does not follow.
+- *The thinned data.* The kept samples are said to be those where data and a physics model agree. For the two examples with one state the printed counts and distances are the ones of a coin toss for every sample (supply and demand: 109,709 to 110,323 stay in five tries, largest distance $8.0$ to $9.5 \cdot 10^{-5}$, printed $8 \cdot 10^{-5}$). This is our reading, the paper does not say it. The jet engine does not fit: 407,911 of 810,000 stay, about 1,500 more than a coin toss explains.
 
 **Basu, Anand and Jagtap 2026.** Both printed claims are false.
 
@@ -79,7 +86,7 @@ Not reproduced: see {doc}`../REPRODUCTION`.
 ## Limits
 
 - The slope limits must be known. From data alone they can only be guessed.
-- Few states: for the three-state example 21,116 steps, for two states about 2,000.
+- Few states: for the three-state example 21,116 steps, for two states about 2,600.
 - With a disturbance of size $w$, a proof needs a margin of about $2w$ on top.
 - `find_controller` offers one ellipsoid around 0 from a linear fit. Its shape is not made for the check: for the jet engine of the comparison, where one coordinate hardly shrinks, no level could be proven.
 - An inequality without room (tight, or "$V$ never grows anywhere") can't be proven this way.

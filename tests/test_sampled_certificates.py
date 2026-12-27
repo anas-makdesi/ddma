@@ -198,7 +198,14 @@ def test_random_systems_against_dense_points(seed):
     gain = float(rng.choice([0.0, 0.2])) if m and control is None else 0.0
     here = kappa * np.asarray(V(x))
     room = gain * np.abs(u[:, 0]) if gain else 0.0
+    # sum: V+ <= kappa V + c + gain |u|;  max: V+ <= max(kappa V, c, gain |u|)
+    form = str(rng.choice(["sum", "max"]))
     c_true = float(np.max(after - here - room))
+    if form == "max":
+        above = after > np.maximum(here, room) if gain else after > here
+        if not above.any():
+            return  # true for every c
+        c_true = float(after[above].max())
 
     def ask(a, b):
         w = 0.0 if W is None else W.lo + (W.hi - W.lo) * rng.random(a.shape)
@@ -209,17 +216,17 @@ def test_random_systems_against_dense_points(seed):
     small = dict(max_boxes=6000, max_samples=6000)
     # a false claim, false by little: never proven
     with pytest.raises(CertificateNotProven):
-        check_certificate(s, V, Decrease(kappa, c_true - 1e-6 * size, gain), control, **small)
+        check_certificate(s, V, Decrease(kappa, c_true - 1e-6 * size, gain, form), control, **small)
     # true with room: the slack of "decrease" must not be larger than the true one
     stays = np.all((y + ends[-1] <= hi[:n]) & (y + ends[0] >= lo[:n]))
     try:
         spare = 4.0 * size
-        c = check_certificate(s, V, Decrease(kappa, c_true + spare, gain), control, **small)
+        c = check_certificate(s, V, Decrease(kappa, c_true + spare, gain, form), control, **small)
     except CertificateNotProven as err:
         assert not stays or err.counterexample is None
     else:
         assert stays
-        assert c.slacks["decrease"] <= spare * (1 + 1e-9)
+        assert form == "max" or c.slacks["decrease"] <= spare * (1 + 1e-9)
 
 
 def test_the_slack_never_passes_the_truth_on_boxes():
@@ -341,6 +348,85 @@ def test_find_controller_from_recorded_steps():
     for _ in range(30):
         x = f(x, c.problem.controller.answer(x))
         assert np.all(np.asarray(V(x)) <= level)
+
+
+# --------------------------------------------------------- faults that the reviews of PR 378 found
+
+
+def test_the_largest_form_without_a_gain_has_no_term_0():
+    # f = 9 everywhere, V = x - 10: from 0 the bound max(V, -20) is -10, but V goes to -1
+    s = SystemFromSamples(
+        Box([0], [9.5]), [[0]], [[0]], data=TransitionData([[9.0]], [[]], [[9.0]])
+    )
+    V = MaxAffine([[1.0]], [-10.0])
+    with pytest.raises(CertificateNotProven):
+        check_certificate(s, V, Decrease(1.0, -20.0, form="max", level=-5.0))
+    # with kappa = 0 the term 0 * V = 0 is there
+    assert check_certificate(s, V, Decrease(0.0, -20.0, form="max")).slacks["decrease"] <= 1
+
+
+def test_no_free_input_is_lost_by_rounding():
+    from ddma.core import Zonotope
+
+    t = 1e-13  # u2 is tiny, but it is multiplied by 1 / t
+    flat = Zonotope([0.0, 0.0], [[1.0, 0.0], [0.0, t]])
+    corners = Polytope.from_vertices([[1, t], [1, -t], [-1, t], [-1, -t]])
+    for U in (flat, corners):
+        s = SystemFromSamples(
+            Box([-2], [2]), [[0, 0, 1 / t]], [[0, 0, 1 / t]],
+            ask=lambda x, u: u[:, 1:] / t, input_space=U,
+        )  # fmt: skip
+        with pytest.raises(CertificateNotProven):
+            check_certificate(s, MaxAffine([[1.0], [-1.0]]), barrier_decrease(0.5), max_boxes=5000)
+
+
+def test_a_simulator_that_changes_its_argument():
+    def ask(x, u):
+        x *= 0.9
+        x += 0.9
+        return x
+
+    s = SystemFromSamples(Box([-4], [4]), [[0.8]], [[1.0]], ask=ask)
+    with pytest.raises(CertificateNotProven):
+        find_barrier(s, Box([0], [1]), Box([3], [4]))
+    with pytest.raises(CertificateNotProven):  # runs go to 9
+        largest_level(s, SQUARE, 16.0)
+
+
+def test_a_far_step_can_be_the_one_that_proves():
+    x = np.r_[np.linspace(0.9, 1, 40), 0.5][:, None]
+    y = 0.5 * x + np.r_[np.full(40, 0.3), -0.3][:, None]
+    s = SystemFromSamples(Box([-1], [1]), [[0.5]], [[0.5]], disturbance=Box([-0.3], [0.3]),
+                          data=TransitionData(x, np.zeros((41, 0)), y))  # fmt: skip
+    # from the last step: |x+| <= 0.5 |x| + 0.05 + 0.6 at most, 0.8 in truth
+    assert check_certificate(s, SQUARE, barrier_decrease(1.0)).rule == "samples"
+
+
+def test_controllers_and_input_sets():
+    s = SystemFromSamples(LINE, [[0.5, 1]], [[0.5, 1]], ask=lambda x, u: 0.5 * x + u,
+                          input_space=Box([-np.inf], [np.inf]))  # fmt: skip
+    kept = check_certificate(s, SQUARE, barrier_decrease(1.0), AffineFeedback([[-0.1]]))
+    assert kept.slacks["decrease"] > 0
+    with pytest.raises(ValueError, match="one answer per input"):
+        two = PolynomialFeedback([Polynomial(1, {(1,): 0.1})] * 2)
+        check_certificate(s, SQUARE, barrier_decrease(1.0), two)
+    seen = []
+
+    def ask(x, u):
+        seen.append(u)
+        return 0.5 * x + 0.1 * u
+
+    s = SystemFromSamples(LINE, [[0.5, 0.1]], [[0.5, 0.1]], ask=ask, input_space=Box([-1], [1]))
+    with pytest.raises(CertificateNotProven):  # u = x is not allowed for |x| > 1
+        find_barrier(s, Box([0], [0.1]), Box([1.4], [1.5]), controller=AffineFeedback([[1.0]]))
+    assert np.max(np.abs(np.vstack(seen))) <= 1
+
+
+def test_largest_level_ends_at_zero():
+    s = SystemFromSamples(Box([-1], [1]), [[-4]], [[4]], ask=lambda x, u: 2 * x**2)
+    V = PolynomialFunction.of(lambda x: x**2 - 1, 1)
+    c = largest_level(s, V, 0.0, low=-1.0, max_boxes=300, max_samples=300)
+    assert -0.8 < c.problem.decrease.level <= -0.75
 
 
 # ------------------------------------------------------------------------------ the papers
