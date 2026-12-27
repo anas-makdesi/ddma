@@ -3099,12 +3099,12 @@ Finite random models seen through noisy readings (see :doc:`../guides/noisy-read
 .. autoclass:: ddma.core.ReadingModel
    :members: n_states, n_inputs, n_readings, one_law
 .. autoclass:: ddma.core.Readings
-   :members: n_states, n_readings, n_inputs, mean, bounds
+   :members: n_states, n_readings, n_inputs, mean, bounds, extreme, excess, confined
 .. autoclass:: ddma.core.IntervalReadings
 .. autoclass:: ddma.core.Plan
    :members: n_lines, first_line, next_line, tidied
 .. autoclass:: ddma.core.PlanTransitions
-   :members: mean, row, support
+   :members: mean, row, support, extreme, excess, confined, to_markov, embedded
 
 .. automodule:: ddma.synthesis.noisy_readings
    :no-members:
@@ -3139,9 +3139,10 @@ Controllers that act on the estimate of a Kalman filter (:doc:`../methods/bading
 .. automodule:: ddma.core.gaussian_filter
    :no-members:
 .. autoclass:: ddma.core.GaussianFilter
-   :members: n_x, step, predict, update, mean_system, read, to_dict
+   :members: n_x, step, late_steps, predict, update, mean_system, read, to_dict
 .. autoclass:: ddma.core.FilterStep
    :members: spread
+.. autoclass:: ddma.core.LateSteps
 
 .. automodule:: ddma.core.gaussian_boxes
    :no-members:
@@ -3157,7 +3158,7 @@ Controllers that act on the estimate of a Kalman filter (:doc:`../methods/bading
 .. autoclass:: ddma.methods.kalman_abstraction.KalmanBounds
    :members: at
 .. autoclass:: ddma.methods.kalman_abstraction.KalmanController
-   :members: start, decide, inputs, update, simulate
+   :members: start, decide, inputs, update, simulate, endless
 
 .. automodule:: ddma.core.unlimited
    :no-members:

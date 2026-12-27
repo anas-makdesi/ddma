@@ -1,0 +1,37 @@
+always right: 0.2143 (PRISM prints 0.21)
+
+a move fails with probability 0.0 (published: 0.93)
+  bad cell (0, 0): proven 1.0000, lines of the plan 5
+  bad cell (0, 1): proven 1.0000, lines of the plan 5
+  bad cell (0, 2): proven 1.0000, lines of the plan 5
+  bad cell (0, 3): proven 1.0000, lines of the plan 4
+  bad cell (1, 0): proven 1.0000, lines of the plan 6
+  bad cell (1, 1): proven 0.9286, lines of the plan 5
+  bad cell (1, 2): proven 0.9286, lines of the plan 4
+  bad cell (1, 3): proven 1.0000, lines of the plan 4
+  bad cell (2, 0): proven 1.0000, lines of the plan 5
+  bad cell (2, 1): proven 0.9286, lines of the plan 6
+  bad cell (2, 2): proven 0.9286, lines of the plan 4
+  bad cell (2, 3): proven 1.0000, lines of the plan 4
+  bad cell (3, 1): proven 1.0000, lines of the plan 5
+  bad cell (3, 2): proven 1.0000, lines of the plan 5
+  bad cell (3, 3): proven 1.0000, lines of the plan 4
+
+a move fails with probability 0.1 (published: 0.92, best possible 0.928)
+  bad cell (0, 0): proven 1.0000, lines of the plan 13
+  bad cell (0, 1): proven 1.0000, lines of the plan 13
+  bad cell (0, 2): proven 1.0000, lines of the plan 13
+  bad cell (0, 3): proven 1.0000, lines of the plan 12
+  bad cell (1, 0): proven 1.0000, lines of the plan 17
+  bad cell (1, 1): proven 0.9286, lines of the plan 16
+  bad cell (1, 2): proven 0.9286, lines of the plan 13
+  bad cell (1, 3): proven 1.0000, lines of the plan 12
+  bad cell (2, 0): proven 1.0000, lines of the plan 20
+  bad cell (2, 1): proven 0.9285, lines of the plan 17
+  bad cell (2, 2): proven 0.9286, lines of the plan 12
+  bad cell (2, 3): proven 1.0000, lines of the plan 12
+  bad cell (3, 1): proven 1.0000, lines of the plan 19
+  bad cell (3, 2): proven 1.0000, lines of the plan 16
+  bad cell (3, 3): proven 1.0000, lines of the plan 12
+
+bad cell next to the goal (2, 0), no failing moves: 1.0000

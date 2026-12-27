@@ -2,7 +2,8 @@
 
 The controller gets a reading :math:`y` after every step, not the state
 (:class:`~ddma.core.ReadingModel`). :func:`safety_plan` and :func:`reach_avoid_plan` look for a
-controller with a finite memory (:class:`~ddma.core.Plan`) for N steps, and check it.
+controller with a finite memory (:class:`~ddma.core.Plan`) for N steps, or without a time limit
+(``horizon=None``), and check it.
 
 **Search and check are separate.** The search may use any approximation. Its plan is then put
 together with the model (:class:`~ddma.core.PlanTransitions`) and the solver for models without
@@ -39,6 +40,20 @@ moment.
 - ``"auto"``: whichever of the two gives the best plan for certain, if one of them stays within
   ``limit``; otherwise ``"beliefs"``. ``PlanResult.best`` says whether it is certain.
 
+**Without a time limit** (``horizon=None``) a plan may go through its lines again and again, for
+example "look until the last two looks agree". Checking such a plan is one linear problem on the
+pairs (state, line), solved with a proof by :mod:`ddma.core.unlimited` (R-0095, R-0282). Whether a
+plan with a wanted probability exists cannot be decided in general (`madani2003undecidability`,
+through `bork2020verification`), so there is no search over all plans and no promise that the plan
+is good. ddma improves a table step by step (policy iteration for tables, `hansen1998solving`, Fig.
+2): it computes what every line guarantees, forms for many probabilities of the state the best new
+line in front of the present ones, puts it in the place of a line that it beats in every state, or
+else adds it, and drops the lines that nothing uses. The first table repeats one input for ever, or
+is a plan for some steps whose last lines lead back into the table. The new lines are formed only
+for probabilities that can occur, as in ``"beliefs"``. When probabilities are only known as ranges,
+the search uses one law inside them. The ranges then decide between its plan, the plans it started
+from, each input repeated for ever, and plans for one and three steps.
+
 **Drawing at random during the run** is not used. With exactly known probabilities it cannot improve
 the average. With sets it can (R-0234, item 2), so ``best`` compares only plans without it.
 
@@ -53,8 +68,9 @@ from itertools import product
 import numpy as np
 
 from ..core.finite import _mask
-from ..core.finite_stochastic import SUM_TOLERANCE
+from ..core.finite_stochastic import SUM_TOLERANCE, MarkovTransitions
 from ..core.readings import IntervalReadings, Plan, PlanTransitions, ReadingModel
+from ..core.unlimited import highest_reach, lowest_reach
 
 __all__ = ["PlanResult", "reach_avoid_plan", "safety_plan"]
 
@@ -62,11 +78,20 @@ __all__ = ["PlanResult", "reach_avoid_plan", "safety_plan"]
 _TIE = 1e-14
 #: how often the search for the worst starting place moves the starting probability
 _ROUNDS = 12
+#: without a time limit: most rounds, probabilities of the state and lines of the search
+_LOOP_ROUNDS, _LOOP_BELIEFS, _LOOP_LINES = 60, 300, 150
+#: a line counts as better from this gain on; the search stops after three rounds with a gain of the
+#: whole plan below the second number
+_LOOP_GAIN, _LOOP_SMALL = 1e-7, 1e-6
+#: numbers of steps of the plans that are closed to a loop at first, for so many probabilities
+_LOOP_STEPS, _LOOP_FIRST = (1, 3, 10, 30), 60
+#: with ranges, plans for so many steps are compared with the plan of the search
+_LOOP_SHORT = (1, 3)
 
 
 @dataclass(frozen=True, eq=False)
 class PlanResult:
-    """A plan and what it guarantees within ``horizon`` steps.
+    """A plan and what it guarantees within ``horizon`` steps (None: without a time limit).
 
     - ``plan``: the controller (:class:`~ddma.core.Plan`);
     - ``lower`` (|Q|,): started in this state, the plan succeeds with at least this probability,
@@ -86,7 +111,7 @@ class PlanResult:
     ceiling: np.ndarray
     start: np.ndarray | None
     places: np.ndarray
-    horizon: int
+    horizon: int | None
     best: bool
 
     @property
@@ -126,7 +151,7 @@ class _Goal:
 def safety_plan(
     model: ReadingModel,
     safe,
-    horizon: int,
+    horizon: int | None,
     start=None,
     *,
     places=None,
@@ -136,7 +161,7 @@ def safety_plan(
     plan: Plan | None = None,
 ) -> PlanResult:
     """A plan for staying in ``safe`` (a mask) at the steps :math:`0, \\dots, N` =
-    ``horizon``, with its guarantee per starting state.
+    ``horizon``, or at all steps (``horizon=None``), with its guarantee per starting state.
 
     ``start`` (|Q|,): the probability of each starting state, needed for
     ``choose="average"``. ``places``: mask of the possible starting places, for
@@ -161,7 +186,7 @@ def reach_avoid_plan(
     model: ReadingModel,
     target,
     avoid=None,
-    horizon: int = 1,
+    horizon: int | None = 1,
     start=None,
     *,
     must_know: bool = False,
@@ -173,7 +198,7 @@ def reach_avoid_plan(
 ) -> PlanResult:
     """A plan for reaching ``target`` at some step :math:`k \\le N` = ``horizon`` without
     entering ``avoid`` up to and including step :math:`k` (masks; a state in both counts as
-    avoid), with its guarantee per starting state.
+    avoid), with its guarantee per starting state. ``horizon=None``: at any step.
 
     ``must_know=True`` (the goal "reached and known"): the plan has to end the run
     itself, after at most :math:`N` steps, and succeeds only if the system is then in the target.
@@ -197,9 +222,9 @@ def reach_avoid_plan(
     return _solve(model, goal, check, ceiling, horizon, start, places, choose, search, limit, plan)
 
 
-def _steps(horizon) -> int:
+def _steps(horizon) -> int | None:
     if horizon is None:
-        raise ValueError("plans for noisy readings need a horizon (a number of steps)")
+        return None
     if horizon != int(horizon) or horizon < 0:
         raise ValueError("horizon must be a non-negative integer")
     return int(horizon)
@@ -230,12 +255,33 @@ def _solve(model, goal, check, ceiling, horizon, start, places, choose, search, 
             raise ValueError('choose="average" needs start, the probability of each state')
         if int(limit) < 1:
             raise ValueError("limit must be at least 1")
-        finder = _Search(model, goal, _steps(horizon), int(limit))
+        if horizon is None:
+            if search == "all":
+                raise ValueError("without a time limit there are infinitely many plans to search")
+            finder = _LoopSearch(model, goal, int(limit))
+        else:
+            finder = _Search(model, goal, _steps(horizon), int(limit))
         # where no controller can succeed, every plan has 0 and the worst place says nothing
         open_places = places & (ceiling > 0)
         if not open_places.any():
             open_places = places
         plan, best = finder.find(start, open_places, choose, search)
+        if horizon is None:
+
+            def checked(plan):
+                values = _at_start(model, plan, check(PlanTransitions(model, plan)).lower, 0)
+                return values[open_places].min() if choose == "worst" else values @ start
+
+            plans = [plan]
+            if not model.one_law:  # the search used one law: compare a few plans on the ranges
+                plans += finder.others
+                for steps in _LOOP_SHORT:
+                    short = _Search(model, goal, steps, min(int(limit), _LOOP_FIRST))
+                    plans.append(short.find(start, open_places, choose, "beliefs")[0])
+            scores = [checked(p) for p in plans]
+            k = int(np.argmax(scores))
+            top = ceiling[open_places].min() if choose == "worst" else ceiling @ start
+            plan, best = plans[k], bool(scores[k] >= top - 1e-9)
     under = PlanTransitions(model, plan)
     r = check(under)
     lower, upper = (_at_start(model, plan, a, high) for a, high in ((r.lower, 0), (r.upper, 1)))
@@ -533,6 +579,236 @@ class _Search:
         at = [int(np.argmax(values @ (b * look[:, y]))) for y in range(R)]
         lines = [level[i] for i in at]
         return lines, self.value_at_start(lines), complete, level
+
+
+class _LoopSearch(_Search):
+    """Plans without a time limit, by policy iteration on tables (module docstring). Here a line is
+    a row of the present table, whose lines may name each other in circles. For probabilities known
+    only as ranges the search runs on one law inside them, which is much faster. The plans it
+    started from are in ``others``, and all are checked with the ranges afterwards."""
+
+    def __init__(self, model, goal, limit):
+        super().__init__(model, goal, None, limit)
+        if not model.one_law:
+            self.model = self.one_model()
+        self.others = []
+        everything = goal.won | goal.lost
+        # staying safe has no state in which the run is won
+        self.safety = not goal.claim and not goal.won.any() and bool(goal.at_end.any())
+        self.open = ~everything
+
+    def one_model(self) -> ReadingModel:
+        """The model with the laws of :meth:`laws`."""
+        n, P, first = self.model.n_states, self.model.n_inputs, self.model.first
+        move, look = np.zeros((n, P, n)), np.zeros((P, n, self.model.n_readings))
+        look[..., 0] = 1.0  # inputs that are never used
+        for p, (T, seen) in self.laws().items():
+            move[:, p], look[p] = T, seen
+        # decided states: enabled as before, without a law that matters
+        q, p = np.nonzero(self.enabled & ~move.any(axis=2))
+        move[q, p, q] = 1.0
+        if first is not None:
+            first = IntervalReadings(_middle(*first.bounds(0)))
+        return ReadingModel(MarkovTransitions.from_dense(move), IntervalReadings(look), first)
+
+    def evaluate(self, inputs, following) -> np.ndarray:
+        """(lines, |Q|): what each line achieves."""
+        n, lines = self.model.n_states, len(inputs)
+        under = PlanTransitions(self.model, Plan(inputs, following, self._any_start()))
+        ends = np.tile(np.asarray(inputs) < 0, n)
+        lost, won = np.repeat(self.goal.lost, lines), np.repeat(self.goal.won, lines)
+        if self.goal.claim:
+            hit = np.repeat(self.goal.at_end > 0, lines)
+            won, lost = won | (hit & ends), lost | (~hit & ends)
+        acts = np.asarray(under.enabled_mask, bool)[:, 0]
+        chain = under.to_markov()
+        if self.safety:
+            bad = lost | ~acts
+            value = 1.0 - highest_reach(chain, np.flatnonzero(~bad), bad)
+        else:
+            value = lowest_reach(chain, np.flatnonzero(acts & ~won & ~lost), won)
+        return value.reshape(n, lines).T
+
+    def _any_start(self):
+        return 0 if self.model.first is None else np.zeros(self.model.n_readings, np.int64)
+
+    def occurring(self, laws) -> np.ndarray:
+        """Probabilities of the undecided state that can occur, nearest steps first."""
+        out, seen, top = [], set(), min(self.limit, _LOOP_BELIEFS)
+        beliefs, weights = laws, np.ones(len(laws))
+        while len(beliefs) and len(out) < top:
+            fresh = []
+            for i, b in enumerate(beliefs):
+                key = np.round(b, 6).tobytes()
+                if key not in seen and len(out) < top:
+                    seen.add(key)
+                    out.append(b)
+                    fresh.append(i)
+            if not fresh:
+                break
+            beliefs, weights, _ = self.after(beliefs[fresh], weights[fresh])
+        return np.array(out).reshape(-1, self.model.n_states)
+
+    def best_moves(self, beliefs, values):
+        """Per belief the best first move in front of the present lines: ``(value, moves)`` with
+        moves ``(input, following)``, or None without a usable input."""
+        R = self.model.n_readings
+        best, move = np.full(len(beliefs), -np.inf), [None] * len(beliefs)
+        if not len(beliefs):
+            return best, move
+        for p, (T, seen) in self.laws().items():
+            moved = beliefs @ T
+            then = np.column_stack(
+                [((moved * seen[:, y]) @ values.T).argmax(axis=1) for y in range(R)]
+            )
+            rows, back = np.unique(then, axis=0, return_inverse=True)
+            back = back.ravel()
+            made = np.array([self.first_step(p, row, values) for row in rows])
+            value = np.einsum("bq,bq->b", beliefs, made[back])
+            for i in np.flatnonzero(value > best):
+                best[i], move[i] = value[i], (p, tuple(rows[back[i]].tolist()))
+        return best, move
+
+    def improved(self, beliefs, values) -> list:
+        """The new first moves that beat all lines for some belief."""
+        now = (beliefs @ values.T).max(axis=1)
+        best, move = self.best_moves(beliefs, values)
+        return list(dict.fromkeys(move[i] for i in np.flatnonzero(best > now + _LOOP_GAIN)))
+
+    def first_tables(self, beliefs):
+        """The tables ``(inputs, following)`` to start from. Staying safe needs more than repeated
+        inputs: a line has a positive guarantee only if the lines after it have one already."""
+        R = self.model.n_readings
+        end = [-1] if self.goal.claim else []
+        inputs = [*end, *self.usable] or [-1]
+        yield inputs, [[s] * R for s in range(len(inputs))]
+        beliefs = beliefs[:_LOOP_FIRST]
+        if not len(beliefs):
+            return
+        values, owner = (self.goal.at_end * ~self.goal.lost)[None], [0]
+        for step in range(1, max(_LOOP_STEPS) + 1):
+            best, move = self.best_moves(beliefs, values)
+            if self.goal.claim:  # ending at once may be best
+                ends = beliefs @ self.goal.at_end >= best
+                move = [(-1, (0,) * R) if e else m for e, m in zip(ends, move)]
+            lines = {m: i for i, m in enumerate(dict.fromkeys(move))}
+            if step in _LOOP_STEPS:
+                # a following line of the level before becomes the present line of its belief
+                now = [lines[move[i]] for i in owner]
+                yield [p for p, _ in lines], [[now[x] for x in after] for _, after in lines]
+            values = np.array(
+                [
+                    self.goal.at_end * ~self.goal.lost if p < 0 else self.first_step(p, x, values)
+                    for p, x in lines
+                ]
+            )
+            owner = [move.index(m) for m in lines]
+
+    def first_step(self, p: int, following, values) -> np.ndarray:
+        """(|Q|,): what one step with ``p`` in front of the lines ``following`` guarantees."""
+        value = self.goal.won.astype(float)
+        rows = np.flatnonzero(self.goal.free & self.enabled[:, p])
+        if rows.size:
+            T = self.model.transitions
+            W = self.model.readings.mean(values[list(following)].T, p)
+            value[rows] = np.clip(T.mean(W, False, rows * T.n_inputs + p), 0.0, 1.0)
+        return value
+
+    def find(self, start, places, choose, search):
+        """``(plan, False)``: whether the plan is certainly best is decided from its check."""
+        R, first = self.model.n_readings, self.model.first
+        law = places / places.sum() if start is None or choose == "worst" else start
+        look = None if first is None else _middle(*first.bounds(0))
+
+        def undecided(b):
+            joint = (b * self.goal.free)[None] if look is None else (b[:, None] * look).T
+            return self.gather(joint * self.goal.free, joint.sum(axis=1))[0]
+
+        def starts(values, laws):
+            """The best starts for some laws, and what each guarantees."""
+            if look is None:
+                some = list(range(len(values)))
+                return some, values
+            some = [[int(np.argmax(values @ (b * look[:, y]))) for y in range(R)] for b in laws]
+            return some, np.array(
+                [np.clip(first.mean(values[np.array(x)].T, 0), 0.0, 1.0) for x in some]
+            )
+
+        laws = [law]
+        beliefs = self.occurring(undecided(law)) if self.usable else np.zeros((0, law.size))
+        champion, score = None, -np.inf
+
+        def judged(values):
+            some, rows = starts(values, laws)
+            at = self.pick(rows, start, places, choose)
+            now = rows[at, places].min() if choose == "worst" else rows[at] @ law
+            return some[at], rows, now
+
+        same = np.zeros((1, R), np.int64)
+        self.others += [Plan(np.array([p]), same, self._any_start()) for p in self.usable]
+        tables = []
+        for table in self.first_tables(beliefs):
+            values = self.evaluate(*map(np.array, table))
+            line, _, now = judged(values)
+            tables.append((now, *table, values))
+            self.others.append(Plan(*map(np.array, table), line).tidied())
+        _, inputs, following, values = max(tables, key=lambda t: t[0])
+        slow = 0
+        for _ in range(_LOOP_ROUNDS):
+            line, rows, now = judged(values)
+            slow = 0 if now > score + _LOOP_SMALL else slow + 1
+            if now > score:
+                champion, score = (np.array(inputs), np.array(following), line), now
+            if choose == "worst":
+                laws.append(_worst_law(rows, places))
+                beliefs = np.concatenate([beliefs, undecided(laws[-1])])
+            new = self.improved(beliefs, values)
+            if not new or slow >= 3 or len(inputs) >= _LOOP_LINES:
+                break
+            inputs, following, values = self.extended(inputs, following, values, new, beliefs)
+        return Plan(*champion).tidied(), False
+
+    def extended(self, inputs, following, values, new, beliefs):
+        """The table with the lines ``new``: each replaces the lines that it beats in every state,
+        or is added. Then the lines that are not used from the best lines are dropped."""
+
+        def put(replace: bool):
+            p, after = list(inputs), [list(row) for row in following]
+            taken = set()
+            for move in new:
+                value = self.first_step(*move, values)
+                beaten = [
+                    s
+                    for s in range(len(inputs))
+                    if replace and s not in taken and inputs[s] >= 0
+                    and np.all(value >= values[s]) and np.any(value > values[s] + _LOOP_GAIN)
+                ]  # fmt: skip
+                for s in beaten:
+                    p[s], after[s] = move[0], list(move[1])
+                    taken.add(s)
+                if not beaten:
+                    p.append(move[0])
+                    after.append(list(move[1]))
+            return p, after, self.evaluate(np.array(p), np.array(after))
+
+        p, after, V = put(True)
+        # a line in the place of another one can close a circle in which nothing happens
+        if np.any(V[: len(inputs)] < values - _LOOP_GAIN):
+            p, after, V = put(False)
+        if len(p) <= 1:
+            return p, after, V
+        keep = {s for s in range(len(p)) if p[s] < 0}
+        queue = [*keep, *np.unique((beliefs @ V.T).argmax(axis=1)).tolist()]
+        keep = set()
+        while queue:
+            s = queue.pop()
+            if s not in keep:
+                keep.add(s)
+                queue.extend(after[s] if p[s] >= 0 else [])
+        order = sorted(keep)
+        number = {s: i for i, s in enumerate(order)}
+        rows = [[number.get(x, 0) for x in after[s]] for s in order]
+        return [p[s] for s in order], rows, V[order]
 
 
 def _worst_law(rows, places) -> np.ndarray:

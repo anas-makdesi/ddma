@@ -6,7 +6,9 @@ random."""
 
 from __future__ import annotations
 
+import runpy
 from itertools import product
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -20,6 +22,7 @@ from ddma.core import (
     ReadingModel,
     SetValuedTransitions,
 )
+from ddma.core.finite_stochastic import ShiftedTransitions
 from ddma.synthesis.noisy_readings import _undominated, reach_avoid_plan, safety_plan
 
 A, B, OUT, LOST = range(4)
@@ -417,7 +420,9 @@ def test_wrong_use():
     with pytest.raises(ValueError, match="sum to 1"):
         reach_avoid_plan(m, TARGET, None, 2, [0.5, 0, 0, 0])
     with pytest.raises(ValueError, match="horizon"):
-        reach_avoid_plan(m, TARGET, None, None, law(0.5))
+        reach_avoid_plan(m, TARGET, None, 1.5, law(0.5))
+    with pytest.raises(ValueError, match="infinitely many"):
+        reach_avoid_plan(m, TARGET, None, None, law(0.5), search="all")
     with pytest.raises(ValueError, match="choose"):
         reach_avoid_plan(m, TARGET, None, 2, law(0.5), choose="best")
     with pytest.raises(ValueError, match="search"):
@@ -457,3 +462,223 @@ def test_tidied_plan_does_the_same():
         assert tidy.n_lines <= plan.n_lines and tidy.tidied().n_lines == tidy.n_lines
         a, b = (safety_plan(m, [True, True, False], 5, plan=x).lower for x in (plan, tidy))
         np.testing.assert_allclose(a, b, atol=1e-14)
+
+
+# --------------------------------------------------------------------------- no time limit
+def random_plan_model(rng, width):
+    """Four states, two inputs, two readings, a table with three lines; ``width`` 0: exact."""
+
+    def draw(shape):
+        c = rng.dirichlet(np.ones(shape[-1]), shape[:-1])
+        drop = rng.random(shape) < 0.4
+        drop[..., 0] = False
+        c = np.where(drop, 0.0, c)
+        c /= c.sum(axis=-1, keepdims=True)
+        low, high = (width * rng.random(shape) * (c > 0) for _ in range(2))
+        return np.clip(c - low, 0, 1), np.clip(c + high, 0, 1)
+
+    lo, hi = draw((4, 2, 4))
+    moves = IntervalTransitions.from_dense(lo, hi) if width else MarkovTransitions.from_dense(lo)
+    model = ReadingModel(moves, IntervalReadings(*draw((2, 4, 2))))
+    plan = Plan(rng.integers(0, 2, 3), rng.integers(0, 3, (3, 2)), 0)
+    return model, plan, (lo, model.readings)
+
+
+def test_plan_transitions_answer_the_questions_without_a_limit():
+    rng = np.random.default_rng(0)
+    for _ in range(15):
+        model, plan, _ = random_plan_model(rng, 0.2)
+        both = PlanTransitions(model, plan)
+        V, all_pairs = rng.random(both.n_states), np.arange(both.n_states)
+        for highest in (False, True):
+            ptr, idx, prob = both.extreme(V, highest)
+            np.testing.assert_allclose(np.add.reduceat(prob, ptr[:-1]), 1, atol=1e-12)
+            got = np.add.reduceat(prob * V[idx], ptr[:-1])
+            np.testing.assert_allclose(got, both.mean(V, highest), atol=1e-12)
+        above = both.excess(V, V, all_pairs) - (both.mean(V, True) - V)
+        assert np.all(above >= -1e-15) and np.all(above < 1e-6)
+        # confined: possible exactly when the highest probability of the class is 1
+        label = rng.integers(0, 2, both.n_states)
+        can, ptr, idx = both.confined(label)
+        for c in (0, 1):
+            most = both.mean((label == c).astype(float), True)
+            np.testing.assert_array_equal(can[label == c], most[label == c] >= 1 - 1e-12)
+        np.testing.assert_array_equal(label[idx], np.repeat(label[can], np.diff(ptr)))
+        # as part of a larger model
+        ask = 1, all_pairs, all_pairs, 2, np.zeros(both.n_states, np.int64)
+        wide = rng.random(2 * both.n_states)
+        np.testing.assert_allclose(
+            both.embedded(*ask).mean(wide), ShiftedTransitions(both, *ask).mean(wide), atol=1e-13
+        )
+
+
+def test_check_without_a_limit_against_linear_equations():
+    """Exact probabilities: the pairs (state, line) written out here and solved as equations."""
+    rng = np.random.default_rng(1)
+    for _ in range(25):
+        model, plan, (T, readings) = random_plan_model(rng, 0.0)
+        P = np.zeros((12, 12))
+        for q, s, q2, y in product(range(4), range(3), range(4), range(2)):
+            p = plan.inputs[s]
+            P[3 * q + s, 3 * q2 + plan.following[s, y]] += (
+                T[q, p, q2] * readings.bounds(p)[0][q2, y]
+            )
+        goal = np.arange(12) < 3
+        P[goal] = np.eye(12)[goal]
+        # states that cannot get to the goal have the value 0, the others solve the equations
+        can = np.linalg.matrix_power((P + np.eye(12)) > 0, 12)[:, goal].any(axis=1)
+        inner = can & ~goal
+        value = goal.astype(float)
+        value[inner] = np.linalg.solve(
+            np.eye(inner.sum()) - P[np.ix_(inner, inner)], P[np.ix_(inner, goal)].sum(axis=1)
+        )
+        both = PlanTransitions(model, plan)
+        r = both.reach_avoid_probability(goal, None, None)
+        np.testing.assert_allclose(r.lower, value, atol=1e-7)
+        np.testing.assert_allclose(r.upper, value, atol=1e-7)
+        assert np.all(r.lower <= value + 1e-12) and np.all(r.upper >= value - 1e-12)
+
+
+def test_check_without_a_limit_against_many_steps():
+    rng = np.random.default_rng(2)
+    for _ in range(12):
+        model, plan, _ = random_plan_model(rng, 0.2)
+        both = PlanTransitions(model, plan)
+        goal, avoid = np.arange(12) < 3, (np.arange(12) >= 3) & (np.arange(12) < 6)
+        r, some = (both.reach_avoid_probability(goal, avoid, n) for n in (None, 1000))
+        assert np.all(r.upper >= some.upper - 1e-10)
+        assert np.all(r.lower >= some.lower - 1e-7)
+        np.testing.assert_allclose(r.lower, some.lower, atol=1e-3)
+        np.testing.assert_allclose(r.upper, some.upper, atol=1e-3)
+
+
+@pytest.mark.parametrize("tiny", [1e-9, 1e-18, 1e-300])
+def test_a_rare_reading_decides_for_ever(tiny):
+    """The plan waits; the one reading in a very long time makes it leave the safe place."""
+    move = np.zeros((2, 2, 2))
+    move[0, 0, 0] = move[0, 1, 1] = move[1, :, 1] = 1
+    model = ReadingModel(
+        MarkovTransitions.from_dense(move), IntervalReadings([[1 - tiny, tiny], [1, 0]])
+    )
+    plan = Plan(np.array([0, 1]), np.array([[0, 1], [1, 1]]))
+    r = safety_plan(model, [True, False], None, [1, 0], plan=plan)
+    assert r.upper[0] <= 1e-6 and r.lower[0] == 0
+    r = reach_avoid_plan(model, [False, True], None, None, [1, 0], plan=plan)
+    assert r.upper[0] == 1  # it leaves some day
+
+
+def test_two_rooms_without_a_limit():
+    """Look until one room has a lead of enough looks: any chance below 1 can be reached."""
+    r = reach_avoid_plan(two_rooms(), TARGET, None, None, law(0.7))
+    assert r.horizon is None
+    assert 0.9999 < r.average <= 1 and r.plan.n_lines < 60
+    r = reach_avoid_plan(two_rooms(0.8, 0.9), TARGET, None, None, law(0.7))
+    assert 0.999 < r.average and r.worst > 0.99
+    r = reach_avoid_plan(two_rooms(), TARGET, None, None, law(0.7), choose="worst")
+    assert r.worst > 0.999
+
+
+def test_a_lead_of_two_looks_by_hand():
+    """Leave when one room leads by two looks: right with 0.85^2 / (0.85^2 + 0.15^2)."""
+    plan = Plan(
+        np.array([LOOK, LOOK, LOOK, EXIT_A, EXIT_B]),
+        np.array([[1, 2], [3, 0], [0, 4], [3, 3], [4, 4]]),
+    )
+    r = reach_avoid_plan(two_rooms(), TARGET, None, None, law(0.7), plan=plan)
+    np.testing.assert_allclose(r.lower[:2], 0.7225 / 0.745, atol=1e-9)  # 0.9698
+    np.testing.assert_allclose(r.upper[:2], 0.7225 / 0.745, atol=1e-9)
+    r = reach_avoid_plan(two_rooms(0.8, 0.9), TARGET, None, None, law(0.7), plan=plan)
+    np.testing.assert_allclose(r.lower[:2], 0.64 / 0.68, atol=1e-9)
+    np.testing.assert_allclose(r.upper[:2], 0.81 / 0.82, atol=1e-9)
+
+
+def test_reached_and_known_without_a_limit():
+    """A corridor of four cells with a bump sensor at the end; the parcel belongs to cell 2."""
+    move = np.zeros((4, 2, 4))
+    for i in range(4):
+        move[i, 0, min(i + 1, 3)] += 0.9
+        move[i, 1, max(i - 1, 0)] += 0.9
+        move[i, :, i] += 0.1
+    see = IntervalReadings([[0.9, 0.1]] * 3 + [[0.2, 0.8]])
+    m, start = ReadingModel(MarkovTransitions.from_dense(move), see), [0.25] * 4
+    goal = [False, False, True, False]
+    ten = reach_avoid_plan(m, goal, None, 10, start, must_know=True, search="beliefs")
+    r = reach_avoid_plan(m, goal, None, None, start, must_know=True)
+    assert ten.average < r.average < 1 and r.average > 0.97
+    # being there at some moment is easier: walk to and fro
+    assert reach_avoid_plan(m, goal, None, None, start).average == pytest.approx(1, abs=1e-6)
+
+
+@pytest.mark.parametrize(
+    "right, start, value", [(1.0, 0.5, 0.75), (1.0, 1.0, 1.0), (0.9, 0.5, 0.75)]
+)
+def test_safe_for_ever(right, start, value):
+    """Two rooms to swap between; the wrong input is fatal half the time. A run that
+    survives the first guess knows where it is, so the quality of the sensor does not matter."""
+    move = np.zeros((3, 2, 3))
+    move[0, 0, 1] = move[1, 1, 0] = move[2, :, 2] = 1
+    move[1, 0, [1, 2]] = move[0, 1, [0, 2]] = 0.5
+    see = IntervalReadings([[right, 1 - right], [1 - right, right], [0.5, 0.5]])
+    m = ReadingModel(MarkovTransitions.from_dense(move), see)
+    r = safety_plan(m, [True, True, False], None, [start, 1 - start, 0])
+    assert r.average == pytest.approx(value, abs=1e-6)
+
+
+def test_first_reading_without_a_limit():
+    m = two_rooms()
+    m = ReadingModel(m.transitions, m.readings, first=m.readings)
+    r = reach_avoid_plan(m, TARGET, None, None, law(0.7))
+    assert r.average > 0.9999 and np.size(r.plan.start) == 2
+
+
+def test_robot_that_cannot_see_where_it_is():
+    """Andriushchenko et al. 2022, Table 2: 0.21, 0.93, and 0.928 with failing moves."""
+    path = Path(__file__).parent.parent / "reproductions" / "uai2022_andriushchenko.py"
+    paper = runpy.run_path(str(path))
+    assert paper["always_right"]((1, 1), 0.0) == pytest.approx(3 / 14)
+    for bad in paper["INNER"]:
+        assert paper["best"](bad, 0.0).average == pytest.approx(13 / 14, abs=1e-6)
+        assert 0.928 < paper["best"](bad, 0.1).average <= 13 / 14 + 1e-9
+    assert paper["best"]((2, 0), 0.0).average == pytest.approx(1, abs=1e-6)
+
+
+def test_two_rare_chances_in_one_step():
+    """A move and a reading of 1e-170 each lead out of the safe set: some day it happens."""
+    rare = 1e-170
+    move = np.zeros((3, 2, 3))
+    move[0, 0] = [1, rare, 0]
+    move[1, 0, 0] = move[0, 1, 2] = move[1, 1, 2] = move[2, :, 2] = 1
+    model = ReadingModel(
+        MarkovTransitions.from_dense(move), IntervalReadings([[1, 0], [1, rare], [1, 0]])
+    )
+    plan = Plan(np.array([0, 1]), np.array([[0, 1], [1, 1]]))
+    r = safety_plan(model, [True, True, False], None, [1, 0, 0], plan=plan)
+    assert r.lower[0] == 0 and r.upper[0] < 1e-6
+    r = reach_avoid_plan(model, [False, False, True], None, None, [1, 0, 0], plan=plan)
+    assert r.upper[0] == 1
+
+
+@pytest.mark.parametrize("choose", ["average", "worst"])
+def test_wide_ranges_do_not_mislead_the_search(choose):
+    """Input 0 may never leave, input 1 succeeds with 0.45: the ranges decide."""
+    lo, hi = np.zeros((2, 3, 2, 3))
+    hi[0, 0, :2] = 1
+    lo[0, 1, 1:] = hi[0, 1, 1:] = [0.45, 0.55]
+    lo[[1, 2], :, [1, 2]] = hi[[1, 2], :, [1, 2]] = 1
+    model = ReadingModel(IntervalTransitions.from_dense(lo, hi), IntervalReadings(np.ones((3, 1))))
+    r = reach_avoid_plan(model, [False, True, False], None, None, [1, 0, 0], choose=choose)
+    assert r.average == pytest.approx(0.45) and not r.best
+
+
+def test_no_limit_is_not_worse_than_one_step():
+    """Looks that are right with 0.4 to 1 prove nothing; leaving at once succeeds with 0.5."""
+    r = reach_avoid_plan(two_rooms(0.4, 1.0), TARGET, None, None, law(0.5))
+    assert r.average >= 0.5 - 1e-12
+
+
+def test_no_limit_when_the_start_is_decided():
+    m = two_rooms()
+    assert reach_avoid_plan(m, TARGET, None, None, [0, 0, 1, 0]).average == 1
+    r = reach_avoid_plan(m, TARGET, [True, False, False, False], None, [1, 0, 0, 0])
+    assert r.average == 0
+    assert safety_plan(m, [False, True, True, True], None, [1, 0, 0, 0]).average == 0

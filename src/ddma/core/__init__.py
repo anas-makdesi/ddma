@@ -198,7 +198,7 @@ from .frames import (
 )
 from .gaussian_boxes import GridLanding, pair_below, set_probability_bounds
 from .gaussian_distance import CoupledRun, GaussianPair, certificate_chance
-from .gaussian_filter import FilterStep, GaussianFilter
+from .gaussian_filter import FilterStep, GaussianFilter, LateSteps
 from .goal_transfer import AverageCostBound, carry_cost, carry_probability
 from .goals import (
     CarryOver,
@@ -685,6 +685,7 @@ __all__ = [
     "GaussianNoise",
     "FilterStep",
     "GaussianFilter",
+    "LateSteps",
     "GridLanding",
     "pair_below",
     "set_probability_bounds",

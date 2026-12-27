@@ -8,7 +8,8 @@ probability of the start.
 
 The statement joins two known steps: a finite model with bounds per next cell proves things about
 the real system (R-0096, item 2; `badings2025probabilistic`), and a plan is checked on the pairs of
-state and line (R-0234; `galesloot2025pessimistic`, Def. 4). `cleaveland2025conservative`, Thm. 1,
+state and line (R-0234; `galesloot2025pessimistic`, Def. 4). Goals without a time limit
+(``horizon=None``) carry over too (R-0282). `cleaveland2025conservative`, Thm. 1,
 join bounds for a detector with a model of the system for a *given* controller without memory.
 """
 
@@ -68,14 +69,16 @@ class PlanController:
 
     def simulate(self, x0, rng, steps: int | None = None, disturbance=None, offset=None):
         """Simulated runs ``(states, lines)`` from every row of ``x0``: arrays (runs, steps + 1,
-        n_x) and (runs, steps + 1). ``steps``: default the horizon of the guarantee. After a plan
+        n_x) and (runs, steps + 1). ``steps``: default the horizon of the guarantee; needed when
+        that has no time limit. After a plan
         has ended its state is NaN and its line stays. ``disturbance(t, X, U)`` and
         ``offset(t, X)`` give the choices of the adversaries on rows (default: none, and the
-        the
         default of the sensor: the centre of the offset box, or a uniform draw for a
         :class:`~ddma.core.BoxMeasurement`)."""
         S, plan = self.sensed, self.plan
         N = self.guarantee.claim.horizon if steps is None else int(steps)
+        if N is None:
+            raise ValueError("give steps: the goal has no time limit")
         X = np.atleast_2d(np.asarray(x0, float)).copy()
 
         def read(t, X, U):
@@ -105,8 +108,8 @@ class PlanController:
 
 @dataclass(frozen=True, eq=False)
 class PlanBounds:
-    """What a plan achieves on the real system within ``horizon`` steps, per cell; the last entry
-    is the outside of the grid.
+    """What a plan achieves on the real system within ``horizon`` steps (None: without a time
+    limit), per cell; the last entry is the outside of the grid.
 
     - ``lower``: started at any state of the cell, ``controller`` succeeds with at least this
       probability;
@@ -126,7 +129,7 @@ class PlanBounds:
     places: np.ndarray
     controller: PlanController
     guarantee: Guarantee
-    horizon: int
+    horizon: int | None
     best: bool
 
     @property
@@ -179,7 +182,7 @@ def start_probability(sensed: SensedAbstraction, start) -> np.ndarray:
 
 def plan_bounds(
     sensed: SensedAbstraction,
-    horizon: int,
+    horizon: int | None,
     *,
     safe=None,
     target=None,
@@ -196,10 +199,12 @@ def plan_bounds(
     """A plan for the real system of ``sensed`` and what it guarantees within ``horizon`` steps.
 
     The goal is given as in :func:`~ddma.core.probability_bounds`. With ``safe`` alone it is to stay
-    in this set at the steps 0 to N. With ``target`` it is to be in the target at some step
-    :math:`k \\le N` and until then outside ``avoid`` and, if given, inside ``safe``. Each is a set
-    of states, or a mask over the states of the finite model. A cell that lies only partly in a set
-    counts against ``lower`` and in favour of ``upper``.
+    in this set at the steps 0 to N. With ``target`` it is to be in the target at some step :math:`k
+    \\le N` and until then outside ``avoid`` and, if given, inside ``safe``. Each is a set of
+    states, or a mask over the states of the finite model. A cell that lies only partly in a set
+    counts against ``lower`` and in favour of ``upper``. ``horizon=None``: stay in the set for ever,
+    or reach the target at any time. With noise that has no hard limit, "for ever" has probability 0
+    for most systems, so there only a target makes sense.
 
     ``start``: the probability of the first state (:func:`start_probability`), needed for
     ``choose="average"``. It chooses the plan and weights the numbers; carrying out the plan does
@@ -262,7 +267,8 @@ def plan_bounds(
             Citation("galesloot2025pessimistic", "Def. 4 (a plan and a model put together)"),
         ),
         depends_on=abstraction.guarantees,
-        results=("R-0233", "R-0234", "R-0096", "R-0089", "R-0090"),
+        results=("R-0233", "R-0234", "R-0096", "R-0089", "R-0090")
+        + (("R-0095", "R-0282") if N is None else ()),
         note="joint statement for a real system seen through readings: R-0233 [elementary]; noise "
         "of system and sensor independent over time; not rounded outward",
     )
