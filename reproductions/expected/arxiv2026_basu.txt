@@ -1,7 +1,7 @@
-time step 0.01, g / l = 9.8: from (-0.2094, 0.2094) outside the safe set after 10 steps, 0.10 s
-time step 0.05, g / l = 9.8: from (-0.2094, 0.2094) outside the safe set after 2 steps, 0.10 s
-time step 0.1, g / l = 1.0: from (-0.2094, -0.2094) outside the safe set after 69 steps, 6.90 s
-time step 0.01, g / l = 1.0: from (-0.2094, -0.2094) outside the safe set after 5766 steps, 57.66 s
-energy from (pi/15, 0) after 0, 5 and 10 s: 0.2142, 0.3480, 0.5640
+time step 0.01, g / l = 9.8: from (-0.2094, 0.2094) outside the safe set after 10 steps, 0.10 seconds
+time step 0.05, g / l = 9.8: from (-0.2094, 0.2094) outside the safe set after 2 steps, 0.10 seconds
+time step 0.1, g / l = 1.0: from (-0.2094, -0.2094) outside the safe set after 69 steps, 6.90 seconds
+time step 0.01, g / l = 1.0: from (-0.2094, -0.2094) outside the safe set after 5766 steps, 57.66 seconds
+energy from (pi/15, 0) after 0, 5 and 10 seconds: 0.2142, 0.3480, 0.5640
 printed: slope times distance 0.0000852 < 0.0001; at (0, 0) the change of B is 0, for every B
 levitator: from position 97.5 with speed at least 42 and time step 0.01 the position passes 110 after at most 30 steps, if the run did not leave the safe set before

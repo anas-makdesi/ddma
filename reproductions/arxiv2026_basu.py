@@ -49,14 +49,14 @@ def main():
     for t, a in ((0.01, 9.8), (0.05, 9.8), (0.1, 1.0), (0.01, 1.0)):
         k, x = first_exit(t, a)
         print(f"time step {t}, g / l = {a}: from ({x[0]:.4f}, {x[1]:.4f}) outside the safe set "
-              f"after {k} steps, {k * t:.2f} s")  # fmt: skip
+              f"after {k} steps, {k * t:.2f} seconds")  # fmt: skip
         out[f"{t}, {a}"] = k
     x, e = np.array([START, 0.0]), []
     for _ in range(3):
         e.append(float(energy(x, 9.8)))
         for _ in range(500):
             x = step(x, 0.01, 9.8)
-    print("energy from (pi/15, 0) after 0, 5 and 10 s: " + ", ".join(f"{v:.4f}" for v in e))
+    print("energy from (pi/15, 0) after 0, 5 and 10 seconds: " + ", ".join(f"{v:.4f}" for v in e))
     print(f"printed: slope times distance {0.033 * 2.1 * 0.00123:.7f} < 0.0001; at (0, 0) the "
           "change of B is 0, for every B")  # fmt: skip
     out["energy"] = [round(v, 4) for v in e]

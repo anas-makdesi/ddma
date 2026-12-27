@@ -81,7 +81,7 @@ So the large numbers come from very fine grids, not from the method. Three thing
 - *Why the numbers can't be right.* At $(0, 0)$ the pendulum stands still, so $B$ does not change there, for every $B$. The printed numbers say that it falls by at least $0.0001 - 0.0000852$ everywhere. `anand2023formally`, Remark 9, names this problem and advises to leave out a small neighbourhood.
 - *Levitator.* In the printed safe set the speed is at least 42, so the position grows at every step and passes the limit 110, whatever the controller does. A misprint in the sets is likely.
 
-Not reproduced: see {doc}`../REPRODUCTION`.
+Not reproduced: see `docs/REPRODUCTION.md`.
 
 ## Limits
 
