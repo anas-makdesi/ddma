@@ -422,6 +422,44 @@ def test_controllers_and_input_sets():
     assert np.max(np.abs(np.vstack(seen))) <= 1
 
 
+@pytest.mark.parametrize("K", [0.0, 1e-6, 1e-3])
+def test_a_weak_controller_and_recorded_inputs(K):
+    # the inputs of the data are far from the controller's, and steps near in x still count
+    rng = np.random.default_rng(0)
+    x, u = rng.uniform(-1, 1, (2000, 2)), rng.uniform(-1, 1, (2000, 1))
+    J = [[0.5, 0.1, 0.1], [0.0, 0.5, 0.1]]
+    s = SystemFromSamples(
+        Box([-1, -1], [1, 1]), np.subtract(J, 0.05), np.add(J, 0.05), input_space=Box([-1], [1]),
+        data=steps(lambda a, b: np.hstack([a, b]) @ np.array(J).T, x, u),
+    )  # fmt: skip
+    V = Quadratic(np.eye(2))
+    c = check_certificate(s, V, barrier_decrease(0.9), AffineFeedback([[K, 0]]), max_boxes=5000)
+    assert c.slacks["decrease"] >= 0
+
+
+def test_the_search_among_far_steps_is_limited():
+    rng = np.random.default_rng(0)
+    x, w = rng.uniform(-1, 1, (10_000, 2)), rng.uniform(-0.1, 0.1, (10_000, 2))
+    w[:1000] = 0
+    s = SystemFromSamples(Box([-1, -1], [1, 1]), np.full((2, 2), -0.05), np.full((2, 2), 0.05),
+                          disturbance=Box([-0.1] * 2, [0.1] * 2),
+                          data=TransitionData(x, np.zeros((10_000, 0)), w))  # fmt: skip
+    V = MaxAffine.distance([0.0, 0.0])
+    try:
+        c = check_certificate(s, V, Decrease(0.0, 0.21), max_boxes=20_000)
+    except CertificateNotProven as err:
+        assert "it is open near" in str(err)
+    else:
+        assert c.slacks["decrease"] >= 0
+
+
+def test_a_controller_that_is_never_allowed():
+    s = SystemFromSamples(LINE, [[0.5, 0.1]], [[0.5, 0.1]], input_space=Box([-1], [1]),
+                          ask=lambda x, u: 0.5 * x + 0.1 * u)  # fmt: skip
+    with pytest.raises(CertificateNotProven):
+        find_barrier(s, Box([0], [0.1]), Box([1], [1.5]), controller=AffineFeedback([[0.0]], [5.0]))
+
+
 def test_largest_level_ends_at_zero():
     s = SystemFromSamples(Box([-1], [1]), [[-4]], [[4]], ask=lambda x, u: 2 * x**2)
     V = PolynomialFunction.of(lambda x: x**2 - 1, 1)

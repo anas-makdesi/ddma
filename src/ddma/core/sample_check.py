@@ -568,7 +568,8 @@ def _sample_rule(
     p: CertificateProblem, max_boxes: int = 500_000, max_samples: int = 100_000, near: int = 4
 ) -> RuleResult:
     """Cuts the region into boxes until one of the ``near`` nearest steps proves each condition on
-    each box. ``max_samples``: how many steps may be asked for."""
+    each box. ``max_samples``: how many steps may be asked for. ``max_boxes`` limits the work; where
+    recorded steps far away have to be tried, ``near`` of them count as one box."""
     s = p.system
     lo, hi = _finite_box(p.domain_box, "state set")
     check = _Check(p)
@@ -577,10 +578,13 @@ def _sample_rule(
         v_lo, v_hi = _finite_box(_hull(outward(s.input_space)), "input set")
         lo, hi = np.r_[lo, v_lo], np.r_[hi, v_hi]
         scale = hi - lo
-    elif check.k:  # only for the distance between steps: the size of the answers
-        ends = [q.bounds((lo[None], hi[None])) for q in check.k]
-        scale = np.r_[scale, [min(float(b[0] - a[0]), 1e300) for a, b in ends]]
-    steps = _Steps(s, check, np.where(scale > 0, scale, 1.0))
+    elif s.n_u:  # only for the distance between steps
+        box = _hull(outward(s.input_space))
+        wide = np.asarray(box.hi, float) - np.asarray(box.lo, float)
+        if s.data is not None and not np.all(np.isfinite(wide)):
+            wide = np.where(np.isfinite(wide), wide, np.ptp(s.data.arrays()[1], axis=0))
+        scale = np.r_[scale, np.where(np.isfinite(wide), wide, 1.0)]
+    steps = _Steps(s, check, np.where(scale > 1e-300, scale, 1.0))
     whole = np.where(hi > lo, hi - lo, 1.0)
 
     if len(steps):  # recorded steps from the region with the input that is asked about
@@ -628,15 +632,20 @@ def _sample_rule(
             if len(t):
                 index = steps.near(mid[t, : p.n], U[t], 4 * near)
                 names, F, _ = _best(check, (mid[t], mid[t]), steps, index)
-                miss = np.min(F, axis=1)
-                every = np.arange(len(steps))[None]
-                for r in np.argsort(miss)[: np.count_nonzero(miss < 0)]:  # now with every step
-                    one = mid[t[r]][None]
-                    names, G, _ = _best(check, (one, one), steps, every)
-                    if np.any(G < 0):
-                        raise _not_covered(names, G[0], one[0], p.n, len(steps))
-                    part = box[0][t[r]][None], box[1][t[r]][None]
-                    names, G, blame[t[r]] = _best(check, part, steps, every)
+                for r in np.argsort(np.min(F, axis=1)):
+                    if np.all(F[r] >= 0) or seen > max_boxes:
+                        break
+                    # a farther step can be better when the disturbances in the data differ
+                    one, part = mid[t[r]][None], (box[0][t[r]][None], box[1][t[r]][None])
+                    k = 4 * near
+                    while np.any(F[r] < 0):
+                        if k >= len(steps):
+                            raise _not_covered(names, F[r], one[0], p.n, len(steps))
+                        k *= 8
+                        index = steps.near(one[:, : p.n], U[t[r]][None], k)
+                        seen += index.size // near  # as much work as so many boxes
+                        F[r] = _best(check, (one, one), steps, index)[1][0]
+                    names, G, blame[t[r]] = _best(check, part, steps, index)
                     M[t[r]] = np.maximum(M[t[r]], G[0])
                 todo = ~np.all(M >= 0, axis=1)
         tiny = np.all(box[1] - box[0] <= 1e-12 * whole, axis=1)

@@ -97,7 +97,8 @@ def _applies(view):
                 "check",
                 "O(B n_x (n_x + n_u) + B log T), B boxes, T transitions",
                 None,
-                "derived: the 4 nearest transitions per box; B grows like (slope / margin)^n_x",
+                "derived: 4 transitions per box, more where they fail; B grows like "
+                "(slope / margin)^n_x",
             ),
         )
     ),

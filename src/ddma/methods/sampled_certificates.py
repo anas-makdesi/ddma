@@ -118,7 +118,7 @@ def find_barrier(
         return np.prod(T[:, None, :] ** powers[None], axis=2)
 
     def own_input(X):
-        return np.asarray(controller.answer(X), float).reshape(len(X), -1)
+        return np.asarray(controller.answer(X), float).reshape(len(X), system.n_u)
 
     system, steps = recording(system)
     if system.ask is not None:
