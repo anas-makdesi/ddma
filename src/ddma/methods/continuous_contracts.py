@@ -469,25 +469,7 @@ def composition_rule(
 
 def _dependencies(net) -> list:
     """Pairs (j, i): part i may read part j."""
-    s = net.sizes
-    N = len(net.components)
-    z = np.cumsum([0] + list(_signal_dims(net)))
-    out = set()
-    for coupling, sizes in (
-        (net.input_coupling, s["n_u"]),
-        (net.disturbance_coupling, s["n_w"]),
-    ):
-        ends = np.cumsum([0] + list(sizes))
-        for i in range(N):
-            if ends[i] == ends[i + 1]:
-                continue
-            if not isinstance(coupling, LinearCoupling):
-                out.update((j, i) for j in range(N))
-                continue
-            rows = np.asarray(coupling.F_y)[ends[i] : ends[i + 1]]
-            used = np.any(rows != 0, axis=0)
-            out.update((j, i) for j in range(N) if used[z[j] : z[j + 1]].any())
-    return sorted(out)
+    return sorted((j, i) for i, near in enumerate(net.neighbours) for j in near)
 
 
 def _contract_list(net, contracts) -> tuple:
@@ -802,11 +784,12 @@ def falsify_network_contracts(
     Ue = _external(net.system.input_space if inputs is None else inputs, s["n_v"], "inputs")
     own = getattr(net.system, "uncertainty", None) or net.system.disturbance
     We = _external(own if disturbances is None else disturbances, s["n_d"], "disturbances")
-    lo = np.concatenate([c.invariant.lo for c in cs])
-    hi = np.concatenate([c.invariant.hi for c in cs])
+    lo, hi = net.join([c.invariant.lo for c in cs]), net.join([c.invariant.hi for c in cs])
     rng = np.random.default_rng(seed)
     x = _sample_box(Box(lo, hi), rng, runs)
-    ends = np.cumsum([0] + [int(c.n_x) for c in net.components])
+    owner = np.empty(len(lo), int)
+    for i, idx in enumerate(net.state_index):
+        owner[idx] = i
     for k in range(1, max(1, math.ceil(horizon / step - 1e-9)) + 1):
         v = _sample_box(Ue, rng, runs) if Ue.dim else np.zeros((runs, 0))
         d = _sample_box(We, rng, runs) if We.dim else np.zeros((runs, 0))
@@ -814,6 +797,6 @@ def falsify_network_contracts(
         bad = ~((x >= lo - tol) & (x <= hi + tol))
         if bad.any():
             r, j = (int(a) for a in np.argwhere(bad)[0])
-            i = int(np.searchsorted(ends, j, side="right") - 1)
-            return r, k * step, net.names[i], x[r, ends[i] : ends[i + 1]].tolist()
+            i = int(owner[j])
+            return r, k * step, net.names[i], net.part(x[r], i).tolist()
     return None

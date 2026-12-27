@@ -5,6 +5,8 @@ agent: `mallik2019compositional`, Thm. 1. Neighbours anywhere in their safe set:
 **Code:** {mod}`ddma.methods.sampled_network` ({func}`~ddma.methods.sampled_network.build_agent_model`, {class}`~ddma.methods.sampled_network.NetworkModel`); reproduction
 `reproductions/tac2026_samari.py`; tests `tests/test_sampled_network.py`.
 
+Agents that are given as a {class}`~ddma.core.Network`: {func}`~ddma.methods.sampled_network.build_network_model`.
+
 Catalogue entry #178 of the [abstraction-methods plan](https://claude.ai/artifact/1pe6XfVMirekhkQQ3acG2s), wave 12. The same idea for one system is in
 [Lavaei and Frazzoli 2023](lavaei2023datadriven.md).
 

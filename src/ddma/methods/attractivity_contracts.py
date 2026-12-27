@@ -258,6 +258,8 @@ def attractivity_contracts(
     n = len(net.components)
     if net.reads != "state" or not isinstance(net.disturbance_coupling, LinearCoupling):
         raise ValueError('the parts must read states (reads="state") through a linear coupling')
+    if not net.own_inputs:
+        raise ValueError("every part must choose its own input (the default input coupling)")
     if len(targets) != n or len(cells) != n or len(inputs) != n:
         raise ValueError("give one target, one grid and one list of inputs per part")
     aims = targets if aims is None else aims

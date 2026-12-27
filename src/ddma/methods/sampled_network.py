@@ -63,7 +63,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..core import Box, Citation, Guarantee
+from ..core import Box, Citation, Guarantee, Network
 from ..core.finite import DeterministicTransitions
 from ..core.guarantees import Assumption, RelationHolds, SpecificationSatisfied
 from ..core.relations import BallWitness, Distance, InputPoints, Precision, Relation
@@ -82,6 +82,7 @@ __all__ = [
     "NetworkModel",
     "NetworkSafetyController",
     "build_agent_model",
+    "build_network_model",
     "constant_certificate",
     "coupling_floor",
     "least_source_precision",
@@ -509,8 +510,10 @@ class NetworkModel:
 
     ``models``: the distinct agent models; ``which`` (N,): the model of each agent (default:
     one agent per model). The network's state is the stack of the agents' states, in order, and
-    so is its input; ``state_index``, ``input_index`` (one index list per agent) give another
-    order. The couplings may be any functions as long as the signal of each agent lies in its W
+    so is its input; ``state_index``, ``input_index`` (one index list per agent, as in
+    :class:`~ddma.core.Network`) give another order. :func:`build_network_model` reads all of this
+    from a network; without one, agents whose wiring is unknown can be put side by side here. The
+    couplings may be any functions as long as the signal of each agent lies in its W
     whenever all states lie in their X; ddma cannot check this without knowing them."""
 
     models: tuple
@@ -678,6 +681,42 @@ class NetworkModel:
         return NetworkSafetyController(
             self, Box(lo, hi), tuple(c for _, c in found.values()), np.array(local)
         )
+
+
+def build_network_model(net: Network, inputs, cells, L_x, L_w, **settings) -> NetworkModel:
+    """The symbolic models of all parts of a :class:`~ddma.core.Network` in discrete time, each from
+    runs of that part alone (:func:`build_agent_model`).
+
+    Part ``i`` is run from the box of its state set, with its disturbance :math:`w_i` (what it
+    receives) anywhere in the box of its disturbance set. Every part must receive the inputs that
+    it decides, unchanged (:attr:`~ddma.core.Network.own_inputs`). Which part reads which is not
+    used. That the couplings only send values from these sets while all states are in theirs stays
+    an assumption of the result; :func:`~ddma.core.split_system` builds the sets so that it holds.
+    ``inputs``, ``L_x``, ``L_w``: one entry per part; ``cells`` and the other settings of
+    :func:`build_agent_model` are the same for all parts, ``cells`` may also be a list with one
+    entry per part. Parts given as one and the same record with equal entries share one model."""
+    N = len(net.components)
+    if not net.own_inputs:
+        raise ValueError(
+            "every part must receive exactly the inputs that it decides (input_index), unchanged"
+        )
+    cells = cells if isinstance(cells, list) else [cells] * N
+    for name, given in (("inputs", inputs), ("cells", cells), ("L_x", L_x), ("L_w", L_w)):
+        if len(given) != N:
+            raise ValueError(f"{name} needs one entry per part ({N}), got {len(given)}")
+    models, which, made = [], [], {}
+    for i, part in enumerate(net.components):
+        entry = inputs[i], cells[i], L_x[i], L_w[i]
+        key = (id(part), *((np.shape(a), np.asarray(a, float).tobytes()) for a in entry))
+        if key not in made:
+            if part.n_w and part.disturbance is None:
+                raise ValueError(f"part {net.names[i]!r} needs a set for what it receives")
+            W = part.disturbance.support.box_hull() if part.n_w else Box(np.zeros(0), np.zeros(0))
+            X = part.state_space.box_hull()
+            made[key] = len(models)
+            models.append(build_agent_model(part.step, X, W, *entry, **settings))
+        which.append(made[key])
+    return NetworkModel(tuple(models), np.array(which), net.state_index, net.input_index)
 
 
 @dataclass(frozen=True, eq=False)

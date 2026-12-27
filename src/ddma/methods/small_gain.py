@@ -49,20 +49,26 @@ from ..core import (
     Box,
     Citation,
     Decrease,
+    DiscreteTime,
     Distance,
     FiniteSet,
     FiniteTransitionSystem,
     Guarantee,
     IndexBoxTransitions,
     InputPoints,
+    LinearCoupling,
+    LinearSystem,
     Method,
+    Network,
     OnDemandTransitions,
+    PointDynamics,
     PointOutput,
     Precision,
     Relation,
     RelationHolds,
     ScaledOutput,
     SpecificationSatisfied,
+    has,
     with_output,
 )
 from ..numerics.certificates import TOL, CertificateError
@@ -80,7 +86,7 @@ __all__ = [
     "NetworkFunction",
     "compose",
     "sum_form_error",
-    "split_into_parts",
+    "network_parts",
     "PointFeedback",
     "Part",
     "network_error",
@@ -435,7 +441,8 @@ class NetworkFunction:
 def compose(functions, neighbours, *, rounding=0.0, lam=1.0, chi=2.0, scaling="smallest"):
     """The function of the network from those of its parts (`swikir2019compositional`, Thm. 2.4).
 
-    ``neighbours[i]`` lists the parts whose outputs enter part ``i``. ``rounding``: bound of
+    ``neighbours[i]`` lists the parts whose outputs enter part ``i`` (or the
+    :class:`~ddma.core.Network` itself, whose wiring says so). ``rounding``: bound of
     :math:`\\|\\hat w_{ij} - \\hat y_{ji}\\|` when a part reads rounded outputs of its neighbours
     (a number or one per part; :math:`\\hat\\varpi` in the source), split with ``lam``, and with
     ``chi`` (:math:`\\chi(s) = \\text{chi} \\cdot s`) when :math:`\\rho_i` is not linear (2.6),
@@ -444,6 +451,13 @@ def compose(functions, neighbours, *, rounding=0.0, lam=1.0, chi=2.0, scaling="s
     is the smallest scaling (:func:`small_gain`)."""
     functions = tuple(functions)
     n = len(functions)
+    if isinstance(neighbours, Network):
+        net = neighbours
+        if not net.own_inputs:
+            raise ValueError("every part must receive its own inputs only")
+        neighbours = net.neighbours
+        if not isinstance(net.disturbance_coupling, LinearCoupling):  # wiring unknown: all others
+            neighbours = tuple(tuple(j for j in b if j != i) for i, b in enumerate(neighbours))
     if len(neighbours) != n:
         raise ValueError("neighbours needs one list per part")
     r = np.broadcast_to(np.asarray(rounding, float), (n,))
@@ -510,23 +524,38 @@ def sum_form_error(gains, offsets) -> np.ndarray:
 # ------------------------------------------------------------------- safety, part by part
 
 
-def split_into_parts(J, n_x):
-    """The finest split of the states into parts that share no input: ``(states, inputs)`` per
-    part, from the sizes ``J`` (n_x, n_x + n_u) of the derivatives in (x, u). An input that moves
-    two states joins them; an input that moves none goes to the first part."""
-    J = np.asarray(J) != 0
-    label = np.arange(n_x)
-    for col in J[:, n_x:].T:
-        hit = np.unique(label[col])
-        if len(hit):
-            label[np.isin(label, hit)] = hit[0]
-    states = [np.flatnonzero(label == k) for k in np.unique(label)]
-    owner = np.array(
-        [next((i for i, s in enumerate(states) if c[s].any()), 0) for c in J[:, n_x:].T], int
-    )
+def network_parts(net, J_lo, J_hi) -> tuple:
+    """``(states, inputs)`` per part of a :class:`~ddma.core.Network` in discrete time, for
+    derivative bounds (n_x, n_x + n_u) of its step map in the state and input of the whole network.
+    Refused when a bound that is not zero contradicts the wiring, or when a part depends on an
+    input that another part decides."""
+    if not isinstance(net, Network):
+        raise TypeError("needs a ddma.core.Network (ddma.core.split_system takes a system apart)")
+    if not (has(net.system, PointDynamics) and isinstance(net.system.time, DiscreteTime)):
+        raise TypeError("needs a network in discrete time without random parts")
+    if net.input_index is None:
+        raise ValueError("the network does not say which part decides which input (input_index)")
+    J = np.maximum(np.abs(np.asarray(J_lo, float)), np.abs(np.asarray(J_hi, float))) != 0
+    known = net.system
+    if isinstance(known, LinearSystem) and J.shape == (known.n_x, known.n_x + known.n_u):
+        if np.any((np.hstack([known.A, known.B]) != 0) & ~J):
+            raise ValueError("a derivative bound is zero where the linear network has an entry")
+    n, m = net.system.n_x, net.system.n_u
+    if J.shape != (n, n + m):
+        raise ValueError(f"the derivative bounds must have shape {(n, n + m)}, got {J.shape}")
+    for i, (s, c, near) in enumerate(zip(net.state_index, net.input_index, net.neighbours)):
+        moved = J[s].any(axis=0)
+        moved[np.concatenate([net.state_index[j] for j in {i, *near}])] = False
+        moved[n + c] = False
+        if moved.any():
+            k = int(np.argmax(moved))
+            what = f"state {k}" if k < n else f"input {k - n}"
+            raise ValueError(
+                f"part {net.names[i]!r} depends on {what} by the derivative bounds, but not by "
+                "the network"
+            )
     return tuple(
-        (tuple(int(a) for a in s), tuple(int(b) for b in np.flatnonzero(owner == i)))
-        for i, s in enumerate(states)
+        (tuple(s.tolist()), tuple(c.tolist())) for s, c in zip(net.state_index, net.input_index)
     )
 
 
@@ -797,10 +826,19 @@ class NetworkSafetyController:
         )
 
 
-def _disturbance(w_lo, w_hi, n):
-    """The bounds of an additive disturbance as two arrays (n,), checked."""
-    w_lo = np.broadcast_to(np.asarray(w_lo, float), (n,))
-    w_hi = np.broadcast_to(np.asarray(w_hi, float), (n,))
+def _disturbance(net, w_lo, w_hi, n, whole=True):
+    """The bounds of an additive disturbance as two arrays (n,), checked. Without any (both None)
+    they are zero, and the network must have no disturbance. ``whole``: they are for all states, and
+    given bounds that are all zero contradict a disturbance of the network too."""
+    if (w_lo is None) != (w_hi is None):
+        raise ValueError("give both disturbance bounds, w_lo and w_hi, or neither")
+    if net.system.n_w and (w_lo is None or whole and not (np.any(w_lo) or np.any(w_hi))):
+        W = net.system.disturbance
+        W = None if W is None else W.support.box_hull()
+        if W is None or np.any(W.lo) or np.any(W.hi):
+            raise ValueError("the network has a disturbance: give its bounds w_lo, w_hi")
+    w_lo = np.broadcast_to(np.asarray(0.0 if w_lo is None else w_lo, float), (n,))
+    w_hi = np.broadcast_to(np.asarray(0.0 if w_hi is None else w_hi, float), (n,))
     if not (np.all(np.isfinite(w_lo)) and np.all(np.isfinite(w_hi)) and np.all(w_lo <= w_hi)):
         raise ValueError("needs finite disturbance bounds with w_lo <= w_hi")
     return w_lo, w_hi
@@ -869,7 +907,7 @@ def network_error(J_lo, J_hi, step, *, parts=None, feedback=None, bound="sum", l
 
 
 def network_safety(
-    f,
+    net,
     J_lo,
     J_hi,
     safe,
@@ -878,8 +916,8 @@ def network_safety(
     inputs,
     *,
     feedback=None,
-    w_lo=0.0,
-    w_hi=0.0,
+    w_lo=None,
+    w_hi=None,
     bound="sum",
     lam=1.0,
     psi=0.99,
@@ -889,9 +927,13 @@ def network_safety(
 ) -> NetworkSafetyController:
     """Keep a network in the box ``safe`` with one controller per part.
 
-    ``f(x, u)`` is the step map for rows of states and inputs (plus an additive disturbance in
-    ``[w_lo, w_hi]``), ``J_lo``, ``J_hi`` (n_x, n_x + n_u) bound its derivatives on ``safe`` and
-    all inputs, and the parts are read off them (:func:`split_into_parts`). ``U`` is the input set
+    ``net`` is a :class:`~ddma.core.Network` in discrete time, wired from its parts
+    (:func:`~ddma.core.interconnect`) or one system taken apart
+    (:func:`~ddma.core.split_system`); no input may move two parts. Its step map without external
+    disturbance is :math:`f(x, u)`, and what comes in addition lies in ``[w_lo, w_hi]`` (in state
+    units; they may be left out only when the network has no disturbance).
+    ``J_lo``, ``J_hi`` (n_x, n_x + n_u) bound the derivatives of :math:`f` on ``safe`` and all
+    inputs, in the order of the network's state and input. ``U`` is the input set
     (a box, or a :class:`~ddma.core.FiniteSet` that is a product over the parts), ``step`` the grid
     spacing (a number or one per state), ``inputs`` the number of input points per axis of a box.
 
@@ -914,10 +956,10 @@ def network_safety(
     if not (np.all(np.isfinite(J_lo)) and np.all(np.isfinite(J_hi)) and np.all(J_lo <= J_hi)):
         raise ValueError("needs finite derivative bounds with J_lo <= J_hi")
     K = np.zeros((m, n)) if feedback is None else np.asarray(feedback, float).reshape(m, n)
-    w_lo, w_hi = _disturbance(w_lo, w_hi, n)
     step = np.broadcast_to(np.asarray(step, float), (n,)).copy()
     size = np.maximum(np.abs(J_lo), np.abs(J_hi))
-    split = split_into_parts(size, n)
+    split = network_parts(net, J_lo, J_hi)
+    w_lo, w_hi = _disturbance(net, w_lo, w_hi, n)
     owner = np.empty(n, int)
     for i, (s, _) in enumerate(split):
         owner[list(s)] = i
@@ -933,6 +975,9 @@ def network_safety(
     axes = [a + h * np.arange(int((b - a) / h + 1e-9) + 1) for a, b, h in zip(lo, hi, step)]
     hi = np.array([a[-1] for a in axes])  # the other parts are on their grids
     points_u, u_any = _input_points(U, inputs, split, np.abs(K) @ e)
+
+    def f(x, u):
+        return net.system.step(x, u)
 
     done = {}
     for i, (s, c) in enumerate(split):
