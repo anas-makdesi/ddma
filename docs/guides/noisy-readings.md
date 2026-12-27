@@ -150,6 +150,53 @@ No controller does better than 0.945, not even one that sees the temperature its
 
 The example is the heated room of Lesser and Oishi 2017 with other noise sizes ({doc}`../methods/lesser2017approximate`).
 
+## More coordinates: act on an estimate
+
+A drone in space has six coordinates: three positions and three speeds. Grids for the state *and* tables with a memory are out of reach. If the system is linear and all noise is normal, there is another way. A **Kalman filter** turns the readings into an estimate and says how far off it may be. The controller only has to look at the estimate.
+
+A drone on a line, with the position $x_1$ and the speed $x_2$. Only the position is read. It starts at $-8$ and has to reach $[5, 11]$ within 16 steps without being in $[-2, -1]$ after any second step:
+
+```python
+import numpy as np
+from ddma import RectangularPartition
+from ddma.core import (
+    Box,
+    GaussianFilter,
+    GaussianNoise,
+    LinearSystem,
+    NoisySensor,
+    StochasticSystem,
+)
+from ddma.methods.kalman_abstraction import kalman_bounds
+from ddma.methods.target_point_abstraction import group_steps
+
+inf = np.inf
+drone = StochasticSystem.from_nominal(
+    LinearSystem(
+        [[1, 0.95], [0, 0.9]], [[0.48], [0.94]], Box([-inf, -inf], [inf, inf]), Box([-4], [4])
+    ),
+    GaussianNoise(0.0, np.diag([0.1, 0.02])),
+)
+sees = NoisySensor.linear([[1, 0]], GaussianNoise(0.0, [[0.1]]))
+start = GaussianNoise([-8.0, 0.0], np.diag([2.0, 0.01]))
+# two steps as one: two pushes can move both coordinates
+estimate = GaussianFilter(group_steps(drone, 2), sees, start)
+
+cells = RectangularPartition.uniform([-11, -3.75], [11, 3.75], [22, 5])  # cells of the estimate
+goal = dict(target=Box([5, -inf], [11, inf]), avoid=Box([-2, -inf], [-1, inf]))
+r = kalman_bounds(estimate, cells, 8, **goal)
+r.proven  # 0.997
+kalman_bounds(estimate, cells, 8, account="margins", **goal).proven  # 0.971
+```
+
+- **What is proven**: the drone is in the target when the controller says so, and never was in the forbidden strip at a checked step, with at least this probability. It holds for a first state drawn from `start`.
+- **How the error of the estimate is counted.** The state is spread around the estimate like a bell curve whose width is known beforehand. By default ddma counts the risk without a fixed distance (new, reviewed: `R-0281`). `account="margins"` is the published way: keep a fixed distance from everything ([R-0235](../theory/R-0235.md)).
+- **Which one is larger?** Mostly the default. It can prove less when a danger lasts many steps: for the room above it proves 0.821, while the finite model of the state proves 0.904. If `account="margins"` proves more, raise `pieces`. Every number is right for its own controller, so take the largest.
+- **Inputs**: by default the controller steers the estimate to a point, which needs a box of inputs that can move every coordinate. `inputs=[[0.0], [1.0]]` is for a finite list such as heater off and on.
+- **Limits**: linear, normal noise, one known model, a time limit.
+
+`r.controller` holds the filter and the table: `decide(k, mean)`, `inputs`, `update(k, mean, u, y)`, and `simulate(runs, rng)`. More examples, up to six coordinates, are in {doc}`../methods/badings2023correct`.
+
 ## How the search works, and its limits
 
 - `search="all"` goes through all plans backwards and drops those that another plan beats in every state. The number of plans grows very quickly with the readings; `limit` stops the search.
