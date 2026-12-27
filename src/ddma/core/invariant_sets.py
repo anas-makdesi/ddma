@@ -187,7 +187,7 @@ def _of_certificate(source: Certificate, level: float | None = None) -> Invarian
             ("every", "concrete successor"),
             ("every", "abstract successor"),
         )
-        members = SublevelWitness(p.V, level, p.domain, p.tol)
+        members = SublevelWitness(p.V, level, p.domain, 0.0)
         return InvariantSet("pairs", members, order, abstraction.guarantee, source)
     g = source.safety(level=level)
     level = p.numbers.level if level is None else float(level)

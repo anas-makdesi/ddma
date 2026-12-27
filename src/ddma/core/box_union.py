@@ -323,7 +323,7 @@ def _best_piece(p: CertificateProblem, n_lo, n_hi, t_lo, t_hi) -> tuple:
 
 def _pieces_rule(p: CertificateProblem) -> RuleResult:
     """One successor box per piece and candidate input."""
-    s, c, D = p.system, p.controller, p.system.state_space
+    c, D = p.controller, p.system.state_space
     given = isinstance(c, PieceInputs)
     lo, hi = p.V.pieces(p.decrease.level)
     lo, hi = np.maximum(lo, D.lo), np.minimum(hi, D.hi)
@@ -356,7 +356,8 @@ def _pieces_rule(p: CertificateProblem) -> RuleResult:
         each = len(u_lo)
         x_lo, x_hi = np.repeat(lo, each, axis=0), np.repeat(hi, each, axis=0)
         u_lo, u_hi = np.tile(u_lo, (len(lo), 1)), np.tile(u_hi, (len(lo), 1))
-    n_lo, n_hi = (np.asarray(a, float) for a in s.successor_box(x_lo, x_hi, u_lo, u_hi))
+    outer = p._outer_systems[0]
+    n_lo, n_hi = (np.asarray(a, float) for a in outer.successor_box(x_lo, x_hi, u_lo, u_hi))
 
     # inside one piece, and inside the state set
     slack, good = _best_piece(p, n_lo, n_hi, t_lo, t_hi)
