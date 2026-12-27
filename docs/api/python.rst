@@ -1601,6 +1601,27 @@ R-0182); see :doc:`../methods/gleizer2021computing`.
 .. autoclass:: ddma.methods.event_triggered_traffic.SublevelSet
    :members: dim, contains, to_dict
 
+Waiting times of event-triggered control on cones (``ddma.methods.event_cones``)
+--------------------------------------------------------------------------------
+
+How long until an event-triggered controller measures again, and a timed automaton (Sharifi Kolarijani
+and Mazo 2018; R-0277); see :doc:`../methods/sharifikolarijani2018formal`.
+
+.. automodule:: ddma.methods.event_cones
+   :no-members:
+
+.. autoclass:: ddma.methods.event_cones.HeldLinearLoop
+   :members: relative_error, n, flow, form, waiting_time, step, describe
+.. autoclass:: ddma.methods.event_cones.ConeCover
+   :members: dim, depth, locate
+.. autofunction:: ddma.methods.event_cones.planar_cover
+.. autofunction:: ddma.methods.event_cones.faces_cover
+.. autofunction:: ddma.methods.event_cones.cone_model
+.. autoclass:: ddma.methods.event_cones.ConeModel
+   :members: n_states, precision, interval_of, average_waiting_time, finite_transitions, as_system, as_abstraction, timed_automaton
+.. autoclass:: ddma.methods.event_cones.ConeMembership
+   :members: abstract_state, contains, to_dict
+
 Control from simplex to simplex (``ddma.methods.simplex_control``)
 ------------------------------------------------------------------
 

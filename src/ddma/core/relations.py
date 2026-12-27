@@ -1370,9 +1370,9 @@ def _generic_check(concrete, abstract, relation: Relation) -> None:
     _check_precision(concrete, abstract, relation)
     if isinstance(relation.output_match, OutputInclusion):
         # outputs of the two sides live in different sets: points and boxes of points
-        a, c = (abstract, concrete) if relation.left == "abstract" else (concrete, abstract)
-        ys = a.output_space
-        if not (isinstance(ys, BoxSubsets) and same_set(ys.base, c.output_space)):
+        # (see OutputInclusion.matches), whichever side is simulated
+        ys = abstract.output_space
+        if not (isinstance(ys, BoxSubsets) and same_set(ys.base, concrete.output_space)):
             raise RelationError(
                 "output match 'inclusion' needs the abstract output space to be the boxes "
                 "(BoxSubsets) of the concrete output space"
