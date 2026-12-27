@@ -48,12 +48,14 @@ import inspect
 import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
+from fractions import Fraction
 from functools import cached_property
 from typing import Any, NamedTuple
 
 import numpy as np
 
-from ._lp_bounds import proven_empty, upper_bounds
+from ._lp_bounds import _up, proven_empty, upper_bounds
+from ._outward import has_rows, outward
 from .abstractions import Abstraction, Method
 from .capability import has
 from .decrease import Decrease
@@ -183,8 +185,15 @@ class MaxAffine:
         return np.max(mid - rad, axis=1), np.max(mid + rad, axis=1)
 
     def sublevel(self, level: float) -> Polytope:
-        """:math:`\\{z : V(z) \\le` ``level`` :math:`\\}`."""
-        return Polytope(self.A, float(level) - self.b)
+        """:math:`\\{z : V(z) \\le` ``level`` :math:`\\}` (right sides rounded upwards)."""
+        return Polytope(self.A, self._sides(level))
+
+    def _sides(self, level: float) -> np.ndarray:
+        """``level - b``, rounded upwards."""
+        level = float(level)
+        if not math.isfinite(level):
+            return level - self.b
+        return np.array([_up(Fraction(level) - Fraction(float(v))) for v in self.b])
 
     def to_dict(self) -> dict:
         """Plain-data form."""
@@ -393,8 +402,16 @@ def _hull(S) -> Box:
     return S if isinstance(S, Box) else S.box_hull()
 
 
+def _by_rows(S) -> Polytope:
+    """``S`` as the polytope that its stored rows describe. A polytope made from its corners also
+    knows these, and its hull is then the box around them, which the rows can pass by rounding."""
+    P = as_polytope(S)
+    return P if P._points is None else Polytope(P.H, P.k, P.H_eq, P.k_eq)
+
+
 def _hrep(S) -> Polytope:
     """A polytope that contains ``S``: ``S`` itself where that is exact, else its box."""
+    S = outward(S)
     try:
         return as_polytope(S)
     except TypeError:
@@ -416,6 +433,9 @@ class CertificateProblem:
     - ``"decrease"``: the inequality;
     - ``"stays"``: the successor lies in ``domain`` (the state sets), where the models are valid;
     - ``"input"``: the answer lies in the input set of the system that answers.
+
+    A set in which something must stay (state set, input set, safe set, target) is read by its
+    rows, as :meth:`~ddma.core.Polytope.contains` does, also when it was made from its corners.
 
     ``system``: a system record or a :class:`SystemPair`. ``controller``: gives the answer (for one
     system None: the input is free; for a pair None: both systems take the same input)."""
@@ -505,6 +525,28 @@ class CertificateProblem:
             return self.systems[1 - self._answering()].input_space
         return self.system.input_space if self.controller is None else None
 
+    @cached_property
+    def _free_hull(self) -> Box:
+        """A box around the free inputs."""
+        return _hull(outward(self.free_set))
+
+    @cached_property
+    def _outer_systems(self) -> tuple:
+        """:attr:`systems` for successor boxes: a linear system takes the box around its set of
+        disturbances, and this box must contain the set as its rows describe it."""
+        out = []
+        for s in self.systems:
+            W = getattr(s.disturbance, "support", None) if isinstance(s, LinearSystem) else None
+            if W is not None and s.n_w and not isinstance(W, Box):
+                s = replace(s, disturbance=_hull(outward(W)))
+            out.append(s)
+        return tuple(out)
+
+    def _rounded_sets(self) -> bool:
+        """Whether a set in which something must stay was turned into a polytope with rounding."""
+        sets = [s.state_space for s in self.systems] + [self.answer_set]
+        return not all(S is None or has_rows(S) for S in sets)
+
     @property
     def answer_set(self):
         """The input set of the system that answers; None when none does."""
@@ -519,7 +561,7 @@ class CertificateProblem:
     @cached_property
     def domain(self) -> Polytope:
         """The state set, for a pair the product of both."""
-        parts = [as_polytope(s.state_space) for s in self.systems]
+        parts = [_by_rows(s.state_space) for s in self.systems]
         if len(parts) == 1:
             return parts[0]
         (P, Q) = parts
@@ -535,7 +577,8 @@ class CertificateProblem:
     @cached_property
     def domain_box(self) -> Box:
         """The box around the state set."""
-        hulls = [_hull(s.state_space) for s in self.systems]
+        sets = [s.state_space for s in self.systems]
+        hulls = [S if isinstance(S, Box) else _by_rows(S).box_hull() for S in sets]
         return Box(np.concatenate([h.lo for h in hulls]), np.concatenate([h.hi for h in hulls]))
 
     @cached_property
@@ -543,7 +586,7 @@ class CertificateProblem:
         """The largest max-norm of a free input."""
         if not self.n_free:
             return 0.0
-        h = _hull(self.free_set)
+        h = self._free_hull
         return float(np.max(np.abs(np.r_[h.lo, h.hi]), initial=0.0))
 
     @cached_property
@@ -553,7 +596,11 @@ class CertificateProblem:
             return self.decrease
         if not math.isfinite(self.nu):
             raise ValueError("an input gain needs a bounded set of free inputs")
-        return self.decrease.at_input(self.nu)
+        d = self.decrease.at_input(self.nu)
+        if not callable(self.decrease.gain):  # rounded upwards
+            c, g = Fraction(self.decrease.c), Fraction(self.decrease.gain) * Fraction(self.nu)
+            d = replace(d, c=_up(c + g if d.form == "sum" else max(c, g)))
+        return d
 
     def _split(self, z) -> list:
         """The coordinates of each system."""
@@ -618,9 +665,54 @@ def _by_condition(names, slacks, sizes, tol: float) -> tuple:
     failed = []
     for name, s, size in zip(names, slacks, sizes):
         least[name] = min(least.get(name, math.inf), float(s))
-        if not s >= -tol * size and name not in failed:
+        within = s >= 0 or (math.isfinite(s) and math.isfinite(size) and s >= -tol * size)
+        if not within and name not in failed:
             failed.append(name)
     return least, tuple(failed)
+
+
+# ----------------------------------------------------------------- the numbers of the inequality
+
+
+def _next_exact(d: Decrease, level: float, spare: Fraction) -> Fraction:
+    """The bound on the next :math:`V` from ``level`` without rounding; ``spare``: a slack that was
+    proven for the inequality."""
+    a, c = Fraction(d.kappa) * Fraction(level), Fraction(d.c)
+    return (a + c if d.form == "sum" else max(a, c)) - spare
+
+
+def _power(k: Fraction, n: int, up: bool) -> Fraction:
+    """:math:`k^n` rounded to 200 binary digits in every product, to one side (:math:`k \\ge 0`)."""
+
+    def cut(q):
+        if q == 0:
+            return q
+        e = 200 - q.numerator.bit_length() + q.denominator.bit_length()
+        scaled = q * (Fraction(2) ** e)
+        whole = math.ceil(scaled) if up else math.floor(scaled)
+        return whole / (Fraction(2) ** e)
+
+    out, base = Fraction(1), k
+    while n:
+        if n & 1:
+            out = cut(out * base)
+        n >>= 1
+        if n:
+            base = cut(base * base)
+    return out
+
+
+def _after(d: Decrease, v0: float, n: int) -> Fraction:
+    """An upper bound of :math:`V` after ``n`` steps from ``v0``, without rounding to a float."""
+    k, c, v = Fraction(d.kappa), Fraction(d.c), Fraction(v0)
+    if n == 0:
+        return v
+    if d.form == "max":
+        return max(_power(k, n, v >= 0) * v, c, _power(k, n - 1, c >= 0) * c)
+    if k == 1:
+        return v + n * c
+    rest = c / (1 - k)  # the point that the bound does not move
+    return rest + _power(k, n, v >= rest) * (v - rest)
 
 
 # ---------------------------------------------------------------------------------- linear rule
@@ -684,7 +776,7 @@ def _linear_rule(p: CertificateProblem) -> RuleResult:
     k.append(-V.b)
     if math.isfinite(d.level):
         H.append(_place(V.A, z, N))
-        k.append(d.level - V.b)
+        k.append(V._sides(d.level))
     # s >= the bound of the inequality
     extra = one[N - 1] if with_gain else np.zeros(N)
     if with_gain:
@@ -760,24 +852,111 @@ def _finite_box(box: Box, what: str) -> tuple:
 
 
 def _outside(H, k, lo, hi) -> np.ndarray:
-    """Per row whether the box has no point with ``H x <= k``, by single rows."""
+    """Per row whether the box has no point with ``H x <= k``, by single rows. Rounding is counted
+    by the terms of a row, which can cancel."""
     if not len(k):
         return np.zeros(len(lo), bool)
     least = 0.5 * (lo + hi) @ H.T - 0.5 * (hi - lo) @ np.abs(H).T
-    return np.any(least > k + 1e-12 * (1 + np.abs(k)), axis=1)
+    size = _abs_max(lo, hi) @ np.abs(H).T + np.abs(k)
+    room = 4e-15 * (H.shape[1] + 4) * size + 1e-12 * (1 + np.abs(k))
+    return np.any(np.isfinite(least) & (least - room > k), axis=1)
 
 
 def _abs_max(lo, hi) -> np.ndarray:
     return np.maximum(np.abs(lo), np.abs(hi))
 
 
+#: Sizes of stored numbers for which no product of the box rule leaves the range of normal floats by
+#: more than :data:`_UNDERFLOW`.
+_USUAL = (1e-60, 1e60)
+_UNDERFLOW = 1e-100
+
+
+def _in_range(parts) -> bool:
+    size = np.concatenate([np.abs(np.asarray(a, float)).ravel() for a in parts])
+    size = size[np.isfinite(size) & (size > 0)]
+    return bool(np.all((size >= _USUAL[0]) & (size <= _USUAL[1])))
+
+
+def _usual_numbers(p: CertificateProblem, *more) -> bool:
+    """Whether all stored numbers that are finite and not 0 have a size in :data:`_USUAL`. Then an
+    underflow in :math:`V(A x + B u + E w + c)` changes the value by less than :data:`_UNDERFLOW`:
+    one product loses at most :math:`2^{-1074}`, and is then multiplied by at most three numbers up
+    to 1e60 and by the state."""
+    d, F = p.decrease, p.controller
+    V = [p.V.M] if isinstance(p.V, Quadratic) else [p.V.A, p.V.b]
+    parts = [*V, [d.kappa, d.c, d.level, p.numbers.c], *_rows_of(p.domain), *more]
+    parts += [p.domain_box.lo, p.domain_box.hi]
+    if not callable(d.gain):
+        parts.append([d.gain])
+    if isinstance(F, AffineFeedback):
+        parts += [F.K, F.L, F.k0]
+    if p.n_free:
+        parts += [p._free_hull.lo, p._free_hull.hi]
+    if p._answering() is not None and p.answer_set.dim:
+        parts += _rows_of(as_polytope(p.answer_set))
+    for s in p._outer_systems:
+        if isinstance(s, LinearSystem):
+            parts += [s.A, s.B, s.c, s.E]
+            if s.n_w:
+                parts += s._w_box()
+    return _in_range(parts)
+
+
 def _value_room(V, size, terms: int) -> np.ndarray:
-    """Per row a bound on the rounding of ``V.bounds`` for a :class:`Quadratic`, whose large terms
-    can cancel. ``size``: absolute values of the coordinates (of the terms they are sums of);
-    ``terms``: the number of these terms. 0 for other functions, which have no such bound here."""
+    """Per row a bound on the rounding of ``V.bounds`` for a :class:`Quadratic` or a
+    :class:`MaxAffine`, whose large terms can cancel. ``size``: absolute values of the coordinates
+    (of the terms they are sums of); ``terms``: the number of these terms. 0 for other functions,
+    which have no such bound here."""
+    if isinstance(V, MaxAffine):
+        return 4e-15 * (V.dim + terms + 4) * np.max(size @ np.abs(V.A).T + np.abs(V.b), axis=1)
     if not isinstance(V, Quadratic):
         return np.zeros(len(size))
-    return 4e-15 * (V.dim + terms + 4) * np.sum((size @ np.abs(V.M)) * size, axis=1)
+    room = 4e-15 * (V.dim + terms + 4) * np.sum((size @ np.abs(V.M)) * size, axis=1)
+    return room + _UNDERFLOW * np.any(size > 0, axis=1)
+
+
+def _rows_hold(H, k, X) -> np.ndarray:
+    """Whether every row ``h x <= k`` holds, for each point; near equality in exact arithmetic."""
+    X = np.atleast_2d(np.asarray(X, float))
+    if not len(k):
+        return np.ones(len(X), bool)
+    with np.errstate(over="ignore", invalid="ignore"):
+        miss = X @ H.T - k
+        room = 1e-15 * (H.shape[1] + 4) * (np.abs(X) @ np.abs(H).T + np.abs(k))
+        ok, clear = miss <= 0, np.abs(miss) > room
+    if not _in_range([H, k, X]):
+        clear[:] = False
+    for i, j in zip(*np.nonzero(~clear)):
+        if not np.all(np.isfinite(X[i])):
+            ok[i, j] = False
+            continue
+        top = sum(
+            (Fraction(float(a)) * Fraction(float(b)) for a, b in zip(H[j], X[i])), Fraction(0)
+        )
+        ok[i, j] = top <= Fraction(float(k[j]))
+    return np.all(ok, axis=1)
+
+
+def _below(V, X, level: float) -> np.ndarray:
+    """Whether :math:`V(x) \\le` ``level`` per row; near the level the exact value decides for a
+    :class:`Quadratic` and a :class:`MaxAffine`."""
+    X = np.atleast_2d(np.asarray(X, float))
+    with np.errstate(over="ignore", invalid="ignore"):
+        v = np.asarray(V(X), float).reshape(-1)
+        below = v <= level
+        room = _value_room(V, np.abs(X), 0) + 1e-15 * abs(level)
+    if not math.isfinite(level) or not isinstance(V, (Quadratic, MaxAffine)):
+        return below
+    numbers = [V.M] if isinstance(V, Quadratic) else [V.A, V.b]
+    near = ~(np.abs(v - level) > room) | (not _in_range([X, *numbers]))
+    for i in np.flatnonzero(near & np.all(np.isfinite(X), axis=1)):
+        if isinstance(V, Quadratic):
+            below[i] = largest_quadratic_at(V, X[i]) <= level
+        else:  # V <= level is asked per row, with the offset as one more coordinate
+            H = np.hstack([V.A, V.b[:, None]])
+            below[i] = _rows_hold(H, np.full(len(H), level), np.r_[X[i], 1.0])[0]
+    return below
 
 
 def _successor_size(p: CertificateProblem, lo, hi, n_lo, n_hi, u) -> tuple:
@@ -794,7 +973,7 @@ def _successor_size(p: CertificateProblem, lo, hi, n_lo, n_hi, u) -> tuple:
             if F.L.shape[1]:
                 answer = answer + v @ np.abs(F.L).T
     parts, terms = [], n + v.shape[1]
-    for j, (s, x) in enumerate(zip(p.systems, p._split(z))):
+    for j, (s, x) in enumerate(zip(p._outer_systems, p._split(z))):
         if not isinstance(s, LinearSystem):
             continue
         q = x @ np.abs(s.A).T + np.abs(s.c)
@@ -831,7 +1010,7 @@ def _box_margins(p: CertificateProblem, lo, hi) -> tuple:
     i = p._answering()
     u = None if i is None else p.controller.bounds(z_lo, z_hi, v_lo, v_hi)
     parts = []
-    for j, (s, a, b) in enumerate(zip(p.systems, p._split(z_lo), p._split(z_hi))):
+    for j, (s, a, b) in enumerate(zip(p._outer_systems, p._split(z_lo), p._split(z_hi))):
         u_lo, u_hi = u if j == i else (v_lo, v_hi)
         parts.append(s.successor_box(a, b, u_lo, u_hi))
     n_lo, n_hi = (np.hstack([np.asarray(q[e], float) for q in parts]) for e in (0, 1))
@@ -855,7 +1034,7 @@ def _box_margins(p: CertificateProblem, lo, hi) -> tuple:
         if callable(d.gain) or d.gain:
             bound = np.maximum(bound, g)
     _, high = p.V.bounds(n_lo, n_hi)
-    exact = isinstance(p.V, Quadratic)  # then the rounding is counted
+    exact = isinstance(p.V, (Quadratic, MaxAffine))  # then the rounding is counted
     size_n, size_u, terms = _successor_size(p, lo, hi, n_lo, n_hi, u)
     high = high + _value_room(p.V, size_n, terms)
     if exact:
@@ -885,9 +1064,14 @@ def _box_margins(p: CertificateProblem, lo, hi) -> tuple:
 
 def _box_rule(p: CertificateProblem, max_boxes: int = 200_000) -> RuleResult:
     """Cuts the region until every box is proven, or ``max_boxes`` boxes were looked at."""
+    if isinstance(p.V, (Quadratic, MaxAffine)) and not _usual_numbers(p):
+        raise ValueError(
+            f"the rule 'boxes' needs numbers of a size between {_USUAL[0]:g} and {_USUAL[1]:g}: "
+            "choose other units"
+        )
     lo, hi = _finite_box(p.domain_box, "state set")
     if p.n_free:
-        v_lo, v_hi = _finite_box(_hull(p.free_set), "set of free inputs")
+        v_lo, v_hi = _finite_box(p._free_hull, "set of free inputs")
         lo, hi = np.r_[lo, v_lo], np.r_[hi, v_hi]
     width = hi - lo
     lo, hi = lo[None], hi[None]
@@ -909,7 +1093,8 @@ def _box_rule(p: CertificateProblem, max_boxes: int = 200_000) -> RuleResult:
     slacks, failed = _by_condition(names, best, size, p.tol)
     note = f"{seen} boxes, with the successor boxes of the model; "
     linear = all(isinstance(s, LinearSystem) for s in p.systems)
-    counted = isinstance(p.V, Quadratic) and linear
+    affine = p.controller is None or isinstance(p.controller, AffineFeedback)
+    counted = isinstance(p.V, (Quadratic, MaxAffine)) and linear and affine
     note += "rounding is counted" if counted else "rounding is not directed"
     return RuleResult(slacks, False, note, failed)
 
@@ -932,7 +1117,7 @@ def _vertex_rule(p: CertificateProblem) -> RuleResult:
     """kappa = 0: the right side of the inequality is one number, so the states for which some input
     works form a convex set. It contains the polytope {V <= level} if it contains its vertices."""
     region = Polytope(
-        np.vstack([p.domain.H, p.V.A]), np.r_[p.domain.k, p.decrease.level - p.V.b],
+        np.vstack([p.domain.H, p.V.A]), np.r_[p.domain.k, p.V._sides(p.decrease.level)],
         p.domain.H_eq, p.domain.k_eq,
     )  # fmt: skip
     if region.is_empty():
@@ -1146,7 +1331,12 @@ def _takes(rule: str, options: dict) -> bool:
 
 def _prove_by(rule: str, p: CertificateProblem, options: dict) -> tuple:
     """The result of a rule and the names of the conditions that are not proven."""
-    result = _RULES[rule][1](p, **options)
+    try:
+        result = _RULES[rule][1](p, **options)
+    except RuntimeError as e:  # the solver of the linear programs gave up
+        if isinstance(e, CertificateNotProven | NotImplementedError | RecursionError):
+            raise
+        raise CertificateNotProven(f"not proven: {e}") from e
     failed = result.failed
     if failed is None:
         failed = [k for k, slack in result.slacks.items() if not slack >= 0]
@@ -1187,10 +1377,22 @@ def _nearest(G, h, u):
     return u - unit * left[:-1] / left[-1]
 
 
+def _in_level_set(w, X) -> np.ndarray:
+    """Whether rows lie in the level set and in the state set of a witness."""
+    X = np.atleast_2d(np.asarray(X, float))
+    inside = _below(w.V, X, w.level + w.tol * abs(w.level))
+    if w.domain is None:
+        return inside
+    if w.tol == 0 and isinstance(w.domain, Polytope):
+        return inside & _rows_hold(*_rows_of(w.domain), X)
+    return inside & np.asarray(w.domain.contains(X), bool).reshape(-1)
+
+
 @dataclass(frozen=True, eq=False)
 class SublevelWitness:
     """The relation :math:`\\{(x, \\hat x) : V(x, \\hat x) \\le \\ell\\}` between two systems,
-    inside their state sets."""
+    inside their state sets. A certificate gives it with ``tol=0``: what was proven is about these
+    pairs only, so near the border exact arithmetic decides."""
 
     V: Any
     level: float
@@ -1201,8 +1403,7 @@ class SublevelWitness:
     def contains(self, x_c, x_a) -> bool:
         """True when the pair lies in the level set."""
         z = np.concatenate([np.ravel(x_c), np.ravel(x_a)]).astype(float)
-        inside = self.domain is None or bool(self.domain.contains(z))
-        return inside and bool(self.V(z[None])[0] <= self.level + self.tol * abs(self.level))
+        return bool(_in_level_set(self, z)[0])
 
     def to_dict(self) -> dict:
         """Plain-data form."""
@@ -1213,7 +1414,7 @@ class SublevelWitness:
 @dataclass(frozen=True, eq=False)
 class SublevelCells:
     """The partition of the states of one system into :math:`\\{V \\le \\ell\\}` (cell 0) and the
-    rest (cell 1)."""
+    rest (cell 1). ``tol`` as in :class:`SublevelWitness`."""
 
     V: Any
     level: float
@@ -1224,11 +1425,7 @@ class SublevelCells:
     def abstract_state(self, x_c):
         """The cell of one state, or of each row."""
         x = np.asarray(x_c, float)
-        X = np.atleast_2d(x)
-        inside = np.asarray(self.V(X) <= self.level + self.tol * abs(self.level)).reshape(-1)
-        if self.domain is not None:
-            inside = inside & np.asarray(self.domain.contains(X), bool).reshape(-1)
-        q = np.where(inside, 0, 1)
+        q = np.where(_in_level_set(self, np.atleast_2d(x)), 0, 1)
         return int(q[0]) if x.ndim == 1 else q
 
     __call__ = abstract_state
@@ -1334,14 +1531,23 @@ class Certificate:
         if self.problem.is_pair:
             raise TypeError(f"{what} is for a certificate of one system")
 
-    def _rounding(self, level, over: float = 0.0) -> tuple:
-        """The assumption that no miss within the allowance matters; none when nothing misses."""
+    def _over_level(self, level: float) -> float:
+        """By how much one step can pass ``level``, rounded upwards; 0 when it cannot. The slack
+        that was proven for the inequality is used."""
+        spare = float(self.slacks.get("decrease", 0.0))
+        spare = Fraction(math.nextafter(spare, 0.0)) if 0 < spare < math.inf else Fraction(0)
+        over = _next_exact(self.problem.numbers, level, spare) - Fraction(level)
+        return max(_up(over), 0.0)
+
+    def _rounding(self, level, over: Mapping | None = None) -> tuple:
+        """The assumption that no miss within the allowance matters; none when nothing misses.
+        ``over``: misses of the sets of a conclusion."""
         miss = {k: -float(v) for k, v in self.slacks.items() if v < 0}
-        d = self.problem.numbers
-        if level is not None and not d.keeps(level):
-            miss["level"] = d.next(level) - level
-        if over > 0:
-            miss["start"] = float(over)
+        if level is not None:  # above its own level the inequality says nothing
+            level = min(level, self.problem.numbers.level)
+            if self._over_level(level) > 0:
+                miss["level"] = self._over_level(level)
+        miss.update({k: float(v) for k, v in (over or {}).items() if not v <= 0})
         if not miss:
             return ()
         what = ", ".join(f"{k} by {v:.1e}" for k, v in miss.items())
@@ -1355,12 +1561,22 @@ class Certificate:
             ),
         )
 
-    def _guarantee(self, claim, note: str, sources, level=None, over=0.0) -> Guarantee:
+    def _guarantee(self, claim, note: str, sources, level=None, over=None, sets=()) -> Guarantee:
         e = self.evidence
+        rounded = ()
+        if self.problem._rounded_sets() or not all(has_rows(S) for S in sets):
+            rounded = (
+                Assumption(
+                    "rounded_set",
+                    "a zonotope in which the runs must stay was turned into a polytope with "
+                    "rounded rows; the statement is about this polytope",
+                    certified=False,
+                ),
+            )
         concrete = self.problem.systems[0]
         return Guarantee(
             claim,
-            assumptions=e.assumptions + self._rounding(level, over),
+            assumptions=e.assumptions + self._rounding(level, over) + rounded,
             confidence=e.confidence,
             sources=sources,
             results=(RESULT,),
@@ -1398,34 +1614,37 @@ class Certificate:
         the state set (one point or rows; for two systems the pairs stacked)."""
         level = self.problem.numbers.level if level is None else float(level)
         X = np.atleast_2d(np.asarray(x, float))
-        out = np.asarray(self.problem.domain.contains(X), bool).reshape(-1) & (
-            np.asarray(self.V(X)).reshape(-1) <= level
-        )
+        below = _below(self.V, X, level)
+        out = np.asarray(self.problem.domain.contains(X), bool).reshape(-1) & below
         return bool(out[0]) if np.ndim(x) == 1 else out
 
     def largest_value(self, S) -> float:
         """A bound on :math:`V` over the set ``S`` (exact for :class:`MaxAffine` up to rounding)."""
+        S = outward(S)
         if isinstance(self.V, MaxAffine):
             P = _hrep(S)
             top = upper_bounds(self.V.A, P.H, P.k, P.H_eq, P.k_eq)
-            return float(np.max(top + self.V.b))
+            if not np.all(np.isfinite(top)):
+                return float(np.max(top + self.V.b))
+            return max(_up(Fraction(float(t)) + Fraction(float(b))) for t, b in zip(top, self.V.b))
         if isinstance(self.V, Quadratic):
             top = largest_quadratic(self.V, S if isinstance(S, Ellipsoid) else _hull(S))
             if top is None and isinstance(S, Ellipsoid):
                 top = largest_quadratic(self.V, S.box_hull())
             if top is not None:
-                return top
+                return math.inf if math.isnan(top) else top
         lo, hi = _hull(S).lo, _hull(S).hi
         if not getattr(self.V, "unbounded_boxes", False):
             lo, hi = _finite_box(_hull(S), "set")
-        return float(self.V.bounds(lo[None], hi[None])[1][0])
+        top = float(self.V.bounds(lo[None], hi[None])[1][0])
+        return math.inf if math.isnan(top) else top
 
     def _largest_on(self, rows, level: float, max_boxes: int = 100_000) -> np.ndarray:
         """Per row ``h`` a proven bound of ``h z`` over the states with V <= ``level``."""
         p, rows = self.problem, np.atleast_2d(np.asarray(rows, float))
         if isinstance(self.V, MaxAffine):
             P = p.domain
-            H, k = np.vstack([P.H, self.V.A]), np.r_[P.k, level - self.V.b]
+            H, k = np.vstack([P.H, self.V.A]), np.r_[P.k, self.V._sides(level)]
             H, k = H[np.isfinite(k)], k[np.isfinite(k)]
             if proven_empty(H, k, P.H_eq, P.k_eq):
                 return np.full(len(rows), -np.inf)
@@ -1453,6 +1672,8 @@ class Certificate:
         """:meth:`_largest_on` by cutting the state set into boxes."""
         p = self.problem
         a, b = _finite_box(p.domain_box, "state set")
+        if isinstance(self.V, Quadratic) and not _usual_numbers(p, rows, [level]):
+            return np.full(len(rows), np.inf)
         H, k = _rows_of(p.domain)
         out = []
         reach = _abs_max(a, b)
@@ -1485,11 +1706,21 @@ class Certificate:
         """Whether every state with :math:`V \\le` ``level`` is proven to lie in ``S`` (a set that
         is a polytope exactly)."""
         level = self.problem.numbers.level if level is None else float(level)
+        return self._outside_by(S, level) < math.inf
+
+    def _outside_by(self, S, level: float) -> float:
+        """By how much a state with :math:`V \\le` ``level`` may miss a row of ``S`` (0: it lies
+        inside); infinite when that is more than the allowance for rounding."""
         H, k = _rows_of(as_polytope(S, self.problem.n))
         if not len(k):
-            return True
-        room = self.problem.tol * _row_sizes(H, k, _hull(S))
-        return bool(np.all(self._largest_on(H, level) <= k + room))
+            return 0.0
+        return self._miss(self._largest_on(H, level), k, _row_sizes(H, k, _hull(S)))
+
+    def _miss(self, top, k, size) -> float:
+        allowed = self.problem.tol * np.where(np.isfinite(size), size, 0.0)
+        if not np.all(top <= k + allowed):
+            return math.inf
+        return float(np.max(top - k, initial=0.0))
 
     # -- conclusions
 
@@ -1502,21 +1733,28 @@ class Certificate:
         self._need_every_state("safety")
         level = self._level(level)
         self._not_empty(level)
-        over = 0.0
+        over = {}
         if start is not None:
-            over = self.largest_value(start) - level
-            if not self._start_in_domain(start) or over > self.problem.tol * abs(level):
+            over["start"] = self.largest_value(start) - level
+            over["first states"] = self._start_outside_by(start)
+            if over["first states"] == math.inf or not (
+                over["start"] <= self.problem.tol * abs(level)
+            ):
                 raise CertificateNotProven(f"some first states may have V > {level:g}")
-        if safe is not None and not self.inside(safe, level):
-            raise CertificateNotProven(
-                f"the states with V <= {level:g} are not proven to be safe: some may lie outside"
-            )
+        if safe is not None:
+            over["safe set"] = self._outside_by(safe, level)
+            if over["safe set"] == math.inf:
+                raise CertificateNotProven(
+                    f"the states with V <= {level:g} are not proven to be safe: some may lie "
+                    "outside"
+                )
         return self._guarantee(
             SpecificationSatisfied("safety"),
             f"from every state with V <= {level:g}; barrier function",
             (Citation(TAB, "Sec. 6.2, fixed points of the safety game; induction over the steps"),),
             level,
             over,
+            () if safe is None else (safe,),
         )
 
     def settles(self, target, start=None, level: float | None = None) -> Guarantee:
@@ -1528,43 +1766,60 @@ class Certificate:
         largest one found. R-0295, item 3."""
         self._one_system("settling")
         self._need_every_state("settling")
-        d = self.problem.numbers
+        d, over = self.problem.numbers, {}
         if start is None:
             finite = math.isfinite(d.level)
             v0 = self._level(None) if finite else self.largest_value(self.problem.domain)
         else:
             v0 = float(start) if np.ndim(start) == 0 and not hasattr(start, "contains") else None
             if v0 is None:
-                if not self._start_in_domain(start):
+                over["first states"] = self._start_outside_by(start)
+                if over["first states"] == math.inf:
                     raise CertificateNotProven("the start set is not inside the state set")
                 v0 = self.largest_value(start)
         if not math.isfinite(d.largest(v0)):
             raise CertificateNotProven(f"nothing is known about runs from V = {v0:g}")
         if level is None:
             level = self._target_level(target, v0)
-        elif not self.inside(target, level):
+        over["target"] = self._outside_by(target, level)
+        if over["target"] == math.inf:
             raise CertificateNotProven(f"the states with V <= {level:g} may lie outside the target")
         steps = d.settling_time(v0, level)
         if not math.isfinite(steps):
             raise CertificateNotProven(
                 f"V is not proven to come below {level:g} for ever: its limit is {d.limit():g}"
             )
+        if math.isfinite(d.level):
+            # some level from v0 on that no run passes keeps the runs where the inequality is known
+            kept = [a for a in (v0, d.level, float(level)) if v0 <= a <= d.level]
+            over["known region"] = min(self._over_level(a) for a in kept)
+        # the number of steps was computed in rounded numbers
+        first = int(steps)
+        for more in (0, 1, 2, 4, 8, 16, 32, 64):
+            steps = first + more
+            late = _after(d, v0, steps) - Fraction(level)
+            if late <= 0:
+                break
+        else:
+            steps, over["settling"] = first, _up(_after(d, v0, first) - Fraction(level))
         return self._guarantee(
             SettlesIn(int(steps), float(level)),
             f"from every state with V <= {v0:g}; Lyapunov function, V <= {level:g} after "
             f"{int(steps)} steps",
             (Citation(TAB, "Def. 11.2, (11.4), here in steps; induction over the steps"),),
             float(level),
+            over,
+            (target,),
         )
 
-    def _start_in_domain(self, S) -> bool:
+    def _start_outside_by(self, S) -> float:
+        """:meth:`_outside_by` for first states ``S`` and the state set."""
         P = _hrep(S)
         H, k = _rows_of(self.problem.domain)
         if not len(k):
-            return True
+            return 0.0
         top = upper_bounds(H, P.H, P.k, P.H_eq, P.k_eq)
-        room = self.problem.tol * _row_sizes(H, k, self.problem.domain_box)
-        return bool(np.all(top <= k + room))
+        return self._miss(top, k, _row_sizes(H, k, self.problem.domain_box))
 
     def _target_level(self, target, v0: float) -> float:
         """The largest level (by bisection) whose states lie in ``target``."""
@@ -1712,7 +1967,7 @@ class Certificate:
             eps = self.precision(level)
             relation = Relation(
                 kind, left=left, output_match=Distance("inf"), precision=Precision(eps),
-                witness=SublevelWitness(p.V, level, p.domain, p.tol), interface=inputs,
+                witness=SublevelWitness(p.V, level, p.domain, 0.0), interface=inputs,
             )  # fmt: skip
             start = Assumption(
                 "first_states",
@@ -1746,7 +2001,7 @@ class Certificate:
                     with_output(s, whole, s.output_map) for s in (concrete, abstract)
                 )
             return Abstraction(concrete, abstract, relation, (g, gap), method)
-        cells = SublevelCells(p.V, level, p.domain, p.tol)
+        cells = SublevelCells(p.V, level, p.domain, 0.0)
         rows = ([[True], [False]], [0, 1, 1], [0]) if control else ([[True], [True]], [0, 1, 3],
                                                                     [0, 0, 1])  # fmt: skip
         two = IndexSet(2)
@@ -1777,15 +2032,20 @@ class Certificate:
         if initial is None:
             return ()
         try:
-            P, D = as_polytope(initial), self.problem.domain
+            P, D = _by_rows(initial), self.problem.domain
         except TypeError:
             P = None
         if P is not None and isinstance(V, MaxAffine):
-            H, k = np.vstack([P.H, D.H, V.A]), np.r_[P.k, D.k, level - V.b]
+            H, k = np.vstack([P.H, D.H, V.A]), np.r_[P.k, D.k, V._sides(level)]
             H_eq, k_eq = np.vstack([P.H_eq, D.H_eq]), np.r_[P.k_eq, D.k_eq]
-            if not Polytope(H, k, H_eq, k_eq).is_empty():
-                return ()
-            raise CertificateNotProven(f"no first state of the system has V <= {level:g}")
+            both = Polytope(H, k, H_eq, k_eq)
+            if both.is_empty():
+                raise CertificateNotProven(f"no first state of the system has V <= {level:g}")
+            if has_rows(initial):  # a point that lies in all three sets, checked exactly
+                X = self._some_points(P, both)
+                inside = _below(V, X, level) & _rows_hold(*_rows_of(P), X)
+                if np.any(inside & _rows_hold(*_rows_of(D), X)):
+                    return ()
         return (
             Assumption(
                 "first_states",
@@ -1794,6 +2054,21 @@ class Certificate:
                 certified=False,
             ),
         )
+
+    @staticmethod
+    def _some_points(P: Polytope, both: Polytope) -> np.ndarray:
+        """Candidates for a point of ``both``, a part of ``P``, on the sides of ``P`` where they are
+        near."""
+        hull, box = _hull(P), _hull(both)
+        X = [np.clip(np.zeros(P.dim), box.lo, box.hi)]
+        if np.all(np.isfinite(np.r_[box.lo, box.hi])):
+            X += [0.5 * (box.lo + box.hi), box.lo, box.hi]
+        try:
+            X.append(both.chebyshev_ball()[0])
+        except (ValueError, RuntimeError):
+            pass  # no largest ball, or the solver gave up
+        X = np.array([x for x in X if np.all(np.isfinite(x))])
+        return np.vstack([X, np.clip(X, hull.lo, hull.hi)])
 
     def _controls(self) -> bool:
         p = self.problem

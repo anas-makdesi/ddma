@@ -34,6 +34,7 @@ import numpy as np
 
 from ._exact_matrices import Dyadic, combine, quadratic_forms, schur_value, sqrt_up
 from ._lp_bounds import upper_bounds
+from ._outward import outward
 from .ellipsoid import Ellipsoid
 from .polytope import as_polytope
 from .sets import Box
@@ -47,7 +48,10 @@ LARGE = 40
 
 def _down(q: Fraction) -> float:
     """The largest float at most ``q``."""
-    f = float(q)
+    try:
+        f = float(q)
+    except OverflowError:
+        return -math.inf if q < 0 else np.finfo(float).max
     return f if Fraction(f) <= q else math.nextafter(f, -math.inf)
 
 
@@ -74,6 +78,7 @@ def _top(S, a: Dyadic) -> list:
         return [_box_top(S, a.row(i)) for i in range(a.shape[0])]
     if isinstance(S, Ellipsoid):
         return S._support(a)
+    S = outward(S)
     try:
         P = as_polytope(S)
     except TypeError:
@@ -138,9 +143,12 @@ def largest_quadratic_at(V: Quadratic, x) -> float:
 
 def _interval_top(V: Quadratic, S: Box) -> float:
     """Interval arithmetic on a bounded box, with room for the rounding of a few n operations."""
-    top = float(V.bounds(S.lo[None], S.hi[None])[1][0])
-    r = np.maximum(np.abs(S.lo), np.abs(S.hi))
-    return math.nextafter(top + 1e-15 * (V.dim + 4) * float(r @ np.abs(V.M) @ r), math.inf)
+    with np.errstate(over="ignore", invalid="ignore"):
+        top = float(V.bounds(S.lo[None], S.hi[None])[1][0])
+        r = np.maximum(np.abs(S.lo), np.abs(S.hi))
+        lost = 5e-324 * (4 * (V.dim + 4) ** 2 * (1 + float(r.sum())))  # products that underflow
+        top += 1e-15 * (V.dim + 4) * float(r @ np.abs(V.M) @ r) + lost
+    return math.inf if math.isnan(top) else math.nextafter(top, math.inf)
 
 
 def largest_quadratic(V: Quadratic, S) -> float | None:
@@ -168,10 +176,17 @@ def largest_quadratic(V: Quadratic, S) -> float | None:
         X = np.tile(S.lo, (2 ** len(free), 1))
         for bit, j in enumerate(free):
             X[(np.arange(len(X)) >> bit) & 1 == 1, j] = S.hi[j]
-        v = V(X)
+        with np.errstate(over="ignore", invalid="ignore"):
+            v = V(X)
+        if not np.all(np.isfinite(v)):
+            return math.inf
         # corners that can be the largest, up to the rounding of the products
         size = np.sum((np.abs(X) @ np.abs(V.M)) * np.abs(X), axis=1)
         near = X[v + 1e-14 * V.dim * size >= np.max(v - 1e-14 * V.dim * size)]
+        used = np.abs(np.concatenate([S.lo, S.hi, V.M.ravel()]))
+        used = used[used > 0]
+        if np.any((used < 1e-60) | (used > 1e60)):  # products can underflow: no choice by floats
+            near = X
         out = None
         for x in near:
             y = Dyadic.of(x[None])
@@ -179,7 +194,7 @@ def largest_quadratic(V: Quadratic, S) -> float | None:
             out = q if out is None else max(out, q)
         return _up(out)
     r = np.maximum(np.abs(S.lo), np.abs(S.hi))
-    if not np.all(r > 0):
+    if not np.all((r > 1e-100) & (r < 1e100)):  # else the squares leave the range of floats
         return _interval_top(V, S)
     top = _scaled_bound(V.M, P, np.diag(1.0 / r**2 / len(r)), 1.0 + 1e-12)
     return _interval_top(V, S) if top is None else min(top, _interval_top(V, S))
@@ -207,7 +222,7 @@ class _Step:
     exact matrices, :math:`\\xi = (1, z, v, w)`."""
 
     def __init__(self, p):
-        self.p = p
+        self.p, self._sets = p, None
         n, q = p.n, p.n_free
         n_w = sum(s.n_w for s in p.systems)
         self.n, self.q, self.N = n, q, 1 + n + q + n_w
@@ -238,17 +253,20 @@ class _Step:
 
     def sets(self) -> list:
         """The sets of the free input and of the disturbances, with their first column."""
+        if self._sets is not None:
+            return self._sets
         p, out, at = self.p, [], 1 + self.n
         if self.q:
-            out.append((p.free_set, at))
+            out.append((outward(p.free_set), at))
             at += self.q
         for s in p.systems:
             if s.n_w:
                 support = None if s.disturbance is None else s.disturbance.support
                 if support is None:
                     raise TypeError("the disturbance needs a set that contains it")
-                out.append((support, at))
+                out.append((outward(support), at))
                 at += s.n_w
+        self._sets = out
         return out
 
 
@@ -558,7 +576,11 @@ def _by_solver(t: _Terms):
             at, a, b = data
             T[at, at] = 0.5 * (b - a) or 1.0
             T[at, 0] = 0.5 * (a + b)
-    form = lambda X: T.T @ X.floats() @ T  # noqa: E731
+
+    def form(X):
+        with np.errstate(over="ignore", invalid="ignore"):  # only a proposal
+            return T.T @ X.floats() @ T
+
     sides = [form(S) for _, S, _ in t.sides]
     unit = np.array([max(np.abs(S).max(), 1e-300) for S in sides])
     mu = cp.Variable(len(sides), nonneg=True) if sides else None
