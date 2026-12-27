@@ -279,13 +279,15 @@ class GapChances:
 
     ``shared`` says whether one and the same way of running the two systems together, that is of
     answering inputs and drawing next states, gives all entries. If not, each entry has its own
-    best way, and only one entry may be used at a time: the entries must not be added up."""
+    best way, and only one entry may be used at a time: the entries must not be added up.
+    ``until``: when a run ends early, as in :class:`RandomDistance`."""
 
     epsilons: tuple
     chances: tuple
     horizon: int | None
     shared: bool = False
     direction: str = "one_way"
+    until: str = ""
     kind: str = field(default="gap_chances", init=False)
 
     def __post_init__(self):
@@ -334,6 +336,7 @@ class GapChances:
             "horizon": self.horizon,
             "shared": bool(self.shared),
             "direction": self.direction,
+            "until": self.until,
         }
 
 

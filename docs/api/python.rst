@@ -3166,6 +3166,18 @@ What a finite random model proves about a random system (wave 6; see
 .. autoclass:: ddma.core.Mismatch
 .. autoclass:: ddma.core.LargestGap
 .. autoclass:: ddma.core.SumOfGaps
+.. automodule:: ddma.core.gaussian_distance
+   :no-members:
+.. autoclass:: ddma.core.GaussianPair
+   :members: chance, average_largest, average_sum, average_squares, distance, chances, input_exit, until, noise_covariance, controller
+.. autoclass:: ddma.core.CoupledRun
+   :members: input, observe
+.. autofunction:: ddma.core.certificate_chance
+.. automodule:: ddma.core.goal_transfer
+   :no-members:
+.. autofunction:: ddma.core.carry_probability
+.. autofunction:: ddma.core.carry_cost
+.. autoclass:: ddma.core.AverageCostBound
 .. automodule:: ddma.core.probability_errors
    :no-members:
 .. autofunction:: ddma.core.markov_abstraction
