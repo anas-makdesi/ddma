@@ -128,6 +128,25 @@ found = largest_ellipsoid(pushed, design=True)
 found.K, found.P[0, 0] ** -0.5  # -1.25 and 4.0
 ```
 
+## Polynomials: sums of squares
+
+If the system is a polynomial, $x^+ = 0.5\,x + 0.125\,x^3 + w$ with $|w| \le 0.25$, and $V = x^2$, then $1 - V(x^+)$ is a polynomial too. To show that it is never negative while $V \le 1$, write it as a sum of squares plus nonnegative multiples of $1 - x^2$ and $0.0625 - w^2$. A solver looks for such a form, and ddma checks it in fractions ([R-0314](../theory/R-0314.md)).
+
+```python
+from ddma.core import PolynomialFunction, PolynomialSystem, barrier_decrease
+
+cubic = PolynomialSystem.of(  # needs CVXPY
+    lambda x, u, w: [0.5 * x[0] + 0.125 * x[0] ** 3 + w[0]],
+    Box([-2], [2]),
+    disturbance=Box([-0.25], [0.25]),
+)
+kept = check_certificate(cubic, PolynomialFunction.of(lambda x: x**2, 1), barrier_decrease(1.0))
+kept.slacks["decrease"]  # 0.2341, true value 0.234375 (from x = 1 to 0.875)
+kept.safety(avoid=Box([1.5], [2.0]))  # never enters [1.5, 2]
+```
+
+{doc}`../methods/samari2024trajectory` looks for $V$ and for a controller, also when the system is only known from noisy measurements.
+
 ## Relations and safe cells are certificates too
 
 A certificate is first a *set that is never left*. $\{V \le \ell\}$ is one way to write such a set. The pairs of a simulation relation are another, and so are the safe cells of a grid. {func}`~ddma.core.invariant_set` reads all of them in the same way: who is in, what is proven, and who chooses when.
@@ -151,10 +170,11 @@ The order matters. "Some concrete input" may depend on the abstract input before
 | `"linear"` | `MaxAffine` | linear, affine controller | exact smallest slack |
 | `"vertices"` | `MaxAffine`, only one level kept ($\kappa = 0$) | one linear system, `SomeInput()` | whether some input works at every corner of the set, which is enough for the whole set |
 | `"matrix"` | `Quadratic` | linear, affine controller, any number of states | a proven slack, exact for the multipliers found |
+| `"sos"` | `PolynomialFunction`, `Quadratic` | polynomial or linear, with an affine or polynomial controller; also learned from data | a proven slack; needs CVXPY; few states, or low degrees |
 | `"pieces"` | `BoxUnion`, a set made of boxes ($\kappa = 0$) | one system with `successor_box`; no controller, `SomeInput()` or `PieceInputs` | one step per box; for a monotone system one step per corner, and then exact |
 | `"boxes"` | anything with `V(z)` and `bounds(lo, hi)`, for example `Quadratic` | anything with `successor_box`, also models learned from data | a lower bound of the slack; needs a bounded state set and few dimensions |
 
-The rule is chosen automatically (in at most 6 dimensions the boxes are also tried when the matrix does not succeed), and {func}`~ddma.core.register_certificate_rule` adds one. If a condition is not proven, {class}`~ddma.core.CertificateNotProven` holds the slacks and, when one was found, a state where it fails. Without such a state nothing is refuted. The boxes cannot prove an inequality that is tight on a whole region; give it a little room (a larger $c$).
+The rule is chosen automatically (in at most 6 dimensions the boxes are also tried when the matrix or the sums of squares do not succeed), and {func}`~ddma.core.register_certificate_rule` adds one. If a condition is not proven, {class}`~ddma.core.CertificateNotProven` holds the slacks and, when one was found, a state where it fails. Without such a state nothing is refuted. The boxes cannot prove an inequality that is tight on a whole region; give it a little room (a larger $c$).
 
 An inequality that is tight may miss by the last digit of a computer number. Then the guarantee says so, as an assumption called "rounding". A little more room, or `tol=0`, avoids it.
 
@@ -170,4 +190,4 @@ Three conditions are checked: the inequality, that the next state stays in the s
 
 ## Not yet
 
-Continuous time in the shared check (`Decrease` itself has it), inequalities about a mean in the shared check, exact rules for polynomial functions, quadratic functions with `SomeInput()`, and the methods that search for $V$ for systems that are not linear.
+Continuous time in the shared check (`Decrease` itself has it), inequalities about a mean in the shared check, quadratic functions with `SomeInput()`, and the search for $V$ for systems that are not polynomial.

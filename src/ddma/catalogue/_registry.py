@@ -68,6 +68,7 @@ BUILTIN_RECIPES: tuple[str, ...] = (
     "ddma.methods.overlapping_recipe",
     "ddma.methods.partition_optimization_recipe",
     "ddma.methods.partitioned_recipe",
+    "ddma.methods.polynomial_certificates_recipe",
     "ddma.methods.pwa_control_recipe",
     "ddma.methods.reachability_recipe",
     "ddma.methods.reduced_control_recipe",

@@ -328,6 +328,7 @@ from .noise import (
 )
 from .observation import Observation, seen_by
 from .partitions import BoxCells, FinitePointPartition, Partition
+from .polynomial_system import PolynomialFeedback, PolynomialFunction, PolynomialSystem
 from .polytope import Polytope, as_polytope
 from .probability_errors import (
     bounded_noise_guarantee,
@@ -608,6 +609,9 @@ __all__ = [
     "Ellipsoid",
     "Evidence",
     "MaxAffine",
+    "PolynomialFeedback",
+    "PolynomialFunction",
+    "PolynomialSystem",
     "RuleResult",
     "SomeInput",
     "CellSet",

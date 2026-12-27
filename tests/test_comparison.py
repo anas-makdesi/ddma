@@ -260,6 +260,8 @@ OK_RUNS = {
     "ddma.linear_symbolic.safety": 3,
     # one ellipsoid with one linear feedback (R-0308): linear entries with 0 inside the sets
     "ddma.invariant_ellipsoids.safety": 3,
+    # one ellipsoid from noisy data (R-0316): polynomial_samari, lorenz_tac
+    "ddma.polynomial_certificates.safety": 2,
     "ddma.pwa_control.safety": 3,
     # model track: switched entries with affine modes (dcdc_boost, sampled)
     "ddma.switched_symbolic.safety": 1,

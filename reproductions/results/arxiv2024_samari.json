@@ -1,0 +1,45 @@
+{
+  "jet engine, ('-2', '1')": {
+    "before": 193157.978,
+    "after": 193658.8668
+  },
+  "jet engine, ('0.026', '-0.0023')": {
+    "before": 32.6304,
+    "after": 32.6336
+  },
+  "jet engine, run": {
+    "largest B": 451176,
+    "last state": [
+      -3.06,
+      0.27
+    ]
+  },
+  "Lorenz, ('-12', '-4', '1.8')": {
+    "before": 349308.6054,
+    "after": 361380.6755
+  },
+  "Lorenz, products exchanged, ('12', '3.4', '-1.8')": {
+    "before": 348854.7751,
+    "after": 353037.2678
+  },
+  "jet engine, known equations": {
+    "start": 1.0,
+    "unsafe": 1.0
+  },
+  "jet engine, 400 transitions, noise 0.0001": {
+    "start": 1.0,
+    "unsafe": 1.0
+  },
+  "Lorenz, known equations": {
+    "start": 1.0,
+    "unsafe": 1.562
+  },
+  "Lorenz, 200 transitions, noise 0.001": {
+    "start": 1.0,
+    "unsafe": 1.562
+  },
+  "Lorenz, products exchanged, known equations": {
+    "start": 1.0,
+    "unsafe": 1.562
+  }
+}

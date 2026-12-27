@@ -187,6 +187,9 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0307](R-0307.md) | a quadratic certificate of a linear system, or of two, is one matrix inequality: disturbances, inputs, levels and state sets by multipliers; the proof in exact arithmetic; bounds on ellipsoids | published, connecting steps elementary; Dogadin et al. 2024 (`dogadin2024optimal`), Thm. 1; Fochesato et al. 2025 (`fochesato2025synthesis`), Lemma 1.3, (8) | {func}`~ddma.core.check_certificate` (rule `"matrix"`), {class}`~ddma.core.Ellipsoid` |
 | [R-0308](R-0308.md) | search for a quadratic certificate and a linear feedback: smallest and largest ellipsoid, input limits, boxes of disturbances, two systems, observer | published, extensions elementary; `dogadin2024optimal`, Thms. 1, 4, 6; `fochesato2025synthesis`, Thm. 3.3; `dinh2026globally`, (3) to (5), Lemma 1; Kurtz et al. 2020 (`kurtz2020robust`), Thm. 3 | {mod}`ddma.methods.invariant_ellipsoids` |
 | [R-0309](R-0309.md) | sets made of boxes: one step per box proves that the set can be kept, one per corner decides it for a monotone system; sets from runs that come back below themselves; the largest set by halving, and why this needs one largest disturbance; the data-driven envelope checked without a change of coordinates | published, connections elementary; counterexample our own; Saoud and Arcak 2023 (`saoud2023characterization`), Props. 6, 7, 10, Alg. 2 | {class}`ddma.core.BoxUnion`, {mod}`ddma.methods.monotone_invariants` |
+| [R-0314](R-0314.md) | polynomial certificates of polynomial systems, one or two, by sums of squares: multipliers for every set, disturbances whose bound depends on the state, rounding and projection to a proof in exact arithmetic | published, connecting steps elementary; Magron and Safey El Din 2021 (`magron2021exact`), Algs. 3, 7; Oumer et al. 2025 (`oumer2025datadriven`), Lem. 2 | {func}`~ddma.core.check_certificate` (rule `"sos"`), {class}`~ddma.core.PolynomialSystem` |
+| [R-0315](R-0315.md) | all polynomial systems that explain noisy data as one system with an error that depends on the state [elementary]; barrier functions with a factor | Oumer et al. 2025 (`oumer2025datadriven`), Lem. 1, Defs. 3, 4; Zhao et al. 2026 (`zhao2026sharp`), Sec. 7.2; Kong et al. 2013 (`kong2013exponential`), Thm. 1 | {mod}`ddma.methods.polynomial_certificates` |
+| [R-0316](R-0316.md) | search for $u = K(x) x$ and $V = x^\top P x$ for polynomial systems with an error, input limits, state set and sets to avoid | published for exact data, extensions elementary; Samari et al. 2024 (`samari2024trajectory`), Thm. 3.5; Akbarzadeh et al. 2025 (`akbarzadeh2025learning`), Thm. 2 | {func}`ddma.methods.polynomial_certificates.find_controller` |
 
 ## New results (statements kept private until published)
 
@@ -249,6 +252,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0281 | a proven probability for controllers that act on the estimate of a Kalman filter, without a fixed distance between estimate and state | new, reviewed (2026-12-26); elementary | {func}`~ddma.methods.kalman_abstraction.kalman_bounds` (`account="risk"`) |
 | R-0312 | the distance of R-0242 for two linear systems with Gaussian noise, with inputs and a disturbance; best way to draw the noises together (without inputs published: Acciaio, Hou, Pammer 2025, Thm. 2.4; Gunasingam, Wong 2025, Thm. 1.1); the controller that keeps the model's state | new as a whole, reviewed (2026-12-26); steps elementary or published | {class}`~ddma.core.GaussianPair`, {class}`~ddma.core.CoupledRun`, {func}`~ddma.core.certificate_chance` |
 | R-0313 | goals and average costs from the model to the real system by subtracting the distance of R-0242, also when runs end early (one error per step: Haesaert et al. 2017, Thm. 3) | new, reviewed (2026-12-26); elementary | {func}`~ddma.core.carry_probability`, {func}`~ddma.core.carry_cost` |
+| R-0317 | when a barrier function needs a factor smaller than 1 | new, unproven outside ddma (2026-12-26); elementary | {doc}`../methods/samari2024trajectory` |
 
 ## Retired IDs
 
@@ -410,4 +414,7 @@ R-0303
 R-0307
 R-0308
 R-0309
+R-0314
+R-0315
+R-0316
 ```
