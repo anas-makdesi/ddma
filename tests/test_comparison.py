@@ -262,6 +262,9 @@ OK_RUNS = {
     "ddma.invariant_ellipsoids.safety": 3,
     # one ellipsoid from noisy data (R-0316): polynomial_samari, lorenz_tac
     "ddma.polynomial_certificates.safety": 2,
+    # one ellipsoid from single steps and slope limits (R-0319): dc_motor_lavaei,
+    # polynomial_samari, thermal_two_zone
+    "ddma.sampled_certificates.safety": 3,
     "ddma.pwa_control.safety": 3,
     # model track: switched entries with affine modes (dcdc_boost, sampled)
     "ddma.switched_symbolic.safety": 1,

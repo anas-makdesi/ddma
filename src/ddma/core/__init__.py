@@ -438,6 +438,7 @@ from .run_distance import (
     register_distance_reader,
     relation_distance,
 )
+from .sample_check import SystemFromSamples
 from .sampling import (
     ANY_TRUE_TRANSITIONS,
     ANY_TRUE_TRANSITIONS_READ,
@@ -619,6 +620,7 @@ __all__ = [
     "invariant_set",
     "SublevelCells",
     "SublevelWitness",
+    "SystemFromSamples",
     "SystemPair",
     "certificate_rules",
     "check_certificate",

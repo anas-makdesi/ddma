@@ -2528,6 +2528,20 @@ exact arithmetic (Samari et al. 2024, Oumer et al. 2025; R-0314 to R-0316); see
 .. autoclass:: ddma.methods.polynomial_certificates.PolynomialModel
    :members: guarantee
 
+Certificates from sampled steps (``ddma.methods.sampled_certificates``)
+-----------------------------------------------------------------------
+
+Barrier functions, levels and controllers for a system known only from single steps and slope limits
+(Bobiti and Lazar 2016, Aminzadeh et al. 2024; R-0319); see :doc:`../methods/bobiti2016sampling`.
+
+.. automodule:: ddma.methods.sampled_certificates
+   :no-members:
+
+.. autofunction:: ddma.methods.sampled_certificates.find_barrier
+.. autofunction:: ddma.methods.sampled_certificates.largest_level
+.. autofunction:: ddma.methods.sampled_certificates.find_controller
+.. autofunction:: ddma.methods.sampled_certificates.recording
+
 Symbolic models of incrementally stable switched systems (``ddma.methods.switched_symbolic``)
 ---------------------------------------------------------------------------------------------
 
@@ -3726,6 +3740,8 @@ Certificate functions of one system or of two (see :doc:`../guides/certificates`
    :members: of, from_linear, possible, successor_box
 .. autoclass:: ddma.core.PolynomialFunction
    :members: of, bounds, at_most
+.. autoclass:: ddma.core.SystemFromSamples
+   :members: disturbance_box, guarantee, to_dict
 .. autoclass:: ddma.core.PolynomialFeedback
    :members: answer, bounds
 .. autofunction:: ddma.core.sum_of_squares.lower_bound

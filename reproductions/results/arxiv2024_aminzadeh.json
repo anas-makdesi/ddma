@@ -1,0 +1,28 @@
+{
+  "supply and demand": {
+    "L1": 1.1854,
+    "L2": 0.1188,
+    "unsafe": -0.0051,
+    "next": -0.0101,
+    "grid": 254,
+    "printed B": 9,
+    "found": 9
+  },
+  "logistic growth": {
+    "L1": 0.6,
+    "L2": 0.342,
+    "unsafe": -0.002,
+    "next": -0.0041,
+    "grid": 136,
+    "printed B": 22,
+    "found": 7
+  },
+  "jet engine": {
+    "slope": 5.007,
+    "worst": {
+      "0.001": 0.1098,
+      "0.005": 0.0457,
+      "0.01": -0.0266
+    }
+  }
+}

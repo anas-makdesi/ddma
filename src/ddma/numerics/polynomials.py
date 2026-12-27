@@ -126,6 +126,14 @@ class Polynomial:
             out = out + t
         return out
 
+    def derivative(self, i: int) -> Polynomial:
+        """The partial derivative in the variable with number ``i``."""
+        out = {}
+        for e, c in self.terms.items():
+            if e[i]:
+                out[(*e[:i], e[i] - 1, *e[i + 1 :])] = c * e[i]
+        return Polynomial(self.n, out)
+
     @property
     def degree(self) -> int:
         """The largest sum of exponents (0 for a constant)."""
