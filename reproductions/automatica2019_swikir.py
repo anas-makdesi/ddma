@@ -22,6 +22,7 @@ from __future__ import annotations
 import numpy as np
 
 from ddma.benchmarks import circular_rooms as cr
+from ddma.core import split_system
 from ddma.methods.small_gain import (
     compose,
     max_form,
@@ -86,9 +87,10 @@ def control(n=1000, steps=200):
     def f(x, u):
         return system.step(x, u, None)
 
+    net = split_system(system, depends=np.maximum(np.abs(J[0]), np.abs(J[1])))
     print(f"2. {n} rooms, one controller per room")
     for h in (0.01, 0.02):
-        c = network_safety(f, *J, X, system.input_space, h, 61, symmetric=True)
+        c = network_safety(net, *J, X, system.input_space, h, 61, symmetric=True)
         p = c.parts[0]
         print(
             f"   grid step {h}: error {c.error[0]:.4f}, {int(p.winning.sum())} of "

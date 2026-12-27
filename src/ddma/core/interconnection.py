@@ -56,6 +56,13 @@ component has random noise, the composed system is a :class:`~ddma.core.Stochast
 is the components' noise side by side: independent by default, or drawn from a joint law given as
 ``noise`` (parts that feel the same weather). ``Network.noise_groups`` says which components may
 share noise; :func:`~ddma.core.check_contracts` reads it (R-0241).
+
+**One system taken apart.** A network can be given part by part (:func:`interconnect`) or as one
+large system that is split (:func:`split_system`): every part keeps some of the states and inputs
+and receives the states of the others that it depends on [elementary: the equations are only
+sorted]. Both ways give the same record, and methods for networks read only this record.
+``Network.state_index`` and ``Network.input_index`` say where the states of a part, and the inputs
+that it decides, stand in the state and in the input of the whole system.
 """
 
 from __future__ import annotations
@@ -70,12 +77,12 @@ from .capability import has
 from .dynamics import PointDynamics, VectorField
 from .noise import GaussianNoise, IndependentNoise, Normal1D, Uniform1D
 from .products import ProductSet
-from .sets import Box
-from .statespace import ContinuousTimeSystem, DiscreteTimeSystem
+from .sets import Box, FiniteSet
+from .statespace import ContinuousTimeSystem, DiscreteTimeSystem, LinearSystem
 from .stochastic import StochasticDynamics, StochasticSystem
 from .timedomain import ContinuousTime, DiscreteTime, EventTime, Uncertainty
 
-__all__ = ["LinearCoupling", "Network", "interconnect"]
+__all__ = ["LinearCoupling", "Network", "finest_parts", "interconnect", "split_system"]
 
 
 def _mat(M, rows: int, cols: int, name: str) -> np.ndarray:
@@ -139,7 +146,8 @@ class Network:
     """Components wired by static couplings, and the composed system (see the module
     docstring for the equations and sources).
 
-    Build one with :func:`interconnect`. Attributes: ``components`` and ``names``;
+    Build one with :func:`interconnect` or :func:`split_system`. Attributes: ``components`` and
+    ``names``;
     ``input_coupling`` :math:`\\alpha` and ``disturbance_coupling`` :math:`\\beta`;
     ``reads`` (``"output"`` or ``"state"``); ``contracts`` (one
     :class:`~ddma.core.Contract` or None per component, in component order; see
@@ -150,7 +158,10 @@ class Network:
     component numbers in groups: the noise of different groups is independent, inside a group it may
     be shared (every component is in one group; None without random components);
     ``noise_checked``: whether ddma checked that each component's own noise has the same law in the
-    joint one.
+    joint one; ``state_index``: per component the positions of its states in the state of
+    ``system`` (one block after the other for :func:`interconnect`); ``input_index``: per component
+    the positions of the external inputs that it decides, None when nobody said so (several
+    components may *receive* the same external input, but only one can decide it).
     """
 
     components: tuple
@@ -163,10 +174,77 @@ class Network:
     sizes: dict = field(default_factory=dict)
     noise_groups: tuple | None = None
     noise_checked: bool = True
+    state_index: tuple | None = None
+    input_index: tuple | None = None
+
+    def __post_init__(self):
+        ends = np.cumsum([0, *(int(c.n_x) for c in self.components)])
+        idx = self.state_index
+        if idx is None:
+            idx = [range(a, b) for a, b in zip(ends[:-1], ends[1:])]
+        idx = _index_lists(idx, [int(c.n_x) for c in self.components], int(ends[-1]), "state_index")
+        object.__setattr__(self, "state_index", idx)
+        if self.input_index is not None:
+            m = int(self.sizes["n_v"])
+            idx = _index_lists(self.input_index, [None] * len(self.components), m, "input_index")
+            object.__setattr__(self, "input_index", idx)
+
+    def split(self, x) -> tuple:
+        """The states of the components in a network state (or rows)."""
+        a = np.asarray(x, dtype=float)
+        n = sum(len(s) for s in self.state_index)
+        if a.shape[-1] != n:
+            raise ValueError(f"a network state has {n} coordinates, got shape {a.shape}")
+        return tuple(a[..., s] for s in self.state_index)
+
+    def join(self, parts) -> np.ndarray:
+        """The network state (or rows) with the given states of the components (inverse of
+        :meth:`split`)."""
+        z = np.concatenate([np.asarray(p, dtype=float) for p in parts], axis=-1)
+        out = np.empty_like(z)
+        out[..., np.concatenate(self.state_index)] = z
+        return out
 
     def part(self, x, i) -> np.ndarray:
         """The state of component ``i`` (number or name) in a network state (or rows)."""
-        return self.system.state_space.split(x)[self._pos(i)]
+        return self.split(x)[self._pos(i)]
+
+    @property
+    def neighbours(self) -> tuple:
+        """Per component the numbers of the components it reads, in order (with its own number when
+        a coupling leads its output back to it). Read from a :class:`LinearCoupling`; behind any
+        other coupling every component may read every other."""
+        N, s = len(self.components), self.sizes
+        width = [int(c.n_x) for c in self.components] if self.reads == "state" else s["n_ys"]
+        owner = np.repeat(np.arange(N), width)
+        found = [set() for _ in range(N)]
+        for coupling, sizes in (
+            (self.input_coupling, s["n_u"]),
+            (self.disturbance_coupling, s["n_w"]),
+        ):
+            ends = np.cumsum([0, *sizes])
+            for i in range(N):
+                if ends[i] == ends[i + 1]:
+                    continue
+                if isinstance(coupling, LinearCoupling):
+                    rows = np.asarray(coupling.F_y)[ends[i] : ends[i + 1]]
+                    found[i].update(owner[np.any(rows != 0, axis=0)].tolist())
+                else:
+                    found[i].update(range(N))
+        return tuple(tuple(sorted(f)) for f in found)
+
+    @property
+    def own_inputs(self) -> bool:
+        """Whether every component receives exactly the external inputs that it decides
+        (``input_index``), unchanged and in that order. Then a controller of one component alone can
+        choose them."""
+        c = self.input_coupling
+        if self.input_index is None or not isinstance(c, LinearCoupling) or np.any(c.F_y):
+            return False
+        at, n = np.concatenate(self.input_index), int(self.sizes["n_v"])
+        return tuple(map(len, self.input_index)) == tuple(self.sizes["n_u"]) and np.array_equal(
+            c.F_v, np.eye(n)[at]
+        )
 
     def _pos(self, i) -> int:
         if isinstance(i, str):
@@ -207,14 +285,30 @@ class Network:
             if self.contracts is None
             else [None if c is None else c.to_dict() for c in self.contracts],
             "system": self.system.to_dict(),
+            "state_index": [i.tolist() for i in self.state_index],
+            "input_index": None
+            if self.input_index is None
+            else [i.tolist() for i in self.input_index],
             **random,
         }
 
 
+def _index_lists(given, sizes, total: int, name: str) -> tuple:
+    """One integer array per component, together every number below ``total`` once."""
+    idx = tuple(np.array(list(i), dtype=np.intp).reshape(-1) for i in given)
+    if len(idx) != len(sizes) or any(k is not None and len(i) != k for i, k in zip(idx, sizes)):
+        raise ValueError(f"{name} needs one list per component, as long as its part")
+    if not np.array_equal(np.sort(np.concatenate(idx)), np.arange(total)):
+        raise ValueError(f"{name} must hold every number from 0 to {total - 1} exactly once")
+    for i in idx:
+        i.setflags(write=False)
+    return idx
+
+
 def _signals(net: Network, X: np.ndarray) -> np.ndarray:
-    parts = net.system.state_space.split(X)
+    parts = net.split(X)
     if net.reads == "state":
-        return X
+        return np.hstack(parts)
     ys = []
     for c, p in zip(net.components, parts):
         y = np.asarray(c.output(p), dtype=float)
@@ -395,6 +489,7 @@ def interconnect(
     name: str = "",
     noise=None,
     noise_groups=None,
+    input_index=None,
 ) -> Network:
     """Wire ``components`` into a :class:`Network` (module docstring: the equations).
 
@@ -427,6 +522,9 @@ def interconnect(
         else assumed. A part with finitely many states has uniform noise on [0, 1].
     noise_groups : lists of component names; the noise of different groups is independent. Default:
         read from the covariance of a Gaussian ``noise``, else one group of all random components.
+    input_index : per component the positions of the external inputs that it decides
+        (:attr:`Network.input_index`). Default: its own inputs with the default input coupling,
+        else unknown.
     """
     comps = tuple(components)
     if not comps:
@@ -535,6 +633,10 @@ def interconnect(
             ]
             output_space = ProductSet(outs, names)
     sizes = {"n_u": tuple(n_u), "n_w": tuple(n_w), "n_v": n_v, "n_d": n_d, "n_y": n_y}
+    sizes["n_ys"] = tuple(y_dims)
+    if input_index is None and input_coupling is None:
+        ends = np.cumsum([0, *n_u])
+        input_index = [range(a, b) for a, b in zip(ends[:-1], ends[1:])]
 
     if initial is None:
         inits = [c.initial for c in comps]
@@ -551,7 +653,7 @@ def interconnect(
     def dynamics(x, v, d, s=None):
         net = holder["net"]
         Xr = np.atleast_2d(np.asarray(x, dtype=float))
-        parts = net.system.state_space.split(Xr)
+        parts = net.split(Xr)
         ins = _inputs(net, Xr, v, d)
         outs = [
             np.asarray(
@@ -597,6 +699,190 @@ def interconnect(
         sizes=sizes,
         noise_groups=groups,
         noise_checked=checked,
+        input_index=input_index,
     )
     holder["net"] = net
     return net
+
+
+# ------------------------------------------------------------------- one system, taken apart
+
+
+def finest_parts(depends) -> tuple:
+    """``(states, inputs)``: the finest split of a system into parts that share no input, one tuple
+    of numbers per part.
+
+    ``depends`` (n_x, n_x + n_u): nonzero where the next state (or the derivative) of the row can
+    change with the state or input of the column, for example the largest sizes of the partial
+    derivatives. An input that moves two states joins them; an input that moves none goes to the
+    first part."""
+    D = np.asarray(depends) != 0
+    n = D.shape[0]
+    if D.ndim != 2 or D.shape[1] < n or n == 0:
+        raise ValueError("depends needs one row per state and one column per state and input")
+    label = np.arange(n)
+    for col in D[:, n:].T:
+        hit = np.unique(label[col])
+        if len(hit):
+            label[np.isin(label, hit)] = hit[0]
+    kinds = np.unique(label)
+    owner = np.array([label[np.argmax(c)] if c.any() else kinds[0] for c in D[:, n:].T], int)
+    return (
+        tuple(tuple(np.flatnonzero(label == k).tolist()) for k in kinds),
+        tuple(tuple(np.flatnonzero(owner == k).tolist()) for k in kinds),
+    )
+
+
+def _slice_of(S, idx, what: str):
+    """The projection of a box, a product of boxes or a finite set to the coordinates ``idx``."""
+    idx = list(idx)
+    if isinstance(S, FiniteSet):
+        if not idx:
+            return Box(np.zeros(0), np.zeros(0))
+        return FiniteSet(np.unique(S.points[:, idx], axis=0))
+    if isinstance(S, ProductSet) and S.flat and all(isinstance(f, Box) for f in S.factors):
+        S = S.box_hull()
+    if not isinstance(S, Box):
+        raise TypeError(f"{what} must be a box to be split, got {type(S).__name__}")
+    return Box(S.lo[idx], S.hi[idx])
+
+
+def _some_point(S, n: int) -> np.ndarray:
+    """A point of a box, a finite set or a product of them."""
+    if isinstance(S, FiniteSet):
+        return np.array(S.points[0], dtype=float)
+    if isinstance(S, ProductSet) and S.flat:
+        return np.concatenate([_some_point(f, int(f.dim)) for f in S.factors])
+    S = _slice_of(S, range(n), "the set")
+    lo = np.where(np.isfinite(S.lo), S.lo, np.where(np.isfinite(S.hi), S.hi, 0.0))
+    hi = np.where(np.isfinite(S.hi), S.hi, lo)
+    return (lo + hi) / 2
+
+
+def split_system(system, states=None, inputs=None, *, depends=None, names=None) -> Network:
+    """One system taken apart into a :class:`Network` whose ``system`` is ``system`` itself.
+
+    Part :math:`i` has the states ``states[i]`` and decides the inputs ``inputs[i]`` (every number
+    in exactly one part). It receives, as its disturbance :math:`w_i`, first the states of other
+    parts that it depends on, in increasing order, then the whole disturbance of the system. An
+    input decided by another part that moves its states too is received after its own inputs. All
+    parts read states (``reads="state"``).
+
+    Parameters
+    ----------
+    system : with point dynamics in discrete time or a vector field in continuous time, without
+        random noise or measurement noise. Its state set must be a box; its input set a box or a
+        finite set (a part gets the projection).
+    states, inputs : default: the finest split without a shared input (:func:`finest_parts`).
+    depends : (n_x, n_x + n_u), nonzero where a next state (row) can change with a state or input
+        (column). Read from the matrices of a :class:`~ddma.core.LinearSystem`. For any other
+        system it is the caller's claim, for example from bounds of the derivatives; by default
+        every state depends on everything.
+    names : as in :func:`interconnect`.
+    """
+    if has(system, StochasticDynamics) and hasattr(system, "n_noise"):
+        raise TypeError("a system with random noise cannot be split: use interconnect")
+    if isinstance(system.time, EventTime):
+        raise TypeError("a system whose steps end at events cannot be split")
+    if getattr(system, "measurement_noise", None) is not None:
+        raise TypeError("a system with measurement noise cannot be split")
+    discrete = has(system, PointDynamics) and isinstance(system.time, DiscreteTime)
+    if not discrete and not (has(system, VectorField) and isinstance(system.time, ContinuousTime)):
+        raise TypeError("needs a system in discrete time with step or in continuous time with rhs")
+    n, m, n_w = int(system.n_x), int(system.n_u), int(system.n_w)
+    linear = isinstance(system, LinearSystem)
+    known = np.hstack([system.A, system.B]) != 0 if linear else np.ones((n, n + m), bool)
+    D = known if depends is None else np.asarray(depends) != 0
+    if D.shape != (n, n + m):
+        raise ValueError(f"depends must have shape {(n, n + m)}, got {D.shape}")
+    if linear and np.any(known & ~D):
+        raise ValueError("depends misses an entry of the matrices of the system")
+    if (states is None) != (inputs is None):
+        raise ValueError("give both states and inputs, or neither")
+    if states is None:
+        states, inputs = finest_parts(D)
+    states = _index_lists(states, [None] * len(states), n, "states")
+    inputs = _index_lists(inputs, [None] * len(states), m, "inputs")
+    if any(len(s) == 0 for s in states):
+        raise ValueError("every part needs a state")
+    names = tuple(map(str, range(len(states)) if names is None else names))
+    if len(names) != len(states) or len(set(names)) != len(names):
+        raise ValueError("give one distinct name per part")
+
+    X, U = system.state_space, system.input_space
+    outside = None if system.disturbance is None else system.disturbance.support
+    base = _some_point(X, n), _some_point(U, m)
+    start = system.initial
+    if start is not None:
+        try:
+            _slice_of(start, [], "the initial set")
+        except TypeError:
+            start = None  # the parts then start anywhere in their state sets
+    parts, near_x, heard_u = [], [], []
+    for s, a in zip(states, inputs):
+        read = D[s].any(axis=0)
+        near = np.setdiff1d(np.flatnonzero(read[:n]), s)
+        heard = np.concatenate([a, np.setdiff1d(np.flatnonzero(read[n:]), a)]).astype(np.intp)
+        near_x.append(near)
+        heard_u.append(heard)
+        W = [_slice_of(X, near, "the state set")] if len(near) else []
+        if n_w:
+            W.append(_whole(n_w) if outside is None else outside)
+        common = dict(
+            state_space=_slice_of(X, s, "the state set"),
+            input_space=_slice_of(U, heard, "the input set"),
+            disturbance=ProductSet(W) if W else None,
+            n_w=len(near) + n_w,
+            initial=None if start is None else _slice_of(start, s, "the initial set"),
+            time=system.time,
+            name=names[len(parts)],
+        )
+        if linear:
+            E = np.hstack([system.A[np.ix_(s, near)], system.E[s]])
+            part = LinearSystem(
+                system.A[np.ix_(s, s)], system.B[np.ix_(s, heard)], E=E, c=system.c[s], **common
+            )
+        else:
+            f = _rows_of(system.step if discrete else system.rhs, s, near, heard, base)
+            part = (
+                DiscreteTimeSystem(dynamics=f, **common)
+                if discrete
+                else ContinuousTimeSystem(vector_field=f, **common)
+            )
+        parts.append(part)
+
+    place = np.empty(n, np.intp)  # where a state stands in the stacked signals
+    place[np.concatenate(states)] = np.arange(n)
+    n_wi = [int(p.n_w) for p in parts]
+    F_y, F_d = np.zeros((sum(n_wi), n)), np.zeros((sum(n_wi), n_w))
+    for near, at in zip(near_x, np.cumsum([0, *n_wi])):
+        k = len(near)
+        F_y[at + np.arange(k), place[near]] = 1.0
+        F_d[at + k + np.arange(n_w), np.arange(n_w)] = 1.0
+    F_u = np.zeros((sum(map(len, heard_u)), m))
+    F_u[np.arange(len(F_u)), np.concatenate(heard_u)] = 1.0
+    n_u, n_x = tuple(map(len, heard_u)), tuple(map(len, states))
+    return Network(
+        components=tuple(parts),
+        names=names,
+        input_coupling=LinearCoupling(F_v=F_u).bind(len(F_u), n, m),
+        disturbance_coupling=LinearCoupling(F_y, F_d).bind(len(F_y), n, n_w),
+        reads="state",
+        system=system,
+        sizes={"n_u": n_u, "n_w": tuple(n_wi), "n_v": m, "n_d": n_w, "n_y": n, "n_ys": n_x},
+        state_index=states,
+        input_index=inputs,
+    )
+
+
+def _rows_of(f, s, near, heard, base):
+    """The rows ``s`` of ``f(x, u, w)`` as a map of the part's own states, its inputs ``heard`` and
+    ``(x[near], w)``; everything else stays at the point ``base``, as it has no influence."""
+    k = len(near)
+
+    def part(x, u, w):
+        X, U = np.tile(base[0], (len(x), 1)), np.tile(base[1], (len(x), 1))
+        X[:, s], X[:, near], U[:, heard] = x, w[:, :k], u
+        return np.asarray(f(X, U, w[:, k:]), dtype=float)[:, s]
+
+    return part

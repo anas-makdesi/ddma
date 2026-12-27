@@ -13,12 +13,12 @@ from __future__ import annotations
 import numpy as np
 
 from ..catalogue import Complexity, ComplexityStep, Outcome
-from ..catalogue._helpers import _n_x, _needs, _summary
+from ..catalogue._helpers import _needs, _summary
 from ..catalogue._knowledge import knowledge
 from ..catalogue._records import concrete_of
 from ..comparison._core import register
 from ..comparison._store import Codec, register_codec
-from ..core import Box, Citation, NoRecord
+from ..core import Box, Citation, NoRecord, finest_parts, split_system
 from ..core.builders import Scope, register_no_record_kind
 from ..numerics.certificates import CertificateError
 from .small_gain import (
@@ -27,7 +27,6 @@ from .small_gain import (
     Part,
     network_error,
     network_safety,
-    split_into_parts,
 )
 
 _COMPLEXITY = Complexity(
@@ -78,13 +77,13 @@ def network_applies(b):
     S, X = b.spec.sets["safe"], b.sets["X"]
     if np.any(S.lo < X.lo) or np.any(S.hi > X.hi):
         return "the Jacobian bounds are known on X only, and the safe set is not inside X"
-    split = split_into_parts(_sizes(k), _n_x(b))
-    if len(split) < 2:
+    states, inputs = finest_parts(_sizes(k))
+    if len(states) < 2:
         return "needs a network: at least two groups of states that share no input"
     U = b.sets["U"]
     if hasattr(U, "points"):
         rows = np.unique(np.asarray(U.points, float), axis=0)
-        n = np.prod([float(len(np.unique(rows[:, list(c)], axis=0))) for _, c in split])
+        n = np.prod([float(len(np.unique(rows[:, list(c)], axis=0))) for c in inputs])
         if n != len(rows):
             return "the finite input set is not a product over the parts"
     return None
@@ -208,13 +207,9 @@ def _safety(view, ctx):
     k_u = int(ctx.budget.options.get("part_cells", ctx.budget.options.get("input_cells", cells)))
     S, sysm = view.spec.sets["safe"], view.system
     S = Box(S.lo, S.hi)
-    n_w = int(getattr(sysm, "n_w", 0) or 0)
-
-    def f(x, u):  # the step without disturbance; [w_lo, w_hi] bounds the difference
-        return np.asarray(sysm.step(x, u, np.zeros((x.shape[0], n_w))), float)
-
+    net = split_system(sysm, depends=_sizes(k))
     c = network_safety(
-        f, k.J_lo, k.J_hi, S, view.sets["U"], _step(k, S, cells), k_u,
+        net, k.J_lo, k.J_hi, S, view.sets["U"], _step(k, S, cells), k_u,
         w_lo=k.w_lo, w_hi=k.w_hi, origin=f"the entry's knowledge ({k.origin})",
     )  # fmt: skip
     metrics = {
