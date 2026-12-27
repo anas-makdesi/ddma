@@ -296,6 +296,10 @@ ddma.optimal_control(A, costs).cost_bound(x0)  # proven time, although no step h
   first lies on a grid line. {func}`ddma.methods.event_lines.build_line_abstraction` uses pieces of
   these lines as cells, which is sharper than boxes ({doc}`Ding, Hashimoto and Takai 2023
   </methods/ding2023synthesis>`).
+- **Cones as cells.** For a linear loop with a given feedback and a condition such as
+  {class}`~ddma.core.RelativeErrorTrigger`, only the direction of the state decides how long a step
+  lasts. {func}`ddma.methods.event_cones.cone_model` uses cones as cells, gives sharp intervals and
+  a timed automaton ({doc}`Sharifi Kolarijani and Mazo 2018 </methods/sharifikolarijani2018formal>`).
 - **In the comparison.** `ddma.event_steps.reach` lets the controller choose an input and a
   threshold on every reach entry with a Lipschitz matrix.
 - **Networks.** Parts with events of their own end their steps at different times, so
@@ -315,5 +319,6 @@ Not built:
   `deshmukh2017quantifying`): signals carry their own time stamps (CR-1), so such a distance
   is a new function beside {func}`~ddma.core.signal_distance`.
 - Costs that grow with the true duration of a step inside the solvers' lower bounds, and timed
-  models that keep the clock (`sharifikolarijani2018formal` ends in a timed automaton).
+  models that keep the clock for steps with inputs to choose (for a loop with a given feedback
+  {meth}`ddma.methods.event_cones.ConeModel.timed_automaton` gives one).
 - MATLAB has no durations and no events yet.

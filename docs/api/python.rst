@@ -1601,6 +1601,27 @@ R-0182); see :doc:`../methods/gleizer2021computing`.
 .. autoclass:: ddma.methods.event_triggered_traffic.SublevelSet
    :members: dim, contains, to_dict
 
+Waiting times of event-triggered control on cones (``ddma.methods.event_cones``)
+--------------------------------------------------------------------------------
+
+How long until an event-triggered controller measures again, and a timed automaton (Sharifi Kolarijani
+and Mazo 2018; R-0277); see :doc:`../methods/sharifikolarijani2018formal`.
+
+.. automodule:: ddma.methods.event_cones
+   :no-members:
+
+.. autoclass:: ddma.methods.event_cones.HeldLinearLoop
+   :members: relative_error, n, flow, form, waiting_time, step, describe
+.. autoclass:: ddma.methods.event_cones.ConeCover
+   :members: dim, depth, locate
+.. autofunction:: ddma.methods.event_cones.planar_cover
+.. autofunction:: ddma.methods.event_cones.faces_cover
+.. autofunction:: ddma.methods.event_cones.cone_model
+.. autoclass:: ddma.methods.event_cones.ConeModel
+   :members: n_states, precision, interval_of, average_waiting_time, finite_transitions, as_system, as_abstraction, timed_automaton
+.. autoclass:: ddma.methods.event_cones.ConeMembership
+   :members: abstract_state, contains, to_dict
+
 Control from simplex to simplex (``ddma.methods.simplex_control``)
 ------------------------------------------------------------------
 
@@ -3113,6 +3134,31 @@ Real systems seen through noisy readings:
    :members: start, choose, update, simulate
 .. autofunction:: ddma.synthesis.noisy_systems.start_probability
 
+Controllers that act on the estimate of a Kalman filter (:doc:`../methods/badings2023correct`):
+
+.. automodule:: ddma.core.gaussian_filter
+   :no-members:
+.. autoclass:: ddma.core.GaussianFilter
+   :members: n_x, step, predict, update, mean_system, read, to_dict
+.. autoclass:: ddma.core.FilterStep
+   :members: spread
+
+.. automodule:: ddma.core.gaussian_boxes
+   :no-members:
+.. autofunction:: ddma.core.pair_below
+.. autoclass:: ddma.core.GridLanding
+   :members: mean
+.. autofunction:: ddma.core.set_probability_bounds
+
+.. automodule:: ddma.methods.kalman_abstraction
+   :no-members:
+.. autofunction:: ddma.methods.kalman_abstraction.kalman_bounds
+.. autofunction:: ddma.methods.kalman_abstraction.error_margin
+.. autoclass:: ddma.methods.kalman_abstraction.KalmanBounds
+   :members: at
+.. autoclass:: ddma.methods.kalman_abstraction.KalmanController
+   :members: start, decide, inputs, update, simulate
+
 .. automodule:: ddma.core.unlimited
    :no-members:
 .. autofunction:: ddma.core.unlimited.lowest_reach
@@ -3183,6 +3229,18 @@ What a finite random model proves about a random system (wave 6; see
 .. autoclass:: ddma.core.Mismatch
 .. autoclass:: ddma.core.LargestGap
 .. autoclass:: ddma.core.SumOfGaps
+.. automodule:: ddma.core.gaussian_distance
+   :no-members:
+.. autoclass:: ddma.core.GaussianPair
+   :members: chance, average_largest, average_sum, average_squares, distance, chances, input_exit, until, noise_covariance, controller
+.. autoclass:: ddma.core.CoupledRun
+   :members: input, observe
+.. autofunction:: ddma.core.certificate_chance
+.. automodule:: ddma.core.goal_transfer
+   :no-members:
+.. autofunction:: ddma.core.carry_probability
+.. autofunction:: ddma.core.carry_cost
+.. autoclass:: ddma.core.AverageCostBound
 .. automodule:: ddma.core.probability_errors
    :no-members:
 .. autofunction:: ddma.core.markov_abstraction

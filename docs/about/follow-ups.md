@@ -20,7 +20,7 @@ Two points hold for many methods and are not repeated:
 |---|---|
 | [Liu and Ozay 2016](../methods/liu2016finite.md) | map of winning states, state count and timings; short delays for input vectors without a list, for models learned from data and with a report of when the input switched |
 | [Majumdar, Ozay and Schmuck 2020](../methods/majumdar2020abstraction.md) | boxes open on one side, so that a state on a cell face is told apart (block size 0.2); their refinement method and second example; Büchi goals at run time |
-| [Step lengths](../guides/time.md) | for steps that end at an event: the example of Sharifi Kolarijani and Mazo 2018 (cones and linear matrix inequalities, timed automaton), MATLAB; [distances that forgive small delays](../getting-started/concepts.md): one clock per part, events that change their order |
+| [Step lengths](../guides/time.md) | for steps that end at an event: MATLAB; several loops on one network with a schedule from their [timed automata](../methods/sharifikolarijani2018formal.md) (needs games on timed automata); [distances that forgive small delays](../getting-started/concepts.md): one clock per part, events that change their order |
 | [Implicit equations](../guides/implicit.md) | the reachability method of Althoff and Krogh with the 14-bus power grid; index above 1; limits on the solved variables in specifications |
 | [Sets](../guides/sets.md) | the other order reductions of Kopetzki et al. 2017 and the Chisci-based one of Scott et al. 2016; sampling of constrained zonotopes |
 | [Families of abstractions](../guides/families.md) | a yes from an abstraction that holds its input for several steps, counted for the original system when every step in between is checked |
@@ -80,6 +80,7 @@ Two points hold for many methods and are not repeated:
 | [Guarantees](../guides/random-guarantees.md) (core) | chaining of the exact random relation; bounds rounded outward |
 | [Continuous time](../guides/random-continuous-time.md) (core) | shared jumps whose rate depends on the state |
 | [Badings et al. 2023, uncertain matrices](../methods/badings2023robust.md) | the AAAI version and the first author's thesis; the authors' program with PRISM for Figs. 7 and 11; joined goal cells; corners of input sets in very different units (core change) |
+| [Badings et al. 2023, Kalman filter](../methods/badings2023correct.md) | the spacecraft, whose estimate jumps in four coordinates at once; goals without a time limit; finite sets of inputs when the jumps depend on each other; the first author's thesis |
 | [Coppola et al. 2024](../methods/coppola2024bundled.md) | Table I against the journal version; a rule that chooses good target points; nonlinear dynamics |
 | [Dutreix and Coogan 2021](../methods/dutreix2021specification.md) | splitting cells when there are inputs (their 2022 paper with Huh); its results are not reproduced |
 | [Gracia et al. 2023](../methods/gracia2025temporal.md) | the printed journal version |

@@ -1,0 +1,32 @@
+Package delivery, target of the authors' code
+                              paper | margins:  before  proven   runs | risk:  proven   runs
+  12 x 12 cells               0.000 |            0.000   0.000  0.000 |         0.000  0.000
+  16 x 16 cells               0.028 |            0.034   0.009  0.034 |         0.434  0.589
+  20 x 20 cells               0.952 |            0.995   0.970  0.996 |         0.999  1.000
+  24 x 24 cells               0.952 |            0.995   0.970  0.995 |         1.000  1.000
+  48 x 48 cells               0.961 |            0.998   0.973  0.997 |         1.000  1.000
+
+  with the widened four-digit probabilities of the authors' code, before the term:
+  12 x 12 cells: 0.000 (paper 0.000)
+  16 x 16 cells: 0.029 (paper 0.028)
+  20 x 20 cells: 0.952 (paper 0.952)
+  24 x 24 cells: 0.950 (paper 0.952)
+
+Package delivery, target as printed (no number in the paper belongs to it)
+                              paper | margins:  before  proven   runs | risk:  proven   runs
+  12 x 12 cells                   - |            0.000   0.000  0.000 |         0.000  0.000
+  16 x 16 cells                   - |            0.000   0.000  0.015 |         0.429  0.599
+  20 x 20 cells                   - |            0.508   0.483  0.510 |         0.995  0.996
+  24 x 24 cells                   - |            0.567   0.542  0.564 |         0.997  0.997
+  48 x 48 cells                   - |            0.857   0.832  0.854 |         0.999  0.999
+
+Drone in the plane
+                              paper | margins:  before  proven   runs | risk:  proven   runs
+  noise 0.1                   0.983 |            0.992   0.979  0.994 |         0.992  0.995
+  noise 1                     0.782 |            0.795   0.782  0.786 |         0.969  0.986
+
+Heated room of the guide, between 17.5 and 22 degrees for 5 steps (risk)
+  38 cells: proven 0.665, simulated 0.886
+  95 cells: proven 0.778, simulated 0.899
+  190 cells: proven 0.808, simulated 0.899
+  380 cells: proven 0.821, simulated 0.901

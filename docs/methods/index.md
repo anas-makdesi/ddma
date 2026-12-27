@@ -44,6 +44,7 @@ girard2020safety
 aspeel2024simulation
 lecoent2020guaranteed
 gleizer2021computing
+sharifikolarijani2018formal
 girard2012synthesis
 asarin2007hybridization
 alur1994theory
@@ -76,6 +77,7 @@ vanderschaft2004equivalence
 megawati2018bisimulation
 alanwar2023datadriven
 badings2023robust
+badings2023correct
 coppola2024bundled
 badings2023probabilities
 nazeri2025formal

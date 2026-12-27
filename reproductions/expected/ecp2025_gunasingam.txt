@@ -1,0 +1,11 @@
+Example 6.2 (printed: W 1.75, KR 4, AW 2)
+  W 1.75, KR 4.0000, AW 2.0000
+Example 6.3: AW^2 4.0000 (Theorem 1.1: 4)
+Room 0.9 x + 0.25 xi against its model 0.9 x + 0.20 xi, 60 steps
+  gap above   certificate   steps added up   falling function
+        0.2         0.979           1.0000             0.7600
+        0.3         0.816           0.4493             0.1704
+        0.4         0.611           0.0236             0.0131
+        0.5         0.453           0.0006             0.0004
+  average largest gap at most 0.250
+  model within 1.6: 0.9869; room within 2: at least 0.9738

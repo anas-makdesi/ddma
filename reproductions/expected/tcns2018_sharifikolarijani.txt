@@ -1,0 +1,33 @@
+Fig. 2: bounds on the waiting time, cones 1 to 10 (11 to 20 are the same)
+cone   source           Thm. 2 as printed   ddma               next cones
+   1   0.107 to 0.12    up to 0.120         0.1078 to 0.1176   1, 2
+   2   0.106 to 0.11    up to 0.110         0.1068 to 0.1080   2, 3
+   3   0.107 to 0.12    up to 0.120         0.1080 to 0.1170   3, 4
+   4   0.116 to 0.14    up to 0.140         0.1170 to 0.1366   4, 5
+   5   0.136 to 0.18    up to 0.180         0.1366 to 0.1730   5, 6
+   6   0.172 to 0.25    up to 0.250         0.1730 to 0.2415   6, 7
+   7   0.241 to 0.32    up to 0.320         0.2415 to 0.3190   7, 8
+   8   0.201 to 0.32    up to 0.320         0.2021 to 0.3155   8, 9
+   9   0.142 to 0.21    up to 0.210         0.1430 to 0.2021   9, 10
+  10   0.117 to 0.15    up to 0.150         0.1176 to 0.1430   10, 11
+upper bounds equal: 10 of 10; lower bounds of ddma, rounded down, above the source's by 0 to 1 thousandths
+precision: source 0.119, from the figure 0.119, ddma 0.1133
+ddma's bounds within 0.00001 of the true extremes: True
+
+Fig. 4: 100 cones per half plane
+upper bounds equal to Thm. 2 as printed: 97 of 98, other: cone 75
+cone 75: source 0.27, but a state on its border waits 0.2702
+precision: source 0.021, with 0.28 for cone 75 0.024, ddma 0.0134
+
+Fig. 5: a run (initial state not printed)
+best start: direction (1, -1.51), 32 waiting times within 0.003 of the figure, 4.92 seconds in total
+all inside the bounds of their cones: True
+
+Fig. 6: next cones
+arrows: source 38, ddma 40; only in ddma: [(6, 6), (16, 16)], only in the source: []
+from (1, -0.05), cone 6: after 0.1812 seconds at (0.972, -0.274), cone 6
+
+Timed automaton: 20 locations, 40 edges, one clock; it can run for ever: True
+average waiting time with 20 cones: 0.1068 to 0.3190
+average waiting time with 200 cones: 0.1559 to 0.1728
+average in a simulation of 1000 measurements: 0.1639
