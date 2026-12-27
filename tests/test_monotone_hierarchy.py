@@ -361,6 +361,7 @@ def test_recipe(certified, monkeypatch):
     name = "ddma.monotone_hierarchy.barrier"
     (out,) = comparison.compare(["thermal_two_zone"], methods=[name], budgets=budget).runs
     assert out.status == "ok", out.message
+    assert out.record.full and out.record.relations and out.record.methods
     assert 0.6 < out.metrics["safe_set_fraction"] < 0.68 and seen["samples"] == 10
     for key in (
         "invariance_violation_rate_vertices",
