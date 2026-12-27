@@ -1,0 +1,31 @@
+jet engine: the equations miss the printed next states by 0.00007
+  at x = [-2.0, 1.0]: u = 823.859, next state [-2.003, 0.174141]
+    B before 193157.9780, after 193658.8668   (alpha_1 193920); B grows: True
+    by at least 500.8882, whatever digits were rounded off
+  at x = [0.026, -0.0023]: u = -0.002, next state [0.026001, -0.002272]
+    B before 32.6304, after 32.6336   (alpha_1 193920); B grows: True
+    by at least 0.0032, whatever digits were rounded off
+jet engine, run from (0, 2) with the printed controller
+  largest B 451176 (alpha_1 193920, alpha_2 303000), last state (-3.06, 0.27)
+  B passes alpha_2 at step 39664
+Lorenz: the equations miss the printed next states by 0.00172
+  at x = [-12.0, -4.0, 1.8]: u = 1233.381, next state [-11.92, -3.077019, 1.8432]
+    B before 349308.6054, after 361380.6755   (alpha_1 357760); B grows: True
+    by at least 12071.9960, whatever digits were rounded off
+Lorenz with the products exchanged: the equations miss the printed next states by 0.00079
+  at x = [12.0, 3.4, -1.8]: u = -113.525, next state [11.914, 3.578275, -1.8168]
+    B before 348854.7751, after 353037.2678   (alpha_1 357760); B grows: True
+    by at least 4182.4221, whatever digits were rounded off
+jet engine, own design: u = K x with |u| <= 1000
+  known equations: proven in exact arithmetic with the rule 'sos'
+    largest V on the first states 0.9998, smallest V on the unsafe ones 1.0001
+  400 transitions, noise 0.0001: proven in exact arithmetic with the rule 'sos'
+    largest V on the first states 0.9998, smallest V on the unsafe ones 1.0001
+Lorenz, own design: u = K x with |u| <= 1000
+  known equations: proven in exact arithmetic with the rule 'sos'
+    largest V on the first states 0.9998, smallest V on the unsafe ones 1.5622
+  200 transitions, noise 0.001: proven in exact arithmetic with the rule 'sos'
+    largest V on the first states 0.9998, smallest V on the unsafe ones 1.5622
+Lorenz, products exchanged, own design: u = K x with |u| <= 1000
+  known equations: proven in exact arithmetic with the rule 'sos'
+    largest V on the first states 0.9998, smallest V on the unsafe ones 1.5622

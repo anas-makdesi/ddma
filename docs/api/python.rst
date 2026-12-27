@@ -2490,6 +2490,23 @@ matrix inequalities and proven in exact arithmetic (Dogadin et al. 2024; R-0307,
    :members: ellipsoid, level, contains, safe_input, to_dict
 .. autoclass:: ddma.methods.invariant_ellipsoids.OutputFeedback
 
+Polynomial certificates (``ddma.methods.polynomial_certificates``)
+-------------------------------------------------------------------
+
+Polynomial systems from noisy data, barrier functions and controllers, proven by sums of squares in
+exact arithmetic (Samari et al. 2024, Oumer et al. 2025; R-0314 to R-0316); see
+:doc:`../methods/samari2024trajectory`.
+
+.. automodule:: ddma.methods.polynomial_certificates
+   :no-members:
+
+.. autofunction:: ddma.methods.polynomial_certificates.model_from_data
+.. autofunction:: ddma.methods.polynomial_certificates.model_from_intervals
+.. autofunction:: ddma.methods.polynomial_certificates.find_barrier
+.. autofunction:: ddma.methods.polynomial_certificates.find_controller
+.. autoclass:: ddma.methods.polynomial_certificates.PolynomialModel
+   :members: guarantee
+
 Symbolic models of incrementally stable switched systems (``ddma.methods.switched_symbolic``)
 ---------------------------------------------------------------------------------------------
 
@@ -3647,6 +3664,15 @@ Certificate functions of one system or of two (see :doc:`../guides/certificates`
 .. autofunction:: ddma.core.matrix_check.largest_quadratic
 .. automodule:: ddma.core.ellipsoid
    :no-members:
+.. autoclass:: ddma.core.PolynomialSystem
+   :members: of, from_linear, possible, successor_box
+.. autoclass:: ddma.core.PolynomialFunction
+   :members: of, bounds, at_most
+.. autoclass:: ddma.core.PolynomialFeedback
+   :members: answer, bounds
+.. autofunction:: ddma.core.sum_of_squares.lower_bound
+.. autoclass:: ddma.core.sum_of_squares.SumOfSquares
+   :members: verify
 .. autoclass:: ddma.core.Ellipsoid
    :members: ball, dim, contains, support, box_hull, sample, to_dict
 .. autoclass:: ddma.core.SublevelWitness

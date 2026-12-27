@@ -1,0 +1,12 @@
+two states, Table I
+  the ball around [-1.76, 2.94] with radius 0.6 is never left and has no unsafe state: proven with the rule 'sos'
+  with R-0317 (new): no polynomial satisfies Definition 3
+five states, Table II
+  from (1, 1, 1, 1, 1) with u = 10 the step without error goes to [1.18, 1.655, 1.379, 1.269, 1.38]
+  the error [0.57, -1.405, -1.129, 1.481, -1.13] leads to the unsafe state [1.75, 0.25, 0.25, 2.75, 0.25]
+  every part is at most 2.173: True
+two states, all matrices in the printed intervals, X = [-4.5, 2] x [0, 6]
+  degree 4: proven with the rule 'sos'
+five states, 60 transitions of our own, X = [-4.5, 2] x [0, 6] x [0, 5] x [0, 4] x [0, 6]
+  largest error of the model 0.019 (noise 0.005, printed 2.173)
+  degree 2: proven with the rule 'sos'

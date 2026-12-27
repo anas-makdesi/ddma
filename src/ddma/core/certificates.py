@@ -31,6 +31,9 @@ smallest *slack* of each condition. Built in, for discrete time:
   (:mod:`ddma.core.matrix_check`, R-0307);
 - ``"pieces"``: :math:`V` a :class:`~ddma.core.BoxUnion`, one box of successors per box of the
   set; for a monotone system one step from each corner (:mod:`ddma.core.box_union`, R-0309);
+- ``"sos"``: a polynomial :math:`V` (:class:`~ddma.core.PolynomialFunction`), polynomial systems and
+  controllers: sums of squares, proven in exact arithmetic (:mod:`ddma.core.polynomial_check`,
+  R-0314; needs CVXPY);
 - ``"boxes"``: any :math:`V` with bounds on boxes and any system with ``successor_box``, so also
   the models ddma learns from data: the region is cut into boxes until each one is proven.
 
@@ -54,6 +57,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
+from ..numerics.polynomials import polynomial_range
 from ._lp_bounds import _up, proven_empty, upper_bounds
 from ._outward import has_rows, outward
 from .abstractions import Abstraction, Method
@@ -80,9 +84,12 @@ from .matrix_check import (
     largest_quadratic,
     largest_quadratic_at,
 )
+from .polynomial_check import _applies as _sos_applies
+from .polynomial_check import _sos_rule, as_polynomial_function, bounds_on_set, largest_on_level
+from .polynomial_system import PolynomialFunction
 from .polytope import Polytope, as_polytope
 from .relations import Distance, Equal, Precision, Relation
-from .sets import Box, FiniteSet, IndexSet, same_set
+from .sets import Box, FiniteSet, IndexSet, UnionSet, same_set
 from .statespace import LinearSystem, _LinearOutput
 from .stochastic_ct import Quadratic
 from .systems import FiniteTransitionSystem, identity_output, with_output
@@ -942,6 +949,8 @@ def _below(V, X, level: float) -> np.ndarray:
     """Whether :math:`V(x) \\le` ``level`` per row; near the level the exact value decides for a
     :class:`Quadratic` and a :class:`MaxAffine`."""
     X = np.atleast_2d(np.asarray(X, float))
+    if isinstance(V, PolynomialFunction):
+        return V.at_most(X, level)
     with np.errstate(over="ignore", invalid="ignore"):
         v = np.asarray(V(X), float).reshape(-1)
         below = v <= level
@@ -1186,7 +1195,27 @@ def certificate_rules() -> tuple:
 register_certificate_rule("linear", _linear_applies, _linear_rule)
 register_certificate_rule("vertices", _vertices_apply, _vertex_rule)
 register_certificate_rule("matrix", _matrix_applies, _matrix_rule)
+register_certificate_rule("sos", _sos_applies, _sos_rule)
 register_certificate_rule("boxes", _boxes_apply, _box_rule)
+
+
+def _allowed(p: CertificateProblem, z, v, w) -> np.ndarray:
+    """Per row whether the disturbance keeps the limits of the systems that have some. Where 0 is
+    possible the drawn disturbances are first made smaller at random: large ones are rarely
+    allowed."""
+    smaller = np.random.default_rng(1).random((len(w), 1)) ** 3
+    ok, at, i = np.ones(len(z), bool), 0, p._answering()
+    u = None if i is None else p.controller.answer(z, v)
+    for j, (s, x) in enumerate(zip(p.systems, p._split(z))):
+        if getattr(s, "limits", ()):
+            mine = slice(at, at + s.n_w)
+            S = s.disturbance.support if s.n_w else None
+            if S is not None and bool(np.all(S.contains(np.zeros((1, s.n_w))))):
+                w[:, mine] *= smaller
+                ok &= np.asarray(S.contains(w[:, mine]), bool).reshape(-1)
+            ok &= s.possible(x, u if j == i else v, w[:, mine])
+        at += int(getattr(s, "n_w", 0) or 0)
+    return ok
 
 
 def _counterexample(p: CertificateProblem, n: int = 4000, seed: int = 0):
@@ -1229,6 +1258,8 @@ def _counterexample(p: CertificateProblem, n: int = 4000, seed: int = 0):
     keep = np.asarray(p.domain.contains(z), bool).reshape(-1) & (p.V(z) <= p.decrease.level)
     if p.n_free:
         keep &= np.asarray(p.free_set.contains(v), bool).reshape(-1)
+    if any(getattr(s, "limits", ()) for s in p.systems):
+        keep &= _allowed(p, z, v, w)
     z, v, w = z[keep], v[keep], w[keep]
     if not len(z):
         return None
@@ -1274,12 +1305,12 @@ def check_certificate(
     the conditions are listed at :class:`CertificateProblem`. ``controller``: gives the answer, for
     example an :class:`AffineFeedback`. ``rule``: a name of :func:`certificate_rules`; default the
     first that applies and knows the ``options`` (in at most 6 dimensions ``"boxes"`` is also tried
-    when ``"matrix"`` does not succeed). ``tol``: a condition may miss by ``tol`` times the size of
-    its own numbers, because one that holds with equality cannot be decided in rounded numbers (0:
-    none). Where one does miss, however little, every guarantee says so as an assumption that is
-    not certified, because small misses can add up over many steps. ``evidence``: assumptions,
-    guarantees of models and the history of ``V`` to be kept with the result. ``options`` go to the
-    rule (``max_boxes`` for ``"boxes"``)."""
+    when ``"matrix"`` or ``"sos"`` does not succeed). ``tol``: a condition may miss by ``tol``
+    times the size of its own numbers, because one that holds with equality cannot be decided in
+    rounded numbers (0: none). Where one does miss, however little, every guarantee says so as an
+    assumption that is not certified, because small misses can add up over many steps.
+    ``evidence``: assumptions, guarantees of models and the history of ``V`` to be kept with the
+    result. ``options`` go to the rule (``max_boxes`` for ``"boxes"``)."""
     p = CertificateProblem(system, V, decrease, controller, tol)
     p.numbers  # noqa: B018 - refuses a gain with unbounded inputs before the work starts
     chosen = rule is None  # by the library
@@ -1289,7 +1320,8 @@ def check_certificate(
         if rule is None:
             raise TypeError(
                 "no rule takes this problem: 'linear' needs a MaxAffine V, linear systems and an "
-                "affine controller, 'matrix' the same with a Quadratic V, 'vertices' a MaxAffine V "
+                "affine controller, 'matrix' the same with a Quadratic V, 'sos' a polynomial V and "
+                "polynomial systems (and CVXPY), 'vertices' a MaxAffine V "
                 "with SomeInput() and kappa = 0, 'pieces' a BoxUnion V, kappa = 0 and one system "
                 "with successor_box, 'boxes' needs V.bounds and systems with successor_box"
             )
@@ -1307,8 +1339,9 @@ def check_certificate(
     result, failed = _prove_by(rule, p, options)
     if failed:
         ce = _counterexample(p)
-        if chosen and ce is None and rule == "matrix" and p.n + p.n_free <= 6 and _boxes_apply(p):
-            # the matrix rule gives a sufficient condition; in few dimensions boxes may do more
+        few = p.n + p.n_free <= 6
+        if chosen and ce is None and rule in ("matrix", "sos") and few and _boxes_apply(p):
+            # these rules give a sufficient condition; in few dimensions boxes may do more
             try:
                 second, missing = _prove_by("boxes", p, options)
             except (CertificateNotProven, TypeError, ValueError):
@@ -1596,6 +1629,15 @@ class Certificate:
         p = self.problem
         one = np.eye(p.n)[:1]
         box = p.domain_box
+        poly = as_polynomial_function(self.V)
+        if poly is not None and not isinstance(self.V, Quadratic):
+            x = np.clip(np.zeros(p.n), box.lo, box.hi)
+            if p.domain.contains(x, tol=0) and poly.exact(x) <= Fraction(level):
+                return
+            if not np.all(np.isfinite(np.r_[box.lo, box.hi])):
+                raise CertificateNotProven(
+                    f"no state with V <= {level:g} was found (the state set is not bounded)"
+                )
         if isinstance(self.V, Quadratic) and not np.all(np.isfinite(np.r_[box.lo, box.hi])):
             # no boxes to search: the state of the domain box nearest to 0 is tried
             x = np.clip(np.zeros(p.n), box.lo, box.hi)
@@ -1633,11 +1675,65 @@ class Certificate:
                 top = largest_quadratic(self.V, S.box_hull())
             if top is not None:
                 return math.inf if math.isnan(top) else top
+        if isinstance(self.V, PolynomialFunction):
+            return self._value_range(S)[1]
         lo, hi = _hull(S).lo, _hull(S).hi
         if not getattr(self.V, "unbounded_boxes", False):
             lo, hi = _finite_box(_hull(S), "set")
         top = float(self.V.bounds(lo[None], hi[None])[1][0])
         return math.inf if math.isnan(top) else top
+
+    def smallest_value(self, S, max_boxes: int = 50_000) -> float:
+        """A proven number that :math:`V` is not below on the set ``S`` (cut to the state set's
+        box); ``inf`` when nothing is left. For most :math:`V` the box around ``S`` is used, for
+        polynomials the set itself."""
+        if S.dim != self.problem.n:
+            raise ValueError(f"the set has {S.dim} coordinates, the states {self.problem.n}")
+        if isinstance(S, UnionSet):
+            return min(self.smallest_value(m, max_boxes) for m in S.members)
+        if isinstance(S, Polytope) and proven_empty(S.H, S.k, S.H_eq, S.k_eq):
+            return math.inf
+        a, b = _hull(outward(S)), self.problem.domain_box
+        lo = np.maximum(a.lo, b.lo - 1e-12 * (1 + np.abs(b.lo)))  # b itself may be rounded
+        hi = np.minimum(a.hi, b.hi + 1e-12 * (1 + np.abs(b.hi)))
+        if np.any(lo > hi):
+            return math.inf
+        whole, S = S, Box(lo, hi)
+        if as_polynomial_function(self.V) is not None:
+            low = self._value_range(S)[0]
+            return low if isinstance(whole, Box) else max(low, bounds_on_set(self.V, whole)[0])
+        lo, hi = (x[None] for x in _finite_box(S, "set"))
+        width, seen, done = (hi - lo)[0], 0, math.inf
+        while True:
+            seen += len(lo)
+            low = self.V.bounds(lo, hi)[0] - _value_room(self.V, _abs_max(lo, hi), 0)
+            low = low - 1e-14 * np.max(np.abs(self.V.bounds(lo, hi)))
+            least = float(np.min(self.V(0.5 * (lo + hi))))
+            close = low >= least - 1e-6 * (1 + abs(least))
+            done = min(done, float(np.min(low[close], initial=math.inf)))
+            if np.all(close) or seen > max_boxes:
+                return min(done, float(np.min(low)))
+            lo, hi = _halve(lo[~close], hi[~close], width)
+
+    def _value_range(self, S) -> tuple:
+        """Proven bounds of a polynomial :math:`V` on ``S``: nearly exact on the box around it, by
+        cutting, if that is bounded and :math:`V` has few terms; by sums of squares for other sets
+        and in higher dimensions."""
+        box, poly = _hull(S), as_polynomial_function(self.V)
+        low, high = (float(e[0]) for e in self.V.bounds(box.lo[None], box.hi[None]))
+        size = max(abs(low), abs(high))
+        if math.isnan(size):
+            low, high, size = -math.inf, math.inf, math.inf
+        most = math.prod(max((e[i] for e in poly.terms), default=0) + 1 for i in range(poly.n))
+        cut = math.isfinite(size) and most <= 3000  # numbers in the table of the cutting
+        if cut:
+            tol = 1e-9 * size + 1e-300
+            a, b = polynomial_range(poly, box.lo, box.hi, tol=tol, max_boxes=3000)
+            low, high = max(low, a), min(high, b)
+        if not cut or not isinstance(S, Box):
+            a, b = bounds_on_set(self.V, S)
+            low, high = max(low, a), min(high, b)
+        return low, high
 
     def _largest_on(self, rows, level: float, max_boxes: int = 100_000) -> np.ndarray:
         """Per row ``h`` a proven bound of ``h z`` over the states with V <= ``level``."""
@@ -1661,6 +1757,12 @@ class Certificate:
                     return top
                 # the set is cut off by the state set: boxes can be sharper than either bound
                 return np.minimum(top, self._largest_by_boxes(rows, level, max_boxes))
+        bounded = np.all(np.isfinite(np.r_[p.domain_box.lo, p.domain_box.hi]))
+        if isinstance(self.V, PolynomialFunction) and not (bounded and p.n <= 3):
+            top = largest_on_level(self.V, level, rows, p.domain, p.domain_box)
+            if not bounded:
+                return top
+            return np.minimum(top, self._largest_by_boxes(rows, level, max_boxes // 5))
         return self._largest_by_boxes(rows, level, max_boxes)
 
     def _whole_level_set(self, level: float) -> bool:
@@ -1724,11 +1826,12 @@ class Certificate:
 
     # -- conclusions
 
-    def safety(self, safe=None, level: float | None = None, start=None) -> Guarantee:
+    def safety(self, safe=None, level: float | None = None, start=None, avoid=()) -> Guarantee:
         """Every run that starts with :math:`V \\le \\ell` (``level``, default that of the
         inequality) keeps :math:`V \\le \\ell` for ever, and so stays in ``safe`` (a polytope or a
         box; None: only the level set itself). ``start``: a set of first states that must lie in the
-        level set. R-0295, item 2."""
+        level set. ``avoid``: a set, or a list of sets, that no run enters: :math:`V > \\ell` on the
+        box around each of them, inside the state set. R-0295, item 2."""
         self._one_system("safety")
         self._need_every_state("safety")
         level = self._level(level)
@@ -1748,9 +1851,14 @@ class Certificate:
                     f"the states with V <= {level:g} are not proven to be safe: some may lie "
                     "outside"
                 )
+        avoid = [avoid] if hasattr(avoid, "contains") else list(avoid)
+        for S in avoid:
+            if not self.smallest_value(S) > level:
+                raise CertificateNotProven(f"a set to avoid may have states with V <= {level:g}")
         return self._guarantee(
             SpecificationSatisfied("safety"),
-            f"from every state with V <= {level:g}; barrier function",
+            f"from every state with V <= {level:g}; barrier function"
+            + (f"; never enters the {len(avoid)} given set(s) to avoid" if avoid else ""),
             (Citation(TAB, "Sec. 6.2, fixed points of the safety game; induction over the steps"),),
             level,
             over,

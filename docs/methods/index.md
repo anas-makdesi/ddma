@@ -137,5 +137,6 @@ samari2026smallgain
 meyer2018compositional
 besselink2012model
 dogadin2024optimal
+samari2024trajectory
 bound-estimators
 ```
