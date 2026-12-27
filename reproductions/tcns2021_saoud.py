@@ -24,6 +24,7 @@ from __future__ import annotations
 import numpy as np
 
 from ddma.benchmarks import traffic_ring as tr
+from ddma.core import Box, LinearSystem, split_system
 from ddma.methods.approximate_composition import (
     Composition,
     TableComponent,
@@ -117,11 +118,13 @@ def traffic(cells, length, start, sequences=True):
 
     lights, none = np.array([[0.0], [1.0]]), np.zeros((1, 0))
     lo, hi = (2.0, 5.0, 5.0, 5.0), 25.0
-    spec = [((0,), lights), ((), none), ((1,), lights), ((2,), lights)]
-    comps = [cell_component(f, J, J, i, lo[i], hi, cells, U, c) for i, (c, U) in enumerate(spec)]
+    system = LinearSystem(A, B, state_space=Box(lo, [hi] * 4), input_space=Box([0] * 3, [1] * 3))
+    network = split_system(system)  # one part per section
+    inputs = (lights, none, lights, lights)
+    comps = [cell_component(network, J, J, i, lo[i], hi, cells, U) for i, U in enumerate(inputs)]
     if sequences:
         comps[0] = sequence_component(A[0, 0], B[0, 0] * lights[:, 0], length, start, inputs=lights)
-    net = Composition(tuple(comps), u_index=tuple(c for c, _ in spec))
+    net = Composition(tuple(comps), u_index=network.input_index)
     safe = [np.ones(c.n_states, bool) for c in comps]
     if sequences:
         y, e = comps[0].outputs[:, 0], comps[0].error

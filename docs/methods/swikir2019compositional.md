@@ -18,7 +18,7 @@ abstraction of the network, and its error is a maximum over the parts. It does n
 
 ## System class and what ddma builds
 
-$x^+ \in f(x, u) + [w^-, w^+]$ in discrete time with bounds on the derivatives of $f$. The parts are the smallest groups of states that share no input.
+$x^+ \in f(x, u) + [w^-, w^+]$ in discrete time with bounds on the derivatives of $f$. The parts come from a {class}`~ddma.core.Network`: wired by {func}`~ddma.core.interconnect`, or one system taken apart by {func}`~ddma.core.split_system` (by default into the smallest groups of states that share no input). No input may move two parts.
 
 - {func}`~ddma.methods.small_gain.compose` is the source's theorem for any gains $c\, s^p$, with the smallest possible scaling of the parts.
 - {func}`~ddma.methods.small_gain.network_error` computes the error from the derivative bounds. By default it solves $e = \Gamma e + s/2$ ($s$: grid step, $\Gamma$: sizes of the derivatives). This is never larger than the source's bound [elementary, R-0157].
@@ -26,13 +26,17 @@ $x^+ \in f(x, u) + [w^-, w^+]$ in discrete time with bounds on the derivatives o
 - {func}`~ddma.methods.small_gain.linear_function` and {func}`~ddma.methods.small_gain.stabilizing_feedback` are the source's constants for linear parts.
 
 ```python
+import numpy as np
+
 from ddma.benchmarks import circular_rooms
+from ddma.core import split_system
 from ddma.methods.small_gain import network_safety
 
 ring = circular_rooms.rooms(1000)
 J_lo, J_hi = circular_rooms.jacobian_bounds(ring.state_space)
+network = split_system(ring, depends=np.maximum(abs(J_lo), abs(J_hi)))  # one part per room
 controller = network_safety(
-    lambda x, u: ring.step(x, u, None),
+    network,
     J_lo,
     J_hi,
     ring.state_space,  # 19 to 21 degrees in every room
