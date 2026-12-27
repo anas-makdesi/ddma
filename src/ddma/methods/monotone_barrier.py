@@ -45,7 +45,8 @@ __all__ = [
 ]
 
 #: a barrier value counts as at most 0 only below minus this number, and as positive only above
-#: it, which is far above the rounding error of one evaluation of a network of the sizes used here
+#: it. For states of ordinary size this is far above the rounding error of one evaluation of a
+#: network of the sizes used here (about 1e-16); with states of 1e8 it is not, so choose the units
 MARGIN = 1e-9
 
 
@@ -177,7 +178,9 @@ class MonotoneBarrier:
         return self.network(x_hat) + self.shift
 
     def contains_state(self, x) -> np.ndarray:
-        """Which rows of states lie in :math:`S_0 = \\{z : \\mathcal B(z, -z) \\le 0\\}`."""
+        """Which rows of states have :math:`\\mathcal B(z, -z) \\le 0`. For the certified set
+        :math:`S_0` they must also lie in the tightened safe box
+        (:meth:`CertifiedBarrier.contains`)."""
         return self(lift(np.atleast_2d(np.asarray(x, float)))) <= 0
 
 
@@ -217,10 +220,10 @@ def _best(barrier, model, x_hat, inputs, chunk=100_000):
 @dataclass(frozen=True)
 class Check:
     """Result of :func:`certify`: ``holds``, the number of state boxes that got an input
-    (``boxes``) and of boxes looked at (``visited``), the smallest box side used
-    (``smallest``), the upper end of the region that was covered (``region``), when it fails the
-    corners of boxes that were not settled (``failed``), and what was checked (``barrier``,
-    ``model``)."""
+    (``boxes``) and of boxes looked at (``visited``), the longest side of the smallest box that
+    got an input (``smallest``), the upper end of the region that was covered (``region``), when
+    it fails the corners of boxes that were not settled (``failed``), and what was checked
+    (``barrier``, ``model``, ``inputs``)."""
 
     holds: bool
     boxes: int
@@ -230,6 +233,7 @@ class Check:
     failed: np.ndarray
     barrier: MonotoneBarrier
     model: HierarchicalModel
+    inputs: np.ndarray
 
 
 def _region(model) -> np.ndarray:
@@ -261,13 +265,17 @@ def certify(
     A box [p, q] is dropped when it holds no nonempty interval or when the barrier is above
     ``MARGIN`` at its lower corner (then it is above 0 on the whole box). It is done when it lies in
     the tightened safe set and one input takes its upper corner to a barrier value of at most
-    ``-MARGIN``. Any other box is halved, down to the side ``smallest``."""
-    inputs = np.atleast_2d(np.asarray(inputs, float))
+    ``-MARGIN``. Any other box is halved, down to the side ``smallest``.
+
+    The weights of the network are made read-only, so that the result stays true."""
+    inputs = np.atleast_2d(np.array(inputs, float))
+    inputs.setflags(write=False)
     n, m = model.concrete.n_x, model.concrete.n_u
     U = model.tight_inputs
     slack = 1e-12 * (1 + np.abs(U.hi) + np.abs(U.lo))
     if (
         inputs.shape[1] != 2 * m
+        or not np.all(np.isfinite(inputs))
         or np.any(inputs[:, :m] > U.hi + slack)
         or np.any(-inputs[:, m:] < U.lo - slack)
         or np.any(inputs[:, :m] + inputs[:, m:] < 0)
@@ -275,12 +283,16 @@ def certify(
         raise ValueError("inputs must be nonempty intervals inside the tightened input box")
     if barrier.network.n_in != 2 * n:
         raise ValueError("the barrier must take the abstract state")
+    if not np.isfinite(barrier.shift):
+        raise ValueError("the shift of the barrier must be finite")
+    for part in (*barrier.network.weights, *barrier.network.biases):
+        part.setflags(write=False)
     c, d = model.corner, _region(model)
     hi = d[None].copy()
     lo = -np.concatenate([d[n:], d[:n]])[None]
     last = np.zeros(1, int)  # the best input known for each box, handed down when it is halved
     done = visited = turn = 0
-    side = float((hi - lo).max())
+    side = float("inf")
     failed = np.empty((0, 2 * n))
     while len(hi):
         visited += len(hi)
@@ -288,7 +300,7 @@ def certify(
         lo = np.maximum(lo, -np.hstack([hi[:, n:], hi[:, :n]]))
         keep = np.all(lo <= hi, axis=1)
         lo, hi, last = lo[keep], hi[keep], last[keep]
-        keep = barrier(lo) <= MARGIN if len(lo) else np.zeros(0, bool)
+        keep = ~(barrier(lo) > MARGIN) if len(lo) else np.zeros(0, bool)
         lo, hi, last = lo[keep], hi[keep], last[keep]
         if not len(hi):
             break
@@ -305,6 +317,8 @@ def certify(
                 ok[again] = value <= -MARGIN
         turn += 1
         done += int(ok.sum())
+        if ok.any():
+            side = min(side, float((hi[ok] - lo[ok]).max(axis=1).min()))
         lo, hi, last = lo[~ok], hi[~ok], last[~ok]
         if not len(hi):
             break
@@ -322,11 +336,11 @@ def certify(
         axis = np.where(first, across.argmax(axis=1), width.argmax(axis=1))
         rows = np.arange(len(hi))
         cut = np.where(first, c[axis], 0.5 * (lo[rows, axis] + hi[rows, axis]))
-        side = min(side, float(width.max(axis=1).min()))
         lo2, hi1 = lo.copy(), hi.copy()
         lo2[rows, axis], hi1[rows, axis] = cut, cut
         lo, hi, last = np.vstack([lo, lo2]), np.vstack([hi1, hi]), np.tile(last, 2)
-    return Check(not len(failed) and done > 0, done, visited, side, d, failed, barrier, model)
+    holds = not len(failed) and done > 0
+    return Check(holds, done, visited, side, d, failed, barrier, model, inputs)
 
 
 # ------------------------------------------------------------------------------------ learning
@@ -489,7 +503,10 @@ def _late(rng, count, size):
 
 @dataclass(frozen=True, eq=False)
 class CertifiedBarrier:
-    """A barrier that passed :func:`certify`, with the model, the inputs and the check."""
+    """A barrier that passed :func:`certify`, with the model, the inputs and the check.
+
+    The certified initial set :math:`S_0` holds the states z of the tightened safe box with
+    :math:`\\mathcal B(z, -z) \\le 0`."""
 
     barrier: MonotoneBarrier
     model: HierarchicalModel
@@ -499,6 +516,9 @@ class CertifiedBarrier:
     def __post_init__(self):
         if self.check.barrier is not self.barrier or self.check.model is not self.model:
             raise ValueError("the check belongs to another barrier or model")
+        if not np.array_equal(self.inputs, self.check.inputs):
+            raise ValueError("the check was made with other inputs")
+        object.__setattr__(self, "inputs", self.check.inputs)  # the read-only ones
         if not self.check.holds:
             raise ValueError("the check of the barrier did not succeed")
 
@@ -508,15 +528,16 @@ class CertifiedBarrier:
         relation, _ = self.model.as_abstraction().guarantees
         return Guarantee(
             SpecificationSatisfied(
-                "from every state of S_0 the state stays in the safe box and the input in U at "
-                "every step, for every disturbance in W",
+                "from every state z of the tightened safe box with B(z, -z) <= 0 the state stays "
+                "in the safe box and the input in U at every step, for every disturbance in W",
             ),
             assumptions=(
                 Assumption(
                     "barrier",
-                    "conditions (21) and (23), checked at the corners of boxes; "
-                    f"{self.check.boxes} boxes cover S",
-                    parameters={"boxes": self.check.boxes, "smallest_side": self.check.smallest},
+                    "conditions (21) and (23) for the states that one step from the tightened "
+                    f"safe set can reach, checked at the corners of {self.check.boxes} boxes, with "
+                    "abstract inputs that are nonempty intervals inside U_eta",
+                    parameters={"boxes": self.check.boxes, "smallest_box": self.check.smallest},
                 ),
                 Assumption(
                     "rounding",
@@ -530,8 +551,7 @@ class CertifiedBarrier:
         )
 
     def contains(self, x) -> np.ndarray:
-        """Which rows of states lie in the certified initial set :math:`S_0` (inside the tightened
-        safe box)."""
+        """Which rows of states lie in the certified initial set :math:`S_0`."""
         x = np.atleast_2d(np.asarray(x, float))
         return np.asarray(self.model.tight_safe.contains(x), bool) & self.barrier.contains_state(x)
 
@@ -551,7 +571,8 @@ class CertifiedBarrier:
         return u, has
 
     def safe_cells(self, x_hat, cells) -> np.ndarray:
-        """Which rows of ``cells`` (:func:`input_cells`) are certified at one abstract state."""
+        """Which rows of ``cells`` (:func:`input_cells`, not checked here) lead from one abstract
+        state of S into S again."""
         x_hat = np.asarray(x_hat, float).reshape(1, -1)
         return self.barrier(self.model.step(x_hat, np.atleast_2d(cells))) <= 0
 
@@ -651,12 +672,14 @@ class HierarchicalController:
         """Start at the concrete state ``x``."""
         self.state = None
         c, x = self.certified, np.asarray(x, float).reshape(-1)
-        x_hat = lift(x) if x_hat is None else np.asarray(x_hat, float).reshape(-1)
+        x_hat = lift(x) if x_hat is None else np.array(x_hat, float).reshape(-1)
         n = len(x)
         inside = np.all(x_hat <= c.model.corner) and np.all(x_hat[:n] + x_hat[n:] >= 0)
-        if not inside or c.barrier(x_hat)[0] > 0:
+        if not inside or not c.barrier(x_hat)[0] <= 0:
             raise ValueError(f"the abstract state {x_hat} is not in the certified set")
-        if c.model.tracking.value(x, x_hat) > c.model.tracking.radius:
+        # the rounding of the midpoint, which would decide when the radius is 0
+        room = 1e-12 * (c.model.tracking.radius + c.model.tracking.size(np.abs(x_hat).max()))
+        if c.model.tracking.value(x, x_hat) > c.model.tracking.radius + room:
             raise ValueError("the state is too far from the abstract state")
         self.state = x_hat
 
@@ -666,7 +689,7 @@ class HierarchicalController:
             raise RuntimeError("call start first")
         c = self.certified
         value, arg = _best(c.barrier, c.model, self.state[None], c.inputs)
-        if value[0] > 0:
+        if not value[0] <= 0:
             raise RuntimeError("no input keeps the abstract state: the check does not cover it")
         u_hat = c.inputs[arg[0]]
         u = c.model.interface.concrete_inputs(x, self.state, u_hat)

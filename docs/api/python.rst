@@ -1464,7 +1464,7 @@ learned monotone barrier with a finite check (Makdesi, Zamani and Jafarpour, CDC
 .. autofunction:: ddma.methods.monotone_hierarchy.embed
 .. autofunction:: ddma.methods.monotone_hierarchy.track
 .. autoclass:: ddma.methods.monotone_hierarchy.Tracking
-   :members: distance, value, decrease, to_dict
+   :members: distance, value, size, decrease, to_dict
 .. autoclass:: ddma.methods.monotone_hierarchy.HierarchicalModel
    :members: tight_safe, tight_inputs, corner, interface, step, as_abstraction
 

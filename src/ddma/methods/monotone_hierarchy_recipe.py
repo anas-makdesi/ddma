@@ -17,7 +17,7 @@ from ..core import Box, Citation
 from ..core.builders import Scope
 from ..core.statespace import LinearSystem
 from .monotone_barrier import learn_barrier
-from .monotone_hierarchy import SOURCE, HierarchicalModel, track
+from .monotone_hierarchy import SOURCE, HierarchicalModel, linear_output, track
 
 __all__ = ["feedback_gain", "model_of"]
 
@@ -71,6 +71,8 @@ def _applies(b):
         return "needs an input"
     if np.any(s.D):
         return "needs an output that does not depend on the input"
+    if not linear_output(s):
+        return "needs the output C x"
     if s.measurement_noise is not None:
         return "needs the exact state"
     if s.n_w and (s.disturbance is None or not isinstance(s.disturbance.support, Box)):
@@ -104,7 +106,7 @@ def _applies(b):
         (
             ComplexityStep(
                 "labels",
-                "one linear program per training state",
+                "linear programs, one per training state",
                 None,
                 "derived: ddma.methods.monotone_barrier.safety_values",
             ),

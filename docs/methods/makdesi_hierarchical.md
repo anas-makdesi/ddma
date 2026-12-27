@@ -24,14 +24,15 @@ By hand: $x^+ = -0.5\,x + u + w$ with $|w| \le 0.1$, from $x \in [0, 1]$ with $u
 
 $$V(x, \hat x) = \lVert x - P \hat x \rVert_M, \qquad V^+ \le (1 - \alpha) V + \gamma_w, \qquad \text{so } V \le \bar\gamma_w = \gamma_w / \alpha \text{ is never left.}$$
 
-**3. Control the monotone model.** Shrink the safe box by the largest error $\delta$ and the input box by the largest correction $\eta$. In what is left, look for a *monotone barrier*: a function $\mathcal B$ that never decreases when $\hat x$ grows, such that every interval with $\mathcal B \le 0$ lies in the shrunk box and has an input after which $\mathcal B \le 0$ again. One step from the upper corner of a box of intervals then decides for the whole box, so finitely many corners prove it for all states. The function is a small neural network with non-negative weights.
+**3. Control the monotone model.** Shrink the safe box by the largest error $\delta$ and the input box by the largest correction $\eta$. In what is left, look for a *monotone barrier*: a function $\mathcal B$ that never decreases when $\hat x$ grows, such that every interval with $\mathcal B \le 0$ (among those that one step from the shrunk box can reach) lies in the shrunk box and has an input after which $\mathcal B \le 0$ again. One step from the upper corner of a box of intervals then decides for the whole box, so finitely many corners prove it for all states. The function is a small neural network with non-negative weights.
 
 ## Assumptions and guarantee
 
 - The matrices are known, the state is read exactly, the sets are boxes.
 - $A + BK$ is stable, and something is left of both boxes after shrinking.
-- **Guarantee** (Prop. 2): from every $x_0$ in $S_0 = \{z : \mathcal B(z, -z) \le 0\}$ the state stays in the safe box and the input in its box, at every step, for every disturbance. The controller keeps the abstract state as memory.
-- The training proves nothing. Only the check counts. It works with ordinary computer numbers and a margin of $10^{-9}$; rounding is not certified, and the guarantee says so.
+- **Guarantee** (Prop. 2): from every $x_0$ in the certified initial set $S_0$ (the states $z$ of the shrunk box with $\mathcal B(z, -z) \le 0$) the state stays in the safe box and the input in its box, at every step, for every disturbance. The controller keeps the abstract state as memory.
+- The training proves nothing. Only the check counts. It works with ordinary computer numbers and a margin of $10^{-9}$; rounding is not certified, and the guarantee says so. The margin suits states of ordinary size, not values like $10^8$.
+- A constant offset, $x^+ = A x + B u + E w + c$, is allowed. The source does not have it. It moves the state and the midpoint by the same amount, so their distance stays as it is.
 
 **What ddma had to choose.** The paper does not print how its network was trained or which boxes its check used. In ddma, a linear program labels random intervals (how far must the shrunk box be widened so that some inputs keep the interval in it for 20 steps?), a network is fitted to the labels, and the training goes on with intervals where the conditions fail. The check covers all intervals that one step from the shrunk box can reach; boxes are halved until each one is settled. The gain $K$ is given by the user; the comparison takes the best of seven linear-quadratic regulators.
 

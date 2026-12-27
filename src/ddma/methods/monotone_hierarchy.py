@@ -37,6 +37,7 @@ from ..core import (
 )
 from ..core.decrease import Decrease
 from ..core.relations import Distance, Precision, Relation
+from ..core.statespace import _FeedthroughOutput, _LinearOutput, identity_output
 from .approximate_bisimulation import LevelSetWitness, _common_output_space
 from .hierarchical_control import LinearInterface
 
@@ -68,11 +69,24 @@ def _bounded_box(S, name: str) -> Box:
     return S
 
 
+def linear_output(system) -> bool:
+    """Whether the outputs of a :class:`~ddma.core.statespace.LinearSystem` are those of its
+    matrices C and D."""
+    own = system.output_map
+    return (
+        own is None
+        or own is identity_output
+        or isinstance(own, (_LinearOutput, _FeedthroughOutput))
+    )
+
+
 def _check_concrete(system) -> None:
     if not isinstance(system, LinearSystem) or not is_discrete_time(system):
         raise ValueError("needs a linear system in discrete time")
     if np.any(system.D):
         raise ValueError("the output must not depend on the input")
+    if not linear_output(system):
+        raise ValueError("the output must be C x, not a map of its own")
     if system.measurement_noise is not None:
         raise ValueError("the interface needs the exact state, without measurement noise")
     if system.n_w:
@@ -139,6 +153,10 @@ class Tracking:
         x_a = np.asarray(x_a, float)
         return float(self.distance(x_c, _half(len(x_a) // 2) @ x_a))
 
+    def size(self, r: float) -> float:
+        """The largest :math:`\\|e\\|_M` with every :math:`|e_i| \\le r`, or a little more."""
+        return float(r * np.sqrt(np.abs(self.M).sum()))
+
     def decrease(self) -> Decrease:
         """:math:`V^+ \\le (1 - \\alpha) V + \\gamma_w` as a :class:`~ddma.core.Decrease`."""
         return Decrease(1.0 - self.rate, self.disturbance_gain)
@@ -171,14 +189,14 @@ def track(system: LinearSystem, K, Q_lyap, *, M=None) -> Tracking:
     _check_concrete(system)
     A, B, C, E = (np.asarray(X, float) for X in (system.A, system.B, system.C, system.E))
     n, m = system.n_x, system.n_u
-    K = np.asarray(K, float).reshape(m, n)
-    Q = np.asarray(Q_lyap, float).reshape(n, n)
+    K = np.array(K, float).reshape(m, n)
+    Q = np.array(Q_lyap, float).reshape(n, n)
     if not np.allclose(Q, Q.T) or np.linalg.eigvalsh(Q)[0] <= 0:
         raise ValueError("Q_lyap must be symmetric positive definite")
     A_K = A + B @ K
     if np.max(np.abs(np.linalg.eigvals(A_K))) >= 1:
         raise ValueError("A + B K must be Schur stable")
-    M = _lyapunov(A_K, Q + C.T @ C) if M is None else np.asarray(M, float).reshape(n, n)
+    M = _lyapunov(A_K, Q + C.T @ C) if M is None else np.array(M, float).reshape(n, n)
     if not np.allclose(M, M.T, rtol=1e-12, atol=0) or np.linalg.eigvalsh(M)[0] <= 0:
         raise ValueError("M must be symmetric positive definite")
     checks = (
@@ -196,6 +214,8 @@ def track(system: LinearSystem, K, Q_lyap, *, M=None) -> Tracking:
         gain = float(np.sqrt(max(np.linalg.eigvalsh(E.T @ M @ E)[-1], 0.0))) * half
     radius = gain / alpha
     inv = np.linalg.inv(M)
+    for part in (K, Q, M):
+        part.setflags(write=False)
     return Tracking(
         system,
         M,
@@ -303,11 +323,15 @@ class HierarchicalModel:
             assumptions=assumptions,
             sources=(source,),
             status="published",
-            note="the radius covers the unmeasured disturbance and does "
+            note="a constant c, which the source does not have, moves both midpoint and state by c "
+            "and leaves their distance as it is; the radius covers the unmeasured disturbance and does "
             "not depend on the abstract input",
         )
         error = Guarantee(
-            ErrorBound(metric="||y_k - y_hat_k||_2 at every step", value=t.radius),
+            ErrorBound(
+                metric="||y_k - y_hat_k||_2 at every step, when V is at most this at the start",
+                value=t.radius,
+            ),
             depends_on=(holds,),
             sources=(source,),
             status="published",

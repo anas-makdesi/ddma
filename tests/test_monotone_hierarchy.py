@@ -139,6 +139,50 @@ def test_parts_that_do_not_belong_together_are_refused(certified):
         mb.CertifiedBarrier(replace(c.barrier), c.model, c.inputs, c.check)
 
 
+def test_a_certificate_cannot_be_changed_afterwards(certified):
+    c = certified
+    with pytest.raises(ValueError, match="other inputs"):
+        mb.CertifiedBarrier(c.barrier, c.model, 5 * c.inputs, c.check)
+    for part in (c.inputs, c.barrier.network.biases[0], c.model.tracking.K):
+        with pytest.raises(ValueError, match="read-only"):
+            part += 1.0
+    K = np.diag([-3.0, -2.0])
+    t = mh.track(ENTRY.system, K, 10 * np.eye(2))
+    K *= 5
+    np.testing.assert_array_equal(t.K, np.diag([-3.0, -2.0]))
+
+
+def test_values_that_are_not_numbers_are_refused(certified):
+    c = certified
+    with pytest.raises(ValueError, match="tightened input"):
+        mb.certify(c.barrier, c.model, np.vstack([c.inputs, np.full((1, 4), np.nan)]))
+    with pytest.raises(ValueError, match="finite"):
+        mb.certify(replace(c.barrier, shift=np.nan), c.model, c.inputs)
+
+
+def test_an_output_map_is_refused():
+    s = replace(one_state(), output_map=lambda x: 100 * x)
+    with pytest.raises(ValueError, match="map of its own"):
+        mh.track(s, [[-1.5]], [[10.0]])
+
+
+def test_start_without_a_disturbance():
+    """The radius is 0, so the midpoint has to be the state, up to rounding."""
+    unit = Box([-1.0], [1.0])
+    s = LinearSystem([[0.8]], [[0.5]], unit, unit)
+    m = mh.HierarchicalModel(s, unit, mh.track(s, [[-1.5]], [[10.0]]))
+    assert m.tracking.radius == 0
+    barrier = hand_barrier(0.8, 0.4)
+    inputs = mb.input_cells(m)
+    controller = mb.HierarchicalController(
+        mb.CertifiedBarrier(barrier, m, inputs, mb.certify(barrier, m, inputs, smallest=1e-3))
+    )
+    assert 0.5 * (0.3 - 0.1) != 0.1
+    controller.start([0.1], [0.3, 0.1])
+    with pytest.raises(ValueError, match="too far"):
+        controller.start([0.1 + 1e-9], [0.3, 0.1])
+
+
 def test_record_of_the_relation(certified):
     record = certified.model.as_abstraction()
     assert record.relation.kind == "simulation_function" and record.relation.left == "abstract"
@@ -184,6 +228,16 @@ def test_labels_against_the_exact_value_for_one_state():
     assert v[0] < 0 and abs(v[1]) < 1e-7 and v[2] > 0.09
 
 
+def hand_barrier(r, s):
+    """x_1 + x_2 + 4 max(x_1 - s, 0) + 4 max(x_2 - s, 0) - r, for x_1 and x_2 below 2."""
+    first = np.vstack([np.eye(2), [[0, 0]] * 4])
+    # convex units are max(y, 0): x_1 - s and x_2 - s; two concave ones carry x_1, x_2 below 2
+    W = np.zeros((6, 2))
+    W[0], W[1], W[2], W[3] = first[0], first[1], first[0], first[1]
+    b = np.array([-s, -s, -2.0, -2.0, 0, 0])
+    return mb.MonotoneBarrier(mb.MonotoneNetwork([W, [[4, 4, 1, 1, 0, 0]]], [b, [4.0 - r]]))
+
+
 def test_check_with_a_barrier_known_by_hand():
     """B(x) = x_1 + x_2 + 4 max(x_1 - s, 0) + 4 max(x_2 - s, 0) - r for one state.
 
@@ -192,24 +246,16 @@ def test_check_with_a_barrier_known_by_hand():
     m = one_state_model()
     c = float(m.corner[0])
 
-    def barrier(r, s):
-        first = np.vstack([np.eye(2), [[0, 0]] * 4])
-        # convex units are max(y, 0): x_1 - s and x_2 - s; two concave ones carry x_1, x_2 below 2
-        W = np.zeros((6, 2))
-        W[0], W[1], W[2], W[3] = first[0], first[1], first[0], first[1]
-        b = np.array([-s, -s, -2.0, -2.0, 0, 0])
-        return mb.MonotoneBarrier(mb.MonotoneNetwork([W, [[4, 4, 1, 1, 0, 0]]], [b, [4.0 - r]]))
-
     x = np.array([[0.3, 0.1], [c, -0.2]])
     by_hand = x.sum(axis=1) + 4 * np.maximum(x - 0.4, 0).sum(axis=1) - 0.8
-    np.testing.assert_allclose(barrier(0.8, 0.4)(x), by_hand)
+    np.testing.assert_allclose(hand_barrier(0.8, 0.4)(x), by_hand)
     inputs = mb.input_cells(m, 5)
-    good = mb.certify(barrier(0.8, 0.4), m, inputs, smallest=1e-3)
+    good = mb.certify(hand_barrier(0.8, 0.4), m, inputs, smallest=1e-3)
     assert good.holds and good.boxes > 0
     # widths up to 0.4 grow: 0.8 * 0.4 + 0.1 = 0.42
-    assert not mb.certify(barrier(0.4, 0.4), m, inputs, smallest=1e-3).holds
+    assert not mb.certify(hand_barrier(0.4, 0.4), m, inputs, smallest=1e-3).holds
     # a set that reaches past the tightened box is refused although it could be kept
-    past = mb.certify(barrier(1.6, 0.9), m, inputs, smallest=1e-3)
+    past = mb.certify(hand_barrier(1.6, 0.9), m, inputs, smallest=1e-3)
     assert not past.holds and np.any(past.failed > m.corner)
 
 
