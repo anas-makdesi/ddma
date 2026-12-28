@@ -6,7 +6,8 @@ small-gain condition (Thm. 5.5) that the network never enters the unsafe regions
 
 1. the printed numbers are put into the paper's own condition (5.12)/(5.4). They do not satisfy it,
    and no other gains can repair it (R-0331, item 4): the condition makes B tend to 0 along every
-   run, but the smallest value of B is 39.88 in the first example, 1.99998 and 12.9996 in the second;
+   run, but the smallest value of B is 39.88 for the rooms, and 1.99998 and 12.9996 for the
+   oscillators;
 2. the conclusion is proven in another way, with the same functions (for the
    oscillators with an own controller and a level 0.01 lower): each part keeps its
    own set {B <= level} (ddma.methods.network_certificates);
