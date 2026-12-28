@@ -78,6 +78,32 @@ Say the right door is the one in front of the robot with probability 0.7, and ot
 
 {func}`~ddma.synthesis.noisy_readings.safety_plan` finds plans for staying in a set. Both functions check a {class}`~ddma.core.Plan` of your own with `plan=`.
 
+## Without a time limit
+
+With `horizon=None` the plan may go through its lines again and again:
+
+```python
+r = reach_avoid_plan(model, [False, False, True, False], horizon=None, start=start)
+r.average, r.plan.n_lines  # above 0.9999, about 20
+```
+
+The simplest plan of this kind: look until one room leads by two looks, then take its exit. Say the lead is 0. Two looks later it is decided rightly with probability $0.85^2 = 0.7225$, wrongly with $0.15^2 = 0.0225$, and otherwise the lead is 0 again. So the plan leaves rightly with probability $0.7225 / (0.7225 + 0.0225) = 0.970$. A lead of three looks gives 0.995.
+
+```python
+from ddma.core import Plan
+
+lead = Plan(  # lines: lead 0, A leads by one, B leads by one, exit A, exit B
+    np.array([LOOK, LOOK, LOOK, EXIT_A, EXIT_B]),
+    np.array([[1, 2], [3, 0], [0, 4], [3, 3], [4, 4]]),
+)
+reach_avoid_plan(model, [False, False, True, False], None, None, start, plan=lead).lower[:2]
+# [0.970, 0.970]
+```
+
+- **The check is a proof** for this plan, also with ranges and for "reached and known" (new in this form: `R-0282`). It does not iterate until little changes; it solves the plan as a set of linear equations and checks the result.
+- **The search is not.** Whether a plan with a wanted probability exists cannot be decided in general, so `best` is only true if the plan reaches the ceiling. ddma improves a plan line by line (`hansen1998solving`).
+- `safety_plan(..., horizon=None)` looks for plans that stay in a set for ever.
+
 ## A real system: a room and its thermometer
 
 The temperature $x$ of a room is a real number, and so is the reading $y$ of the thermometer:
@@ -147,6 +173,7 @@ No controller does better than 0.945, not even one that sees the temperature its
 - **Outside the grid** nothing is known: every reading may come there with any probability. Choose the grid at least as large as the safe set.
 - **The errors must be independent** from step to step. Every input must be allowed in every cell, because the controller does not know the cell.
 - The number of cells grows quickly with the dimension of the state, as in {doc}`stochastic`.
+- **Without a time limit**: `plan_bounds(model, None, target=..., safe=...)`. A room that starts around 17 degrees should come into 20.5 to 21.5 degrees without leaving 15 to 25 (40 cells, 12 reading intervals): proven 0.674 within 10 steps, 0.856 within 40 and 0.995 without a limit; in simulation 0.996 after 200 steps. The controller then has no number of steps of its own, so `simulate` needs `steps`. To stay in a bounded set *for ever* has probability 0 with normal noise.
 
 The example is the heated room of Lesser and Oishi 2017 with other noise sizes ({doc}`../methods/lesser2017approximate`).
 
@@ -193,7 +220,8 @@ kalman_bounds(estimate, cells, 8, account="margins", **goal).proven  # 0.971
 - **How the error of the estimate is counted.** The state is spread around the estimate like a bell curve whose width is known beforehand. By default ddma counts the risk without a fixed distance (new, reviewed: `R-0281`). `account="margins"` is the published way: keep a fixed distance from everything ([R-0235](../theory/R-0235.md)).
 - **Which one is larger?** Mostly the default. It can prove less when a danger lasts many steps: for the room above it proves 0.821, while the finite model of the state proves 0.904. If `account="margins"` proves more, raise `pieces`. Every number is right for its own controller, so take the largest.
 - **Inputs**: by default the controller steers the estimate to a point, which needs a box of inputs that can move every coordinate. `inputs=[[0.0], [1.0]]` is for a finite list such as heater off and on.
-- **Limits**: linear, normal noise, one known model, a time limit.
+- **Without a time limit**: `kalman_bounds(estimate, cells, None, **goal)` (new: `R-0283`). After some steps the filter hardly changes any more, and one table serves for all later steps. Waiting costs nothing, so the controller may wait long for a small gain. Staying safe for ever is refused, and so is `account="margins"`.
+- **Limits**: linear, normal noise, one known model.
 
 `r.controller` holds the filter and the table: `decide(k, mean)`, `inputs`, `update(k, mean, u, y)`, and `simulate(runs, rng)`. More examples, up to six coordinates, are in {doc}`../methods/badings2023correct`.
 
@@ -203,6 +231,6 @@ kalman_bounds(estimate, cells, 8, account="margins", **goal).proven  # 0.971
 - `search="beliefs"` keeps only plans that are best for some probability of the state that can occur. It is certain to find the best average when all probabilities are exactly known and nothing had to be dropped.
 - `search="auto"` tries to be certain and otherwise takes good plans it found. The proven numbers never depend on the search.
 - The check has (states) x (lines of the plan) states.
-- Only goals within $N$ steps so far.
+- Without a time limit the search is a heuristic; see above.
 
 An outside check: {func}`ddma.tools.probabilistic.prism.check_readings` asks PRISM for bounds on the best average, for exactly known probabilities.

@@ -17,6 +17,7 @@ from ddma.core import (
     FinitePointPartition,
     FiniteSet,
     GaussianNoise,
+    LinearSystem,
     NoisySensor,
     Plan,
     SampledNoise,
@@ -225,6 +226,37 @@ def test_reach_avoid_with_partly_covered_cells(must_know):
             else:
                 ok = success(x, target, avoid)
             assert lower - 0.012 <= ok.mean() <= upper + 0.012
+
+
+@pytest.mark.parametrize("must_know", [False, True])
+def test_heated_room_without_a_limit(must_know):
+    """Reach 20.5 to 21.5 degrees, never outside 15 to 25, a thermometer with errors of size 1."""
+    nominal = LinearSystem(
+        [[0.9833]], [[0.8]], Box([-np.inf], [np.inf]), FiniteSet([[0.0], [1.0]]), c=[0.1]
+    )
+    system = StochasticSystem.from_nominal(nominal, GaussianNoise(0.0, std=[0.5]))
+    model = interval_abstraction(
+        system, GRID([15.0], [25.0], [20]), FinitePointPartition([[0.0], [1.0]])
+    )
+    s = sensed_abstraction(
+        model, NoisySensor(GaussianNoise(0.0, std=[1.0])), GRID([15.0], [25.0], [12])
+    )
+    target, safe, start = Box([20.5], [21.5]), Box([15.0], [25.0]), GaussianNoise(17.0, std=[0.7])
+    goal = dict(target=target, safe=safe, start=start, must_know=must_know, search="beliefs")
+    r = plan_bounds(s, None, **goal)
+    assert r.horizon is None and "R-0282" in r.guarantee.results
+    assert r.average > plan_bounds(s, 5, limit=60, **goal).average
+    assert r.average > (0.15 if must_know else 0.95)
+    rng = np.random.default_rng(0)
+    with pytest.raises(ValueError, match="steps"):
+        r.controller.simulate(np.full((2, 1), 17.0), rng)
+    x, lines = r.controller.simulate(start.sample(rng, 5000), rng, steps=200)
+    inside = (x[..., 0] >= 20.5) & (x[..., 0] <= 21.5)
+    if must_know:  # what counts is where the system is when the plan ends
+        inside &= r.controller.plan.inputs[lines] < 0
+    out = (x[..., 0] < 15) | (x[..., 0] > 25)
+    before = np.arange(x.shape[1]) < np.where(out.any(1), out.argmax(1), x.shape[1])[:, None]
+    assert r.average <= (inside & before).any(axis=1).mean() + 0.02
 
 
 def test_speed_is_not_measured():

@@ -1450,6 +1450,42 @@ Check, grow and find sets that a monotone system can keep, from their corners (S
 .. autoclass:: ddma.methods.monotone_invariants.PairConeModel
    :members: guarantee, successor_box
 
+Hierarchical control through a monotone model (``ddma.methods.monotone_hierarchy``)
+-----------------------------------------------------------------------------------
+
+The monotone embedding of a linear system, the bound on how far the system is from it, and a
+learned monotone barrier with a finite check (Makdesi, Zamani and Jafarpour, CDC 2026); see
+:doc:`../methods/makdesi_hierarchical`.
+
+.. automodule:: ddma.methods.monotone_hierarchy
+   :no-members:
+
+.. autofunction:: ddma.methods.monotone_hierarchy.lift
+.. autofunction:: ddma.methods.monotone_hierarchy.embed
+.. autofunction:: ddma.methods.monotone_hierarchy.track
+.. autoclass:: ddma.methods.monotone_hierarchy.Tracking
+   :members: distance, value, size, decrease, to_dict
+.. autoclass:: ddma.methods.monotone_hierarchy.HierarchicalModel
+   :members: tight_safe, tight_inputs, corner, interface, step, as_abstraction
+
+.. automodule:: ddma.methods.monotone_barrier
+   :no-members:
+
+.. autoclass:: ddma.methods.monotone_barrier.MonotoneNetwork
+.. autofunction:: ddma.methods.monotone_barrier.fit_monotone_network
+.. autoclass:: ddma.methods.monotone_barrier.MonotoneBarrier
+   :members: contains_state
+.. autofunction:: ddma.methods.monotone_barrier.input_cells
+.. autofunction:: ddma.methods.monotone_barrier.certify
+.. autoclass:: ddma.methods.monotone_barrier.Check
+.. autofunction:: ddma.methods.monotone_barrier.safety_values
+.. autofunction:: ddma.methods.monotone_barrier.refine
+.. autofunction:: ddma.methods.monotone_barrier.learn_barrier
+.. autoclass:: ddma.methods.monotone_barrier.CertifiedBarrier
+   :members: guarantee, contains, safe_input, safe_inputs, safe_cells, area
+.. autoclass:: ddma.methods.monotone_barrier.HierarchicalController
+   :members: start, act
+
 Contracts in continuous time (``ddma.methods.continuous_contracts``)
 --------------------------------------------------------------------
 
@@ -3113,12 +3149,12 @@ Finite random models seen through noisy readings (see :doc:`../guides/noisy-read
 .. autoclass:: ddma.core.ReadingModel
    :members: n_states, n_inputs, n_readings, one_law
 .. autoclass:: ddma.core.Readings
-   :members: n_states, n_readings, n_inputs, mean, bounds
+   :members: n_states, n_readings, n_inputs, mean, bounds, extreme, excess, confined
 .. autoclass:: ddma.core.IntervalReadings
 .. autoclass:: ddma.core.Plan
    :members: n_lines, first_line, next_line, tidied
 .. autoclass:: ddma.core.PlanTransitions
-   :members: mean, row, support
+   :members: mean, row, support, extreme, excess, confined, to_markov, embedded
 
 .. automodule:: ddma.synthesis.noisy_readings
    :no-members:
@@ -3153,9 +3189,10 @@ Controllers that act on the estimate of a Kalman filter (:doc:`../methods/bading
 .. automodule:: ddma.core.gaussian_filter
    :no-members:
 .. autoclass:: ddma.core.GaussianFilter
-   :members: n_x, step, predict, update, mean_system, read, to_dict
+   :members: n_x, step, late_steps, predict, update, mean_system, read, to_dict
 .. autoclass:: ddma.core.FilterStep
    :members: spread
+.. autoclass:: ddma.core.LateSteps
 
 .. automodule:: ddma.core.gaussian_boxes
    :no-members:
@@ -3171,7 +3208,7 @@ Controllers that act on the estimate of a Kalman filter (:doc:`../methods/bading
 .. autoclass:: ddma.methods.kalman_abstraction.KalmanBounds
    :members: at
 .. autoclass:: ddma.methods.kalman_abstraction.KalmanController
-   :members: start, decide, inputs, update, simulate
+   :members: start, decide, inputs, update, simulate, endless
 
 .. automodule:: ddma.core.unlimited
    :no-members:
@@ -3232,6 +3269,7 @@ What a finite random model proves about a random system (wave 6; see
 .. autofunction:: ddma.core.register_distance_reader
 .. autofunction:: ddma.core.output_gaps
 .. autoclass:: ddma.core.RandomDistance
+.. autoclass:: ddma.core.ComparedSystems
 .. autoclass:: ddma.core.GapChances
    :members: at, average_bound
 .. autoclass:: ddma.core.FiniteDistance
@@ -3250,6 +3288,12 @@ What a finite random model proves about a random system (wave 6; see
 .. autoclass:: ddma.core.CoupledRun
    :members: input, observe
 .. autofunction:: ddma.core.certificate_chance
+.. automodule:: ddma.core.distance_chains
+   :no-members:
+.. autofunction:: ddma.core.chain_distances
+.. autofunction:: ddma.core.convert_distance
+.. autoclass:: ddma.core.ChainedRun
+   :members: input, observe, left_inputs, model_state
 .. automodule:: ddma.core.goal_transfer
    :no-members:
 .. autofunction:: ddma.core.carry_probability

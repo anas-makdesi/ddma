@@ -22,9 +22,10 @@ probabilities are only known to lie in sets.
   .. math:: \\min_{\\gamma \\in \\Gamma(q, \\pi(s))} \\sum_{q'} \\gamma(q')
      \\min_{o \\in O(\\pi(s), q')} \\sum_y o(y)\\, V(q', \\eta(s, y)).
 
-  It is a :class:`~ddma.core.StochasticTransitions`, so the solvers for N steps check a plan
-  without any change. Theory register R-0234; the product is that of `galesloot2025pessimistic`,
-  Def. 4, which has exact readings, here with sets for the readings too.
+  It is a :class:`~ddma.core.StochasticTransitions`, so the solvers for N steps, those without a
+  time limit (R-0282) and those for temporal goals check a plan without any change. Theory register
+  R-0234; the product is that of `galesloot2025pessimistic`, Def. 4, which has exact readings, here
+  with sets for the readings too.
 
 **The adversary** picks the distributions anew at every step and may know the state, the line of
 the plan and the whole past. A sensor with one fixed but unknown quality is therefore covered,
@@ -41,11 +42,21 @@ Finding plans is in :mod:`ddma.synthesis.noisy_readings`. The class structure is
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cached_property
 
 import numpy as np
 
 from .finite import ExplicitTransitions
-from .finite_stochastic import SUM_TOLERANCE, StochasticTransitions
+from .finite_stochastic import (
+    SUM_TOLERANCE,
+    MarkovTransitions,
+    ShiftedTransitions,
+    StochasticTransitions,
+    _rows_of,
+    _take,
+    _weight_table,
+)
+from .unlimited import product_above
 
 __all__ = ["IntervalReadings", "Plan", "PlanTransitions", "ReadingModel", "Readings"]
 
@@ -55,7 +66,8 @@ class Readings:
     entered, a non-empty set :math:`O(p, q')` of distributions of the reading.
 
     A subclass implements :attr:`n_states`, :attr:`n_readings`, :attr:`n_inputs`, :meth:`mean`
-    and :meth:`bounds`."""
+    and :meth:`bounds`, and for goals without a time limit :meth:`extreme`, :meth:`excess` and
+    :meth:`confined`."""
 
     #: whether every set holds exactly one distribution
     one_law = False
@@ -84,6 +96,23 @@ class Readings:
         """The smallest and the largest probability of each reading, (|Q|, |Y|) each."""
         raise NotImplementedError  # pragma: no cover - abstract
 
+    def extreme(self, V, p: int, highest: bool = False) -> np.ndarray:
+        """Distributions that attain :meth:`mean`, in the shape of ``V`` (lines, |Q|, |Y|): one
+        table of values per line."""
+        raise NotImplementedError(f"{type(self).__name__} has no extreme(): give a time limit")
+
+    def excess(self, V, p: int) -> np.ndarray:
+        """(lines, |Q|): at least the highest mean of ``V`` (lines, |Q|, |Y|), also against the
+        rounding of the sum, and exactly 0 where every reading that can come has the value 0 (as
+        :meth:`ddma.core.StochasticTransitions.excess`)."""
+        raise NotImplementedError(f"{type(self).__name__} has no excess(): give a time limit")
+
+    def confined(self, wanted, p: int) -> tuple[np.ndarray, np.ndarray]:
+        """``(can, seen)`` for a mask ``wanted`` (lines, |Q|, |Y|): whether some distribution of
+        :math:`O(p, q')` gives only wanted readings (lines, |Q|), and which readings such
+        distributions give (lines, |Q|, |Y|)."""
+        raise NotImplementedError(f"{type(self).__name__} has no confined(): give a time limit")
+
 
 class IntervalReadings(Readings):
     """A lower and an upper bound on the probability of each reading.
@@ -109,7 +138,7 @@ class IntervalReadings(Readings):
         self.one_law = bool(np.array_equal(lower, upper))
         if self.one_law:
             lower = upper = lower / lo[..., None]
-        self._lower, self._upper = lower, upper
+        self._lower, self._upper, self._tables = lower, upper, {}
 
     @property
     def n_states(self) -> int:
@@ -152,6 +181,44 @@ class IntervalReadings(Readings):
         extra[:, 0] += np.maximum(left - gap.sum(axis=1), 0.0)
         extra[:, -1] += np.minimum(left, 0.0)
         return np.einsum("qy,qy->q", lo + extra, v)
+
+    def _table(self, p: int, copies: int):
+        """The sets as an interval model, one pair per line and state and one successor per
+        reading, so that choices follow the same rules for rounding as those among next states."""
+        key = (p if self._lower.ndim == 3 else 0, copies)
+        if key not in self._tables:
+            if len(self._tables) > 50:
+                self._tables.clear()
+            self._tables[key] = _weight_table(*(np.tile(a, (copies, 1)) for a in self.bounds(p)))
+        return self._tables[key]
+
+    def extreme(self, V, p: int, highest: bool = False) -> np.ndarray:
+        """The distributions described in :meth:`mean`, each probability with a relative error of
+        a few units of rounding (:meth:`ddma.core.IntervalTransitions.extreme`)."""
+        V = np.asarray(V, float)
+        if self.one_law:
+            return np.broadcast_to(self.bounds(p)[0], V.shape)
+        rows = np.arange(V.shape[0] * V.shape[1])
+        _, idx, prob = self._table(p, len(V)).extreme(V.ravel(), highest, rows)
+        out = np.zeros(V.size)
+        out[idx] = prob
+        return out.reshape(V.shape)
+
+    def excess(self, V, p: int) -> np.ndarray:
+        """See :meth:`Readings.excess`."""
+        V = np.asarray(V, float)
+        n = V.shape[0] * V.shape[1]
+        out = self._table(p, len(V)).excess(V.ravel(), np.zeros(n), np.arange(n))
+        return out.reshape(V.shape[:2])
+
+    def confined(self, wanted, p: int) -> tuple[np.ndarray, np.ndarray]:
+        """Possible when every other reading has the lower bound 0 and the upper bounds of the
+        wanted ones sum to at least 1 (up to a rounding error of 1e-9)."""
+        lower, upper = self.bounds(p)
+        can = ~(~wanted & (lower > 0)).any(axis=2)
+        can &= (upper * wanted).sum(axis=2) >= 1 - SUM_TOLERANCE
+        free = self._table(p, 1)._free_mass()[0, : self.n_states] > 0
+        return can, wanted & can[..., None] & (upper > 0) & ((lower > 0) | free[:, None])
 
 
 @dataclass(frozen=True, eq=False)
@@ -377,6 +444,142 @@ class PlanTransitions(StochasticTransitions):
             for y, s_next in enumerate(self.plan.following[s]):
                 out[:, s_next] += joint[:, y]
         return out.ravel()
+
+    # -------------------------------------------------------------- without a time limit
+    # A step has two halves: first the next state is drawn and the line stays, then the reading
+    # is drawn and the line changes. Both halves ask one question for all lines at once.
+    @cached_property
+    def _moves(self) -> StochasticTransitions:
+        """The first half: from :math:`(q, s)` to :math:`(q', s)`."""
+        L, T = self.plan.n_lines, self.model.transitions
+        pairs = np.flatnonzero(self._enabled)
+        q, s = np.divmod(pairs, L)
+        ask = 1, pairs, q * T.n_inputs + self.plan.inputs[s], L, s
+        try:
+            return T.embedded(*ask)
+        except NotImplementedError:
+            return ShiftedTransitions(T, *ask)
+
+    def _looks(self):
+        """``(input, its lines, the lines that follow them)`` for the second half."""
+        for p in np.unique(self.plan.inputs[self.plan.inputs >= 0]):
+            lines = np.flatnonzero(self.plan.inputs == p)
+            yield int(p), lines, self.plan.following[lines]
+
+    def extreme(self, V, highest: bool = False, pairs=None):
+        """See :meth:`ddma.core.StochasticTransitions.extreme`: the extreme reading at every next
+        state, then the extreme next state for these means (R-0282, item 1)."""
+        return self._extreme_about(V, None, highest, pairs)
+
+    def _extreme_about(self, V, centre, highest: bool, pairs):
+        V, pairs = self._values(V), self._pairs(pairs)
+        n, L = self.model.n_states, self.plan.n_lines
+        centre = V[pairs] if centre is None else np.asarray(centre, float)
+        V = V.reshape(n, L)
+        W, state, after, chance = np.zeros((n, L)), [], [], []
+        for p, lines, following in self._looks():
+            values = V[:, following].transpose(1, 0, 2)  # (lines, |Q|, |Y|)
+            o = self.model.readings.extreme(values, p, highest)
+            W[:, lines] = (o * values).sum(axis=2).T
+            i, q, y = np.nonzero(o)
+            state.append(q * L + lines[i])
+            after.append(q * L + following[i, y])
+            chance.append(o[i, q, y])
+        ptr, half, gamma = self._moves._extreme_about(W.ravel(), centre, highest, pairs)
+        if not pairs.size:
+            return ptr, half, gamma
+        # put the halves together; readings that lead to the same line are added up
+        size = n * L
+        key, back = np.unique(
+            np.concatenate(state) * size + np.concatenate(after), return_inverse=True
+        )
+        chance = np.bincount(back.ravel(), np.concatenate(chance))
+        first = np.append(0, np.cumsum(np.bincount(key // size, minlength=size)))
+        size_of, e = _take(first, half)
+        entry = _rows_of(size_of)
+        # two rare chances: their product must not vanish (R-0300, Rounding)
+        return size_of[ptr], key[e] % size, product_above(gamma[entry], chance[e])
+
+    def excess(self, V, centre, pairs) -> np.ndarray:
+        """See :meth:`ddma.core.StochasticTransitions.excess`: a bound for the readings at every
+        next state, then one for the next state (R-0282, item 1), so no choice between sums is
+        trusted."""
+        V, pairs = self._values(V), self._pairs(pairs)
+        centre = np.asarray(centre, float)
+        out, near = self._rough_excess(V, centre, pairs)
+        V = V.reshape(-1, self.plan.n_lines)
+        for c in np.unique(centre[near]):
+            at = near[centre[near] == c]
+            W = np.zeros(V.shape)
+            for p, lines, following in self._looks():
+                mine = np.isin(lines, pairs[at] % self.plan.n_lines)
+                if mine.any():
+                    values = (V - c)[:, following[mine]].transpose(1, 0, 2)
+                    W[:, lines[mine]] = self.model.readings.excess(values, p).T
+            out[at] = self._moves.excess(W.ravel(), np.zeros(at.size), pairs[at])
+        return out
+
+    def confined(self, label, pairs=None):
+        """See :meth:`ddma.core.StochasticTransitions.confined`: the next state must allow a
+        reading that leads to a line with the label (R-0282, item 1)."""
+        label, pairs = np.asarray(label), self._pairs(pairs)
+        if label.shape != (self.n_states,):
+            raise ValueError(f"label must have {self.n_states} entries")
+        return self._confined_to(label, label[pairs], pairs)
+
+    def _confined_to(self, label, want, pairs):
+        label, want, pairs = np.asarray(label), np.asarray(want), np.asarray(pairs, np.int64)
+        n, L = self.model.n_states, self.plan.n_lines
+        table = label.reshape(n, L)
+        can, keys = np.zeros(pairs.size, bool), [np.zeros(0, np.int64)]
+        for w in np.unique(want):
+            at = np.flatnonzero(want == w)
+            used = np.unique(pairs[at] % L)
+            may, reach = np.zeros((n, L), np.int64), np.zeros((n * L, L), bool)
+            for p, lines, following in self._looks():
+                mine = np.isin(lines, used)
+                lines, following = lines[mine], following[mine]
+                if lines.size:
+                    wanted = table[:, following].transpose(1, 0, 2) == w
+                    may[:, lines], read = (
+                        a.T if a.ndim == 2 else a for a in self.model.readings.confined(wanted, p)
+                    )
+                    i, q, y = np.nonzero(read)
+                    reach[q * L + lines[i], following[i, y]] = True
+            if not may.any():
+                continue
+            ok, ptr, half = self._moves._confined_to(
+                may.ravel(), np.ones(at.size, np.int64), pairs[at]
+            )
+            can[at] = ok
+            entry, line = np.nonzero(reach[half])
+            row = at[ok][_rows_of(ptr)][entry]
+            keys.append(np.unique(row * self.n_states + half[entry] // L * L + line))
+        key = np.sort(np.concatenate(keys))
+        count = np.bincount(key // self.n_states, minlength=pairs.size)[can]
+        return can, np.append(0, np.cumsum(count)), key % self.n_states
+
+    def to_markov(self) -> MarkovTransitions:
+        """The same model as a table, when every probability is exactly known."""
+        if not self.one_law:
+            raise ValueError("the pairs of this model have sets of distributions")
+        pairs = self._pairs(None)
+        ptr, idx, prob = self.extreme(np.zeros(self.n_states), False, pairs)
+        key, back = np.unique(pairs[_rows_of(ptr)] * self.n_states + idx, return_inverse=True)
+        prob = np.minimum(np.bincount(back.ravel(), prob, key.size), 1.0)
+        count = np.bincount(key // self.n_states, minlength=self.n_states)
+        return MarkovTransitions(1, np.append(0, np.cumsum(count)), key % self.n_states, prob)
+
+    def embedded(self, n_inputs: int, at, pairs, stride: int, shift) -> StochasticTransitions:
+        """See :meth:`ddma.core.StochasticTransitions.embedded`."""
+        if self.one_law:
+            return self.to_markov().embedded(n_inputs, at, pairs, stride, shift)
+        return ShiftedTransitions(self, n_inputs, at, pairs, stride, shift)
+
+    def _unlimited(self, goal, free, policy, safety: bool, upper: bool):
+        if self.one_law:
+            return self.to_markov()._unlimited(goal, free, policy, safety, upper)
+        return super()._unlimited(goal, free, policy, safety, upper)
 
     def _contains(self, pair: int, gamma, tol: float) -> bool:
         if self.one_law:

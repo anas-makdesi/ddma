@@ -1,5 +1,5 @@
 """Controllers that act on the estimate of a Kalman filter, with a proven probability of success
-(Badings, Poonawala, Stoelinga and Jansen 2023, `badings2023correct`; R-0235, R-0281).
+(Badings, Poonawala, Stoelinga and Jansen 2023, `badings2023correct`; R-0235, R-0281, R-0283).
 
 A linear system with Gaussian noise is seen only through a noisy linear sensor. The controller runs
 a Kalman filter (:class:`~ddma.core.GaussianFilter`). Its estimate :math:`\\mu_k` is known, and it
@@ -17,6 +17,10 @@ The estimate is not the state. Two ways to account for the difference:
     the readings. Mostly the larger number; it can be the smaller one when a danger lasts many steps
     or when ``pieces`` is small.
 
+**Without a time limit** (``horizon=None``; new: R-0283). Only with ``account="risk"`` and a target.
+The first steps have a table each; all later ones share one, because the filter settles. Every run
+ends: it reports the target or is given up.
+
 Both prove **reached and known** (:data:`ddma.core.REACHED_AND_KNOWN`): the controller names the
 moment at which the system is in the target. That includes "reached".
 
@@ -32,13 +36,13 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..core.gaussian_boxes import GridLanding, _parts, set_probability_bounds
-from ..core.gaussian_filter import GaussianFilter
+from ..core.gaussian_filter import GaussianFilter, LateSteps
 from ..core.guarantees import Citation, Guarantee, ValueBounds
 from ..core.noise import Normal1D
 from ..core.partitions import FinitePointPartition
 from ..core.random_abstraction import _steps, interval_abstraction
 from ..core.rectangular import RectangularPartition
-from ..core.sets import Box
+from ..core.sets import Box, UnionSet
 from .target_point_abstraction import _enabled_targets
 
 __all__ = ["KalmanBounds", "KalmanController", "error_margin", "kalman_bounds"]
@@ -46,6 +50,9 @@ __all__ = ["KalmanBounds", "KalmanController", "error_margin", "kalman_bounds"]
 BADINGS = "badings2023correct"
 #: entries of the table of a controller that are not inputs
 STOP, NONE = -1, -2
+#: without a time limit: a small cost per step (R-0283), and when the search for a better table
+#: stops (gain per sweep, number of sweeps)
+STEP_COST, SMALL_GAIN, SWEEPS = 1e-10, 1e-8, 20_000
 
 
 def error_margin(cov, beta: float) -> float:
@@ -99,7 +106,8 @@ def _in_any(boxes, mu) -> np.ndarray:
 
 @dataclass(frozen=True, eq=False)
 class KalmanController:
-    """A Kalman filter and one table of inputs per step.
+    """A Kalman filter and one table of inputs per step. Without a time limit (``endless``) the last
+    table is used for ever.
 
     ``cells`` are the cells of the table: with ``account="risk"`` the parts of the cells of the
     grid. ``table[k][q]`` is the number of the point to steer to, or of the input, for an estimate
@@ -115,6 +123,11 @@ class KalmanController:
     guarantee: Guarantee
 
     @property
+    def endless(self) -> bool:
+        """Whether there is no time limit."""
+        return self.guarantee.claim.horizon is None
+
+    @property
     def seen(self):
         """What the controller sees (:class:`ddma.core.Observation`)."""
         return self.filter.seen
@@ -128,6 +141,8 @@ class KalmanController:
         mean = np.atleast_2d(np.asarray(mean, float))
         out = np.full(len(mean), NONE)
         inside = self.cells.contains(mean)
+        if self.endless:
+            k = min(k, len(self.table) - 1)
         if inside.any() and k < len(self.table):
             out[inside] = self.table[k][self.cells.index_of(mean[inside])]
         if self.sets is not None:  # margins: first the moved sets, then the cell
@@ -150,13 +165,20 @@ class KalmanController:
         """The estimate at step ``k`` after the input ``u`` and the reading ``y``."""
         return self.filter.update(k, mean, u, y)
 
-    def simulate(self, runs: int, rng, x0=None):
+    def simulate(self, runs: int, rng, x0=None, steps: int | None = None):
         """``runs`` simulated runs: ``(states, estimates, ended)`` with shapes (runs, N + 1, n),
-        (runs, N + 1, n) and (runs,). The first state is drawn from the start of the filter unless
-        given: one state for all runs, or one per run. ``ended``: the step at which the controller
-        stopped and reported the target, or -1. States after a run has ended or was given up are
+        (runs, N + 1, n) and (runs,). ``N`` is the time limit; without one give ``steps``. The first
+        state is drawn from the start of the filter unless given: one state for all runs, or one per
+        run. ``ended``: the step at which the controller stopped and reported the target, or -1.
+        States after a run has ended or was given up are
         NaN."""
         F, N = self.filter, self.guarantee.claim.horizon
+        if self.endless:
+            if steps is None:
+                raise ValueError("without a time limit give the number of steps to simulate")
+            N = _steps(steps)
+        elif steps is not None:
+            raise ValueError("steps is for controllers without a time limit")
         X = F.start.sample(rng, runs) if x0 is None else np.array(x0, float)
         if X.shape not in ((F.n_x,), (1, F.n_x), (runs, F.n_x)):
             raise ValueError(f"x0 must be one state or {runs} rows with {F.n_x} coordinates")
@@ -199,7 +221,7 @@ class KalmanBounds:
     loss: float
     controller: KalmanController
     guarantee: Guarantee
-    horizon: int
+    horizon: int | None
 
     def at(self, mean) -> np.ndarray:
         """``lower`` for first estimates in the rows of ``mean``; 0 outside the grid."""
@@ -240,7 +262,36 @@ class _Steering:
     def best(self, k: int, value, landing) -> tuple:
         """The best mean of ``value`` (one number per box of the grid ``landing``) at step ``k`` and
         the point that gives it, per cell."""
-        mean = GridLanding(self.filter.step(k).factor, landing.edges, self.axes).mean(value)
+        return self._best(
+            GridLanding(self.filter.step(k).factor, landing.edges, self.axes).mean(value)
+        )
+
+    def late(self, late: LateSteps, landing):
+        """As :meth:`best`, for all late steps at once: a function of ``value``."""
+        edges, near = landing.edges, late.jump_near
+        if np.any(near > 0):  # strips along the edges, where the box is in doubt
+            edges = []
+            for e, r in zip(landing.edges, near):
+                if r > 0 and 2.1 * r >= np.diff(e).min():
+                    raise ValueError("the cells are too small for the late steps of this filter")
+                edges.append(np.sort(np.concatenate([e - r, e + r])) if r > 0 else e)
+        chances = GridLanding(late.factor, edges, self.axes)
+
+        def best(value):
+            v = np.asarray(value, float).reshape(landing.shape)
+            for i, r in enumerate(near):
+                if r > 0:  # strip, inside, strip, ..., strip; 0 outside the grid
+                    v = np.moveaxis(v, i, 0)
+                    zero = np.zeros((1, *v.shape[1:]))
+                    out = np.empty((2 * len(v) + 1, *v.shape[1:]))
+                    out[1::2] = v
+                    out[::2] = np.minimum(np.concatenate([zero, v]), np.concatenate([v, zero]))
+                    v = np.moveaxis(out, 0, i)
+            return self._best(chances.mean(v))
+
+        return best
+
+    def _best(self, mean) -> tuple:
         mean = np.minimum(mean.ravel(), 1.0)
         size = np.diff(self.first)
         out, choice = np.zeros(size.size), np.full(size.size, NONE)
@@ -264,12 +315,20 @@ class _Choosing:
         self.points = self.inputs.points
 
     def best(self, k: int, value, landing) -> tuple:
+        return self.late(k, landing)(value)
+
+    def late(self, k, landing):
+        """As :meth:`best`, for one step or for all late steps at once: a function of ``value``."""
         # ``landing`` is the grid of the cells itself: `pieces` is for steering
         model = interval_abstraction(self.filter.mean_system(k), self.X, self.inputs)
         moves = model.abstract.stochastic_model()
-        # nothing is promised once the estimate is outside the grid
-        r = moves.best_input(np.append(np.ravel(value), 0.0), np.arange(self.X.n_cells))
-        return np.clip(r.mean, 0.0, 1.0), np.asarray(r.inputs)
+
+        def best(value):
+            # nothing is promised once the estimate is outside the grid
+            r = moves.best_input(np.append(np.ravel(value), 0.0), np.arange(self.X.n_cells))
+            return np.clip(r.mean, 0.0, 1.0), np.asarray(r.inputs)
+
+        return best
 
 
 def _used(*sets) -> np.ndarray:
@@ -302,9 +361,20 @@ def _clear(target, avoid, safe) -> bool:
     )
 
 
+def _shifted(S, near, sign: int):
+    """The boxes of ``S`` made larger (``sign`` 1) or smaller (-1) by ``near``; None if nothing is
+    left."""
+    boxes = [(p.lo - sign * near, p.hi + sign * near) for p in _parts(S)]
+    boxes = [Box(a, b) for a, b in boxes if np.all(a <= b)]
+    if not boxes:
+        return None
+    return boxes[0] if len(boxes) == 1 else UnionSet(boxes)
+
+
 def _by_risk(filter, X, N, moves, safe, target, avoid, pieces):
     """The recursion of R-0281. The best way to go on is found per cell,
-    risk and gain are taken per part of a cell."""
+    risk and gain are taken per part of a cell. Without a time limit (``N`` None) all late steps
+    share one table, found first (R-0283); the steps before follow as usual."""
     used = _used(safe, target, avoid)
     fine, parent = _split(X, pieces, used) if pieces > 1 else (X, None)
     # the sets concern the coordinates ``used`` only: one number per combination of these
@@ -314,7 +384,16 @@ def _by_risk(filter, X, N, moves, safe, target, avoid, pieces):
     lo, hi = seen.cell_boxes(np.arange(seen.n_cells))
 
     def bounds(k, S):
-        values = set_probability_bounds(filter.step(k).cov, S, lo, hi)
+        """Lowest and highest probability of ``S`` per part of a cell, at a step or at all late
+        steps."""
+        if isinstance(k, LateSteps):
+            within, around = (_shifted(S, k.near, sign) for sign in (-1, 1))
+            least = 0.0 if within is None else bounds_at(k.cov, within)[0] - k.miss
+            return [np.maximum(least, 0.0), np.minimum(bounds_at(k.cov, around)[1] + k.miss, 1.0)]
+        return bounds_at(filter.step(k).cov, S)
+
+    def bounds_at(cov, S):
+        values = set_probability_bounds(cov, S, lo, hi)
         return [np.broadcast_to(v.reshape(seen.shape), fine.shape).ravel() for v in values]
 
     def risk(k):
@@ -335,8 +414,20 @@ def _by_risk(filter, X, N, moves, safe, target, avoid, pieces):
         return bounds(k, target)[0] - (0.0 if clear else risky)
 
     clear = target is not None and _clear(target, avoid, safe)
-    table, V = [None] * (N + 1), None
-    for k in range(N, -1, -1):
+    if N is None:
+        late = filter.late_steps()
+        V, last = _late_table(
+            stop(late, risk(late)),
+            risk(late) + late.jump_miss + STEP_COST,
+            lambda best: tuple(map(spread, best)),
+            moves.late(late, fine),
+        )
+        N = late.first
+        table = [None] * N + [last]
+        steps = range(N - 1, -1, -1)
+    else:
+        table, V, steps = [None] * (N + 1), None, range(N, -1, -1)
+    for k in steps:
         risky = risk(k)
         gain, entry = stop(k, risky), np.full(fine.n_cells, STOP)
         if k < N:
@@ -347,6 +438,26 @@ def _by_risk(filter, X, N, moves, safe, target, avoid, pieces):
         entry[V <= 0.0] = NONE
         table[k] = entry.astype(np.int32)
     return V, table, fine
+
+
+def _late_table(stop, cost, spread, best) -> tuple:
+    """One table for all late steps and what it guarantees (R-0283, item 2). ``stop``: what stopping
+    collects; ``cost``: what going on costs; ``best``: the best way to go on for given values. The
+    search may end after any sweep."""
+    V = np.maximum(stop, 0.0)
+    for sweep in range(SWEEPS):
+        go, choice = spread(best(V))
+        go = np.where(choice >= 0, go - cost, -np.inf)
+        new = np.maximum(V, go)
+        if (new - V).max() <= SMALL_GAIN or sweep == SWEEPS - 1:
+            break
+        V = new
+    entry = np.where(stop >= V, STOP, choice)
+    entry[V <= 0.0] = NONE
+    # the claim rests on this comparison alone; it leaves half the cost of a step for rounding
+    if np.any((entry != STOP) & (V > 0.0) & (go < V - 0.5 * STEP_COST)):  # pragma: no cover
+        raise RuntimeError("the table for late steps failed its check")
+    return V, entry.astype(np.int32)
 
 
 def _by_margins(filter, X, N, moves, beta, target, avoid):
@@ -389,7 +500,7 @@ def _by_margins(filter, X, N, moves, beta, target, avoid):
 def kalman_bounds(
     filter: GaussianFilter,
     cells: RectangularPartition,
-    horizon: int,
+    horizon: int | None,
     *,
     safe=None,
     target=None,
@@ -409,6 +520,11 @@ def kalman_bounds(
     outside ``avoid`` and, if given, inside ``safe``. Each set is a :class:`~ddma.core.Box` (a side
     may be infinite) or a :class:`~ddma.core.UnionSet` of boxes. The sets are about the *state*, the
     ``cells`` are cells of the *estimate*.
+
+    ``horizon=None``: a target without a time limit. The success then still needs every state up to
+    the reported one outside ``avoid``, and the number is a lower bound of the probability to report
+    the target at *some* step. ``safe`` alone is refused: every step has some risk, and the sum
+    of the risks has no end.
 
     - ``inputs``: a finite list of inputs (rows). By default the input set of the system is a box
       and the inputs steer the expected estimate to one of the ``targets``, where that is possible
@@ -443,7 +559,17 @@ def kalman_bounds(
     for S in (safe, target, avoid):
         if S is not None and any(p.dim != filter.n_x for p in _parts(S)):
             raise ValueError(f"the sets must have {filter.n_x} coordinates")
-    N = _steps(horizon)
+    N = None if horizon is None else _steps(horizon)
+    if N is None and target is None:
+        raise NotImplementedError(
+            "staying safe without a time limit: each step has some risk and the risks add up "
+            "without end, so nothing can be proven this way; give a time limit"
+        )
+    if N is None and account == "margins":
+        raise NotImplementedError(
+            "account='margins' subtracts (1 - beta) once per step, which has no end without a time "
+            "limit; use account='risk'"
+        )
     if inputs is None:
         moves = _Steering(filter, cells, targets)
     elif targets is not None:
@@ -474,6 +600,9 @@ def kalman_bounds(
         V, table, cells = _by_risk(filter, cells, N, moves, safe, target, avoid, int(pieces))
         results = ("R-0235", "R-0281") + (() if inputs is None else ("R-0096", "R-0090"))
         note = "risk counted without a fixed distance (R-0281)"
+        if N is None:
+            results += ("R-0283",)
+            note += "; one table for all late steps (R-0283)"
     goal = "safety" if target is None else "reach-avoid-known"
     conditions = (
         "lower bound for this controller; the first state has the law of the start of the filter, "

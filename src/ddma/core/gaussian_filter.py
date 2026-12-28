@@ -30,14 +30,14 @@ from typing import Any
 
 import numpy as np
 
-from .noise import GaussianNoise
+from .noise import GaussianNoise, Normal1D
 from .observation import Observation
 from .sensors import NoisySensor
 from .sets import Box
 from .statespace import LinearSystem
 from .stochastic import StochasticSystem
 
-__all__ = ["FilterStep", "GaussianFilter"]
+__all__ = ["FilterStep", "GaussianFilter", "LateSteps"]
 
 
 @dataclass(frozen=True, eq=False)
@@ -59,6 +59,47 @@ class FilterStep:
     def spread(self) -> np.ndarray | None:
         """:math:`D_k`, the covariance of the jump of the estimate."""
         return None if self.factor is None else self.factor @ self.factor.T
+
+
+@dataclass(frozen=True, eq=False)
+class LateSteps:
+    """One description of all late steps of a :class:`GaussianFilter` (R-0283, item 1).
+
+    For every step :math:`k \\ge` ``first`` the error of the estimate, with the law
+    :math:`N(0, \\Sigma_k)`, can be drawn together with one of the law :math:`N(0, \\text{cov})`
+    such that coordinate :math:`i` of the two differs by at most ``near[i]``, except with a
+    probability of at most ``miss``. The same holds for the jump into step :math:`k + 1`, the law of
+    ``factor`` times a standard normal vector, ``jump_near`` and ``jump_miss``.
+
+    ``cov`` is :math:`\\Sigma` at the step ``first``, ``factor`` belongs to the step after it. The
+    laws of late steps come ever closer to each other but need not become equal; the other numbers
+    are tiny and pay for the difference. The distances are 0 where a small probability pays alone,
+    which is so whenever the matrix is invertible."""
+
+    first: int
+    cov: np.ndarray
+    factor: np.ndarray
+    near: np.ndarray
+    miss: float
+    jump_near: np.ndarray
+    jump_miss: float
+
+
+def _pay(cov, gap) -> tuple[np.ndarray, float]:
+    """``(near, miss)`` of :class:`LateSteps` for the law :math:`N(0, \\text{cov})` and all
+    covariances that differ from ``cov`` by at most ``gap`` (as matrices, on both sides)."""
+    from scipy.linalg import eigh
+
+    n = len(cov)
+    size = np.sqrt(np.maximum(np.diag(cov), 0.0))
+    unit = np.outer(size, size)
+    if np.all(unit > 0) and np.linalg.eigvalsh(cov / unit)[0] > 1e-9:
+        t = float(eigh(gap / unit, cov / unit, eigvals_only=True)[-1])
+        if t < 0.1:
+            # total variation distance (R-0283; `devroye2023total`, Sec. 2)
+            return np.zeros(n), t * np.sqrt(n / (8.0 * (1.0 - t)))
+    far, err = Normal1D(0.0, 1.0).mass(np.array(-np.inf), np.array(-8.0))
+    return 16.0 * np.sqrt(np.maximum(np.diag(gap), 0.0)), float(4 * n * (far + err))
 
 
 def _gaussian(law, what: str) -> GaussianNoise:
@@ -131,25 +172,94 @@ class GaussianFilter:
         """The :class:`FilterStep` of step ``k``, computed when first asked for."""
         if k != int(k) or k < 0:
             raise ValueError("k must be a whole number, 0 or more")
-        A, C = self.nominal.A, self.C
         while len(self._steps) <= k:
-            P = A @ self._steps[-1].cov @ A.T + self._w.cov
-            S = C @ P @ C.T + self._v.cov
-            S = 0.5 * (S + S.T)
-            try:
-                root = np.linalg.cholesky(S)
-            except np.linalg.LinAlgError:
-                raise ValueError(
-                    "a reading (or a combination of readings) without any randomness: leave it "
-                    "out or give the sensor a little noise"
-                ) from None
-            F = np.linalg.solve(root, C @ P).T
-            K = np.linalg.solve(root.T, F.T).T
-            # Joseph's form keeps the covariance symmetric and positive semidefinite
-            left = np.eye(self.n_x) - K @ C
-            cov = left @ P @ left.T + K @ self._v.cov @ K.T
-            self._steps.append(FilterStep(0.5 * (cov + cov.T), K, F))
+            self._steps.append(self._next(self._steps[-1].cov))
         return self._steps[k]
+
+    def _next(self, cov) -> FilterStep:
+        """The step after one with the covariance ``cov``."""
+        A, C = self.nominal.A, self.C
+        P = A @ cov @ A.T + self._w.cov
+        S = C @ P @ C.T + self._v.cov
+        S = 0.5 * (S + S.T)
+        try:
+            root = np.linalg.cholesky(S)
+        except np.linalg.LinAlgError:
+            raise ValueError(
+                "a reading (or a combination of readings) without any randomness: leave it "
+                "out or give the sensor a little noise"
+            ) from None
+        F = np.linalg.solve(root, C @ P).T
+        K = np.linalg.solve(root.T, F.T).T
+        # Joseph's form keeps the covariance symmetric and positive semidefinite
+        left = np.eye(self.n_x) - K @ C
+        cov = left @ P @ left.T + K @ self._v.cov @ K.T
+        return FilterStep(0.5 * (cov + cov.T), K, F)
+
+    def late_steps(self, tolerance: float = 1e-13, most: int = 5000) -> LateSteps:
+        """One description of all steps from some step on (:class:`LateSteps`, R-0283, item 1).
+
+        The covariances :math:`\\Sigma_k` come close to a limit but in general never reach it. ddma
+        waits until one step changes them by less than ``tolerance`` (relative; a larger one gives
+        an earlier ``first`` and larger distances) and then bounds all later ones. Raises ValueError
+        if the covariances do not settle within ``most`` steps, for example because a state that
+        grows is never read."""
+        from scipy.linalg import solve_discrete_lyapunov
+
+        k = 0
+        while True:
+            now, after = self.step(k).cov, self.step(k + 1)
+            size = self._size(now, after)
+            change = np.abs((after.cov - now) / np.outer(size, size)).max()
+            if change <= tolerance:
+                break
+            k += 1
+            if k > most or not size.max() < 1e50:
+                raise ValueError(f"the covariances of the filter do not settle within {most} steps")
+        n, A = self.n_x, self.nominal.A
+        after = self.step(k + 1)
+        loop = (np.eye(n) - after.gain @ self.C) @ A  # how an error of the estimate goes on
+        if np.abs(np.linalg.eigvals(loop)).max() >= 1.0 - 1e-9:
+            raise ValueError("the error of the estimate does not fade: the filter does not settle")
+        # unit = loop unit loop' + diag(size)^2, in the units given by ``size``
+        unit = solve_discrete_lyapunov(loop * size / size[:, None], np.eye(n))
+        unit = unit * np.outer(size, size)
+        width, held = 4 * n * max(change, 256 * n * np.finfo(float).eps), False
+        for _ in range(12):
+            low, high = now - width * unit, now + width * unit
+            try:
+                gaps = high - self._next(high).cov, self._next(low).cov - low
+            except (ValueError, np.linalg.LinAlgError):
+                break
+            held = all(
+                np.linalg.eigvalsh(g / np.outer(size, size))[0] >= 0.25 * width for g in gaps
+            )
+            if held:
+                break
+            width *= 4.0
+        if not held:
+            raise ValueError("no range found that holds all late covariances; lower the tolerance")
+        gap = high - low
+        jump_gap = A @ gap @ A.T + gap
+        return LateSteps(
+            k,
+            now,
+            after.factor,
+            *_pay(now, gap),
+            *_pay(after.spread, 0.5 * (jump_gap + jump_gap.T)),
+        )
+
+    def _size(self, cov, after: FilterStep) -> np.ndarray:
+        """Per coordinate the standard deviation against which changes and rounding are measured: of
+        the terms that make up the covariances, and a thousandth of the one at the start."""
+        A, K = self.nominal.A, np.abs(after.gain)
+        left = np.abs(np.eye(self.n_x) - after.gain @ self.C)
+        ahead = np.abs(A) @ np.abs(cov) @ np.abs(A).T + np.abs(self._w.cov)
+        terms = left @ ahead @ left.T + K @ np.abs(self._v.cov) @ K.T
+        parts = [np.diag(terms), np.diag(ahead), 1e-6 * np.diag(self.start.cov)]
+        size = np.sqrt(np.max(parts, axis=0))
+        top = size.max()
+        return np.maximum(size, 1e-8 * top) if top > 0 else np.ones(self.n_x)
 
     def predict(self, mean, u) -> np.ndarray:
         """:math:`A \\mu + B u + q + \\bar w` on rows."""
@@ -163,18 +273,26 @@ class GaussianFilter:
         ahead = self.predict(mean, u)
         return ahead + (np.asarray(y) - ahead @ self.C.T - self._v.mean) @ self.step(k).gain.T
 
-    def mean_system(self, k: int) -> StochasticSystem:
+    def mean_system(self, k: int | LateSteps) -> StochasticSystem:
         """The system that the estimate follows from step ``k - 1`` to step ``k``: a random system
         whose state the controller knows, so every method of ddma for such systems applies to
-        this step."""
-        if k < 1:
+        this step. For :class:`LateSteps`: one system for all late steps, up to the probability
+        ``jump_miss`` per step; refused (ValueError) if ``jump_near`` is not 0."""
+        late = isinstance(k, LateSteps)
+        if not late and k < 1:
             raise ValueError("the first step of the estimate is k = 1")
         n = self.n_x
         everywhere = Box(np.full(n, -np.inf), np.full(n, np.inf))
         nominal = replace(
             self.nominal, c=self.drift, state_space=everywhere, output_space=None, initial=None
         )
-        return StochasticSystem.from_nominal(nominal, GaussianNoise(0.0, self.step(k).spread))
+        if late and np.any(k.jump_near > 0):
+            raise ValueError(
+                "the jump of the estimate does not move it in every direction: one system for all "
+                "late steps is not available"
+            )
+        spread = k.factor @ k.factor.T if late else self.step(k).spread
+        return StochasticSystem.from_nominal(nominal, GaussianNoise(0.0, spread))
 
     def read(self, x, rng) -> np.ndarray:
         """One reading per row of ``x`` (for simulation)."""
