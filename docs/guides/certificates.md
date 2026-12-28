@@ -169,6 +169,12 @@ found.safety(start=first, avoid=avoid)  # for ever, for every system with these 
 
 The result holds for every state, not for most. It rests on the slope limits, and the guarantee names them. {doc}`../methods/bobiti2016sampling` has more, also the search for a controller from recorded data.
 
+## Only recorded runs: one new run, with a probability
+
+Now you know neither equations nor slope limits. You have recordings: 1000 times a robot started somewhere in the start area, at random, and moved for 100 steps. None hit the wall. Then a new run hits it with probability at most $1.15\,\%$, with confidence $99.999\,\%$. That is {func}`~ddma.core.count_runs`, and no function is needed for it.
+
+A function $V$ can say *why*: it is low on the start area, high at the wall, and along the runs it climbs too slowly to get there. It costs something, since it was chosen from the same runs, so its number is a little larger than the one of the count ([R-0322](../theory/R-0322.md)). Both speak about one new run from the same start area, drawn in the same way, for 100 steps. This is much less than the certificates above say: they hold for every state and for ever. {doc}`../methods/rickard2026datadriven` has the code.
+
 ## Relations and safe cells are certificates too
 
 A certificate is first a *set that is never left*. $\{V \le \ell\}$ is one way to write such a set. The pairs of a simulation relation are another, and so are the safe cells of a grid. {func}`~ddma.core.invariant_set` reads all of them in the same way: who is in, what is proven, and who chooses when.

@@ -2578,6 +2578,25 @@ Barrier functions, levels and controllers for a system known only from single st
 .. autofunction:: ddma.methods.sampled_certificates.find_controller
 .. autofunction:: ddma.methods.sampled_certificates.recording
 
+Certificates from whole recorded runs (``ddma.methods.run_certificates``)
+-------------------------------------------------------------------------
+
+A function that explains why recorded runs are good, and the chance that it explains one new run
+(Rickard, Abate and Margellos 2026; R-0322), always beside the plain count of good runs; see
+:doc:`../methods/rickard2026datadriven`.
+
+.. automodule:: ddma.methods.run_certificates
+   :no-members:
+
+.. autofunction:: ddma.methods.run_certificates.find_run_certificate
+.. autofunction:: ddma.methods.run_certificates.train_run_certificate
+.. autofunction:: ddma.methods.run_certificates.check_run_certificate
+.. autofunction:: ddma.methods.run_certificates.least_value
+.. autoclass:: ddma.methods.run_certificates.RunCertificate
+   :members: of, excess, explains
+.. autoclass:: ddma.methods.run_certificates.FoundRunCertificate
+   :members: guarantee
+
 Symbolic models of incrementally stable switched systems (``ddma.methods.switched_symbolic``)
 ---------------------------------------------------------------------------------------------
 
@@ -3786,6 +3805,15 @@ Certificate functions of one system or of two (see :doc:`../guides/certificates`
    :members: of, from_linear, possible, successor_box
 .. autoclass:: ddma.core.PolynomialFunction
    :members: of, bounds, at_most
+.. autoclass:: ddma.core.RunGoal
+   :members: met
+.. autofunction:: ddma.core.count_runs
+.. autoclass:: ddma.core.RunCount
+   :members: risk, guarantee
+.. autofunction:: ddma.core.count_bound
+.. autofunction:: ddma.core.compression_bound
+.. autofunction:: ddma.core.as_runs
+.. autoclass:: ddma.core.SatisfiedOnNewRun
 .. autoclass:: ddma.core.SystemFromSamples
    :members: disturbance_box, guarantee, to_dict
 .. autoclass:: ddma.core.PolynomialFeedback
