@@ -1,0 +1,4 @@
+oscillator: P as printed (difference 4e-05); every run from V <= 11.14 settles at 0 (printed: c1 = 1.78, c2 = 11.14)
+  V on the border of the forbidden set is at least 11.14; V first grows at 21.1
+two machines: P as printed (difference 1e-05); every run from V <= 0.86 settles at 0 (printed: c1 = 0.21, c2 = 0.86)
+  V on the border of the forbidden set is at least 0.86; V first grows at 10.7

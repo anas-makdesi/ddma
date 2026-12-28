@@ -236,6 +236,7 @@ from .guarantees import (
     RelationHolds,
     SatisfiedForMostStates,
     SatisfiedWithProbability,
+    SettlesAt,
     SettlesIn,
     SpecificationSatisfied,
     ValueBounds,
@@ -477,6 +478,7 @@ from .sets import (
     SupportFunction,
     UnionSet,
 )
+from .slope_check import SystemWithSlopes
 from .specifications import TemporalSpecification
 from .statespace import ContinuousTimeSystem, DiscreteTimeSystem, LinearSystem, rk4_step
 from .stepcount import StepCounted, with_step_counter
@@ -627,10 +629,12 @@ __all__ = [
     "SublevelCells",
     "SublevelWitness",
     "SystemFromSamples",
+    "SystemWithSlopes",
     "SystemPair",
     "certificate_rules",
     "check_certificate",
     "register_certificate_rule",
+    "SettlesAt",
     "SettlesIn",
     "Decrease",
     "barrier_decrease",

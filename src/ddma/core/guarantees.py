@@ -46,6 +46,7 @@ __all__ = [
     "ChainTransfer",
     "SpecificationSatisfied",
     "SatisfiedForMostStates",
+    "SettlesAt",
     "SettlesIn",
     "NoController",
     "ControlledInvariance",
@@ -348,6 +349,32 @@ class SettlesIn:
     def __post_init__(self):
         if not self.steps >= 0:
             raise ValueError("steps must be >= 0")
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
+
+
+@dataclass(frozen=True, eq=False)
+class SettlesAt:
+    """Every run of the closed loop from the states the result names comes closer and closer to
+    ``point``, and runs that start near it stay near it (asymptotic stability). From step ``steps``
+    on, :math:`V(x_k) \\le \\kappa^{k - \\text{steps}} \\ell` with ``kappa`` :math:`< 1` and
+    ``level`` :math:`\\ell`, for a certificate function :math:`V` that is 0 only at ``point``
+    (R-0328)."""
+
+    point: tuple
+    kappa: float
+    level: float
+    steps: int = 0
+    kind: str = field(default="settles_at", init=False)
+
+    def __post_init__(self):
+        object.__setattr__(self, "point", tuple(float(a) for a in self.point))
+        if not 0 <= self.kappa < 1:
+            raise ValueError("kappa must lie in [0, 1)")
+        if not (self.steps >= 0 and self.level >= 0):
+            raise ValueError("steps and level must be >= 0")
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""

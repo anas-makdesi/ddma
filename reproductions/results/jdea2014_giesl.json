@@ -1,0 +1,25 @@
+{
+  "linear programs": {
+    "first run": {
+      "radius": 0.386,
+      "share": 0.89
+    },
+    "second run": {
+      "radius": 0.386,
+      "share": 0.84
+    }
+  },
+  "linear example": {
+    "as stated": 0.0517,
+    "exchanged": 4e-05
+  },
+  "scalar example": 1.373,
+  "printed set": {
+    "after": [
+      -0.325,
+      0.7475
+    ],
+    "steps": 26,
+    "share": 0.44
+  }
+}

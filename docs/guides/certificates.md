@@ -147,6 +147,20 @@ kept.safety(avoid=Box([1.5], [2.0]))  # never enters [1.5, 2]
 
 {doc}`../methods/samari2024trajectory` looks for $V$ and for a controller, also when the system is only known from noisy measurements.
 
+## Settling at a point
+
+$x^+ = 0.5\,x + 0.125\,x^3$ on $[-1, 1]$: a run from 1 goes to 0.625, 0.343, 0.177, … Do all runs settle at 0 itself, not only near it? The slope of the map is between 0.5 and 0.875, and 0 goes to 0, so $(x^+)^2 \le 0.875^2\,x^2 = 0.765625\,x^2$. That is $V^+ \le \kappa V$ for $V = x^2$ with nothing added, also for the smallest $x$ ([R-0328](../theory/R-0328.md)).
+
+```python
+from ddma.core import Box, Decrease, PolynomialSystem, Quadratic, check_certificate
+
+cubic = PolynomialSystem.of(lambda x, u, w: [x[0] / 2 + x[0] ** 3 / 8], Box([-1], [1]))
+falls = check_certificate(cubic, Quadratic([[1.0]]), Decrease(0.8), rule="slopes")
+falls.settles_at().claim  # SettlesAt: V(x_k) <= 0.8^k
+```
+
+`settles_at` is the claim "closer and closer to 0"; `settles` (above) is "in this set from some step on" and also works with a disturbance. {doc}`../methods/giesl2014computation` looks for $V$, for a feedback, and for a large region from which runs settle.
+
 ## An unknown system: single steps and slope limits
 
 Nobody gives you the equation of the price $x$ of some product. But you may know that its slope is between 0.7 and 0.9 (a price that is 1 higher now is 0.7 to 0.9 higher next month), and you can look at single months: from 1.6 it goes to 1.78. Near 1.6 the next price can't be far from 1.78, so one step says something about a whole interval of prices. ddma cuts the state set into intervals (boxes, for more states) until a step proves each one: large ones where the margin is large, small ones where it is small ([R-0319](../theory/R-0319.md)).
@@ -195,9 +209,10 @@ The order matters. "Some concrete input" may depend on the abstract input before
 | `"sos"` | `PolynomialFunction`, `Quadratic` | polynomial or linear, with an affine or polynomial controller; also learned from data | a proven slack; needs CVXPY; few states, or low degrees |
 | `"pieces"` | `BoxUnion`, a set made of boxes ($\kappa = 0$) | one system with `successor_box`; no controller, `SomeInput()` or `PieceInputs` | one step per box; for a monotone system one step per corner, and then exact |
 | `"samples"` | polynomial, `Quadratic`, `MaxAffine` | known only from single steps and slope limits (`SystemFromSamples`), with an affine or polynomial controller or free inputs | a lower bound of the slack; no equality; few dimensions |
+| `"slopes"` | `Quadratic`, $V^+ \le \kappa V$ with nothing added | one nonlinear system that rests at 0 and has slope limits (`PolynomialSystem`, `SystemWithSlopes`), with $u = K x$ | proven also at 0 itself; few dimensions, no disturbance |
 | `"boxes"` | anything with `V(z)` and `bounds(lo, hi)`, for example `Quadratic` | anything with `successor_box`, also models learned from data | a lower bound of the slack; needs a bounded state set and few dimensions |
 
-The rule is chosen automatically (in at most 6 dimensions the boxes are also tried when the matrix or the sums of squares do not succeed), and {func}`~ddma.core.register_certificate_rule` adds one. If a condition is not proven, {class}`~ddma.core.CertificateNotProven` holds the slacks and, when one was found, a state where it fails. Without such a state nothing is refuted. The boxes cannot prove an inequality that is tight on a whole region; give it a little room (a larger $c$).
+The rule is chosen automatically (in at most 6 dimensions the slopes and the boxes are also tried when the matrix or the sums of squares do not succeed), and {func}`~ddma.core.register_certificate_rule` adds one. If a condition is not proven, {class}`~ddma.core.CertificateNotProven` holds the slacks and, when one was found, a state where it fails. Without such a state nothing is refuted. The boxes cannot prove an inequality that is tight on a whole region; give it a little room (a larger $c$).
 
 An inequality that is tight may miss by the last digit of a computer number. Then the guarantee says so, as an assumption called "rounding". A little more room, or `tol=0`, avoids it.
 
@@ -213,4 +228,4 @@ Three conditions are checked: the inequality, that the next state stays in the s
 
 ## Not yet
 
-Continuous time in the shared check (`Decrease` itself has it), inequalities about a mean in the shared check, quadratic functions with `SomeInput()`, samples whose result holds only with a probability, and the search for $V$ with neural networks.
+Continuous time in the shared check (`Decrease` itself has it), inequalities about a mean in the shared check, quadratic functions with `SomeInput()`, samples whose result holds only with a probability, settling at a point slower than every rate $\kappa^k$ (as for $x^+ = x - x^3$), and the search for $V$ with neural networks.
