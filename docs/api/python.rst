@@ -1450,6 +1450,42 @@ Check, grow and find sets that a monotone system can keep, from their corners (S
 .. autoclass:: ddma.methods.monotone_invariants.PairConeModel
    :members: guarantee, successor_box
 
+Hierarchical control through a monotone model (``ddma.methods.monotone_hierarchy``)
+-----------------------------------------------------------------------------------
+
+The monotone embedding of a linear system, the bound on how far the system is from it, and a
+learned monotone barrier with a finite check (Makdesi, Zamani and Jafarpour, CDC 2026); see
+:doc:`../methods/makdesi_hierarchical`.
+
+.. automodule:: ddma.methods.monotone_hierarchy
+   :no-members:
+
+.. autofunction:: ddma.methods.monotone_hierarchy.lift
+.. autofunction:: ddma.methods.monotone_hierarchy.embed
+.. autofunction:: ddma.methods.monotone_hierarchy.track
+.. autoclass:: ddma.methods.monotone_hierarchy.Tracking
+   :members: distance, value, size, decrease, to_dict
+.. autoclass:: ddma.methods.monotone_hierarchy.HierarchicalModel
+   :members: tight_safe, tight_inputs, corner, interface, step, as_abstraction
+
+.. automodule:: ddma.methods.monotone_barrier
+   :no-members:
+
+.. autoclass:: ddma.methods.monotone_barrier.MonotoneNetwork
+.. autofunction:: ddma.methods.monotone_barrier.fit_monotone_network
+.. autoclass:: ddma.methods.monotone_barrier.MonotoneBarrier
+   :members: contains_state
+.. autofunction:: ddma.methods.monotone_barrier.input_cells
+.. autofunction:: ddma.methods.monotone_barrier.certify
+.. autoclass:: ddma.methods.monotone_barrier.Check
+.. autofunction:: ddma.methods.monotone_barrier.safety_values
+.. autofunction:: ddma.methods.monotone_barrier.refine
+.. autofunction:: ddma.methods.monotone_barrier.learn_barrier
+.. autoclass:: ddma.methods.monotone_barrier.CertifiedBarrier
+   :members: guarantee, contains, safe_input, safe_inputs, safe_cells, area
+.. autoclass:: ddma.methods.monotone_barrier.HierarchicalController
+   :members: start, act
+
 Contracts in continuous time (``ddma.methods.continuous_contracts``)
 --------------------------------------------------------------------
 
