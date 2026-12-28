@@ -212,7 +212,7 @@ The order matters. "Some concrete input" may depend on the abstract input before
 | `"slopes"` | `Quadratic`, $V^+ \le \kappa V$ with nothing added | one nonlinear system that rests at 0 and has slope limits (`PolynomialSystem`, `SystemWithSlopes`), with $u = K x$ | proven also at 0 itself; few dimensions, no disturbance |
 | `"boxes"` | anything with `V(z)` and `bounds(lo, hi)`, for example `Quadratic` | anything with `successor_box`, also models learned from data | a lower bound of the slack; needs a bounded state set and few dimensions |
 
-The rule is chosen automatically (in at most 6 dimensions the slopes and the boxes are also tried when the matrix or the sums of squares do not succeed), and {func}`~ddma.core.register_certificate_rule` adds one. If a condition is not proven, {class}`~ddma.core.CertificateNotProven` holds the slacks and, when one was found, a state where it fails. Without such a state nothing is refuted. The boxes cannot prove an inequality that is tight on a whole region; give it a little room (a larger $c$).
+The rule is chosen automatically (in at most 6 dimensions the slopes and the boxes are also tried when a rule before them does not succeed), and {func}`~ddma.core.register_certificate_rule` adds one. If a condition is not proven, {class}`~ddma.core.CertificateNotProven` holds the slacks and, when one was found, a state where it fails. Without such a state nothing is refuted. The boxes cannot prove an inequality that is tight on a whole region; give it a little room (a larger $c$).
 
 An inequality that is tight may miss by the last digit of a computer number. Then the guarantee says so, as an assumption called "rounding". A little more room, or `tol=0`, avoids it.
 

@@ -56,7 +56,7 @@ region.guarantee
 | Serry et al., oscillator | $P$; levels $c_1 = 1.78$, $c_2 = 11.14$ | the same $P$; $V \le 11.14$ proven in one go |
 | Serry et al., two machines | $P$; levels $0.21$, $0.86$ | the same $P$; $V \le 0.86$ proven in one go |
 
-"Proven" here means that runs settle; the forbidden sets are not part of the check. In both examples $c_2$ is the value of $V$ where the forbidden set begins: 11.1402 and 0.8592 by our calculation. So the printed 0.86 is rounded up and its ellipse just touches the second forbidden ball (at $(0.1764, -0.1489)$, $V = 0.8592$); 0.859 avoids it. No quadratic function with this $P$ can do much better there; more is the job of the second function.
+"Proven" here means that runs settle; the forbidden sets are not part of the check. In both examples $c_2$ is the value of $V$ where the forbidden set begins: 11.1402 and 0.8592 by our calculation. So the printed 0.86 is rounded up and its ellipse just touches the second forbidden ball (at $(0.1764, -0.1490)$, $V = 0.8592$); 0.859 avoids it. No quadratic function with this $P$ can do much better there; more is the job of the second function.
 
 Two things in Li et al. 2015 are not right as printed (read through a web reader):
 
