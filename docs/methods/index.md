@@ -32,6 +32,7 @@ reduced-control
 aitsi2026specification
 girard2007constrained
 girard2009hierarchical
+makdesi_hierarchical
 niu2026approximate
 samari2025model
 burohman2023data

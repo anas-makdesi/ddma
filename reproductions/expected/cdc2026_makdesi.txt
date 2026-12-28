@@ -1,0 +1,10 @@
+alpha: 0.332   printed 0.332
+gamma_bar_w: 0.662   printed 0.662
+delta: [0.184, 0.175]   printed (0.184, 0.175)
+eta: [0.551, 0.351]   printed (0.551, 0.351)
+C_gamma: [[-0.816, 0.816], [-0.825, 0.825]]   printed ((-0.816, 0.816), (-0.825, 0.825))
+U_eta: [[-0.449, 0.449], [-0.649, 0.649]]   printed ((-0.449, 0.449), (-0.649, 0.649))
+area_C_gamma: 2.692   printed 2.692
+barrier: conditions hold: True
+area_S0: 2.581 with ddma's network   printed 2.56
+100 runs of 100 steps: |x| <= 0.81, |u| <= 0.78

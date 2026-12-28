@@ -183,7 +183,7 @@ own symbol is given in the last column.
 | $\mathcal{T}$; $(u, \tau)$; $t_k = \tau_0 + \dots + \tau_{k-1}$ | finite set of step durations the controller chooses from; input with its duration (held for $\tau$); the chosen instants (steps of different length) | Janssens, Banse, Calbert and Jungers 2025, eqs. (6), (7) ($\mathcal{T}$) | {class}`~ddma.core.Durations`, {func}`~ddma.core.with_durations`, `DiscreteTime(durations=...)`, time scope `"chosen_instants"`; {doc}`../guides/time` |
 | $C(x, \hat x, u)$; $\tau_{\min}, \tau_{\max}$; $[\underline\tau(q, p), \overline\tau(q, p)]$ | condition that ends a step (current state, state seen last, input); shortest and longest wait; bounds on the duration of a step from cell $q$ under $p$ | Sharifi Kolarijani and Mazo 2018, (5), Sec. II-B; Ding, Hashimoto and Takai 2023, (15) | {class}`~ddma.core.EventRule`, {class}`~ddma.core.EventTime`, {func}`~ddma.core.step_durations`, time scope `"event_instants"`; {doc}`../guides/time` |
 | $(A, B, C, D)$, $G(s)$ | linear state-space realization, transfer matrix ($G(s)$ enters through a realization) | | {class}`~ddma.core.LinearSystem`, `LinearSystem.from_control`; `affine_bounds(A, B, c)` for $g = Ax + Bu + c$ |
-| $x^+ = Ax + Bu + Ew + c$ | linear system with disturbance; $E$ is the disturbance matrix, $c$ a constant offset | hierarchical manuscript (there $D$; no $c$) | {class}`~ddma.core.LinearSystem` (`A`, `B`, `E`, `c`) |
+| $x^+ = Ax + Bu + Ew + c$ | linear system with disturbance; $E$ is the disturbance matrix, $c$ a constant offset | Makdesi, Zamani and Jafarpour 2026 (there $D$; no $c$) | {class}`~ddma.core.LinearSystem` (`A`, `B`, `E`, `c`) |
 | $\upsilon_r$, $\Upsilon$; $\nu_r$; $\chi_{r,l} = \upsilon_r^\top A^l x$, $\chi = \Phi_\Upsilon x$; $D_\Upsilon$, $G_\Upsilon$ | adapted vectors of a linear system (rows of the observation map $\Upsilon$) with their numbers $\nu_r$; flat coordinates ($l < \nu_r$; not the regressor $z$); decoupling matrix (rows $\upsilon_r^\top A^{\nu_r - 1} B$, not the feedthrough $D$) and the matrix of rows $\upsilon_r^\top A^{\nu_r}$ | Tabuada and Pappas 2006 ($\Upsilon$); Tabuada 2009, Def. 8.8 and (8.9) ($c_r$, $\nu_r$, $D$) | {class}`~ddma.methods.linear_bisimulation.FlatCoordinates` (`Upsilon`, `nu`, `Phi`, `decoupling`, `drift`, `chi`) |
 | $M x^+ = Ax + Bu + Ew$, $M \dot x = \dots$; $\mathcal{V}^*$ | linear system given by implicit equations ($M$ may be singular or not square; a zero row is an algebraic equation); its consistent subspace | Megawati and van der Schaft 2018, eq. (1), (2) (there $E \dot x = Ax + Bu + Gd$) | {class}`~ddma.core.LinearDescriptorSystem`, {func}`~ddma.core.consistent_subspace`; {doc}`../guides/implicit` |
 | $\mathcal{R} \subseteq \mathbb{R}^{n_1} \times \mathbb{R}^{n_2}$ (a subspace) | linear bisimulation or simulation relation between two continuous-time linear systems $\dot x_i = A_i x_i + B_i u + E_i w_i$, $y_i = C_i x_i$ with free $u$, $w_i$ | van der Schaft 2004, Defs. 2.1, 5.1, Thm. 2.10 (there $G_i d_i$); Megawati and van der Schaft 2018, eq. (37) | {class}`~ddma.methods.subspace_bisimulation.SubspaceRelation`; {doc}`../methods/vanderschaft2004equivalence` |
@@ -289,7 +289,7 @@ simulation with the abstraction on the left (thesis, Def. 10, 11).
 | $\rho$ | metric on outputs, $\rho(y, y')$; any distance object (`ddma.core.Metric`: $p$-norms, weighted and quadratic norms $\|y - y'\|_M$, a metric read through a map $\rho(G y, G y')$, discrete, products) | Pola and Tabuada 2009 ($\mathbf{d}$); Tabuada 2009, Def. 9.1 (metric system) |
 | $[e^-, e^+]$ | error range: $H_c(x_c) - H_a(x_a) \in [e^-, e^+]$ per output, not necessarily centred at 0, possibly one-sided (`ErrorRange`, output match `Deviation`) | R-0036, hypothesis (EB$_N$); one-sided case: Saoud et al. 2026, Def. 3 |
 | $\varepsilon(k)$, $[e^-(k), e^+(k)]$ | step-indexed precision for $k = 0, \dots, N$, between systems that carry a step counter $T^N$ and stop at the horizon $N$ (`PerStep`, `AtStep`, `with_step_counter`) | R-0036, R-0038 |
-| $V(x_c, x_a)$ | simulation function (the source writes $V(z, x)$, abstract state first) | Girard and Pappas 2009, Def. 1; hierarchical manuscript, Def. 1 |
+| $V(x_c, x_a)$ | simulation function (the source writes $V(z, x)$, abstract state first) | Girard and Pappas 2009, Def. 1; Makdesi, Zamani and Jafarpour 2026, Def. 1 |
 | $V(z)$ | certificate function of one system ($z = x$) or of two ($z = (x, \hat x)$): Lyapunov, barrier or simulation function, by what is asked of the numbers below | [R-0295](../theory/R-0295.md); {class}`~ddma.core.Certificate` |
 | $V^+ \le \kappa V + c + g(\nu)$ | the inequality of a certificate function: $\kappa$ a factor per step (in continuous time $\dot V \le -\kappa V + c + g(\nu)$ with $\kappa$ a rate), $c$ an offset, $g$ the gain of the free input, $\nu$ the size of that input; $\ell$ a level of $V$ | Girard and Pappas 2009, Def. 1; Swikir and Zamani 2019, Def. 1.3 (form with a maximum); {class}`~ddma.core.Decrease` |
 | $\hat x^\bullet = \hat A \hat x + \hat B \hat u$, $x_s + R \hat x$ | reduced model found from data and the concrete state it predicts; $R$ is a matrix here (the sources write $\Theta$ in 2025, $R$ later) | Samari et al. 2025, 2026 (`samari2025model`, `samari2026noisy`) |
@@ -371,9 +371,9 @@ fresh sample violates it with probability at most $\zeta$.
 - $y$ is reserved for outputs, because every relation is defined on outputs (Tabuada 2009).
   The data target, called $y$ in TAC 2024 and on earlier versions of this page, is now $r$.
 - The disturbance is $w \in W$, as in the ddma papers (TAC 2024, IFAC 2026 embeddings,
-  hierarchical manuscript); the code's keywords are `w_lo`, `w_hi` (since M1.6). $D$ stays the
+  Makdesi, Zamani and Jafarpour 2026); the code's keywords are `w_lo`, `w_hi` (since M1.6). $D$ stays the
   feedthrough matrix of a realization $(A, B, C, D)$, so a linear system with disturbance is
-  written $x^+ = Ax + Bu + Ew$; the hierarchical manuscript writes $D$ for that matrix.
+  written $x^+ = Ax + Bu + Ew$; Makdesi, Zamani and Jafarpour 2026 write $D$ for that matrix.
 - $\Delta$ is the transition map of a system and $F$ only a learned set-valued model, so the
   same symbol never names both the system and its model, as it did in L4DC and ADHS 2021.
 - Derivative bounds are Jacobian bounds $[\underline{A}, \overline{A}]$,
@@ -1418,5 +1418,5 @@ Girard and Pappas 2009 (simulation functions, interfaces); Reissig, Weber, Rungg
 (feedback refinement relations); Givan, Leach, Dean 2000 and Lahijanian, Andersson, Belta 2015
 (interval MDPs); Haesaert, Soudjani, Abate 2017 (MDPs and $(\varepsilon, \delta)$-simulation);
 Saoud, Makdesi, Maghenem, Girard, Arcak 2026 (ordered approximate relations); the
-hierarchical-control manuscript of Makdesi, Zamani, Jafarpour (simulation functions with
+hierarchical-control paper of Makdesi, Zamani and Jafarpour (CDC 2026) (simulation functions with
 disturbances).
