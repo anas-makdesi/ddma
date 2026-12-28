@@ -303,6 +303,7 @@ CHECKS = {
     "acta2007_asarin_full": (["reproductions/acta2007_asarin.py", "--full"], "full"),
     "tcs1994_alur": (["reproductions/tcs1994_alur.py"], "quick"),
     "tac2017_lesser": (["reproductions/tac2017_lesser.py"], "quick"),
+    "uai2022_andriushchenko": (["reproductions/uai2022_andriushchenko.py"], "quick"),
     "arxiv2023_badings_filter": (
         ["reproductions/arxiv2023_badings_filter.py", "--short"],
         "quick",

@@ -322,6 +322,148 @@ def test_refusals():
         kalman_bounds(slow, GRID([-1, -1], [1, 1], [2, 2]), 2, safe=Box([-1, -1], [1, 1]))
 
 
+# ------------------------------------------------------------------ without a time limit (R-0283)
+def successes(r, target, avoid, runs=20_000, steps=300):
+    """``(share of successful runs, share still going)`` in simulated runs."""
+    x, _, ended = r.controller.simulate(runs, np.random.default_rng(0), steps=steps)
+    good = ended >= 0
+    good[good] = target.contains(x[good, ended[good]])
+    there = np.isfinite(x[:, :, 0])
+    hit = np.zeros(there.shape, bool)
+    hit[there] = avoid.contains(x[there])
+    good &= ~hit.any(axis=1)
+    return good.mean(), np.mean((ended < 0) & np.isfinite(x[:, -1, 0]))
+
+
+def test_late_steps_by_hand():
+    """a = 1, all variances 1: the covariance ends at (sqrt(5) - 1)/2, the jump has variance 1."""
+    late = cart().late_steps()
+    assert late.cov[0, 0] == pytest.approx((np.sqrt(5) - 1) / 2, abs=1e-12)
+    assert abs(late.factor[0, 0]) == pytest.approx(1.0, abs=1e-12)
+    assert np.all(late.near == 0) and np.all(late.jump_near == 0)
+    assert 0 < late.miss < 1e-11 and 0 < late.jump_miss < 1e-11
+
+
+@pytest.mark.parametrize("tolerance", [1e-13, 1e-6, 1e-3])
+def test_late_steps_cover_what_follows(tolerance):
+    """The promised distance is at least the exact total variation distance (one coordinate), and
+    in the case of distances at least 16 standard deviations of the difference."""
+    F = cart()
+    late = F.late_steps(tolerance)
+    for k in range(late.first, late.first + 40):
+        for exact, ours, miss in (
+            (F.step(k).cov, late.cov, late.miss),
+            (F.step(k + 1).spread, late.factor @ late.factor.T, late.jump_miss),
+        ):
+            a, b = np.sqrt(sorted([float(exact[0, 0]), float(ours[0, 0])]))
+            if b - a > 1e-12:
+                z = np.sqrt(2 * np.log(b / a) / (1 / a**2 - 1 / b**2))  # equal densities
+                assert 2 * (ndtr(z / a) - ndtr(z / b)) <= miss
+    F = drone()
+    late = F.late_steps(tolerance)
+    assert np.all(late.jump_near > 0) and late.jump_miss < 1e-13
+    for k in range(late.first, late.first + 40):
+        gap = np.abs(np.diag(F.step(k + 1).spread - late.factor @ late.factor.T))
+        assert np.all(16 * np.sqrt(gap) <= late.jump_near)
+
+
+@pytest.mark.parametrize("a, most", [(0.5, 60), (0.9, 300), (0.95, 700)])
+def test_late_steps_without_process_noise(a, most):
+    """The covariance shrinks to 0; what counts is the size of the start."""
+    F = GaussianFilter(
+        linear(a, 1, 0.0, Box([-1], [1])),
+        NoisySensor(GaussianNoise(0.0, [[1.0]])),
+        GaussianNoise(0.0, [[1.0]]),
+    )
+    late = F.late_steps()
+    assert late.first < most and max(late.near.max(), late.jump_near.max()) < 1e-4
+
+
+def test_late_steps_in_unmatched_units():
+    big, small = 1e6, 1e-10
+    cov = np.diag([big, small])
+    F = GaussianFilter(
+        linear(np.eye(2), np.eye(2), cov, Box([-1, -1], [1, 1])),
+        NoisySensor(GaussianNoise(0.0, cov)),
+        GaussianNoise(0.0, cov),
+    )
+    late = F.late_steps()
+    limit = (np.sqrt(5) - 1) / 2
+    np.testing.assert_allclose(np.diag(late.cov) / [big, small], limit, rtol=1e-10)
+    assert late.miss < 1e-10 and np.all(late.near == 0)
+    with pytest.raises(ValueError, match="range|settle"):
+        GaussianFilter(
+            linear(1, 1, 0.0, Box([-1], [1])),
+            NoisySensor(GaussianNoise(0.0, [[1.0]])),
+            GaussianNoise(0.0, [[1.0]]),
+        ).late_steps(tolerance=0.5)
+
+
+def test_unlimited_is_the_limit_of_long_times():
+    F, X = cart(), GRID([-20], [20], [80])
+    goal = dict(target=Box([5], [8]), avoid=UnionSet([Box([-INF], [-12]), Box([12], [INF])]))
+    values = [kalman_bounds(F, X, n, **goal).proven for n in (5, 20, 80)]
+    r = kalman_bounds(F, X, None, **goal)
+    assert values == sorted(values)
+    assert values[-1] - 1e-6 <= r.proven <= values[-1] + 2e-3
+    long = kalman_bounds(F, X, 400, **goal).proven
+    assert r.proven == pytest.approx(long, abs=1e-5)
+    assert r.horizon is None and r.controller.endless
+    assert "R-0283" in r.guarantee.results
+    share, left = successes(r, goal["target"], goal["avoid"])
+    assert r.proven <= share + 0.01 and left < 0.01
+
+
+def test_unlimited_with_a_position_sensor():
+    """The jump has rank 1: small distances pay for the late steps."""
+    F, X = drone(), GRID([-11, -3.75], [11, 3.75], [22, 5])
+    goal = dict(target=Box([5, -INF], [11, INF]), avoid=Box([-2, -INF], [-1, INF]))
+    r = kalman_bounds(F, X, None, **goal)
+    eight, long = (kalman_bounds(F, X, n, **goal).proven for n in (8, 60))
+    assert eight < r.proven
+    assert r.proven == pytest.approx(long, abs=1e-3)
+    share, left = successes(r, goal["target"], goal["avoid"], steps=100)
+    assert r.proven <= share + 0.01 and left < 0.01
+
+
+def test_unlimited_heater():
+    nominal = LinearSystem(
+        [[0.9833]], [[0.8]], Box([-INF], [INF]), FiniteSet([[0.0], [1.0]]), c=[0.1]
+    )
+    room = StochasticSystem.from_nominal(nominal, GaussianNoise(0.0, std=[0.5]))
+    F = GaussianFilter(
+        room, NoisySensor(GaussianNoise(0.0, std=[1.0])), GaussianNoise(17.0, std=[0.7])
+    )
+    goal = dict(target=Box([19.5], [22]), avoid=UnionSet([Box([-INF], [14]), Box([26], [INF])]))
+    X = GRID([14], [26], [120])
+    r = kalman_bounds(F, X, None, inputs=[[0.0], [1.0]], **goal)
+    long = kalman_bounds(F, X, 80, inputs=[[0.0], [1.0]], **goal).proven
+    assert r.proven == pytest.approx(long, abs=2e-3)
+    # the controller waits for a very good estimate, which can take long
+    share, left = successes(r, goal["target"], goal["avoid"], runs=4000, steps=1500)
+    assert 0.5 < r.proven <= share + 0.01 and left < 0.01
+
+
+def test_unlimited_refusals():
+    F, X = cart(), GRID([-3], [3], [6])
+    with pytest.raises(NotImplementedError, match="add up"):
+        kalman_bounds(F, X, None, safe=Box([-3], [3]))
+    with pytest.raises(NotImplementedError, match="margins"):
+        kalman_bounds(F, X, None, target=Box([0], [1]), account="margins")
+    r = kalman_bounds(F, X, None, target=Box([-1], [1]))
+    with pytest.raises(ValueError, match="number of steps"):
+        r.controller.simulate(5, np.random.default_rng(0))
+    # a state that grows and is never read: its error never settles
+    system = linear(np.diag([0.5, 1.2]), np.eye(2), np.eye(2), Box([-1, -1], [1, 1]))
+    blind = GaussianFilter(
+        system,
+        NoisySensor.linear([[1, 0]], GaussianNoise(0.0, [[1.0]])),
+        GaussianNoise(0.0, np.eye(2)),
+    )
+    with pytest.raises(ValueError, match="settle"):
+        blind.late_steps()
+
+
 # ------------------------------------------------------------------ the paper
 def test_numbers_of_the_paper():
     sys.path.insert(0, str(Path(__file__).parents[1] / "reproductions"))

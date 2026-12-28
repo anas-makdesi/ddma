@@ -1,6 +1,6 @@
 # Control through the estimate of a Kalman filter (Badings, Poonawala, Stoelinga, Jansen 2023)
 
-**Source:** `badings2023correct` (arXiv:2103.02398v4), Secs. III to VII. Theory page [R-0235](../theory/R-0235.md) (the method of the paper); ddma's other way to count the error is new, reviewed (`R-0281`).
+**Source:** `badings2023correct` (arXiv:2103.02398v4), Secs. III to VII. Theory page [R-0235](../theory/R-0235.md) (the method of the paper); ddma's other way to count the error is new, reviewed (`R-0281`), and the version without a time limit is new (`R-0283`).
 **Code:** {mod}`ddma.methods.kalman_abstraction` ({func}`~ddma.methods.kalman_abstraction.kalman_bounds`), {class}`ddma.core.GaussianFilter`;
 reproduction `reproductions/arxiv2023_badings_filter.py`; tests `tests/test_kalman_abstraction.py`.
 
@@ -26,6 +26,10 @@ The state is near the estimate, not at it. The paper picks a distance that is ke
 ## Guarantee
 
 A lower bound on the probability that the real system reaches the target, avoids the other sets until then, and that the controller names the right moment ("reached and known", which includes "reached"). The bound is for the first state drawn from the start law of the filter.
+
+## Without a time limit
+
+The paper lumps the late steps of a finite horizon into one (Sec. VI), because the filter settles after a few steps. `horizon=None` goes further (new, `R-0283`): one table for *all* late steps, and a proven probability to report the target at some time. The package delivery with 16 × 16 cells then has 0.9997 instead of 0.434, because the controller can wait for a good estimate. It waits long: after 300 steps about 15 % of the simulated runs are still going.
 
 ## Reproduction
 
