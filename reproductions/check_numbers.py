@@ -245,6 +245,7 @@ CHECKS = {
     "sicon2009_reis": (["reproductions/sicon2009_reis.py"], "quick"),
     "cdc2021_apazaperez": (["reproductions/cdc2021_apazaperez.py", "--no-plot"], "quick"),
     "cdc2025_monir": (["reproductions/cdc2025_monir.py"], "quick"),
+    "cdc2026_makdesi": (["reproductions/cdc2026_makdesi.py", "--no-plot"], "quick"),
     "acc2024_dogadin": (["reproductions/acc2024_dogadin.py"], "quick"),
     "arxiv2024_samari": (["reproductions/arxiv2024_samari.py"], "quick"),
     "arxiv2025_oumer": (["reproductions/arxiv2025_oumer.py"], "full"),

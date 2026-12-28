@@ -309,6 +309,8 @@ OK_RUNS = {
     # model track (Saoud et al. 2026, complete pair): the same entry; yes set equal to the
     # lazy method's (both are the upper-sparse abstraction)
     # model track (Saoud and Arcak 2023): the largest set by bisection, same entry
+    # Makdesi, Zamani and Jafarpour 2026: the training takes minutes, so it runs on request only
+    "ddma.monotone_hierarchy.barrier": 0,
     "ddma.monotone_invariants.largest": 1,
     "ddma.sparse_monotone.pair": 1,
     "ddma.sparse_monotone.lazy_lower": 1,
@@ -492,7 +494,7 @@ PENDING_RECORDS: frozenset = frozenset()  # every method gives its record now
 #: Methods with no ok run in the quick comparison; their records are checked where they run
 #: (tests/test_comparison_reach_growth.py, tests/test_reach_tools.py,
 #: tests/test_verification_tools.py, tests/test_switched_symbolic.py,
-#: tests/test_tracking_controllers.py).
+#: tests/test_tracking_controllers.py, tests/test_monotone_hierarchy.py).
 RECORDS_CHECKED_ELSEWHERE = frozenset(
     {
         "ddma.symbolic.growth_bound.reach",
@@ -500,6 +502,7 @@ RECORDS_CHECKED_ELSEWHERE = frozenset(
         "ddma.switched_symbolic.reach",
         "ddma.incremental_stability.reach",
         "ddma.linear_symbolic.reach",
+        "ddma.monotone_hierarchy.barrier",  # trains for minutes: only with its option
         *(
             f"ddma.reach_tools.{t}.{k}"
             for t in ("cora", "juliareach")
