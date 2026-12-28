@@ -55,6 +55,7 @@ from ..core import (
     ContractCheck,
     Decrease,
     DiscreteTimeSystem,
+    Ellipsoid,
     Evidence,
     Guarantee,
     LinearCoupling,
@@ -208,10 +209,10 @@ class CertifiedPart(DiscreteTimeSystem):
             return None
         S = self.initial if initial is None else initial
         how = f"certificate, rule {self.certificate.rule!r}"
-        inside = isinstance(S, LevelSet) and S.certificate is self.certificate
-        if not (inside and S.level <= self.level):
-            if not isinstance(S, Box):
+        if isinstance(S, LevelSet):
+            if S.certificate is not self.certificate or not S.level <= self.level:
                 return None
+        else:
             try:
                 self.certificate.safety(level=self.level, start=S)
             except CertificateNotProven as e:
@@ -379,11 +380,29 @@ def _first_states(net, given) -> tuple:
         if len(given) != N:
             raise ValueError("give one set of first states per part")
         return given
-    declared = _network_initial_parts(net)
-    # systems without first states of their own have the whole state set as first states
+    whole, declared = net.system.state_space, net.system.initial
+    if declared is None or declared is whole:
+        return (None,) * len(net.components)
+    factors = getattr(declared, "factors", None) or ()
+    order = np.concatenate(net.state_index)
+    sizes = [int(c.n_x) for c in net.components]
+    if [getattr(f, "dim", None) for f in factors] == sizes and np.array_equal(
+        order, np.arange(len(order))
+    ):
+        sets = tuple(factors)
+    else:  # a box around the first states of each part
+        sets = _network_initial_parts(net)
+        if not isinstance(declared, Box):
+            return sets
+    # a part whose first states are all its states has no first states of its own
     return tuple(
-        None if _key(S) == _key(c.state_space.box_hull()) else S
-        for S, c in zip(declared, net.components)
+        None
+        if S is c.state_space
+        or (
+            isinstance(S, Box) and isinstance(c.state_space, Box) and _key(S) == _key(c.state_space)
+        )
+        else S
+        for S, c in zip(sets, net.components)
     )
 
 
@@ -409,7 +428,8 @@ def certify_network(net: Network, functions, *, start=None, disturbance=None) ->
     a time (module docstring); raise :class:`~ddma.core.CertificateNotProven` otherwise.
 
     ``functions``: one :class:`PartFunction` per part, as a sequence or a dict by name. ``start``:
-    per part a set of first states (a box); default the first states that the network
+    per part a set of first states (a box or an ellipsoid; of other sets the box
+    around them counts); default the first states that the network
     declares, or the whole set of the part when these are all states. ``disturbance``: the
     set of the outside signals (default: that of the network; its box hull is used). The state set
     of a part is its safe set: a proof shows that the part stays in it.
@@ -565,8 +585,9 @@ def find_certificates(
     grows by less than ``gain`` (R-0331, item 3).
 
     ``start``, ``disturbance``: as in :func:`certify_network`; each ellipsoid is asked to
-    contain the smallest box with its centre at 0 around the first states of its part. The state
-    sets and input sets must have 0 inside. ``alpha``, ``solver``: as in
+    contain the smallest box with its centre at 0 around the first states of its part. If that
+    finds nothing, the search is repeated without this wish, and the check decides. The state sets
+    and input sets must have 0 inside. ``alpha``, ``solver``: as in
     :func:`~ddma.methods.invariant_ellipsoids.largest_ellipsoid`."""
     _checked(net)
     for c, nm in zip(net.components, net.names):
@@ -578,8 +599,23 @@ def find_certificates(
     if not scales or not all(0 < t <= 1 for t in scales):
         raise ValueError("scales must be numbers in (0, 1]")
     out = _outside(net, disturbance)
-    rows = [_signal_rows(net, i) for i in range(len(net.components))]
     starts = tuple(_around_zero(S) for S in _first_states(net, start))
+    if any(S is not None for S in starts):
+        try:
+            return _search(
+                net, starts, start, out, disturbance, scales, rounds, gain, alpha, solver
+            )
+        except CertificateNotProven:
+            pass  # asking for the boxes can be too much: the check decides about the first states
+    starts = (None,) * len(net.components)
+    return _search(net, starts, start, out, disturbance, scales, rounds, gain, alpha, solver)
+
+
+def _search(
+    net, starts, start, out, disturbance, scales, rounds, gain, alpha, solver
+) -> NetworkCertificate:
+    """The search of :func:`find_certificates` for ellipsoids that contain ``starts``."""
+    rows = [_signal_rows(net, i) for i in range(len(net.components))]
     cache: dict = {}
     best, kept, last = None, None, None
     for t in scales:
@@ -628,9 +664,10 @@ def find_certificates(
 
 
 def _around_zero(S):
-    """The smallest box with its centre at 0 around a set of first states."""
-    if S is None:
-        return None
+    """The smallest box with its centre at 0 around a set of first states (an ellipsoid with its
+    centre at 0 is kept)."""
+    if S is None or (isinstance(S, Ellipsoid) and not np.any(S.center)):
+        return S
     B = S if isinstance(S, Box) else S.box_hull()
     r = np.maximum(np.abs(B.lo), np.abs(B.hi))
     return Box(-r, r)

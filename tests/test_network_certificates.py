@@ -16,10 +16,12 @@ from ddma.core import (
     BoxUnion,
     CertificateNotProven,
     Contract,
+    Ellipsoid,
     LinearCoupling,
     LinearSystem,
     PolynomialFunction,
     PolynomialSystem,
+    Polytope,
     Quadratic,
     check_contracts,
     falsify_contracts,
@@ -37,6 +39,7 @@ from ddma.methods.network_certificates import (
 pytest.importorskip("scipy")
 NONE = Box(np.zeros(0), np.zeros(0))
 SQUARE = Quadratic([[1.0]])
+EACH_OTHER = LinearCoupling(np.kron([[0, 1], [1, 0]], np.eye(2)), np.zeros((4, 0)))
 
 
 def script():
@@ -348,6 +351,37 @@ def test_declared_first_states_count():
     with pytest.raises(CertificateNotProven):
         certify_network(bad, [PartFunction(SQUARE, 16.0)] * 2)
     certify_network(bad, [PartFunction(SQUARE, 16.0)] * 2, start=[Box([-4], [4])] * 2)
+
+
+def test_first_states_that_are_round():
+    """A ball of first states is taken as it is, not as the box around it."""
+    X = Box([-2, -2], [2, 2])
+    ball = Ellipsoid(np.eye(2))
+    V = PartFunction(Quadratic(np.eye(2)), 1.0)
+
+    def pair(first):
+        a = LinearSystem(0.5 * np.eye(2), None, X, NONE, E=0.1 * np.eye(2), initial=first,
+                         disturbance=Box([-1, -1], [1, 1]))  # fmt: skip
+        return interconnect([a, a], reads="state", disturbance=NONE,
+                            disturbance_coupling=EACH_OTHER)  # fmt: skip
+
+    assert certify_network(pair(None), [V] * 2, start=[ball] * 2).report.proven
+    assert certify_network(pair(ball), [V] * 2).report.proven
+    with pytest.raises(CertificateNotProven):  # touches all sides of X, but is not all of X
+        certify_network(pair(Ellipsoid(np.eye(2) / 4)), [V] * 2)
+
+
+def test_first_states_beside_zero():
+    """The box mirrored at 0 does not fit into this state set, the first states do."""
+    pytest.importorskip("cvxpy")
+    H = np.array([[1, 0], [0, 1], [1, -1]])
+    X = Polytope(np.vstack([H, -H]), np.ones(6))
+    a = LinearSystem(0.5 * np.eye(2), None, X, NONE, E=0.1 * np.eye(2),
+                     disturbance=Box([-1, -1], [1, 1]))  # fmt: skip
+    net = interconnect([a, a], reads="state", disturbance=NONE,
+                       disturbance_coupling=EACH_OTHER)  # fmt: skip
+    found = find_certificates(net, start=[Box([0, 0], [0.7, 0.7])] * 2, rounds=1, alpha=0.7)
+    assert found.contains([0.7, 0.7, 0.7, 0.7])
 
 
 def test_search_with_first_states():
