@@ -53,7 +53,7 @@ Table 5: other systems, eps = 0.1
     mean growth, known law: J 0.3698 printed, 0.1915 here
   example 6, degree 4
   439 samples: V 0.8521 printed, 0.786 here, at most 0.984 possible
-    all noise values: 0.8312 printed, 0.765 here (proven)
+    all noise values: 0.8312 printed, 0.763 here (proven)
     mean growth, known law: J 0.2251 printed, 0.1224 here
   example 7, degree 4
   839 samples: V 0.8633 printed, 1.000 here, at most 1.000 possible

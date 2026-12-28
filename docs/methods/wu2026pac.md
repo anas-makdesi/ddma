@@ -88,7 +88,7 @@ The trend is the same: more samples, a smaller set. The sets here are mostly lar
 | 9 | 0 | 0 | 0 |
 | 10, six states | **0.9692** | 0 | **0** |
 
-*All noise values.* The paper also looks for sets that no possible noise value leads out of. It prints 0 for Lotka-Volterra and for examples 4 and 5. That fits: with the largest noise value repeated, no run stays, so there is no such set. For example 6 ddma proves a set with share 0.765 (printed 0.8312).
+*All noise values.* The paper also looks for sets that no possible noise value leads out of. It prints 0 for Lotka-Volterra and for examples 4 and 5. That fits: with the largest noise value repeated, no run stays, so there is no such set. For example 6 ddma proves a set with share 0.763 (printed 0.8312).
 
 **The printed 0.9692 for the six-state example does not fit its equations.** The noise there has standard deviation 0.5 and enters the first state. Among 699 samples there are about 30 below $-1$ or above 1. When the most extreme one comes again and again, all of 1,000 simulated runs leave the ball of radius 1. So no set of this kind exists for such samples (R-0327, new, proof not public). Only about one draw in $10^{14}$ has no sample beyond $\pm 1$. A likely reason is a solver answer that is zero up to rounding: our solver returns such answers too, and ddma refuses them.
 
