@@ -15,6 +15,8 @@ from ddma.core import (
     PolynomialSystem,
     Quadratic,
     SampledNoise,
+    SystemFromSamples,
+    TransitionData,
     check_with_noise_samples,
     failure_bound,
     noise_samples_needed,
@@ -235,3 +237,85 @@ def test_search_refuses_wrong_inputs():
 
 def test_polynomial_system_counts_noise_coordinates():
     assert line().n_w == 1
+
+
+# --- found by the review ------------------------------------------------------------------------
+
+
+def linear():
+    none = Box(np.zeros(0), np.zeros(0))
+    return LinearSystem([[0.5]], None, Box([-3], [3]), none, E=[[1.0]], disturbance=Box([-1], [1]))
+
+
+def test_a_small_miss_is_not_good():
+    """w = 0.52 leads 1 to 1.02; an allowance for rounding must not hide it."""
+    W = [[0.52]] * 20
+    with pytest.raises(ValueError, match="tol"):
+        check_with_noise_samples(linear(), Quadratic([[1.0]]), 1.0, W, tol=0.1)
+    assert check_with_noise_samples(linear(), Quadratic([[1.0]]), 1.0, W).failed == 20
+
+
+def test_systems_whose_noise_set_means_something_else_are_refused():
+    limited = PolynomialSystem.of(lambda x, u, w: [x[0] * 0.5 + w[0]], Box([-3], [3]), n_w=1,
+                                  limits=(0.04 - polynomial_variables(2)[1] ** 2,))  # fmt: skip
+    for options in ({}, {"rule": "sos"}):
+        with pytest.raises(TypeError, match="limits"):
+            check_with_noise_samples(limited, square(), 1.0, [[0.9]], **options)
+    x = np.linspace(-1, 1, 9)[:, None]
+    data = TransitionData(x, np.zeros((9, 0)), 0.9 * x)
+    known = SystemFromSamples(Box([-1], [1]), data=data, slope_lo=[[0]], slope_hi=[[1]],
+                              disturbance=Box([-0.3], [0.3]))  # fmt: skip
+    with pytest.raises(TypeError, match="recorded steps"):
+        check_with_noise_samples(known, square(), 1.0, [[0.2]])
+
+
+@needs_solver
+def test_guarantee_of_a_learned_model_is_kept():
+    from dataclasses import replace
+
+    from ddma.core import Assumption, Guarantee, SatisfiedWithProbability
+
+    model = Guarantee(SatisfiedWithProbability("safety", 0.5, 1), confidence=0.9,
+                      assumptions=(Assumption("model", "learned"),))  # fmt: skip
+    s = check_with_noise_samples(replace(line(), guarantee=model), square(), 1.0, [[0.1], [0.2]])
+    g = s.safety(2)
+    assert g.depends_on == (model,)
+    assert g.overall_confidence() == pytest.approx(0.999 + 0.9 - 1)
+
+
+@needs_solver
+def test_safe_set_of_another_dimension():
+    s = check_with_noise_samples(line(), square(), 1.0, [[0.1]], beta=0.1)
+    with pytest.raises(ValueError, match="dimensions"):
+        s.safety(1, Box([-2, -2], [2, 2]))
+
+
+@needs_solver
+def test_constant_noise_coordinate_and_small_units():
+    small = PolynomialSystem.of(lambda x, u, w: [x[0] * 0.5 + w[0] + w[1]], Box([-3e-4], [3e-4]),
+                                n_w=2)  # fmt: skip
+    W = np.random.default_rng(0).uniform(-4e-5, 4e-5, (50, 2))
+    W[:, 1] = 1e-6
+    assert check_with_noise_samples(small, square(), 1e-8, W).failed == 0
+    assert check_with_noise_samples(small, square(), 1e-8, W[:1], beta=0.1).failed == 0
+
+
+@needs_solver
+def test_huge_and_neighbouring_samples():
+    s = check_with_noise_samples(line(), square(), 1.0, [[0.1], [0.2], [1e160]], beta=0.1)
+    assert s.failed == 1
+    a = 0.5
+    W = [[a]] * 4 + [[np.nextafter(a, 1)]] * 4
+    s = check_with_noise_samples(line(), square(), 1.0, W, beta=0.1)
+    assert s.failed >= 4 and len(s.proofs) <= 1
+
+
+def test_without_cvxpy(monkeypatch):
+    from ddma.core import noise_check
+
+    monkeypatch.setattr(noise_check, "solver_available", lambda: False)
+    monkeypatch.setattr("ddma.core.polynomial_check.solver_available", lambda: False, raising=False)
+    s = check_with_noise_samples(line(), square(), 1.0, [[0.1], [0.2], [0.8]], beta=0.1)
+    assert s.failed == 1
+    s = check_with_noise_samples(linear(), Quadratic([[1.0]]), 1.0, [[0.1], [0.2]], beta=0.1)
+    assert s.inside(Box([-1.1], [1.1])) and not s.inside(Box([-0.9], [1.1]))

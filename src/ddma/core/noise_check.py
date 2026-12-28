@@ -31,20 +31,25 @@ from typing import Any
 import numpy as np
 
 from ..numerics.polynomials import Polynomial, as_polynomial, polynomial_variables, round_down
+from ._outward import outward
 from .certificates import (
     Certificate,
     CertificateNotProven,
     CertificateProblem,
     Evidence,
+    _model_guarantees,
     check_certificate,
 )
 from .decrease import Decrease
+from .ellipsoid import Ellipsoid
 from .guarantees import Assumption, Citation, Guarantee, SatisfiedWithProbability
 from .noise import SampledNoise, beta_quantile_above
 from .polynomial_check import as_polynomial_function, set_sides
 from .polynomial_system import PolynomialSystem
+from .polytope import Polytope
+from .sample_check import SystemFromSamples
 from .sets import Box, UnionSet
-from .sum_of_squares import lower_bound
+from .sum_of_squares import lower_bound, solver_available
 from .timedomain import time_scope
 
 __all__ = ["SeldomLeft", "check_with_noise_samples", "failure_bound", "noise_samples_needed"]
@@ -136,8 +141,10 @@ class SeldomLeft:
         ellipsoid; polynomial :math:`V`, or what :meth:`~ddma.core.Certificate.inside` takes)."""
         if not self.proofs:
             return False
+        if safe.dim != self.system.n_x:
+            raise ValueError(f"dimensions differ: {safe.dim} and {self.system.n_x} states")
         poly = as_polynomial_function(self.V)
-        if poly is None:
+        if poly is None or not solver_available():
             return self.proofs[0][1].inside(safe, self.level)
         X = self.system.state_space
         hull, x = X.box_hull(), polynomial_variables(poly.n)
@@ -157,7 +164,11 @@ class SeldomLeft:
         if not self.proofs:
             raise CertificateNotProven("no noise sample was proven good, so nothing is known")
         one: Certificate = self.proofs[0][1]
-        one.safety(level=self.level, start=start, avoid=avoid)  # not empty, start, avoid
+        # checks that S is not empty, start and avoid; it also names what the proofs rest on
+        base = one.safety(level=self.level, start=start, avoid=avoid)
+        models = []
+        for _, proof in self.proofs:
+            models += [g for g in proof.evidence.depends_on if not any(g is m for m in models)]
         if safe is not None and not self.inside(safe):
             raise CertificateNotProven(f"the states with V <= {self.level:g} may not all be safe")
         return Guarantee(
@@ -168,8 +179,10 @@ class SeldomLeft:
                     "the noise of every step and the samples are independent draws of one law, and "
                     "V and the level were chosen without looking at the samples that are counted",
                 ),
+                *base.assumptions,
             ),
             confidence=self.confidence,
+            depends_on=tuple(models),
             sources=(
                 Citation("wu2026pac", "Thm. 2, for the step from one step to k steps"),
                 Citation("clopper1934use", "one side"),
@@ -191,9 +204,6 @@ class SeldomLeft:
 
 def _exact_sides(S, x) -> list:
     """Polynomials whose common set :math:`\\ge 0` is ``S`` itself."""
-    from .ellipsoid import Ellipsoid
-    from .polytope import Polytope
-
     if not isinstance(S, (Box, Ellipsoid, Polytope)):
         raise TypeError("the safe set must be a box, a polytope or an ellipsoid")
     return set_sides(S, x)
@@ -204,6 +214,9 @@ def _fractions_around(lo, hi) -> tuple:
     out = []
     for a, b in zip(lo, hi):
         a, b = Fraction(float(a)), Fraction(float(b))
+        if a == b:
+            out.append((a, b))
+            continue
         unit = Fraction(2) ** (math.frexp(float(b - a))[1] - 12)
         out.append((math.floor(a / unit) * unit, math.ceil(b / unit) * unit))
     return tuple(out)
@@ -234,10 +247,12 @@ def _prove(system, V, level: float, options: dict) -> Certificate:
     """The certificate that no disturbance of ``system`` leads out of the level set."""
     decrease = Decrease(0.0, level, level=level)
     poly = as_polynomial_function(V)
-    if not (isinstance(system, PolynomialSystem) and poly is not None and set(options) == {"tol"}):
-        return check_certificate(system, V, decrease, **options)
-    if system.limits:
-        raise TypeError("the noise of a system with limits is not drawn from one law")
+    polynomial = poly is not None and isinstance(system, PolynomialSystem)
+    if options or not polynomial or not solver_available():
+        proof = check_certificate(system, V, decrease, tol=0.0, **options)
+        if min(proof.slacks.values(), default=0.0) < 0:
+            raise CertificateNotProven("proven only up to a rounding error", dict(proof.slacks))
+        return proof
     n, X = system.n_x, system.state_space
     box = system.disturbance.support
     ends = _fractions_around(box.lo, box.hi)
@@ -257,8 +272,9 @@ def _prove(system, V, level: float, options: dict) -> Certificate:
     for g in set_sides(X, system.maps):
         show("stays", g)
     note = "sums of squares for the Bernstein coefficients in the noise, in exact arithmetic"
-    problem = CertificateProblem(system, V, decrease, None, options["tol"])
-    return Certificate(problem, Evidence(), least, "sos", note)
+    problem = CertificateProblem(system, V, decrease, None, 0.0)
+    evidence = Evidence(depends_on=_model_guarantees(problem))
+    return Certificate(problem, evidence, least, "sos", note)
 
 
 def check_with_noise_samples(
@@ -271,9 +287,10 @@ def check_with_noise_samples(
     looking at ``samples``, for example with other samples
     (:func:`ddma.methods.noise_certificates.find_barrier`). ``samples``: independent draws of the
     noise, (M, n_w) or a :class:`~ddma.core.SampledNoise`. ``beta``: one minus the confidence.
-    ``options`` go to :func:`~ddma.core.check_certificate` (``rule``, for example).
+    ``options`` go to :func:`~ddma.core.check_certificate` (``rule``, for example);
+    ``tol`` stays 0, so that no sample passes with a small miss.
 
-    For a :class:`~ddma.core.PolynomialSystem` with a polynomial ``V`` and no ``rule``, a box of
+    For a :class:`~ddma.core.PolynomialSystem` with a polynomial ``V`` and no options, a box of
     noise values is proven through its Bernstein coefficients: on a box, a polynomial in :math:`w`
     is a mean of finitely many numbers with weights :math:`\\ge 0`, here polynomials in :math:`x`,
     and each of them gets a sum of squares.
@@ -289,10 +306,21 @@ def check_with_noise_samples(
     level = float(level)
     if not math.isfinite(level):
         raise ValueError("the level must be finite")
-    if isinstance(system.state_space, UnionSet):
-        raise TypeError("the state set must be one convex set")
+    if isinstance(system, SystemFromSamples):
+        raise TypeError(
+            "the recorded steps of a SystemFromSamples hold for its own disturbance set, so noise "
+            "samples can't replace that set"
+        )
+    if getattr(system, "limits", ()):
+        raise TypeError("the noise of a system with limits is not drawn from one law")
+    X = system.state_space
+    if isinstance(X, (UnionSet, Ellipsoid)) or outward(X) is not X:
+        raise TypeError("the state set must be a box or a polytope given by its rows")
+    if options.pop("tol", 0.0) != 0:
+        raise ValueError("tol must be 0: a sample that misses a condition is not a good one")
+    if "evidence" in options:
+        raise TypeError("evidence is not taken here: the proofs must hold without a condition")
     failure_bound(0, len(W), beta)  # refuses a wrong beta before the work
-    options.setdefault("tol", 0.0)
     order = itertools.count()
     todo = [(-len(W), next(order), np.arange(len(W)))]
     proofs, good, tried = [], 0, 0
@@ -300,19 +328,21 @@ def check_with_noise_samples(
         _, _, at = heapq.heappop(todo)
         lo, hi = W[at].min(axis=0), W[at].max(axis=0)
         if np.all(lo == hi):  # one value: a box around it, so that the box has an inside
-            room = 1e-9 * (1 + np.abs(lo))
+            room = 1e-9 * np.abs(W).max(axis=0)
             lo, hi = lo - room, hi + room
         box = Box(lo, hi)
         tried += 1
         try:
             proof = _prove(replace(system, disturbance=box), V, level, options)
-        except CertificateNotProven:
+        except (CertificateNotProven, OverflowError):
             size = np.ptp(W[at], axis=0)
             if not np.any(size > 0):
                 continue
             i = int(np.argmax(size / np.maximum(np.ptp(W, axis=0), 1e-300)))
             cut = 0.5 * (W[at, i].min() + W[at, i].max())
             low = W[at, i] <= cut
+            if low.all():  # two neighbouring numbers
+                low = W[at, i] < W[at, i].max()
             for part in (at[low], at[~low]):
                 heapq.heappush(todo, (-len(part), next(order), part))
             continue

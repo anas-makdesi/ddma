@@ -260,6 +260,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0317 | when a barrier function needs a factor smaller than 1 | new, unproven outside ddma (2026-12-26); elementary | {doc}`../methods/samari2024trajectory` |
 | R-0320 | when no barrier function can fall at every state (for an equilibrium published: Anand and Zamani 2023, Remark 9) | new, unproven outside ddma (2026-12-27); elementary | {doc}`../methods/bobiti2016sampling` |
 | R-0326 | the number of samples for the mean of a function that is linear in its coefficients, when the features are longer than 1 | new, unproven outside ddma (2026-12-28); elementary | {doc}`../methods/wu2026pac` |
+| R-0327 | when no set is kept by the samples, for a system with a drift that keeps the length of the state | new, unproven outside ddma (2026-12-28); elementary | {doc}`../methods/wu2026pac` |
 
 ## Retired IDs
 

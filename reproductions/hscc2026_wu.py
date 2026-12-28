@@ -203,14 +203,19 @@ def corners(name):
 
 
 def robust(name, degree):
-    """(V, proven): the program for the corners of the noise range, then a proof for all values."""
+    """(V, proven): the program for the corners of the noise range, then a proof for all values.
+    With a proof, V is the share of the proven set."""
     system, laws, safe = example(name)
     ends = corners(name)
     try:
         b = find_barrier(system, ends, safe, degree=degree, room=0.0)
     except CertificateNotProven:
         return 0.0, False
-    return b.share, check_with_noise_samples(system, b.V, b.level, ends, max_boxes=8).failed == 0
+    s = check_with_noise_samples(system, b.V, b.level, ends, max_boxes=8)
+    if s.failed:
+        return b.share, False
+    X = np.random.default_rng(0).uniform(-1, 1, (20_000, system.n_x)) * EXAMPLES[name][3]
+    return float(np.mean(s.contains(X[np.asarray(safe.contains(X), bool)]))), True
 
 
 def show(out, key, name, degree, zeta, draws, all_printed, v, all_values=True):

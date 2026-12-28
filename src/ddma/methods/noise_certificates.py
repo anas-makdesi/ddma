@@ -211,7 +211,8 @@ def find_safe_set(
     """:func:`find_barrier` with the first part of the samples, then
     :func:`~ddma.core.check_with_noise_samples` with the rest, so that no sample does both.
 
-    ``search``: how many samples the search gets, as a number or a share. More of them give a set
+    ``search``: how many samples the search gets, the first ones, as a number or a share (samples in
+    random order, not sorted). More of them give a set
     that is left less often, and leave fewer for the count. ``options`` go to :func:`find_barrier`.
     The result is proven to lie in ``safe``; :meth:`~ddma.core.SeldomLeft.safety` gives the
     guarantee for a number of steps."""
