@@ -430,7 +430,11 @@ def test_refusals():
     with pytest.raises(ValueError, match="horizon"):
         core.random_distance(m, m, gap, 1.5)
     with pytest.raises(TypeError, match="exact probabilities"):
-        core.random_distance(m.to_intervals()[0], m, gap, 1)
+        core.random_distance(m.to_intervals()[0], m, gap, 1, both_ways=True)
+    with pytest.raises(TypeError, match="a finite model"):
+        core.random_distance([_room()], m, gap, 1)
+    with pytest.raises(TypeError, match="missing"):
+        core.random_distance([], m, gap, 1)
     with pytest.raises(ValueError, match="not asked for"):
         core.random_distance(m, m, gap, 1, start=(0, 0)).guarantee(1, 0)
     P = np.zeros((2, 1, 2))

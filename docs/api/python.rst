@@ -3254,6 +3254,7 @@ What a finite random model proves about a random system (wave 6; see
 .. autofunction:: ddma.core.register_distance_reader
 .. autofunction:: ddma.core.output_gaps
 .. autoclass:: ddma.core.RandomDistance
+.. autoclass:: ddma.core.ComparedSystems
 .. autoclass:: ddma.core.GapChances
    :members: at, average_bound
 .. autoclass:: ddma.core.FiniteDistance
@@ -3272,6 +3273,12 @@ What a finite random model proves about a random system (wave 6; see
 .. autoclass:: ddma.core.CoupledRun
    :members: input, observe
 .. autofunction:: ddma.core.certificate_chance
+.. automodule:: ddma.core.distance_chains
+   :no-members:
+.. autofunction:: ddma.core.chain_distances
+.. autofunction:: ddma.core.convert_distance
+.. autoclass:: ddma.core.ChainedRun
+   :members: input, observe, left_inputs, model_state
 .. automodule:: ddma.core.goal_transfer
    :no-members:
 .. autofunction:: ddma.core.carry_probability

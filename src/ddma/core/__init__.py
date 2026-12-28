@@ -117,6 +117,7 @@ from .data import TransitionData, as_transition_arrays
 from .decrease import Decrease, barrier_decrease, run_bound
 from .delays import Clocked, TimedError, TimedOutputs, TimeTolerance, with_clock
 from .descriptor import LinearDescriptorSystem, consistent_subspace
+from .distance_chains import ChainedRun, chain_distances, convert_distance
 from .durations import (
     Durations,
     StackedTransitions,
@@ -423,6 +424,7 @@ from .relations import (
     relation_kinds,
 )
 from .run_distance import (
+    ComparedSystems,
     CostTracker,
     FiniteDistance,
     GapAbove,
@@ -572,6 +574,10 @@ from .zonotope_reduction import (
 
 __all__ = [
     "certificate_chance",
+    "ChainedRun",
+    "ComparedSystems",
+    "chain_distances",
+    "convert_distance",
     "GaussianPair",
     "CoupledRun",
     "carry_probability",

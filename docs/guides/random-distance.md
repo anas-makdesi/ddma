@@ -1,7 +1,7 @@
 # How far apart are two random systems?
 
 A model of a random system is never exact. This page shows how ddma says how far off it is, with one number for a **whole run** of $N$ steps. The
-statements are R-0242 and R-0243 in the [theory register](../theory/index.md). For systems without inputs the number is known as the nested or
+statements are R-0242, R-0243 and R-0244 in the [theory register](../theory/index.md). For systems without inputs the number is known as the nested or
 adapted distance (Backhoff-Veraguas et al. 2017); new and unpublished is only its form with inputs, disturbances and sets of probabilities.
 
 ## Two fans
@@ -148,13 +148,55 @@ If a run can end early (`claim.until`), both functions ask for two more things. 
 (`model_end_fails=True`), and the chance that the *real* system ends its run is subtracted too (`real_end`; for a `GaussianPair`:
 `pair.input_exit`, the chance that the answer leaves the input set).
 
+## A chain: real system, model, smaller model
+
+Often there are two steps: a real system, a model of it, and a smaller model of the model. {func}`~ddma.core.chain_distances` adds the two distances up
+(R-0244). Three fans fail with 1.2 % (real), 1.0 % (model) and never (simplest model). In one step the first two differ with 0.2 %, the last two with 1.0 %,
+so the real fan and the simplest model differ with at most 1.2 %, which is exact here. Over 60 steps:
+
+```python
+real, model, never = fan(0.012), fan(0.010), fan(0.0)
+gap = core.output_gaps([0.0, 1.0], [0.0, 1.0])
+one = core.random_distance(real, model, gap, 60, core.Mismatch(), start=(0, 0))
+two = core.random_distance(model, never, gap, 60, core.Mismatch(), start=(0, 0))
+g = core.chain_distances(one.guarantee(0, 0), two.guarantee(0, 0))
+g.claim.value  # 0.564 = 0.111 + 0.453; computed directly: 0.515
+```
+
+- **Chances.** "Ever different" (`Mismatch`) stays "ever different". For `GapAbove` the sizes of the gap add up too: a gap above 0.4 with 1.3 % in each step gives a gap above 0.8 with 2.6 %. For two tables of chances
+  each size is split between the steps in the best way.
+- **Averages** of the largest gap, or of the sum of the gaps, add up as they are. {func}`~ddma.core.convert_distance` goes from one cost to another.
+- **Runs that end early.** The chain counts until one of its steps ends. When a goal is carried over, `real_end` has to cover every end that is not one of
+  the last model, also those of the systems in the middle.
+- **The controller.** {class}`~ddma.core.ChainedRun` is the controller behind a chain of `GaussianPair`: it keeps the states of all models in mind.
+
+The two steps must speak about **one and the same middle system**, with the same first state; ddma refuses the chain otherwise. An example of what
+goes wrong: the middle model says "the fan fails with something between 0 and 5 %", and the real one fails with 3 %. The distance is 0, because 3 % is
+allowed. Now take a fan that never fails as the middle system of the second step: its distance to the simplest model is 0 too. The sum is 0, but the real fan
+and the simplest model differ with 3 %. So the second step has to be right for the whole range, and `random_distance` accepts such a model
+as the real system:
+
+```python
+ranges = core.IntervalTransitions.from_dense(
+    [[[0.95, 0.0]], [[0.5, 0.5]]], [[[1.0, 0.05]], [[0.5, 0.5]]]
+)
+d = core.random_distance(ranges, never, gap, 1, core.Mismatch(), start=(0, 0))
+d.values[0, 0]  # 0.05, the worst fan of the range
+```
+
+If the ends of the chain can be compared directly, do that: the sum is often larger. For two relations with an error per step,
+{func}`~ddma.core.compose` them first and read one distance afterwards; this is never worse.
+
+That the chances add up for three systems that run together is known (Lavaei, Soudjani and Zamani 2020, Prop. 3.6), and so is the sum of errors per step (Haesaert et
+al. 2017, Thm. 5).
+
 ## Limits
 
 - The exact numbers are for small models: one linear program per pair of states, choice of inputs and disturbance in each step, and for the largest gap also per
   size of the gap. `max_programs` stops larger problems.
-- The real system needs exact probabilities, with one model per value of the disturbance. The abstraction may also be an
-  {class}`~ddma.core.IntervalTransitions` or {class}`~ddma.core.SetValuedTransitions`.
+- A real system with ranges or sets of probabilities needs one linear program per corner of each set, so only a few next states may have a range.
 - The controller's answer is not randomised. In rare cases a randomised answer would give a smaller distance.
 - Bounds for linear systems with Gaussian noise hold up to floating-point rounding, for noise without a cut-off, and for equations that hold at every state. In
   the 2-norm they are looser.
-- Not built yet: chains of several distances, and bounds for nonlinear systems.
+- A chain from a real system over a grid model to a smaller finite model is not possible yet: the grid model shows numbers of cells, the real system its state.
+- Not built yet: bounds for nonlinear systems.

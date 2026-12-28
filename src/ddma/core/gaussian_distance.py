@@ -49,6 +49,7 @@ from .matrix_check import largest_on_ellipsoid, largest_quadratic_at
 from .noise import GaussianNoise
 from .relations import Distance
 from .run_distance import (
+    ComparedSystems,
     GapAbove,
     GapChances,
     LargestGap,
@@ -56,6 +57,7 @@ from .run_distance import (
     SumOfGaps,
     _check_horizon,
 )
+from .sets import same_set
 from .statespace import LinearSystem, _LinearOutput
 from .stochastic import StochasticSystem
 from .stochastic_ct import Quadratic
@@ -612,7 +614,13 @@ class GaussianPair:
         sources = (_SPLIT, *sources, *((_INTERFACE,) if self.interface is not None else ()),
                    *((_ADAPTED,) if isinstance(self.draws, str) and self.draws == "best"
                      else ()))  # fmt: skip
+        claim = replace(claim, between=self._between)
         return Guarantee(claim, sources=sources, results=(RESULT, "R-0242"), note=note)
+
+    @property
+    def _between(self) -> ComparedSystems:
+        gap = Distance(self.norm).metric
+        return ComparedSystems(self.concrete, self.abstract, self.start, gap)
 
     def distance(self, cost=None) -> Guarantee:
         """The distance for ``cost`` (:class:`~ddma.core.GapAbove` with a number,
@@ -735,9 +743,10 @@ def certificate_chance(
     independent of the past.
 
     - ``noise``: a :class:`GaussianPair`, whose covariances of all steps are used and whose
-      matrices must be those of the certified systems (a mean of its noise belongs in their offset
-      ``c``). Or the covariance as a matrix, when it is the same in every step, or one matrix per
-      step; then the noise need not be Gaussian, and that its mean is 0 is up to the caller.
+      matrices, input sets and disturbances must be those of the certified systems (a mean of its
+      noise belongs in their offset ``c``). Or the covariance as a matrix, when it is the same in
+      every step, or one matrix per step; then the noise need not be Gaussian, and that its mean
+      is 0 is up to the caller.
     - ``start``: the two first states; for a pair by default its own.
 
     The number holds for the answers that the certificate was proven with."""
@@ -777,6 +786,16 @@ def certificate_chance(
                         f"{name} of the {who} system differs between the pair and the certificate "
                         "(a mean of the noise belongs in the offset c of the certified system)"
                     )
+            W = getattr(s.disturbance, "support", s.disturbance)
+            for what, n, x, y in (
+                ("input set", s.B.shape[1], mine.inputs, s.input_space),
+                ("set of disturbances", s.E.shape[1], mine.disturbance, W),
+            ):
+                if n and not same_set(x, y):
+                    raise ValueError(
+                        f"the {what} of the {who} system differs between the pair and the "
+                        "certificate, which is proven for its own sets only"
+                    )
         if horizon > noise.horizon:
             raise ValueError(f"the pair runs for {noise.horizon} steps only")
         start = noise.start if start is None else start
@@ -812,11 +831,16 @@ def certificate_chance(
         value = 1.0
     else:
         value = float(noisy.chance(v0, (epsilon / unit) ** 2, horizon))
+    between = None  # the noise laws of the two systems are not known from a covariance
+    if isinstance(noise, GaussianPair):
+        gap, first = Distance("inf").metric, tuple(np.split(z0, [p.systems[0].n_x]))
+        between = ComparedSystems(noise.concrete, noise.abstract, first, gap)
     claim = RandomDistance(
         GapAbove(epsilon, Distance("inf")),
         horizon,
         value,
         proof="a quadratic certificate of the two systems without noise",
+        between=between,
     )
     return Guarantee(
         claim,
