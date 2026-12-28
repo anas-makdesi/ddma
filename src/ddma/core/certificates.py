@@ -1313,7 +1313,7 @@ def check_certificate(
     the conditions are listed at :class:`CertificateProblem`. ``controller``: gives the answer, for
     example an :class:`AffineFeedback`. ``rule``: a name of :func:`certificate_rules`; default the
     first that applies and knows the ``options`` (in at most 6 dimensions ``"slopes"`` and
-    ``"boxes"`` are also tried when ``"matrix"`` or ``"sos"`` does not succeed). ``tol``: a
+    ``"boxes"`` are also tried when a rule before them does not succeed). ``tol``: a
     condition may miss by ``tol`` times the size of its own numbers, because one that holds with
     equality cannot be decided in rounded numbers (0: none). Where one does miss, however
     little, every guarantee says so as an assumption that is not certified, because small misses
@@ -1347,13 +1347,20 @@ def check_certificate(
     models = _model_guarantees(p)
     if models:
         evidence = replace(evidence, depends_on=evidence.depends_on + models)
-    result, failed = _prove_by(rule, p, options)
+    refused = None
+    try:
+        result, failed = _prove_by(rule, p, options)
+    except CertificateNotProven as e:
+        if rule != "slopes" or not chosen:
+            raise
+        refused, failed = e, ["decrease"]
     if failed:
         ce = _counterexample(p)
         few = p.n + p.n_free <= 6
-        if chosen and ce is None and rule in ("matrix", "sos") and few and _boxes_apply(p):
+        others = {"matrix": ("slopes", "boxes"), "sos": ("slopes", "boxes"), "slopes": ("boxes",)}
+        if chosen and ce is None and rule in others and few and _boxes_apply(p):
             # these rules give a sufficient condition; in few dimensions boxes may do more
-            for other in ("slopes", "boxes"):
+            for other in others[rule]:
                 if not _RULES[other][0](p):
                     continue
                 try:
@@ -1362,6 +1369,8 @@ def check_certificate(
                     continue
                 if not missing:
                     return Certificate(p, evidence, second.slacks, other, second.note)
+        if refused is not None:
+            raise refused
         what = ", ".join(f"{k} (slack {result.slacks[k]:.3g})" for k in failed)
         found = "it fails at a state that was found" if ce else "no state where it fails was found"
         raise CertificateNotProven(f"not proven: {what}; {found}", result.slacks, ce)
@@ -1374,6 +1383,14 @@ def _takes(rule: str, options: dict) -> bool:
     """Whether the rule knows all the options."""
     known = inspect.signature(_RULES[rule][1]).parameters
     return all(k in known or any(v.kind is v.VAR_KEYWORD for v in known.values()) for k in options)
+
+
+def _same_controller(a, b) -> bool:
+    """Whether two controllers are known to give the same inputs."""
+    if a is b:
+        return True
+    both = isinstance(a, AffineFeedback) and isinstance(b, AffineFeedback)
+    return both and np.array_equal(a.K, b.K) and np.array_equal(a.k0, b.k0)
 
 
 def _prove_by(rule: str, p: CertificateProblem, options: dict) -> tuple:
@@ -1939,14 +1956,15 @@ class Certificate:
         v_0`; default the level of the inequality, or all states) comes closer and closer to the
         point 0, and runs that start near it stay near it: the claim
         :class:`~ddma.core.SettlesAt`. Needs :math:`V^+ \\le \\kappa V` with
-        :math:`\\kappa < 1`, nothing added, and a :class:`Quadratic` that is positive except at 0.
-        R-0328, item 2.
+        :math:`\\kappa < 1`, nothing added and no allowance for rounding, and a
+        :class:`Quadratic` that is positive except at 0. R-0328, item 2.
 
         ``after``: a second certificate of the same system, on a larger region. It brings runs
         from ``start`` (then read by *its* function) into the set ``through``, and this one takes
         over there. ``through``: a box or polytope inside this certificate's level set; default a
         box. If the two have different controllers, the run changes to this one's at the step
-        that the claim names. R-0328, item 3."""
+        that the claim names, and a run that starts near 0 may first be moved away from it
+        (``stable`` is False in the claim). R-0328, item 3."""
         self._one_system("settling")
         self._need_every_state("settling")
         d, V = self.problem.numbers, self.V
@@ -1955,13 +1973,19 @@ class Certificate:
                 "settling at a point needs V+ <= kappa V with kappa < 1 and nothing added; this "
                 "inequality shows at most that runs settle in a set: use settles()"
             )
+        if not self.slacks["decrease"] >= 0:
+            # a miss as small as a rounding error decides where runs end
+            raise CertificateNotProven(
+                "V+ <= kappa V was proven only up to a rounding error, which says nothing near 0: "
+                "use a larger kappa, or rule='slopes' for a nonlinear system"
+            )
         if not isinstance(V, Quadratic):
             raise TypeError("settling at a point is for a quadratic function so far")
         if not is_definite(Dyadic.of(V.M).ints):
             raise CertificateNotProven("V is 0 not only at the point 0")
         if not self.problem.domain.contains(np.zeros(self.problem.n), tol=0):
             raise CertificateNotProven("the point 0 is not in the state set")
-        over, steps, sets, first, more = {}, 0, (), None, ()
+        over, steps, sets, first, more, stable = {}, 0, (), None, (), True
         if after is None:
             if start is None:
                 v0 = d.level if math.isfinite(d.level) else self.largest_value(self.problem.domain)
@@ -1985,6 +2009,7 @@ class Certificate:
             v0 = self.largest_value(through)
             first = after.settles(through, start)
             steps, more = first.claim.steps, (first,)
+            stable = _same_controller(self.problem.controller, after.problem.controller)
             note = f"{first.note}; then a second function takes over, V <= {v0:g}"
         if not math.isfinite(v0) or v0 < 0:
             raise CertificateNotProven(f"nothing is known about runs from V = {v0:g}")
@@ -1993,7 +2018,7 @@ class Certificate:
                 f"V may be {v0:g} there, and the inequality is only known up to {d.level:g}"
             )
         g = self._guarantee(
-            SettlesAt((0.0,) * self.problem.n, d.kappa, v0, steps),
+            SettlesAt((0.0,) * self.problem.n, d.kappa, v0, steps, stable),
             f"{note}; Lyapunov function, V+ <= {d.kappa:g} V",
             (
                 Citation(TAB, "Def. 11.2, (11.4), here in steps; induction over the steps"),
@@ -2016,7 +2041,15 @@ class Certificate:
             r = r * math.sqrt(level / top) * (1 - 1e-9)
         else:
             r = np.minimum(-np.asarray(hull.lo, float), np.asarray(hull.hi, float))
-        return Box(np.maximum(-r, hull.lo), np.minimum(r, hull.hi))
+        lo, hi = np.maximum(-r, hull.lo), np.minimum(r, hull.hi)
+        S = _hrep(self.problem.domain)
+        if S is not None and np.all(S.k >= 0):  # a state set that is not a box may need less
+            most = np.maximum(S.H * lo, S.H * hi).sum(axis=1)
+            keep = most > S.k
+            share = np.min(S.k[keep] / most[keep], initial=1.0)
+            if share < 1:
+                lo, hi = (share * (1 - 1e-9) * e for e in (lo, hi))
+        return Box(lo, hi)
 
     def _start_outside_by(self, S) -> float:
         """:meth:`_outside_by` for first states ``S`` and the state set."""

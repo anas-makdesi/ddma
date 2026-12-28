@@ -1,5 +1,5 @@
-"""Serry, Li, Zhou, Zhang and Liu (arXiv:2506.13961v1, 2025), Sec. XI, Table I: level sets of a
-quadratic function from which every run settles at 0 without entering a forbidden set.
+"""Serry, Li, Zhou, Zhang and Liu (arXiv:2506.13961v1, 2025), Secs. XI-A and XI-B: level sets of a
+quadratic function from which every run settles at 0, and where a forbidden set begins.
 
 Two of the three examples, the part without neural networks: V = x'Px from the linear part, a small
 level c1 near 0 and a larger level c2. ddma proves the level c2 at once, 0 included. The state set
@@ -80,10 +80,10 @@ def main():
         claim = c.settles_at().claim
         print(f"{name}: P as printed (difference {gap:.0e}); every run from V <= {claim.level:g} "
               f"settles at 0 (printed: c1 = {small}, c2 = {large})")  # fmt: skip
-        print(f"  V on the border of the forbidden set is at least {ball:.2f}"
+        print(f"  V on the border of the forbidden set is at least {ball:.4f}"
               + (f"; V first grows at {grows:.1f}" if np.isfinite(grows)
                  else "; V falls at every sampled state"))  # fmt: skip
-        out[name] = {"difference": gap < 1e-4, "level": claim.level, "forbidden": round(ball, 2),
+        out[name] = {"difference": gap < 1e-4, "level": claim.level, "forbidden": round(ball, 4),
                      "grows": round(grows, 1) if np.isfinite(grows) else None}  # fmt: skip
     save("arxiv2025_serry", out)
 

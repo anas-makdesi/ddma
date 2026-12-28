@@ -1,6 +1,6 @@
 # From where do runs settle at a point? (Giesl and Hafstein 2014, Li, Hafstein and Kellett 2015, Serry et al. 2025)
 
-**Source:** `giesl2014computation` (J. Difference Equ. Appl. 20(4), 610–640), Defs. 2.3, 2.8, Thm. 2.10, Sec. 5; `li2015computation` (same journal, 21(6), 486–511), Thm. 2.8, Secs. 3, 4; `serry2025safe` (arXiv:2506.13961v1), Props. 12 to 14, Sec. XI, Table I. The two journal papers were read in the authors' versions.
+**Source:** `giesl2014computation` (J. Difference Equ. Appl. 20(4), 610–640), Defs. 2.5, 2.8, Thm. 2.10, Sec. 5; `li2015computation` (same journal, 21(6), 486–511), Thm. 2.8, Secs. 3, 4; `serry2025safe` (arXiv:2506.13961v1), Props. 12 to 14, Sec. XI. The two journal papers were read in the authors' versions.
 Theory register [R-0328](../theory/R-0328.md).
 **Code:** {mod}`ddma.methods.lyapunov_functions`, the rule `"slopes"` of {func}`ddma.core.check_certificate`, {meth}`ddma.core.Certificate.settles_at`, {class}`ddma.core.SystemWithSlopes`; reproductions `reproductions/jdea2014_giesl.py`, `reproductions/arxiv2025_serry.py`; tests `tests/test_lyapunov_functions.py`.
 
@@ -25,7 +25,7 @@ Both journal papers prove their function by inequalities at the corners with an 
 
 ## Guarantee
 
-A {class}`~ddma.core.SettlesAt`: every run from the set goes to 0, and runs that start near 0 stay near it. For a {class}`~ddma.core.PolynomialSystem` without further assumptions; for a {class}`~ddma.core.SystemWithSlopes` it rests on the slope limits you give.
+A {class}`~ddma.core.SettlesAt`: every run from the set goes to 0, and runs that start near 0 stay near it. For a {class}`~ddma.core.PolynomialSystem` it rests on nothing else (conditions other than the inequality, such as "the next state stays in the state set", may miss by a rounding error, and then the guarantee names it); for a {class}`~ddma.core.SystemWithSlopes` it rests on the slope limits you give.
 
 ## Use
 
@@ -56,12 +56,12 @@ region.guarantee
 | Serry et al., oscillator | $P$; levels $c_1 = 1.78$, $c_2 = 11.14$ | the same $P$; $V \le 11.14$ proven in one go |
 | Serry et al., two machines | $P$; levels $0.21$, $0.86$ | the same $P$; $V \le 0.86$ proven in one go |
 
-In both examples of Serry et al. $c_2$ is the value of $V$ where the forbidden set begins (11.14 and 0.86). So no quadratic function with this $P$ can do better there; more is the job of the second function.
+"Proven" here means that runs settle; the forbidden sets are not part of the check. In both examples $c_2$ is the value of $V$ where the forbidden set begins: 11.1402 and 0.8592 by our calculation. So the printed 0.86 is rounded up and its ellipse just touches the second forbidden ball (at $(0.1764, -0.1489)$, $V = 0.8592$); 0.859 avoids it. No quadratic function with this $P$ can do much better there; more is the job of the second function.
 
 Two things in Li et al. 2015 are not right as printed (read through a web reader):
 
 - *Example 1.* $A = \begin{pmatrix} 0.25 & 0.25 \\ -0.125 & -0.25 \end{pmatrix}$, and $P = \begin{pmatrix} 0.2815 & -0.0235 \\ -0.0235 & 0.2698 \end{pmatrix}$ is said to solve $A^\top P A - P = -0.25\, I$. It misses this by 0.0517 in one entry, and solves $A P A^\top - P = -0.25\, I$ to four digits: $A$ and its transpose were exchanged. $x^\top P x$ is a Lyapunov function all the same, with $V^+ \le 0.3\, V$.
-- *Example 3.* One step from $O = [-0.65, 0.575] \times [-0.65, 0.6]$ has to stay in $D = [-0.675, 0.6] \times [-0.675, 0.625]$ (their Def. 2.5). But $(-0.65, -0.65)$ goes to $(-0.325 + 0.4225 - 0.4225,\ 0.325 + 0.4225) = (-0.325, 0.7475)$, and $0.7475 > 0.625$. Moreover, the run from $(0.575, 0.0325)$, a point of $O$, runs away: after 26 steps its distance to 0 is above 4, and from there it grows by at least 28 % in every step. So no Lyapunov function exists on all of $O$. ddma proves on their mesh that runs settle from 44 % of $O$.
+- *Example 3.* One step from $O = [-0.65, 0.575] \times [-0.65, 0.6]$ has to stay in $D = [-0.675, 0.6] \times [-0.675, 0.625]$ (their Def. 2.5). But $(-0.65, -0.65)$ goes to $(-0.325 + 0.4225 - 0.4225,\ 0.325 + 0.4225) = (-0.325, 0.7475)$, and $0.7475 > 0.625$. Moreover, the run from $(0.575, 0.0325)$, a point of $O$, runs away: after 26 steps its distance to 0 is above 4, and from there it grows by at least 28 % in every step. So $O$ is not a set from which runs settle, although a function that falls inside $O$ says nothing about runs that leave it and may still exist there. With the printed $D$ the condition of their Def. 2.6 cannot even be written down at such points, because $V$ is only given on $D$. ddma proves on their mesh that runs settle from 44 % of $O$.
 
 Not reproduced: see `docs/REPRODUCTION.md`.
 

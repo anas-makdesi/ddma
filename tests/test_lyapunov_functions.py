@@ -1,6 +1,7 @@
 """Settling at a point: rule "slopes", Certificate.settles_at, functions on a mesh (R-0328)."""
 
 import itertools
+from fractions import Fraction
 
 import numpy as np
 import pytest
@@ -13,6 +14,7 @@ from ddma.core import (
     LinearSystem,
     MaxAffine,
     PolynomialSystem,
+    Polytope,
     Quadratic,
     SettlesAt,
     SystemWithSlopes,
@@ -318,3 +320,110 @@ def test_linear_program():
         linear_program_function(
             giesl(), MeshFunction.over(Box([-0.6] * 2, [0.6] * 2), 0.1), near, 0.2
         )
+
+
+# ------------------------------------------------------------------------- found by the reviews
+
+
+def test_a_miss_within_rounding_does_not_settle_at_zero():
+    # the runs settle at 2e-6; the inequality is missed by less than the allowance for rounding
+    shifted = PolynomialSystem.of(lambda x, u, w: [x[0] / 2 + Fraction(1, 10**6)], Box([-1], [1]))
+    c = check_certificate(shifted, Quadratic([[1.0]]), Decrease(0.5, level=1.0))
+    with pytest.raises(CertificateNotProven, match="rounding"):
+        c.settles_at()
+
+
+def test_another_controller_first_is_not_called_stable():
+    s = PolynomialSystem.of(lambda x, u, w: [x[0] / 2 + u[0]], Box([-9], [9]), Box([-1], [1]))
+    near = check_certificate(
+        s, Quadratic([[1.0]]), Decrease(0.3), AffineFeedback([[0.0]]), rule="slopes"
+    )
+    claims = []
+    for push in (0.2, 0.0):
+        outer = check_certificate(
+            s, MaxAffine.distance([2 * push]), Decrease(0.6, 0.05, level=8.0),
+            AffineFeedback([[0.0]], [push]), rule="boxes",
+        )  # fmt: skip
+        g = near.settles_at(8.0, after=outer, through=Box([-1], [1]))
+        claims.append(g.claim.stable)
+    assert claims == [False, True]
+
+
+def test_only_slopes_that_vary_are_counted():
+    s = PolynomialSystem.of(
+        lambda x, u, w: [x[0] / 2 + x[0] * x[0] / 10, x[1] / 2, x[2] / 2, x[3] / 2],
+        Box([-1] * 4, [1] * 4),
+    )
+    a, b = s.slope_box(-np.ones((1, 4)), np.ones((1, 4)))
+    assert np.sum(a < b) == 1 and a[0, 1, 1] == b[0, 1, 1] == 0.5
+    assert check_certificate(s, Quadratic(np.eye(4)), Decrease(0.8, level=0.5), rule="slopes")
+    third = PolynomialSystem.of(lambda x, u, w: [x[0] * Fraction(1, 3)], Box([-1], [1]))
+    a, b = third.slope_box([[0.0]], [[1.0]])
+    assert Fraction(float(a[0, 0, 0])) < Fraction(1, 3) < Fraction(float(b[0, 0, 0]))
+
+
+def test_boxes_are_tried_after_the_slopes():
+    s = PolynomialSystem.of(  # all 16 slopes vary
+        lambda x, u, w: [
+            0.1 * x[i] + 0.01 * (x[0] + x[1] + x[2] + x[3]) * (x[0] + x[1] + x[2] + x[3])
+            for i in range(4)
+        ],
+        Box([-1] * 4, [1] * 4),
+    )
+    V = Quadratic(np.eye(4))
+    with pytest.raises(CertificateNotProven, match="more than 10"):
+        check_certificate(s, V, Decrease(0.9, level=1.0), rule="slopes", max_boxes=2000)
+    c = check_certificate(s, V, Decrease(0.9, level=1.0), max_boxes=20_000)
+    assert c.rule == "boxes"
+
+
+def test_state_sets_that_are_not_boxes_and_levels_without_states():
+    H = np.array([[1, 1], [1, -1], [-1, 1], [-1, -1.0]])
+    s = PolynomialSystem.of(
+        lambda x, u, w: [x[0] / 2 + x[1] * x[1] / 10, x[1] / 2], Polytope(H, np.ones(4))
+    )
+    c = check_certificate(s, Quadratic(np.eye(2)), Decrease(0.6), rule="slopes")
+    assert c.settles_at(after=c).claim.steps >= 0
+    assert settling_region(s, c).guarantee.claim.kind == "settles_at"
+    away = PolynomialSystem.of(lambda x, u, w: [x[0] / 2 + x[0] ** 2 / 8], Box([0.5], [1]))
+    for level in (0.0, 0.01):
+        with pytest.raises(CertificateNotProven, match="level"):
+            check_certificate(away, Quadratic([[1.0]]), Decrease(0.9, level=level), rule="slopes")
+
+
+def test_units_do_not_matter():
+    big = PolynomialSystem.of(  # the system of Giesl and Hafstein, second state times 1000
+        lambda x, u, w: [
+            x[0] / 2 + x[0] * x[0] - x[1] * x[1] * Fraction(1, 10**6),
+            -x[1] / 2 + 1000 * x[0] * x[0],
+        ],
+        Box([-0.6, -600], [0.6, 600]),
+    )
+    usual, scaled = find_lyapunov(giesl()), find_lyapunov(big)
+    assert scaled.decrease.level == pytest.approx(usual.decrease.level, rel=1e-3)
+    assert settling_region(big, scaled).outer is not None
+
+
+def test_a_slow_part_that_no_input_reaches_and_an_input_that_rests():
+    s = PolynomialSystem.of(
+        lambda x, u, w: [
+            x[0] * Fraction(97, 100), x[1] * Fraction(6, 5) + x[1] ** 2 / 10 + u[0]
+        ],
+        Box([-1] * 2, [1] * 2), Box([-1], [1]),
+    )  # fmt: skip
+    assert find_lyapunov(s, design=True).settles_at()
+    heater = PolynomialSystem.of(
+        lambda x, u, w: [x[0] / 2 + x[0] ** 2 / 10 + u[0]], Box([-1], [1]), Box([0], [1])
+    )
+    assert find_lyapunov(heater).decrease.level > 0.9
+
+
+def test_a_fine_mesh_still_gives_a_region():
+    s = PolynomialSystem.of(lambda x, u, w: [x[0] * x[0] * 0.7], Box([-1.375], [1.375]))
+    assert settling_region(s, step=0.001).contains([1.36])
+
+
+def test_successors_of_a_system_with_slopes():
+    s = sine()
+    box = s.successors(Box([-1], [1]), s.input_space)
+    assert box.contains([0.5 * np.sin(1.0)])

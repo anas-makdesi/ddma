@@ -66,7 +66,7 @@ class MeshFunction:
     The mesh: grid points with the spacing ``step`` (one number, or one per coordinate), from
     ``-below`` to ``above`` spacings (whole numbers per coordinate, 0 is a grid point). Each grid
     cell is cut into :math:`n!` simplices, mirrored so that the cut starts at the corner nearest
-    to 0 (`giesl2014computation`, Def. 2.3: the standard triangulation). ``values``: one number per
+    to 0 (`giesl2014computation`, Def. 2.5: the standard triangulation). ``values``: one number per
     grid point, an array of shape ``below + above + 1``."""
 
     def __init__(self, step, below, above, values):
@@ -279,9 +279,10 @@ def find_lyapunov(
     ``system``: a :class:`~ddma.core.PolynomialSystem` or a :class:`~ddma.core.SystemWithSlopes`
     with :math:`f(0, 0) = 0`. ``controller``: a matrix :math:`K` for :math:`u = K x`; without one,
     a system with inputs gets :math:`u = 0`. ``design=True``: a gain is searched for, with little
-    :math:`|x|^2 + |u|^2 / 1000`. ``weight``: :math:`Q` in
-    :math:`P = A^\\top P A / \\kappa + Q` for the linear part :math:`A` of the closed loop, default
-    the unit matrix. ``kappa``: default three values between the smallest possible one and 1, of
+    :math:`|x|^2 + |u|^2 / 1000`, each coordinate relative to the size of its range. ``weight``:
+    :math:`Q` in :math:`P = A^\\top P A / \\kappa + Q` for the linear part :math:`A` of the closed
+    loop, default 1 over the squared size of the range of each state, so that the units do not
+    matter. ``kappa``: default three values between the smallest possible one and 1, of
     which the largest level set (by volume) is kept. ``max_boxes``: for each check.
 
     P is scaled so that the largest level set inside the state set, with inputs that the system has,
@@ -295,12 +296,11 @@ def find_lyapunov(
         raise ValueError("0 must be an equilibrium: choose the coordinates so that f(0, 0) = 0")
     n, m = system.n_x, system.n_u
     A, B = _linear_part(system)
+    wide = _ranges(system.state_space, n)
     if design:
         if not m or controller is not None:
             raise ValueError("design needs a system with an input and no controller")
-        C = np.vstack([np.eye(n), np.zeros((m, n))])
-        D = np.vstack([np.zeros((n, m)), math.sqrt(1e-3) * np.eye(m)])
-        K = _short_gain(_riccati(A, B, C, D, 0.9 if kappa is None else float(kappa))[1])
+        K = _design(A, B, wide, _ranges(system.input_space, m), kappa)
     else:
         K = np.zeros((m, n)) if controller is None else np.asarray(controller, float).reshape(m, n)
     F = A + B @ K
@@ -311,7 +311,7 @@ def find_lyapunov(
             f"the linear part has the factor {rho:.6g}: with kappa = {factors[0]:g} no quadratic "
             "function shows that runs near 0 settle there"
         )
-    Q = np.eye(n) if weight is None else np.asarray(weight, float)
+    Q = np.diag(wide**-2.0) if weight is None else np.asarray(weight, float)
     plans = []
     for k in factors:
         V = _scaled(system, _lyapunov((F / math.sqrt(k)).T, Q), K)
@@ -334,6 +334,28 @@ def find_lyapunov(
     return best
 
 
+def _ranges(S, size: int) -> np.ndarray:
+    """Per coordinate the largest distance to 0 in a set, 1 where it has no limit."""
+    hull = as_polytope(S).box_hull()
+    r = np.maximum(np.abs(np.asarray(hull.lo, float)), np.abs(np.asarray(hull.hi, float)))
+    return np.where(np.isfinite(r) & (r > 0), r, 1.0).reshape(size)
+
+
+def _design(A, B, wide, inputs, kappa) -> np.ndarray:
+    """A gain for the linear part; for slow parts that no input reaches, with a larger factor."""
+    n, m = B.shape
+    C = np.vstack([np.diag(1 / wide), np.zeros((m, n))])
+    D = np.vstack([np.zeros((n, m)), math.sqrt(1e-3) * np.diag(1 / inputs)])
+    for factor in (0.9, 0.97, 0.99, 0.999, 1.0) if kappa is None else (float(kappa),):
+        try:
+            K = _riccati(A, B, C, D, factor)[1]
+        except np.linalg.LinAlgError:
+            continue
+        if np.all(np.isfinite(K)):
+            return _short_gain(K)
+    raise CertificateNotProven("no gain was found for the linear part")
+
+
 def _attempt(system, V, decrease, controller, rule, max_boxes) -> Certificate | None:
     try:
         return check_certificate(system, V, decrease, controller, rule=rule, max_boxes=max_boxes)
@@ -351,9 +373,14 @@ def _scaled(system, P, K) -> Quadratic:
     for S, G in limits:
         S = as_polytope(S)
         keep = np.isfinite(S.k)
-        if len(S.k_eq) or np.any(S.k[keep] <= 0):
+        rows = S.H @ G
+        still = ~np.any(rows, axis=1)  # an input that does not move only has to be allowed
+        if np.any(S.H_eq @ G) or np.any(S.k_eq) or np.any(S.k < 0):
             raise ValueError("0 must lie inside the state set and the input set")
-        rows = S.H[keep] @ G
+        keep &= ~still
+        if np.any(S.k[keep] <= 0):
+            raise ValueError("0 must lie inside the state set and the input set")
+        rows = rows[keep]
         size = np.einsum("ij,jk,ik->i", rows, X, rows) / S.k[keep] ** 2
         worst = max(worst, float(np.max(size, initial=0.0)))
     if not worst > 0:
@@ -408,8 +435,8 @@ def linear_program_function(
     where :math:`e` is the sum over all entries of the slopes of :math:`f` on the box around the
     simplex, each with its largest size and times the side of the box. Inside the simplex
     :math:`f` differs from its value at a corner by at most :math:`e` in the sum of the coordinates,
-    so the inequality without the error term holds in the whole simplex [elementary; the papers
-    take the largest entry times :math:`n` and the diameter instead, which is more]. ``error``: a
+    so the inequality without the error term holds in the whole simplex if :math:`f` maps it into
+    the mesh [elementary; the papers bound the same difference with the diameter]. ``error``: a
     factor on :math:`e`; with less than 1 the program is only a proposal, which is enough here,
     because :func:`settling_region` proves the function in another way. ``mesh`` gives
     the grid, its values are not used. The controller of ``near`` closes the loop. Raises
@@ -537,7 +564,7 @@ def settling_region(
     """A large region from which every run settles at 0.
 
     ``near``: the certificate around 0, default that of :func:`find_lyapunov`; its controller is
-    used in the whole region. ``step``: the spacing of the mesh, default 1/40 of the longest side
+    used in the whole region. ``step``: the spacing of the mesh, default 1/40 of each side
     of the state box; or ``mesh``: a :class:`MeshFunction`, for example that of
     :func:`linear_program_function`, default the one of :func:`run_values`. ``kappa``: the factor in
     :math:`V^+ \\le \\kappa V + c` on the mesh, default several are tried and the largest region is
@@ -561,7 +588,7 @@ def settling_region(
         tries = [(mesh, k) for k in factors]
     else:
         side = np.asarray(X.hi, float) - X.lo
-        grid = MeshFunction.over(X, side.max() / 40 if step is None else step)
+        grid = MeshFunction.over(X, side / 40 if step is None else step)
         points, tries = grid.points(), []
         for k in factors:
             tries.append((grid.with_values(run_values(closed, points, k, near.V, cap=1e4)), k))
@@ -570,20 +597,26 @@ def settling_region(
         found = _largest_level(system, V, k, F, through, X, max_boxes)
         if found is not None:
             c, level = found
+            try:
+                g = near.settles_at(level, after=c, through=through)
+            except CertificateNotProven:
+                continue
             inside = int(np.sum(c.contains(V.points(), level)))
             if inside > count:
-                best, count = (c, level), inside
+                best, count = (c, level, g), inside
     if best is None:
         return SettlingRegion(near, None, near.decrease.level, near.settles_at())
-    outer, level = best
-    return SettlingRegion(near, outer, level, near.settles_at(level, after=outer, through=through))
+    outer, level, guarantee = best
+    return SettlingRegion(near, outer, level, guarantee)
 
 
 def _largest_level(system, V, kappa, controller, through, X, max_boxes):
     """The certificate of ``V`` with the largest level that was proven, or None."""
     P, v = V.points(), V.values.reshape(-1)
-    # the corners of all simplices that are not inside `through`: below `small` V is inside it
-    out = np.any((P < through.lo + V.step) | (P > through.hi - V.step), axis=1)
+    # the corners of all simplices that are not inside `through`: below `small` V is inside it.
+    # settles() encloses a level set only up to 1/1000 of the state box, so leave a little more
+    room = np.maximum(V.step, 3e-3 * (np.asarray(X.hi, float) - X.lo))
+    out = np.any((P < through.lo + room) | (P > through.hi - room), axis=1)
     small = float(np.min(v[out]))
     border = np.any((P <= X.lo + 1e-12) | (P >= X.hi - 1e-12), axis=1)
     high = float(np.min(v[border])) if border.any() else float(np.max(v))

@@ -42,7 +42,7 @@ from .certificates import (
     _halve,
     register_certificate_rule,
 )
-from .dynamics import BoxDynamics, PointDynamics, SetDynamics
+from .dynamics import BoxDynamics, PointDynamics, SetDynamics, box_successors
 from .guarantees import Assumption, Citation, Guarantee, ModelContainment
 from .sets import Box
 from .statespace import DiscreteTimeSystem
@@ -53,6 +53,8 @@ __all__ = ["SystemWithSlopes"]
 RESULT = "R-0328"
 #: at most this many entries of the slopes may vary: 2 ** 10 corners per box
 _VARYING = 10
+#: so many matrices are looked at in one go, to need little memory
+_AT_ONCE = 100_000
 
 
 @dataclass(frozen=True, eq=False)
@@ -109,6 +111,10 @@ class SystemWithSlopes(DiscreteTimeSystem):
         """Whether 0 with the input 0 is mapped to exactly 0."""
         return not np.any(self.step(np.zeros(self.n_x), np.zeros(self.n_u)))
 
+    def successors(self, x_set, u_set) -> Box:
+        """A box around all successors of a set of states under a set of inputs."""
+        return box_successors(self, x_set, u_set)
+
     def successor_box(self, x_lo, x_hi, u_lo, u_hi) -> tuple:
         """Rows ``(lo, hi)``: a box around all successors, from the step at the centre of the box
         and the slopes [elementary: mean value theorem]. A little room is left for rounding; the
@@ -150,8 +156,8 @@ def _start_box(p: CertificateProblem) -> tuple:
     lo, hi = (np.array(a, float) for a in (p.domain_box.lo, p.domain_box.hi))
     level = p.decrease.level
     if math.isfinite(level):
-        if level < 0:
-            raise CertificateNotProven("no state of the domain has V below the level")
+        if level <= 0:
+            raise CertificateNotProven("the level must be positive")
         # |x_i| <= r if r^2 P - level e_i e_i^T has no negative eigenvalue (Schur complement)
         P, n = Dyadic.of(p.V.M), p.n
         try:
@@ -164,6 +170,8 @@ def _start_box(p: CertificateProblem) -> tuple:
             unit = Dyadic.of(np.diag(np.eye(n)[i]))
             if is_psd(combine([(Fraction(float(r)) ** 2, P), (-Fraction(level), unit)])[0]):
                 lo[i], hi[i] = max(lo[i], -r), min(hi[i], r)
+    if np.any(lo > hi):
+        raise CertificateNotProven("no state of the domain has V below the level")
     return _finite_box(Box(lo, hi), "region")
 
 
@@ -213,14 +221,16 @@ class _Slopes:
             up = np.zeros((2 ** len(at), mask.size), bool)
             up[:, at] = list(itertools.product((False, True), repeat=len(at)))
             up = up.reshape(-1, *a.shape[1:])
-            J = np.where(up, b[rows][:, None], a[rows][:, None])  # box, corner, row, column
-            n = self.p.n
-            A = J[..., :n] + J[..., n:] @ self.K
-            M = float(self.kappa) * self.p.V.M - np.swapaxes(A, -1, -2) @ self.p.V.M @ A
-            # rounded numbers only sort out the hopeless boxes
-            hope = np.min(np.linalg.eigvalsh(M), axis=(1, 2)) >= limit
-            for i in np.flatnonzero(hope):
-                out[rows[i]] = all(self._holds(j) for j in J[i])
+            n, some = self.p.n, max(1, _AT_ONCE // len(up))
+            for start in range(0, len(rows), some):
+                part = rows[start : start + some]
+                J = np.where(up, b[part][:, None], a[part][:, None])  # box, corner, row, column
+                A = J[..., :n] + J[..., n:] @ self.K
+                M = float(self.kappa) * self.p.V.M - np.swapaxes(A, -1, -2) @ self.p.V.M @ A
+                # rounded numbers only sort out the hopeless boxes
+                hope = np.min(np.linalg.eigvalsh(M), axis=(1, 2)) >= limit
+                for i in np.flatnonzero(hope):
+                    out[part[i]] = all(self._holds(j) for j in J[i])
         return out
 
 

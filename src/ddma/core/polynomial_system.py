@@ -199,6 +199,17 @@ class PolynomialFeedback:
         return {"type": "polynomial_feedback", "maps": [_plain(q) for q in self.maps]}
 
 
+def _range_of(p: Polynomial, lo, hi) -> tuple:
+    """Bounds of a polynomial on rows of boxes; a constant that is a computer number is exact."""
+    if any(any(e) for e in p.terms):
+        return PolynomialFunction(p).bounds(lo, hi)
+    exact = sum((Fraction(c) for c in p.terms.values()), Fraction(0))
+    near = float(exact)
+    a = near if Fraction(near) <= exact else math.nextafter(near, -math.inf)
+    b = near if Fraction(near) >= exact else math.nextafter(near, math.inf)
+    return np.full(len(lo), a), np.full(len(lo), b)
+
+
 @dataclass(frozen=True, eq=False)
 class PolynomialSystem(DiscreteTimeSystem):
     """:math:`x^+ = f(x, u, w)` with polynomials.
@@ -315,7 +326,8 @@ class PolynomialSystem(DiscreteTimeSystem):
         if self.n_w:
             raise ValueError("the slopes are for a system without a disturbance")
         n = self.n_x + self.n_u
-        ends = [[PolynomialFunction(d).bounds(lo, hi) for d in row] for row in self._derivatives]
+        lo, hi = (np.atleast_2d(np.asarray(a, float)) for a in (lo, hi))
+        ends = [[_range_of(d, lo, hi) for d in row] for row in self._derivatives]
         return tuple(
             np.stack([np.stack([row[j][e] for j in range(n)], axis=1) for row in ends], axis=1)
             for e in (0, 1)
