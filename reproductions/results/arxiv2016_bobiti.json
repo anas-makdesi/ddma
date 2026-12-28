@@ -1,0 +1,12 @@
+{
+  "two states": {
+    "border": 11.721,
+    "grows": 13.198,
+    "steps": 2579
+  },
+  "three states": {
+    "border": 1.922,
+    "grows": 2.349,
+    "steps": 21116
+  }
+}

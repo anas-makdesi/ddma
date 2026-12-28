@@ -31,14 +31,16 @@ ROUNDING = 1e-9
 
 @dataclass(frozen=True, eq=False)
 class EllipsoidController:
-    """The proven ``certificate`` with its set and its input for the harness."""
+    """The proven ``certificate`` with its set :math:`V \\le` ``level`` and its input for the
+    harness."""
 
     certificate: Any
     guarantee: Any
+    level: float = 1.0
 
     def contains(self, x):
         """Whether the state(s) are in the set that is never left."""
-        return self.certificate.contains(x, 1.0)
+        return self.certificate.contains(x, self.level)
 
     def safe_input(self, x):
         """The input at a state of the set, None outside."""
@@ -52,6 +54,7 @@ class EllipsoidController:
         return {
             "type": "ellipsoid_controller",
             "certificate": self.certificate.to_dict(),
+            "level": self.level,
             "guarantee": self.guarantee.to_dict(),
         }
 

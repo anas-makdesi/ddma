@@ -1,0 +1,17 @@
+supply and demand
+  slope of the condition for the next step 0.1188 (printed L 0.1188), for the unsafe states 1.1854
+  largest B(next) - 0.83 B: -0.0101, largest rho - B on the unsafe states: -0.0051, so the printed B holds
+  samples: paper 220000 and 109971; Theorem 2 with an even grid and both slopes 254; ddma 9 for the printed B, 9 to find one
+  coin toss per sample, 5 times: 109709 to 110323 stay (printed 109971), distance 8.0e-05 to 9.5e-05 (printed 8.0e-05)
+logistic growth
+  slope of the condition for the next step 0.3420 (printed L 0.3415), for the unsafe states 0.6000
+  largest B(next) - 0.83 B: -0.0041, largest rho - B on the unsafe states: -0.0020, so the printed B holds
+  samples: paper 90000 and 45138; Theorem 2 with an even grid and both slopes 136; ddma 22 for the printed B, 7 to find one
+  coin toss per sample, 5 times: 44933 to 45236 stay (printed 45138), distance 7.5e-05 to 8.5e-05 (printed 7.5e-05)
+jet engine
+  B - rho on the unsafe states: at least 0.0221, so the claim itself holds
+  slope of B there: 5.0 to 7.4, printed L 0.2737
+  largest slope times the printed distance 0.0056: 0.041 (with the smallest one 0.028),
+  more than the printed margin 0.0253, so (9) does not hold
+  largest B(next) - 0.95 B by time step (not printed): 0.001: +0.1098, 0.005: +0.0457, 0.01: -0.0266
+  from (0.1, 1) the next state has x2 = 1.001 > 1, outside the state set

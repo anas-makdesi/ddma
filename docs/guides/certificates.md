@@ -147,6 +147,28 @@ kept.safety(avoid=Box([1.5], [2.0]))  # never enters [1.5, 2]
 
 {doc}`../methods/samari2024trajectory` looks for $V$ and for a controller, also when the system is only known from noisy measurements.
 
+## An unknown system: single steps and slope limits
+
+Nobody gives you the equation of the price $x$ of some product. But you may know that its slope is between 0.7 and 0.9 (a price that is 1 higher now is 0.7 to 0.9 higher next month), and you can look at single months: from 1.6 it goes to 1.78. Near 1.6 the next price can't be far from 1.78, so one step says something about a whole interval of prices. ddma cuts the state set into intervals (boxes, for more states) until a step proves each one: large ones where the margin is large, small ones where it is small ([R-0319](../theory/R-0319.md)).
+
+```python
+from ddma.core import SystemFromSamples
+from ddma.methods.sampled_certificates import find_barrier
+
+price = SystemFromSamples(
+    Box([0.5], [2.7]),
+    slope_lo=[[0.7]],
+    slope_hi=[[0.9]],
+    ask=lambda x, u: 0.8 * x + 0.5,  # an experiment or a simulator; it may also be data=...
+)
+first, avoid = Box([0.5], [0.6]), Box([2.6], [2.7])
+found = find_barrier(price, first, avoid)
+found.note  # about ten steps were asked for
+found.safety(start=first, avoid=avoid)  # for ever, for every system with these slopes and steps
+```
+
+The result holds for every state, not for most. It rests on the slope limits, and the guarantee names them. {doc}`../methods/bobiti2016sampling` has more, also the search for a controller from recorded data.
+
 ## Relations and safe cells are certificates too
 
 A certificate is first a *set that is never left*. $\{V \le \ell\}$ is one way to write such a set. The pairs of a simulation relation are another, and so are the safe cells of a grid. {func}`~ddma.core.invariant_set` reads all of them in the same way: who is in, what is proven, and who chooses when.
@@ -172,6 +194,7 @@ The order matters. "Some concrete input" may depend on the abstract input before
 | `"matrix"` | `Quadratic` | linear, affine controller, any number of states | a proven slack, exact for the multipliers found |
 | `"sos"` | `PolynomialFunction`, `Quadratic` | polynomial or linear, with an affine or polynomial controller; also learned from data | a proven slack; needs CVXPY; few states, or low degrees |
 | `"pieces"` | `BoxUnion`, a set made of boxes ($\kappa = 0$) | one system with `successor_box`; no controller, `SomeInput()` or `PieceInputs` | one step per box; for a monotone system one step per corner, and then exact |
+| `"samples"` | polynomial, `Quadratic`, `MaxAffine` | known only from single steps and slope limits (`SystemFromSamples`), with an affine or polynomial controller or free inputs | a lower bound of the slack; no equality; few dimensions |
 | `"boxes"` | anything with `V(z)` and `bounds(lo, hi)`, for example `Quadratic` | anything with `successor_box`, also models learned from data | a lower bound of the slack; needs a bounded state set and few dimensions |
 
 The rule is chosen automatically (in at most 6 dimensions the boxes are also tried when the matrix or the sums of squares do not succeed), and {func}`~ddma.core.register_certificate_rule` adds one. If a condition is not proven, {class}`~ddma.core.CertificateNotProven` holds the slacks and, when one was found, a state where it fails. Without such a state nothing is refuted. The boxes cannot prove an inequality that is tight on a whole region; give it a little room (a larger $c$).
@@ -190,4 +213,4 @@ Three conditions are checked: the inequality, that the next state stays in the s
 
 ## Not yet
 
-Continuous time in the shared check (`Decrease` itself has it), inequalities about a mean in the shared check, quadratic functions with `SomeInput()`, and the search for $V$ for systems that are not polynomial.
+Continuous time in the shared check (`Decrease` itself has it), inequalities about a mean in the shared check, quadratic functions with `SomeInput()`, samples whose result holds only with a probability, and the search for $V$ with neural networks.

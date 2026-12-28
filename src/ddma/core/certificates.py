@@ -34,6 +34,9 @@ smallest *slack* of each condition. Built in, for discrete time:
 - ``"sos"``: a polynomial :math:`V` (:class:`~ddma.core.PolynomialFunction`), polynomial systems and
   controllers: sums of squares, proven in exact arithmetic (:mod:`ddma.core.polynomial_check`,
   R-0314; needs CVXPY);
+- ``"samples"``: a polynomial :math:`V` or a :class:`MaxAffine`, a system known only from single
+  steps and slope limits (:class:`~ddma.core.SystemFromSamples`, :mod:`ddma.core.sample_check`,
+  R-0319);
 - ``"boxes"``: any :math:`V` with bounds on boxes and any system with ``successor_box``, so also
   the models ddma learns from data: the region is cut into boxes until each one is proven.
 
@@ -1323,7 +1326,9 @@ def check_certificate(
                 "affine controller, 'matrix' the same with a Quadratic V, 'sos' a polynomial V and "
                 "polynomial systems (and CVXPY), 'vertices' a MaxAffine V "
                 "with SomeInput() and kappa = 0, 'pieces' a BoxUnion V, kappa = 0 and one system "
-                "with successor_box, 'boxes' needs V.bounds and systems with successor_box"
+                "with successor_box, 'samples' one SystemFromSamples and a polynomial or MaxAffine "
+                "V, "
+                "'boxes' needs V.bounds and systems with successor_box"
             )
     elif rule not in _RULES:
         raise KeyError(f"unknown rule {rule!r}; known: {certificate_rules()}")

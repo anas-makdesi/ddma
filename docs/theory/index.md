@@ -190,6 +190,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0314](R-0314.md) | polynomial certificates of polynomial systems, one or two, by sums of squares: multipliers for every set, disturbances whose bound depends on the state, rounding and projection to a proof in exact arithmetic | published, connecting steps elementary; Magron and Safey El Din 2021 (`magron2021exact`), Algs. 3, 7; Oumer et al. 2025 (`oumer2025datadriven`), Lem. 2 | {func}`~ddma.core.check_certificate` (rule `"sos"`), {class}`~ddma.core.PolynomialSystem` |
 | [R-0315](R-0315.md) | all polynomial systems that explain noisy data as one system with an error that depends on the state [elementary]; barrier functions with a factor | Oumer et al. 2025 (`oumer2025datadriven`), Lem. 1, Defs. 3, 4; Zhao et al. 2026 (`zhao2026sharp`), Sec. 7.2; Kong et al. 2013 (`kong2013exponential`), Thm. 1 | {mod}`ddma.methods.polynomial_certificates` |
 | [R-0316](R-0316.md) | search for $u = K(x) x$ and $V = x^\top P x$ for polynomial systems with an error, input limits, state set and sets to avoid | published for exact data, extensions elementary; Samari et al. 2024 (`samari2024trajectory`), Thm. 3.5; Akbarzadeh et al. 2025 (`akbarzadeh2025learning`), Thm. 2 | {func}`ddma.methods.polynomial_certificates.find_controller` |
+| [R-0319](R-0319.md) | a certificate proven at every state from single steps of an unknown system and limits of its slopes: one bound per box, for inputs, disturbances and controllers, with the slope of the whole inequality | published, connecting steps elementary; Bobiti and Lazar 2016 (`bobiti2016sampling`), Thm. III.4; Samari et al. 2026 (`samari2026datadriven`), Thms. 2, 7 | {func}`~ddma.core.check_certificate` (rule `"samples"`), {class}`~ddma.core.SystemFromSamples`, {mod}`ddma.methods.sampled_certificates` |
 
 ## New results (statements kept private until published)
 
@@ -256,6 +257,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0312 | the distance of R-0242 for two linear systems with Gaussian noise, with inputs and a disturbance; best way to draw the noises together (without inputs published: Acciaio, Hou, Pammer 2025, Thm. 2.4; Gunasingam, Wong 2025, Thm. 1.1); the controller that keeps the model's state | new as a whole, reviewed (2026-12-26); steps elementary or published | {class}`~ddma.core.GaussianPair`, {class}`~ddma.core.CoupledRun`, {func}`~ddma.core.certificate_chance` |
 | R-0313 | goals and average costs from the model to the real system by subtracting the distance of R-0242, also when runs end early (one error per step: Haesaert et al. 2017, Thm. 3) | new, reviewed (2026-12-26); elementary | {func}`~ddma.core.carry_probability`, {func}`~ddma.core.carry_cost` |
 | R-0317 | when a barrier function needs a factor smaller than 1 | new, unproven outside ddma (2026-12-26); elementary | {doc}`../methods/samari2024trajectory` |
+| R-0320 | when no barrier function can fall at every state (for an equilibrium published: Anand and Zamani 2023, Remark 9) | new, unproven outside ddma (2026-12-27); elementary | {doc}`../methods/bobiti2016sampling` |
 
 ## Retired IDs
 
@@ -420,4 +422,5 @@ R-0309
 R-0314
 R-0315
 R-0316
+R-0319
 ```
