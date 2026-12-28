@@ -35,10 +35,14 @@ from ..core import (
     Box,
     CertificateNotProven,
     Citation,
+    ConstrainedZonotope,
+    Ellipsoid,
     PolynomialFunction,
+    Polytope,
+    ProductSet,
     RunCount,
     RunGoal,
-    SupportFunction,
+    Zonotope,
     as_runs,
     compression_bound,
     count_bound,
@@ -80,6 +84,27 @@ def _hull(S) -> Box:
     return S if isinstance(S, Box) else S.box_hull()
 
 
+def _convex(S) -> bool:
+    """Whether the set is known to be convex."""
+    if isinstance(S, ProductSet):
+        return all(map(_convex, S.factors))
+    return isinstance(S, (Box, ConstrainedZonotope, Ellipsoid, Polytope, Zonotope))
+
+
+def _pieces(lo, hi, without) -> tuple:
+    """The box, cut along the faces of the boxes in ``without``: then no small box lies across the
+    border of two of them. One piece when there would be too many."""
+    axes = []
+    for j, (a, b) in enumerate(zip(lo, hi)):
+        faces = [v for W in without if isinstance(W, Box) for v in (W.lo[j], W.hi[j]) if a < v < b]
+        axes.append(np.unique([a, *faces, b]) if b > a else np.array([a, b]))
+    if np.prod([float(len(e) - 1) for e in axes]) > 4096:
+        return lo[None], hi[None]
+    ends = [np.stack(np.meshgrid(*part, indexing="ij"), axis=-1).reshape(-1, len(lo))
+            for part in ([e[:-1] for e in axes], [e[1:] for e in axes])]  # fmt: skip
+    return ends[0], ends[1]
+
+
 def _corners(lo, hi) -> np.ndarray:
     pick = np.array(list(itertools.product([False, True], repeat=lo.shape[1])))
     return np.where(pick[None], hi[:, None, :], lo[:, None, :])
@@ -93,13 +118,14 @@ def least_value(V, S, without=(), *, sign: float = 1.0, tol: float = 1e-3,
     Boxes are halved, those with the lowest bounds first, until the bound is within ``tol`` of a
     value that is taken, or ``max_boxes`` boxes were used, or it is known on which side of
     ``level`` the least value lies."""
-    if not all(isinstance(W, SupportFunction) for W in without):
+    if not all(map(_convex, without)):
         raise ValueError("a target must be convex, or a list or union of convex sets")
     box = _hull(S)
     lo, hi = np.array(box.lo, float)[None], np.array(box.hi, float)[None]
     if not np.all(np.isfinite(lo)) or not np.all(np.isfinite(hi)):
         raise ValueError("the sets must be bounded")
     side = np.where(hi[0] > lo[0], hi[0] - lo[0], 1.0)
+    lo, hi = _pieces(lo[0], hi[0], without)
 
     def low(lo, hi):
         a, b = _value_bounds(V, lo, hi)
@@ -302,8 +328,12 @@ def _grid(S, most: int, without=()) -> np.ndarray:
         k += 1
     P = np.stack(np.meshgrid(*(np.linspace(a, b, k) for a, b in zip(box.lo, box.hi)),
                              indexing="ij"), axis=-1).reshape(-1, box.lo.size)  # fmt: skip
-    keep = np.asarray(S.contains(P), bool).reshape(-1)
-    return P[keep & ~inside(without, P)]
+    P = P[np.asarray(S.contains(P), bool).reshape(-1)]
+    if not len(P):  # all corners of the box are outside S: its middle, or some points of the box
+        some = np.random.default_rng(0).uniform(box.lo, box.hi, (20_000, box.lo.size))
+        P = np.vstack([0.5 * (box.lo + box.hi), some])
+        P = P[np.asarray(S.contains(P), bool).reshape(-1)][:most]
+    return P[~inside(without, P)]
 
 
 class _Program:
@@ -349,11 +379,9 @@ class _Program:
         return PolynomialFunction(Polynomial(n, {e: float(a) for e, a in out.terms.items()}))
 
     def solve(self, runs) -> list:
-        """Candidates for the runs of the list that are good themselves; a bad one can't be
-        explained by any function and gives no condition."""
-        good = runs[self.goal.met(runs)] if len(runs) else runs
-        waits = (0,) if not self.goal.target or not len(good) else (0, 1, 2, 4, 8, 16, 32)
-        found = [self._solve_one(good, w) for w in waits]
+        """Candidates for a list of good runs."""
+        waits = (0,) if not self.goal.target or not len(runs) else (0, 1, 2, 4, 8, 16, 32)
+        found = [self._solve_one(runs, w) for w in waits]
         return [f for f in found if f is not None]
 
     def _solve_one(self, runs, wait: int, rounds: int = 20):
@@ -416,7 +444,7 @@ class _Program:
             sets = flat_sets(self.goal.state_set)
             wanted += [(S, self.goal.target, 1.0, -1.0, self.outer) for S in sets]
         for S, without, sign, level, points in wanted:
-            low, x = least_value(V, S, without, sign=sign, tol=0.01, max_boxes=2000,
+            low, x = least_value(V, S, without, sign=sign, tol=0.01, max_boxes=20000,
                                  level=level - 0.02)  # fmt: skip
             if x is not None and sign * float(_values(V, x[None])[0]) < level - 0.02:
                 points.append(x[None])
@@ -453,8 +481,9 @@ def find_run_certificate(
 
     Pick-to-Learn (`paccagnan2025pick`): the function for no runs comes first. While a run
     is not explained, the worst one joins the list and a linear program finds the function for the
-    list. It ends when all other runs are explained, or after ``most`` runs; those still not
-    explained count like runs of the list (their Theorem 2).
+    list. It ends when all other good runs are explained, or after ``most`` runs; those still not
+    explained, and the bad ones, count like runs of the list (their Theorem 2,
+    `campi2023compression`, Theorem 17).
 
     ``runs``: :math:`N` independent runs, as in :func:`~ddma.core.as_runs`. ``start``: a set or a
     list of sets that all first states lie in. ``goal``: the :class:`~ddma.core.RunGoal`; its sets
@@ -473,26 +502,28 @@ def find_run_certificate(
     degrees = tuple(int(d) for d in np.atleast_1d(degree))
     if min(degrees) < 1 or int(most) < 0:
         raise ValueError("degree must be at least 1 and most at least 0")
-    share, best = float(beta) / len(degrees), None
+    share, best, good = float(beta) / len(degrees), None, goal.met(X)
     for d in degrees:
         program = _Program(start, goal, d, X.shape[2], int(points), options)
-        used, left = [], np.ones(len(X), bool)
+        # a bad run is never explained: it counts, but it can't teach anything
+        used, left, c = [], good.copy(), None
         while True:
-            c = program.learn(X[used])
+            new = program.learn(X[used])
+            c = c if new is None else new  # the last one that was proven
             score = np.full(len(X), np.inf) if c is None else c.excess(X)
             open_ = left & (True if c is None else ~c.explains(X))
-            # hopeless when most good runs of the list itself are not explained; every reason to end
+            # hopeless when hardly any run of the list itself is explained; every reason to end
             # depends on the list only
-            lost = 0 if c is None or not used else int(np.sum(goal.met(X[used])
-                                                              & ~c.explains(X[used])))  # fmt: skip
-            if not open_.any() or len(used) >= int(most) or lost > max(3, len(used) // 2):
+            lost = 0 if c is None or not used else int(np.sum(~c.explains(X[used])))
+            hopeless = len(used) >= 8 and lost > 0.9 * len(used)
+            if not open_.any() or len(used) >= int(most) or hopeless:
                 break
             i = _worst(score, X, open_)
             used.append(i)
             left[i] = False
         if c is None:
             continue
-        missed = tuple(int(i) for i in np.flatnonzero(open_))
+        missed = tuple(int(i) for i in np.flatnonzero(open_ | ~good))
         risk = compression_bound(len(used) + len(missed), len(X), share)
         if best is None or risk < best.risk:
             best = FoundRunCertificate(
@@ -690,6 +721,7 @@ def _subgradient_steps(loss: _Loss, p, left, adam: _Adam, iterations: int):
                 against = others[gradient(others, g_top) + g_sets @ g_top <= 0]
                 if len(against):
                     chosen.append(int(against[np.argmax(over[against])]))
+                    best, best_loss = p, np.inf  # the losses before were of fewer runs
                     g = gradient(chosen[-1:])[0] + g_sets
         else:
             i = int(np.argmax(np.where(left, over, -np.inf)))
@@ -712,7 +744,8 @@ def train_run_certificate(
     begins again from there, until all runs that are left are explained; the size for
     :func:`~ddma.core.compression_bound` is the number of runs set aside. A run that was never
     chosen has no influence on the function, and this is what the bound needs. As in the source the
-    steps are those of Adam. Unlike in the source, the facts about the sets are proven for every
+    steps are those of Adam. Unlike in the source, bad runs are counted at once and never
+    chosen, the facts about the sets are proven for every
     state at the end, and runs that they leave unexplained count as well.
 
     ``hidden``: widths of the layers; ``seed``: of the first parameters, chosen without the runs;
@@ -740,18 +773,21 @@ def train_run_certificate(
         if s <= 0.0:
             break
         p = p - adam.step(g)
-    left = np.ones(len(X), bool)
+    good = goal.met(X)
+    left, used = good.copy(), []  # a bad run counts, but it can't teach anything
     for _ in range(int(rounds)):
+        if not left.any():
+            break
         p, chosen = _subgradient_steps(loss, p, left, adam, int(iterations))
+        used += chosen
         left[chosen] = False
         over, _ = loss.of_runs(p)
         if not left.any() or (np.max(over[left]) < 0.0 and loss.apart(p)):
             break
     c = RunCertificate.of(net.network(p), start, goal, **options)
-    missed = tuple(int(i) for i in np.flatnonzero(left & ~c.explains(X)))
-    used = tuple(int(i) for i in np.flatnonzero(~left))
+    missed = tuple(int(i) for i in np.flatnonzero(~good | (left & ~c.explains(X))))
     return FoundRunCertificate(
-        c, len(X), float(beta), used, missed,
+        c, len(X), float(beta), tuple(sorted(used)), missed,
         compression_bound(len(used) + len(missed), len(X), beta), count_runs(X, goal, beta),
         "network, by subgradient steps",
         (Citation(SOURCE, "Thm. 1, Prop. 4 and 5"), Citation(COMPRESSION, "Thm. 4 and 17")),

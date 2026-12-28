@@ -169,7 +169,10 @@ class RunGoal:
             raise ValueError("steps must be at least 1")
         object.__setattr__(self, "steps", int(self.steps))
         object.__setattr__(self, "avoid", flat_sets(self.avoid))
-        object.__setattr__(self, "target", flat_sets(self.target))
+        target = flat_sets(self.target)
+        if not target and not (self.target is None or np.size(self.target) == 0):
+            raise ValueError("the target is empty: no run can reach it")
+        object.__setattr__(self, "target", target)
         if not (self.avoid or self.target or self.state_set is not None):
             raise ValueError("give a set to avoid, a target or a state set")
 

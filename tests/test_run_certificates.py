@@ -13,10 +13,12 @@ from ddma.core import (
     RunGoal,
     SatisfiedOnNewRun,
     TransitionData,
+    UnionSet,
     as_runs,
     compression_bound,
     count_bound,
     count_runs,
+    product,
 )
 from ddma.methods.run_certificates import (
     RunCertificate,
@@ -149,6 +151,39 @@ def test_levels_of_unusual_sets():
     with pytest.raises(ValueError, match="convex"):  # corners inside say nothing about the middle
         RunCertificate.of(line(0.0, 1.0), Box([1.5], [2]), points)
     assert RunGoal(2, avoid=[EmptySet(1), near]).avoid == (near,)
+    with pytest.raises(ValueError, match="empty"):
+        RunGoal(2, avoid=near, target=EmptySet(1))
+    holes = product(Box([0], [1]), UnionSet([Box([0], [1]), Box([2], [3])]))
+    goal = RunGoal(2, target=holes, state_set=Box([0, 0], [4, 4]))
+    with pytest.raises(ValueError, match="convex"):
+        RunCertificate.of(PolynomialFunction.of(lambda x, y: x, 2), Box([3, 3], [4, 4]), goal)
+
+
+def test_a_target_in_two_touching_boxes():
+    V, start, area = line(-2.0, 0.0, 1.0), Box([1.2], [1.3]), Box([-3], [3])
+    parts = RunGoal(2, target=[Box([-1], [0.3]), Box([0.3], [1])], state_set=area)
+    whole = RunGoal(2, target=Box([-1], [1]), state_set=area)
+    a, b = (RunCertificate.of(V, start, goal).delta for goal in (parts, whole))
+    assert a == pytest.approx(b, abs=2e-3) and b == pytest.approx(1.0, abs=2e-3)
+
+
+def test_bad_runs_count_but_are_not_learned_from():
+    goal, R = RunGoal(50, avoid=NEAR), spiral(200, 50, 3)
+    R[:60, 10] = [-4.5, 0.0]  # 60 more bad runs, with a huge jump
+    r = find_run_certificate(R, START, goal, degree=4, beta=1e-3, most=30)
+    bad = np.flatnonzero(~goal.met(R))
+    assert set(bad.tolist()) <= set(r.missed) and not set(bad.tolist()) & set(r.used)
+    good = goal.met(R)
+    assert np.mean(r.certificate.explains(R)[good]) == 1.0
+
+
+def test_network_with_a_round_set_in_six_states():
+    rng = np.random.default_rng(0)
+    start = Box([1.0] * 6, [1.2] * 6)
+    runs = rng.uniform(1.0, 1.2, (50, 1, 6)) * 0.99 ** np.arange(4)[None, :, None]
+    goal = RunGoal(3, avoid=Ellipsoid(np.eye(6), [-1.0] * 6))
+    r = train_run_certificate(runs, start, goal, beta=0.1, iterations=200)
+    assert r.risk < 0.5 and r.count.bad == 0
 
 
 def test_a_run_that_leaves_the_state_set_is_not_explained():
@@ -200,7 +235,7 @@ def test_only_the_used_runs_shape_the_function():
     assert np.array_equal(again.V(P), r.V(P)) and np.array_equal(mixed.V(P), r.V(P))
     assert {int(order[i]) for i in mixed.used} == set(r.used)
     bad = set(np.flatnonzero(~goal.met(R)).tolist())
-    assert bad <= {*r.used, *r.missed}  # no function explains a bad run
+    assert bad <= set(r.missed)  # no function explains a bad run
     assert r.count.bad == len(bad) and r.risk > r.count.risk
 
 
