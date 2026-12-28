@@ -427,3 +427,29 @@ def test_successors_of_a_system_with_slopes():
     s = sine()
     box = s.successors(Box([-1], [1]), s.input_space)
     assert box.contains([0.5 * np.sin(1.0)])
+
+
+def test_level_zero_says_nothing_about_runs_near_zero():
+    none = Box(np.zeros(0), np.zeros(0))
+    doubling = LinearSystem([[2.0]], None, Box([-1], [1]), none)
+    c = check_certificate(doubling, Quadratic([[1.0]]), Decrease(0.5, level=0.0))
+    with pytest.raises(CertificateNotProven, match="level 0"):
+        c.settles_at()
+
+
+def test_a_state_that_refutes_is_kept_when_the_slopes_give_up():
+    s = PolynomialSystem.of(
+        lambda x, u, w: [2 * x[i] + (x[0] + x[1] + x[2] + x[3]) ** 2 for i in range(4)],
+        Box([-1] * 4, [1] * 4),
+    )
+    with pytest.raises(CertificateNotProven, match="more than 10") as e:
+        check_certificate(s, Quadratic(np.eye(4)), Decrease(0.9, level=1.0), max_boxes=3000)
+    assert e.value.counterexample is not None
+
+
+def test_a_level_set_without_bounds():
+    none = Box(np.zeros(0), np.zeros(0))
+    strip = LinearSystem(np.eye(2) / 2, None, Polytope([[1, 1], [-1, -1.0]], [1, 1]), none)
+    c = check_certificate(strip, Quadratic(np.eye(2)), Decrease(0.3))
+    with pytest.raises(CertificateNotProven, match="through"):
+        c.settles_at(1.0, after=c)

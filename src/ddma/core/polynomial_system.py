@@ -204,7 +204,12 @@ def _range_of(p: Polynomial, lo, hi) -> tuple:
     if any(any(e) for e in p.terms):
         return PolynomialFunction(p).bounds(lo, hi)
     exact = sum((Fraction(c) for c in p.terms.values()), Fraction(0))
-    near = float(exact)
+    try:
+        near = float(exact)
+    except OverflowError:  # larger than every computer number
+        near = math.inf if exact > 0 else -math.inf
+        big = math.copysign(np.finfo(float).max, near)
+        return np.full(len(lo), min(near, big)), np.full(len(lo), max(near, big))
     a = near if Fraction(near) <= exact else math.nextafter(near, -math.inf)
     b = near if Fraction(near) >= exact else math.nextafter(near, math.inf)
     return np.full(len(lo), a), np.full(len(lo), b)

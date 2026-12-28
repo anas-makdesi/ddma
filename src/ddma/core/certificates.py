@@ -1313,11 +1313,11 @@ def check_certificate(
     the conditions are listed at :class:`CertificateProblem`. ``controller``: gives the answer, for
     example an :class:`AffineFeedback`. ``rule``: a name of :func:`certificate_rules`; default the
     first that applies and knows the ``options`` (in at most 6 dimensions ``"slopes"`` and
-    ``"boxes"`` are also tried when a rule before them does not succeed). ``tol``: a
-    condition may miss by ``tol`` times the size of its own numbers, because one that holds with
-    equality cannot be decided in rounded numbers (0: none). Where one does miss, however
-    little, every guarantee says so as an assumption that is not certified, because small misses
-    can add up over many steps.
+    ``"boxes"`` are also tried when ``"matrix"``, ``"sos"`` or ``"slopes"`` does not succeed).
+    ``tol``: a condition may miss by ``tol`` times the size of its own numbers, because one that
+    holds with equality cannot be decided in rounded numbers (0: none). Where one does miss, however
+    little, every guarantee says so as an assumption that is not certified, because small misses can
+    add up over many steps.
     ``evidence``: assumptions, guarantees of models and the history of ``V`` to be kept with the
     result. ``options`` go to the rule (``max_boxes`` for ``"boxes"``)."""
     p = CertificateProblem(system, V, decrease, controller, tol)
@@ -1370,7 +1370,7 @@ def check_certificate(
                 if not missing:
                     return Certificate(p, evidence, second.slacks, other, second.note)
         if refused is not None:
-            raise refused
+            raise CertificateNotProven(str(refused), refused.slacks, ce) from refused
         what = ", ".join(f"{k} (slack {result.slacks[k]:.3g})" for k in failed)
         found = "it fails at a state that was found" if ce else "no state where it fails was found"
         raise CertificateNotProven(f"not proven: {what}; {found}", result.slacks, ce)
@@ -1977,8 +1977,11 @@ class Certificate:
             # a miss as small as a rounding error decides where runs end
             raise CertificateNotProven(
                 "V+ <= kappa V was proven only up to a rounding error, which says nothing near 0: "
-                "use a larger kappa, or rule='slopes' for a nonlinear system"
+                "use rule='matrix' for a linear and rule='slopes' for a nonlinear system, or a "
+                "larger kappa if you do"
             )
+        if not d.level > 0:
+            raise CertificateNotProven("the level 0 says nothing about runs that start near 0")
         if not isinstance(V, Quadratic):
             raise TypeError("settling at a point is for a quadratic function so far")
         if not is_definite(Dyadic.of(V.M).ints):
@@ -2042,8 +2045,10 @@ class Certificate:
         else:
             r = np.minimum(-np.asarray(hull.lo, float), np.asarray(hull.hi, float))
         lo, hi = np.maximum(-r, hull.lo), np.minimum(r, hull.hi)
+        if not np.all(np.isfinite([lo, hi])):
+            raise CertificateNotProven("the level set may be unbounded: give the set 'through'")
         S = _hrep(self.problem.domain)
-        if S is not None and np.all(S.k >= 0):  # a state set that is not a box may need less
+        if S is not None and np.all(S.k >= 0):  # sides that are not those of a box
             most = np.maximum(S.H * lo, S.H * hi).sum(axis=1)
             keep = most > S.k
             share = np.min(S.k[keep] / most[keep], initial=1.0)

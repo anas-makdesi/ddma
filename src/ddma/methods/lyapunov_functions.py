@@ -618,7 +618,8 @@ def _largest_level(system, V, kappa, controller, through, X, max_boxes):
     room = np.maximum(V.step, 3e-3 * (np.asarray(X.hi, float) - X.lo))
     out = np.any((P < through.lo + room) | (P > through.hi - room), axis=1)
     small = float(np.min(v[out]))
-    border = np.any((P <= X.lo + 1e-12) | (P >= X.hi - 1e-12), axis=1)
+    edge = 1e-9 * V.step
+    border = np.any((P <= X.lo + edge) | (P >= X.hi - edge), axis=1)
     high = float(np.min(v[border])) if border.any() else float(np.max(v))
     c = 0.95 * (1 - kappa) * small  # runs come below 0.95 * small
     gain = np.zeros((system.n_u, system.n_x)) if controller is None else controller.K
