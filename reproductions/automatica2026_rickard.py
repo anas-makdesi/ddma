@@ -7,7 +7,7 @@ For each example, over 5 sets of 1000 runs with beta = 1e-5 (DC motor: 0.01):
   and with the limit of Clopper and Pearson for a goal fixed before (beta);
 - a polynomial found run by run (our choice of function, a published rule for the number);
 - the same search on the first 100 runs only, then a count of the other 900 (split);
-- with ``--networks`` the paper's own way, a network by subgradient steps (about 6 minutes on 4
+- with ``--networks`` the paper's own way, a network by subgradient steps (about 10 minutes on 4
   cores). Its last digits depend on the processor, so check_numbers.py leaves it out.
 
 The spiral is the one of the authors' program, x1 - 0.5 x2, x2 + 0.5 (x1 - x2). The paper prints
@@ -124,7 +124,7 @@ def table(network):
         print(f"{name:16} {m['bound']:.3f} ({m['std']:.3f})   {bound:.3f}  | {m['count']:.3f}  "
               f"{m['count_paper']:.3f}         {count or '-':5}  | {m['new_not_explained']:.3f}, "
               f"{m['new_bad']:.3f}{split}")  # fmt: skip
-        assert m["new_not_explained"] <= m["bound"]
+        assert all(r["new_not_explained"] <= r["bound"] for r in rows)
         out[name] = m
     print("(timing) seconds per certificate: "
           + ", ".join(f"{m['seconds']:.1f}" for m in out.values()))  # fmt: skip

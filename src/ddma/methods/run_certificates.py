@@ -38,6 +38,7 @@ from ..core import (
     PolynomialFunction,
     RunCount,
     RunGoal,
+    SupportFunction,
     as_runs,
     compression_bound,
     count_bound,
@@ -92,6 +93,8 @@ def least_value(V, S, without=(), *, sign: float = 1.0, tol: float = 1e-3,
     Boxes are halved, those with the lowest bounds first, until the bound is within ``tol`` of a
     value that is taken, or ``max_boxes`` boxes were used, or it is known on which side of
     ``level`` the least value lies."""
+    if not all(isinstance(W, SupportFunction) for W in without):
+        raise ValueError("a target must be convex, or a list or union of convex sets")
     box = _hull(S)
     lo, hi = np.array(box.lo, float)[None], np.array(box.hi, float)[None]
     if not np.all(np.isfinite(lo)) or not np.all(np.isfinite(hi)):
@@ -100,7 +103,8 @@ def least_value(V, S, without=(), *, sign: float = 1.0, tol: float = 1e-3,
 
     def low(lo, hi):
         a, b = _value_bounds(V, lo, hi)
-        return a if sign > 0 else -b
+        out = a if sign > 0 else -b
+        return np.where(np.isnan(out), -np.inf, out)  # an overflow bounds nothing
 
     def keep(lo, hi):
         out = np.zeros(len(lo), bool)
@@ -151,7 +155,8 @@ class RunCertificate:
     """A function :math:`V` that explains good runs of the :class:`~ddma.core.RunGoal` ``goal`` that
     begin in ``start`` (`rickard2026datadriven`, Propositions 1 to 3).
 
-    Proven for every state when it is made (:meth:`of`): :math:`V \\le a` on ``start``
+    Proven for every state when it is made (:meth:`of`; for a network up to the rounding of its
+    values, about 1e-14): :math:`V \\le a` on ``start``
     (``start_high``), :math:`V \\ge b` on the sets to avoid (``avoid_low``), and
     :math:`V > -\\delta` in the state set outside the target (``delta``, only with a target).
 
@@ -494,7 +499,7 @@ def find_run_certificate(
                 c, len(X), float(beta), tuple(used), missed, risk, count_runs(X, goal, beta),
                 f"polynomial of degree {d}, found run by run",
                 (Citation(SOURCE, "Prop. 1 to 3"), Citation(PICK, "Thm. 1 and 2"),
-                 Citation(COMPRESSION, "Thm. 4")),
+                 Citation(COMPRESSION, "Thm. 4 and 17")),
             )  # fmt: skip
     if best is None:
         raise CertificateNotProven(f"no polynomial of degree {degree} separates the sets")
@@ -749,5 +754,5 @@ def train_run_certificate(
         c, len(X), float(beta), used, missed,
         compression_bound(len(used) + len(missed), len(X), beta), count_runs(X, goal, beta),
         "network, by subgradient steps",
-        (Citation(SOURCE, "Thm. 1, Prop. 7 and 8"), Citation(COMPRESSION, "Thm. 4 and 17")),
+        (Citation(SOURCE, "Thm. 1, Prop. 4 and 5"), Citation(COMPRESSION, "Thm. 4 and 17")),
     )  # fmt: skip

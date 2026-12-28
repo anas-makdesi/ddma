@@ -28,7 +28,7 @@ import numpy as np
 
 from .data import TransitionData
 from .guarantees import Assumption, Citation, Guarantee, SatisfiedOnNewRun
-from .sets import UnionSet
+from .sets import EmptySet, UnionSet
 from .timedomain import TimeScope
 
 __all__ = ["RunCount", "RunGoal", "as_runs", "compression_bound", "count_bound", "count_runs"]
@@ -130,7 +130,10 @@ def flat_sets(S) -> tuple:
     parts = [S] if hasattr(S, "contains") else list(S)
     out = []
     for p in parts:
-        out += flat_sets(p.members) if isinstance(p, UnionSet) else [p]
+        if isinstance(p, UnionSet):
+            out += flat_sets(p.members)
+        elif not isinstance(p, EmptySet):
+            out.append(p)
     return tuple(out)
 
 
@@ -151,7 +154,7 @@ class RunGoal:
 
     - ``avoid``: a set or a list of sets that no state :math:`x(0), \\dots, x(T)` lies in;
     - ``target``: a set or a list of sets that some state :math:`x(0), \\dots, x(T)` lies in (none:
-      nothing has to be reached);
+      nothing has to be reached); a certificate needs convex ones;
     - ``state_set``: the set that all these states lie in (None: no such condition).
 
     A run with a state that is not a finite number is not good."""

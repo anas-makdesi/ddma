@@ -7,6 +7,8 @@ from ddma.core import (
     Box,
     CertificateNotProven,
     Ellipsoid,
+    EmptySet,
+    FiniteSet,
     PolynomialFunction,
     RunGoal,
     SatisfiedOnNewRun,
@@ -136,6 +138,19 @@ def test_safety_by_hand():
         RunCertificate.of(line(0.0, -1.0), Box([0], [1]), RunGoal(4, avoid=Box([3], [4])))
 
 
+@pytest.mark.filterwarnings("ignore:overflow", "ignore:invalid value")
+def test_levels_of_unusual_sets():
+    start, far, near = Box([0], [1]), Box([1e110], [4e110]), Box([3], [4])
+    V = line(0.0, 2.0, 200.0, 2.0, -1.0)  # overflows on the far set
+    for avoid in ([near, far], [far, near]):
+        with pytest.raises(CertificateNotProven):
+            RunCertificate.of(V, start, RunGoal(4, avoid=avoid))
+    points = RunGoal(2, target=FiniteSet([[0.0], [1.0]]), state_set=Box([0], [2]))
+    with pytest.raises(ValueError, match="convex"):  # corners inside say nothing about the middle
+        RunCertificate.of(line(0.0, 1.0), Box([1.5], [2]), points)
+    assert RunGoal(2, avoid=[EmptySet(1), near]).avoid == (near,)
+
+
 def test_a_run_that_leaves_the_state_set_is_not_explained():
     """Whatever V does, a run must stay in the state set."""
     goal = RunGoal(2, avoid=Box([5], [6]), target=Box([-1], [1]), state_set=Box([-3], [6]))
@@ -155,7 +170,7 @@ GOALS = {
 def test_polynomial_explains_new_runs(name):
     goal, degree = GOALS[name]
     R, new = spiral(300, 100, 1), spiral(3000, 100, 2)
-    r = find_run_certificate(R, START, goal, degree=degree, beta=1e-3, accuracy=0.01)
+    r = find_run_certificate(R, START, goal, degree=degree, beta=1e-3)
     assert not r.missed and len(r.used) <= 12
     assert r.risk == compression_bound(len(r.used), 300, 1e-3) > r.count.risk
     explained = r.certificate.explains(new)

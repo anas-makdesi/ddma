@@ -1,6 +1,6 @@
 # Certificates from whole recorded runs (Rickard, Abate and Margellos 2026)
 
-**Source:** `rickard2026datadriven` (Automatica 185, 2026, 112798; arXiv:2502.05510v3), Propositions 1 to 3 and 6 to 8, Theorem 1, Algorithms 1 and 2, Section 6; `paccagnan2025pick` (arXiv:2512.04781v1), Theorems 1 and 2; `campi2023compression`, Theorem 4.
+**Source:** `rickard2026datadriven` (Automatica 185, 2026, 112798; arXiv:2502.05510v3), Propositions 1 to 6, Theorem 1, Algorithms 1 and 2, Section 6; `paccagnan2025pick` (arXiv:2512.04781v1), Theorems 1 and 2; `campi2023compression`, Theorems 4 and 17.
 Theory register [R-0322](../theory/R-0322.md).
 **Code:** {mod}`ddma.methods.run_certificates`, {func}`ddma.core.count_runs`; reproduction `reproductions/automatica2026_rickard.py`; tests `tests/test_run_certificates.py`.
 
@@ -19,7 +19,7 @@ Nobody knows the equations of a system, and no limits of its slopes either. What
 2. **Explain.** Look for a function $V$ that is low where runs begin, high on the forbidden set, and climbs so slowly along the recorded runs that no run can get from low to high within $T$ steps. For a target: $V$ falls fast enough to be below a level that is only taken in the target.
 3. $V$ was chosen by looking at the runs. So the bound must be paid for: it grows with the number of runs that shaped $V$.
 
-**The plain count always gives the better number**, since a run that is explained is good. A function is worth its price when you want to see *why* runs are good: its level sets show which way they can't go. So every result of ddma carries the count beside its own number.
+**The plain count never gives a worse number, and with more than a few runs always a better one**, since a run that is explained is good. A function is worth its price when you want to see *why* runs are good: its level sets show which way they can't go. So every result of ddma carries the count beside its own number.
 
 ## Guarantee
 
@@ -56,27 +56,28 @@ found.V([[0.0, 0.0]])  # the function itself
 
 | example | paper: network | ddma: network | ddma: polynomial (degree) | **plain count** | paper: count |
 |---|---|---|---|---|---|
-| reach | 0.026 | NET1 | 0.020 (2) | **0.011** | 0.018 |
-| safety | 0.052 | NET2 | 0.025 (2) | **0.011** | 0.018 |
-| reach and avoid | 0.037 | NET3 | 0.030 (6) | **0.011** | 0.018 |
-| partly unsafe | 0.388 | NET4 | 0.063 (6) | **0.035** | 0.042 |
-| eight states | 0.019 | NET5 | 0.017 (1) | **0.011** | 0.018 |
-| DC motor | 0.010 | NET6 | 0.009 (1) | **0.005** | not given |
-| four states | 0.020 | NET7 | 0.023 (2) | **0.011** | not given |
+| reach | 0.026 | 0.164 (see below) | 0.020 (2) | **0.011** | 0.018 |
+| safety | 0.052 | 0.039 | 0.025 (2) | **0.011** | 0.018 |
+| reach and avoid | 0.037 | 0.050 | 0.030 (6) | **0.011** | 0.018 |
+| partly unsafe | 0.388 | 0.160 | 0.063 (6) | **0.035** | 0.042 |
+| eight states | 0.019 | 0.031 | 0.017 (1) | **0.011** | 0.018 |
+| DC motor | 0.010 | 0.009 | 0.009 (1) | **0.005** | not given |
+| four states | 0.020 | 0.032 | 0.023 (2) | **0.011** | not given |
 
-On 20,000 new runs each function leaves fewer unexplained than its bound allows. A polynomial takes 0.1 to 22 seconds, a network NETT; the paper prints up to 20,120 seconds, on another machine and with another program.
+On 20,000 new runs each function leaves fewer unexplained than its bound allows. A polynomial takes 0.1 to 22 seconds, a network mostly 0.3 to 80 seconds; the paper prints up to 20,120 seconds, on another machine and with another program.
 
+- *Networks for "reach".* Three of the five trainings end with about 0.047. The other two got stuck in a bad place and set aside 350 and 177 runs. The paper doesn't say how it chose the first parameters.
 - *Why the paper's count is larger.* It divides $\beta$ by $N$. This is not needed when the goal was fixed before the runs. With its rule ddma gets its 0.018 too.
 - *Splitting the runs.* The function from the first 100 runs, counted on the other 900, gives 0.013 for "reach" and "safety", close to the count. But 0.28 for "partly unsafe": 100 runs show too little there.
 - *The spiral.* The paper prints the step $T_d/2$ with $T_d = 0.1$. The authors' program uses 0.5 instead of 0.05. With the printed step no run of the partly unsafe example is bad, while the paper reports $1.1\,\%$; with 0.5 it is $1.5\,\%$ on our runs. So ddma uses 0.5. The horizon of this example is 50 steps in the program, and the paper prints 100.
 - *Reach and avoid.* Proposition 3 of the source asks for $V > 0$ outside the state set. This is not enough to stay in it after the target was reached ([R-0323](../theory/index.md), new, proof not public). ddma checks on each run that it stays in the state set.
-- *Four states.* All of our 1000 runs leave the state set $[-2, 2]^4$ within the 40 steps. They avoid the unsafe set, and this is what the paper claims. ddma avoids a box around that curved set.
+- *Four states.* All of our 1000 runs leave the state set $[-2, 2]^4$ within the 40 steps. They avoid the unsafe set, and this is what the paper claims. The printed first equation is used; the authors' program has one more term $0.1\, x_1$. ddma avoids a box around that curved set.
 
 Not reproduced: see `docs/REPRODUCTION.md`.
 
 ## Limits
 
 - The runs must be independent draws of one law. Many pieces cut from one long run are not.
-- The sets must be boxes or have a box around them, and the facts about them are proven on boxes: up to about 8 states for low degrees.
+- A target must be convex or made of convex sets. For other sets the box around them is used. The facts about the sets are proven on boxes: up to about 8 states for low degrees.
 - A bad run is never explained and always counts.
 - `beta` is shared when several degrees are tried in one call. Trying degrees by hand and keeping the best needs the same share.
