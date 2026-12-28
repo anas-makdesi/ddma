@@ -1,0 +1,69 @@
+Table 1: van der Pol, degree 4, V by eps
+  eps    samples (paper)  V printed   V here, several draws   delta by the exact formula   fresh samples for the same eps
+  0.5        88           0.8579      0.775 to 0.863          2.5e-11                      10
+  0.4       110           0.7385      0.775 to 0.863          3.2e-10                      14
+  0.3       147           0.7144      0.775 to 0.863          2.1e-09                      20
+  0.2       220           0.7388      0.775 to 0.820          1.1e-08                      31
+  0.1       439           0.6911      0.775 to 0.820          4.6e-08                      66
+  0.05      877           0.6652      0.775 to 0.793          8.5e-08                      135
+  0.01     4382           0.6452      0.732 to 0.774          1.3e-07                      688
+  ddma, example 1 van der Pol: 200 samples to find the set, 800 others to count, 0 failed; 0.768 of the
+    safe set; per step left with probability at most 0.0086, so 5 steps are safe with at least 0.9577 (confidence 0.999)
+    simulated: 1.0000 of 20000 runs of 5 steps stay in the set
+Table 2: van der Pol, eps = 0.2
+  degree 4
+  220 samples: V 0.7388 printed, 0.778, 0.793, 0.820 here, at most 0.862, 0.869, 0.890 possible
+    all noise values: 0.0000 printed, 0.000 here
+  degree 6
+  350 samples: V 0.7283 printed, 0.824, 0.834, 0.861 here, at most 0.857, 0.869, 0.890 possible
+    all noise values: 0.0000 printed, not run
+  degree 8
+  520 samples: V 0.7030 printed, 0.829 here, at most 0.857 possible
+    all noise values: 0.4542 printed, not run
+Table 3: van der Pol, mean growth, J for the known law and for samples (tau = 0.01)
+  degree 4: known law 0.5056 printed, 0.2852 here; samples 0.5155 printed, 0.2952 here;
+    features up to R = 2.6, so (11) asks for 50 million samples
+  degree 6: known law 0.292 printed, 0.2060 here; samples 0.3019 printed, 0.2160 here;
+    features up to R = 3.3, so (11) asks for 67 million samples
+  degree 8: known law 0.1552 printed, 0.1669 here; samples 0.1651 printed, 0.1769 here;
+    features up to R = 4.0, so (11) asks for 87 million samples
+  the same question by counting: from (0.45, 0.75), 0 of 1000 samples lead out of the safe set,
+    so one step is safe with at least 0.9931
+Table 4: Lotka-Volterra, eps = 0.1
+  degree 4
+  439 samples: V 0.0000 printed, 0.000, 0.697, 0.718, 0.682 here, at most 0.000, 0.901, 0.904, 0.896 possible
+    all noise values: 0.0000 printed, 0 here, no set is possible
+  degree 6
+  699 samples: V 0.7270 printed, 0.000, 0.831, 0.831, 0.824 here, at most 0.000, 0.899, 0.899, 0.896 possible
+    all noise values: 0.0000 printed, 0 here, no set is possible
+  degree 8
+  1039 samples: V 0.7430 printed, 0.000 here, at most 0.000 possible
+    all noise values: 0.0000 printed, 0 here, no set is possible
+    439 samples: lowest value in 4 draws -0.51, -0.42, -0.41, -0.46; chance of one below -0.5: 0.17
+    699 samples: lowest value in 4 draws -0.51, -0.43, -0.43, -0.46; chance of one below -0.5: 0.26
+    1039 samples: lowest value in 4 draws -0.53, -0.43, -0.44, -0.46; chance of one below -0.5: 0.36
+Table 5: other systems, eps = 0.1
+  example 4, degree 4
+  439 samples: V 0.8571 printed, 0.984 here, at most 0.992 possible
+    all noise values: 0.0000 printed, 0 here, no set is possible
+    mean growth, known law: J 0.2044 printed, 0.1237 here
+  example 5, degree 4
+  439 samples: V 0.5286 printed, 0.000 here, at most 0.832 possible
+    all noise values: 0.0000 printed, 0 here, no set is possible
+    mean growth, known law: J 0.3698 printed, 0.1915 here
+  example 6, degree 4
+  439 samples: V 0.8521 printed, 0.786 here, at most 0.984 possible
+    all noise values: 0.8312 printed, 0.765 here (proven)
+    mean growth, known law: J 0.2251 printed, 0.1224 here
+  example 7, degree 4
+  839 samples: V 0.8633 printed, 1.000 here, at most 1.000 possible
+    all noise values: 0.7856 printed, not run
+  example 8, degree 4
+  839 samples: V 0.0000 printed, 0.000 here, at most 0.000 possible
+    all noise values: 0.0000 printed, 0 here, no set is possible
+  example 9, degree 2
+  439 samples: V 0.0000 printed, 0.000 here, at most 0.000 possible
+    all noise values: 0.0000 printed, 0 here, no set is possible
+  example 10, degree 2
+  699 samples: V 0.9692 printed, 0.000 here, at most 0.000 possible
+    all noise values: 0.0000 printed, 0 here, no set is possible
