@@ -45,6 +45,9 @@ taken for caches and not compared.
 3. **No known rule.** No result we know of says what the chain transfers (this is an open
    question, not a proof that nothing transfers). ddma refuses the chain.
 
+For random systems there is a second way: read each relation as a distance over a whole run and add the distances up
+({func}`ddma.core.chain_distances`, {doc}`/guides/random-distance`). It also covers pairs without a relation.
+
 ## Same kind
 
 | kind (left) | composes? | precision of the chain | source | in code |
