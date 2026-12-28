@@ -191,6 +191,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0315](R-0315.md) | all polynomial systems that explain noisy data as one system with an error that depends on the state [elementary]; barrier functions with a factor | Oumer et al. 2025 (`oumer2025datadriven`), Lem. 1, Defs. 3, 4; Zhao et al. 2026 (`zhao2026sharp`), Sec. 7.2; Kong et al. 2013 (`kong2013exponential`), Thm. 1 | {mod}`ddma.methods.polynomial_certificates` |
 | [R-0316](R-0316.md) | search for $u = K(x) x$ and $V = x^\top P x$ for polynomial systems with an error, input limits, state set and sets to avoid | published for exact data, extensions elementary; Samari et al. 2024 (`samari2024trajectory`), Thm. 3.5; Akbarzadeh et al. 2025 (`akbarzadeh2025learning`), Thm. 2 | {func}`ddma.methods.polynomial_certificates.find_controller` |
 | [R-0319](R-0319.md) | a certificate proven at every state from single steps of an unknown system and limits of its slopes: one bound per box, for inputs, disturbances and controllers, with the slope of the whole inequality | published, connecting steps elementary; Bobiti and Lazar 2016 (`bobiti2016sampling`), Thm. III.4; Samari et al. 2026 (`samari2026datadriven`), Thms. 2, 7 | {func}`~ddma.core.check_certificate` (rule `"samples"`), {class}`~ddma.core.SystemFromSamples`, {mod}`ddma.methods.sampled_certificates` |
+| [R-0331](R-0331.md) | one certificate per part of a network, joined by contracts; larger ellipsoids from what was proven before; why a small-gain condition is stronger than safety | published, connecting steps elementary; Saoud, Girard and Fribourg 2018 (`saoud2018composition`), Thm. 2; Chen et al. 2021 (`chen2021safety`), Thm. 2; Jagtap, Swikir and Zamani 2020 (`jagtap2020compositional`) | {mod}`ddma.methods.network_certificates` |
 
 ## New results (statements kept private until published)
 
@@ -423,4 +424,5 @@ R-0314
 R-0315
 R-0316
 R-0319
+R-0331
 ```

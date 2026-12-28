@@ -664,6 +664,20 @@ def _network_initial_parts(net) -> tuple:
     return tuple(Box(B.lo[s], B.hi[s]) for s in net.state_index)
 
 
+def _own_first_states(net) -> tuple:
+    """Per component its own set of first states, where the network starts in it and the component
+    proves its contract itself (``certify_contract``), else None. Such a set need not be a box."""
+    fs = getattr(net.system.initial, "factors", None) or ()
+    return tuple(
+        getattr(c, "initial", None)
+        if len(fs) == len(net.components)
+        and callable(getattr(c, "certify_contract", None))
+        and fs[i] is getattr(c, "initial", None)
+        else None
+        for i, c in enumerate(net.components)
+    )
+
+
 def _initial_box(comp, given):
     if given is not None:
         return _box(given, "initial")
@@ -901,9 +915,12 @@ def check_contracts(
     cs = _contracts_of(net, contracts)
     comp_checks = []
     inits = _network_initial_parts(net)
-    for comp, c, nm, init in zip(net.components, cs, net.names, inits):
+    own = _own_first_states(net)
+    for comp, c, nm, init, mine in zip(net.components, cs, net.names, inits, own):
         if c is None:
             continue
+        if mine is not None:
+            init = None  # the part proves its promise from its own first states, box or not
         comp_checks.append(
             check_component(
                 comp, c, reads=net.reads, initial=init, name=nm, samples=samples, seed=seed
@@ -1035,6 +1052,9 @@ def _watch(net, cs, inputs, disturbances, steps: int, runs: int, rng):
     parts = _network_initial_parts(net)
     X0 = Box(net.join([p.lo for p in parts]), net.join([p.hi for p in parts]))
     x = _sample_box(X0, rng, runs)
+    for S, at in zip(_own_first_states(net), net.state_index):
+        if S is not None and not isinstance(S, Box) and callable(getattr(S, "sample", None)):
+            x[:, at] = S.sample(rng, runs)
     ends = np.cumsum([0] + list(_signal_dims(net)))
     from .interconnection import _signals
 

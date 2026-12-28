@@ -253,6 +253,7 @@ CHECKS = {
     "arxiv2024_aminzadeh": (["reproductions/arxiv2024_aminzadeh.py"], "quick"),
     "arxiv2026_basu": (["reproductions/arxiv2026_basu.py"], "quick"),
     "ecp2025_gunasingam": (["reproductions/ecp2025_gunasingam.py"], "quick"),
+    "hscc2020_jagtap": (["reproductions/hscc2020_jagtap.py"], "quick"),
     "arxiv2026_dinh": (["reproductions/arxiv2026_dinh.py"], "quick"),
     "ecc2019_eqtami": (["reproductions/ecc2019_eqtami.py"], "quick"),
     "arxiv2023_saoud": (["reproductions/arxiv2023_saoud.py", "--no-plot"], "quick"),
