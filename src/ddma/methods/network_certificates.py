@@ -126,18 +126,20 @@ class LevelSet:
         lo, hi = self.hull.lo, self.hull.hi
         if not np.all(np.isfinite(np.r_[lo, hi])):
             raise ValueError("cannot draw from a set without bounds")
-        found = np.zeros((0, self.dim))
-        for _ in range(200):
-            X = rng.uniform(lo, hi, (max(4 * n, 1000), self.dim))
-            found = np.vstack([found, X[self.contains(X)]])
-            if len(found) >= n:
-                return found[:n]
-            if len(found):  # few hits in many dimensions: draw closer to a known point
-                X = found[0] + rng.random((len(X), 1)) * (X - found[0])
-                found = np.vstack([found, X[self.contains(X)]])
-                if len(found) >= n:
-                    return found[:n]
-        raise ValueError("no point of the set was found by drawing")
+        known = np.vstack(
+            [np.zeros(self.dim), (lo + hi) / 2, rng.uniform(lo, hi, (2000, self.dim))]
+        )
+        known = known[self.contains(known)]
+        if not len(known):
+            raise ValueError("no point of the set was found by drawing")
+        X = rng.uniform(lo, hi, (n, self.dim))
+        for _ in range(100):
+            out = ~self.contains(X)
+            if not out.any():
+                return X
+            X[out] = known[0] + rng.random((int(out.sum()), 1)) * (X[out] - known[0])
+        X[~self.contains(X)] = known[0]
+        return X
 
     def to_dict(self) -> dict:
         """Plain-data form."""
@@ -158,6 +160,7 @@ class CertifiedPart(DiscreteTimeSystem):
     level: float = 1.0
     contract: Any = None
     reads: str = "output"
+    sealed: Any = None
 
     @classmethod
     def make(cls, certificate, level: float, contract: Contract, start, reads) -> CertifiedPart:
@@ -169,7 +172,7 @@ class CertifiedPart(DiscreteTimeSystem):
             u = np.zeros((len(X), 0)) if controller is None else controller.answer(X)
             return s.step(X, u, W)
 
-        return cls(
+        loop = cls(
             dynamics=dynamics,
             state_space=s.state_space,
             input_space=Box(np.zeros(0), np.zeros(0)),
@@ -185,15 +188,30 @@ class CertifiedPart(DiscreteTimeSystem):
             contract=contract,
             reads=reads,
         )
+        object.__setattr__(loop, "sealed", loop._parts())
+        return loop
+
+    def _parts(self) -> tuple:
+        """What the proof is about; a copy with another step, set, output or level loses it."""
+        return (
+            self.dynamics, self.state_space, self.disturbance, self.output_map, self.time,
+            self.measurement_noise, self.n_w, self.certificate, self.level, self.contract,
+            self.reads,
+        )  # fmt: skip
 
     def certify_contract(self, contract, *, reads, initial=None, name="") -> ContractCheck | None:
         """The proof of ``contract`` from the first states ``initial`` (None: the part's own), or
         None when it is not the contract the certificate was made for."""
+        if self.sealed is None or any(a is not b for a, b in zip(self.sealed, self._parts())):
+            return None
         if contract is not self.contract or reads != self.reads:
             return None
         S = self.initial if initial is None else initial
         how = f"certificate, rule {self.certificate.rule!r}"
-        if not (isinstance(S, LevelSet) and S.certificate is self.certificate):
+        inside = isinstance(S, LevelSet) and S.certificate is self.certificate
+        if not (inside and S.level <= self.level):
+            if not isinstance(S, Box):
+                return None
             try:
                 self.certificate.safety(level=self.level, start=S)
             except CertificateNotProven as e:
@@ -208,7 +226,9 @@ class NetworkCertificate:
     ``certificates``, ``levels``: per part; ``promises``, ``assumptions``: per part the boxes
     :math:`G_i` and :math:`A_i`; ``closed``: the network with the controllers inside;
     ``report``: the answer of :func:`ddma.core.check_contracts`; ``guarantee``: no part ever
-    leaves its set, for every outside signal in the given sets."""
+    leaves its set, for every outside signal in the given sets, from the first states
+    ``closed.components[i].initial``. What the proofs of the parts assume (a ``tol`` above 0 for
+    example) stays with them: ``guarantee.conditional()`` and ``all_assumptions()`` show it."""
 
     network: Network
     certificates: tuple
@@ -349,6 +369,29 @@ def _outside(net, given) -> Box:
     return _external(space, int(net.sizes["n_d"]), "disturbances")
 
 
+def _first_states(net, given) -> tuple:
+    """Per part its set of first states, or None: the whole set of the part."""
+    from ..core.contracts import _network_initial_parts
+
+    N = len(net.components)
+    if given is not None:
+        given = tuple(given)
+        if len(given) != N:
+            raise ValueError("give one set of first states per part")
+        return given
+    declared = _network_initial_parts(net)
+    # systems without first states of their own have the whole state set as first states
+    return tuple(
+        None if _key(S) == _key(c.state_space.box_hull()) else S
+        for S, c in zip(declared, net.components)
+    )
+
+
+def _key(S):
+    """Equal boxes have equal keys."""
+    return (S.lo.tobytes(), S.hi.tobytes()) if isinstance(S, Box) else id(S)
+
+
 def _receiving(part, W: Box):
     """The part with ``W`` as its set of received values."""
     if not int(part.n_w):
@@ -366,7 +409,8 @@ def certify_network(net: Network, functions, *, start=None, disturbance=None) ->
     a time (module docstring); raise :class:`~ddma.core.CertificateNotProven` otherwise.
 
     ``functions``: one :class:`PartFunction` per part, as a sequence or a dict by name. ``start``:
-    per part a set of first states (a box); default the whole set of the part. ``disturbance``: the
+    per part a set of first states (a box); default the first states that the network
+    declares, or the whole set of the part when these are all states. ``disturbance``: the
     set of the outside signals (default: that of the network; its box hull is used). The state set
     of a part is its safe set: a proof shows that the part stays in it.
 
@@ -380,9 +424,7 @@ def certify_network(net: Network, functions, *, start=None, disturbance=None) ->
     N = len(net.components)
     if len(functions) != N:
         raise ValueError(f"{N} parts need {N} functions, not {len(functions)}")
-    starts = (None,) * N if start is None else tuple(start)
-    if len(starts) != N:
-        raise ValueError("give one set of first states per part")
+    starts = _first_states(net, start)
 
     known: dict = {}
     promises = []
@@ -398,7 +440,7 @@ def certify_network(net: Network, functions, *, start=None, disturbance=None) ->
     certificates, contracts, closed = [], [], []
     for i, (part, f) in enumerate(zip(net.components, functions)):
         W, G = received[i], promises[i]
-        key = (id(part), id(f), W.lo.tobytes(), W.hi.tobytes(), id(starts[i]))
+        key = (id(part), id(f), W.lo.tobytes(), W.hi.tobytes(), _key(starts[i]))
         if key not in done:
             done[key] = _prove_part(net, i, part, f, W, G, starts[i])
         c, g = done[key]
@@ -428,7 +470,8 @@ def certify_network(net: Network, functions, *, start=None, disturbance=None) ->
         sources=(*g.sources, Citation(CHEN, "Thm. 2 (robust invariant sets per part)")),
         results=("R-0331", *g.results),
         depends_on=(*g.depends_on, *parts),
-        note="each part keeps its set {V_i <= level_i}, proven by its own certificate; "
+        note="each part keeps its set {V_i <= level_i} from the first states of its record in "
+        "the closed network, proven by its own certificate; "
         "compatibility by interval arithmetic",
     )
     return NetworkCertificate(
@@ -472,25 +515,27 @@ def _scaled(S, t: float):
 
 
 def _cut(S, rows, G: Box):
-    """The states of ``S`` whose signal ``rows @ x`` lies in ``G``."""
-    P = as_polytope(S)
+    """The states of ``S`` whose signal ``rows @ x`` lies in ``G`` (rows of zeros say nothing)."""
+    P, some = as_polytope(S), np.any(rows != 0, axis=1)
+    rows, G = rows[some], Box(G.lo[some], G.hi[some])
     return Polytope(np.vstack([P.H, rows, -rows]), np.r_[P.k, G.hi, -G.lo], P.H_eq, P.k_eq)
 
 
-def _solve_parts(parts, received, alpha, solver, cache: dict) -> list:
+def _solve_parts(parts, received, starts, alpha, solver, cache: dict) -> list:
     """One ellipsoid per part (parts that are alike are solved once)."""
     out = []
-    for s, W in zip(parts, received):
+    for s, W, S in zip(parts, received, starts):
         P = as_polytope(s.state_space)
         U = as_polytope(s.input_space) if s.n_u else None
         key = tuple(np.asarray(a, float).tobytes() for a in (
             s.A, s.B, s.E if s.n_w else np.zeros(0), np.zeros(0) if s.c is None else s.c,
             P.H, P.k, P.H_eq, P.k_eq, W.lo, W.hi,
             *(() if U is None else (U.H, U.k, U.H_eq, U.k_eq))))  # fmt: skip
+        key = (*key, _key(S))
         if key not in cache:
             try:
                 cache[key] = largest_ellipsoid(
-                    _receiving(s, W), design=s.n_u > 0, alpha=alpha, solver=solver
+                    _receiving(s, W), design=s.n_u > 0, start=S, alpha=alpha, solver=solver
                 )
             except CertificateNotProven as e:
                 cache[key] = e
@@ -519,8 +564,9 @@ def find_certificates(
     still allowed, so the product of the volumes does not fall; the search stops when its logarithm
     grows by less than ``gain`` (R-0331, item 3).
 
-    ``start``, ``disturbance``: as in :func:`certify_network`. The state sets and input sets must
-    have 0 inside. ``alpha``, ``solver``: as in
+    ``start``, ``disturbance``: as in :func:`certify_network`; each ellipsoid is asked to
+    contain the smallest box with its centre at 0 around the first states of its part. The state
+    sets and input sets must have 0 inside. ``alpha``, ``solver``: as in
     :func:`~ddma.methods.invariant_ellipsoids.largest_ellipsoid`."""
     _checked(net)
     for c, nm in zip(net.components, net.names):
@@ -533,15 +579,16 @@ def find_certificates(
         raise ValueError("scales must be numbers in (0, 1]")
     out = _outside(net, disturbance)
     rows = [_signal_rows(net, i) for i in range(len(net.components))]
+    starts = tuple(_around_zero(S) for S in _first_states(net, start))
     cache: dict = {}
-    best, last = None, None
+    best, kept, last = None, None, None
     for t in scales:
         parts = [
             dataclasses.replace(c, state_space=_scaled(c.state_space, t)) for c in net.components
         ]
         promises = [_range(C, s.state_space) for C, s in zip(rows, parts)]
         try:
-            new = _solve_parts(parts, _received(net, promises, out), alpha, solver, cache)
+            new = _solve_parts(parts, _received(net, promises, out), starts, alpha, solver, cache)
         except CertificateNotProven as e:
             last = e
             if best is None:
@@ -549,19 +596,17 @@ def find_certificates(
             break
         if best is not None and sum(e.size for e in new) <= sum(e.size for e in best):
             break
-        best = new
+        best, kept = new, parts
     if best is None:
         raise CertificateNotProven(f"no certificates were found for any of the scales: {last}")
     for _ in range(rounds - 1):
-        promises = [
-            _reach(s, PartFunction(Quadratic(e.P)), C) for s, e, C in zip(parts, best, rows)
-        ]
+        promises = [_reach(s, PartFunction(Quadratic(e.P)), C) for s, e, C in zip(kept, best, rows)]
         tight = [
             dataclasses.replace(s, state_space=_cut(s.state_space, C, G))
-            for s, C, G in zip(parts, rows, promises)
+            for s, C, G in zip(kept, rows, promises)
         ]
         try:
-            new = _solve_parts(tight, _received(net, promises, out), alpha, solver, cache)
+            new = _solve_parts(tight, _received(net, promises, out), starts, alpha, solver, cache)
         except CertificateNotProven:
             break  # the solver missed what it had before: keep that
         grown = sum(e.size for e in new) - sum(e.size for e in best)
@@ -580,6 +625,15 @@ def find_certificates(
             )  # fmt: skip
         functions.append(same[id(e)])
     return certify_network(net, functions, start=start, disturbance=disturbance)
+
+
+def _around_zero(S):
+    """The smallest box with its centre at 0 around a set of first states."""
+    if S is None:
+        return None
+    B = S if isinstance(S, Box) else S.box_hull()
+    r = np.maximum(np.abs(B.lo), np.abs(B.hi))
+    return Box(-r, r)
 
 
 def _range(C, S) -> Box:

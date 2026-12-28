@@ -53,7 +53,7 @@ find_certificates(net).promises[0]  # [-10, 10], the whole state set (needs CVXP
 
 | | printed | ddma |
 |---|---|---|
-| 10,000 rooms in a ring, $B(T) = 0.07456\,T^2 - 3.18\,T + 73.79$, level 40 | no room configuration reaches the unsafe set | every room stays in $[20.0703, 22.5781]$ for ever: proven with the printed $B$, level and controller |
+| 10,000 rooms in a ring, $B(T) = 0.07456\,T^2 - 3.18\,T + 73.79$, level 40 | no room configuration reaches the unsafe set | every room stays inside $[20.0703, 22.5781]$ for ever: proven with the printed $B$, level and controller |
 | 10,000 oscillators, first region | the same | every phase stays in $[1.0481, 2.0935]$ inside $(\pi/3, 2\pi/3)$: proven with the printed $B$, level 4.99 instead of 5 |
 | 10,000 oscillators, second region | the same | $[4.1901, 5.2347]$ inside $(4\pi/3, 5\pi/3)$: proven, level 14.99 instead of 15 |
 
@@ -70,11 +70,11 @@ A chain of carts, each with position and speed, a push and its own motor. Share 
 | 10 | 28.8 % | 0.23 % |
 | 20 | 8.3 % | not run |
 
-An ellipse fills at most $\pi/4 = 78.5\,\%$ of a rectangle, so $N$ carts can't pass $0.785^N$ this way: 61.7, 29.8 and 8.9 % for 2, 5 and 10 carts. The promises between the carts cost almost nothing here. In the harness, on `double_integrators_ghasemi` (4 states): 35 % with one ellipsoid per part, 28 % with one for all, 1.5 % with the contract search over zonotopes (quick settings).
+An ellipse fills at most $\pi/4 = 78.5\,\%$ of a rectangle, so $N$ carts can't pass $0.785^N$ this way: 61.7, 29.9 and 8.9 % for 2, 5 and 10 carts. The promises between the carts cost almost nothing here. In the harness, on `double_integrators_ghasemi` (4 states): 35 % with one ellipsoid per part, 28 % with one for all, 1.5 % with the contract search over zonotopes (quick settings).
 
 ## Known issues
 
-- **The condition of the paper can't hold in its own examples** (R-0331, item 4). It forces every output to 0 in the long run: 0 degrees for the rooms. The printed functions stay above 39.88 (rooms), 2.00 and 13.00 (oscillators) and do not satisfy the printed inequalities. The conclusion about the examples is true, but it follows from another proof, the one used here. Counting the state from the middle of the safe band would remove the contradiction. Only the arXiv version was read, not the published one.
+- **The condition of the paper can't hold in its own examples** (R-0331, item 4). Along infinite runs it forces every output to 0 in the long run: 0 degrees for the rooms. The printed functions stay above 39.88 (rooms), 1.999 and 12.999 (oscillators) and do not satisfy the printed inequalities. The conclusion for the rooms is true with the printed controller, but it follows from another proof, the one used here. For the oscillators it is true with another controller; with the printed rule it depends on a value that the paper leaves open (third point). Counting the state from the middle of the safe band would remove the contradiction. Only the arXiv version was read, not the published one.
 - The unsafe set of the paper is a product: "all rooms too cold at the same time" or "all too hot". ddma proves more, that no single room gets too cold or too hot.
 - The paper's rule for the input of the oscillators uses "an arbitrarily chosen" value for the neighbours. With all of them at $2\pi$ and all phases at $5\pi/12 = 1.3090$ it picks $u = -0.6$, and one step later all phases are at 0.9090, below $\pi/3 = 1.0472$: unsafe.
 - Not reproduced: the search for the functions (sums of squares, satisfiability solver) and its run times. From `chen2021safety` only the theorem is used, not its power network.

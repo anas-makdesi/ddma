@@ -2,7 +2,7 @@
   smallest value of B: 39.8831
   at T = w = 21: right side minus left side -3.461
   largest margin for T and w in [20, 23]: -2.449 (it holds nowhere there)
-  each room alone keeps {B <= 40} = [20.0703, 22.5781]: proven
+  each room alone keeps {B <= 40}, inside [20.0703, 22.5781]: proven
   10000 rooms, 50 steps: between 20.500 and 22.500
 2. Oscillators
   first: smallest value of B 2.0000; [1.0481, 2.0935] is kept: proven

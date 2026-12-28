@@ -26,6 +26,7 @@ from ddma.core import (
     interconnect,
     split_system,
 )
+from ddma.core.contracts import _own_first_states
 from ddma.methods.network_certificates import (
     LevelSet,
     PartFunction,
@@ -308,6 +309,89 @@ def test_first_states_that_are_no_box():
     assert check_contracts(found.closed).proven
     assert falsify_contracts(found.closed, runs=100) is None
     assert S.contains(S.sample(np.random.default_rng(0), 50)).all()
+
+
+def test_rounds_can_gain():
+    """The rounds must go on from the best factor, not from the last one that was tried."""
+    pytest.importorskip("cvxpy")
+    numbers = [
+        ([[0.1, -0.5], [-0.2, -0.2]], [[-0.6, 0.1], [0.4, 0.1]], [[-0.9, -1.0]]),
+        ([[0.2, -0.5], [-0.4, -0.4]], [[0.0, 0.1], [-0.1, 0.1]], [[-0.1, 0.4]]),
+    ]
+    parts = [
+        LinearSystem(A, None, Box([-1, -1], [1, 1]), NONE, E=E, C=C,
+                     disturbance=Box([-2, -1], [2, 1]))
+        for A, E, C in numbers
+    ]  # fmt: skip
+    wires = LinearCoupling([[0, 1], [0, 0], [1, 0], [0, 0]], [[0, 0], [1, 0], [0, 0], [0, 1]])
+    outside = Box([-1, -1], [1, 1])
+    net = interconnect(parts, reads="output", disturbance_coupling=wires, disturbance=outside)
+    one = find_certificates(net, rounds=1, alpha=0.8).log_volume()
+    more = find_certificates(net, rounds=4, alpha=0.8).log_volume()
+    assert more == pytest.approx(one + 0.178, abs=0.01)
+
+
+def test_a_part_that_sends_nothing():
+    """An output that is always 0 gives the promise [0, 0], and the search goes on."""
+    pytest.importorskip("cvxpy")
+    found = find_certificates(two("output", [[0.0]]))
+    assert found.promises[0].hi[0] == pytest.approx(0, abs=1e-12)
+
+
+def test_declared_first_states_count():
+    from dataclasses import replace
+
+    net = two()
+    far = [replace(c, initial=Box([-9], [9])) for c in net.components]
+    bad = interconnect(far, reads="state", disturbance_coupling=net.disturbance_coupling,
+                       disturbance=Box([-1, -1], [1, 1]))  # fmt: skip
+    with pytest.raises(CertificateNotProven):
+        certify_network(bad, [PartFunction(SQUARE, 16.0)] * 2)
+    certify_network(bad, [PartFunction(SQUARE, 16.0)] * 2, start=[Box([-4], [4])] * 2)
+
+
+def test_search_with_first_states():
+    """The ellipsoid of largest volume need not contain the first states."""
+    pytest.importorskip("cvxpy")
+    a = LinearSystem([[1, 0.5], [0, 1]], [[0], [0.5]], Box([-1, -1], [1, 1]), Box([-0.3], [0.3]),
+                     E=[[0], [0.02]], disturbance=Box([-1], [1]))  # fmt: skip
+    F = np.zeros((2, 4))
+    F[0, 2] = F[1, 0] = 1
+    net = interconnect([a, a], reads="state", disturbance=NONE,
+                       disturbance_coupling=LinearCoupling(F, np.zeros((2, 0))))  # fmt: skip
+    first = Box([-0.8, -0.1875], [0.8, 0.1875])
+    corner = np.r_[first.hi, first.hi]
+    assert not find_certificates(net, rounds=1).contains(corner)
+    found = find_certificates(net, rounds=1, start=[first, first])
+    assert found.contains(corner)
+
+
+def test_changed_copies_lose_the_proof():
+    from dataclasses import replace
+
+    found = certify_network(two(), [PartFunction(SQUARE, 16.0)] * 2)
+    part = found.closed.components[0]
+    c = part.contract
+    assert part.certify_contract(c, reads="state") is not None
+    assert replace(part, dynamics=lambda X, U, W: 3 * X).certify_contract(c, reads="state") is None
+    larger = LevelSet(part.certificate, 64.0, Box([-8], [8]))
+    assert part.certify_contract(c, reads="state", initial=larger) is None
+    # another contract is checked as usual, from the box around the first states
+    other = Contract(Box([-5], [5]), disturbances=Box([-5, -1], [5, 1]))
+    report = check_contracts(found.closed, [other] * 2)
+    assert not report.failures() or not report.proven
+    # with the states in another order the parts do not start where they say
+    swapped = replace(found.closed, state_index=(np.array([1]), np.array([0])))
+    assert all(S is None for S in _own_first_states(swapped))
+
+
+def test_draws_from_a_round_set_in_many_dimensions():
+    n = 20
+    a = LinearSystem(0.5 * np.eye(n), None, Box(-np.ones(n), np.ones(n)), NONE)
+    net = interconnect([a], reads="state")
+    found = certify_network(net, [PartFunction(Quadratic(np.eye(n)), 1.0)])
+    S = found.closed.components[0].initial
+    assert S.contains(S.sample(np.random.default_rng(0), 100)).all()
 
 
 def test_reproduction_rooms():

@@ -668,11 +668,12 @@ def _own_first_states(net) -> tuple:
     """Per component its own set of first states, where the network starts in it and the component
     proves its contract itself (``certify_contract``), else None. Such a set need not be a box."""
     fs = getattr(net.system.initial, "factors", None) or ()
+    order = np.concatenate(net.state_index)
+    if len(fs) != len(net.components) or not np.array_equal(order, np.arange(len(order))):
+        return (None,) * len(net.components)
     return tuple(
         getattr(c, "initial", None)
-        if len(fs) == len(net.components)
-        and callable(getattr(c, "certify_contract", None))
-        and fs[i] is getattr(c, "initial", None)
+        if callable(getattr(c, "certify_contract", None)) and fs[i] is getattr(c, "initial", None)
         else None
         for i, c in enumerate(net.components)
     )
@@ -919,8 +920,11 @@ def check_contracts(
     for comp, c, nm, init, mine in zip(net.components, cs, net.names, inits, own):
         if c is None:
             continue
-        if mine is not None:
-            init = None  # the part proves its promise from its own first states, box or not
+        if mine is not None:  # the part may prove its promise from its own first states, box or not
+            done = comp.certify_contract(c, reads=net.reads, initial=None, name=nm)
+            if done is not None:
+                comp_checks.append(done)
+                continue
         comp_checks.append(
             check_component(
                 comp, c, reads=net.reads, initial=init, name=nm, samples=samples, seed=seed

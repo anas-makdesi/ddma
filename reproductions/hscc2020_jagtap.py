@@ -6,8 +6,9 @@ small-gain condition (Thm. 5.5) that the network never enters the unsafe regions
 
 1. the printed numbers are put into the paper's own condition (5.12)/(5.4). They do not satisfy it,
    and no other gains can repair it (R-0331, item 4): the condition makes B tend to 0 along every
-   run, but the smallest value of B is 39.88 in the first example and 2.00 and 13.00 in the second;
-2. the conclusion is proven in another way, with the same functions and levels: each part keeps its
+   run, but the smallest value of B is 39.88 in the first example, 1.99998 and 12.9996 in the second;
+2. the conclusion is proven in another way, with the same functions (for the
+   oscillators with an own controller and a level 0.01 lower): each part keeps its
    own set {B <= level} (ddma.methods.network_certificates);
 3. the controller printed for the oscillators, "an arbitrarily chosen w*", is tried with one choice
    of w*: the whole network enters an unsafe region in one step.
@@ -122,7 +123,7 @@ def prove_phase(case: str):
     in [-1, 1]. The controller u = -0.2 - 0.55 e, with e the distance to the lowest point of B, is
     rounded to the nearest of the inputs -0.6, -0.5, ..., 0.6; the rounding error is a disturbance.
     The level is 0.01 lower than printed, because {B <= level} with the printed digits reaches
-    0.0000016 rad into an unsafe region."""
+    up to 0.00007 rad into an unsafe region."""
     p, q = PHASE, PHASES[case]
     e = LinearSystem(
         [[1.0]], [[1.0]], Box([-0.6], [0.6]), Box([-p["u_max"]], [p["u_max"]]),
@@ -159,7 +160,7 @@ def main():
     print(f"  largest margin for T and w in [20, 23]: {worst:.3f} (it holds nowhere there)")
     net = prove_rooms(100)
     G = net.promises[0]
-    print(f"  each room alone keeps {{B <= 40}} = [{G.lo[0]:.4f}, {G.hi[0]:.4f}]: proven")
+    print(f"  each room alone keeps {{B <= 40}}, inside [{G.lo[0]:.4f}, {G.hi[0]:.4f}]: proven")
     T = rng.uniform(*r["start"], n)
     low, high = T.min(), T.max()
     for _ in range(50):
