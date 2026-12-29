@@ -183,6 +183,24 @@ found.safety(start=first, avoid=avoid)  # for ever, for every system with these 
 
 The result holds for every state, not for most. It rests on the slope limits, and the guarantee names them. {doc}`../methods/bobiti2016sampling` has more, also the search for a controller from recorded data.
 
+## Noise that is only known from samples
+
+The price follows $x^+ = 0.5\,x + w$. Nobody gives you a bound for the noise $w$, only values that were measured. A certificate for every noise value is then not possible. But you can ask how seldom the noise leads out of $S = [-1, 1]$: a value with $|w| \le 0.5$ keeps every state of $S$ inside, a larger one does not. If all of 688 independent samples keep $S$, then with confidence 0.999 a new value fails with probability at most 0.01, and ten steps are safe with probability at least $0.99^{10} = 0.904$, from every state of $S$ ([R-0325](../theory/R-0325.md)).
+
+```python
+import numpy as np
+from ddma.core import PolynomialFunction, PolynomialSystem, check_with_noise_samples
+
+price = PolynomialSystem.of(lambda x, u, w: [0.5 * x[0] + w[0]], Box([-3], [3]), n_w=1)
+measured = np.random.default_rng(0).uniform(-0.45, 0.45, (688, 1))
+V = PolynomialFunction.of(lambda x: x**2, 1)
+seldom = check_with_noise_samples(price, V, 1.0, measured)
+seldom.zeta  # at most 0.01 per step
+seldom.safety(10)  # ten steps, with probability at least 0.904
+```
+
+$V$ and the level must be chosen without these samples. {doc}`../methods/wu2026pac` splits the samples and looks for $V$. The result is not a `Certificate`, because it speaks about a number of steps and a probability.
+
 ## Relations and safe cells are certificates too
 
 A certificate is first a *set that is never left*. $\{V \le \ell\}$ is one way to write such a set. The pairs of a simulation relation are another, and so are the safe cells of a grid. {func}`~ddma.core.invariant_set` reads all of them in the same way: who is in, what is proven, and who chooses when.
@@ -228,4 +246,4 @@ Three conditions are checked: the inequality, that the next state stays in the s
 
 ## Not yet
 
-Continuous time in the shared check (`Decrease` itself has it), inequalities about a mean in the shared check, quadratic functions with `SomeInput()`, samples whose result holds only with a probability, settling at a point slower than every rate $\kappa^k$ (as for $x^+ = x - x^3$), and the search for $V$ with neural networks.
+Continuous time in the shared check (`Decrease` itself has it), inequalities about a mean in the shared check, quadratic functions with `SomeInput()`, settling at a point slower than every rate $\kappa^k$ (as for $x^+ = x - x^3$), and the search for $V$ with neural networks.

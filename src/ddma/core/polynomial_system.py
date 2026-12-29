@@ -256,12 +256,13 @@ class PolynomialSystem(DiscreteTimeSystem):
     @classmethod
     def of(cls, f: Callable, state_space, input_space=None, disturbance=None, **fields):
         """From ``f(x, u, w)``, called once with lists of variables, that returns one expression
-        per state in ``+ - *`` and whole powers. Without inputs leave ``input_space`` out."""
+        per state in ``+ - *`` and whole powers. Without inputs leave ``input_space`` out. For a
+        disturbance of which nothing is known give only ``n_w``, the number of its coordinates."""
         if input_space is None:
             input_space = Box(np.zeros(0), np.zeros(0))
         support = None if disturbance is None else _as_uncertainty(disturbance).support
         n, m = state_space.dim, input_space.dim
-        k = 0 if support is None else support.dim
+        k = int(fields.get("n_w") or 0) if support is None else support.dim
         z = polynomial_variables(n + m + k)
         out = f(z[:n], z[n : n + m], z[n + m :])
         maps = tuple(as_polynomial(q, n + m + k) for q in out)

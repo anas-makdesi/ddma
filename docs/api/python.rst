@@ -2578,6 +2578,20 @@ Barrier functions, levels and controllers for a system known only from single st
 .. autofunction:: ddma.methods.sampled_certificates.find_controller
 .. autofunction:: ddma.methods.sampled_certificates.recording
 
+Sets that random steps seldom leave (``ddma.methods.noise_certificates``)
+-------------------------------------------------------------------------
+
+A set that is safe for k steps with a stated probability, when the equation is known and the noise
+only from samples (Wu et al. 2026; R-0325); see :doc:`../methods/wu2026pac`.
+
+.. automodule:: ddma.methods.noise_certificates
+   :no-members:
+
+.. autofunction:: ddma.methods.noise_certificates.find_safe_set
+.. autofunction:: ddma.methods.noise_certificates.find_barrier
+.. autoclass:: ddma.methods.noise_certificates.NoiseBarrier
+.. autofunction:: ddma.methods.noise_certificates.scenario_steps_bound
+
 Lyapunov functions: from where do runs settle? (``ddma.methods.lyapunov_functions``)
 ------------------------------------------------------------------------------------
 
@@ -3805,6 +3819,11 @@ Certificate functions of one system or of two (see :doc:`../guides/certificates`
    :members: of, from_linear, possible, successor_box
 .. autoclass:: ddma.core.PolynomialFunction
    :members: of, bounds, at_most
+.. autofunction:: ddma.core.check_with_noise_samples
+.. autoclass:: ddma.core.SeldomLeft
+   :members: chance, steps, contains, inside, safety, to_dict
+.. autofunction:: ddma.core.failure_bound
+.. autofunction:: ddma.core.noise_samples_needed
 .. autoclass:: ddma.core.SystemWithSlopes
    :members: slope_box, successor_box, rests_at_zero, guarantee
 .. autoclass:: ddma.core.SystemFromSamples

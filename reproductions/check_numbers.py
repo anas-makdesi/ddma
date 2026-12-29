@@ -254,6 +254,8 @@ CHECKS = {
     "arxiv2016_bobiti": (["reproductions/arxiv2016_bobiti.py"], "quick"),
     "arxiv2024_aminzadeh": (["reproductions/arxiv2024_aminzadeh.py"], "quick"),
     "arxiv2026_basu": (["reproductions/arxiv2026_basu.py"], "quick"),
+    "hscc2026_wu_quick": (["reproductions/hscc2026_wu.py", "--quick"], "quick"),
+    "hscc2026_wu": (["reproductions/hscc2026_wu.py"], "full"),
     "ecp2025_gunasingam": (["reproductions/ecp2025_gunasingam.py"], "quick"),
     "arxiv2026_dinh": (["reproductions/arxiv2026_dinh.py"], "quick"),
     "ecc2019_eqtami": (["reproductions/ecc2019_eqtami.py"], "quick"),
@@ -365,6 +367,8 @@ TOLERANCE = {
     "tcad2024_habeeb": (0.011, 0.05),  # short training of networks
     "tcad2024_habeeb_full": (0.011, 0.05),
     "tac2012_besselink": (0.0, 0.001),  # the last of four printed digits
+    "hscc2026_wu_quick": (0.003, 0.01),  # shares of 3,000 points inside a set from a solver
+    "hscc2026_wu": (0.003, 0.01),
 }
 
 # Seconds of the slow checks on GitHub's machines (nightly run of 2026-12-24, 60 s and more). Only
@@ -385,6 +389,7 @@ SECONDS = {
     "automatica2022_hashimoto_full": 253,
     "online_control_compare": 203,
     "aaai2023_badings_full": 202,
+    "hscc2026_wu": 190,
     "nahs2025_gracia_full": 184,
     "cav2025_abate": 183,
     "adhs2024_online_mpc": 180,
