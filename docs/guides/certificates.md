@@ -169,6 +169,12 @@ found.safety(start=first, avoid=avoid)  # for ever, for every system with these 
 
 The result holds for every state, not for most. It rests on the slope limits, and the guarantee names them. {doc}`../methods/bobiti2016sampling` has more, also the search for a controller from recorded data.
 
+## Only recorded runs: one new run, with a probability
+
+Now you know neither equations nor slope limits. You have recordings: 1000 times a robot started somewhere in the start area, at random, and moved for 100 steps. None hit the wall. Then a new run hits it with probability at most $1.15\,\%$, with confidence $99.999\,\%$. That is {func}`~ddma.core.count_runs`, and no function is needed for it.
+
+A function $V$ can say *why*: it is low on the start area, high at the wall, and along the runs it climbs too slowly to get there. It costs something, since it was chosen from the same runs, so its number is a little larger than the one of the count ([R-0322](../theory/R-0322.md)). Both speak about one new run from the same start area, drawn in the same way, for 100 steps. This is much less than the certificates above say: they hold for every state and for ever. {doc}`../methods/rickard2026datadriven` has the code.
+
 ## Noise that is only known from samples
 
 The price follows $x^+ = 0.5\,x + w$. Nobody gives you a bound for the noise $w$, only values that were measured. A certificate for every noise value is then not possible. But you can ask how seldom the noise leads out of $S = [-1, 1]$: a value with $|w| \le 0.5$ keeps every state of $S$ inside, a larger one does not. If all of 688 independent samples keep $S$, then with confidence 0.999 a new value fails with probability at most 0.01, and ten steps are safe with probability at least $0.99^{10} = 0.904$, from every state of $S$ ([R-0325](../theory/R-0325.md)).

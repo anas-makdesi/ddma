@@ -53,6 +53,7 @@ from ..core import (
     Relation,
     RelationHolds,
     Sampling,
+    compression_bound,
     most_states_guarantee,
 )
 from ..core.relations import RelationError
@@ -91,40 +92,11 @@ def unseen_run_bound(complexity: int, n_runs: int, beta: float) -> float:
     probability at most :math:`\\epsilon`, where ``complexity`` :math:`s` is the size of a
     smallest set of runs that already shows everything seen.
 
-    The solution of :math:`\\frac{\\beta}{N} \\sum_{m=s}^{N-1} \\binom{m}{s} \\binom{N}{s}^{-1}
-    (1 - \\epsilon)^{-(N-m)} = 1` ([campi2023compression], Theorem 4; the source cites
-    the bound without its equation; its printed 7.49e-4 for s = 633 is 7.483e-4 here), 1 for
-    :math:`s = N`. It grows with :math:`s`, so an
-    upper bound on the smallest size may be used instead [elementary: every term of the sum
-    falls with :math:`s`]. The value is rounded up (relative 1e-9).
+    :func:`ddma.core.compression_bound` ([campi2023compression], Theorem 4; the source cites
+    the bound without its equation; its printed 7.49e-4 for s = 633 is 7.483e-4 here). It grows
+    with :math:`s`, so an upper bound on the smallest size may be used instead.
     """
-    s, N = int(complexity), int(n_runs)
-    if N < 1 or not 0 <= s <= N:
-        raise ValueError("needs n_runs >= 1 and 0 <= complexity <= n_runs")
-    beta = float(beta)
-    if not 0.0 < beta < 1.0:
-        raise ValueError("beta must lie strictly between 0 and 1")
-    if s == N:
-        return 1.0
-    # i = N - m = 1 .. N - s; log of binom(m, s) / binom(N, s) = sum of log(1 - s / j), j > m
-    i = np.arange(1, N - s + 1, dtype=float)
-    log_c = np.cumsum(np.log1p(-s / (N + 1.0 - i))) + math.log(beta / N)
-
-    def excess(t):  # log of the left-hand side, t = -log(1 - eps)
-        e = log_c + i * t
-        top = float(e.max())
-        return top + math.log(float(np.exp(e - top).sum()))
-
-    lo, hi = 0.0, 1.0 / N
-    while excess(hi) < 0.0:
-        lo, hi = hi, 2.0 * hi
-    while hi - lo > 1e-10 * hi:
-        mid = 0.5 * (lo + hi)
-        if excess(mid) < 0.0:
-            lo = mid
-        else:
-            hi = mid
-    return min(1.0, -math.expm1(-hi) * (1.0 + 1e-9))
+    return compression_bound(complexity, n_runs, beta)
 
 
 def minimum_unseen_run_bound(n_runs: int, beta: float) -> float:

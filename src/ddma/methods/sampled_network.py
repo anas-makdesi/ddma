@@ -245,7 +245,7 @@ class AgentModel:
 
     @property
     def rho(self) -> float:
-        """The level of V: the relation is :math:`\\{V \\le \\rho\\}`, :math:`\\rho = r^2`."""
+        """The level of V, so the relation is :math:`\\{V \\le \\rho\\}`, :math:`\\rho = r^2`."""
         return self.level**2
 
     @property

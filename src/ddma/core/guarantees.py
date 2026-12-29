@@ -46,6 +46,7 @@ __all__ = [
     "ChainTransfer",
     "SpecificationSatisfied",
     "SatisfiedForMostStates",
+    "SatisfiedOnNewRun",
     "SettlesIn",
     "NoController",
     "ControlledInvariance",
@@ -118,6 +119,7 @@ NEW_RESULTS = frozenset(
         "R-0313",
         "R-0317",
         "R-0320",
+        "R-0323",
         "R-0326",
         "R-0327",
     }
@@ -381,6 +383,27 @@ class SatisfiedForMostStates:
             raise ValueError("probability must lie in [0, 1]")
         if self.reading not in ("drawn_start", "density", "redrawn"):
             raise ValueError("reading must be 'drawn_start', 'density' or 'redrawn'")
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
+
+
+@dataclass(frozen=True, eq=False)
+class SatisfiedOnNewRun:
+    """**One** new run, drawn like the recorded ones, satisfies ``specification`` within ``steps``
+    steps with probability at least ``probability`` (R-0322). The probability is over the first
+    state (and the noise) of that run; the confidence of the guarantee is over the recorded runs.
+    Nothing is said about a given first state, another law of the first state, or later steps."""
+
+    specification: str
+    probability: float
+    steps: int
+    kind: str = field(default="satisfied_on_new_run", init=False)
+
+    def __post_init__(self):
+        if not 0.0 <= self.probability <= 1.0:
+            raise ValueError("probability must lie in [0, 1]")
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""
