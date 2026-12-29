@@ -2611,6 +2611,25 @@ only from samples (Wu et al. 2026; R-0325); see :doc:`../methods/wu2026pac`.
 .. autoclass:: ddma.methods.noise_certificates.NoiseBarrier
 .. autofunction:: ddma.methods.noise_certificates.scenario_steps_bound
 
+Lyapunov functions: from where do runs settle? (``ddma.methods.lyapunov_functions``)
+------------------------------------------------------------------------------------
+
+Quadratic functions near an equilibrium and functions on a mesh farther away (Giesl and Hafstein
+2014, Li, Hafstein and Kellett 2015, Serry et al. 2025; R-0328); see
+:doc:`../methods/giesl2014computation`.
+
+.. automodule:: ddma.methods.lyapunov_functions
+   :no-members:
+
+.. autofunction:: ddma.methods.lyapunov_functions.find_lyapunov
+.. autofunction:: ddma.methods.lyapunov_functions.settling_region
+.. autoclass:: ddma.methods.lyapunov_functions.SettlingRegion
+   :members: contains
+.. autoclass:: ddma.methods.lyapunov_functions.MeshFunction
+   :members: over, with_values, box, points, weights, bounds
+.. autofunction:: ddma.methods.lyapunov_functions.run_values
+.. autofunction:: ddma.methods.lyapunov_functions.linear_program_function
+
 Symbolic models of incrementally stable switched systems (``ddma.methods.switched_symbolic``)
 ---------------------------------------------------------------------------------------------
 
@@ -3833,6 +3852,8 @@ Certificate functions of one system or of two (see :doc:`../guides/certificates`
    :members: chance, steps, contains, inside, safety, to_dict
 .. autofunction:: ddma.core.failure_bound
 .. autofunction:: ddma.core.noise_samples_needed
+.. autoclass:: ddma.core.SystemWithSlopes
+   :members: slope_box, successor_box, rests_at_zero, guarantee
 .. autoclass:: ddma.core.SystemFromSamples
    :members: disturbance_box, guarantee, to_dict
 .. autoclass:: ddma.core.PolynomialFeedback
@@ -3966,6 +3987,7 @@ Guarantees:
 .. autoclass:: ddma.core.Citation
 .. autoclass:: ddma.core.ModelContainment
 .. autoclass:: ddma.core.RelationHolds
+.. autoclass:: ddma.core.SettlesAt
 .. autoclass:: ddma.core.SpecificationSatisfied
 .. autoclass:: ddma.core.SatisfiedForMostStates
 .. autoclass:: ddma.core.ControlledInvariance
