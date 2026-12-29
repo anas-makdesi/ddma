@@ -235,6 +235,7 @@ from .guarantees import (
     ReachSetInclusion,
     RelationHolds,
     SatisfiedForMostStates,
+    SatisfiedOnNewRun,
     SatisfiedWithProbability,
     SettlesAt,
     SettlesIn,
@@ -571,6 +572,14 @@ from .updates import (
     update_safety,
     with_data,
 )
+from .whole_runs import (
+    RunCount,
+    RunGoal,
+    as_runs,
+    compression_bound,
+    count_bound,
+    count_runs,
+)
 from .zonotope import MeetsBoxes, Zonotope
 from .zonotope_reduction import (
     ZONOTOPE_REDUCTION_METHODS,
@@ -635,6 +644,13 @@ __all__ = [
     "SublevelCells",
     "SublevelWitness",
     "SystemFromSamples",
+    "RunCount",
+    "RunGoal",
+    "SatisfiedOnNewRun",
+    "as_runs",
+    "compression_bound",
+    "count_bound",
+    "count_runs",
     "SeldomLeft",
     "check_with_noise_samples",
     "failure_bound",
