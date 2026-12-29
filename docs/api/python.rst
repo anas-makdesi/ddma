@@ -2597,6 +2597,20 @@ A function that explains why recorded runs are good, and the chance that it expl
 .. autoclass:: ddma.methods.run_certificates.FoundRunCertificate
    :members: guarantee
 
+Sets that random steps seldom leave (``ddma.methods.noise_certificates``)
+-------------------------------------------------------------------------
+
+A set that is safe for k steps with a stated probability, when the equation is known and the noise
+only from samples (Wu et al. 2026; R-0325); see :doc:`../methods/wu2026pac`.
+
+.. automodule:: ddma.methods.noise_certificates
+   :no-members:
+
+.. autofunction:: ddma.methods.noise_certificates.find_safe_set
+.. autofunction:: ddma.methods.noise_certificates.find_barrier
+.. autoclass:: ddma.methods.noise_certificates.NoiseBarrier
+.. autofunction:: ddma.methods.noise_certificates.scenario_steps_bound
+
 Symbolic models of incrementally stable switched systems (``ddma.methods.switched_symbolic``)
 ---------------------------------------------------------------------------------------------
 
@@ -3814,6 +3828,11 @@ Certificate functions of one system or of two (see :doc:`../guides/certificates`
 .. autofunction:: ddma.core.compression_bound
 .. autofunction:: ddma.core.as_runs
 .. autoclass:: ddma.core.SatisfiedOnNewRun
+.. autofunction:: ddma.core.check_with_noise_samples
+.. autoclass:: ddma.core.SeldomLeft
+   :members: chance, steps, contains, inside, safety, to_dict
+.. autofunction:: ddma.core.failure_bound
+.. autofunction:: ddma.core.noise_samples_needed
 .. autoclass:: ddma.core.SystemFromSamples
    :members: disturbance_box, guarantee, to_dict
 .. autoclass:: ddma.core.PolynomialFeedback

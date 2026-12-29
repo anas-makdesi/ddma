@@ -1,0 +1,21 @@
+Table 1: van der Pol, degree 4, V by eps
+  eps    samples (paper)  V printed   V here, several draws   delta by the exact formula   fresh samples for the same eps
+  0.5        88           0.8579      0.793 to 0.863          2.5e-11                      10
+  0.4       110           0.7385      0.778 to 0.863          3.2e-10                      14
+  0.3       147           0.7144      0.778 to 0.863          2.1e-09                      20
+  0.2       220           0.7388      0.778 to 0.820          1.1e-08                      31
+  0.1       439           0.6911      0.776 to 0.820          4.6e-08                      66
+  0.05      877           0.6652      0.776 to 0.793          8.5e-08                      135
+  0.01     4382           0.6452      0.732 to 0.774          1.3e-07                      688
+  ddma, example 1 van der Pol: 200 samples to find the set, 800 others to count, 0 failed; 0.768 of the
+    safe set; per step left with probability at most 0.0086, so 5 steps are safe with at least 0.9577 (confidence 0.999)
+    simulated: 1.0000 of 20000 runs of 5 steps stay in the set
+Table 3: van der Pol, mean growth, J for the known law and for samples (tau = 0.01)
+  degree 4: known law 0.5056 printed, 0.2852 here; samples 0.5155 printed, 0.2952 here;
+    features up to R = 2.6, so (11) asks for 50 million samples
+  degree 6: known law 0.292 printed, 0.2060 here; samples 0.3019 printed, 0.2160 here;
+    features up to R = 3.3, so (11) asks for 67 million samples
+  degree 8: known law 0.1552 printed, 0.1669 here; samples 0.1651 printed, 0.1769 here;
+    features up to R = 4.0, so (11) asks for 87 million samples
+  the same question by counting: from (0.45, 0.75), 0 of 1000 samples lead out of the safe set,
+    so one step is safe with at least 0.9931

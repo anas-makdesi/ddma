@@ -144,5 +144,6 @@ dogadin2024optimal
 samari2024trajectory
 bobiti2016sampling
 rickard2026datadriven
+wu2026pac
 bound-estimators
 ```
