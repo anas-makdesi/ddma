@@ -327,6 +327,12 @@ from .noise import (
     UniformNoise,
     clopper_pearson,
 )
+from .noise_check import (
+    SeldomLeft,
+    check_with_noise_samples,
+    failure_bound,
+    noise_samples_needed,
+)
 from .observation import Observation, seen_by
 from .partitions import BoxCells, FinitePointPartition, Partition
 from .polynomial_system import PolynomialFeedback, PolynomialFunction, PolynomialSystem
@@ -627,6 +633,10 @@ __all__ = [
     "SublevelCells",
     "SublevelWitness",
     "SystemFromSamples",
+    "SeldomLeft",
+    "check_with_noise_samples",
+    "failure_bound",
+    "noise_samples_needed",
     "SystemPair",
     "certificate_rules",
     "check_certificate",

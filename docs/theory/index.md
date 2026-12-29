@@ -191,6 +191,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0315](R-0315.md) | all polynomial systems that explain noisy data as one system with an error that depends on the state [elementary]; barrier functions with a factor | Oumer et al. 2025 (`oumer2025datadriven`), Lem. 1, Defs. 3, 4; Zhao et al. 2026 (`zhao2026sharp`), Sec. 7.2; Kong et al. 2013 (`kong2013exponential`), Thm. 1 | {mod}`ddma.methods.polynomial_certificates` |
 | [R-0316](R-0316.md) | search for $u = K(x) x$ and $V = x^\top P x$ for polynomial systems with an error, input limits, state set and sets to avoid | published for exact data, extensions elementary; Samari et al. 2024 (`samari2024trajectory`), Thm. 3.5; Akbarzadeh et al. 2025 (`akbarzadeh2025learning`), Thm. 2 | {func}`ddma.methods.polynomial_certificates.find_controller` |
 | [R-0319](R-0319.md) | a certificate proven at every state from single steps of an unknown system and limits of its slopes: one bound per box, for inputs, disturbances and controllers, with the slope of the whole inequality | published, connecting steps elementary; Bobiti and Lazar 2016 (`bobiti2016sampling`), Thm. III.4; Samari et al. 2026 (`samari2026datadriven`), Thms. 2, 7 | {func}`~ddma.core.check_certificate` (rule `"samples"`), {class}`~ddma.core.SystemFromSamples`, {mod}`ddma.methods.sampled_certificates` |
+| [R-0325](R-0325.md) | k safe steps from every state of a set when the noise is only known from samples: count the samples that lead no state out | published, connecting steps elementary; Wu et al. 2026 (`wu2026pac`), Thm. 2; Dietrich et al. 2025 (`dietrich2025datadriven`), Thm. 1; Clopper and Pearson 1934 (`clopper1934use`) | {func}`~ddma.core.check_with_noise_samples`, {class}`~ddma.core.SeldomLeft`, {mod}`ddma.methods.noise_certificates` |
 
 ## New results (statements kept private until published)
 
@@ -258,6 +259,8 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0313 | goals and average costs from the model to the real system by subtracting the distance of R-0242, also when runs end early (one error per step: Haesaert et al. 2017, Thm. 3) | new, reviewed (2026-12-26); elementary | {func}`~ddma.core.carry_probability`, {func}`~ddma.core.carry_cost` |
 | R-0317 | when a barrier function needs a factor smaller than 1 | new, unproven outside ddma (2026-12-26); elementary | {doc}`../methods/samari2024trajectory` |
 | R-0320 | when no barrier function can fall at every state (for an equilibrium published: Anand and Zamani 2023, Remark 9) | new, unproven outside ddma (2026-12-27); elementary | {doc}`../methods/bobiti2016sampling` |
+| R-0326 | the number of samples for the mean of a function that is linear in its coefficients, when the features are longer than 1 | new, unproven outside ddma (2026-12-28); elementary | {doc}`../methods/wu2026pac` |
+| R-0327 | when no set is kept by the samples, for a system with a drift that keeps the length of the state | new, unproven outside ddma (2026-12-28); elementary | {doc}`../methods/wu2026pac` |
 
 ## Retired IDs
 
@@ -423,4 +426,5 @@ R-0314
 R-0315
 R-0316
 R-0319
+R-0325
 ```
