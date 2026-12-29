@@ -46,6 +46,8 @@ __all__ = [
     "ChainTransfer",
     "SpecificationSatisfied",
     "SatisfiedForMostStates",
+    "SatisfiedOnNewRun",
+    "SettlesAt",
     "SettlesIn",
     "NoController",
     "ControlledInvariance",
@@ -118,6 +120,9 @@ NEW_RESULTS = frozenset(
         "R-0313",
         "R-0317",
         "R-0320",
+        "R-0323",
+        "R-0326",
+        "R-0327",
     }
 )  # fmt: skip
 
@@ -355,6 +360,35 @@ class SettlesIn:
 
 
 @dataclass(frozen=True, eq=False)
+class SettlesAt:
+    """Every run of the closed loop from the states the result names comes closer and closer to
+    ``point``, and runs that start near it stay near it (asymptotic stability). From step ``steps``
+    on, :math:`V(x_k) \\le \\kappa^{k - \\text{steps}} \\ell` with ``kappa`` :math:`< 1` and
+    ``level`` :math:`\\ell`, for a certificate function :math:`V` that is 0 only at ``point``
+    (R-0328). ``stable`` is False when another controller acts in the first ``steps`` steps: then
+    the runs come to ``point`` all the same, but one that starts near it may first be moved
+    away."""
+
+    point: tuple
+    kappa: float
+    level: float
+    steps: int = 0
+    stable: bool = True
+    kind: str = field(default="settles_at", init=False)
+
+    def __post_init__(self):
+        object.__setattr__(self, "point", tuple(float(a) for a in self.point))
+        if not 0 <= self.kappa < 1:
+            raise ValueError("kappa must lie in [0, 1)")
+        if not (self.steps >= 0 and self.level >= 0):
+            raise ValueError("steps and level must be >= 0")
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
+
+
+@dataclass(frozen=True, eq=False)
 class SatisfiedForMostStates:
     """The closed loop of a **deterministic** concrete system with a refined controller
     satisfies the specification within ``steps`` moves (up to the precision of the relation)
@@ -379,6 +413,27 @@ class SatisfiedForMostStates:
             raise ValueError("probability must lie in [0, 1]")
         if self.reading not in ("drawn_start", "density", "redrawn"):
             raise ValueError("reading must be 'drawn_start', 'density' or 'redrawn'")
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
+
+
+@dataclass(frozen=True, eq=False)
+class SatisfiedOnNewRun:
+    """**One** new run, drawn like the recorded ones, satisfies ``specification`` within ``steps``
+    steps with probability at least ``probability`` (R-0322). The probability is over the first
+    state (and the noise) of that run; the confidence of the guarantee is over the recorded runs.
+    Nothing is said about a given first state, another law of the first state, or later steps."""
+
+    specification: str
+    probability: float
+    steps: int
+    kind: str = field(default="satisfied_on_new_run", init=False)
+
+    def __post_init__(self):
+        if not 0.0 <= self.probability <= 1.0:
+            raise ValueError("probability must lie in [0, 1]")
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""

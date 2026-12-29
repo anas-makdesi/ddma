@@ -1,0 +1,8 @@
+first run: quadratic function up to the radius 0.386 (printed 0.224); the function of the linear program covers 89 % of [-0.33, 0.33]^2
+second run: quadratic function up to the radius 0.386 (printed 0.224); the function of the linear program covers 84 % of [-0.4, 0.4]^2
+linear example: the printed P misses A'PA - P = -0.25 I by 0.0517 and APA' - P = -0.25 I by 0.00004
+  it is a Lyapunov function all the same: V+ <= 0.3 V
+scalar example: every run from |x| <= 1.373 settles at 0 (printed domain 1.375, other equilibrium at 1.429)
+Example 3: from (-0.65, -0.65) the next state is (-0.3250, 0.7475), outside of D
+  from (0.575, 0.0325) the run has |x| >= 4 after 26 steps and runs away
+  ddma proves on their mesh that runs settle from 44 % of O

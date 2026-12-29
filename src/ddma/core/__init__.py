@@ -235,7 +235,9 @@ from .guarantees import (
     ReachSetInclusion,
     RelationHolds,
     SatisfiedForMostStates,
+    SatisfiedOnNewRun,
     SatisfiedWithProbability,
+    SettlesAt,
     SettlesIn,
     SpecificationSatisfied,
     ValueBounds,
@@ -326,6 +328,12 @@ from .noise import (
     Uniform1D,
     UniformNoise,
     clopper_pearson,
+)
+from .noise_check import (
+    SeldomLeft,
+    check_with_noise_samples,
+    failure_bound,
+    noise_samples_needed,
 )
 from .observation import Observation, seen_by
 from .partitions import BoxCells, FinitePointPartition, Partition
@@ -477,6 +485,7 @@ from .sets import (
     SupportFunction,
     UnionSet,
 )
+from .slope_check import SystemWithSlopes
 from .specifications import TemporalSpecification
 from .statespace import ContinuousTimeSystem, DiscreteTimeSystem, LinearSystem, rk4_step
 from .stepcount import StepCounted, with_step_counter
@@ -563,6 +572,14 @@ from .updates import (
     update_safety,
     with_data,
 )
+from .whole_runs import (
+    RunCount,
+    RunGoal,
+    as_runs,
+    compression_bound,
+    count_bound,
+    count_runs,
+)
 from .zonotope import MeetsBoxes, Zonotope
 from .zonotope_reduction import (
     ZONOTOPE_REDUCTION_METHODS,
@@ -627,10 +644,23 @@ __all__ = [
     "SublevelCells",
     "SublevelWitness",
     "SystemFromSamples",
+    "RunCount",
+    "RunGoal",
+    "SatisfiedOnNewRun",
+    "as_runs",
+    "compression_bound",
+    "count_bound",
+    "count_runs",
+    "SeldomLeft",
+    "check_with_noise_samples",
+    "failure_bound",
+    "noise_samples_needed",
+    "SystemWithSlopes",
     "SystemPair",
     "certificate_rules",
     "check_certificate",
     "register_certificate_rule",
+    "SettlesAt",
     "SettlesIn",
     "Decrease",
     "barrier_decrease",

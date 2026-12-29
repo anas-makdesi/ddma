@@ -1,0 +1,14 @@
+{
+  "oscillator": {
+    "difference": true,
+    "level": 11.14,
+    "forbidden": 11.1402,
+    "grows": 21.1
+  },
+  "two machines": {
+    "difference": true,
+    "level": 0.86,
+    "forbidden": 0.8592,
+    "grows": 10.7
+  }
+}

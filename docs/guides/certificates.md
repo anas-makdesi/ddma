@@ -147,6 +147,20 @@ kept.safety(avoid=Box([1.5], [2.0]))  # never enters [1.5, 2]
 
 {doc}`../methods/samari2024trajectory` looks for $V$ and for a controller, also when the system is only known from noisy measurements.
 
+## Settling at a point
+
+$x^+ = 0.5\,x + 0.125\,x^3$ on $[-1, 1]$: a run from 1 goes to 0.625, 0.343, 0.177, … Do all runs settle at 0 itself, not only near it? The slope of the map is between 0.5 and 0.875, and 0 goes to 0, so $(x^+)^2 \le 0.875^2\,x^2 = 0.765625\,x^2$. That is $V^+ \le \kappa V$ for $V = x^2$ with nothing added, also for the smallest $x$ ([R-0328](../theory/R-0328.md)).
+
+```python
+from ddma.core import Box, Decrease, PolynomialSystem, Quadratic, check_certificate
+
+cubic = PolynomialSystem.of(lambda x, u, w: [x[0] / 2 + x[0] ** 3 / 8], Box([-1], [1]))
+falls = check_certificate(cubic, Quadratic([[1.0]]), Decrease(0.8), rule="slopes")
+falls.settles_at().claim  # SettlesAt: V(x_k) <= 0.8^k
+```
+
+`settles_at` is the claim "closer and closer to 0"; `settles` (above) is "in this set from some step on" and also works with a disturbance. {doc}`../methods/giesl2014computation` looks for $V$, for a feedback, and for a large region from which runs settle.
+
 ## An unknown system: single steps and slope limits
 
 Nobody gives you the equation of the price $x$ of some product. But you may know that its slope is between 0.7 and 0.9 (a price that is 1 higher now is 0.7 to 0.9 higher next month), and you can look at single months: from 1.6 it goes to 1.78. Near 1.6 the next price can't be far from 1.78, so one step says something about a whole interval of prices. ddma cuts the state set into intervals (boxes, for more states) until a step proves each one: large ones where the margin is large, small ones where it is small ([R-0319](../theory/R-0319.md)).
@@ -168,6 +182,30 @@ found.safety(start=first, avoid=avoid)  # for ever, for every system with these 
 ```
 
 The result holds for every state, not for most. It rests on the slope limits, and the guarantee names them. {doc}`../methods/bobiti2016sampling` has more, also the search for a controller from recorded data.
+
+## Only recorded runs: one new run, with a probability
+
+Now you know neither equations nor slope limits. You have recordings: 1000 times a robot started somewhere in the start area, at random, and moved for 100 steps. None hit the wall. Then a new run hits it with probability at most $1.15\,\%$, with confidence $99.999\,\%$. That is {func}`~ddma.core.count_runs`, and no function is needed for it.
+
+A function $V$ can say *why*: it is low on the start area, high at the wall, and along the runs it climbs too slowly to get there. It costs something, since it was chosen from the same runs, so its number is a little larger than the one of the count ([R-0322](../theory/R-0322.md)). Both speak about one new run from the same start area, drawn in the same way, for 100 steps. This is much less than the certificates above say: they hold for every state and for ever. {doc}`../methods/rickard2026datadriven` has the code.
+
+## Noise that is only known from samples
+
+The price follows $x^+ = 0.5\,x + w$. Nobody gives you a bound for the noise $w$, only values that were measured. A certificate for every noise value is then not possible. But you can ask how seldom the noise leads out of $S = [-1, 1]$: a value with $|w| \le 0.5$ keeps every state of $S$ inside, a larger one does not. If all of 688 independent samples keep $S$, then with confidence 0.999 a new value fails with probability at most 0.01, and ten steps are safe with probability at least $0.99^{10} = 0.904$, from every state of $S$ ([R-0325](../theory/R-0325.md)).
+
+```python
+import numpy as np
+from ddma.core import PolynomialFunction, PolynomialSystem, check_with_noise_samples
+
+price = PolynomialSystem.of(lambda x, u, w: [0.5 * x[0] + w[0]], Box([-3], [3]), n_w=1)
+measured = np.random.default_rng(0).uniform(-0.45, 0.45, (688, 1))
+V = PolynomialFunction.of(lambda x: x**2, 1)
+seldom = check_with_noise_samples(price, V, 1.0, measured)
+seldom.zeta  # at most 0.01 per step
+seldom.safety(10)  # ten steps, with probability at least 0.904
+```
+
+$V$ and the level must be chosen without these samples. {doc}`../methods/wu2026pac` splits the samples and looks for $V$. The result is not a `Certificate`, because it speaks about a number of steps and a probability.
 
 ## A network: one function per part
 
@@ -199,9 +237,10 @@ The order matters. "Some concrete input" may depend on the abstract input before
 | `"sos"` | `PolynomialFunction`, `Quadratic` | polynomial or linear, with an affine or polynomial controller; also learned from data | a proven slack; needs CVXPY; few states, or low degrees |
 | `"pieces"` | `BoxUnion`, a set made of boxes ($\kappa = 0$) | one system with `successor_box`; no controller, `SomeInput()` or `PieceInputs` | one step per box; for a monotone system one step per corner, and then exact |
 | `"samples"` | polynomial, `Quadratic`, `MaxAffine` | known only from single steps and slope limits (`SystemFromSamples`), with an affine or polynomial controller or free inputs | a lower bound of the slack; no equality; few dimensions |
+| `"slopes"` | `Quadratic`, $V^+ \le \kappa V$ with nothing added | one nonlinear system that rests at 0 and has slope limits (`PolynomialSystem`, `SystemWithSlopes`), with $u = K x$ | proven also at 0 itself; few dimensions, no disturbance |
 | `"boxes"` | anything with `V(z)` and `bounds(lo, hi)`, for example `Quadratic` | anything with `successor_box`, also models learned from data | a lower bound of the slack; needs a bounded state set and few dimensions |
 
-The rule is chosen automatically (in at most 6 dimensions the boxes are also tried when the matrix or the sums of squares do not succeed), and {func}`~ddma.core.register_certificate_rule` adds one. If a condition is not proven, {class}`~ddma.core.CertificateNotProven` holds the slacks and, when one was found, a state where it fails. Without such a state nothing is refuted. The boxes cannot prove an inequality that is tight on a whole region; give it a little room (a larger $c$).
+The rule is chosen automatically (in at most 6 dimensions the slopes and the boxes are also tried when the matrix, the sums of squares or the slopes do not succeed), and {func}`~ddma.core.register_certificate_rule` adds one. If a condition is not proven, {class}`~ddma.core.CertificateNotProven` holds the slacks and, when one was found, a state where it fails. Without such a state nothing is refuted. The boxes cannot prove an inequality that is tight on a whole region; give it a little room (a larger $c$).
 
 An inequality that is tight may miss by the last digit of a computer number. Then the guarantee says so, as an assumption called "rounding". A little more room, or `tol=0`, avoids it.
 
@@ -217,4 +256,4 @@ Three conditions are checked: the inequality, that the next state stays in the s
 
 ## Not yet
 
-Continuous time in the shared check (`Decrease` itself has it), inequalities about a mean in the shared check, quadratic functions with `SomeInput()`, samples whose result holds only with a probability, and the search for $V$ with neural networks.
+Continuous time in the shared check (`Decrease` itself has it), inequalities about a mean in the shared check, quadratic functions with `SomeInput()`, settling at a point slower than every rate $\kappa^k$ (as for $x^+ = x - x^3$), and the search for $V$ with neural networks.

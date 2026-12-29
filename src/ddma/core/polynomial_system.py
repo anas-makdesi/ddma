@@ -17,6 +17,7 @@ import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import cached_property
 from typing import Any
 
 import numpy as np
@@ -198,6 +199,22 @@ class PolynomialFeedback:
         return {"type": "polynomial_feedback", "maps": [_plain(q) for q in self.maps]}
 
 
+def _range_of(p: Polynomial, lo, hi) -> tuple:
+    """Bounds of a polynomial on rows of boxes; a constant that is a computer number is exact."""
+    if any(any(e) for e in p.terms):
+        return PolynomialFunction(p).bounds(lo, hi)
+    exact = sum((Fraction(c) for c in p.terms.values()), Fraction(0))
+    try:
+        near = float(exact)
+    except OverflowError:  # larger than every computer number
+        near = math.inf if exact > 0 else -math.inf
+        big = math.copysign(np.finfo(float).max, near)
+        return np.full(len(lo), min(near, big)), np.full(len(lo), max(near, big))
+    a = near if Fraction(near) <= exact else math.nextafter(near, -math.inf)
+    b = near if Fraction(near) >= exact else math.nextafter(near, math.inf)
+    return np.full(len(lo), a), np.full(len(lo), b)
+
+
 @dataclass(frozen=True, eq=False)
 class PolynomialSystem(DiscreteTimeSystem):
     """:math:`x^+ = f(x, u, w)` with polynomials.
@@ -239,12 +256,13 @@ class PolynomialSystem(DiscreteTimeSystem):
     @classmethod
     def of(cls, f: Callable, state_space, input_space=None, disturbance=None, **fields):
         """From ``f(x, u, w)``, called once with lists of variables, that returns one expression
-        per state in ``+ - *`` and whole powers. Without inputs leave ``input_space`` out."""
+        per state in ``+ - *`` and whole powers. Without inputs leave ``input_space`` out. For a
+        disturbance of which nothing is known give only ``n_w``, the number of its coordinates."""
         if input_space is None:
             input_space = Box(np.zeros(0), np.zeros(0))
         support = None if disturbance is None else _as_uncertainty(disturbance).support
         n, m = state_space.dim, input_space.dim
-        k = 0 if support is None else support.dim
+        k = int(fields.get("n_w") or 0) if support is None else support.dim
         z = polynomial_variables(n + m + k)
         out = f(z[:n], z[n : n + m], z[n + m :])
         maps = tuple(as_polynomial(q, n + m + k) for q in out)
@@ -306,6 +324,29 @@ class PolynomialSystem(DiscreteTimeSystem):
         z_lo, z_hi = np.hstack([z_lo, w_lo]), np.hstack([z_hi, w_hi])
         ends = [PolynomialFunction(q).bounds(z_lo, z_hi) for q in self.maps]
         return np.stack([a for a, _ in ends], axis=1), np.stack([b for _, b in ends], axis=1)
+
+    def slope_box(self, lo, hi) -> tuple:
+        """Limits of the partial derivatives on rows of boxes of :math:`(x, u)`, arrays of shape
+        ``(rows, states, states + inputs)``, rounded outwards. For a system without a
+        disturbance."""
+        if self.n_w:
+            raise ValueError("the slopes are for a system without a disturbance")
+        n = self.n_x + self.n_u
+        lo, hi = (np.atleast_2d(np.asarray(a, float)) for a in (lo, hi))
+        ends = [[_range_of(d, lo, hi) for d in row] for row in self._derivatives]
+        return tuple(
+            np.stack([np.stack([row[j][e] for j in range(n)], axis=1) for row in ends], axis=1)
+            for e in (0, 1)
+        )
+
+    @cached_property
+    def _derivatives(self) -> list:
+        return [[q.derivative(j) for j in range(self.n_x + self.n_u)] for q in self.maps]
+
+    def rests_at_zero(self) -> bool:
+        """Whether 0 with the input 0 is mapped to exactly 0."""
+        zero = (0,) * (self.n_x + self.n_u + self.n_w)
+        return all(zero not in q.terms for q in self.maps)
 
     def successors(self, x_set, u_set) -> Box:
         """A box around all successors of a set of states under a set of inputs."""

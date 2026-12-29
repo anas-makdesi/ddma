@@ -46,6 +46,7 @@ def _applies(b):
     applies=_applies,
     sources=[
         Citation("saoud2018composition", "Thm. 2"),
+        Citation("chen2021safety", "Thm. 2"),
         Citation("fochesato2025synthesis", "(8), Thm. 3.3"),
     ],
     parameters={
