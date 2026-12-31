@@ -227,7 +227,7 @@ from .finite_model.multiresolution import (
     cell_overlaps,
     refinement_map,
 )
-from .finite_model.partitions import BoxCells, FinitePointPartition, Partition
+from .finite_model.partitions import BoxCells, FinitePointPartition, Partition, ProductPartition
 from .finite_model.random_abstraction import (
     CellOrOutside,
     CoupledWitness,
@@ -362,6 +362,15 @@ from .guarantee.guarantees import (
     SettlesIn,
     SpecificationSatisfied,
     ValueBounds,
+)
+from .guarantee.small_systems import (
+    SlowPatterns,
+    SmallStarts,
+    SmallSystem,
+    SmallSystemRule,
+    register_small_system_rule,
+    small_system,
+    small_system_rules,
 )
 from .network.contracts import (
     Contract,
@@ -540,6 +549,7 @@ from .system.events import (
 )
 from .system.exponential import ExponentialOutOfRange, linear_flow, matrix_exponential
 from .system.gaussian_boxes import GridLanding, pair_below, set_probability_bounds
+from .system.heat import HeatedRod, PatternExpansion, RodProfiles, RodState
 from .system.hybrid import (
     AffineReset,
     HybridInputs,
@@ -629,6 +639,18 @@ from .system.timedomain import (
 )
 
 __all__ = [
+    "ProductPartition",
+    "SlowPatterns",
+    "SmallStarts",
+    "SmallSystem",
+    "SmallSystemRule",
+    "register_small_system_rule",
+    "small_system",
+    "small_system_rules",
+    "HeatedRod",
+    "PatternExpansion",
+    "RodProfiles",
+    "RodState",
     "certificate_chance",
     "ChainedRun",
     "ComparedSystems",

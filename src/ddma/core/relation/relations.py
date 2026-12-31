@@ -1579,8 +1579,8 @@ def _check_feedback_refinement(concrete, abstract, relation: Relation) -> None:
       in it. An answer that is a set of several inputs (an input cell) is refused: Def. V.2
       needs :math:`u_1 = u_2` (Sec. V, discussion after Def. V.2).
     - :math:`Q` is strict: for a :class:`CellMembership` witness, the partition covers the
-      concrete state space (a box-bounded set inside the partition's closed box). Other
-      witnesses are not checked here.
+      concrete state space (its ``covers_set`` says so, or a box-bounded set lies inside the
+      partition's closed box). Other witnesses are not checked here.
 
     Conditions (i) and (ii) of Def. V.2 involve the transition functions; they are what the
     relation's guarantee asserts, not checked here. Def. V.2 is stated for simple systems
@@ -1596,6 +1596,9 @@ def _check_feedback_refinement(concrete, abstract, relation: Relation) -> None:
     w = relation.witness
     if isinstance(w, CellMembership):
         X1 = concrete.state_space
+        covers_set = getattr(w.partition, "covers_set", None)
+        if covers_set is not None and covers_set(X1):
+            return
         lo, hi = getattr(X1, "lo", None), getattr(X1, "hi", None)
         p_lo, p_hi = getattr(w.partition, "lo", None), getattr(w.partition, "hi", None)
         if lo is None or hi is None or p_lo is None or p_hi is None:
