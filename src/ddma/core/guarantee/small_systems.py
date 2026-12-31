@@ -19,6 +19,8 @@ small system.
 - A rule (:class:`SmallSystemRule`) is any object with ``reduce(equation)`` that returns a
   :class:`SmallSystem`. :class:`SlowPatterns` is the rule of the example. It reads only the
   :class:`~ddma.core.PatternExpansion` of the equation, so it serves every equation that has one.
+  :class:`LastInputs` is the rule for equations that only delay, such as the flow through a pipe
+  (:class:`~ddma.core.PipeFlow`).
 - :class:`SmallSystem` holds the system, its error at every output, and what proves it.
   :meth:`SmallSystem.as_abstraction` is the relation that :func:`~ddma.core.compose` joins with the
   next step.
@@ -27,6 +29,13 @@ small system.
 last :math:`N` inputs differ only by what is left of their fast patterns from :math:`N` periods ago,
 and each of these has shrunk :math:`N` times.
 
+**With an unknown disturbance** (R-0388, elementary; a heater that is wrong by up to
+:math:`\\delta`). What it does to the slow patterns becomes a disturbance of the small system. What
+it does through the fast patterns, in all periods together, is added to the error. A run of the rod
+is then no longer determined by its inputs, so the relation is an *alternating* simulation
+([tabuada2009verification], Def. 9.6): for every input, whatever the heater does, some disturbance
+of the small system keeps the two together.
+
 **Sources.** Splitting into slow and fast patterns is standard for the control of such equations
 ([dubljevic2004predictive]). The last inputs as states of a finite model are known for systems that
 forget their start ([zamani2015switched], Thm. 5.5; :mod:`ddma.methods.input_sequences`; for
@@ -34,10 +43,10 @@ equations with infinitely many states A. Girard, CDC 2014, doi 10.1109/cdc.2014.
 only the abstract was read). The two together, with this error,
 were not found in the literature.
 
-**Limits.** The equation, its constants and the period must be true. There are no unknown
-disturbances. The guarantee speaks of the sampling instants, and of runs whose last :math:`N` inputs
-are known: a run from an unknown profile has to be driven for :math:`N` periods first. Rounding
-errors are not bounded. Python only.
+**Limits.** The equation, its constants and the period must be true, and disturbances must be those
+the equation describes. The guarantee speaks of the sampling instants, and of runs whose last
+:math:`N` inputs are known: a run from an unknown profile has to be driven for :math:`N` periods
+first. Rounding errors are not bounded. Python only.
 """
 
 from __future__ import annotations
@@ -53,11 +62,13 @@ from ..geometry.products import ProductSet
 from ..geometry.sets import Box
 from ..relation.relations import Distance, Precision, Relation, SameInput
 from ..system.heat import HeatedRod
+from ..system.pipe import PipeFlow
 from ..system.statespace import LinearSystem
 from .abstractions import Abstraction, Method
 from .guarantees import Assumption, Citation, ErrorBound, Guarantee, RelationHolds
 
 __all__ = [
+    "LastInputs",
     "SlowPatterns",
     "SmallStarts",
     "SmallSystem",
@@ -91,13 +102,24 @@ class SmallStarts:
 
     .. math:: \\Big|a - \\sum_{j=1}^{N} F^{j-1} B u_{-j}\\Big| \\le F^N s , \\qquad u_{-j} \\in U,
 
-    with :math:`F` the factors ``decay`` and :math:`B` the matrix ``gain`` of the slow part."""
+    with :math:`F` the factors ``decay`` and :math:`B` the matrix ``gain`` of the slow part.
+    ``push`` :math:`q`: with an unknown disturbance the right side is :math:`F^N s + q`. For two or
+    more slow patterns this set is then a little too large: one disturbance moves all of them, so
+    not every combination exists; the first states of the relation are those that belong to a real
+    one."""
 
     decay: np.ndarray
     gain: np.ndarray
     size: np.ndarray
     inputs: Any
     memory: int
+    push: np.ndarray | None = None
+
+    @property
+    def _room(self):
+        """:math:`F^N s + q`."""
+        old = self.decay**self.memory * self.size
+        return old if self.push is None else old + self.push
 
     @property
     def dim(self) -> int:
@@ -118,7 +140,7 @@ class SmallStarts:
         n, m, out = self.decay.size, self.gain.shape[1], []
         for row in X:
             past = row[n:].reshape(self.memory, m)
-            left = np.abs(row[:n] - self._made(past)) - self.decay**self.memory * self.size
+            left = np.abs(row[:n] - self._made(past)) - self._room
             ok = all(bool(np.all(self.inputs.contains(u))) for u in past)
             out.append(ok and bool(np.all(left <= tol * self.size)))
         return out[0] if np.ndim(x) <= 1 else np.array(out)
@@ -126,7 +148,7 @@ class SmallStarts:
     def sample(self, rng, n: int) -> np.ndarray:
         """``n`` such states, from random patterns and inputs."""
         k, m = self.decay.size, self.gain.shape[1]
-        first = rng.uniform(-1, 1, (int(n), k)) * self.size * self.decay**self.memory
+        first = rng.uniform(-1, 1, (int(n), k)) * self._room
         past = np.asarray(self.inputs.sample(rng, int(n) * self.memory), float)
         past = past.reshape(int(n), self.memory, m)
         made = np.array([self._made(p) for p in past]).reshape(int(n), k)
@@ -141,6 +163,7 @@ class SmallStarts:
             "size": self.size.tolist(),
             "inputs": self.inputs.to_dict(),
             "memory": int(self.memory),
+            **({} if self.push is None else {"push": self.push.tolist()}),
         }
 
 
@@ -178,18 +201,28 @@ class SmallSystem:
         """The state of the small system that belongs to a state of the equation."""
         return self.equation.pattern_state(x, self.patterns, self.memory)
 
+    def outputs_at(self, points) -> tuple:
+        """``(C, errors)``: the outputs of the small system for other ``points`` of the equation,
+        and how far the true values are from them at most. The rule must offer ``outputs``."""
+        if not callable(getattr(self.rule, "outputs", None)):
+            raise TypeError(f"the rule {self.rule.name!r} can't give outputs at other points")
+        there = self.equation.seen_at(points)
+        return self.rule.outputs(there, self.patterns, self.memory)
+
     def as_abstraction(self) -> Abstraction:
-        """The :class:`~ddma.core.Abstraction` from the equation to the small system: an
-        approximate bisimulation with the same input on both sides and precision :attr:`error`,
-        in the largest distance over the outputs."""
+        """The :class:`~ddma.core.Abstraction` from the equation to the small system, with the
+        same input on both sides and precision :attr:`error` in the largest distance over the
+        outputs: an approximate bisimulation, or, when the equation has a disturbance, an
+        approximate alternating simulation of the small system by the equation."""
+        disturbed = getattr(self.equation, "disturbance", None) is not None
         relation = Relation(
-            "simulation",
-            left="concrete",
+            "alternating_simulation" if disturbed else "simulation",
+            left="abstract" if disturbed else "concrete",
             output_match=Distance(),
             precision=Precision(self.error),
             witness=None,
             interface=SameInput(),
-            two_sided=True,
+            two_sided=not disturbed,
         )
         shared = {
             "assumptions": tuple(self.assumptions),
@@ -230,6 +263,11 @@ class SlowPatterns:
     insulated end, :math:`\\varepsilon = \\tfrac4\\pi d \\sum_{k \\ge n} f_k^N`. The sums are cut
     after the listed patterns, and what is cut is added to the error.
 
+    An equation with an unknown disturbance (``push`` of its expansion, R-0388) gives
+    :math:`a^+ = F a + B u + w` with :math:`|w_k| \\le (1 - f_k) q_k`, and ``pushed(n)`` is added to
+    the error. For the rod with a heater error :math:`\\delta`, seen at its insulated end with
+    :math:`n = 1`, that is :math:`(4 / \\pi - 1)\\, \\delta`.
+
     Give ``memory``, or ``precision``: then the shortest memory is taken with which the error is at
     most ``precision``. ``patterns = 0`` keeps the last inputs only."""
 
@@ -251,13 +289,23 @@ class SlowPatterns:
 
     def _find_memory(self, E) -> int:
         """The shortest memory for ``precision``; the error falls with every further input, up to
-        the part that comes from cutting the sums."""
+        the part that comes from cutting the sums and the part of a disturbance, which no memory
+        changes."""
+        n, pushed = int(self.patterns), 0.0
+        if E.pushed is not None:  # costly, so found once
+            pushed = np.asarray(E.pushed(n), float)
+            if np.max(pushed) > self.precision:
+                raise ValueError(
+                    f"the disturbance alone adds {np.max(pushed):.3g} to the error with {n} "
+                    f"patterns, more than {self.precision:g}: no memory changes that. Allow a "
+                    "larger error, or try another number of patterns"
+                )
         for N in range(1, self.max_memory + 1):
-            if np.max(_errors(E, self.patterns, N)) <= self.precision:
+            if np.max(_errors(E, n, N, pushed)) <= self.precision:
                 return N
         raise ValueError(
-            f"with {self.patterns} patterns no memory up to {self.max_memory} inputs gives an "
-            f"error of {self.precision:g}: keep more patterns"
+            f"with {n} patterns no memory up to {self.max_memory} inputs gives an "
+            f"error of {self.precision:g}: allow a larger error, or keep more patterns"
         )
 
     def reduce(self, equation) -> SmallSystem:
@@ -269,14 +317,16 @@ class SlowPatterns:
         N = self._find_memory(E) if self.memory is None else int(self.memory)
         f, m = E.decay, E.gain.shape[1]
         B_slow = (1 - f[:n, None]) * E.steady[:n]
-        A = np.zeros((n + N * m, n + N * m))
-        A[:n, :n] = np.diag(f[:n])
-        A[n + m :, n:-m] = np.eye((N - 1) * m)  # every input moves one place back
-        B = np.vstack([B_slow, np.eye(m), np.zeros(((N - 1) * m, m))])
-        C = np.hstack([E.values[:, :n], *_responses(E, n, N)])
+        A, B = _remember(np.diag(f[:n]), B_slow, N)
+        C, errors = _rows(E, n, N)
         U = equation.input_space
         size = E.size[:n]
-        slow = (Box(-size, size),) if n else ()
+        most = size if E.push is None else size + E.push[:n]
+        slow = (Box(-most, most),) if n else ()
+        moved = {}
+        if E.push is not None and n:
+            w = (1 - f[:n]) * E.push[:n]
+            moved = {"E": np.eye(n + N * m, n), "disturbance": Box(-w, w)}
         system = LinearSystem(
             A,
             B,
@@ -284,22 +334,28 @@ class SlowPatterns:
             input_space=U,
             C=C,
             output_space=equation.output_space,
-            initial=SmallStarts(f[:n], B_slow, size, U, N),
+            initial=SmallStarts(f[:n], B_slow, size, U, N, None if E.push is None else E.push[:n]),
             time=equation.time,
             name=f"{equation.name}: {n} slow patterns, last {N} inputs",
+            **moved,
         )
         return SmallSystem(
             equation.warmed_up(N),
             system,
             n,
             N,
-            _errors(E, n, N),
+            errors,
             self,
             assumptions=(
                 Assumption(
                     "equation",
-                    "the equation, its constants and the period are exact, there is no "
-                    "disturbance, and the start lies in the stated range",
+                    "the equation, its constants and the period are exact, "
+                    + (
+                        "there is no disturbance, "
+                        if E.push is None
+                        else "the disturbance stays in its limits, "
+                    )
+                    + "and the start lies in the stated range",
                 ),
                 Assumption(
                     "known_inputs",
@@ -314,10 +370,113 @@ class SlowPatterns:
                 ),
             ),
             sources=SOURCES,
-            results=("R-0263",),
+            results=("R-0263",) if E.push is None else ("R-0263", "R-0388"),
             note="same slow patterns and same last inputs: only what is left of older fast "
-            "patterns differs (R-0263, elementary)",
+            "patterns differs (R-0263, elementary)"
+            + (
+                ""
+                if E.push is None
+                else ", and what the disturbance adds to the fast ones (R-0388); first states of "
+                "the small system are those that belong to a state of the equation"
+            ),
         )
+
+    def outputs(self, equation, patterns: int, memory: int) -> tuple:
+        """``(C, errors)`` for the outputs of ``equation`` (:meth:`SmallSystem.outputs_at`)."""
+        return _rows(equation.patterns(patterns + 1), patterns, memory)
+
+
+@dataclass(frozen=True)
+class LastInputs:
+    """Keep the last inputs and nothing else, for an equation that only delays its input: the rule
+    of :class:`~ddma.core.PipeFlow` (R-0391, elementary). It reads ``equation.delays``: output
+    :math:`i` shows the input from :math:`N_i` periods ago. With :math:`N` = ``memory``, by default
+    the largest :math:`N_i`,
+
+    .. math:: v_1^+ = u, \\qquad v_{j+1}^+ = v_j \\ (j < N), \\qquad y_i = v_{N_i} ,
+
+    and the error is 0. With more memory, points farther away can be looked at later
+    (:meth:`SmallSystem.outputs_at`)."""
+
+    memory: int | None = None
+    name: str = "last inputs"
+
+    def __post_init__(self):
+        if self.memory is not None and (int(self.memory) != self.memory or self.memory < 1):
+            raise ValueError("memory must be a number of inputs, at least 1")
+
+    def reduce(self, equation) -> SmallSystem:
+        """The small system of an equation with one input that offers ``delays``,
+        ``warmed_up(steps)`` and ``pattern_state(x, patterns, memory)``, as
+        :class:`~ddma.core.PipeFlow` does."""
+        N = max(equation.delays) if self.memory is None else int(self.memory)
+        C, errors = self.outputs(equation, 0, N)
+        A, B = _remember(np.zeros((0, 0)), np.zeros((0, 1)), N)
+        U = equation.input_space
+        system = LinearSystem(
+            A,
+            B,
+            state_space=ProductSet((U,) * N),
+            input_space=U,
+            C=C,
+            output_space=equation.output_space,
+            time=equation.time,
+            name=f"{equation.name}: last {N} inputs",
+        )
+        return SmallSystem(
+            equation.warmed_up(N),
+            system,
+            0,
+            N,
+            errors,
+            self,
+            assumptions=(
+                Assumption(
+                    "equation",
+                    "the equation, its constants and the period are exact, and there is no "
+                    "disturbance; a travel time within a relative 1e-12 of a whole number of "
+                    "periods is that number",
+                ),
+                Assumption(
+                    "known_inputs",
+                    f"the last {N} inputs before the first state are known",
+                    parameters={"memory": N},
+                ),
+            ),
+            sources=(
+                Citation("karafyllis2014relation", "transport equations and delays"),
+                Citation("zamani2018symbolic", "Sec. 4 (inputs on their way as states)"),
+            ),
+            results=("R-0391",),
+            note="every output is one of the last inputs (R-0391, elementary); holds at the "
+            "sampling instants",
+        )
+
+    def outputs(self, equation, patterns: int, memory: int) -> tuple:
+        """``(C, errors)`` for the outputs of ``equation`` (:meth:`SmallSystem.outputs_at`)."""
+        far = max(equation.delays)
+        if far > memory:
+            raise ValueError(
+                f"a point shows the input from {far} periods ago, and only {memory} are "
+                f"remembered: take memory={far}"
+            )
+        C = np.zeros((len(equation.delays), memory))
+        C[np.arange(len(C)), np.array(equation.delays) - 1] = 1.0
+        return C, np.zeros(len(C))
+
+
+def _remember(F, G, N: int) -> tuple:
+    """``(A, B)`` of :math:`a^+ = F a + G u` together with the last ``N`` inputs, newest first."""
+    n, m = G.shape
+    A = np.zeros((n + N * m, n + N * m))
+    A[:n, :n] = F
+    A[n + m :, n:-m] = np.eye((N - 1) * m)  # every input moves one place back
+    return A, np.vstack([G, np.eye(m), np.zeros(((N - 1) * m, m))])
+
+
+def _rows(E, n: int, N: int) -> tuple:
+    """Output matrix of the small system, and the error per output."""
+    return np.hstack([E.values[:, :n], *_responses(E, n, N)]), _errors(E, n, N)
 
 
 def _responses(E, n: int, N: int) -> list:
@@ -330,11 +489,17 @@ def _responses(E, n: int, N: int) -> list:
     return out
 
 
-def _errors(E, n: int, N: int) -> np.ndarray:
+def _errors(E, n: int, N: int, pushed=None) -> np.ndarray:
     """Per output: the patterns that are left after N periods, those that are not listed, and what
-    is cut from :math:`h_1, \\dots, h_N`."""
+    is cut from :math:`h_1, \\dots, h_N`; then what a disturbance adds through the patterns from
+    ``n`` on (``pushed``, when it is known already); last, room for the rounding errors of the
+    outputs, 1e-13 of the largest pattern, so that a tiny error is not exceeded by them."""
     left = np.abs(E.values[:, n:]) @ (E.size[n:] * E.decay[n:] ** N)
-    return left + E.rest(N) + sum(E.rest(max(j - 1, 1)) for j in range(1, N + 1))
+    old = left + E.rest(N) + sum(E.rest(max(j - 1, 1)) for j in range(1, N + 1))
+    if pushed is None:
+        pushed = 0.0 if E.pushed is None else np.asarray(E.pushed(n), float)
+    largest = np.max(E.size) + (0.0 if E.push is None else np.max(E.push))
+    return old + pushed + 1e-13 * largest
 
 
 _RULES: dict[type, Callable] = {}
@@ -354,6 +519,7 @@ def small_system_rules() -> dict:
 
 
 register_small_system_rule(HeatedRod, SlowPatterns)
+register_small_system_rule(PipeFlow, LastInputs)
 
 
 def small_system(equation, rule: SmallSystemRule | None = None, **options) -> SmallSystem:
@@ -362,7 +528,8 @@ def small_system(equation, rule: SmallSystemRule | None = None, **options) -> Sm
     ``rule``: a :class:`SmallSystemRule`; without one, the default rule of the class of
     ``equation`` with ``options``. For a :class:`~ddma.core.HeatedRod` this is
     :class:`SlowPatterns`: ``small_system(rod, memory=2)`` keeps one pattern and two inputs,
-    ``small_system(rod, precision=0.1)`` as many inputs as an error of 0.1 degrees needs."""
+    ``small_system(rod, precision=0.1)`` as many inputs as an error of 0.1 degrees needs. For a
+    :class:`~ddma.core.PipeFlow` it is :class:`LastInputs`, which needs no options."""
     if rule is None:
         make = next((_RULES[c] for c in type(equation).__mro__ if c in _RULES), None)
         if make is None:

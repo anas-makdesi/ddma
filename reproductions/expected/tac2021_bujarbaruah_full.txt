@@ -1,0 +1,16 @@
+the printed numbers against the figures
+  the printed gain at the constant offset (0.5, 0.5), no noise: the state rests at x_1 = 5.42 (limit 5)
+  end set with the printed gain, risk 0: none (no set within the limits is kept for all offsets)
+  end set with the printed gain, risk 0.4: none (no set within the limits is kept for all offsets)
+  smallest first input that keeps x_1 >= -5 for every offset: 1.853; then x_2 >= 1.92 after one step (Fig. 2 shows about 0.15)
+  largest cost of one step within the limits: 191.25 (Fig. 5 shows 420)
+ddma: end gain from input weight 2, 100 runs of 20 steps
+  printed cost
+    robust: mean cost 251.9, runs that leave the limits 0
+    risk 0.4: mean cost 249.5, runs that leave the limits 0
+    robust, not learning: mean cost 251.6, runs that leave the limits 0
+  input weight 0.01
+    robust: mean cost 51.3, runs that leave the limits 0
+    risk 0.4: mean cost 51.4, runs that leave the limits 18
+  the offset is always in the known set: True; mean width of the set 1.00, after one step 0.15, after ten 0.24
+  grid states with a plan: 0.580 before a measurement, 0.642 after one

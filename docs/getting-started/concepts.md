@@ -162,7 +162,7 @@ own symbol is given in the last column.
 | $x \in X \subseteq \mathbb{R}^{n_x}$, $x^+$ | state, successor state | TAC 2024 | `x`, `X`; dimension `n` |
 | $u \in U \subseteq \mathbb{R}^{n_u}$ | control input | TAC 2024 | `u`, `U`; dimension `p` or `m` |
 | $w \in W \subseteq \mathbb{R}^{n_w}$, $W = [\underline{w}, \overline{w}]$ | disturbance (process noise), bounded | TAC 2024 | `w_lo`, `w_hi` (before M1.6: `d_lo`, `d_hi`) |
-| $\rho_i(s, t) = \lvert C_i(t) - C_i(s) \rvert$ | limit on how much output $i$ of the one-step map $f$ can differ between the dates $s$ and $t$ of a system that changes; not to be confused with a metric $\rho(y, y')$ | ddma (R-0248); constant offset limits: Bujarbaruah et al. 2019 | {class}`~ddma.core.ChangeLimit`, `change`; dates: `times`; period: `valid_dates` |
+| $\rho_i(s, t) = \lvert C_i(t) - C_i(s) \rvert$ | limit on how much output $i$ of the one-step map $f$ can differ between the dates $s$ and $t$ of a system that changes; not to be confused with a metric $\rho(y, y')$ | ddma (R-0248); constant offset limits: Bujarbaruah et al. 2021 | {class}`~ddma.core.ChangeLimit`, `change`; dates: `times`; period: `valid_dates` |
 | $x^+ \in f(x, u) + g(x, u) + W$ | ddma's current system class | thesis, Ch. 4 | |
 | $x^+ = f(x, u, w)$ | general discrete-time system (non-additive disturbance) | Saoud et al. 2026 (Eq. 1, with $d$) | {class}`~ddma.core.DiscreteTimeSystem` (`dynamics`, `step`) |
 | $f$, $g$ | unknown part, known part | thesis | `g`, `g_bounds` |
@@ -200,6 +200,7 @@ own symbol is given in the last column.
 | $\varepsilon^*(L)$, $h$, $\Delta_k$ | smallest $\varepsilon$ for which two controllers are $(L, \varepsilon)$-conformant on a set; growth factor $\lVert A\rVert + \lVert B\rVert L$; bound on the one-norm distance of the two closed loops after $k$ steps | Habeeb et al. 2024, Def. 2, Thm. 1 ($\varepsilon^*$ is ddma's) | {class}`~ddma.methods.controller_conformance.ConformanceGap`, {func}`~ddma.methods.controller_conformance.deviation_bound` |
 | $X_1 \times \dots \times X_N$ | product set (a vector of concatenated coordinates when all factors are Euclidean, else a tuple) | Tabuada 2009, Def. 1.6 | {class}`~ddma.core.ProductSet`, {func}`~ddma.core.product` |
 | $S_a \times_I S_b$, $S_a \times S_b$ | composition with interconnection relation $I$; product (trivial $I$) | Tabuada 2009, Def. 1.6 | {func}`~ddma.core.interconnect` |
+| $y_i = h_i(x_i, u_i)$ | output that depends directly on the input of the same instant, such as the command of a PI controller; linear: $y = C x + D u$ | Broman et al. 2013, Sec. 3.1 (direct dependency of an output on an input) | {class}`~ddma.core.DirectOutput` |
 | $u = \alpha(y, u_e)$, $w = \beta(y, w_e)$ | couplings of a network: component inputs from component outputs $y$ and the external input $u_e$ / disturbance $w_e$ ($v$ is kept for measurement noise) | Zamani and Arcak 2018, Def. 4.1 (linear: $w = M [h_{21}(x_1); \dots; h_{2N}(x_N)]$, internal outputs $h_{2i}$) | {class}`~ddma.core.Network`, {class}`~ddma.core.LinearCoupling`; from one system: {func}`~ddma.core.split_system` |
 
 ### Models learned from data
@@ -219,6 +220,7 @@ own symbol is given in the last column.
 | $1 - \beta$ | confidence that a learned model holds (sampling guarantee) | | `beta` of `scenario_confidence`, `estimated_bounds_assumptions` |
 | $\zeta$ | violation level of an estimated assumption: the probability mass on which it may still fail (a fresh sample violates it with probability at most $\zeta$) | Campi and Garatti 2008 (there $\varepsilon$, which ddma keeps for precision; $\eta$ is the cell size) | `violation` of {class}`~ddma.core.Assumption` |
 | $\zeta$, $H$, $L$, $\operatorname{sat}$ of a finished controller | memory of the controller, what it reads ($y = H x$), how it holds its memory back while its command is cut off, and the cut-off at the limits | Åström and Murray 2021, Sec. 11.4 (there $1/T_{aw}$ for $L$) | {class}`~ddma.methods.given_controller.FinishedController`, [R-0352](../theory/R-0352.md) |
+| $\bar x$, $\bar u$, $[\bar A\ \bar B]$; $\varphi \in \mathcal{Z}_\varphi$; $\mathcal{S}$; $\alpha$ | nominal state, input and model; what the nominal model misses in one step, noise included; tube around the nominal state; a plan ends where $\lVert \bar x - x_s \rVert_P^2 \le \alpha$ | Farjadnia et al. 2024, eqs. (5) to (12) | {class}`~ddma.methods.tube_predictive.TubeDesign`, [R-0398](../theory/R-0398.md) |
 
 ### Sets
 
@@ -295,6 +297,9 @@ simulation with the abstraction on the left (thesis, Def. 10, 11).
 | $V(z)$ | certificate function of one system ($z = x$) or of two ($z = (x, \hat x)$): Lyapunov, barrier or simulation function, by what is asked of the numbers below | [R-0295](../theory/R-0295.md); {class}`~ddma.core.Certificate` |
 | $V^+ \le \kappa V + c + g(\nu)$ | the inequality of a certificate function: $\kappa$ a factor per step (in continuous time $\dot V \le -\kappa V + c + g(\nu)$ with $\kappa$ a rate), $c$ an offset, $g$ the gain of the free input, $\nu$ the size of that input; $\ell$ a level of $V$ | Girard and Pappas 2009, Def. 1; Swikir and Zamani 2019, Def. 1.3 (form with a maximum); {class}`~ddma.core.Decrease` |
 | $X_0, X_1, \dots, X_N$ (in a plan) | plan of $N$ steps: the sets that contain the state after $0, \dots, N$ steps, with one input rule per step; not to be confused with the set $X_0$ of initial states of a transition system | [R-0346](../theory/R-0346.md); {class}`~ddma.core.SetPlan` |
+| $j$, $\pi(k)$ (in a plan) | the plan returns to its set $X_j$ after its last step; $\pi(k)$: number of the set in which the state is after $k$ steps | [R-0394](../theory/R-0394.md); `loop`, {meth}`~ddma.core.SetPlan.place` |
+| $f_t$, $U_t$, $W_t$ | map, input set and disturbance set of step $t$, counted from the start of the run; a plan that starts at step $t_0$ uses those of step $t_0 + k$ in its step $k$; $E$ the safe end | [R-0382](../theory/R-0382.md); {class}`~ddma.core.SystemSchedule`, `first_step` |
+| $\theta_t \in \Omega$, $\theta_{t+1} - \theta_t \in \mathcal{P}$; $d_t = E \theta_t + w_t$; $v_k$, $M_{k,i}$ | unknown offset with its limits and the limits of its change per step; what a step measures of it, noise included; plan $u_k = v_k + \sum_{i<k} M_{k,i} d_i$ that answers to measured disturbances | Bujarbaruah et al. 2021, eqs. (1) to (3), (14); {class}`~ddma.methods.drifting_offset.OffsetPlanner`, [R-0406](../theory/R-0406.md) |
 | $\hat x^\bullet = \hat A \hat x + \hat B \hat u$, $x_s + R \hat x$ | reduced model found from data and the concrete state it predicts; $R$ is a matrix here (the sources write $\Theta$ in 2025, $R$ later) | Samari et al. 2025, 2026 (`samari2025model`, `samari2026noisy`) |
 | $\mathcal S = \{\hat S + G^{1/2} \Delta (F^{1/2})^\top : \|\Delta\| \le 1\}$ | linear systems $S = [A\ B; C\ D]$ that explain noisy data; the source writes $\Sigma$ for the set and $N$ for the matrix of its quadratic inequality | Burohman et al. 2023 (`burohman2023data`), eqs. (8), (9) |
 | $\mathcal{K}(x_c, x_a, u_a)$ | interface: concrete input from the abstract one | Girard and Pappas 2009, Def. 1 ($u_V(v, z, x)$: abstract input, abstract state, concrete state) |
@@ -593,6 +598,9 @@ not a probability error). The margin $\varepsilon$ enlarges $G_i$ (R-0159, item 
 **Contracts with a time limit** (Abadi and Lamport 1995, `abadi1995conjoining`; R-0239), in discrete time. $A_i$ and $G_i$ are then **promises**: sets of histories
 $r_i(0..k)$ and $z_i(0..k)$ closed under prefixes (once broken, always broken), and part $i$ satisfies its contract if $r_i(0..K-1) \in A_i$ implies $z_i(0..K) \in G_i$ for every $K$. A promise is
 stored as a **monitor** with states $s$ and boxes as guards. A box is the promise "always in this box". The source writes $E \stackrel{+}{\rightarrow} M$ (with a triangle) for such a contract.
+
+**A goal about several parts** (R-0379). $M$ is a set of endless histories $z(0), z(1), \dots$ of the signals of all parts side by side, given by a deterministic automaton. It holds in the network when every part keeps its promise and $E$ and
+$G_1, \dots, G_N$ together imply $M$ (Abadi and Lamport 1995, Thm. 3, use the same letter $M$).
 
 **Contracts with a probability** (Lavaei et al. 2023, `lavaei2023compositional`; Kazemi et al. 2024, `kazemi2024assume`; R-0241). Part $i$ has noise $\varsigma_i(k)$ and keeps its contract up to step $N$ with probability at least $p_i$, for the
 whole run and for every received signal that may react to the past. The **groups** $B$ sort the parts by shared noise: different groups have independent noise at each step, given the past. Lavaei et al. write $w_i$ for
