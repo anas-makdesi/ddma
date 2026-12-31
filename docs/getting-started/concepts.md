@@ -218,6 +218,7 @@ own symbol is given in the last column.
 | $L$ | Lipschitz constant, *planned* | | |
 | $1 - \beta$ | confidence that a learned model holds (sampling guarantee) | | `beta` of `scenario_confidence`, `estimated_bounds_assumptions` |
 | $\zeta$ | violation level of an estimated assumption: the probability mass on which it may still fail (a fresh sample violates it with probability at most $\zeta$) | Campi and Garatti 2008 (there $\varepsilon$, which ddma keeps for precision; $\eta$ is the cell size) | `violation` of {class}`~ddma.core.Assumption` |
+| $\zeta$, $H$, $L$, $\operatorname{sat}$ of a finished controller | memory of the controller, what it reads ($y = H x$), how it holds its memory back while its command is cut off, and the cut-off at the limits | Åström and Murray 2021, Sec. 11.4 (there $1/T_{aw}$ for $L$) | {class}`~ddma.methods.given_controller.FinishedController`, [R-0352](../theory/R-0352.md) |
 
 ### Sets
 

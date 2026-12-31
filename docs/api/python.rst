@@ -1006,6 +1006,25 @@ behind it (Zamani, Mazo, Khaled and Abate 2018; R-0149); see :doc:`../methods/za
 .. autofunction:: ddma.methods.networked_control.network_transition_count
 .. autofunction:: ddma.methods.networked_control.newest_arrived
 
+Finished controllers: PID, H-infinity (``ddma.methods.given_controller``)
+--------------------------------------------------------------------------
+
+From which starts a controller designed elsewhere is safe on a known system (R-0352); see
+:doc:`../methods/given-controller`.
+
+.. automodule:: ddma.methods.given_controller
+   :no-members:
+
+.. autofunction:: ddma.methods.given_controller.check_controller
+.. autofunction:: ddma.methods.given_controller.pid_controller
+.. autofunction:: ddma.methods.given_controller.controller_from_control
+.. autoclass:: ddma.methods.given_controller.FinishedController
+   :members: n_u, n_y, n_memory, first_memory, answer, memory_box, to_dict
+.. autoclass:: ddma.methods.given_controller.ControlledLoop
+   :members: certified, step, slope_limits, leaves
+.. autoclass:: ddma.methods.given_controller.ControllerCheck
+   :members: share, best_share, contains, best_contains, guarantee
+
 Readings that are inexact, late or lost (``ddma.methods.late_readings``)
 ------------------------------------------------------------------------
 

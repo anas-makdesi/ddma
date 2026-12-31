@@ -169,6 +169,9 @@ KNOWN_EMPTY = {
         for how in ("grid", "iid")
         for entry in ("acc2d_l4dc", "dcdc_boost", "lotka_volterra_2d", "lotka_volterra_2d_euler")
     ),
+    # a plain linear feedback (R-0352): a step moves the state by less than a cell of the quick
+    # grid, and nothing is left; the best controller of the same grid keeps 0.187
+    ("ddma.given_controller.safety", "jet_engine_lavaei"),
     # Mathiesen et al. 2025: the proven error of the quick network (32 x 32, 3000 iterations)
     # is added to the disturbance; 0.33 m on the distance (acc2d_l4dc) and 0.6 to 0.9 on the
     # Lorenz states are too much on the quick grids
@@ -265,6 +268,9 @@ OK_RUNS = {
     # one tanh network with a linear feedback (R-0337): acc2d_l4dc, dc_motor_lavaei,
     # jet_engine_lavaei, both lotka_volterra_2d
     "ddma.neural_certificates.safety": 5,
+    # yardstick, a linear feedback with limits on the common grid (R-0352): bounded safe boxes
+    # with Jacobian bounds and a feedback from the slopes in the middle
+    "ddma.given_controller.safety": 10,
     # one ellipsoid from noisy data (R-0316): polynomial_samari, lorenz_tac
     "ddma.polynomial_certificates.safety": 2,
     # one ellipsoid from single steps and slope limits (R-0319): dc_motor_lavaei,
