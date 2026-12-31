@@ -95,7 +95,29 @@ class ValidDates:
         """A few words, e.g. ``"for steps that start from 0 until 30"``."""
         if self.empty:
             return "for no date (the periods of its parts do not overlap)"
-        return f"for steps that start from {self.first:.12g} until {self.last:.12g}"
+        first, last = f"{self.first:.12g}", f"{self.last:.12g}"
+        if float(first) < self.first:
+            first = repr(self.first)
+        if float(last) > self.last:  # never name a date that is not covered
+            last = repr(self.last)
+        return f"for steps that start from {first} until {last}"
+
+    def steps(self, start=None, every: float = 1.0) -> float:
+        """How many steps in a row are covered when the first one starts at ``start`` (default:
+        :attr:`first`) and a new one starts ``every`` units of time later (``inf``: no end)."""
+        start, every = float(self.first if start is None else start), float(every)
+        if not every > 0:
+            raise ValueError("every must be positive")
+        if not self.contains(start):
+            return 0
+        if np.isinf(self.last):
+            return np.inf
+        k = int((self.last - start) // every)
+        while start + (k + 1) * every <= self.last:
+            k += 1
+        while k > 0 and start + k * every > self.last:
+            k -= 1
+        return k + 1
 
     def to_dict(self) -> dict:
         """Plain-data form."""
@@ -165,6 +187,27 @@ class ChangeLimit:
         """True when nothing may change."""
         return not np.any(self.rate) and not any(np.any(s) for _, s in self.jumps)
 
+    def allows(self, other) -> bool:
+        """Whether every change that ``other`` (a limit or a rate) allows is allowed here too, date
+        by date: a rate at least as large, and at the moment of every jump jumps as large."""
+        other = ChangeLimit.of(other)
+        if other is None:
+            return True
+
+        shapes = [
+            a.shape for a in (self.rate, other.rate, *(s for _, s in self.jumps + other.jumps))
+        ]
+        if len({shape for shape in shapes if shape}) > 1:
+            raise ValueError("the two limits have different numbers of outputs")
+
+        def total(limit, moment):
+            return sum((s for t, s in limit.jumps if t == moment), np.zeros(()))
+
+        return bool(
+            np.all(self.rate >= other.rate)
+            and all(np.all(total(self, t) >= total(other, t)) for t, _ in other.jumps)
+        )
+
     def outputs(self, m: int) -> None:
         """Raise unless the limit fits ``m`` outputs."""
         for a in (self.rate, *(s for _, s in self.jumps)):
@@ -187,6 +230,53 @@ class ChangeLimit:
         of the period ``dates``, as an array (K, m). It is reached at an end of the period,
         because the change that is possible only grows with the distance in time."""
         return np.maximum(self.between(s, dates.first, m), self.between(s, dates.last, m))
+
+    def last_date(self, since: float, room) -> float:
+        """The last date at which every output can have changed by less than ``room`` (one
+        number per output) since the date ``since``; ``inf`` when that never ends.
+
+        Room 0.1 and at most 0.01 per unit of time: every date before ``since`` + 10. An output
+        that cannot change needs no room, and without room the answer is ``since`` itself.
+
+        The answer lies a little earlier than the exact end (by about 1e-12 of the time): a change
+        that uses up the room exactly is never counted as smaller because of rounding. Without
+        this, jumps of 0.7 and 0.1 would leave something of the room 0.8, because 0.7 + 0.1 < 0.8
+        in floating point."""
+        room, since = np.atleast_1d(np.asarray(room, float)), float(since)
+        if not np.isfinite(since):
+            raise ValueError("since must be a finite date")
+        if room.ndim != 1 or np.any(np.isnan(room)) or np.any(room < 0):
+            raise ValueError("room must hold one number >= 0 per output")
+        room = room * (1 - 1e-12)  # far more than the rounding below
+        m = room.size
+        self.outputs(m)
+        rate = np.broadcast_to(self.rate, (m,))
+        sizes = [(t, np.broadcast_to(s, (m,))) for t, s in self.jumps if t > since]
+        end = np.inf  # first date at which some output may have used up its room
+        for i in range(m):
+            used = 0.0
+            for moment, size in [*((t, s[i]) for t, s in sizes), (np.inf, 0.0)]:
+                if rate[i] > 0:
+                    empty = since + (room[i] - used) / rate[i]
+                    if empty <= moment:
+                        end = min(end, empty)
+                        break
+                used += size
+                if size > 0 and used + rate[i] * (moment - since) >= room[i]:
+                    end = min(end, moment)
+                    break
+        if end == np.inf:
+            return end
+
+        def fits(t):
+            change = self.between(since, t, m)[0]
+            dates = 2 * rate * np.spacing(max(abs(t), abs(since)))  # the dates are rounded too
+            return bool(np.all((change + dates < room) | (change + dates == 0)))
+
+        t, back = max(np.nextafter(end, -np.inf), since), np.spacing(max(abs(end), abs(since)))
+        while t > since and not fits(t):  # rounding
+            t, back = max(end - back, since), 2 * back
+        return float(t)
 
     def clock(self, t, origin: float, m: int) -> np.ndarray:
         """:math:`C(t) - C(\\text{origin})` with its sign, as an array (K, m): two dates differ by

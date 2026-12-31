@@ -4,6 +4,8 @@
    0.01 per minute in every minute; an open door takes 0 to 0.7 degrees per minute. By hand: after
    30 minutes it still gives 1.0 - 30 * 0.01 = 0.7, so "the room stays at 19 degrees or more" is
    proven until 10:30. At 10:20 the heater gives 0.9: now it is proven until 10:40.
+   The controller made for 10:00 alone has the room 1.0 - 0.7 = 0.3 left, and 0.3 / 0.01 = 30:
+   without a new model or controller it is proven for the same 30 minutes.
 2. A car that gets heavier, from 1200 to 1700 kg in ten minutes. Every 30 seconds it drives at
    72 km/h towards a wall 100 m away and brakes as late as its model allows. It learns from every
    stop. With measurements that count for ever it hits the wall; with dated ones it never does.
@@ -21,6 +23,7 @@ from ddma import (
     SymbolicAbstraction,
     safety,
 )
+from ddma.methods.robustness_margins import end_date
 
 # ------------------------------------------------------------------ 1. the heater
 DOOR = 0.7  # degrees per minute, at most
@@ -129,6 +132,11 @@ def main():
     print(f"   measured 1.0 at minute 0: proven until {last_safe_minute(first, 0)}")
     print(f"   and 0.9 at minute 20:     proven until {last_safe_minute(both, 20)}")
     print(f"   {warm_room(both, 20, 40).guarantee.describe()}")
+    old = end_date(warm_room(first, 0, 0), 0.01, inputs="best")
+    print(
+        f"   controller made for minute 0 only: room {old.room[0]:.3g}, "
+        f"covers the next {old.dates.steps()} steps of a minute"
+    )
     for later in (0.9, 0.7):
         watch = AssumptionMonitor([[0.0]], [[0.0]], change=0.01)
         watch.check([[20.0]], [[1.0]], times=0)

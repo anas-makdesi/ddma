@@ -150,6 +150,9 @@ Margins per cell and input below which a finished controller still meets its goa
 .. autoclass:: ddma.methods.robustness_margins.ReachBoxes
    :members: from_box_image, from_abstraction, on_cells, cell_of, distance
 .. autofunction:: ddma.methods.robustness_margins.abstraction_margins
+.. autofunction:: ddma.methods.robustness_margins.end_date
+.. autoclass:: ddma.methods.robustness_margins.EndDate
+   :members: dates
 
 Outside reachability tools (``ddma.tools.reach``)
 -------------------------------------------------
@@ -3038,6 +3041,10 @@ Measurements of a system that changes while it runs (see :doc:`../guides/changin
    :members:
 .. autoclass:: ddma.core.ValidDates
    :members:
+
+.. automodule:: ddma.core.guarantee.end_dates
+   :no-members:
+.. autofunction:: ddma.core.with_end_date
 
 How the data were drawn (core change 9; see :doc:`../guides/data`):
 

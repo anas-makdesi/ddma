@@ -1007,7 +1007,7 @@ def _basis(system, t: int, until: float | None) -> dict:
         "sources": _SOURCES + _CHANGING_SOURCES,
         "results": (RESULT, CHANGING),
         "dates": ValidDates(system.date(t), until),
-        "dates_final": True,
+        "own_dates": True,
     }
 
 

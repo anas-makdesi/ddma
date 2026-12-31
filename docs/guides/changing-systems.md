@@ -55,11 +55,46 @@ What the end means:
 
 - "Stays safe until 40" covers every step that starts from 20 until 40, and the state after it. It says nothing about steps outside of this period. When a new model and controller take over, the state at that moment must lie where the new controller works.
 - For a goal that must be *reached*, compare the number of steps the controller needs (`controller.value`) with the period. A target that is reached later is not proven.
-- New data (`model.update(..., times=...)`, {func}`~ddma.core.update_safety`) make the model sharper but never move the end. For a later period build a new model from all the data.
+- New data (`model.update(..., times=...)`, {func}`~ddma.core.update_safety`) make the model sharper but never move the end, and after the end {func}`~ddma.core.after_update` answers "to recompute". For a later period build a new model from all the data.
 - The derivative bounds must hold at every date of the period, $W$ and the known part $g$ also at the date of every measurement.
 - One model for a long period uses the worst date of the whole period. A plan can use a model per date instead: give {func}`~ddma.core.check_plan` a {class}`~ddma.core.SystemSchedule` with `model.on_boxes()` for each step ([planning](planning.md), section "Another model at each step").
 
 With the limit 0, or without one, the system is a fixed one. Dates and period are then not used, the result has no end, and every number is as before.
+
+## An end date for an old result
+
+A controller that was proven once usually has some **room left**: it would also work if every step were pushed a little more. When you know how fast the system changes, you know when that room is used up. No new model and no new controller is needed.
+
+By hand: $x^+ = 2x + u + w$ with $\lvert w \rvert \le 0.9$, proven to stay in $\lvert x \rvert \le 4$. From $x = 4$ the controller uses $u = -5$, so the next state is at most $8 - 5 + 0.9 = 3.9$. The room up to 4 is 0.1. If the system shifts by at most 0.01 more in every step, the shifts are 0, 0.01, ..., 0.09 in the first ten steps. All are below 0.1, so ten steps are proven.
+
+```python
+from ddma.methods.robustness_margins import end_date
+
+old = end_date(controller, 0.01, since=0, inputs="best")
+old.room  # how much each coordinate of the next state may move
+old.dates  # ValidDates(first=0, last=...)
+old.dates.steps()  # how many steps in a row that covers
+old.controller  # the controller this holds for
+```
+
+The heater from above gives the same end by both ways. The proof for minute 0 alone has the room 0.3 (the room gains at least $1.0 - 0.7$ degrees per minute), and $0.3 / 0.01 = 30$ minutes: the 30 steps before 10:30. (The model for the whole period covers the step at 10:30 as well.)
+
+- `since` is the date for which the proof was made. Leave it out when the result names its dates; the new end is then counted from the old one.
+- `inputs="all"` (the default) speaks about the controller as it is. Then the input with the least room counts, and the room is often 0. `inputs="best"` keeps, in every cell, only inputs with enough room, which often gives a later end.
+- **The limit must hold everywhere**: for the whole step, with the known part $g$ and the disturbances, at every state of the grid and every input. For a model from dated measurements the limit has to hold at measured points only, so ask yourself again whether your number is good enough.
+- The end is safe, not exact. When successors touch a cell that is not allowed, or the border of the grid, there is no room, and the end stays where it was. A finer grid can help.
+- It works for "stay safe" and for "reach a target" (which counts only when it is reached before the end), with controllers of {func}`ddma.safety` and {func}`ddma.reach_avoid`. Other methods that know their room can use {func}`ddma.core.with_end_date`.
+
+**After new data.** {func}`~ddma.core.after_update` now looks at the dates:
+
+```python
+after_update(old.guarantee, all_data)  # "holds" until the end, "to_recompute" after it
+after_update(controller.guarantee, all_data, change=0.01)  # "to_recompute": it names no end
+```
+
+"Now" is the date of the last transition, or `now=`. The verdict names the period (`valid_dates`). New data never move the end, and a result can't get an end date twice, because its room is used up at the end. When `change=` is larger than the limit behind the dates, the answer is "to recompute" too. That includes the limit the model was built with, so use the same number in both places. The update steps ({func}`~ddma.core.update_safety` and the others) judge the old result in the same way when you pass `guarantee=old.guarantee`. "Holds" is then about `old.controller` only: the new controller they return has the dates of its own model. They refuse new data when the result has an end but the model counts every measurement for ever.
+
+The statement is new and elementary, with a proof checked inside this project (R-0358). Its two parts are published: the room of a controller on a grid (Ait Si, Girard and Saoud 2026, eq. (5), Thms. 4 and 5) and the life of any certificate that changes at a limited speed (Malik 2026, Defs. 3.1 and 3.4), from which "room divided by speed" follows.
 
 ## The online check
 
