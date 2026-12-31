@@ -592,15 +592,12 @@ class GridAbstraction:
         )
 
 
-def _index_boxes(blo, bhi, lo_g, widths, shape, X_lo, X_hi):
-    """``(enabled, first, last)`` for reach boxes ``[blo, bhi]`` (k, n) on a uniform grid:
+def _index_boxes(Xp, blo, bhi, X_lo, X_hi):
+    """``(enabled, first, last)`` for reach boxes ``[blo, bhi]`` (..., n) on the grid ``Xp``:
     enabled when the box lies in ``[X_lo, X_hi]``; the index box of the closed cells it
-    meets (cells only touching it count, up to a relative 1e-9 of the cell width)."""
+    meets (:meth:`ddma.RectangularPartition.closed_cells`)."""
     enabled = np.all(blo >= X_lo, axis=-1) & np.all(bhi <= X_hi, axis=-1)
-    tol = 1e-9 * widths
-    f = np.ceil((blo - lo_g - tol) / widths - 1).astype(np.intp)
-    g = np.floor((bhi - lo_g + tol) / widths).astype(np.intp)
-    return enabled, np.clip(f, 0, shape - 1), np.clip(g, 0, shape - 1)
+    return enabled, *Xp.closed_cells(blo, bhi)
 
 
 def _periodic_note(abst) -> str:
@@ -708,7 +705,7 @@ def _check_period(Xp, X_lo, X_hi, per):
             )
 
 
-def _wrapped_index_boxes(blo, bhi, lo_g, widths, shape, X_lo, X_hi, per):
+def _wrapped_index_boxes(Xp, blo, bhi, lo_g, widths, X_lo, X_hi, per):
     """:func:`_index_boxes` with periodic axes ``per`` (mask (n,)): on a periodic axis the
     grid covers one period and a box is taken modulo the period ([reissig2017feedback],
     Thm. VIII.7: a cell is a successor when one of its shifted copies meets the box).
@@ -717,18 +714,18 @@ def _wrapped_index_boxes(blo, bhi, lo_g, widths, shape, X_lo, X_hi, per):
     length on a periodic axis) and the number of met cells (at most the axis length);
     ``first``/``last`` the index box (the whole axis when the met cells wrap around)."""
     enabled = np.all(np.where(per, True, (blo >= X_lo) & (bhi <= X_hi)), axis=-1)
-    shape = np.asarray(shape, np.int64)
+    shape = np.asarray(Xp.shape, np.int64)
     tol = 1e-9 * widths
     # a box that is not finite or spans a whole period meets every cell of a periodic axis
     full = ~np.isfinite(blo) | ~np.isfinite(bhi) | (bhi - blo >= shape * widths)
     blo_s = np.where(full, lo_g, blo)
     bhi_s = np.where(full, lo_g, bhi)
-    big = 4.0 * shape * widths  # keep the casts below in range on the other axes too
+    big = 4.0 * shape * widths  # keep the casts below in range
     blo_s = np.clip(blo_s, lo_g - big, lo_g + big)
     bhi_s = np.clip(bhi_s, lo_g - big, lo_g + big)
     f = np.ceil((blo_s - lo_g - tol) / widths - 1).astype(np.int64)
     g = np.floor((bhi_s - lo_g + tol) / widths).astype(np.int64)
-    fc, gc = np.clip(f, 0, shape - 1), np.clip(g, 0, shape - 1)
+    fc, gc = Xp.closed_cells(blo, bhi)  # for the other axes
     count_p = np.where(full, shape, np.minimum(g - f + 1, shape))
     start_p = np.where(count_p >= shape, 0, np.mod(f, shape))
     start = np.where(per, start_p, fc)
@@ -784,19 +781,12 @@ def _attach_rows(abst, start, count, per):
     abst.periodic = tuple(int(j) for j in np.flatnonzero(per))
 
 
-def _even_lattice(Xp):
-    """``(lo, widths)`` of a given grid whose edges are ``lo + j widths`` closely enough for
-    index arithmetic (a quarter of its tolerance, a relative 1e-9 of a width); ValueError
-    otherwise. Equal neighbouring widths are not enough: their errors add up along the axis."""
-    from .. import ClippedGrid
-
-    if isinstance(Xp, ClippedGrid):
-        return Xp.lattice()
-    width = (np.asarray(Xp.hi) - Xp.lo) / np.asarray(Xp.shape)
-    for e, a, w in zip(Xp.edges, Xp.lo, width):
-        if np.any(np.abs(e - (a + np.arange(len(e)) * w)) > 0.25e-9 * w):
-            raise ValueError(UNEVEN_PERIODIC)
-    return np.array(Xp.lo, float), width
+def _even_lattice(Xp, per):
+    """``(origin, width)`` of the lattice of every axis, for index arithmetic on the periodic ones
+    (mask ``per``); ValueError when it could pick a wrong cell of one of these."""
+    if not Xp.axes_fit_lattice[per].all():
+        raise ValueError(UNEVEN_PERIODIC)
+    return Xp._lattice_of(getattr(Xp, "lattice_edges", Xp.edges))
 
 
 def _is_free(cells) -> bool:
@@ -1022,11 +1012,10 @@ def build_abstraction(
         Xp = grid_partition(X, cells, centred, clip)
     per = _periodic_axes(periodic, n)
     _check_period(Xp, X_lo, X_hi, per)
-    lo_g = widths = None  # a given partition: its own edges
-    if not given:
-        lo_g, widths = Xp.lattice()  # index arithmetic on the (unclipped) lattice
-    elif per.any() and not free:
-        lo_g, widths = _even_lattice(Xp)
+    wrap = _even_lattice(Xp, per) if per.any() and not free else None
+    widths = None  # a given partition: its own edges
+    if not given or (wrap is not None and Xp.axes_fit_lattice.all()):
+        widths = Xp.lattice()[1]  # of the (unclipped) lattice
     Up = FinitePointPartition(np.asarray(inputs, float))
     lo, hi = Xp.cell_boxes(np.arange(Xp.n_cells))
     centres = (lo + hi) / 2
@@ -1048,7 +1037,6 @@ def build_abstraction(
     enabled = np.zeros((n_q, n_p), bool)
     first, last = (None if free else np.zeros((n_q, n_p, n), np.int32) for _ in range(2))
     succ = np.zeros((n_q, n_p, n))
-    shape = np.asarray(Xp.shape)
     in_lo, in_hi = _border(Xp, X_lo, X_hi) if given else (X_lo, X_hi)
     rows = _FreeRows(Xp, n_p, per) if free else None
     if per.any() and not free:
@@ -1066,16 +1054,10 @@ def build_abstraction(
             rows.add(p, enabled[:, p], blo[None], bhi[None])
         elif per.any():
             enabled[:, p], start[:, p], count[:, p], first[:, p], last[:, p] = _wrapped_index_boxes(
-                blo, bhi, lo_g, widths, shape, in_lo, in_hi, per
-            )
-        elif widths is None:
-            enabled[:, p], first[:, p], last[:, p] = _index_boxes_edges(
-                blo, bhi, Xp.edges, in_lo, in_hi
+                Xp, blo, bhi, *wrap, in_lo, in_hi, per
             )
         else:
-            enabled[:, p], first[:, p], last[:, p] = _index_boxes(
-                blo, bhi, lo_g, widths, shape, in_lo, in_hi
-            )
+            enabled[:, p], first[:, p], last[:, p] = _index_boxes(Xp, blo, bhi, in_lo, in_hi)
     if assumption is None:
         make = getattr(growth_bound, "assumption", None)
         assumption = (
@@ -1160,23 +1142,6 @@ def _with_record(abst, system, method_name):
     return abst
 
 
-def _index_boxes_edges(blo, bhi, edges, X_lo, X_hi):
-    """:func:`_index_boxes` for any rectangular grid (``edges`` per axis): the closed cell
-    ``[e_j, e_(j+1)]`` meets ``[blo, bhi]`` when ``e_j <= bhi`` and ``e_(j+1) >= blo`` (up
-    to a relative 1e-9 of the smallest cell width of the axis)."""
-    enabled = np.all(blo >= X_lo, axis=-1) & np.all(bhi <= X_hi, axis=-1)
-    f = np.empty(blo.shape, np.intp)
-    g = np.empty(bhi.shape, np.intp)
-    for j, e in enumerate(edges):
-        e = np.asarray(e, float)
-        tol = 1e-9 * float(np.min(np.diff(e)))
-        f[..., j] = np.searchsorted(e[1:], blo[..., j] - tol, side="left")
-        g[..., j] = np.searchsorted(e[:-1], bhi[..., j] + tol, side="right") - 1
-        f[..., j] = np.clip(f[..., j], 0, e.size - 2)
-        g[..., j] = np.clip(g[..., j], 0, e.size - 2)
-    return enabled, f, g
-
-
 def build_box_abstraction(
     box_image: Callable,
     X,
@@ -1248,7 +1213,7 @@ def build_box_abstraction(
     ``"hull"``) is stored as :attr:`GridAbstraction.successor_sets`, how synthesis reads
     such a union.
     """
-    from .. import ClippedGrid, FinitePointPartition, RectangularPartition
+    from .. import FinitePointPartition, RectangularPartition
     from ..core.relations import CellInputs, Relation
 
     _check_system(system)
@@ -1259,18 +1224,14 @@ def build_box_abstraction(
     if cells_may_leave_X and assume_invariant:
         raise ValueError("cells_may_leave_X and assume_invariant exclude each other")
     free = _is_free(cells)
-    uniform = not free and not isinstance(cells, RectangularPartition)
-    if uniform:
+    if not free and not isinstance(cells, RectangularPartition):
         Xp = grid_partition(X, cells)
     else:
         Xp = _given_partition(cells, X_lo, X_hi, cells_may_leave_X)
-    if isinstance(Xp, ClippedGrid):  # index arithmetic on its lattice (same cells in X)
-        uniform = True
     Up = FinitePointPartition(np.asarray(inputs, float))
     lo, hi = Xp.cell_boxes(np.arange(Xp.n_cells))
     in_lo, in_hi = _border(Xp, X_lo, X_hi)
     n_q, n_p = Xp.n_cells, Up.n_cells
-    shape = np.asarray(Xp.shape)
     enabled = np.zeros((n_q, n_p), bool)
     first, last = (None if free else np.zeros((n_q, n_p, n), np.int32) for _ in range(2))
     parts_first = parts_last = None
@@ -1280,14 +1241,10 @@ def build_box_abstraction(
         if assume_invariant:
             raise ValueError("periodic axes and assume_invariant exclude each other")
     if per.any() and not free:
-        even = None if uniform else _even_lattice(Xp)
+        wrap = _even_lattice(Xp, per)
         start = np.zeros((n_q, n_p, n), np.int32)
         count = np.zeros((n_q, n_p, n), np.int32)
     rows = _FreeRows(Xp, n_p, per) if free else None
-    if per.any() and not free and not uniform:
-        uniform, (lo_g, widths) = True, even
-    elif uniform:
-        lo_g, widths = Xp.lattice() if isinstance(Xp, ClippedGrid) else (lo[0], hi[0] - lo[0])
     for p in range(n_p):
         u = np.broadcast_to(Up.points[p], (n_q, Up.points.shape[1]))
         ylo, yhi = (np.asarray(a, float) for a in box_image(lo, hi, u))
@@ -1311,15 +1268,11 @@ def build_box_abstraction(
         elif per.any():
             if ylo.shape[0] != 1:
                 raise ValueError("periodic axes need one box per image")
-            ok, st, ct, f, g = _wrapped_index_boxes(
-                ylo[0], yhi[0], lo_g, widths, shape, X_lo, X_hi, per
-            )
+            ok, st, ct, f, g = _wrapped_index_boxes(Xp, ylo[0], yhi[0], *wrap, X_lo, X_hi, per)
             start[:, p], count[:, p] = st, ct
             ok, f, g = ok[None], f[None], g[None]
-        elif uniform:
-            ok, f, g = _index_boxes(ylo, yhi, lo_g, widths, shape, X_lo, X_hi)
         else:
-            ok, f, g = _index_boxes_edges(ylo, yhi, Xp.edges, X_lo, X_hi)
+            ok, f, g = _index_boxes(Xp, ylo, yhi, X_lo, X_hi)
         if assume_invariant:
             ok = np.ones_like(ok)
         else:  # a state past the last cell has no cell and no input
