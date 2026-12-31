@@ -39,7 +39,11 @@ X, U, W = Box([-10], [10]), Box([-5], [5]), Box([-0.9], [0.9])
 system = LinearSystem([[2.0]], [[1.0]], X, U, E=[[1.0]], disturbance=W)
 planner = BoxPlanner(
     lambda x, w, xh, wh, u: [2 * x[:, 0] + u[:, 0] + w[:, 0]],  # d(x, w, x_hat, w_hat, u)
-    state_space=X, input_space=U, disturbance=W, horizon=4, cuts=[(0, 4)],
+    state_space=X,
+    input_space=U,
+    disturbance=W,
+    horizon=4,
+    cuts=[(0, 4)],
     stage=lambda x, u, before: x[:, 0] ** 2 + 0.1 * u[:, 0] ** 2,
 )
 controller = PlanningController(system, planner)
