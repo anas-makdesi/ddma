@@ -13,10 +13,12 @@ from ddma.core import (
     Guarantee,
     ModelContainment,
     SpecificationSatisfied,
+    TimeScope,
     TransitionData,
     ValidDates,
     after_update,
     data_basis,
+    update_controller,
     update_safety,
     with_data,
     with_end_date,
@@ -261,7 +263,7 @@ def test_update_step_with_an_end_date():
         a, c, g = setup()
         new = TransitionData([[20.0]], [[0.0]], [[20.9]], times=[minute])
         r = update_safety(a, c, safe, old, new, guarantee=g)
-        assert r.verdict.keeps == keeps == r.kept and r.verdict.valid_dates == g.valid_dates()
+        assert r.verdict.keeps == keeps and not r.kept and r.verdict.valid_dates == g.valid_dates()
         assert not update_safety(*setup()[:2], safe, old, new).verdict.keeps  # without its room
 
 
@@ -282,6 +284,52 @@ def replace_date(data, t):
     return TransitionData(data.states, data.inputs, data.successors, times=[t])
 
 
+def test_update_step_speaks_about_the_old_controller():
+    """The new controller allows inputs without room and holds for the dates of its model only."""
+    ex = example()
+    a = SymbolicAbstraction(ex.ROOM, ex.POSITIONS, ex.heater_model([(0, 1.0)], 0, 0))
+    safe = np.ones(ex.ROOM.n_cells, bool)
+    c = safety(a, safe)
+    old = TransitionData([[20.0]], [[0.0]], [[21.0]], times=[0])
+    kw = dict(guarantee=end_date(c, 0.01, inputs="best").guarantee)
+    for update in (
+        lambda new: update_safety(a, c, safe, old, new, **kw),
+        lambda new: update_controller(a, c, old, new, lambda b: safety(b, safe), **kw),
+    ):
+        r = update(replace_date(old, 20))
+        assert r.verdict.state == "holds" and not r.kept
+        assert "old controller" in r.verdict.reasons[-1] and "until 0" in r.verdict.reasons[-1]
+        assert r.controller.guarantee.valid_dates() == ValidDates(0, 0)
+
+
+def test_a_faster_change_ends_the_result():
+    old = _data((20, 21, 0))
+    g = with_end_date(with_data(claim(), data_basis(old, "tightens")), 0.1, 0.01, since=0)
+    assert after_update(g, old, change=0.01).state == "unchanged"
+    v = after_update(g, old, change=0.02)
+    assert not v.keeps and "smaller limit" in v.reasons[-1]
+    a, b = ChangeLimit(1, jumps=[(3, 2)]), ChangeLimit([1, 0.5], jumps=[(3, 1), (3, 1)])
+    assert a.allows(b) and a.allows(0) and a.allows(None) and not b.allows(a)
+    assert not a.allows(ChangeLimit(1, jumps=[(4, 1)])) and not a.allows(ChangeLimit(1, [(3, 3)]))
+
+
+def test_the_room_is_used_only_once():
+    g = with_end_date(claim(), 0.1, 0.01, since=0)
+    for twice in (g, claim(depends_on=(g,))):
+        with pytest.raises(ValueError, match="already got"):
+            with_end_date(twice, 0.1, 0.01)
+    e = end_date(layout(), 0.01, since=0)  # the controller itself keeps its first dates
+    assert end_date(e.controller, 0.01, since=0).dates == e.dates
+
+
+def test_time_scope_is_kept():
+    scope = TimeScope("sampling_instants", 0.5)
+    g = with_end_date(claim(time_scope=scope), 0.1, 0.01, since=0)
+    assert g.time_scope is scope
+    with pytest.raises(ValueError, match="between"):
+        with_end_date(claim(time_scope=TimeScope("all_times")), 0.1, 0.01, since=0)
+
+
 # ---------------------------------------------------------------------- chains and boxes
 def test_dates_of_a_chain_with_an_end_date():
     old = claim(dates=ValidDates(0, 5))
@@ -294,6 +342,48 @@ def test_dates_of_a_chain_with_an_end_date():
     assert claim(depends_on=(longer, claim(dates=ValidDates(2, 7)))).valid_dates() == ValidDates(
         2, 7
     )
+
+
+def test_an_open_end_is_not_printed_as_covered():
+    g = with_end_date(claim(), 1.0, 0.1, since=0)
+    assert g.valid_dates().last < 10 and "until 9.99999999999999" in g.describe()
+    assert "until 10" not in g.describe()
+
+
+def test_boxes_from_elsewhere_are_named():
+    ex = example()
+    c, other = (ex.warm_room([(0, 1.0)], 0, k) for k in (5, 3))
+    own = end_date(c, 0.01, reach=ReachBoxes.from_abstraction(c.abstraction, boxes="model"))
+    assert own.dates.first == 0 and own.dates.last >= 5 and not own.guarantee.conditional()
+    e = end_date(c, 0.01, reach=ReachBoxes.from_abstraction(other.abstraction, boxes="model"))
+    assert e.guarantee.conditional() and "reach_boxes" in [
+        a.name for a in e.guarantee.all_assumptions()
+    ]
+    assert e.guarantee.depends_on[0].valid_dates() == ValidDates(0, 3)
+
+
+def test_units_follow_the_jumps():
+    """Two copies of the example, the first with a speed, the second with a jump at 4."""
+    e = np.linspace(-6, 6, 7)
+    X = RectangularPartition([e, e])
+    U = np.array([[a, b] for a in INPUTS for b in INPUTS])
+
+    def image(lo, hi, u):
+        return 2 * lo + u - 0.9, 2 * hi + u + 0.9
+
+    R = ReachBoxes.from_box_image(image, X, U)
+    c = layered_controller(R, "safety", np.ones(36, bool))
+    limit = ChangeLimit([0.01, 0], jumps=[(4, [0, 0.05])])
+    end = end_date(c, limit, since=0).dates.last
+    assert 9.9 < end < 10
+    assert end_date(c, limit, since=0, reach=R).dates.last == pytest.approx(end)
+
+
+def test_a_cell_without_an_input_is_refused():
+    c = layout()
+    c.allowed[2] = False
+    with pytest.raises(ValueError, match="no input"):
+        end_date(c, 0.01, since=0)
 
 
 def test_boxes_of_the_model():

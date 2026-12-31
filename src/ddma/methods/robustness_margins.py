@@ -815,7 +815,9 @@ class EndDate:
     """What :func:`end_date` returns.
 
     - ``guarantee``: the controller's claim with the dates for which it holds
-      (:meth:`~ddma.core.Guarantee.valid_dates`); hand it to :func:`ddma.core.after_update`.
+      (:meth:`~ddma.core.Guarantee.valid_dates`); hand it to :func:`ddma.core.after_update`. For
+      a controller made on boxes that you wrote down yourself it stays conditional on them, and
+      the verdict after new data is then always "to_recompute".
     - ``controller``: the controller it speaks about. With ``inputs="best"`` it allows fewer
       inputs than the original.
     - ``room`` (n,): how much the next state may move per coordinate; the end is the last date at
@@ -855,64 +857,98 @@ def end_date(controller, change, *, since=None, inputs: str = "all", reach=None)
     - ``inputs``: ``"all"`` keeps every input the controller allows, ``"best"`` drops those with
       less room than the best input of the tightest cell, which often gives a later end.
     - ``reach``: the boxes to measure from (default: those of the controller's abstraction, from
-      its model where it has one, in units in which every coordinate changes equally fast).
+      its model where it has one, in units in which every coordinate changes about equally fast).
+      When they are not from the controller's own abstraction, the result rests on them too.
 
     The end is safe, not exact: the controller may work longer. A cell whose successors touch
     the border of the grid or a cell that is not allowed has no room, and then the result ends
     where it ended before."""
     if inputs not in ("all", "best"):
         raise ValueError('inputs must be "all" or "best"')
-    layered = isinstance(controller, LayeredController)
-    abst = controller.reach if layered else getattr(controller, "abstraction", None)
+    abst = getattr(controller, "abstraction", None)
+    if isinstance(controller, LayeredController):
+        abst = controller.reach
+    free = reach is None  # the units may be chosen
+    if free:
+        reach = abst
+        if not isinstance(abst, ReachBoxes):
+            reach = ReachBoxes.from_abstraction(abst, boxes="model")
     limit = ChangeLimit.of(change)
-    if reach is None:
-        if isinstance(abst, ReachBoxes):
-            reach = abst
-        else:
-            reach = ReachBoxes.from_abstraction(
-                abst, scale=None if limit is None else _speeds(limit, abst.X.ndim), boxes="model"
-            )
+    if limit is not None and free:
+        reach = _in_units(reach, _speeds(limit, reach.X.ndim))
     margins = robustness_margins(reach, controller)
     c = margins.controller
     if c.goal not in ("safety", "reachability"):
         raise ValueError(f"an end date has no meaning for the goal {c.goal!r}")
-    proof = getattr(controller, "guarantee", None) if hasattr(abst, "U") else None
-    known = proof is not None and reach.abstraction is not None
-    if proof is None:
-        if hasattr(abst, "U"):
+    if reach.abstraction is abst and abst is not None:
+        proof = controller.guarantee
+        if proof is None:
             raise ValueError("nothing is proven about this controller")
+    else:  # the boxes come from somewhere else: the result rests on both
         proof = margins._guarantee((), c.goal)
     if limit is None:
         return EndDate(proof, controller)
-    used = c.allowed.copy()
-    if c.goal == "reachability":
-        used[c.layer == 1] = False  # in the target: nothing left to prove
-    if inputs == "best":
-        good = margins.margin >= margins.uniform
-        used &= good
-        if c.goal == "reachability":
-            good[c.layer == 1] = True
-        controller = replace(controller, allowed=np.asarray(controller.allowed, bool) & good)
     if not c.domain.any():
         raise ValueError("the controller works nowhere")
-    room = (margins.margin[used].min() if used.any() else np.inf) * reach.scale
-    guarantee = with_end_date(
-        proof,
-        room,
-        limit,
-        since=since,
-        sources=(Citation(SOURCE, f"Thm. 2, {_THEOREM[c.goal]}"),),
-        results=("R-0148",),
-        assumptions=() if known or not hasattr(abst, "U") else (_BOXES,),
-    )
+    goal_cells = c.layer == 1 if c.goal == "reachability" else np.zeros(c.domain.shape, bool)
+    if np.any(c.domain & ~goal_cells & ~c.allowed.any(axis=1)):
+        raise ValueError("a cell of the controller has no input")
+
+    def result(margins):
+        """The end with these margins, and the pairs it covers."""
+        good = c.allowed.copy()
+        if inputs == "best":
+            good &= margins.margin >= margins.uniform
+        good[goal_cells] = False  # in the target: nothing left to prove
+        room = (
+            margins.margin[good].min() if good.any() else np.inf
+        ) * margins.controller.reach.scale
+        guarantee = with_end_date(
+            proof,
+            room,
+            limit,
+            since=since,
+            sources=(Citation(SOURCE, f"eq. (5), {_THEOREM[c.goal]}"),),
+            results=("R-0148",),
+        )
+        return guarantee, room, margins, good
+
+    best = result(margins)
+    if free and limit.jumps:  # which coordinate is the tightest depends on the date
+        last = best[0].assumptions[-1].parameters["since"].last
+        for _ in range(5):
+            end = best[0].dates.last
+            if not np.isfinite(end):
+                break
+            units = limit.between(last, np.nextafter(end, np.inf), reach.X.ndim)[0]
+            if not units.any():
+                break
+            other = result(robustness_margins(_in_units(reach, units), controller))
+            if not other[0].dates.last > end:
+                break
+            best = other
+    guarantee, room, margins, good = best
+    if inputs == "best":
+        allowed = np.asarray(controller.allowed, bool) & (good | goal_cells[:, None])
+        controller = replace(controller, allowed=allowed)
     return EndDate(guarantee, controller, room, margins)
 
 
+def _in_units(reach: ReachBoxes, units) -> ReachBoxes:
+    """The same boxes with margins measured in these units per coordinate (the largest is made 1,
+    none is below 1e-3): in units of the change the margin is not spent on a coordinate that
+    hardly changes."""
+    out = copy.copy(reach)
+    units = np.maximum(np.asarray(units, float) / np.max(units), 1e-3)
+    out._slack = reach._slack * reach.scale.min() / units.min()
+    out.scale = units
+    return out
+
+
 def _speeds(limit: ChangeLimit, n: int) -> np.ndarray:
-    """Units per coordinate in which all coordinates change about equally fast (the largest is
-    1): the margin is then not spent on a coordinate that hardly changes."""
+    """The speed of every coordinate, or the sum of the jumps when there is no speed."""
     limit.outputs(n)
     speed = np.broadcast_to(limit.rate, (n,))
     if not speed.any():
         speed = sum(np.broadcast_to(size, (n,)) for _, size in limit.jumps)
-    return np.maximum(speed / speed.max(), 1e-3)
+    return speed

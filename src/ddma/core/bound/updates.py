@@ -419,7 +419,8 @@ def after_update(
     (:class:`~ddma.core.ChangeLimit` or a rate). With it, a result that names no dates is
     ``"to_recompute"`` too, because it was proven for a system that never changes; ddma can
     often give it an end date (:func:`ddma.methods.robustness_margins.end_date`), or a model for
-    a period can be built. With the limit 0 the verdict is the one for a fixed system.
+    a period can be built. The same holds for a result whose dates rest on a smaller limit than
+    ``change``. With the limit 0 the verdict is the one for a fixed system.
 
     Bounds that were estimated from data but
     recorded as given are read as given: record them as estimated
@@ -449,6 +450,12 @@ def after_update(
         raise ValueError("now must be a finite date")
     if dates.empty or now > dates.last:
         return verdict.recompute(f"the result holds {dates.describe()}; now it is {now:.12g}")
+    for a in guarantee.all_assumptions():
+        used = a.parameters.get("change")
+        if isinstance(used, ChangeLimit) and not used.allows(change):
+            return verdict.recompute(
+                f"the dates of the result rest on a smaller limit on the change: {used.describe()}"
+            )
     return verdict
 
 
@@ -519,7 +526,9 @@ class UpdateResult:
     - ``recomputed``: boolean mask of the state cells whose transitions were recomputed.
     - ``kept``: True when the old winning set was kept: not re-tested
       (:func:`update_safety`), or checked to lie in the new one
-      (:func:`update_controller`).
+      (:func:`update_controller`). Always False when ``guarantee`` got its own end date: the
+      verdict is then about the old controller only, and ``controller`` holds for the dates of
+      its own guarantee.
     - ``grown``: number of winning cells added (negative if the set shrank, which only a
       recomputation from scratch can give).
     - ``data``: the whole data set after the step.
@@ -631,6 +640,18 @@ def _verdict(guarantee: Guarantee, data: TransitionData, new: TransitionData, mo
     return whole, after_update(guarantee, whole, change=change)
 
 
+def _outlived(guarantee: Guarantee, verdict: UpdateVerdict, abstraction) -> str:
+    """Empty, or why a result that still holds says nothing about a controller made on the updated
+    ``abstraction``: it got its own end date, for the old controller only."""
+    if not verdict.keeps or not any(g.own_dates for g in guarantee.chain()):
+        return ""
+    new = getattr(getattr(abstraction, "guarantee", None), "valid_dates", lambda: None)()
+    return (
+        "this is about the old controller, which can be used until its end; the new one holds "
+        f"{'without a proven end' if new is None else new.describe()}"
+    )
+
+
 def update_safety(
     abstraction,
     controller,
@@ -684,6 +705,9 @@ def update_safety(
             verdict = verdict.recompute(f"old winning set refused: {err}")
     if ctrl is None:
         ctrl = safety(abstraction, safe)
+    why = _outlived(guarantee, verdict, abstraction)
+    if why:
+        kept, verdict = False, replace(verdict, reasons=(*verdict.reasons, why))
     grown = int(ctrl.domain.sum()) - int(old.sum())
     return UpdateResult(ctrl, verdict, recomputed, kept, grown, whole)
 
@@ -745,6 +769,9 @@ def update_controller(
             verdict = verdict.recompute(f"old result not kept: {why}")
         else:
             kept = True
+    why = _outlived(guarantee, verdict, abstraction)
+    if why:
+        kept, verdict = False, replace(verdict, reasons=(*verdict.reasons, why))
     return UpdateResult(ctrl, verdict, recomputed, kept, int(dom.sum()) - int(old.sum()), whole)
 
 

@@ -77,7 +77,7 @@ old.dates.steps()  # how many steps in a row that covers
 old.controller  # the controller this holds for
 ```
 
-The heater from above gives the same end by both ways. The proof for minute 0 alone has the room 0.3 (the room gains at least $1.0 - 0.7$ degrees per minute), and $0.3 / 0.01 = 30$ minutes: 10:30, as with a model for the whole period.
+The heater from above gives the same end by both ways. The proof for minute 0 alone has the room 0.3 (the room gains at least $1.0 - 0.7$ degrees per minute), and $0.3 / 0.01 = 30$ minutes: the 30 steps before 10:30. (The model for the whole period covers the step at 10:30 as well.)
 
 - `since` is the date for which the proof was made. Leave it out when the result names its dates; the new end is then counted from the old one.
 - `inputs="all"` (the default) speaks about the controller as it is. Then the input with the least room counts, and the room is often 0. `inputs="best"` keeps, in every cell, only inputs with enough room, which often gives a later end.
@@ -92,9 +92,9 @@ after_update(old.guarantee, all_data)  # "holds" until the end, "to_recompute" a
 after_update(controller.guarantee, all_data, change=0.01)  # "to_recompute": it names no end
 ```
 
-"Now" is the date of the last transition, or `now=`. The verdict names the period (`valid_dates`). New data never move the end. The update steps ({func}`~ddma.core.update_safety` and the others) judge the old result in the same way when you pass `guarantee=old.guarantee`, and they refuse new data when the result has an end but the model counts every measurement for ever.
+"Now" is the date of the last transition, or `now=`. The verdict names the period (`valid_dates`). New data never move the end, and a result can't get an end date twice, because its room is used up at the end. When `change=` is larger than the limit behind the dates, the answer is "to recompute" too. The update steps ({func}`~ddma.core.update_safety` and the others) judge the old result in the same way when you pass `guarantee=old.guarantee`. "Holds" is then about `old.controller` only: the new controller they return has the dates of its own model. They refuse new data when the result has an end but the model counts every measurement for ever.
 
-The statement is new and elementary, with a proof checked inside this project (R-0358). Its two parts are published: the room of a controller on a grid (Ait Si, Girard and Saoud 2026, eq. (5), Thms. 4 and 5) and "room divided by speed" for any certificate (Malik 2026, Def. 3.4).
+The statement is new and elementary, with a proof checked inside this project (R-0358). Its two parts are published: the room of a controller on a grid (Ait Si, Girard and Saoud 2026, eq. (5), Thms. 4 and 5) and the life of any certificate that changes at a limited speed (Malik 2026, Defs. 3.1 and 3.4), from which "room divided by speed" follows.
 
 ## The online check
 

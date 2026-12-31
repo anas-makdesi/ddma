@@ -95,7 +95,10 @@ class ValidDates:
         """A few words, e.g. ``"for steps that start from 0 until 30"``."""
         if self.empty:
             return "for no date (the periods of its parts do not overlap)"
-        return f"for steps that start from {self.first:.12g} until {self.last:.12g}"
+        last = f"{self.last:.12g}"
+        if float(last) > self.last:  # never name a date that is not covered
+            last = repr(self.last)
+        return f"for steps that start from {self.first:.12g} until {last}"
 
     def steps(self, start=None, every: float = 1.0) -> float:
         """How many steps in a row are covered when the first one starts at ``start`` (default:
@@ -181,6 +184,21 @@ class ChangeLimit:
     def is_zero(self) -> bool:
         """True when nothing may change."""
         return not np.any(self.rate) and not any(np.any(s) for _, s in self.jumps)
+
+    def allows(self, other) -> bool:
+        """Whether every change that ``other`` (a limit or a rate) allows is allowed here too, date
+        by date: a rate at least as large, and at the moment of every jump jumps as large."""
+        other = ChangeLimit.of(other)
+        if other is None:
+            return True
+
+        def total(limit, moment):
+            return sum((s for t, s in limit.jumps if t == moment), np.zeros(()))
+
+        return bool(
+            np.all(self.rate >= other.rate)
+            and all(np.all(total(self, t) >= total(other, t)) for t, _ in other.jumps)
+        )
 
     def outputs(self, m: int) -> None:
         """Raise unless the limit fits ``m`` outputs."""
