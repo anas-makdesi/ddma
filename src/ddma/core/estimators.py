@@ -608,6 +608,7 @@ def _estimate_class():
                 results.append("R-0257")
             return dataclasses.replace(
                 g,
+                status="new_unproven" if self.follows else g.status,
                 assumptions=(*g.assumptions, *promise),
                 sources=tuple(dict.fromkeys((*own, *g.sources))),
                 results=tuple(dict.fromkeys((*g.results, *results))),
@@ -718,9 +719,11 @@ class EstimatingController:
         g = self._inner.guarantee
         if self.abstraction is _model(self.estimator):
             return g
+        model = self.abstraction.guarantee
         return dataclasses.replace(
             g,
-            results=tuple(dict.fromkeys((*g.results, *self.abstraction.guarantee.results))),
+            status="new_unproven" if model.status == "new_unproven" else g.status,
+            results=tuple(dict.fromkeys((*g.results, *model.results))),
             note="holds at the sampling instants for every true state of X that fits the first "
             "estimate, when its cell is winning and the safe or target cells were labelled with "
             "cells_inside",
