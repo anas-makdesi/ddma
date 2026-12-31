@@ -115,7 +115,8 @@ A promise itself may not say "some day" (see {doc}`composition`), but a joint go
 ## Limits
 
 - *Not implied* means that the promises are too weak, not that the goal fails. Strengthen a promise: the history shows where.
-- For goals about boxes the answer is yes or no. With polytopes the check can end with "not decided". Borders are compared exactly, without a tolerance: keep a small distance between a promise and a set that it should avoid.
+- For goals about boxes the answer is yes or no. With polytopes the check can end with "not decided". Borders are compared exactly, without a tolerance.
+- The proof that a car keeps its promise has a tolerance of $10^{-12}$ at every step. This matters only for a promise that is kept without any room to spare.
 - Discrete time only, and every promise is about the part's own signal.
 - The number of cases grows with the number of parts that one goal names. "At most one of eight cars" is fine. For many more, prove the goal pair by pair. An automaton can name at most 16 sets, a formula any number.
 - With random parts the goal gets the probability that all promises are kept ({func}`~ddma.core.check_contracts`).

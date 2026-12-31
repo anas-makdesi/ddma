@@ -416,6 +416,10 @@ def test_a_run_that_stops_can_lose_the_goal():
     assert answer.report.proven and not answer.proven
     assert answer.broken_at == 1
     assert check_joint_goal({"A": promise}, "!high", {"high": {"A": high}}).implied
+    # the answer about the promises does not depend on whether the contracts are proven
+    other = Contract(promise, disturbances=Box([0], [1]))
+    loose = prove_joint_goal(net, "!high", {"high": {"A": high}}, [other], disturbances=outside)
+    assert not loose.report.proven and not loose.implied
 
 
 def test_two_parts_with_the_same_name():

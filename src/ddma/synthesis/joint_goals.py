@@ -15,7 +15,7 @@ the promises and the automaton of the goal run side by side (`baier2008principle
 
 Three answers:
 
-- *proven*: every history that keeps the promises meets the goal;
+- *implied*: every history that can go on for ever while the promises are kept meets the goal;
 - *the promises are too weak*: one history is shown that keeps every promise and misses the goal.
   The real parts need not ever do this. They only have not promised that they won't;
 - *not decided*: there are too many cases, or none of the histories found could be written down in
@@ -328,7 +328,9 @@ def _find_point(sets: _Sets, R: Region, letter: frozenset, budget: list):
 class JointGoalAnswer:
     """What :func:`check_joint_goal` or :func:`prove_joint_goal` found.
 
-    - ``implied``: every history that keeps all promises meets the goal (a proof).
+    - ``implied``: every history that can go on for ever while all promises are kept meets the goal
+      (a proof). From :func:`prove_joint_goal`, also no finite one loses it, where a run may stop
+      or the promises are proven up to a step only.
     - ``history``: when the promises are too weak, one history that shows it: part name ->
       array with one value per step, for the parts that the goal speaks about. It keeps their
       promises.
@@ -413,7 +415,7 @@ def check_joint_goal(promises: Mapping, goal, sets: Mapping) -> JointGoalAnswer:
     (:func:`prove_joint_goal` makes both). Only histories count that can go on for ever while the
     promises are kept. All comparisons are exact for the numbers as the computer stores them, with
     no tolerance. Without polytopes the answer is yes or no, unless there are too many cases or two
-    borders are next to each other in floating point."""
+    borders are next to each other in floating point, or close to the largest number."""
     if not promises:
         raise ValueError("give at least one promise")
     return _check(promises, _goal_automaton(goal), sets, endless=True)
@@ -603,7 +605,8 @@ def prove_joint_goal(
     kept = None if report.guarantee is None else report.guarantee.claim
     # a run may stop when its outside can't go on; then finite histories count as well
     goes_on = kept is None or kept.horizon is None
-    for outside in () if kept is None else (kept.inputs, kept.disturbances):
+    known = () if kept is None else (kept.inputs, kept.disturbances)
+    for outside in (inputs, disturbances, *known):
         if isinstance(outside, Promise) and _endless(outside) != set(outside.reachable()):
             goes_on = False
     answer = _check(promises, A, sets, endless=goes_on)
@@ -647,6 +650,7 @@ def prove_joint_goal(
         depends_on=(report.guarantee,),
         results=("R-0379",),
         time_scope=time_scope(net.system),
-        note="about the signals that the network reads from its parts, at the steps only",
+        note="about the signals that the network reads from its parts, at the steps only; the "
+        "contracts are checked with a tolerance of 1e-12 at every step (R-0239)",
     )
     return answer
