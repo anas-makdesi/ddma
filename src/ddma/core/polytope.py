@@ -590,8 +590,9 @@ class Polytope:
         ``ValueError`` for an unbounded set.
 
         A set given by rows is computed on scaled coordinates, so a side along an axis may be up
-        to 1e11 times shorter than the longest one. In a slanted direction the set must be thicker
-        than about 1e-9 times its length: a thinner one is taken for flat, without a warning."""
+        to 1e11 times shorter than the longest one. A set that is thin in a slanted direction is
+        computed on coordinates stretched along it. Below about 1e-10 times its length it counts
+        as flat, as for points (:meth:`from_vertices`), and with equality rows below 1e-9."""
         if self._vertices is not None:
             return self._vertices
         if self.is_empty():
@@ -600,8 +601,9 @@ class Polytope:
             return self._vertices
         self._need_bounded("vertices()")
         even = self._even()
+        Q, c, w = (self, 0.0, 1.0) if even is None else even
         try:
-            X = self._corners() if even is None else even[1] + even[2] * even[0]._corners()
+            X = c + w * Q._corners()
         except (RuntimeError, np.linalg.LinAlgError):
             # numerically degenerate: the rows as they are may still do
             if even is None:
@@ -662,9 +664,69 @@ class Polytope:
         Q._empty, Q._bounded = False, True
         return Q, c, w
 
-    def _corners(self) -> np.ndarray:
-        """:meth:`vertices` of a non-empty bounded set, computed from its rows as they are."""
-        x0, N, Hr, kr = self._affine_hull()
+    def _stretched(self):
+        """``(Q, c, S)`` with the set equal to :math:`\\{c + S z : z \\in Q\\}` up to rounding
+        and :math:`Q` thick in every direction, for a non-empty bounded set without equality rows
+        that is thin across some of its rows; ``None`` when it is flat (thinner than
+        ``FLAT_DIRECTION`` times its size).
+
+        The set is stretched along the row across which it is thinnest, again and again, until no
+        row is left across which it is thin. The widths are proven bounds. The rows of ``Q`` are
+        computed from the first ones in exact arithmetic and rounded once: the entries of a thin
+        row nearly cancel along the set."""
+        n = self.dim
+        b = self.box_hull()
+        size = float((b.hi - b.lo).max())
+        if size <= 0:
+            return None
+        some = np.abs(self.H).max(axis=1) > 0
+        H0 = [[Fraction(float(v)) for v in row] for row in self.H[some]]
+        k0 = [Fraction(float(v)) for v in self.k[some]]
+        c, S, Q = b.lo + (b.hi - b.lo) / 2, size * np.eye(n), None
+        for _ in range(4 * n + 1):
+            exact_c, columns = [Fraction(float(v)) for v in c], [
+                [Fraction(float(v)) for v in col] for col in S.T
+            ]  # fmt: skip
+            A, r = [], []
+            for h, k in zip(H0, k0):
+                a = [sum(x * y for x, y in zip(h, col)) for col in columns]
+                unit = max(abs(x) for x in a)
+                if unit > 0:  # a row that is constant on the coordinates holds
+                    A.append([float(x / unit) for x in a])
+                    r.append(float((k - sum(x * y for x, y in zip(h, exact_c))) / unit))
+            A, r = np.array(A), np.array(r)
+            length = np.linalg.norm(A, axis=1)
+            D = A / length[:, None]
+            Q = Polytope(D, r / length)
+            Q._empty, Q._bounded = False, True
+            up = Q._upper_bounds(np.vstack([D, -D]))
+            hi, lo = up[: len(D)], -up[len(D) :]
+            i = int(np.argmin(hi - lo))
+            width = float(hi[i] - lo[i])
+            # across the same row in the first coordinates
+            if width <= FLAT_DIRECTION * size * np.linalg.norm(np.linalg.solve(S.T, D[i])):
+                return None
+            if width >= 1.0 / UNEVEN:
+                return Q, c, S
+            d = D[i]
+            c = c + S @ (d * (hi[i] + lo[i]) / 2)
+            S = S + np.outer(S @ d, d) * (width - 1.0)
+        return None
+
+    def _corners(self, stretch=True) -> np.ndarray:
+        """:meth:`vertices` of a non-empty bounded set, computed from its rows as they are, or
+        with ``stretch`` from stretched ones where the set looks flat (:meth:`_stretched`)."""
+        try:
+            hull = self._affine_hull()
+        except (RuntimeError, np.linalg.LinAlgError):
+            hull = None
+        looks_flat = hull is None or hull[1].shape[1] < self.dim
+        if stretch and looks_flat and not self.H_eq.shape[0]:
+            thick = self._stretched()
+            if thick is not None:
+                Q, c, S = thick
+                return c + Q._corners(stretch=False) @ S.T
+        x0, N, Hr, kr = self._affine_hull() if hull is None else hull
         d = N.shape[1]
         if d == 0:
             Z = np.zeros((1, 0))
@@ -818,17 +880,19 @@ class Polytope:
         return sol[:-1], max(float(sol[-1]), 0.0) + 0.0
 
     def volume(self) -> float:
-        """n-dimensional volume of a bounded set (0 for a lower-dimensional one), from
-        Qhull."""
+        """n-dimensional volume of a bounded set, from Qhull; 0 for a lower-dimensional one, also
+        one thinner than about 1e-10 of its size or 1e-13 of its distance from the origin."""
         self._need_bounded("volume()")
         if self.is_empty():
             return 0.0
         V = self.vertices()
         if V.shape[0] <= self.dim:
             return 0.0
-        _, _, H_eq, _, _ = _hull_rep(V)
-        if H_eq.shape[0]:
-            return 0.0
+        if _hull_rep(V)[2].shape[0]:  # flat, or only thin next to its distance from the origin
+            size = np.ptp(V, axis=0).max()
+            noise = 1e-13 * np.abs(V).max() / size if size > 0 else 1.0
+            if _hull_rows(V - V.min(axis=0), max(FLAT_DIRECTION, noise))[2].shape[0]:
+                return 0.0
         if self.dim == 1:
             return float(V.max() - V.min())
         Z, _, det = _principal(V)

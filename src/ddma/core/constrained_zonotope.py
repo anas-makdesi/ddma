@@ -516,7 +516,11 @@ class ConstrainedZonotope:
         """Support function :math:`h(d) = d^\\top c + \\max \\{d^\\top G \\xi :
         \\|\\xi\\|_\\infty \\le 1, A \\xi = b\\}` for each row of ``D``: one linear program
         per direction [elementary: the definition]; ``-inf`` for the empty set. Without
-        constraints it is :math:`d^\\top c + \\sum_i |d^\\top g_i|` (no linear program)."""
+        constraints it is :math:`d^\\top c + \\sum_i |d^\\top g_i|` (no linear program).
+
+        The solver's tolerance is absolute, so for generators of size 1e-7 its answer can be too
+        small. It is checked against the bound that its multipliers prove, and replaced by a
+        proven bound (:func:`_linear_bound`) when the two differ."""
         D = np.atleast_2d(np.asarray(D, float))
         if D.shape[1] != self.dim:
             raise ValueError(f"directions must have {self.dim} coordinates")
@@ -528,11 +532,15 @@ class ConstrainedZonotope:
         out = np.empty(D.shape[0])
         for i, d in enumerate(D):
             g = d @ self.generators
-            st, _, v = _linprog(-g, A_eq=self.A, b_eq=self.b)
+            size, most = float(np.abs(g).max(initial=0.0)), float(np.abs(g).sum())
+            st, _, v, y = _linprog(-g, A_eq=self.A, b_eq=self.b, multipliers=True)
             # the set is not empty (checked above); if the solver still calls this program
             # infeasible (constraints met only up to its tolerance), bound it by the zonotope
             # without the constraints, a superset
-            out[i] = base[i] - v if st == 0 else base[i] + np.abs(g).sum()
+            out[i] = base[i] - v if st == 0 else base[i] + most
+            if st == 0 and size > 0 and np.abs(g + y @ self.A).sum() - y @ self.b + v > 1e-8 * most:
+                bound = _linear_bound(g / size, self.A, self.b, self._rounding)
+                out[i] = base[i] + max(-v, size * bound)
         return out
 
     def box_hull(self) -> Box:

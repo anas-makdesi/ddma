@@ -619,3 +619,15 @@ def test_a_touching_cut_becomes_a_polytope(miss):
     Z = ConstrainedZonotope([0, 0], np.eye(2)).intersect_halfspace([1, 0], -1 - miss)
     P = Z.to_polytope()
     assert P.contains([-1.0, 0.5]) and not P.contains([-0.9, 0.5])
+
+
+def test_support_of_a_tiny_set():
+    """The solver's tolerance is absolute: with generators of size 1e-7 its answer was 3 percent
+    too small (F-1073, F-1187)."""
+    rng = np.random.default_rng(0)
+    G, A = rng.standard_normal((2, 2, 6))
+    b, D = A @ rng.uniform(-0.5, 0.5, 6), rng.standard_normal((5, 2))
+    size = ConstrainedZonotope(np.zeros(2), G, A, b).support(D)
+    for s in (1e-7, 1e-9):
+        tiny = ConstrainedZonotope(np.zeros(2), s * G, A, b).support(D)
+        np.testing.assert_allclose(tiny / s, size, rtol=1e-7)

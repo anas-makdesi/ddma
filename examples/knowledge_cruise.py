@@ -18,7 +18,7 @@ Reported: the number of knowledge boxes, how many are winning, and the share of 
 a closed-loop run with random errors and a random leader.
 
 Expected (reading cells 113 x 90, knowledge cells 450 x 90 x 40, about 11 min, 8 GB):
-1 679 020 knowledge boxes, 317 766 winning; 0.0 % guaranteed from the first reading, 10.3 %
+1 678 978 knowledge boxes, 310 735 winning; 0.0 % guaranteed from the first reading, 14.9 %
 after one blind step (docs/guides/measurements.md, "Controllers that remember their readings").
 The gap's reading cells (0.4 m) and its error (0.1 m) are multiples of the knowledge cells
 (0.1 m), so the set of states consistent with a reading is a union of knowledge cells and the

@@ -438,6 +438,43 @@ def test_slanted_thin_sets_are_triangulated_and_measured():
         Polytope.from_vertices(V).triangulation()
 
 
+@pytest.mark.parametrize("thin", [1e-8, 1e-9, 5e-10, 1.5e-10])
+def test_slanted_thin_sets_given_by_rows_are_not_flat(thin):
+    """F-765: a slanted rectangle of 3e9 x 1 had volume 0, one of 1e9 x 1 raised an error."""
+    c, s = np.cos(0.7), np.sin(0.7)
+    R = np.array([[c, s], [-s, c]])
+    for long in (1.0, 3e9):
+        half = np.array([long, long * thin]) / 2
+        P = Polytope(np.vstack([R, -R]), np.r_[half, half])
+        V = P.vertices()
+        want = np.array([[1, 1], [1, -1], [-1, 1], [-1, -1]]) * half @ R
+        assert V.shape == (4, 2)
+        for v in want:  # up to a small part of the thickness
+            assert np.linalg.norm(V - v, axis=1).min() < 1e-4 * half[1]
+        assert P.volume() == pytest.approx(4 * half.prod(), rel=1e-5)
+    # a triangle has no two parallel sides
+    if thin > 3e-10:  # below, the solver finds no bound and the set is refused as unbounded
+        P = Polytope([-R[0], -R[1], R[1] + thin * R[0]], [0.0, 0.0, thin])
+        assert P.vertices().shape == (3, 2)
+        assert P.volume() == pytest.approx(thin / 2, rel=1e-4)
+
+
+def test_slanted_plates_and_needles_given_by_rows():
+    Q = np.linalg.qr(np.random.default_rng(0).normal(size=(3, 3)))[0]
+    for size in ([1, 1, 3e-10], [1, 3e-10, 3e-10], [1, 1e-3, 3e-10], [1, 1e-5, 2e-10]):
+        P = Polytope(np.vstack([Q.T, -Q.T]), np.r_[size, size])
+        assert P.vertices().shape == (8, 3)
+        assert P.volume() == pytest.approx(8 * np.prod(size), rel=1e-5)
+
+
+def test_rows_that_differ_by_rounding_stay_flat():
+    """Two opposite sides 1e-12 apart are one side, computed twice."""
+    c, s = np.cos(0.7), np.sin(0.7)
+    R = np.array([[c, s], [-s, c]])
+    P = Polytope(np.vstack([R, -R]), [1.0, 1e-12, 1.0, 0.0])
+    assert P.vertices().shape == (2, 2) and P.volume() == 0.0
+
+
 def test_long_boxes_in_space_have_six_facets():
     rng = np.random.default_rng(2)
     B = np.array(np.meshgrid([-1, 1], [-1, 1], [-1, 1])).reshape(3, -1).T
@@ -479,3 +516,13 @@ def test_equality_rows_of_a_long_segment_are_orthonormal():
     P = Polytope.from_vertices(V)
     np.testing.assert_allclose(P.H_eq @ P.H_eq.T, np.eye(2), atol=1e-12)
     assert np.all(np.abs(P.H_eq @ V.T - P.k_eq[:, None]) < 1e-5)
+
+
+@pytest.mark.parametrize("centre", [(0, 0), (10, -13), (100, -130)])
+def test_volume_of_a_thin_slanted_set_far_from_the_origin(centre):
+    c, s = np.cos(0.7), np.sin(0.7)
+    D = np.array([[c, s], [-s, c], [-c, -s], [s, -c]])
+    P = Polytope(D, D @ centre + np.array([0.5, 5e-9, 0.5, 5e-9]))
+    assert P.volume() == pytest.approx(1e-8, rel=1e-4)
+    line = Polytope.from_vertices([np.add(centre, D[0]), centre, np.subtract(centre, D[0] / 3)])
+    assert line.volume() == 0

@@ -454,3 +454,99 @@ def test_refusals():
         TransportTransitions(model.nominal, lo, hi, GRID.lo, GRID.hi, 2, 1.0, (ptr[:-1], []))
     with pytest.raises(ValueError, match="one state per cell"):
         TransportTransitions(model.nominal, lo[1:], hi[1:], GRID.lo, GRID.hi, 2, 1.0)
+
+
+def _leaving(p, room, budget, scale, allowed):
+    """Eleven cells in a row; cell 5 leaves with the probabilities ``scale * p`` or a little more,
+    and a budget of ``scale * budget``, for the states ``allowed``; every other state stays."""
+    n, me = 11, 5
+    lo = np.arange(n, dtype=float)[:, None]
+    low, up = np.zeros((2, n + 1, 1, n + 1))
+    q = np.arange(n + 1)
+    low[q, 0, q] = up[q, 0, q] = 1
+    low[me, 0], up[me, 0] = scale * p, scale * (p + room)
+    low[me, 0, me], up[me, 0, me] = 1 - scale * (p + room).sum(), 1
+    rows = [allowed if q == me else [q] for q in range(n + 1)]
+    ptr = np.append(0, np.cumsum([len(r) for r in rows]))
+    nominal = IntervalTransitions.from_dense(low, up)
+    return TransportTransitions(
+        nominal, lo, lo + 1, [0], [n], 2, scale * budget, (ptr, np.concatenate(rows))
+    )
+
+
+def test_a_tiny_way_out_decides_without_a_time_limit():
+    """Only the ratio of the ways out matters in the end, so the upper number must not fall when
+    all of them shrink to 1e-17 per step (F-1080, F-1186): it was 0.07 instead of 1."""
+    rng, inner = np.random.default_rng(3), 0
+    c = np.array([1, 3, 7, 9, 11])
+    for _ in range(60):
+        p, room = np.zeros((2, 12))
+        p[c] = rng.random(5) * (rng.random(5) < 0.6)
+        room[c] = rng.random(5) * (rng.random(5) < 0.5)
+        budget = rng.choice([0, 0.1, 1.0, 3.0])
+        allowed = np.union1d(np.append(rng.choice(c, 2), 5), np.flatnonzero(p + room))
+        goal = np.arange(12) == rng.choice(c)
+        upper = [
+            _leaving(p, room, budget, s, allowed).reach_avoid_probability(goal, horizon=None).upper
+            for s in (1e-3, 1e-17, 1e-19)
+        ]
+        inner += 0.01 < upper[0][5] < 0.99
+        assert upper[1][5] >= upper[0][5] - 1e-6 and upper[2][5] >= upper[0][5] - 1e-6
+    assert inner >= 20
+
+
+@pytest.mark.parametrize("backend", ["numpy", "cpp"])
+def test_relative_search_finds_tiny_gains(backend):
+    p = np.zeros(12)
+    p[[1, 9]] = 0.3, 0.2
+    for scale in (1e-3, 1e-17):
+        model = _leaving(p, 0 * p, 1.0, scale, [1, 5, 7, 9])
+        V = np.zeros(12)
+        V[[5, 7, 9]] = 0.5, 0.6, 1.0
+        mean = model._plans(-V, np.array([5]), backend, True, np.array([-0.5]))[0]
+        # 0.3 to the value 0 and 0.2 to 1, and the budget 1 lifts cell 1 (or cell 5) to 0.6 or 1
+        again = model._plans(-V, np.array([5]), "numpy", True, np.array([-0.5]))[0]
+        assert -mean[0] / scale == pytest.approx(-again[0] / scale, rel=1e-9)
+        assert -mean[0] / scale > -0.05
+
+
+@pytest.mark.parametrize("backend", ["numpy", "cpp"])
+@pytest.mark.parametrize("scale", [1, 1e-9])
+@pytest.mark.parametrize("leak", [1e-6, 1e-17])
+def test_large_moves_that_only_just_pay_do_not_hide_a_tiny_gain(backend, scale, leak):
+    """The states 0 and 1 (value 1/2) go to each other or, with probability ``leak``, to 3 (value
+    0). The budget 1.5 leak brings all of the leak back to 1 (cost 1) and with the rest 1/10 of it
+    on to the goal 10 (cost 5 more): 1/20 leak above 1/2. A move from 1 to the goal pays less."""
+    low = np.zeros((12, 1, 12))
+    q = np.arange(12)
+    low[q, 0, q] = 1
+    low[0, 0, :] = 0
+    low[0, 0, [0, 1, 3]] = 0.3 * (1 - leak), 0.7 * (1 - leak), leak
+    lo = np.arange(11.0)[:, None]
+    rows = [[0, 1, 3, 10]] + [[i] for i in range(1, 12)]
+    reach = np.append(0, np.cumsum([len(r) for r in rows])), np.concatenate(rows)
+    model = TransportTransitions(
+        IntervalTransitions.from_dense(low, low), lo, lo + 1, [0], [11], 1, 1.5 * leak, reach
+    )
+    V = np.zeros(12)
+    V[[0, 1, 10]] = 0.5 * scale, 0.5 * scale, scale
+    mean = -model._plans(-V, np.array([0]), backend, False, -V[[0]])[0][0]
+    assert mean == pytest.approx(leak * scale / 20, rel=1e-6, abs=0)
+    assert mean >= leak * scale / 20 * (1 - 1e-9)
+    assert model.excess(V, V[[0]], np.array([0]))[0] == pytest.approx(mean, rel=1e-6, abs=0)
+
+
+@pytest.mark.parametrize("backend", ["numpy", "cpp"])
+def test_a_gain_too_small_for_a_double_is_not_zero(backend):
+    """A way out of probability 1e-200 to a value of 1e-150: their product is 0 as a float."""
+    low, up = np.zeros((2, 10, 1, 10))
+    q = np.arange(10)
+    low[q, 0, q] = up[q, 0, q] = 1
+    low[4, 0, 4], up[4, 0, 7] = 0, 1e-200
+    lo = np.arange(9.0)[:, None]
+    model = TransportTransitions(
+        IntervalTransitions.from_dense(low, up), lo, lo + 1, [0], [9], 1, 0
+    )
+    V = np.where(q == 7, 1e-150, 0.0)
+    (_, over) = model._highest_about(V, np.zeros(2), np.array([4, 5]), backend)
+    assert over[0] > 0 and over[1] == 0

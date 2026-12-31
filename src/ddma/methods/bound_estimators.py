@@ -345,7 +345,7 @@ def estimate_jacobian_box(
 
     ``w`` of the result is the noise bound itself.
     """
-    from scipy.optimize import linprog
+    from ..numerics._linprog import linprog_twice
 
     Z, R = _data(Z, R)
     K, n = Z.shape
@@ -374,7 +374,11 @@ def estimate_jacobian_box(
     J_hi = np.zeros((m, n))
     for i in range(m):
         b_ub = np.concatenate([2 * w0[i] - dY[:, i], 2 * w0[i] + dY[:, i], np.zeros(n)])
-        res = linprog(c, A_ub=A_ub, b_ub=b_ub, bounds=[(None, None)] * (2 * n), method="highs")
+        # the solver may miss a row by 1e-7 whatever the units, so tiny outputs are scaled
+        top = float(np.abs(b_ub).max(initial=0.0))
+        unit = top if 0 < top < 1e-3 else 1.0
+        b_ub = b_ub / unit
+        res = linprog_twice(c, A_ub=A_ub, b_ub=b_ub, bounds=[(None, None)] * (2 * n))
         if res.status == 2:
             raise ValueError(
                 f"output {i}: no Jacobian box fits the data with noise bound {w0[i]} "
@@ -382,8 +386,8 @@ def estimate_jacobian_box(
             )
         if res.status != 0:
             raise RuntimeError(f"LP for output {i} failed: {res.message}")
-        J_hi[i] = res.x[n:]
-        J_lo[i] = np.minimum(res.x[:n], J_hi[i])
+        J_hi[i] = res.x[n:] * unit
+        J_lo[i] = np.minimum(res.x[:n] * unit, J_hi[i])
     return BoundEstimate(
         J_lo, J_hi, w0, "jacobian_box", "none", None, None,
         "Milanese and Novara 2004, Sec. 3, Thm. 1 and Eq. (14); "

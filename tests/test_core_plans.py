@@ -546,12 +546,11 @@ def test_a_far_limit_does_not_widen_the_end():
     s, _ = plain(X=1e9)
     V = MaxAffine.distance([0.0])
     end = check_certificate(s, V, barrier_decrease(1.8), AffineFeedback([[-1.0]], [1.6]))
-    with pytest.raises(CertificateNotProven, match="more than a rounding error"):
+    with pytest.raises(CertificateNotProven, match="not proven to be safe"):
         PlanningController(s, only_here, end, Box([-1e9], [1.0]))  # 1.8 is not below 1
     s = LinearSystem(s.A, s.B, s.state_space, Box([-1e9], [1.0]), E=s.E, disturbance=s.disturbance)
-    end = check_certificate(s, V, barrier_decrease(1.8), AffineFeedback([[-1.0]], [0.0]))
     with pytest.raises(CertificateNotProven, match="input"):  # the input 1.8 is not below 1
-        PlanningController(s, only_here, end)
+        check_certificate(s, V, barrier_decrease(1.8), AffineFeedback([[-1.0]], [0.0]))
 
 
 def test_with_tol_0_a_start_just_outside_the_end_is_refused():

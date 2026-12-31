@@ -124,7 +124,7 @@ speed unmeasured:
 |---|---|
 | without memory | 0 % |
 | knowledge boxes, from the first reading | 0 % |
-| knowledge boxes, after one blind step (a = 0) | 10.3 % |
+| knowledge boxes, after one blind step (a = 0) | 14.9 % |
 | reads every speed (for comparison) | 25.3 % |
 | exact state (for comparison) | 26.8 % |
 
