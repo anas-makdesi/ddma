@@ -307,7 +307,8 @@ class MeasuredLoop:
 
     def image(self, lo, hi, u=None) -> tuple:
         """Bounds of the next state on rows of boxes: of :math:`(x, \\zeta)` under the controller,
-        or, with rows ``u``, of :math:`x` under a held input."""
+        or, with rows ``u``, of :math:`x` under a held input. Right up to the margin of
+        :class:`MeasuredImage`, which covers what is left of the rounding."""
         parts = []
         for k in range(0, max(len(lo), 1), _ROWS):
             some = slice(k, k + _ROWS)
@@ -346,10 +347,14 @@ class MeasuredLoop:
             rest = self.model.g_bounds(x_lo, x_hi, *commands(np.arange(len(lo)), x_lo, x_hi))
         a, b = self.from_corner(lo, hi, J, command, rest)
         room = self._rounding(x_lo, x_hi, *commands(np.arange(len(lo)), x_lo, x_hi))
-        low, high = low - room, high + room
+        # the oracle widens by its margin, and more would count neighbours that a box only touches
+        low = low - np.maximum(0, room - 0.9 * MARGIN * (1 + np.abs(low)))
+        high = high + np.maximum(0, room - 0.9 * MARGIN * (1 + np.abs(high)))
         if u is None:  # the rounding of the command at the corner
             room = room + loop._rounding(lo, hi)[:, :n]
-        return np.maximum(low, a - room), np.minimum(high, b + room)
+        a = a - np.maximum(0, room - 0.9 * MARGIN * (1 + np.abs(a)))
+        b = b + np.maximum(0, room - 0.9 * MARGIN * (1 + np.abs(b)))
+        return np.maximum(low, a), np.minimum(high, b)
 
     def _rounding(self, x_lo, x_hi, u_lo, u_hi) -> np.ndarray:
         """What the rounding of the products of slopes and states can change. It counts when the
