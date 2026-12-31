@@ -112,7 +112,7 @@ constexpr double kDropped = 1e-9;    // a rest of free mass up to this is read a
 // One nominal distribution with the best target for every state it uses.
 struct Plan {
   double cost, mean;
-  double size, value;  // means of |value| + mu * cost and of value + mu * cost, for `relative`
+  double size, value;  // means of |value| + mu * cost and of value + mu * cost, for `centre`
   std::vector<double> mass;
   std::vector<std::size_t> target;
 };
@@ -123,8 +123,9 @@ struct Plan {
 // Lowest mean of V per pair. reach_ptr/reach_idx (or null): the states each pair may move mass
 // to, which include its nominal successors. With `prob` and `state` (or null; 2 * row length per pair, starting at 2 * start[i]) also a
 // distribution that attains it.
-// The search ends when a new plan gains less than 1e-15 of max(1, value). With `relative` a gain of
-// 1e-17 counts when V is 0 where the mass stays (R-0300, item 5): the gain is compared with the
+// The search ends when a new plan gains less than 1e-15 of max(1, value). With `centre` (null, or
+// one number per pair) the mean is that of V - centre, and a gain of 1e-17 counts when V is the
+// centre where the mass stays (R-0300, item 5): the gain is compared with the
 // sizes of the terms, a move that pays its price only up to rounding is not made, and the result is
 // the largest g(mu) minus what its rounding cannot exceed, so a lower bound on the lowest mean.
 inline void mean_transport(const std::int64_t* ptr, const std::int64_t* idx, const double* lower,
@@ -134,7 +135,8 @@ inline void mean_transport(const std::int64_t* ptr, const std::int64_t* idx, con
                            const std::int64_t* reach_idx, const std::int64_t* pairs,
                            std::ptrdiff_t n, std::ptrdiff_t work, double* out,
                            const std::int64_t* start, double* prob, std::int64_t* state,
-                           bool relative = false) {
+                           const double* centre = nullptr) {
+  const bool relative = centre != nullptr;
   const std::ptrdiff_t N = c.K + 1;
   std::vector<Targets> shared;
   if (!reach_ptr) {  // the targets of a state are the same for every pair
@@ -171,6 +173,7 @@ inline void mean_transport(const std::int64_t* ptr, const std::int64_t* idx, con
       } else {
         for (std::int64_t e = 0; e < m; ++e) T[e] = &shared[idx[e0 + e]];
       }
+      const double about = centre ? centre[i] : 0.0;
       const double rest = free[pairs[i]], scale = 1.0 / (1.0 - std::min(rest, 0.0));
       h.resize(m);
       order.resize(m);
@@ -181,7 +184,7 @@ inline void mean_transport(const std::int64_t* ptr, const std::int64_t* idx, con
         for (std::int64_t e = 0; e < m; ++e) {
           const std::size_t k = mu < 0.0 ? T[e]->cost.size() - 1 : T[e]->best(mu);
           p.target[e] = k;
-          h[e] = T[e]->value[k] + (mu < 0.0 ? 0.0 : mu * T[e]->cost[k]);
+          h[e] = (T[e]->value[k] - about) + (mu < 0.0 ? 0.0 : mu * T[e]->cost[k]);
           order[e] = e;
         }
         std::sort(order.begin(), order.end(), [&](std::int64_t x, std::int64_t y) {
@@ -200,8 +203,8 @@ inline void mean_transport(const std::int64_t* ptr, const std::int64_t* idx, con
         p.cost = p.mean = p.size = p.value = 0.0;
         for (std::int64_t e = 0; e < m; ++e) {
           p.cost += p.mass[e] * T[e]->cost[p.target[e]];
-          p.mean += p.mass[e] * T[e]->value[p.target[e]];
-          p.size += p.mass[e] * (std::fabs(T[e]->value[p.target[e]]) +
+          p.mean += p.mass[e] * (T[e]->value[p.target[e]] - about);
+          p.size += p.mass[e] * (std::fabs(T[e]->value[p.target[e]] - about) +
                                  std::max(mu, 0.0) * T[e]->cost[p.target[e]]);
           p.value += p.mass[e] * h[e];
         }

@@ -503,10 +503,10 @@ def test_relative_search_finds_tiny_gains(backend):
         model = _leaving(p, 0 * p, 1.0, scale, [1, 5, 7, 9])
         V = np.zeros(12)
         V[[5, 7, 9]] = 0.5, 0.6, 1.0
-        mean = model._plans(0.5 - V, np.array([5]), backend, True, True)[0]
+        mean = model._plans(-V, np.array([5]), backend, True, np.array([-0.5]))[0]
         # 0.3 to the value 0 and 0.2 to 1, and the budget 1 lifts cell 1 (or cell 5) to 0.6 or 1
-        assert -mean[0] / scale == pytest.approx(-model._plans(
-            0.5 - V, np.array([5]), "numpy", True, True)[0][0] / scale, rel=1e-9)  # fmt: skip
+        again = model._plans(-V, np.array([5]), "numpy", True, np.array([-0.5]))[0]
+        assert -mean[0] / scale == pytest.approx(-again[0] / scale, rel=1e-9)
         assert -mean[0] / scale > -0.05
 
 
@@ -530,7 +530,7 @@ def test_large_moves_that_only_just_pay_do_not_hide_a_tiny_gain(backend, scale, 
     )
     V = np.zeros(12)
     V[[0, 1, 10]] = 0.5 * scale, 0.5 * scale, scale
-    mean = -model._plans(V[0] - V, np.array([0]), backend, False, True)[0][0]
+    mean = -model._plans(-V, np.array([0]), backend, False, -V[[0]])[0][0]
     assert mean == pytest.approx(leak * scale / 20, rel=1e-6, abs=0)
     assert mean >= leak * scale / 20 * (1 - 1e-9)
     assert model.excess(V, V[[0]], np.array([0]))[0] == pytest.approx(mean, rel=1e-6, abs=0)

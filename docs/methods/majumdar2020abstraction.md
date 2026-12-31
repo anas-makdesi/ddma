@@ -90,7 +90,7 @@ set outward by up to a cell on each side; with 90 x 90 x 30 cells that left no w
 - **Memory recovers a controller on the TAC 2024 cruise example**
   (`examples/knowledge_cruise.py`). With the leader's speed unmeasured, a controller without
   memory exists for no state. With knowledge boxes and one blind first step, the loop is
-  guaranteed from 10.3 % of the test states (25.3 % when the leader's speed is read, 26.8 %
+  guaranteed from 14.9 % of the test states (25.3 % when the leader's speed is read, 26.8 %
   with the exact state). From the first reading alone no state is guaranteed: a leader up to
   20 m/s faster may open the gap past 50 m before the controller can tell. The knowledge grid
   must line up with the reading cells (see Complexity).

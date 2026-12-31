@@ -865,9 +865,10 @@ static arr product_step(arr W, arri64 next_offset, arri64 next_box, arri64 row, 
 static py::tuple mean_transport(arri64 ptr, arri64 idx, arr lower, arr upper, arr free, arr lo, arr hi,
                                 arr out_lo, arr out_hi, double order, double slack, double budget,
                                 arr V, arri64 by_value, arri64 reach_ptr, arri64 reach_idx,
-                                arri64 pairs, bool plans, bool relative) {
+                                arri64 pairs, bool plans, arr centre) {
   const auto n = std::ptrdiff_t(out_lo.size());
   if (n < 1 || free.size() + 1 != ptr.size() || out_hi.size() != n || lo.size() != hi.size() || lo.size() % n ||
+      (centre.size() && centre.size() != pairs.size()) ||
       V.size() != lo.size() / n + 1 || by_value.size() != V.size() ||
       (reach_ptr.size() && reach_ptr.size() != ptr.size()))
     throw std::invalid_argument("sizes do not match");
@@ -887,7 +888,7 @@ static py::tuple mean_transport(arri64 ptr, arri64 idx, arr lower, arr upper, ar
     ddma::mean_transport(ptr.data(), idx.data(), lower.data(), upper.data(), free.data(), c, budget, V.data(),
                          by_value.data(), limited ? reach_ptr.data() : nullptr,
                          limited ? reach_idx.data() : nullptr, pairs.data(), pairs.size(), work, o,
-                         start.data(), p, s, relative);
+                         start.data(), p, s, centre.size() ? centre.data() : nullptr);
   }
   return py::make_tuple(out, prob, state);
 }
