@@ -131,7 +131,9 @@ class Controller:
     def guarantee(self):
         """What the controller is worth (roadmap M1.1): a :class:`ddma.core.Guarantee` with
         claim ``SpecificationSatisfied`` ("safety" for :func:`safety`, "reach_avoid" for
-        :func:`reach_avoid`), depending on the guarantee of the abstraction's relation."""
+        :func:`reach_avoid`), depending on the guarantee of the abstraction's relation. None
+        when nothing is known about the real system (:func:`ddma.core.cell_controller_guarantee`
+        gives the reason)."""
         from ..core._views import controller_guarantee
 
         self._concrete("guarantee")
