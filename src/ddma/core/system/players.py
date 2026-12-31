@@ -44,8 +44,9 @@ class _ViewDynamics:
 class _ViewImage:
     """The successor box of cells under one player's input and every choice of the others."""
 
-    def __init__(self, image, own, rest, limits):
+    def __init__(self, image, own, rest, limits, guarantee=None):
         self.image, self.own, self.rest, self.limits = image, own, rest, limits
+        self.guarantee = guarantee  # of the learned model behind the image
 
     def successor_box(self, x_lo, x_hi, u_lo, u_hi):
         """Box of the successors for own inputs in ``[u_lo, u_hi]`` (rows)."""
@@ -168,7 +169,8 @@ class Players:
             "name": f"{s.name or 'system'} as {player} sees it",
         }
         if isinstance(s, DataDrivenSystem):  # its successor set holds the disturbance already
-            model = _ViewImage(s.successor_box, own, rest, others)
+            known = getattr(s.model, "guarantee", None)
+            model = _ViewImage(s.successor_box, own, rest, others, known)
             return DataDrivenSystem(model=model, **common)
         W = others
         if s.n_w:
@@ -194,11 +196,13 @@ class Players:
         *all* players, by default the ``successor_box`` of the system. One such function serves
         the views of all players."""
         own, rest, others = self._split(player)
+        known = None
         if image is None:
+            known = getattr(getattr(self.system, "model", None), "guarantee", None)
             image = getattr(self.system, "successor_box", None)
             if image is None:
                 raise ValueError("the system has no successor_box: give image=")
-        return _ViewImage(image, own, rest, others)
+        return _ViewImage(image, own, rest, others, known)
 
     def to_dict(self) -> dict:
         """Plain-data form."""
