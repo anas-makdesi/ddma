@@ -196,6 +196,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0325](R-0325.md) | k safe steps from every state of a set when the noise is only known from samples: count the samples that lead no state out | published, connecting steps elementary; Wu et al. 2026 (`wu2026pac`), Thm. 2; Dietrich et al. 2025 (`dietrich2025datadriven`), Thm. 1; Clopper and Pearson 1934 (`clopper1934use`) | {func}`~ddma.core.check_with_noise_samples`, {class}`~ddma.core.SeldomLeft`, {mod}`ddma.methods.noise_certificates` |
 | [R-0328](R-0328.md) | a nonlinear system settles at a point: the slopes between 0 and a box prove $V^+ \le \kappa V$ also at 0, for quadratic $V$ and linear feedback; a second function brings runs from farther away [connecting steps elementary] | published, connecting steps elementary; Serry et al. 2025 (`serry2025safe`), Props. 12, 14; Giesl and Hafstein 2014 (`giesl2014computation`), Thm. 2.10; Li, Hafstein and Kellett 2015 (`li2015computation`), Thm. 2.8 | {func}`~ddma.core.check_certificate` (rule `"slopes"`), {class}`~ddma.core.SettlesAt`, {mod}`ddma.methods.lyapunov_functions` |
 | [R-0331](R-0331.md) | one certificate per part of a network, joined by contracts; larger ellipsoids from what was proven before; why a small-gain condition is stronger than safety | published, connecting steps elementary; Saoud, Girard and Fribourg 2018 (`saoud2018composition`), Thm. 2; Chen et al. 2021 (`chen2021safety`), Thm. 2; Jagtap, Swikir and Zamani 2020 (`jagtap2020compositional`) | {mod}`ddma.methods.network_certificates` |
+| [R-0334](R-0334.md) | barrier functions with one value per cell for random systems; the grid method on the same cells is never worse | published, connecting steps elementary; Mazouz et al. 2026 (`mazouz2026piecewise`), Thm. 1, Thm. 2, Alg. 1; Laurenti and Lahijanian 2026 (`laurenti2026unifying`), Lemma 1 | {mod}`ddma.methods.piecewise_barriers` |
 
 ## New results (statements kept private until published)
 
@@ -266,6 +267,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0323 | when a function that explains "reach and avoid" also keeps the run in the state set after the target was reached (corrects Proposition 3 of `rickard2026datadriven`) | new, unproven outside ddma (2026-12-28); elementary | {doc}`../methods/rickard2026datadriven` |
 | R-0326 | the number of samples for the mean of a function that is linear in its coefficients, when the features are longer than 1 | new, unproven outside ddma (2026-12-28); elementary | {doc}`../methods/wu2026pac` |
 | R-0327 | when no set is kept by the samples, for a system with a drift that keeps the length of the state | new, unproven outside ddma (2026-12-28); elementary | {doc}`../methods/wu2026pac` |
+| R-0340 | a grid model in the middle of a chain of random systems: it shows the centre of each cell, the size of the cells counts in the gap, and a run that leaves the grid counts as failed. Points of cells and sums of errors published (Lavaei et al. 2020, Sec. 6.1, Prop. 3.6) | new as a whole, reviewed (2026-12-31); elementary | {func}`~ddma.core.relation_distance`, {func}`~ddma.core.random_distance`, {func}`~ddma.core.gap_chances`, {func}`~ddma.core.chain_distances` |
 
 ## Retired IDs
 
@@ -435,5 +437,6 @@ R-0322
 R-0325
 R-0328
 R-0331
+R-0334
 R-0343
 ```
