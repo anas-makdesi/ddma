@@ -35,6 +35,8 @@ from .guarantees import Assumption, Citation, Guarantee
 from .metrics import Metric
 from .relations import Distance, Equal
 from .run_distance import (
+    _NO_AVERAGE,
+    _STUCK,
     ComparedSystems,
     GapAbove,
     GapChances,
@@ -72,7 +74,7 @@ def _check_middle(first, second):
             "objects: use one record for both)"
         )
     laws = getattr(first.abstract, "stochastic_transitions", None)
-    if laws is not None and not getattr(laws(), "one_law", False):
+    if laws is not None and not second.every_law and not getattr(laws(), "one_law", False):
         raise ChainError(
             "the middle model allows several laws per state and input, and no relation of ddma "
             "answers for all of them; random_distance does, for finite models"
@@ -149,6 +151,13 @@ def _add_costs(c1, c2, gap):
 
 
 def _ends(c1, c2) -> str:
+    """When a run of the chain ends early. The first step may end where the middle system does. If
+    the second step already counts these runs as failed, they do not end the chain (``R-0340``,
+    item 3)."""
+    if c1.until == _STUCK and c2.between.counts_ends:
+        return c2.until
+    if not c1.until and c2.until == _STUCK:  # "the abstraction" is the last model of the chain
+        return c2.until
     parts = []
     if c1.until:
         parts.append(f"between the real and the middle system: {c1.until}")
@@ -193,7 +202,10 @@ def _chain(first: Guarantee, second: Guarantee) -> Guarantee:
     horizon = min(horizons, default=None)
     both = c1.direction == c2.direction == "both_ways"
     direction = "both_ways" if both else "one_way"
-    pair = ComparedSystems(p1.concrete, p2.abstract, (p1.start[0], p2.start[1]), gap)
+    counts = p1.counts_ends and (not c1.until or (c1.until == _STUCK and p2.counts_ends))
+    pair = ComparedSystems(
+        p1.concrete, p2.abstract, (p1.start[0], p2.start[1]), gap, p1.every_law, counts
+    )
     if isinstance(c1, GapChances) or isinstance(c2, GapChances):
         t1, t2 = _table(c1), _table(c2)
         epsilons, chances = _add_tables(t1, t2)
@@ -204,7 +216,7 @@ def _chain(first: Guarantee, second: Guarantee) -> Guarantee:
     else:
         own = not (_is_known(c1.cost) and _is_known(c2.cost))
         cost = _add_costs(c1.cost, c2.cost, gap)
-        if own and (until or c1.horizon != c2.horizon):
+        if own and (c1.until or c2.until or c1.horizon != c2.horizon):
             raise ChainError(
                 "for a cost of your own both distances must have the same number of steps and no "
                 "early end"
@@ -248,6 +260,11 @@ def chain_distances(*distances: Guarantee) -> Guarantee:
     the same first state; :class:`~ddma.core.ChainError` otherwise. Use one record for both. A
     middle model with sets of probabilities is the real system of the next step with the *whole*
     sets (:func:`~ddma.core.random_distance` accepts them).
+
+    **Through a grid model.** The first step is ``relation_distance(..., points=norm)``, the second
+    :func:`~ddma.core.random_distance` from the model in its ``claim.between.abstract`` to the
+    smaller one (``R-0340``). Runs that leave the grid are then part of the number, and the chain
+    ends early only where the last model does.
 
     Gaps read from tables: the table of the chain, ``claim.between.gap``, is the smallest sum over
     the states of the middle system. If the tables hold distances between outputs, it is
@@ -306,6 +323,8 @@ def convert_distance(distance: Guarantee, cost, *, largest: float | None = None)
     else:
         note = "between the largest gap and the sum of the gaps"
         if old is not None:
+            if claim.between is not None and claim.between.counts_ends:
+                raise ValueError(_NO_AVERAGE)
             if largest is None:
                 raise ValueError("give largest: a number that no gap can exceed")
             table = None if claim.between is None else claim.between.gap

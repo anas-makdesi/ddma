@@ -265,6 +265,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0323 | when a function that explains "reach and avoid" also keeps the run in the state set after the target was reached (corrects Proposition 3 of `rickard2026datadriven`) | new, unproven outside ddma (2026-12-28); elementary | {doc}`../methods/rickard2026datadriven` |
 | R-0326 | the number of samples for the mean of a function that is linear in its coefficients, when the features are longer than 1 | new, unproven outside ddma (2026-12-28); elementary | {doc}`../methods/wu2026pac` |
 | R-0327 | when no set is kept by the samples, for a system with a drift that keeps the length of the state | new, unproven outside ddma (2026-12-28); elementary | {doc}`../methods/wu2026pac` |
+| R-0340 | a grid model in the middle of a chain of random systems: it shows the centre of each cell, the size of the cells counts in the gap, and a run that leaves the grid counts as failed. Points of cells and sums of errors published (Lavaei et al. 2020, Sec. 6.1, Prop. 3.6) | new as a whole, reviewed (2026-12-31); elementary | {func}`~ddma.core.relation_distance`, {func}`~ddma.core.random_distance`, {func}`~ddma.core.gap_chances`, {func}`~ddma.core.chain_distances` |
 
 ## Retired IDs
 

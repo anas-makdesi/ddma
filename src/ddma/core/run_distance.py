@@ -57,8 +57,12 @@ from .finite_stochastic import (
     SetValuedTransitions,
 )
 from .guarantees import Citation, Guarantee
+from .metrics import DiscreteMetric, NormMetric, WeightedNorm
 from .metrics import metric as as_metric
+from .random_abstraction import CellOrOutside, FiniteStochasticSystem
 from .relations import Distance, Equal, RelationError
+from .sets import IndexSet
+from .systems import PointOutput
 from .timedomain import is_continuous_time
 
 __all__ = [
@@ -80,6 +84,10 @@ __all__ = [
 ]
 
 DIRECTIONS = ("one_way", "both_ways")
+_NO_AVERAGE = (
+    "a run of the real system can end early (a state without an enabled input or output); it "
+    "counts for a chance, but an average has no gap for it: use ends='stop'"
+)
 
 # --------------------------------------------------------------------------- costs of a run
 
@@ -241,12 +249,19 @@ class ComparedSystems:
     - ``start``: the two first states; None in place of a state (or of both) when the distance
       holds for the first states that a relation relates.
     - ``gap``: how the gap is measured: a :class:`~ddma.core.Metric` on the outputs, a table
-      ``gap[c, a]``, or None when the outputs are compared by equality only."""
+      ``gap[c, a]``, or None when the outputs are compared by equality only.
+    - ``every_law``: ``concrete`` is a system record with sets of laws, and the distance holds
+      for every law in them.
+    - ``counts_ends``: ``concrete`` has states without an enabled input or without an output, and
+      a run in which it reaches one before the run of ``abstract`` is over counts as a run with a
+      gap above every limit (``R-0340``, item 2)."""
 
     concrete: Any
     abstract: Any
     start: tuple = (None, None)
     gap: Any = None
+    every_law: bool = False
+    counts_ends: bool = False
 
 
 @dataclass(frozen=True, eq=False)
@@ -345,6 +360,8 @@ class GapChances:
                 "each chance has its own best way of running the systems together, so adding them "
                 "up can give too little; use shared=True or the cost LargestGap"
             )
+        if self.between is not None and self.between.counts_ends:
+            raise ValueError(_NO_AVERAGE)
         e = np.asarray(self.epsilons)
         if not (np.isfinite(largest) and largest >= 0):
             raise ValueError("largest must be a finite number >= 0")
@@ -464,7 +481,54 @@ register_distance_reader("stochastic_simulation_function", _read_whole_run)
 register_distance_reader("probabilistic_alternating_simulation", _read_exact)
 
 
-def relation_distance(abstraction, horizon: int | None) -> Guarantee:
+def _largest_offsets(metric, half) -> np.ndarray:
+    """Per row of ``half`` the largest distance between the centre of a box with these half
+    widths and a point of the box. A norm is convex, so a corner is farthest."""
+    if type(metric) in (NormMetric, WeightedNorm) or half.shape[1] <= 1:
+        return np.atleast_1d(metric.distance(half, np.zeros_like(half)))
+    if half.shape[1] > _CORNER_DIM:
+        raise ValueError(f"this norm needs the corners of the cells: at most {_CORNER_DIM} states")
+    out = np.zeros(len(half))
+    for signs in itertools.product((1.0, -1.0), repeat=half.shape[1] - 1):  # opposite ones agree
+        out = np.maximum(out, metric.distance(half * (1.0, *signs), np.zeros_like(half)))
+    return out
+
+
+#: most coordinates for which the corners of a cell are listed
+_CORNER_DIM = 16
+
+
+def _shown_at_points(abstraction, metric) -> tuple:
+    """``(real, model, radius)``: the two systems of a grid abstraction, where the real one shows
+    its state and the model the centre of the cell, and the largest distance between a state and
+    the centre of its cell (``R-0340``, item 1)."""
+    r, abstract = abstraction.relation, abstraction.abstract
+    X = getattr(r.witness, "partition", None)
+    if (
+        type(r.witness) is not CellOrOutside
+        or not isinstance(r.output_match, Equal)
+        or not getattr(X, "cells_are_boxes", False)
+        or not isinstance(abstract, FiniteStochasticSystem)
+        or abstract.model.n_states != X.n_cells + 1
+    ):
+        raise RelationError(
+            "points are for a model whose states are the cells of a grid and one state for the "
+            "outside (CellOrOutside), and whose outputs are the numbers of the cells"
+        )
+    if not metric.norm_induced:
+        raise ValueError("the size of a cell needs a distance that comes from a norm")
+    lo, hi = X.cell_boxes(np.arange(X.n_cells))
+    if not (np.all(np.isfinite(lo)) and np.all(np.isfinite(hi))):
+        raise ValueError("a cell without an end has no centre")
+    centre = lo + 0.5 * (hi - lo)
+    radius = float(_largest_offsets(metric, np.maximum(hi - centre, centre - lo)).max())
+    real = replace(abstraction.concrete, output_space=None, output_map=None)
+    shown = PointOutput(np.vstack([centre, np.full(X.ndim, np.nan)]))  # the outside shows nothing
+    model = replace(abstract, output_space=real.output_space, output_map=shown)
+    return real, model, radius
+
+
+def relation_distance(abstraction, horizon: int | None, *, points=None) -> Guarantee:
     """The relation of an :class:`~ddma.core.Abstraction`, read as a distance over ``horizon``
     steps: a guarantee with the claim :class:`RandomDistance`, for the starts that the relation
     relates. The abstraction is not changed.
@@ -479,6 +543,15 @@ def relation_distance(abstraction, horizon: int | None) -> Guarantee:
       :math:`D = 0` for :class:`Mismatch`. For the grid methods the outputs are the numbers of the
       cells: the real state is always in the cell that the abstraction names.
 
+    ``points``: a norm (a :class:`~ddma.core.Metric`, or 1, 2, "inf"), for a model on a grid. The
+    model then shows the centre of the cell instead of its number and the real system shows its
+    state, so the claim is about :class:`GapAbove` with the largest distance :math:`r` between a
+    state and the centre of its cell (``R-0340``; computed without outward rounding). The state
+    for the outside of the grid shows nothing: the run ends there. This is the first step of a
+    chain real system, grid model, smaller finite model (:func:`~ddma.core.chain_distances`);
+    the grid model with the new outputs is ``claim.between.abstract``, to be given to
+    :func:`random_distance` or :func:`gap_chances`.
+
     The claim's ``until`` says when a run ends early. A model on a grid says nothing after the grid
     is left, so for the chance of a gap at *any* step the chance of leaving has to be added.
 
@@ -490,7 +563,18 @@ def relation_distance(abstraction, horizon: int | None) -> Guarantee:
             f"no rule to read {None if r is None else r.kind!r} as a distance between random "
             f"systems; known: {', '.join(sorted(_READERS))}"
         )
+    if points is not None:
+        metric = as_metric(points)
+        real, model, radius = _shown_at_points(abstraction, metric)
     claim, sources, results = _READERS[r.kind](abstraction, horizon)
+    if points is not None:
+        claim = replace(
+            claim,
+            cost=GapAbove(radius, Distance(metric=metric)),
+            proof=f"{claim.proof}; no state is farther than {radius:g} from the centre of its cell",
+            between=ComparedSystems(real, model, gap=metric),
+        )
+        results = (*results, "R-0340")
     if claim.between is None:
         metric = getattr(r.output_match, "metric", None)
         known = isinstance(r.output_match, (Equal, Distance))
@@ -741,25 +825,29 @@ class _Game:
     shape: tuple
 
     @classmethod
-    def of(cls, concrete, abstract, gap):
+    def of(cls, concrete, abstract, gap, over_c=None, over_a=None):
+        """``over_c``, ``over_a``: where a run stays after its end, per state at which it ends;
+        a number past the last state of ``abstract`` is one more state."""
+        over_c, over_a = over_c or {}, over_a or {}
         models = _models(concrete)
         masks = [np.asarray(m.enabled_mask, bool) for m in models]
         if any(m.shape != masks[0].shape or np.any(m != masks[0]) for m in masks):
             raise ValueError("all concrete models need the same states and enabled inputs")
-        shape = (models[0].n_states, abstract.n_states)
+        shape = (models[0].n_states, max([abstract.n_states, *(q + 1 for q in over_a)]))
         if gap.shape != shape:
             raise ValueError(f"gap must have the shape {shape}: concrete, then abstract states")
-        laws = {}
+        inputs_c = [np.flatnonzero(row) for row in masks[0]]
+        inputs_a = [np.flatnonzero(row) for row in np.asarray(abstract.enabled_mask, bool)]
+        inputs_a += [np.zeros(0, int)] * (shape[1] - abstract.n_states)
+        laws_a, laws = _laws(abstract), {}
+        _stay(laws_a, inputs_a, over_a)
+        enabled = inputs_c
         for m in models:
-            for key, law in _laws(m).items():
+            inputs_c, one = list(enabled), _laws(m)
+            _stay(one, inputs_c, over_c)
+            for key, law in one.items():
                 laws.setdefault(key, []).extend(_vertices(law))
-        return cls(
-            laws,
-            _laws(abstract),
-            [np.flatnonzero(row) for row in masks[0]],
-            [np.flatnonzero(row) for row in np.asarray(abstract.enabled_mask, bool)],
-            shape,
-        )
+        return cls(laws, laws_a, inputs_c, inputs_a, shape)
 
     def reached(self, tracker, start, horizon, budget) -> tuple:
         """``(situations, programs)``: per step before the end the ``(note, c, a)`` that can occur,
@@ -886,20 +974,102 @@ class _Game:
         return best, gap
 
 
-def _prepare(concrete, abstract, gap, horizon):
-    gap = np.asarray(gap, float)
-    if gap.ndim != 2 or np.any(np.isnan(gap)) or np.any(gap < 0):
-        raise ValueError("gap must be a table of numbers >= 0")
-    return _Game.of(concrete, abstract, gap), gap, _check_horizon(horizon, none_ok=False)
+#: when a run of two finite models ends early
+_EITHER = "one of the two models reaches a state without an enabled input or without an output"
 
 
-def _start_mask(start, shape) -> np.ndarray:
+def _state_outputs(system) -> tuple:
+    """``(Y, silent, stuck)``: one row of outputs per state of a finite model, the states without
+    an output (the row is NaN, or the output map raises ValueError), and the others without an
+    enabled input. A run ends at both."""
+    model = system.stochastic_transitions()
+    rows = []
+    for q in range(model.n_states):
+        try:
+            rows.append(np.ravel(np.asarray(system.output(q), float)))
+        except ValueError:
+            rows.append(None)
+            continue
+        if np.isinf(rows[-1]).any():
+            raise ValueError(f"the output of state {q} of {system.name} is infinite")
+    known = [y for y in rows if y is not None]
+    if not known or len({y.size for y in known}) != 1:
+        raise ValueError(f"the states of {system.name} need outputs of one dimension")
+    Y = np.array([np.full(known[0].size, np.nan) if y is None else y for y in rows])
+    silent = np.isnan(Y).any(axis=1)
+    return Y, silent, ~silent & ~np.asarray(model.enabled_mask, bool).any(axis=1)
+
+
+def _stay(laws: dict, inputs: list, ended: dict) -> None:
+    """Every state ``q`` of ``ended`` goes to ``ended[q]`` under one input."""
+    for q, to in ended.items():
+        for u in inputs[q]:
+            del laws[q, u]
+        inputs[q] = np.zeros(1, int)
+        laws[q, 0] = _Law(np.array([to]), np.ones(1), np.ones(1))
+
+
+def _prepare(concrete, abstract, gap, horizon, ends="count"):
+    """``(game, table of gaps, horizon, the compared systems, until)``. For system records the
+    table can have one more column: where a run of ``abstract`` is after its last output."""
+    horizon = _check_horizon(horizon, none_ok=False)
+    if ends not in ("count", "stop"):
+        raise ValueError("ends must be 'count' or 'stop'")
+    records = [isinstance(s, FiniteStochasticSystem) for s in (concrete, abstract)]
+    if not any(records):
+        gap = np.asarray(gap, float)
+        if gap.ndim != 2 or np.any(np.isnan(gap)) or np.any(gap < 0):
+            raise ValueError("gap must be a table of numbers >= 0")
+        pair = ComparedSystems(_models(concrete), abstract, gap=gap)
+        return _Game.of(concrete, abstract, gap), gap, horizon, pair, ""
+    if not all(records):
+        raise TypeError("give two system records (FiniteStochasticSystem) or two bare models")
+    if isinstance(gap, (np.ndarray, list, tuple)):
+        raise TypeError(
+            "two system records have outputs: give a distance between them, not a table"
+        )
+    metric = as_metric(gap)
+    if not isinstance(metric, DiscreteMetric):
+        for s in (concrete, abstract):
+            if isinstance(s.output_space, IndexSet):
+                raise ValueError(
+                    f"the model {s.name} shows the numbers of its states, which have no distance; "
+                    "for a grid model use relation_distance(..., points=...).claim.between.abstract"
+                )
+    (Yc, *end_c), (Ya, silent, stuck) = _state_outputs(concrete), _state_outputs(abstract)
+    end_c = end_c[0] | end_c[1]
+    nc, na = len(Yc), len(Ya)
+    table = np.zeros((nc, na + stuck.any()))  # 0: once the model has ended, nothing counts
+    see = np.flatnonzero(~silent)  # the last output of the model still counts
+    if see.size and not end_c.all():
+        table[np.ix_(~end_c, see)] = output_gaps(Yc[~end_c], Ya[see], metric)
+    counts = ends == "count" and bool(end_c.any())
+    if counts:
+        table[np.ix_(end_c, see)] = np.inf
+    until = _STUCK if silent.any() or stuck.any() else ""
+    if ends == "stop" and end_c.any():
+        until = _EITHER
+    over = {int(q): int(q) for q in np.flatnonzero(silent)}
+    if stuck.any():
+        over |= {int(q): na for q in (*np.flatnonzero(stuck), na)}
+    models = concrete.stochastic_transitions(), abstract.stochastic_transitions()
+    game = _Game.of(*models, table, {int(q): int(q) for q in np.flatnonzero(end_c)}, over)
+    pair = ComparedSystems(concrete, abstract, gap=metric, every_law=True, counts_ends=counts)
+    return game, table, horizon, pair, until
+
+
+def _n_states(system) -> int:
+    return getattr(system, "model", system).n_states
+
+
+def _start_mask(start, shape, states) -> np.ndarray:
+    """The first pairs in a table of ``shape`` whose systems have ``states`` states."""
     mask = np.zeros(shape, bool)
     if start is None:
         mask[:] = True
         return mask
     c, a = start
-    if not (0 <= c < shape[0] and 0 <= a < shape[1]):
+    if not (0 <= c < states[0] and 0 <= a < states[1]):
         raise ValueError("start must be a pair (concrete state, abstract state)")
     mask[c, a] = True
     return mask
@@ -940,6 +1110,7 @@ class FiniteDistance:
     horizon: int
     direction: str = "one_way"
     between: ComparedSystems | None = field(default=None, repr=False)
+    until: str = ""
 
     def guarantee(self, c: int, a: int) -> Guarantee:
         """The guarantee for the concrete start ``c`` and the abstract start ``a``."""
@@ -949,7 +1120,7 @@ class FiniteDistance:
         pair = self.between and replace(self.between, start=(int(c), int(a)))
         low = max(0.0, value - self.error)
         claim = RandomDistance(
-            self.cost, self.horizon, value, low, self.direction, _PROOF, between=pair
+            self.cost, self.horizon, value, low, self.direction, _PROOF, self.until, pair
         )
         return Guarantee(
             claim,
@@ -968,6 +1139,7 @@ def random_distance(
     *,
     start=None,
     both_ways: bool = False,
+    ends: str = "count",
     max_programs: int = 200_000,
 ) -> FiniteDistance:
     """The distance between two small finite models over ``horizon`` steps (module docstring;
@@ -981,6 +1153,18 @@ def random_distance(
     - ``abstract``: :class:`~ddma.core.MarkovTransitions`,
       :class:`~ddma.core.IntervalTransitions` or :class:`~ddma.core.SetValuedTransitions`.
     - ``gap``: the table ``gap[c, a]`` of the gaps between the outputs (:func:`output_gaps`).
+    - Instead of two bare models, ``concrete`` and ``abstract`` may be two
+      :class:`~ddma.core.FiniteStochasticSystem` with outputs, and ``gap`` a distance between
+      outputs (a :class:`~ddma.core.Metric`, or 1, 2, "inf"). Use this when ``concrete`` is a grid
+      model that shows points (:func:`relation_distance` with ``points``).
+    - ``ends`` (system records only): what happens at a state without an enabled input or without
+      an output, such as the outside of a grid (``R-0340``, item 2). Once ``abstract`` is in such a
+      state, nothing counts any more after its last output (``until`` says so). If ``concrete``
+      reaches one before,
+      ``"count"`` takes the run for one with a gap above every limit, which needs a cost that is
+      a chance; ``"stop"`` stops counting there too. With ``"stop"`` the answers may steer
+      ``concrete`` into such a state to make the number small, and the chance of
+      that has to be known when a goal is carried over.
     - ``cost``: what a pair of runs costs, default :class:`LargestGap`.
     - ``both_ways``: the larger of this number and the one with the systems exchanged. Both models
       then need exact probabilities and no disturbance.
@@ -989,39 +1173,50 @@ def random_distance(
     Every state that a run can reach before its end needs an enabled input. The controller's
     answers are not randomised: a randomised answer that is drawn together with the next states
     could give a smaller number. Needs SciPy."""
-    game, gap, horizon = _prepare(concrete, abstract, gap, horizon)
+    game, gap, horizon, between, until = _prepare(concrete, abstract, gap, horizon, ends)
+    if both_ways and (until or between.counts_ends):
+        raise ValueError("both ways needs two models whose runs do not end early")
     cost = LargestGap() if cost is None else cost
-    mask = _start_mask(start, gap.shape)
+    if between.counts_ends and type(cost) not in (GapAbove, Mismatch):
+        raise ValueError(_NO_AVERAGE)
+    states = (gap.shape[0], _n_states(abstract))
+    mask = _start_mask(start, gap.shape, states)
     tracker = cost.tracker(gap)
     reached, used = game.reached(tracker, mask, horizon, max_programs)
     if both_ways:
-        back = _Game.of(abstract, _exchangeable(concrete, abstract), gap.T)
+        back = _Game.of(*_exchanged(concrete, abstract), gap.T)
         turned = cost.tracker(gap.T)
         reached_back, _ = back.reached(turned, mask.T, horizon, max_programs - used)
     values, error, _ = _solve(game, tracker, mask, reached)
     if both_ways:
         other, e, _ = _solve(back, turned, mask.T, reached_back)
         values, error = np.maximum(values, other.T), max(error, e)
-    between = ComparedSystems(_models(concrete), abstract, gap=gap)
     direction = "both_ways" if both_ways else "one_way"
-    return FiniteDistance(values, float(error), cost, horizon, direction, between)
+    values = values[:, : states[1]]
+    return FiniteDistance(values, float(error), cost, horizon, direction, between, until)
 
 
 def _results(between) -> tuple:
     """Sets of laws on the real side rest on R-0244 too."""
-    exact = between is None or all(isinstance(m, MarkovTransitions) for m in between.concrete)
-    return ("R-0242",) if exact else ("R-0242", "R-0244")
+    if between is None:
+        return ("R-0242",)
+    records = isinstance(between.concrete, FiniteStochasticSystem)
+    models = (between.concrete.model,) if records else between.concrete
+    exact = all(isinstance(m, MarkovTransitions) for m in models)
+    return ("R-0242", *(() if exact else ("R-0244",)), *(("R-0340",) if records else ()))
 
 
-def _exchangeable(concrete, abstract):
-    """The concrete model as one model, if the two systems can change places."""
+def _exchanged(concrete, abstract):
+    """``(abstract, concrete)`` as bare models, if the two systems can change places."""
+    if isinstance(concrete, FiniteStochasticSystem):
+        concrete, abstract = concrete.stochastic_transitions(), abstract.stochastic_transitions()
     models = _models(concrete)
     if len(models) != 1 or not all(isinstance(m, MarkovTransitions) for m in (*models, abstract)):
         raise TypeError(
             "both ways needs two models with exact probabilities and no disturbance, so that each "
             "can take the place of the other"
         )
-    return models[0]
+    return abstract, models[0]
 
 
 def gap_chances(
@@ -1033,6 +1228,7 @@ def gap_chances(
     epsilons: Sequence[float] | None = None,
     *,
     shared: bool = False,
+    ends: str = "count",
     max_programs: int = 200_000,
 ) -> Guarantee:
     """The chance that the gap is ever above each of ``epsilons`` within ``horizon`` steps from
@@ -1044,14 +1240,16 @@ def gap_chances(
     average of the largest gap. The entries are then valid together and may be added up
     (:meth:`GapChances.average_bound`), but each may be larger than its smallest value. The other
     arguments are those of :func:`random_distance`."""
-    game, gap, horizon = _prepare(concrete, abstract, gap, horizon)
-    mask = _start_mask(start, gap.shape)
+    game, gap, horizon, pair, until = _prepare(concrete, abstract, gap, horizon, ends)
+    mask = _start_mask(start, gap.shape, (gap.shape[0], _n_states(abstract)))
     if start is None:
         raise ValueError("give one start (concrete state, abstract state)")
     if epsilons is None:
         epsilons = np.append(gap[np.isfinite(gap)], 0.0)
     eps = np.unique(np.asarray(epsilons, float))
     if shared:
+        if pair.counts_ends:
+            raise ValueError(_NO_AVERAGE)
         tracker = LargestGap().tracker(gap)
         sides = tracker.final[None, :] > eps[:, None]
         if sides.size * gap.size > _TABLE:
@@ -1066,9 +1264,9 @@ def gap_chances(
             max_programs -= used
             games.append((tracker, reached))
         chances = [_solve(game, t, mask, reached)[0][tuple(start)] for t, reached in games]
-    pair = ComparedSystems(_models(concrete), abstract, (int(start[0]), int(start[1])), gap)
+    pair = replace(pair, start=(int(start[0]), int(start[1])))
     values = tuple(np.clip(chances, 0.0, 1.0))
-    claim = GapChances(tuple(eps), values, horizon, shared, between=pair)
+    claim = GapChances(tuple(eps), values, horizon, shared, until=until, between=pair)
     return Guarantee(
         claim,
         sources=_GAME_SOURCES,
