@@ -339,13 +339,14 @@ class CompatibleModel:
             est.update(Z[:, f], Y[:, i])
         return self
 
-    def learn(self, X, U, Xnext, window=None) -> list:
+    def learn(self, X, U, Xnext, window=None, times=None) -> list:
         """Online step: windowed model update (``window`` cells, default the estimate's),
         then the estimates. Returns the model's changed cell blocks
-        ``[(features, first, last), ...]`` (for :meth:`IncrementSafety.grow`)."""
+        ``[(features, first, last), ...]`` (for :meth:`IncrementSafety.grow`). ``times``: the
+        dates of the transitions, for a model with a limit on the change."""
         w = self.window if window is None else window
         before = len(self.model.changed_boxes)
-        self.model.update_local(X, U, Xnext, w)
+        self.model.update_local(X, U, Xnext, w, times=times)
         changed = self.model.changed_boxes[before:]
         Z, Y = self._targets(X, U, Xnext)
         for i, ((f, _), est) in enumerate(zip(self.model.components, self.estimates)):
@@ -991,11 +992,12 @@ class LearningMPC:
         u = np.asarray(step.u, float)
         return u if self.input_floor is None else np.maximum(u, self.input_floor)
 
-    def learn(self, x, u, x_next) -> None:
+    def learn(self, x, u, x_next, times=None) -> None:
         """Take the transition ``(x, u, x_next)`` into the over-approximation (windowed
         update, ADHS eqs. (9)-(10)) and the estimate (Sec. 4.2), then grow the safety
         controller (Alg. 1). ``x_next`` as observed, before any reduction of periodic
-        coordinates. Does nothing when ``learning`` is off."""
+        coordinates. ``times``: its date, for a model with a limit on the change. Does nothing
+        when ``learning`` is off."""
         import time
 
         if not self.learning:
@@ -1004,7 +1006,7 @@ class LearningMPC:
         cm, model = self.model, self.model.model
         t0 = time.perf_counter()
         before = len(model.changed_boxes)
-        model.update_local(x, u, xn, cm.window)
+        model.update_local(x, u, xn, cm.window, times=times)
         changed = model.changed_boxes[before:]
         t1 = time.perf_counter()
         Z, Y = model._component_data(x, u, xn)

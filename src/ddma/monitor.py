@@ -63,6 +63,16 @@ point is trusted (unless it is itself quarantined).
 widens while the needed change stays within a limit, and falls back beyond it. After a
 widening the model must be refit from :meth:`AssumptionMonitor.data`.
 
+**Systems that change while they run** (``change=``, a :class:`ddma.core.ChangeLimit`, with a
+date for every point). Two points of different dates may then differ by :math:`\\rho_i(t_a, t_b)`
+more: that amount is added to the right-hand side of (*), so an old and a new measurement contradict
+each other only when they differ by more than the system can have changed in between (new,
+R-0248). When a pair still conflicts, the limit (or another assumption) is wrong and
+the point with the *later* date is trusted: the older ones are set aside (of two with the same
+date, the one that arrived last). A point comes back when all points it contradicted are set aside
+themselves. Every result that rests on
+the limit is then without proof. With the limit 0 everything is as for a fixed system.
+
 Example::
 
     print(ddma.check_data(Z, Y, w_lo=w_lo, w_hi=w_hi, signs=signs).report())
@@ -84,6 +94,7 @@ import numpy as np
 
 from . import _monitor_kernels as _np_kernels
 from ._deprecation import deprecated_attribute, renamed_keywords
+from .core.bound.change import ChangeLimit, ValidDates, as_dates
 from .methods.partitioned import _core
 from .numerics._signs import normalize_signs
 
@@ -123,6 +134,41 @@ def _kernels(backend):
     if backend == "cpp" and _core is None:
         raise RuntimeError("compiled kernel ddma._core is not installed")
     return _np_kernels if (backend == "numpy" or _core is None) else _core
+
+
+def _clock_columns(change, m):
+    """The outputs whose limit on the change is not 0. Each gets one more input, its clock
+    :math:`C_i(t)`, with the slopes [-1, 1]: :math:`s(C_i(t_a) - C_i(t_b)) = \\rho_i(t_a, t_b)`."""
+    if change is None:
+        return np.zeros(0, np.intp)
+    change.outputs(m)
+    total = change.rate + sum((s for _, s in change.jumps), np.zeros(()))
+    return np.flatnonzero(np.broadcast_to(total, (m,)) > 0)
+
+
+def _with_clocks(lo, hi, cols):
+    """The slope intervals with one more column per clock."""
+    if not cols.size:
+        return lo, hi
+    one = (np.arange(lo.shape[0])[:, None] == cols[None, :]).astype(float)
+    return np.ascontiguousarray(np.hstack([lo, -one])), np.ascontiguousarray(np.hstack([hi, one]))
+
+
+def _change_need(need, lo, hi, theta, tol, change, z, y, t, Z, Y, T):
+    """Fold the point (z, y) of date ``t`` against the rows of Z, Y into ``need`` (in place):
+    the factor by which the limit on the change must grow to explain the conflicts, ``nan`` when
+    it cannot (a conflict within which nothing may change). ``z``, ``Z``, ``lo``, ``hi`` include
+    the clocks. Returns the mask of the rows in conflict."""
+    bad = np.zeros(Z.shape[0], bool)
+    rho = change.between(T, t, y.size)
+    for i in range(y.size):
+        g = np.maximum(*_np_kernels.pair_gaps(lo, hi, theta, i, z, y, Z, Y))
+        v = g > tol
+        if v.any():
+            r = rho[v, i]
+            need[i] = np.nan if np.any(r == 0) else np.maximum(need[i], (1 + g[v] / r).max())
+            bad |= v
+    return bad
 
 
 def _merge_need(need, width, nlo, nhi, theta):
@@ -179,6 +225,18 @@ def _explain(i, need, theta, slope_lo, slope_hi, tol, out, inp):
     if ruled:
         lines.append("  Cannot explain the data on their own: " + ", ".join(ruled) + ".")
     return lines
+
+
+def _explain_change(i, need, lines):
+    """Add the limit on the change to the lines of :func:`_explain`."""
+    c = need.get("change")
+    if c is None or c[i] == 1.0:
+        return lines
+    if np.isnan(c[i]):
+        return lines + ["  A larger limit on the change cannot explain the data on its own."]
+    return lines + [
+        f"  A limit on the change {c[i]:.4g} times as large would also make all data consistent."
+    ]
 
 
 def _names(names, prefix):
@@ -244,9 +302,10 @@ class DataCheck:
                 f"{out(i)}: {self.violating[i]} conflicting pairs, worst "
                 f"{self.worst[i]:.4g} beyond the assumptions (points {a} and {b})."
             )
-            lines += _explain(
+            ex = _explain(
                 i, self.needed, self.theta, self.slope_lo, self.slope_hi, self.tol, out, inp
             )
+            lines += _explain_change(i, self.needed, ex)
         if not self.ok:
             s = self.suspects(5)
             lines.append(
@@ -270,6 +329,8 @@ def check_data(
     backend: str = "auto",
     input_names=None,
     output_names=None,
+    times=None,
+    change=None,
 ) -> DataCheck:
     """Check every pair of data points against the assumptions, before learning.
 
@@ -278,7 +339,9 @@ def check_data(
     models). R: (K, m), or (K,) for one output. Exact: every conflicting pair is found.
     ``prune`` skips cells of a grid in which no pair can conflict (same result, less work).
     Runs in the C++ core on all cores (``ddma.set_num_threads``); ``backend="numpy"``
-    checks all pairs in NumPy (slow, same result).
+    checks all pairs in NumPy (slow, same result). ``times``, ``change``: the dates of the points
+    and the limit on the change, for a system that changes (module docstring); ``needed`` then has
+    the entry ``"change"``, the factor by which that limit must grow.
     """
     Z = np.ascontiguousarray(np.atleast_2d(np.asarray(Z, float)))
     R = np.asarray(R, float)
@@ -303,11 +366,26 @@ def check_data(
     if np.any(theta < 0):
         raise ValueError("disturbance bounds must satisfy w_lo <= w_hi")
     kern = _kernels(backend)
+    change = ChangeLimit.of(change)
+    cols = _clock_columns(change, m)
+    elo, ehi = _with_clocks(lo, hi, cols)
+    if change is not None:
+        if times is None:
+            raise ValueError("a limit on the change needs the date of every point (times)")
+        times = as_dates(times, K)
+        Z = np.ascontiguousarray(np.hstack([Z, change.clock(times, times.min(), m)[:, cols]]))
     need, count, worst, pair, conflicts, pairs = kern.monitor_all(
-        lo, hi, theta, float(tol), Z, R, bool(prune)
+        elo, ehi, theta, float(tol), Z, R, bool(prune)
     )
-    width, nlo, nhi = theta.copy(), lo.copy(), hi.copy()
+    width, nlo, nhi = theta.copy(), elo.copy(), ehi.copy()
     _merge_need(need, width, nlo, nhi, theta)
+    needed = {"width": width, "slope_lo": nlo[:, :n], "slope_hi": nhi[:, :n]}
+    if change is not None:
+        needed["change"] = np.ones(m)
+        for q in np.flatnonzero(np.asarray(conflicts)):
+            _change_need(
+                needed["change"], elo, ehi, theta, tol, change, Z[q], R[q], times[q], Z, R, times
+            )
     return DataCheck(
         ok=not np.any(count),
         n_points=K,
@@ -316,7 +394,7 @@ def check_data(
         worst=np.asarray(worst),
         worst_pair=np.asarray(pair),
         conflicts=np.asarray(conflicts),
-        needed={"width": width, "slope_lo": nlo, "slope_hi": nhi},
+        needed=needed,
         slope_lo=lo,
         slope_hi=hi,
         theta=theta,
@@ -386,6 +464,9 @@ class AssumptionMonitor:
     input_names, output_names : used in :meth:`report`.
     seed : seed of the level-2 samples (same samples in Python and MATLAB).
     backend : ``"auto"`` (C++ if installed), ``"cpp"`` or ``"numpy"`` (same results).
+    change : limit on how much the system can differ between two dates (a
+        :class:`ddma.core.ChangeLimit`, or a rate), for a system that changes; every call that
+        gives data then needs their dates ``times``. None or 0: a fixed system.
     """
 
     # deprecated names (roadmap M1.6)
@@ -419,10 +500,17 @@ class AssumptionMonitor:
         output_names=None,
         seed: int = 0,
         backend: str = "auto",
+        change=None,
     ):
-        self.slope_lo, self.slope_hi = _slopes(slope_lo, slope_hi, m)
-        self.slope_lo, self.slope_hi = self.slope_lo.copy(), self.slope_hi.copy()
-        mm, n = self.slope_lo.shape
+        lo, hi = _slopes(slope_lo, slope_hi, m)
+        mm, self._n = lo.shape
+        self.change = ChangeLimit.of(change)
+        self._clocks = _clock_columns(self.change, mm)  # outputs with a clock (see there)
+        lo, hi = _with_clocks(lo, hi, self._clocks)
+        self._lo, self._hi = lo.copy(), hi.copy()  # slopes of all inputs, then of the clocks
+        n = lo.shape[1]
+        self.valid_dates = None  # dates for which model_bounds hold (None: always)
+        self._origin = None  # date from which the clocks count
         self.w_lo = np.broadcast_to(np.asarray(w_lo, float), (mm,)).copy()
         self.w_hi = np.broadcast_to(np.asarray(w_hi, float), (mm,)).copy()
         if np.any(self.w_lo > self.w_hi):
@@ -452,6 +540,7 @@ class AssumptionMonitor:
         self._Zb = np.empty((64, n))
         self._Yb = np.empty((64, mm))
         self._ib = np.empty(64, np.int64)
+        self._tb = np.zeros(64)  # dates (unused for a fixed system)
         self._st = np.zeros(64, np.uint8)
         self._K = 0
         self._n_seed = 0
@@ -482,7 +571,7 @@ class AssumptionMonitor:
 
     @classmethod
     @renamed_keywords(Y="R")
-    def for_model(cls, model, Z=None, R=None, **kwargs):
+    def for_model(cls, model, Z=None, R=None, *, times=None, **kwargs):
         """Monitor of a ddma model, seeded with the data (Z, R) it was learned from.
 
         ``model``: :class:`ddma.MinimalSimulatingMap` (its data are used when Z is None),
@@ -494,7 +583,9 @@ class AssumptionMonitor:
         and "lin_mono", [J_lo, J_hi] for the growth methods; zero outside ``features``.
         Monotone models can only widen the disturbance. Models learned from data read with an
         error (R-0206) are refused: the checks take every point as exact and would report
-        violations that are only sensor errors.
+        violations that are only sensor errors. A :class:`ddma.BoundedDerivativeModel` with a limit
+        on the change brings that limit along; ``times`` are then the dates of (Z, R), and the
+        model's cell bounds are used only at the dates for which the model holds.
         """
         from .methods.bounded_derivatives import BoundedDerivativeModel
         from .methods.growth import GrowthMap
@@ -506,6 +597,11 @@ class AssumptionMonitor:
                 "this model was learned from data read by a sensor with an error; the monitor "
                 "takes its points as exact and would raise false alarms"
             )
+        if kwargs.get("change") is not None:
+            raise ValueError(
+                "the limit on the change comes from the model: build the model with change="
+            )
+        kwargs.pop("change", None)
         if isinstance(model, (MinimalSimulatingMap, PartitionedSimulatingMap)):
             if kwargs.get("widen", "disturbance") != "disturbance":
                 raise ValueError(
@@ -561,28 +657,62 @@ class AssumptionMonitor:
 
             kw = dict(model_bounds=mb, inside=model.partition.contains)
             kwargs.setdefault("g", gfun)
-            mon = cls(lo, hi, model.w_lo, model.w_hi, **kw, **kwargs)
+            mon = cls(lo, hi, model.w_lo, model.w_hi, **kw, **kwargs, change=model.change)
+            mon.valid_dates = model.valid_dates
         else:
             raise TypeError(f"no monitor for {type(model).__name__}")
         if Z is not None:
-            mon.add(Z, R)
+            mon.add(Z, R, times)
         return mon
 
-    def set_model(self, model_bounds: Optional[Callable], inside: Optional[Callable] = None):
-        """Use new model bounds (e.g. after a refit); clears :attr:`needs_refit`."""
+    def set_model(
+        self,
+        model_bounds: Optional[Callable],
+        inside: Optional[Callable] = None,
+        valid_dates=None,
+    ):
+        """Use new model bounds (e.g. after a refit); clears :attr:`needs_refit`.
+        ``valid_dates``: the dates for which they hold (:class:`ddma.core.ValidDates`), needed
+        with a limit on the change (``model.valid_dates``)."""
+        if self.change is not None and model_bounds is not None and valid_dates is None:
+            raise ValueError(
+                "the monitor has a limit on the change: give the dates for which the new model "
+                "holds (valid_dates=model.valid_dates)"
+            )
+        if valid_dates is not None and not isinstance(valid_dates, ValidDates):
+            valid_dates = ValidDates(*valid_dates)
         self.model_bounds, self.inside = model_bounds, inside
+        self.valid_dates = valid_dates
         self.needs_refit = False
 
     # ------------------------------------------------------------------ properties
     @property
+    def slope_lo(self) -> np.ndarray:
+        """Lower slope bounds (m, n) (a view)."""
+        return self._lo[:, : self._n]
+
+    @slope_lo.setter
+    def slope_lo(self, value):
+        self._lo[:, : self._n] = value
+
+    @property
+    def slope_hi(self) -> np.ndarray:
+        """Upper slope bounds (m, n) (a view)."""
+        return self._hi[:, : self._n]
+
+    @slope_hi.setter
+    def slope_hi(self, value):
+        self._hi[:, : self._n] = value
+
+    @property
     def m(self) -> int:
         """Number of outputs."""
-        return self.slope_lo.shape[0]
+        return self._lo.shape[0]
 
     @property
     def n(self) -> int:
         """Number of inputs."""
-        return self.slope_lo.shape[1]
+        return self._n
 
     @property
     def theta(self) -> np.ndarray:
@@ -619,7 +749,7 @@ class AssumptionMonitor:
         """Storage for at least ``cap`` points (copies once if it must grow)."""
         if cap <= self._Zb.shape[0]:
             return
-        for name in ("_Zb", "_Yb", "_ib", "_st"):
+        for name in ("_Zb", "_Yb", "_ib", "_st", "_tb"):
             old = getattr(self, name)
             new = np.zeros((cap,) + old.shape[1:], old.dtype)
             new[: self._K] = old[: self._K]
@@ -629,12 +759,13 @@ class AssumptionMonitor:
             nxt[: self._K] = self._grid[9][: self._K]
             self._grid = self._grid[:9] + (nxt,)
 
-    def _append(self, Z, Y, ids, status):
+    def _append(self, Z, Y, ids, status, times=0.0):
         k = Z.shape[0]
         if self._K + k > self._Zb.shape[0]:
             self._reserve(max(2 * self._Zb.shape[0], self._K + k))
         a, b = self._K, self._K + k
         self._Zb[a:b], self._Yb[a:b], self._ib[a:b], self._st[a:b] = Z, Y, ids, status
+        self._tb[a:b] = times
         self._K = b
         if self._grid is not None:
             for t in range(a, b):
@@ -644,20 +775,48 @@ class AssumptionMonitor:
         """Stored data (Z, Y), e.g. for a refit: clean points only, or all with
         ``quarantined=True``."""
         keep = slice(None) if quarantined else (self._st[: self._K] != 2)
-        return self._Zb[: self._K][keep].copy(), self._Yb[: self._K][keep].copy()
+        return self._Zb[: self._K, : self._n][keep].copy(), self._Yb[: self._K][keep].copy()
+
+    def times(self, quarantined: bool = False):
+        """The dates of the points of :meth:`data`, None for a fixed system."""
+        if self.change is None:
+            return None
+        keep = slice(None) if quarantined else (self._st[: self._K] != 2)
+        return self._tb[: self._K][keep].copy()
 
     def quarantine(self) -> dict:
         """The quarantined points: ``ids`` (seed: negative; checked: transition index),
-        ``Z``, ``Y`` and the ``violations`` that put them there."""
+        ``Z``, ``Y`` and the ``violations`` that put them there; ``times`` for a system that
+        changes."""
         q = np.flatnonzero(self._st[: self._K] == 2)
         ids = self._ib[q].copy()
         s = set(ids.tolist())
         return {
             "ids": ids,
-            "Z": self._Zb[q].copy(),
+            "Z": self._Zb[q, : self._n].copy(),
             "Y": self._Yb[q].copy(),
-            "violations": [v for v in self.violations if v.index in s],
+            "violations": [
+                v
+                for v in self.violations
+                if v.index in s or (self.change is not None and v.witness in s)
+            ],
+            **({} if self.change is None else {"times": self._tb[q].copy()}),
         }
+
+    def _dated(self, Z, times):
+        """``(Z with the clocks, dates)`` of new points; for a fixed system ``(Z, zeros)``."""
+        k = Z.shape[0]
+        if self.change is None:
+            return Z, np.zeros(k)
+        if times is None:
+            raise ValueError("the monitor has a limit on the change: give the dates (times)")
+        times = as_dates(times, k)
+        if self._origin is None and k:
+            self._origin = float(times[0])
+        if not k:
+            return np.zeros((0, self._lo.shape[1])), times
+        clock = self.change.clock(times, self._origin, self.m)[:, self._clocks]
+        return np.hstack([Z, clock]), times
 
     def _as_data(self, Z, Y):
         Z = np.atleast_2d(np.asarray(Z, float))
@@ -673,18 +832,20 @@ class AssumptionMonitor:
         return Z, Y
 
     @renamed_keywords(Y="R")
-    def add(self, Z, R):
+    def add(self, Z, R, times=None):
         """Store data without checking them (e.g. the data the model was learned from;
         check those with :func:`check_data`). Pending full checks are run first. Room is
-        reserved for at least half as many new points, so a run does not trigger a copy."""
+        reserved for at least half as many new points, so a run does not trigger a copy.
+        ``times``: the dates of the points, needed with a limit on the change."""
         Z, R = self._as_data(Z, R)
+        Z, times = self._dated(Z, times)
         if self.pending:
             self.flush()
         k = Z.shape[0]
         # room for at least half as many new points: no copy (time spike) during a run
         K2 = self._K + k
         self._reserve(K2 + max(4096, K2 // 2))
-        self._append(Z, R, -(self._n_seed + 1 + np.arange(k)), 0)
+        self._append(Z, R, -(self._n_seed + 1 + np.arange(k)), 0, times)
         self._n_seed += k
         self._pending_from = self._K
         self.rebuild_index()
@@ -708,7 +869,7 @@ class AssumptionMonitor:
         cdim, glo, ginv, zlo, zhi, ylo, yhi, cnt, head, nxt = self._grid
         z, y = self._Zb[k], self._Yb[k]
         c = 0
-        for j in range(self.n):
+        for j in range(z.size):
             t = 0
             if cdim[j] > 1:
                 u = np.floor((z[j] - glo[j]) * ginv[j])
@@ -723,7 +884,7 @@ class AssumptionMonitor:
         head[c] = k
 
     # ------------------------------------------------------------------ checks
-    def observe(self, X, U, Xnext):
+    def observe(self, X, U, Xnext, times=None):
         """:meth:`check` for transitions (x, u, x'): z = (x, u)[features], y = x' - g(x, u)."""
         X = np.atleast_2d(np.asarray(X, float))
         U = np.atleast_2d(np.asarray(U, float))
@@ -732,7 +893,7 @@ class AssumptionMonitor:
         Y = Xn if self.g is None else Xn - self.g(X, U)
         if self.features is not None:
             Z = Z[:, list(self.features)]
-        return self.check(Z, Y)
+        return self.check(Z, Y, times)
 
     def _sample(self, V):
         """S indices in [0, V) from the MINSTD sequence (same in Python and MATLAB)."""
@@ -749,23 +910,40 @@ class AssumptionMonitor:
         return u % V
 
     @renamed_keywords(Y="R")
-    def check(self, Z, R) -> list:
+    def check(self, Z, R, times=None) -> list:
         """Check new transitions one by one, store them, and respond. Returns the
         violations found during this call (with ``full="later"``: levels 1 and 2 only;
-        :meth:`flush` runs level 3)."""
+        :meth:`flush` runs level 3). ``times``: the dates of the transitions (the moments they
+        start), needed with a limit on the change."""
         Z, R = self._as_data(Z, R)
+        Z, times = self._dated(Z, times)
         found = []
         for k in range(Z.shape[0]):
-            found += self._check_one(Z[k], R[k])
+            found += self._check_one(Z[k], R[k], float(times[k]))
         return found
 
-    def _check_one(self, z, y):
+    def _model_applies(self, x, t) -> bool:
+        """Whether the model's bounds say something about the point ``x`` at the date ``t``."""
+        if self.model_bounds is None:
+            return False
+        if self.valid_dates is not None and not self.valid_dates.contains(t):
+            if t > self.valid_dates.last and not self.needs_refit:
+                self.needs_refit = True
+                self.notes.append(
+                    f"the model holds {self.valid_dates.describe()}; a transition of date "
+                    f"{t:.12g} is later: build a model for a later period"
+                )
+            return False
+        return self.inside is None or bool(self.inside(x[None])[0])
+
+    def _check_one(self, z, y, t=0.0):
         idx = self.n_checked
         this = []
         theta = self.theta
         # level 1: the model's bounds at the point's cell
-        if self.model_bounds is not None and (self.inside is None or bool(self.inside(z[None])[0])):
-            lo, hi = self.model_bounds(z[None])
+        x = z[: self._n]
+        if self._model_applies(x, t):
+            lo, hi = self.model_bounds(x[None])
             gap = np.maximum(np.asarray(lo, float).ravel() - y, y - np.asarray(hi, float).ravel())
             for i in np.flatnonzero(gap > self.tol):
                 this.append(Violation(idx, int(i), "cells", float(gap[i]), None, idx))
@@ -775,8 +953,8 @@ class AssumptionMonitor:
         if self.full == "later" and self.sample > 0 and V > 0:
             sidx = self._sample(V)
             need, worst, wit = self._kern.monitor_list(
-                self.slope_lo,
-                self.slope_hi,
+                self._lo,
+                self._hi,
                 theta,
                 self.tol,
                 self._Zb[:V],
@@ -795,8 +973,9 @@ class AssumptionMonitor:
                             idx, int(i), "sample", float(worst[i]), int(self._ib[wit[i]]), idx
                         )
                     )
-        # store (quarantined if levels 1-2 caught it)
-        self._append(z[None], y[None], [idx], 2 if this else 0)
+        # store (quarantined if levels 1-2 caught it; in a system that changes the full check
+        # decides which points are too old)
+        self._append(z[None], y[None], [idx], 2 if this and self.change is None else 0, t)
         self.n_checked += 1
         if self._grid is not None and self._K > 2 * self._grid_K:
             self.rebuild_index()
@@ -804,7 +983,10 @@ class AssumptionMonitor:
             self.rebuild_index()
         # level 3 in the same step
         if self.full == "step":
-            this += self._full_check()
+            full = self._full_check()
+            if self.change is not None:  # name the older point rather than the model's cell
+                this = [v for v in this if v.output not in {f.output for f in full}]
+            this += full
         if this:
             self._record(this)
             self._respond(this)
@@ -818,8 +1000,8 @@ class AssumptionMonitor:
             return []
         theta = self.theta
         need, worst, wit, inr, gaps, _pairs = self._kern.monitor_full(
-            self.slope_lo,
-            self.slope_hi,
+            self._lo,
+            self._hi,
             theta,
             self.tol,
             self._Zb[:last],
@@ -832,6 +1014,17 @@ class AssumptionMonitor:
         )
         _merge_need(need, self._need_width, self._need_lo, self._need_hi, theta)
         found_at = self.n_checked - 1
+        if self.change is not None:
+            bad = np.any(need[0])
+            late = set(inr[:, 0].tolist()) if bad else ()
+            hits = [
+                q
+                for q in range(first, last)
+                if bad and (q in late or np.any(worst[q - first] > self.tol) or self._any_aside(q))
+            ]
+            out = [v for q in hits for v in self._set_aside(q, theta, found_at)]
+            self._pending_from = last
+            return self._name_witness(out)
         out = []
         r = 0
         R = inr.shape[0]
@@ -862,6 +1055,65 @@ class AssumptionMonitor:
         self._pending_from = last
         return out
 
+    def _any_aside(self, q) -> bool:
+        """Whether an earlier point is quarantined: a conflict with it is not among the clean
+        ones the kernel reports, but counts for :meth:`needed`."""
+        return bool(np.any(self._st[:q] == 2))
+
+    def _set_aside(self, q, theta, found_at) -> list:
+        """Level 3 of the stored point ``q`` in a system that changes: the points with an older
+        date that contradict it are quarantined; it is itself when a clean one of the same or a
+        later date contradicts it."""
+        Z, Y, T = self._Zb[:q], self._Yb[:q], self._tb[:q]
+        z, y, t = self._Zb[q], self._Yb[q], self._tb[q]
+        args = (self._lo, self._hi, theta, self.tol, self.change, z, y, t)
+        bad = _change_need(self._need_change, *args, Z, Y, T) & (self._st[:q] == 0)
+        k = np.flatnonzero(bad)
+        if not k.size:
+            return []
+        self.needs_refit = True  # also when the violation is known already (set_model since)
+        if np.any(T[k] >= t):
+            self._st[q] = 2
+        else:
+            self._st[k] = 2
+            self._take_back(q, k)
+        out = []
+        for i in range(self.m):
+            g = np.maximum(*_np_kernels.pair_gaps(self._lo, self._hi, theta, i, z, y, Z[k], Y[k]))
+            j = int(np.argmax(g))
+            if g[j] > self.tol:
+                ids = int(self._ib[q]), int(self._ib[k[j]])
+                out.append(Violation(ids[0], i, "full", float(g[j]), ids[1], found_at))
+        return out
+
+    def _take_back(self, q, gone):
+        """The points ``gone`` were just quarantined. Quarantined points that conflicted with
+        them, and with no point that is still clean, are clean again (newest first)."""
+        rest = (self._lo, self._hi, self.theta, self.tol, self.change)
+
+        def conflict(p, rows):
+            stored = self._Zb[rows], self._Yb[rows], self._tb[rows]
+            point = self._Zb[p], self._Yb[p], self._tb[p]
+            return bool(_change_need(np.ones(self.m), *rest, *point, *stored).any())
+
+        aside = np.setdiff1d(np.flatnonzero(self._st[:q] == 2), gone)
+        for p in aside[np.argsort(-self._tb[aside], kind="stable")]:
+            if conflict(p, gone) and not conflict(p, np.flatnonzero(self._st[: q + 1] != 2)):
+                self._st[p] = 0
+
+    def _name_witness(self, viols) -> list:
+        """The violations that are new. One that the cells or the sample had already reported
+        is replaced in the list by its full check, which names the older point."""
+        known = {(v.index, v.output): j for j, v in enumerate(self.violations) if v.level != "full"}
+        new = []
+        for v in viols:
+            j = known.get((v.index, v.output))
+            if j is None:
+                new.append(v)
+            else:
+                self.violations[j] = v
+        return new
+
     def flush(self) -> list:
         """Run the full check (level 3) of all pending points now, record and respond.
         Returns the violations found."""
@@ -873,6 +1125,8 @@ class AssumptionMonitor:
 
     def _record(self, viols):
         self.violations.extend(viols)
+        if self.change is not None:
+            self.needs_refit = True  # an assumption is wrong, so the model has lost its proof
         for idx in sorted({v.index for v in viols}):
             if idx not in self.violating:
                 self.violating.append(idx)
@@ -938,8 +1192,9 @@ class AssumptionMonitor:
     # ------------------------------------------------------------------ diagnosis
     def _reset_needed(self):
         self._need_width = self.theta.copy()
-        self._need_lo = self.slope_lo.copy()
-        self._need_hi = self.slope_hi.copy()
+        self._need_lo = self._lo.copy()
+        self._need_hi = self._hi.copy()
+        self._need_change = np.ones(self.m)
         self._need_width_model = self.theta.copy()
 
     def needed(self):
@@ -951,12 +1206,16 @@ class AssumptionMonitor:
         means that this bound alone cannot explain the violations. Exact once no full
         check is pending (:attr:`pending` = 0, see :meth:`flush`); before that, the values
         cover the pairs checked so far. Violations found only by level 1 (the model's
-        bounds) are not included; widening also covers them.
+        bounds) are not included; widening also covers them. With a limit on the change there
+        is an entry ``change`` (m,): the factor by which the limit must grow (1: it is large
+        enough; ``nan``: no limit explains the data, because two points of the same date
+        conflict).
         """
         return {
             "width": self._need_width.copy(),
-            "slope_lo": self._need_lo.copy(),
-            "slope_hi": self._need_hi.copy(),
+            "slope_lo": self._need_lo[:, : self._n].copy(),
+            "slope_hi": self._need_hi[:, : self._n].copy(),
+            **({} if self.change is None else {"change": self._need_change.copy()}),
         }
 
     def _disturbance_need(self):
@@ -1058,8 +1317,8 @@ class AssumptionMonitor:
         if self._K < 2:
             return True
         need, count, *_ = self._kern.monitor_all(
-            self.slope_lo,
-            self.slope_hi,
+            self._lo,
+            self._hi,
             self.theta,
             self.tol,
             self._Zb[: self._K],
@@ -1144,6 +1403,7 @@ class AssumptionMonitor:
             ex = _explain(
                 i, need, self.theta, self.slope_lo, self.slope_hi, self.tol, self._out, self._inp
             )
+            ex = _explain_change(i, need, ex)
             if not ex and o["levels"]["cells"] == nv:
                 ex = [
                     "  Found through the model's cell bounds only: at least the disturbance "

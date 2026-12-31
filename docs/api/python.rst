@@ -65,6 +65,11 @@ Thm. VIII.5); see :doc:`../methods/reissig2017`.
 .. autofunction:: ddma.methods.symbolic.grid_partition
 .. autofunction:: ddma.methods.symbolic.build_abstraction
 .. autofunction:: ddma.methods.symbolic.build_box_abstraction
+
+.. automodule:: ddma.methods.product_grid
+   :no-members:
+.. autofunction:: ddma.methods.product_grid.product_grid
+
 .. autoclass:: ddma.methods.symbolic.GridAbstraction
    :members: n_transitions, successor_cells, pair_boxes, guarantee, n_states, n_inputs
 
@@ -1800,6 +1805,16 @@ Larsen and Pelánek 2006; R-0220); see :doc:`../methods/behrmann2006lower`.
 .. autoclass:: ddma.methods.clock_zones.ClockBounds
    :members: at
 
+My goal, given the promises of others (``ddma.synthesis.players``)
+------------------------------------------------------------------
+
+.. automodule:: ddma.synthesis.players
+   :no-members:
+
+.. autofunction:: ddma.synthesis.players.win_with_promises
+.. autoclass:: ddma.synthesis.players.PromisesAnswer
+   :members: contains, goal_if_promised, can_keep, proven_cells, keepable_cells, blocked_cells, hollow_cells, can_always_keep, in_words
+
 Is there an accepting run? (``ddma.synthesis.emptiness``)
 ---------------------------------------------------------
 
@@ -3012,6 +3027,15 @@ Sets, time and uncertainty:
       from_trajectories, runs, extend, since, transform, to_dict, from_dict
 .. autofunction:: ddma.core.as_transition_arrays
 
+Measurements of a system that changes while it runs (see :doc:`../guides/changing-systems`):
+
+.. automodule:: ddma.core.bound.change
+   :no-members:
+.. autoclass:: ddma.core.ChangeLimit
+   :members:
+.. autoclass:: ddma.core.ValidDates
+   :members:
+
 How the data were drawn (core change 9; see :doc:`../guides/data`):
 
 .. automodule:: ddma.core.bound.sampling
@@ -3220,6 +3244,8 @@ Partitions (roadmap M1.3):
    :members: ndim, cell_boxes
 .. autoclass:: ddma.core.FinitePointPartition
    :members: points, n_cells, ndim, covers, index_of, cell, cells_meeting, cell_boxes
+.. autoclass:: ddma.core.ProductPartition
+   :members: shape, n_cells, ndim, covers, covers_set, index_of, cell, cells_meeting, cell_boxes, to_dict
 
 Partitions at several resolutions (roadmap M3.2):
 
@@ -4002,6 +4028,18 @@ Plans with a proof, and planning again at every step (see :doc:`../guides/planni
 .. autofunction:: ddma.core.plan_rules
 .. autoclass:: ddma.core.SatisfiedForSteps
 
+Several players, each deciding some of the inputs (see :doc:`../guides/players`):
+
+.. automodule:: ddma.core.system.players
+   :no-members:
+.. autoclass:: ddma.core.Players
+   :members: names, view, box_image, to_dict
+.. automodule:: ddma.core.goal.promised_goals
+   :no-members:
+.. autofunction:: ddma.core.goal_given_promises
+.. autoclass:: ddma.core.PromisedGoal
+.. autoclass:: ddma.core.SatisfiedWithPromises
+
 Contracts between the parts of a network (see :doc:`../guides/composition`):
 
 .. automodule:: ddma.core.network.contracts
@@ -4019,6 +4057,33 @@ Contracts between the parts of a network (see :doc:`../guides/composition`):
    :no-members:
 .. autofunction:: ddma.core.network.joint_probability.joint_probability
 .. autofunction:: ddma.core.network.joint_probability.share_probability
+
+Equations with infinitely many states, and small systems for them (see
+:doc:`../guides/heated-rod`):
+
+.. automodule:: ddma.core.system.heat
+   :no-members:
+.. autoclass:: ddma.core.HeatedRod
+   :members: middle, half_range, degrees, from_middle, profile, at_rest, capabilities, step, output_map, profile_at, pattern_sizes, patterns, warmed_up, pattern_state, to_dict
+.. autoclass:: ddma.core.RodState
+   :members: steps
+.. autoclass:: ddma.core.RodProfiles
+   :members: contains, to_dict
+.. autoclass:: ddma.core.PatternExpansion
+   :members: n_patterns
+.. automodule:: ddma.core.guarantee.small_systems
+   :no-members:
+.. autofunction:: ddma.core.small_system
+.. autoclass:: ddma.core.SmallSystem
+   :members: error, state, as_abstraction
+.. autoclass:: ddma.core.SmallSystemRule
+   :members: reduce
+.. autoclass:: ddma.core.SlowPatterns
+   :members: reduce
+.. autoclass:: ddma.core.SmallStarts
+   :members: dim, contains, sample, to_dict
+.. autofunction:: ddma.core.register_small_system_rule
+.. autofunction:: ddma.core.small_system_rules
 
 Hybrid systems: modes in the state, guards, resets, steps of fixed length (see
 :doc:`../guides/hybrid`):

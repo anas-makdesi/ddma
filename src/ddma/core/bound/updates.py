@@ -187,7 +187,7 @@ def fingerprint_rows(rows) -> np.ndarray:
     return h
 
 
-def row_fingerprints(data: TransitionData, columns=None) -> np.ndarray:
+def row_fingerprints(data: TransitionData, columns=None, dated: bool = False) -> np.ndarray:
     """One 64-bit fingerprint per transition: a hash of state, input and successor (of
     input, output and successor output for output-only data), computed column by column
     with the SplitMix64 mixer. Measured outputs of state data, and the run, step and batch
@@ -198,7 +198,10 @@ def row_fingerprints(data: TransitionData, columns=None) -> np.ndarray:
     ``columns``: hash only these columns of the transition row (state, input, successor
     concatenated), in this order; for a model of part of the transition, such as one
     successor coordinate as a function of some state and input coordinates
-    (:class:`ddma.GrowthMap`). None: the whole row."""
+    (:class:`ddma.GrowthMap`). None: the whole row.
+
+    ``dated``: the date is part of the transition (:attr:`TransitionData.times` is needed), for a
+    system that changes: the same transition measured again later is new information."""
     if not isinstance(data, TransitionData):
         raise TypeError("row_fingerprints takes a TransitionData")
     rows = _rows(data)
@@ -209,6 +212,10 @@ def row_fingerprints(data: TransitionData, columns=None) -> np.ndarray:
                 f"columns {columns} out of range for transitions of width {rows.shape[1]}"
             )
         rows = rows[:, list(columns)]
+    if dated:
+        if data.times is None:
+            raise ValueError("these transitions have no dates (times)")
+        rows = np.column_stack([rows, data.times])
     return fingerprint_rows(rows)
 
 
@@ -235,6 +242,7 @@ class DataBasis:
     - ``columns``: which columns of a transition row (state, input, successor
       concatenated) the fingerprints hash, for a result built from part of each
       transition (:func:`row_fingerprints`); None: the whole row.
+    - ``dated``: whether the date is part of a transition (a system that changes).
     """
 
     fingerprints: Any
@@ -243,6 +251,7 @@ class DataBasis:
     scheme: str = "unknown"
     note: str = ""
     columns: Optional[tuple] = None
+    dated: bool = False
 
     def __post_init__(self):
         fp = np.unique(np.asarray(self.fingerprints, dtype=np.uint64).ravel())
@@ -267,7 +276,7 @@ class DataBasis:
 
     def fingerprints_of(self, data: TransitionData) -> np.ndarray:
         """The distinct fingerprints of ``data`` in this basis's columns (sorted)."""
-        return np.unique(row_fingerprints(data, self.columns))
+        return np.unique(row_fingerprints(data, self.columns, self.dated))
 
     def covered_by(self, data: TransitionData) -> bool:
         """Whether every transition of this basis is in ``data``."""
@@ -284,6 +293,8 @@ class DataBasis:
             raise TypeError("union takes a DataBasis")
         if other.response != self.response or other.columns != self.columns:
             raise ValueError("bases must share response and columns")
+        if other.dated != self.dated:
+            raise ValueError("one basis counts the dates of its transitions, the other does not")
         return replace(
             self,
             fingerprints=np.union1d(self.fingerprints, other.fingerprints),
@@ -300,6 +311,7 @@ class DataBasis:
             "scheme": self.scheme,
             "note": self.note,
             "columns": None if self.columns is None else list(self.columns),
+            **({"dated": True} if self.dated else {}),
         }
 
     def describe(self) -> str:
@@ -307,19 +319,23 @@ class DataBasis:
         return f"on {self.n} transitions ({self.response})"
 
 
-def data_basis(data: TransitionData, response: str, *, note: str = "", columns=None) -> DataBasis:
+def data_basis(
+    data: TransitionData, response: str, *, note: str = "", columns=None, dated: bool = False
+) -> DataBasis:
     """The :class:`DataBasis` of a result built from ``data`` (or from the ``columns`` of
-    its transitions, :func:`row_fingerprints`) with the given response."""
+    its transitions, :func:`row_fingerprints`) with the given response. ``dated``: for a system
+    that changes, the date is part of a transition."""
     if not isinstance(data, TransitionData):
         raise TypeError("data_basis takes a TransitionData")
     batches = () if data.batch is None else tuple(np.unique(data.batch).tolist())
     return DataBasis(
-        row_fingerprints(data, columns),
+        row_fingerprints(data, columns, dated),
         response,
         batches=batches,
         scheme=data.sampling.scheme,
         note=note,
         columns=columns,
+        dated=dated,
     )
 
 
@@ -378,8 +394,11 @@ def after_update(guarantee: Guarantee, data: TransitionData) -> UpdateVerdict:
     The verdict is the worst over the chain. A chain in which no guarantee records its
     data is ``"unchanged"`` when it is deterministic and rests on no estimated assumption
     (a model-based result), and ``"to_recompute"`` otherwise (it rests on data ddma cannot
-    check). Bounds that were estimated from data but recorded as given are read as given:
-    record them as estimated (:func:`~ddma.core.estimated_bounds_assumptions`).
+    check). A result for a system that changes keeps its dates: ``"holds"`` then means "until the
+    end it already had" (:meth:`~ddma.core.Guarantee.valid_dates`), and new data never move that
+    end; build a model for a later period instead. Bounds that were estimated from data but
+    recorded as given are read as given: record them as estimated
+    (:func:`~ddma.core.estimated_bounds_assumptions`).
     """
     if not isinstance(guarantee, Guarantee):
         raise TypeError("after_update takes a Guarantee")
@@ -387,10 +406,10 @@ def after_update(guarantee: Guarantee, data: TransitionData) -> UpdateVerdict:
         raise TypeError("data must be a TransitionData")
     seen: dict = {}
 
-    def fingerprints(columns):
-        if columns not in seen:
-            seen[columns] = np.unique(row_fingerprints(data, columns))
-        return seen[columns]
+    def fingerprints(columns, dated):
+        if (columns, dated) not in seen:
+            seen[columns, dated] = np.unique(row_fingerprints(data, columns, dated))
+        return seen[columns, dated]
 
     estimated = [a.name for a in guarantee.all_assumptions() if a.origin != "given"]
     conf = guarantee.overall_confidence()
@@ -402,8 +421,8 @@ def after_update(guarantee: Guarantee, data: TransitionData) -> UpdateVerdict:
             continue
         rec = b.response_record
         try:
-            fp = fingerprints(b.columns)
-        except ValueError:  # columns beyond the width of these data
+            fp = fingerprints(b.columns, b.dated)
+        except ValueError:  # columns beyond the width of these data, or no dates
             fp = np.zeros(0, np.uint64)
         if not np.all(np.isin(b.fingerprints, fp)):
             s, why = "to_recompute", "some of its transitions are not in the new data"
@@ -470,16 +489,17 @@ def _learn(abstraction, new: TransitionData, window) -> np.ndarray:
     transitions of the state cells whose model changed. Returns the mask of those cells."""
     model = abstraction.sim_map
     X, U, Xn = new.states, new.inputs, new.successors
+    dated = {} if getattr(model, "change", None) is None else {"times": new.times}
     if not len(new):
         return np.zeros(abstraction.n_states, dtype=bool)
     if window is None:
-        model.update(X, U, Xn)
+        model.update(X, U, Xn, **dated)
         if hasattr(model, "changed_boxes"):
             model.changed_boxes = []
         return abstraction.refresh(np.ones(abstraction.n_states, dtype=bool))
     if not hasattr(model, "update_local"):
         raise TypeError(f"{type(model).__name__} has no windowed update")
-    model.update_local(X, U, Xn, window=window)
+    model.update_local(X, U, Xn, window=window, **dated)
     return abstraction.refresh()
 
 
@@ -489,6 +509,8 @@ def _check_new(data, new, model) -> None:
         raise TypeError("data and new must be TransitionData")
     if new.states is None and len(new):
         raise ValueError("the update step needs exact states")
+    if len(new) and getattr(model, "change", None) is not None and new.times is None:
+        raise ValueError("the model has a limit on the change: the new data need dates (times)")
     check = getattr(model, "_check_error", None)
     if len(new) and (check is not None or not new.sampling.exact_states):
         if check is None:

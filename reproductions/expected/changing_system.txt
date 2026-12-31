@@ -1,0 +1,9 @@
+1. Heater, the room stays between 19 and 23 degrees, minutes after 10:00
+   measured 1.0 at minute 0: proven until 30
+   and 0.9 at minute 20:     proven until 40
+   specification_satisfied (confidence 1; new_unproven; makdesi2023thesis, Thm. 3 and its proof; tabuada2009verification, Prop. 8.7; makdesi2023thesis, Def. 12, Algorithm 2; R-0001, R-0002, R-0005), for steps that start from 20 until 40
+   1.0 at minute 0, 0.9 at minute 20: no alarm
+   1.0 at minute 0, 0.7 at minute 20: ALARM
+2. Car, distance left at the wall in 20 drives (m)
+   measurements that count for ever: smallest -13.7, wall hit 19 times
+   dated measurements: smallest 1.3, wall hit 0 times
