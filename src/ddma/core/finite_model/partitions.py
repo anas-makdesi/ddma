@@ -2,11 +2,12 @@
 
 Design (core interface spec, 6 Dec 2026, with one renaming): a partition promises its number
 of cells, the cell of a point, each cell as a set, and the cells that meet a set. Kernels that
-work with boxes ask for the separate capability :class:`BoxCells` (a box per cell). Two
+work with boxes ask for the separate capability :class:`BoxCells` (a box per cell). Three
 instances:
 
 - :class:`ddma.RectangularPartition`: products of intervals; cells are boxes;
-- :class:`FinitePointPartition`: a finite set of points; every cell is one point.
+- :class:`FinitePointPartition`: a finite set of points; every cell is one point;
+- :class:`ProductPartition`: some coordinates in cells, others as points.
 
 A point is not a degenerate grid cell (the edges of a rectangular partition must increase
 strictly), so finite input sets get their own type rather than a special case of the grid.
@@ -23,9 +24,10 @@ from typing import Any, Protocol, runtime_checkable
 import numpy as np
 
 from ..capability import register_capability
+from ..geometry.products import ProductSet
 from ..geometry.sets import FiniteSet
 
-__all__ = ["BoxCells", "FinitePointPartition", "Partition"]
+__all__ = ["BoxCells", "FinitePointPartition", "Partition", "ProductPartition"]
 
 
 @runtime_checkable
@@ -57,6 +59,8 @@ class Partition(Protocol):
 # Optional member of a partition: ``covers(x)``, per row of ``x`` whether some cell contains
 # it. Consumers (e.g. :class:`ddma.core.CellMembership`) use it when present and otherwise
 # ask ``index_of``, which raises ValueError for a point no cell contains.
+# ``covers_set(S)``: whether the cells cover the whole set ``S`` (True only when sure), for
+# partitions of sets that are not boxes.
 
 
 @register_capability
@@ -163,3 +167,132 @@ class FinitePointPartition:
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""
         return {"type": "finite_point_partition", "points": self.points.tolist()}
+
+
+class ProductPartition:
+    """The cells :math:`X_{q_1} \\times \\dots \\times X_{q_k}` of several partitions, one per group
+    of coordinates, for example intervals of a temperature together with the exact last input.
+
+    ``factors``: partitions with ``shape``, ``covers`` and ``cell_boxes``
+    (:class:`ddma.RectangularPartition`, :class:`FinitePointPartition`), in the order of the
+    coordinates. The numbering is in C order over all their axes (:attr:`shape`)."""
+
+    def __init__(self, *factors):
+        if not factors:
+            raise ValueError("a product needs at least one partition")
+        self.factors = tuple(factors)
+        ends = np.cumsum([0, *(int(f.ndim) for f in self.factors)])
+        #: per factor: its coordinates
+        self.slices = tuple(slice(int(a), int(b)) for a, b in zip(ends[:-1], ends[1:]))
+
+    # ------------------------------------------------------------------ basic info
+    @property
+    def ndim(self) -> int:
+        """Number of coordinates."""
+        return self.slices[-1].stop
+
+    @property
+    def shape(self) -> tuple:
+        """The axes of all factors, one after the other."""
+        return tuple(int(k) for f in self.factors for k in f.shape)
+
+    @property
+    def n_cells(self) -> int:
+        """Number of cells."""
+        return int(np.prod(self._sizes, dtype=np.int64))
+
+    @property
+    def _sizes(self) -> tuple:
+        return tuple(int(f.n_cells) for f in self.factors)
+
+    @property
+    def lo(self) -> np.ndarray:
+        """Lower corner of the smallest box containing the cells."""
+        return np.concatenate([np.asarray(f.lo, float) for f in self.factors])
+
+    @property
+    def hi(self) -> np.ndarray:
+        """Upper corner of the smallest box containing the cells."""
+        return np.concatenate([np.asarray(f.hi, float) for f in self.factors])
+
+    def __repr__(self) -> str:
+        return f"ProductPartition({', '.join(repr(f) for f in self.factors)})"
+
+    def _split(self, x) -> list:
+        x = np.atleast_2d(np.asarray(x, dtype=float))
+        if x.shape[1] != self.ndim:
+            raise ValueError(f"points have dimension {x.shape[1]}, partition has {self.ndim}")
+        return [x[:, s] for s in self.slices]
+
+    def _parts(self, q) -> tuple:
+        q = np.asarray(q, dtype=np.intp).reshape(-1)
+        if np.any((q < 0) | (q >= self.n_cells)):
+            raise ValueError("cell index out of range")
+        return np.unravel_index(q, self._sizes)
+
+    # ------------------------------------------------------------------ protocol
+    def covers(self, x) -> np.ndarray:
+        """Per row of ``x``: whether every group of coordinates lies in a cell of its factor."""
+        ok = [np.asarray(f.covers(p), bool) for f, p in zip(self.factors, self._split(x))]
+        return np.all(ok, axis=0)
+
+    #: the name :meth:`ddma.RectangularPartition.contains` has for the same question
+    contains = covers
+
+    def covers_set(self, S) -> bool:
+        """Whether the cells cover all of ``S``: True for a :class:`~ddma.core.ProductSet` with
+        one factor per factor of the partition, each a box inside the box of a grid, or a finite
+        set of points that all lie in cells. False when it cannot be decided."""
+        if not isinstance(S, ProductSet) or len(S.factors) != len(self.factors):
+            return False
+        return all(_covers_factor(f, A) for f, A in zip(self.factors, S.factors))
+
+    def index_of(self, x) -> np.ndarray:
+        """Flat index of the cell of each row of ``x``; ValueError outside of all cells."""
+        q = [np.asarray(f.index_of(p)) for f, p in zip(self.factors, self._split(x))]
+        return np.ravel_multi_index(tuple(q), self._sizes)
+
+    def cell(self, q) -> ProductSet:
+        """The cell ``q`` as the product of the factors' cells."""
+        parts = self._parts([q])
+        return ProductSet([f.cell(int(p[0])) for f, p in zip(self.factors, parts)])
+
+    def cell_boxes(self, q) -> tuple[np.ndarray, np.ndarray]:
+        """Lower and upper corners (k, ndim) of the cells ``q``; point coordinates have the same
+        lower and upper corner."""
+        boxes = [f.cell_boxes(p) for f, p in zip(self.factors, self._parts(q))]
+        return np.hstack([b[0] for b in boxes]), np.hstack([b[1] for b in boxes])
+
+    def cells_meeting(self, S) -> np.ndarray:
+        """Flat indices (sorted) of the cells that meet ``S``: per factor for a
+        :class:`~ddma.core.ProductSet` that is split as the partition is, otherwise the cells whose
+        closure meets the box hull of ``S`` (a superset)."""
+        if isinstance(S, ProductSet) and [(s.start, s.stop) for s in S.slices] == [
+            (s.start, s.stop) for s in self.slices
+        ]:
+            meet = [f.cells_meeting(A) for f, A in zip(self.factors, S.factors)]
+            grid = np.meshgrid(*meet, indexing="ij")
+            return np.sort(np.ravel_multi_index(tuple(g.ravel() for g in grid), self._sizes))
+        h = S.box_hull()
+        lo, hi = self.cell_boxes(np.arange(self.n_cells))
+        return np.flatnonzero(np.all((lo <= h.hi) & (hi >= h.lo), axis=1))
+
+    def to_dict(self) -> dict:
+        """Plain-data form."""
+        return {
+            "type": "product_partition",
+            "factors": [
+                f.to_dict() if hasattr(f, "to_dict") else {"shape": list(f.shape)}
+                for f in self.factors
+            ],
+        }
+
+
+def _covers_factor(partition, A) -> bool:
+    """Whether a grid covers a box, or a partition every point of a finite set."""
+    if isinstance(A, FiniteSet):
+        return A.dim == partition.ndim and bool(np.all(partition.covers(A.points)))
+    lo, hi = getattr(A, "lo", None), getattr(A, "hi", None)
+    if lo is None or isinstance(partition, FinitePointPartition) or np.size(lo) != partition.ndim:
+        return False
+    return bool(np.all(lo >= partition.lo) and np.all(hi <= partition.hi))
