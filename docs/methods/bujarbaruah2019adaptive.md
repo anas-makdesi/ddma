@@ -7,7 +7,7 @@ A linear system is known up to an offset: the slope of a road, a heater that get
 ## Status
 
 - MATLAB: planned (later stage).
-- Comparison: not comparable, because every shared benchmark is a system that stays the same. The script below compares with a controller that does not learn.
+- Comparison: not comparable because every shared benchmark is a system that stays the same. The script below compares with a controller that does not learn.
 
 ## An example by hand
 
