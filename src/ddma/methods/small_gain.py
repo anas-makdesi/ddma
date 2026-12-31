@@ -48,6 +48,7 @@ from ..core import (
     BallWitness,
     Box,
     Citation,
+    Coupling,
     Decrease,
     DiscreteTime,
     Distance,
@@ -453,10 +454,12 @@ def compose(functions, neighbours, *, rounding=0.0, lam=1.0, chi=2.0, scaling="s
     n = len(functions)
     if isinstance(neighbours, Network):
         net = neighbours
+        net.require_plain("the function of a network from those of its parts")
         if not net.own_inputs:
             raise ValueError("every part must receive its own inputs only")
         neighbours = net.neighbours
-        if not isinstance(net.disturbance_coupling, LinearCoupling):  # wiring unknown: all others
+        known = isinstance(net.disturbance_coupling, LinearCoupling | Coupling)
+        if not known:  # it may read all others
             neighbours = tuple(tuple(j for j in b if j != i) for i, b in enumerate(neighbours))
     if len(neighbours) != n:
         raise ValueError("neighbours needs one list per part")

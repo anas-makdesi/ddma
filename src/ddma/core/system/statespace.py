@@ -316,7 +316,7 @@ class DiscreteTimeSystem(_PointSystem):
         """Trajectory :math:`x_0, \\dots, x_N`, shape (N + 1, n_x), for ``inputs`` (N, n_u)
         and ``disturbances`` (N, n_w; zero if omitted)."""
         inputs = np.asarray(inputs, dtype=float)
-        if self.n_u or inputs.ndim != 2:  # (N, 0): N steps of a system without inputs
+        if inputs.shape[1:] != (0,) or self.n_u:  # (N, 0): N steps of a system without inputs
             inputs = inputs.reshape(-1, self.n_u)
         N = inputs.shape[0]
         W = _rows(disturbances, N, self.n_w, "disturbances") if N else np.zeros((0, self.n_w))

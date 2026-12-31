@@ -155,7 +155,7 @@ What the network says ([R-0376](../theory/R-0376.md)):
 
 Two parts may read each other at the same instant through different channels, as long as no output needs itself.
 
-**Methods that look at one part at a time**, such as contracts, refuse a network in which a part reacts at once. In discrete time, join each controller with what it controls first, and show only the output that the others read: `interconnect([room, pi], outputs=["room"], ...).linear_system()` is one part. Do not do this with parts that act on each other in continuous time: a joined pair counts as sampled, and its output would be held between the instants for the neighbour, which the real one does not do. Wire all of them in one network. `interconnect` refuses a sampled system next to a continuous-time part, but not next to another sampled system.
+**Methods that look at one part at a time**, such as contracts, refuse a network in which a part reacts at once. In discrete time, join each controller with what it controls first, and show only the output that the others read: `interconnect([room, pi], outputs=["room"], ...).linear_system()` is one part. Do not do this with parts that act on each other in continuous time: a joined pair counts as sampled, and its output would be held between the instants for the neighbour, which the real one does not do. Wire all of them in one network. `interconnect` refuses a sampled system next to a continuous-time part. Two sampled systems that read each other are accepted, but the network is then marked as an approximation: nothing is claimed about continuous time.
 
 ### One system taken apart
 

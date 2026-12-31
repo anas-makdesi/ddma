@@ -197,9 +197,17 @@ class FinishedController:
         free = all(np.all(np.isinf(a)) for a in (*self.limits, *self.memory_limits))
         if free and not self.d.any():
             return LinearSystem(self.A, self.B, C=self.C, D=self.D, c=self.b, **common)
+        if self.D.any():
+            command = DirectOutput(lambda memory, y: self.answer(memory, y)[0], self.D != 0)
+        else:  # the command needs the memory only
+
+            def command(memory):
+                u = self.answer(memory, np.zeros((1, self.n_y)))[0]
+                return u.reshape(*np.shape(memory)[:-1], self.n_u)
+
         return DiscreteTimeSystem(
             lambda memory, y, w: self.answer(memory, y)[1],
-            output_map=DirectOutput(lambda memory, y: self.answer(memory, y)[0], self.D != 0),
+            output_map=command,
             **common,
         )
 

@@ -82,6 +82,7 @@ that it decides, stand in the state and in the input of the whole system.
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -225,8 +226,9 @@ class Network:
     ``system`` (one block after the other for :func:`interconnect`); ``input_index``: per component
     the positions of the external inputs that it decides, None when nobody said so (several
     components may *receive* the same external input, but only one can decide it);
-    ``order``: the outputs that depend directly on an input, in the order in which they are
-    computed (empty when there are none); ``sampled``: the numbers of the components that act at
+    ``order``: the outputs of parts that react at once, in the order in which they are
+    computed (empty when there are none); ``outside``: the outputs among them that can depend on the
+    external input of the same instant; ``sampled``: the numbers of the components that act at
     fixed times in a network that also has continuous-time components, else empty.
     """
 
@@ -243,6 +245,7 @@ class Network:
     state_index: tuple | None = None
     input_index: tuple | None = None
     order: tuple = ()
+    outside: Any = ()
     sampled: tuple = ()
 
     def __post_init__(self):
@@ -420,7 +423,7 @@ def _slices(sizes) -> list:
     return [slice(int(a), int(b)) for a, b in zip(ends[:-1], ends[1:])]
 
 
-def _signals(net: Network, X: np.ndarray, v=None, held=None) -> np.ndarray:
+def _signals(net: Network, X: np.ndarray, v=None, held=None, check=True) -> np.ndarray:
     """What the couplings read at the network states ``X`` (rows) under the external input ``v``.
     ``held``: signals of an earlier instant, kept by the parts that act at fixed times."""
     parts, k = net.split(X), X.shape[0]
@@ -437,33 +440,50 @@ def _signals(net: Network, X: np.ndarray, v=None, held=None) -> np.ndarray:
     if not net.order:
         return Y
     V, n_u = _rows(v, k, net.sizes["n_v"]), sum(net.sizes["n_u"])
-    takes = _slices(net.sizes["n_u"])
+    takes, linear = _slices(net.sizes["n_u"]), isinstance(net.input_coupling, LinearCoupling)
+    reads = _reads(net.input_coupling, n_u, Y.shape[1])
+    waits = np.zeros(Y.shape[1], bool)
+    waits[np.concatenate(net.order)] = True
 
-    def outputs(i):
+    def outputs(i, U):
         return np.asarray(comps[i].output(parts[i], U[:, takes[i]]), dtype=float).reshape(k, -1)
 
-    # an output that is not known yet stands as 0; what is computed now does not depend on it
+    # what is not known yet stands as 0; what is computed now does not depend on it
     for now in net.order:
-        U = _columns(net.input_coupling(Y, V), k, n_u)
-        for i, r in enumerate(at):
-            mine = now[(now >= r.start) & (now < r.stop)]
-            if len(mine) and i not in fixed:
-                Y[:, mine] = outputs(i)[:, mine - r.start]
-    if not isinstance(net.input_coupling, LinearCoupling) or not all(
-        is_linear(c) for c in comps if is_direct(c)
-    ):  # the order rests on claims of the user: a wrong one must not pass unseen
-        U = _columns(net.input_coupling(Y, V), k, n_u)
-        for i, r in enumerate(at):
-            if (
-                is_direct(comps[i])
-                and i not in fixed
-                and not np.allclose(outputs(i), Y[:, r], rtol=1e-9, atol=1e-9, equal_nan=True)
-            ):
-                raise ValueError(
-                    f"the output of part {net.names[i]!r} does not fit its input: depends= of a "
-                    "DirectOutput or reads= of a Coupling leaves out a link that exists"
-                )
+        with np.errstate(all="ignore"):
+            U = np.array(_columns(net.input_coupling(Y, V), k, n_u))
+            U[:, np.any(reads[:, waits], axis=1)] = 0.0
+            for i, r in enumerate(at):
+                mine = now[(now >= r.start) & (now < r.stop)]
+                if len(mine) and i not in fixed:
+                    Y[:, mine] = outputs(i, U)[:, mine - r.start]
+        waits[now] = False
+    if check and not (linear and all(is_linear(c) for c in comps if is_direct(c))):
+        _check_claims(net, X, Y, V, held, outputs, fixed)
     return Y
+
+
+def _check_claims(net, X, Y, V, held, outputs, fixed) -> None:
+    """The order rests on claims of the user (``depends``, ``reads``): a wrong one must not pass
+    unseen. The outputs are put into the equations again, and those that should not depend on the
+    external input are computed without it."""
+
+    def differ(a, b):
+        return not np.allclose(a, b, rtol=1e-9, atol=1e-9, equal_nan=True)
+
+    U = _columns(net.input_coupling(Y, V), len(Y), sum(net.sizes["n_u"]))
+    at = _slices(net.sizes["n_ys"])
+    free = np.setdiff1d(np.arange(Y.shape[1]), net.outside)
+    alone = _signals(net, X, None, held, check=False) if V.any() and len(free) else Y
+    for i, r in enumerate(at):
+        if not is_direct(net.components[i]) or i in fixed:
+            continue
+        own = free[(free >= r.start) & (free < r.stop)]
+        if differ(outputs(i, U), Y[:, r]) or differ(alone[:, own], Y[:, own]):
+            raise ValueError(
+                f"the output of part {net.names[i]!r} does not fit its input: depends= of a "
+                "DirectOutput or reads= of a Coupling leaves out a link that exists"
+            )
 
 
 def _inputs(net: Network, X, v, d, Y=None):
@@ -674,11 +694,30 @@ def _mixed_time(comps, names, noisy) -> tuple:
     return sampled, periods[0]
 
 
-def _step_of(comps):
-    """The time of a discrete-time network: that of the first component, or of the only one that
-    was sampled from a continuous-time system, whose link the network must not lose."""
-    linked = [c.time for c in comps if c.time.sampled_from is not None]
-    return linked[0] if len(linked) == 1 else comps[0].time
+def _step_of(comps, names, reads, owner):
+    """The time of a discrete-time network. What it says about continuous time (``sampled_from``)
+    must hold for every part. Sampled parts that read each other do so through values held over a
+    period, so then the network is no sample of a continuous-time system.
+
+    ``reads`` (parts, signals): where a part reads a signal; ``owner``: the part of each signal."""
+    time = comps[0].time
+    linked = [i for i, c in enumerate(comps) if c.time.sampled_from is not None]
+    if not linked:
+        return time
+    links = [comps[i].time.sampled_from for i in linked]
+    for i in linked:
+        near = set(owner[reads[i]].tolist()) & set(linked) - {i}
+        if near:
+            both = f"{names[i]!r} reads {names[min(near)]!r}"
+            note = f"sampled parts read each other through values held over a period ({both})"
+            return dataclasses.replace(time, sampled_from=SampledFrom("approximation", note))
+    weak = {"exact": 2, "numerical": 1}
+    worst = min(links, key=lambda k: weak.get(k.scheme, 1) if k.at_instants else 0)
+    kinds = {k.disturbance for k in links}
+    kind = next(k for k in ("constant", "varying", "none") if k in kinds)
+    if worst.disturbance != kind:
+        worst = dataclasses.replace(worst, disturbance=kind)
+    return time if time.sampled_from is worst else dataclasses.replace(time, sampled_from=worst)
 
 
 def interconnect(
@@ -842,21 +881,22 @@ def interconnect(
         if disturbance_coupling is None and laws and all(x is not None for x in laws):
             law = _ProductLaw(tuple(laws), tuple(k for k in n_w if k))
         D = Uncertainty(support=D, distribution=law)
-    order, holder = (), {}
+    order, outside, holder = (), (), {}
     owner = np.repeat(np.arange(len(comps)), y_dims)
     waits = np.array([is_direct(c) for c in comps])[owner]
     if waits.any():
         links, read = direct_links(comps, names, n_u, y_dims), _reads(alpha, sum(n_u), n_y)
         order = evaluation_order(waits, links, read, owner, names)
+        F_v = alpha.F_v if isinstance(alpha, LinearCoupling) else np.ones((sum(n_u), n_v))
+        reach = _reach(links, read, np.asarray(F_v) != 0)
+        outside = np.flatnonzero(reach.any(axis=1))
     if output_map is None:
         chosen = range(len(comps)) if outputs is None else [names.index(str(o)) for o in outputs]
         columns = np.concatenate([np.flatnonzero(owner == i) for i in chosen]).astype(np.intp)
         if waits.any():
-            F_v = alpha.F_v if isinstance(alpha, LinearCoupling) else np.ones((sum(n_u), n_v))
-            reach = _reach(links, read, np.asarray(F_v) != 0)[columns]
             output_map = (
-                _DirectStackedOutput(holder, columns, reach)
-                if reach.any()
+                _DirectStackedOutput(holder, columns, reach[columns])
+                if reach[columns].any()
                 else _OrderedOutput(holder, columns)
             )
         else:
@@ -937,7 +977,15 @@ def interconnect(
         out[:, at] = rk4_step(rates, Xr[:, at], None, None, period, substeps)
         return out
 
-    time = _step_of(comps) if dt else comps[0].time
+    time = comps[0].time
+    if dt:
+        widths = n_x if reads == "state" else y_dims
+        seen = np.zeros((len(comps), n_y), bool)
+        for coupling, sizes_in in ((alpha, n_u), (beta, n_w)):
+            table = _reads(coupling, sum(sizes_in), n_y)
+            for i, rows in enumerate(_slices(sizes_in)):
+                seen[i] |= table[rows].any(axis=0)
+        time = _step_of(comps, names, seen, np.repeat(np.arange(len(comps)), widths))
     if sampled:
         link = SampledFrom(
             "exact" if exact else "numerical",
@@ -986,6 +1034,7 @@ def interconnect(
         noise_checked=checked,
         input_index=input_index,
         order=order,
+        outside=outside,
         sampled=sampled,
     )
     holder["net"] = net

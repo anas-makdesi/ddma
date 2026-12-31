@@ -207,7 +207,7 @@ def linear_network(net) -> LinearSystem:
         D=Y[shown][:, v] if own else None,
         output_map=None if own else system.output_map,
         output_space=system.output_space,
-        disturbance=system.disturbance,
+        disturbance=system.disturbance if s["n_d"] else None,
         initial=system.initial,
         time=system.time,
         name=system.name,

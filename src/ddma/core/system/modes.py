@@ -48,7 +48,7 @@ from ..bound.dynamics import PointDynamics, VectorField
 from ..capability import has
 from ..geometry.products import ProductSet
 from ..geometry.sets import Box, IndexSet
-from .systems import _SignatureMixin
+from .systems import DirectOutput, _SignatureMixin
 from .timedomain import ContinuousTime, DiscreteTime, Uncertainty
 
 __all__ = ["HeldInput", "Modes", "PiecewiseSystem", "SwitchedSystem"]
@@ -157,6 +157,30 @@ class HeldInput:
         n_w = int(getattr(self.system, "n_w", 0) or 0)
         W = np.zeros((X.shape[0], n_w)) if w is None else w
         return np.asarray(getattr(self.system, self.what)(X, U, W), dtype=float)
+
+
+class _HeldOutput:
+    """The output map :math:`x \\mapsto h(x, u)` with the input held at ``value``."""
+
+    __name__ = "held_output"
+
+    def __init__(self, outputs, value):
+        self.outputs, self.value = outputs, np.asarray(value, dtype=float).reshape(-1)
+
+    def __call__(self, x):
+        x = np.asarray(x, dtype=float)
+        u = self.value if x.ndim <= 1 else np.tile(self.value, (len(x), 1))
+        return self.outputs(x, u)
+
+
+class _ModeOutput:
+    """:math:`(x, m) \\mapsto h(x, u_m)` on rows, for the mode numbers ``m``."""
+
+    def __init__(self, outputs, values):
+        self.outputs, self.values = outputs, values
+
+    def __call__(self, x, m):
+        return self.outputs(x, self.values[np.asarray(m, dtype=int).reshape(-1)])
 
 
 def _same_dims(systems, attr: str) -> int:
@@ -290,16 +314,26 @@ class SwitchedSystem(_SignatureMixin):
             "initial": getattr(system, "initial", None),
             "time": system.time,
             "measurement_noise": getattr(system, "measurement_noise", None),
-            "output_map": getattr(system, "output_map", None),
         }
+        outputs = getattr(system, "output_map", None)
+        direct = isinstance(outputs, DirectOutput)
+        if direct and chosen_by != "control":
+            raise TypeError("the output would depend on a mode that the environment chooses")
+        maps = [_HeldOutput(outputs, v) if direct else outputs for v in values]
+        if direct:
+            outputs = DirectOutput(_ModeOutput(outputs, values))
         if has(system, PointDynamics) and isinstance(system.time, DiscreteTime):
             modes_ = tuple(
-                DiscreteTimeSystem(HeldInput(system, v, "step"), name=f"mode {i}", **common)
+                DiscreteTimeSystem(
+                    HeldInput(system, v, "step"), name=f"mode {i}", output_map=maps[i], **common
+                )
                 for i, v in enumerate(values)
             )
         elif has(system, VectorField) and isinstance(system.time, ContinuousTime):
             modes_ = tuple(
-                ContinuousTimeSystem(HeldInput(system, v, "rhs"), name=f"mode {i}", **common)
+                ContinuousTimeSystem(
+                    HeldInput(system, v, "rhs"), name=f"mode {i}", output_map=maps[i], **common
+                )
                 for i, v in enumerate(values)
             )
         else:
@@ -314,7 +348,7 @@ class SwitchedSystem(_SignatureMixin):
             initial=getattr(system, "initial", None),
             output_space=getattr(system, "output_space", None),
             measurement_noise=getattr(system, "measurement_noise", None),
-            output_map=getattr(system, "output_map", None),
+            output_map=outputs,
             name=name or getattr(system, "name", ""),
             mode_values=values,
         )

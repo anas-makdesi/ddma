@@ -2,6 +2,7 @@
 
 import dataclasses
 import pickle
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -43,6 +44,7 @@ def tank(**kw):
 
 
 SWAP = LinearCoupling(F_y=[[0, 1], [1, 0]])
+D1 = DiscreteTime(1.0)
 
 
 def test_a_pi_controller_that_acts_every_second_by_hand():
@@ -366,3 +368,106 @@ def test_direct_outputs_as_records():
     )
     assert own.output_space is None and own.to_dict()["output"] == "direct_output"
     assert np.allclose(own.output([[1.0], [2.0]], [[3.0], [4.0]]), [[3], [8]])
+
+
+def test_sampled_parts_that_read_each_other_are_no_sample_of_the_real_network():
+    # x_i' = 1.5 x_j + u_i, u_i = -2.5 x_i(k). From (1, 1): joined first 0; really -1.3211
+    plant = linear([[0.0]], [[1.0]], E=[[1.5]], time=ContinuousTime())
+    gain = linear(np.zeros((0, 0)), np.zeros((0, 1)), C=np.zeros((1, 0)), D=[[-2.5]], time=D1)
+    pair = interconnect(
+        [plant, gain], input_coupling=SWAP, input_space=free(0), outputs=["0"],
+        disturbance_coupling=LinearCoupling(F_v=[[1.0]]), disturbance=free(1),
+    ).linear_system()  # fmt: skip
+    joined = interconnect([pair, pair], disturbance_coupling=SWAP, disturbance=free(0))
+    real = interconnect(
+        [plant, gain, plant, gain],
+        input_coupling=LinearCoupling(F_y=np.kron(np.eye(2), [[0, 1], [1, 0]])),
+        input_space=free(0),
+        disturbance_coupling=LinearCoupling(F_y=[[0, 0, 1, 0], [1, 0, 0, 0]]),
+        disturbance=free(0),
+    )
+    assert np.allclose(joined.system.step([1.0, 1.0], None), 0)
+    assert np.allclose(real.system.step([1.0, 1.0], None), -1.32112605)
+    assert time_scope(pair).kind == time_scope(real.system).kind == "sampling_instants"
+    assert time_scope(joined.system).kind == "steps"
+    assert "'0' reads '1'" in joined.system.time.sampled_from.method
+    assert joined.linear_system().n_w == 0  # an empty set of disturbances is none
+
+
+def test_side_by_side_the_weakest_link_counts():
+    def part(link):
+        return linear([[1.0]], [[1.0]], time=DiscreteTime(1.0, sampled_from=link))
+
+    exact, rough = SampledFrom("exact"), SampledFrom("numerical", disturbance="none")
+    for links in ((exact, rough), (rough, exact), (None, exact, rough)):
+        got = interconnect([part(k) for k in links]).system.time.sampled_from
+        assert (got.scheme, got.disturbance) == ("numerical", "constant")
+
+
+def test_values_that_are_not_known_yet_do_no_harm():
+    # u1 = v, u2 = 1 / y1 in one part with y = u: from v = 2 the outputs are 2 and 0.5
+    part = linear(np.zeros((0, 0)), np.zeros((0, 2)), C=np.zeros((2, 0)), D=np.eye(2))
+    net = interconnect(
+        [part],
+        input_coupling=Coupling(
+            lambda y, v: np.column_stack([v[:, 0], 1 / y[:, 0]]), [[0, 0], [1, 0]]
+        ),
+        input_space=free(1),
+    )
+    with np.errstate(all="raise"):
+        assert np.allclose(net.system.output(np.zeros(0), [2.0]), [2, 0.5])
+
+
+def test_a_wrong_claim_about_the_external_input_is_found():
+    liar = DiscreteTimeSystem(
+        lambda x, u, w: x, free(1), free(1), output_map=DirectOutput(lambda x, u: x + u, [[0]])
+    )
+    net = interconnect([liar])
+    assert net.system.step([0.0], [0.0]) == 0
+    with pytest.raises(ValueError, match="leaves out a link"):
+        net.system.step([0.0], [5.0])
+
+
+def test_a_controller_that_only_adds_up_does_not_react_at_once():
+    k = pid_controller(0.0, 0.5, tau=1.0, limits=1.0, integral_limits=4.0).as_system(1.0)
+    assert np.allclose(k.output([[1.0], [3.0]]), [[0.5], [1.0]]) and k.output([1.0]).shape == (1,)
+    interconnect([linear([[0.0]], [[1.0]], time=ContinuousTime()), k], reads="state")
+
+
+def test_systems_made_from_one_with_a_direct_output():
+    from ddma.core import SwitchedSystem
+    from ddma.core.system.durations import with_durations
+
+    c = ContinuousTimeSystem(
+        lambda x, u, w: u, free(1), free(1), output_map=DirectOutput(lambda x, u: x + u, [[1]])
+    )
+    timed = with_durations(c, (0.5, 1.0))
+    assert np.allclose(timed.output([1.0], [1.0, 0.5]), [2.0])
+    assert timed.output_map.depends.tolist() == [[True, False]]
+    s = SwitchedSystem.from_inputs(c, [[0.5], [1.0]])
+    assert np.allclose(s.mode_system(1).output([1.0]), [2.0])
+    assert np.allclose(s.output([[1.0], [1.0]], [0, 1]), [[1.5], [2.0]])
+    with pytest.raises(TypeError, match="environment"):
+        SwitchedSystem.from_inputs(c, [[0.5], [1.0]], chosen_by="environment")
+
+
+def test_simulate_without_inputs_refuses_inputs():
+    s = linear([[0.5]], np.zeros((1, 0)))
+    assert np.allclose(s.simulate([1.0], np.zeros((2, 0)))[:, 0], [1, 0.5, 0.25])
+    with pytest.raises(ValueError):
+        s.simulate([1.0], np.zeros((3, 2)))
+
+
+def test_small_gain_reads_the_same_wiring_in_both_forms():
+    from ddma.methods.small_gain import PowerGain, compose
+
+    gain = SimpleNamespace(rho_int=PowerGain(0.5), eps=0.1, sigma=None)
+    slow = linear([[0.5]], [[1.0]], E=[[1.0]])
+    direct = linear([[0.5]], [[1.0]], D=[[1.0]], E=[[1.0]])
+    own = Coupling(lambda y, d: y, np.eye(2))
+    net = interconnect([slow, slow], disturbance_coupling=own, disturbance=free(0))
+    with pytest.raises(ValueError, match="own neighbour"):
+        compose([gain, gain], net)
+    net = interconnect([slow, direct], disturbance_coupling=SWAP, disturbance=free(0))
+    with pytest.raises(NotImplementedError, match="depends directly"):
+        compose([gain, gain], net)
