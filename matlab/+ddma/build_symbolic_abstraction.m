@@ -63,10 +63,17 @@ for p = 1:nP
     succ(:, p, :) = reshape(c, [nQ, 1, n]);
     blo = c - radius(p, :); bhi = c + radius(p, :);
     enabled(:, p) = all(blo >= lo_g, 2) & all(bhi <= hi_g, 2);
-    f = ceil((blo - lo_g - tol) ./ widths - 1);
-    g = floor((bhi - lo_g + tol) ./ widths);
-    first(:, p, :) = reshape(int32(min(max(f, 0), shX - 1)), [nQ, 1, n]);
-    last(:, p, :) = reshape(int32(min(max(g, 0), shX - 1)), [nQ, 1, n]);
+    f = min(max(ceil((blo - lo_g - tol) ./ widths - 1), 0), shX - 1);
+    g = min(max(floor((bhi - lo_g + tol) ./ widths), 0), shX - 1);
+    for j = 1:n  % the rounding of a width adds up along the axis: compare with the edges (F-857)
+        e = Xedges{j}(:); k = shX(j);
+        before = f(:, j) > 0 & e(max(f(:, j), 0) + 1) >= blo(:, j) - tol(j);
+        behind = g(:, j) < k - 1 & e(min(g(:, j) + 2, k + 1)) <= bhi(:, j) + tol(j);
+        f(before, j) = f(before, j) - 1;
+        g(behind, j) = g(behind, j) + 1;
+    end
+    first(:, p, :) = reshape(int32(f), [nQ, 1, n]);
+    last(:, p, :) = reshape(int32(g), [nQ, 1, n]);
 end
 A = struct('Xedges', {Xedges}, 'Uedges', {{}}, 'Upoints', U.points, 'shapeX', shX, ...
            'shapeU', nP, 'first', first, 'last', last, 'enabled', enabled, 'lazy', false);
