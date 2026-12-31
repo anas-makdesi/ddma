@@ -597,11 +597,11 @@ def prove_joint_goal(
     must also not be lost in any finite history that keeps the promises."""
     A = _goal_automaton(goal)
     cs = _contracts_of(net, contracts)
+    report = net.check_contracts(contracts, inputs=inputs, disturbances=disturbances, **options)
     promises = {
         name: as_promise(_whole(n) if c is None else c.guarantee)
         for name, n, c in zip(net.names, _signal_dims(net), cs, strict=True)
     }
-    report = net.check_contracts(contracts, inputs=inputs, disturbances=disturbances, **options)
     kept = None if report.guarantee is None else report.guarantee.claim
     # a run may stop when its outside can't go on; then finite histories count as well
     goes_on = kept is None or kept.horizon is None
