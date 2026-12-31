@@ -1216,9 +1216,11 @@ class PlanningController:
                 f"the old plan is proven {self._plan.guarantee.valid_dates().describe()} only"
             ) if over else (
                 "the state is outside the set where the old plan expected it, so the model or the "
-                "limit of the disturbance is wrong"
+                "limit of the disturbance is wrong, or an input of the plan was not used"
             )  # fmt: skip
             self.step_number += 1
+            if over:
+                self._plan = None  # its proof has ended, whatever the clock says later
             raise NoSafePlan(f"{why}; {first}")
         plan = self._plan
         source = "new" if new is not None else "old" if k < plan.steps else "end"
@@ -1240,7 +1242,8 @@ class PlanningController:
         s = self._plan.system if _changes(self._plan.system) else self.system
         if not _changes(s):
             return False
-        return not self._plan.guarantee.valid_dates().contains(s.date(self.step_number))
+        valid = self._plan.guarantee.valid_dates()
+        return valid is not None and not valid.contains(s.date(self.step_number))
 
     def act(self, x) -> np.ndarray:
         """The input for the state ``x`` (:meth:`step`)."""

@@ -656,6 +656,24 @@ def test_a_plan_for_a_fixed_system_stops_at_its_dates_too():
         c.act([0.5])
     with pytest.raises(NoSafePlan, match="until 5 only"):
         c.act([0.5])
+    c.planner = lambda x: None
+    c.update(s, end)  # no clock any more, but the end of the proof is not forgotten
+    with pytest.raises(NoSafePlan, match="no old plan"):
+        c.act([0.5])
+
+
+def test_a_plan_without_dates_goes_on_when_a_schedule_comes():
+    s = lazy()
+    c = PlanningController(s, lambda x: SetPlan([Box([-1], [1])], []), lazy_end(s))
+    c.act([0.5])
+    c.update(SystemSchedule(after=s))
+    c.planner = lambda x, t: None
+    assert c.step([0.5]).source == "end"
+    c.planner = lambda x, t: SetPlan([Box([-1], [1])], [])
+    assert c.step([0.5]).source == "new"
+    c.update(s)
+    c.planner = lambda x: None
+    assert c.step([0.5]).source == "end"
 
 
 def test_a_copy_of_a_schedule_works():
