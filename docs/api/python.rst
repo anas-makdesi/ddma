@@ -1012,6 +1012,27 @@ behind it (Zamani, Mazo, Khaled and Abate 2018; R-0149); see :doc:`../methods/za
 .. autofunction:: ddma.methods.networked_control.network_transition_count
 .. autofunction:: ddma.methods.networked_control.newest_arrived
 
+Plans for a system with an unknown push that changes slowly (``ddma.methods.drifting_offset``)
+---------------------------------------------------------------------------------------------
+
+Bujarbaruah et al. 2021 (R-0406); see :doc:`../methods/bujarbaruah2019adaptive`.
+
+.. automodule:: ddma.methods.drifting_offset
+   :no-members:
+
+.. autoclass:: ddma.methods.drifting_offset.OffsetModel
+   :members: noise, start, with_offsets
+.. autoclass:: ddma.methods.drifting_offset.OffsetKnowledge
+   :members: ahead, offsets, after, schedule
+.. autoclass:: ddma.methods.drifting_offset.OffsetPlanner
+   :members: plan, cost, guarantee
+.. autoclass:: ddma.methods.drifting_offset.HistoryPlan
+   :members: steps, rest
+.. autoclass:: ddma.methods.drifting_offset.OffsetController
+   :members: step, act, reset, guarantee
+.. autoclass:: ddma.methods.drifting_offset.OffsetStep
+.. autoexception:: ddma.methods.drifting_offset.OffsetAlarm
+
 Finished controllers: PID, H-infinity (``ddma.methods.given_controller``)
 --------------------------------------------------------------------------
 

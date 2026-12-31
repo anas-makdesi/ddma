@@ -336,6 +336,11 @@ CHECKS = {
     "tac2020_nilsson": (["reproductions/tac2020_nilsson.py"], "full"),
     "girard2007_own_data_quick": (["reproductions/girard2007_own_data.py", "--quick"], "quick"),
     "girard2007_own_data": (["reproductions/girard2007_own_data.py"], "full"),
+    "tac2021_bujarbaruah": (["reproductions/tac2021_bujarbaruah.py"], "quick"),
+    "tac2021_bujarbaruah_full": (
+        ["reproductions/tac2021_bujarbaruah.py", "--runs", "100"],
+        "full",
+    ),
 }
 MATLAB = [
     "scalar_map",
@@ -391,6 +396,7 @@ SECONDS = {
     "nfm2024_sibai_table1": 564,
     "arxiv2026_riccardi_full": 470,
     "tac2020_nilsson": 444,
+    "tac2021_bujarbaruah_full": 233,
     "tac_overapproximation": 366,
     "arxiv2026_nazeri_factored_full": 348,
     "tac2024_schoen": 298,

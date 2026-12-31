@@ -183,6 +183,8 @@ With `me(-1.4)` in place of `announced` the plan is refused. The proof holds as 
 
 For **models learned from dated measurements** ([changing systems](changing-systems.md)), build one model per step with `valid_dates=(t, t)` and use `DataDrivenSystem(X, U, model=model.on_boxes())`. A model is refused for a step outside of its period. The argument `dates=(d, p)` of the schedule says that step $t$ starts at the date $d + p\,t$.
 
+A planner that learns an unknown push during the run is in {doc}`../methods/bujarbaruah2019adaptive`.
+
 The statements, and what is not proven, are in [R-0382](../theory/R-0382.md).
 
 ## How a step is proven
@@ -196,4 +198,4 @@ The statements, and what is not proven, are in [R-0382](../theory/R-0382.md).
 
 ## Not yet
 
-A safe set that differs from step to step, sensor errors, random disturbances with a probability, a proof that the state *arrives* somewhere, continuous time between the steps, and planning methods from the literature: ddma has no planner of its own.
+A safe set that differs from step to step, sensor errors, random disturbances with a probability, a proof that the state *arrives* somewhere, continuous time between the steps, and more planning methods from the literature. ddma's planners: {doc}`../methods/bujarbaruah2019adaptive`.

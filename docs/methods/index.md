@@ -147,6 +147,7 @@ bobiti2016sampling
 rickard2026datadriven
 wu2026pac
 giesl2014computation
+bujarbaruah2019adaptive
 jagtap2020compositional
 mazouz2026piecewise
 wooding2026kinductive

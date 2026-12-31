@@ -124,6 +124,10 @@ t = monitor.times()  # for the next model
 
 This is a simulation of one made-up car, not a proof.
 
+## A known system with an unknown push
+
+If you know the system up to an offset that drifts (the slope of a road), you can also plan ahead with what is known about it: {doc}`Bujarbaruah et al. 2021 <../methods/bujarbaruah2019adaptive>`. At $x = 0$ the input 0 leads to 0.45, with a noise of 0.1. So the offset was at least 0.35, and if it changes by at most 0.05 per step, it is at least 0.30 now and at least 0.25 one step later.
+
 ## What it can't do
 
 - You must know the limit. Data can show that it is too small, never that it is large enough.
