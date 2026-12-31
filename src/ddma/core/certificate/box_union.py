@@ -376,7 +376,9 @@ def _pieces_rule(p: CertificateProblem) -> RuleResult:
         alone = _violation(c_lo[use], c_hi[use], lo, hi, 1.0).min(axis=1) <= 0
         more = [_covered(lo[j], hi[j], c_lo[use], c_hi[use]) for j in np.flatnonzero(~alone)]
         if not all(more):
-            raise CertificateNotProven("the state boxes of the controller do not cover the set")
+            raise CertificateNotProven(
+                "the state boxes of the controller are not shown to cover the set"
+            )
         x_lo, x_hi, u_lo, u_hi = c_lo[use], c_hi[use], c.u_lo[use], c.u_hi[use]
         U = p.answer_set
         if isinstance(U, FiniteSet):

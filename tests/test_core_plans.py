@@ -1,5 +1,6 @@
 """Plans with a proof and planning again (ddma.core.controller.plans, R-0346)."""
 
+import warnings
 from fractions import Fraction as Fr
 from itertools import product
 
@@ -13,6 +14,7 @@ from ddma.core import (
     BoxUnion,
     CertificateNotProven,
     Citation,
+    DataDrivenSystem,
     DiscreteTimeSystem,
     Evidence,
     Guarantee,
@@ -661,6 +663,45 @@ def test_what_is_repeated_gets_no_allowance_for_rounding():
     assert not check_plan(DOUBLE, returning(), tol=1e-9).guarantee.conditional()
 
 
+def test_a_model_with_boxes_of_its_own_needs_room_when_the_plan_returns():
+    """x+ = 3x + u + w with plain floats: a box that is kept but for 1e-16 is left at last."""
+
+    class Plain:
+        def successor_box(self, lo, hi, u_lo, u_hi):
+            return 3 * np.asarray(lo) + u_lo - 0.1, 3 * np.asarray(hi) + u_hi + 0.1
+
+    system = DataDrivenSystem(Box([-9], [9]), Box([-9], [9]), model=Plain())
+    e = np.linspace(-1, 1, 7)[:, None]  # six pieces of width 1/3: 3 * 1/3 + 0.2 = 1.2
+    u = -1.5 * (e[:-1] + e[1:])
+    u[-1] = 1 - 3.1  # the upper end of the last piece goes to 1, up to rounding
+    pieces = PieceInputs(e[:-1], e[1:] + 1e-15, u, u)
+    kept = Box([-1], [1 + 1e-15])
+    check_plan(system, SetPlan([kept, kept], [pieces]))  # one step
+    with pytest.raises(PlanNotProven, match="next"):
+        check_plan(system, SetPlan([kept, kept], [pieces], loop=0))
+    u = -1.5 * (e[:-1] + e[1:])
+    g = check_plan(
+        system, SetPlan([kept, kept], [PieceInputs(e[:-1], e[1:] + 1e-15, u, u)], loop=0)
+    ).guarantee
+    assert "made larger by 1e-09" in g.note
+
+
+def test_a_set_lies_in_itself():
+    """Rows that are rounded outwards and inwards must not hide this."""
+    rng = np.random.default_rng(0)
+    follow = LinearSystem(
+        np.zeros((2, 2)), np.eye(2), Box([-9] * 2, [9] * 2), Box([-4] * 2, [4] * 2)
+    )
+    for _ in range(10):
+        c = rng.uniform(-1, 1, 2)
+        for S in (Zonotope(c, rng.uniform(-1, 1, (2, 4))),
+                  Polytope.from_vertices(c + rng.uniform(-1, 1, (6, 2)))):  # fmt: skip
+            middle = np.mean(S.vertices(), axis=0) if isinstance(S, Polytope) else c
+            plan = SetPlan([S, S, S], [middle] * 2, loop=1)
+            assert check_plan(follow, plan).slacks[-1]["loop"] == 0
+            check_plan(follow, plan.rest(1))
+
+
 def test_the_first_set_is_named_when_the_plan_returns_to_it():
     """Turning a zonotope into rows rounds. This also counts for the set to which a plan returns."""
     shrink = LinearSystem(
@@ -695,6 +736,10 @@ def test_a_planner_is_told_the_inputs_and_the_new_run():
     assert planner.told == ()
     planner.applied = lambda: None  # an error there does no harm
     with pytest.warns(UserWarning, match="applied"):
+        assert controller.act([1.5]) == -3
+    controller.reset()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
         assert controller.act([1.5]) == -3
 
 

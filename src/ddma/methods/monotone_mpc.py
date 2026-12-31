@@ -240,7 +240,8 @@ class BoxPlanner:
         (Prop. 2)."""
         w_lo, w_hi = (np.broadcast_to(w, (len(lo), w.shape[1])) for w in self._w)
         if np.asarray(lo).dtype == object:
-            w_lo, w_hi = _all_symbols(w_lo), _all_symbols(w_hi)
+            both = _all_symbols(np.hstack([lo, w_lo, w_hi]))
+            w_lo, w_hi = np.hsplit(both[:, lo.shape[1] :], 2)
         return self.d(lo, w_lo, hi, w_hi, u), self.d(hi, w_hi, lo, w_lo, u)
 
     def _step(self):
@@ -518,12 +519,13 @@ def _symbols(row) -> np.ndarray:
 
 
 def _all_symbols(a) -> np.ndarray:
-    """The array with its plain numbers as CasADi constants."""
-    from casadi import SX
-
+    """The array with its plain numbers as constants of the type of its symbols."""
+    kinds = [type(e) for e in a.flat if not isinstance(e, (int, float, np.number))]
+    if not kinds:
+        return a.astype(float)
     out = np.empty(a.shape, object)
     for k, e in np.ndenumerate(a):
-        out[k] = e if isinstance(e, SX) else SX(float(e))
+        out[k] = kinds[0](float(e)) if isinstance(e, (int, float, np.number)) else e
     return out
 
 

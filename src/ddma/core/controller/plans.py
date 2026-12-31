@@ -36,6 +36,7 @@ box that can be kept); the induction over the steps is [elementary, R-0346].
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import math
 import warnings
@@ -243,13 +244,15 @@ class PlanStep:
     every disturbance, the input of ``rule`` is one that ``system`` has (condition ``"input"``),
     and the next state lies in ``after`` (condition ``"next"``). ``before`` lies in the state set;
     that is checked separately. ``tol``: allowance for rounding, relative to the right side of
-    each row."""
+    each row. ``repeated``: the step belongs to a plan that returns, so its rounding errors could
+    grow in every round."""
 
     system: Any
     before: Any
     after: Any
     rule: Any
     tol: float = TOL
+    repeated: bool = False
 
 
 class StepResult(NamedTuple):
@@ -324,6 +327,9 @@ def _inside(S, T, tol: float) -> tuple:
     H, k, size = _target_rows(T)
     slack, holds = math.inf, True
     for M in _members(S):
+        if any(M is N for N in _members(T)):  # its rows may be rounded, but it is the same set
+            slack = min(slack, 0.0)
+            continue
         P = _hrep(M)
         top = upper_bounds(H, P.H, P.k, P.H_eq, P.k_eq) if len(k) else np.zeros(0)
         s, ok = _best_member(k - top, size, T, tol)
@@ -442,9 +448,14 @@ def _input_slack(U, u_lo, u_hi, tol: float) -> tuple:
     return np.min(s, axis=1, initial=np.inf), np.all(s >= -tol * np.abs(k), axis=1)
 
 
+#: relative margin around computed successor boxes in plans that return
+MARGIN = 1e-9
+
+
 def _step_boxes(step: PlanStep, system, lo, hi, inputs) -> tuple:
     """``(n_lo, n_hi, u_lo, u_hi)``: boxes of successors and inputs of the state boxes. The rounding
-    of a linear system and of an affine rule is added; that of other models is not known here."""
+    of a linear system and of an affine rule is added; that of other models is not known here, so
+    their boxes get a margin of ``MARGIN`` of their size if the step is repeated for ever."""
     none, F = np.zeros((1, 0)), step.rule
     x = np.maximum(np.abs(lo), np.abs(hi))
     u_lo, u_hi = F.bounds(lo, hi, none, none) if inputs is None else inputs
@@ -463,6 +474,9 @@ def _step_boxes(step: PlanStep, system, lo, hi, inputs) -> tuple:
         if system.n_w:
             size = size + np.maximum(*map(np.abs, system._w_box())) @ np.abs(system.E).T
         more = 4e-15 * (system.n_x + system.n_u + system.n_w + 4) * size
+        n_lo, n_hi = n_lo - more, n_hi + more
+    elif step.repeated:
+        more = MARGIN * np.maximum(np.abs(n_lo), np.abs(n_hi))
         n_lo, n_hi = n_lo - more, n_hi + more
     return n_lo, n_hi, u_lo, u_hi
 
@@ -526,6 +540,8 @@ def _box_rule(step: PlanStep, max_boxes: int = 20_000) -> StepResult:
             lo, hi = _halve(lo, hi, width)
             which = np.concatenate([which, which])
     counted = "counted" if isinstance(system, LinearSystem) else "not directed"
+    if step.repeated and counted == "not directed":
+        counted += f", but these boxes were made larger by {MARGIN:g} of their size"
     note = f"{seen} boxes, with the successor boxes of the model; rounding is {counted}"
     return StepResult(least, proven, note)
 
@@ -850,7 +866,8 @@ def check_plan(
     used, notes = [], []
     for k, r in enumerate(plan.rules):
         # what is repeated for ever may miss nothing: each round could make the miss larger
-        step = PlanStep(system, plan.sets[k], plan.sets[k + 1], r, tol if plan.loop is None else 0)
+        back = plan.loop is not None
+        step = PlanStep(system, plan.sets[k], plan.sets[k + 1], r, 0.0 if back else tol, back)
         name, result = _prove_step(step, k, rule, options)
         slacks[k].update(result.slacks)
         note_miss(k, result.slacks)
@@ -991,11 +1008,13 @@ class PlanningController:
 
     def _tell(self, name: str, *args) -> None:
         """Call this method of the planner if it has one. Its errors do no harm."""
-        tell = getattr(self.planner, name, None)
-        if callable(tell):
-            try:
+        try:
+            tell = getattr(self.planner, name, None)
+            if callable(tell):
                 tell(*args)
-            except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
+            # where warnings count as errors: the input of this step must still come out
+            with contextlib.suppress(Warning):
                 warnings.warn(f"{name}() of the planner failed: {e}", stacklevel=3)
 
     def propose(self, x) -> tuple:
