@@ -96,6 +96,10 @@ after_update(controller.guarantee, all_data, change=0.01)  # "to_recompute": it 
 
 The statement is new and elementary, with a proof checked inside this project (R-0358). Its two parts are published: the room of a controller on a grid (Ait Si, Girard and Saoud 2026, eq. (5), Thms. 4 and 5) and the life of any certificate that changes at a limited speed (Malik 2026, Defs. 3.1 and 3.4), from which "room divided by speed" follows.
 
+## Changes that are announced
+
+Sometimes the change is known a little ahead: a car sees the hill before it is on it. Then there are several models, one per mode, and a promise about how early each change is announced and how long a mode lasts. {class}`~ddma.core.PreviewAutomaton` writes the promise down, and {func}`~ddma.methods.preview_control.preview_safe_sets` finds the safe starts and a controller that uses the notices. In a small example a start at $x = 1.7$ is safe when changes are announced two steps ahead, and not proven with one step. The numbers are calculated by hand on the page {doc}`/methods/liu2019safety`.
+
 ## The online check
 
 ```python

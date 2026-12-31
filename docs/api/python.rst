@@ -2771,6 +2771,22 @@ Error bounds and lattice models for switched systems whose switches come up to a
 .. autoclass:: ddma.methods.late_switches.LateSwitchModel
    :members: eps_delay, eps_grid, late_system, relation, as_abstraction, guarantee
 
+Staying safe when changes are announced (``ddma.methods.preview_control``)
+--------------------------------------------------------------------------
+
+Safe sets and a controller for systems whose changes are announced some steps ahead (Liu and Ozay
+2019; R-0409); see :doc:`../methods/liu2019safety`.
+
+.. automodule:: ddma.methods.preview_control
+   :no-members:
+
+.. autofunction:: ddma.methods.preview_control.preview_safe_sets
+.. autoclass:: ddma.methods.preview_control.PreviewSets
+   :members: contains, safe_input, controller, to_dict
+.. autoclass:: ddma.methods.preview_control.PreviewController
+   :members: step
+.. autoexception:: ddma.methods.preview_control.NoSafeInput
+
 Networks that store a grid abstraction (``ddma.methods.network_compression``)
 ------------------------------------------------------------------------------
 
@@ -4044,6 +4060,17 @@ Another system at each step (see :doc:`../guides/planning`):
    :no-members:
 .. autoclass:: ddma.core.SystemSchedule
    :members: at, date, end, from_step, last_date, systems, to_dict
+
+Changes that are announced (see :doc:`../methods/liu2019safety`):
+
+.. automodule:: ddma.core.system.preview
+   :no-members:
+.. autoclass:: ddma.core.PreviewAutomaton
+   :members: targets, least_notice, least_stay, without_notice, watch, sample, to_dict
+.. autoclass:: ddma.core.PreviewWatch
+   :members: see, reset
+.. autoclass:: ddma.core.PreviewPhase
+.. autoexception:: ddma.core.PreviewBroken
 
 Several players, each deciding some of the inputs (see :doc:`../guides/players`):
 

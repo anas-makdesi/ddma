@@ -584,6 +584,7 @@ from .system.noise import (
 )
 from .system.players import Players
 from .system.polynomial_system import PolynomialFeedback, PolynomialFunction, PolynomialSystem
+from .system.preview import PreviewAutomaton, PreviewBroken, PreviewPhase, PreviewWatch
 from .system.schedule import SystemSchedule
 from .system.semiexplicit import NotIndexOneError, SemiExplicitSystem, unique_algebraic_solution
 from .system.statespace import ContinuousTimeSystem, DiscreteTimeSystem, LinearSystem, rk4_step
@@ -738,6 +739,10 @@ __all__ = [
     "NoSafePlan",
     "SetPlan",
     "SystemSchedule",
+    "PreviewAutomaton",
+    "PreviewBroken",
+    "PreviewPhase",
+    "PreviewWatch",
     "PlanEnd",
     "PlanExists",
     "PlanNotProven",
