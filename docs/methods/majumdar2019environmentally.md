@@ -8,7 +8,7 @@ Roadmap M2.92.
 ## Status
 
 - MATLAB: planned (full parity, later stage).
-- Comparison: not registered. No benchmark there has several players, and none asks whether others can keep a promise.
+- Comparison: not comparable because no benchmark there has several players, and none asks whether others can keep a promise.
 
 ## What it answers
 
