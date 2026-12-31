@@ -48,6 +48,7 @@ __all__ = [
     "SatisfiedForSteps",
     "NeverBlocked",
     "SatisfiedWithPromises",
+    "JointGoalKept",
     "SatisfiedForMostStates",
     "SatisfiedOnNewRun",
     "SettlesAt",
@@ -117,6 +118,8 @@ NEW_RESULTS = frozenset(
         "R-0248",
         "R-0257",
         "R-0263",
+        "R-0388",
+        "R-0389",
         "R-0275",
         "R-0276",
         "R-0281",
@@ -130,6 +133,7 @@ NEW_RESULTS = frozenset(
         "R-0326",
         "R-0327",
         "R-0340",
+        "R-0358",
         "R-0400",
     }
 )  # fmt: skip
@@ -399,6 +403,27 @@ class NeverBlocked:
     promised_by: tuple
     limits: Mapping = field(default_factory=dict)
     kind: str = field(default="never_blocked", init=False)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
+
+
+@dataclass(frozen=True, eq=False)
+class JointGoalKept:
+    """Every run of the network whose external signals keep ``inputs`` and ``disturbances`` meets
+    ``goal``, a goal about the signals of several ``parts`` together, because every part keeps its
+    promise and the promises imply the goal (R-0379). A run that stops because its outside can't go
+    on has not lost the goal. With random parts: with probability at least
+    ``probability``, up to step ``horizon`` (None: for ever)."""
+
+    goal: str
+    parts: tuple
+    inputs: Any = None
+    disturbances: Any = None
+    probability: float | None = None
+    horizon: int | None = None
+    kind: str = field(default="joint_goal_kept", init=False)
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""
@@ -763,6 +788,10 @@ class Guarantee:
     - ``dates``: the dates for which this step holds (a :class:`~ddma.core.ValidDates`), for a
       system that changes while it runs; None: no end. A result built on it ends with it: read
       :meth:`valid_dates` of the result, which looks at the whole chain.
+    - ``own_dates``: True when this step itself shows for which dates the results below it can be
+      used: its ``dates`` then replace theirs. Either it proves how long they go on holding
+      (:func:`~ddma.core.with_end_date`), or it uses them one after the other, each only at a
+      date for which it holds (a plan with another model per step).
 
     Assumptions and guarantees shared along a chain are counted once (by identity) by
     :meth:`all_assumptions` and :meth:`overall_confidence`.
@@ -780,8 +809,11 @@ class Guarantee:
     constant_scope: Any = None
     data: Any = None
     dates: Any = None
+    own_dates: bool = False
 
     def __post_init__(self):
+        if self.own_dates and self.dates is None:
+            raise ValueError("own_dates needs dates")
         object.__setattr__(self, "results", _results(self.results))
         object.__setattr__(self, "assumptions", tuple(self.assumptions))
         object.__setattr__(self, "sources", tuple(self.sources))
@@ -835,12 +867,19 @@ class Guarantee:
 
     def valid_dates(self):
         """The dates for which the result holds (:class:`~ddma.core.ValidDates`): those that
-        every step of the chain allows. None: no step names an end, the system is taken as one
-        that does not change."""
-        out = None
-        for g in self.chain():
+        every step of the chain allows, except that a step with :attr:`own_dates` speaks for
+        the steps below it. None: no step names an end, the system is taken as one that does
+        not change."""
+        out, todo, seen = None, [self], set()
+        while todo:
+            g = todo.pop()
+            if id(g) in seen:
+                continue
+            seen.add(id(g))
             if g.dates is not None:
                 out = g.dates if out is None else out.intersect(g.dates)
+            if not g.own_dates:
+                todo.extend(g.depends_on)
         return out
 
     def to_dict(self) -> dict:
@@ -867,6 +906,7 @@ class Guarantee:
             ),
             **({} if self.data is None else {"data": self.data.to_dict()}),
             **({} if dates is None else {"valid_dates": dates.to_dict()}),
+            **({"own_dates": True} if self.own_dates else {}),
         }
 
     def describe(self) -> str:

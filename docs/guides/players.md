@@ -111,6 +111,8 @@ With a limit of 2 m and the promise "open again and again", the first number is 
 
 What to do when a promise can't be proven: use a finer grid for the other car (the grids may differ), a stricter limit for yourself, or a weaker promise.
 
+For a goal about several players together, such as "never both in the crossing", see {doc}`joint-goals`.
+
 ## A controller that never blocks
 
 The check above is strict: the promise must be possible against *everything* I may do. With a limit of 2 m nothing is proven, although a driver who does not squeeze blocks nobody. {func}`~ddma.synthesis.without_blocking.win_without_blocking` looks for such a controller itself. It reaches the goal if the promise is kept, and at every moment of every run the others still have a way to keep it, **against this controller** and every disturbance.
@@ -150,7 +152,7 @@ It wins from 98.6 % of the starts on the ramp, as many as with the limit of 1 m.
 ## Limits
 
 - Every player measures the whole state exactly, and time runs in steps. Sample a continuous-time system first.
-- Promises are about states, not about inputs.
+- Promises are about states, not about inputs. For a plan, an announcement about inputs ("I open the gap by at least 1 m in each of the next three steps") can be used: see [planning](planning.md), section "Another model at each step".
 - The check is strict: it asks that the promise can be kept against *everything* you may do within your limits, not only against the controller you use. For a controller that is harmless itself, see the section above.
 - More than two players work the same way: every promise is checked against all others together.
 - Python only.

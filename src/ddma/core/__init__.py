@@ -176,6 +176,13 @@ from .controller.refinement import (
     tracking_controller,
 )
 from .controller.sensors import NoisySensor, SensedAbstraction, reading_ranges, sensed_abstraction
+from .controller.small_estimates import (
+    EstimatedEquation,
+    EstimatedStates,
+    RunningEstimate,
+    SeenSmallSystem,
+    see_small_system,
+)
 from .finite_model.factored import FactoredTransitions
 from .finite_model.families import (
     AbstractionFamily,
@@ -337,6 +344,7 @@ from .guarantee.builders import (
     restrict,
     summarize_record,
 )
+from .guarantee.end_dates import with_end_date
 from .guarantee.guarantees import (
     REACHED_AND_KNOWN,
     Assumption,
@@ -350,6 +358,7 @@ from .guarantee.guarantees import (
     ErrorBound,
     ExpectedCost,
     Guarantee,
+    JointGoalKept,
     ModelContainment,
     NeverBlocked,
     NoController,
@@ -368,6 +377,7 @@ from .guarantee.guarantees import (
     ValueBounds,
 )
 from .guarantee.small_systems import (
+    LastInputs,
     SlowPatterns,
     SmallStarts,
     SmallSystem,
@@ -389,6 +399,7 @@ from .network.contracts import (
     falsify_contracts,
 )
 from .network.interconnection import (
+    Coupling,
     LinearCoupling,
     Network,
     finest_parts,
@@ -582,8 +593,10 @@ from .system.noise import (
     UniformNoise,
     clopper_pearson,
 )
+from .system.pipe import PipeFlow, PipeProfiles
 from .system.players import Players
 from .system.polynomial_system import PolynomialFeedback, PolynomialFunction, PolynomialSystem
+from .system.schedule import SystemSchedule
 from .system.semiexplicit import NotIndexOneError, SemiExplicitSystem, unique_algebraic_solution
 from .system.statespace import ContinuousTimeSystem, DiscreteTimeSystem, LinearSystem, rk4_step
 from .system.stepcount import StepCounted, with_step_counter
@@ -615,6 +628,7 @@ from .system.symmetry import (
 )
 from .system.systems import (
     DataDrivenSystem,
+    DirectOutput,
     FiniteTransitionSystem,
     GridFiniteSystem,
     PointOutput,
@@ -648,11 +662,19 @@ __all__ = [
     "SlowPatterns",
     "SmallStarts",
     "SmallSystem",
+    "EstimatedEquation",
+    "EstimatedStates",
+    "RunningEstimate",
+    "SeenSmallSystem",
+    "see_small_system",
     "SmallSystemRule",
     "register_small_system_rule",
     "small_system",
     "small_system_rules",
     "HeatedRod",
+    "PipeFlow",
+    "PipeProfiles",
+    "LastInputs",
     "PatternExpansion",
     "RodProfiles",
     "RodState",
@@ -732,11 +754,13 @@ __all__ = [
     "SatisfiedForSteps",
     "NeverBlocked",
     "SatisfiedWithPromises",
+    "JointGoalKept",
     "Players",
     "PromisedGoal",
     "goal_given_promises",
     "NoSafePlan",
     "SetPlan",
+    "SystemSchedule",
     "PlanEnd",
     "PlanExists",
     "PlanNotProven",
@@ -918,6 +942,7 @@ __all__ = [
     "cell_set_tests",
     "induced_norm",
     "maps_cone",
+    "Coupling",
     "LinearCoupling",
     "Modes",
     "Network",
@@ -1088,6 +1113,7 @@ __all__ = [
     "GridFiniteSystem",
     "FiniteTransitionSystem",
     "PointOutput",
+    "DirectOutput",
     "ScaledOutput",
     "FunctionalWitness",
     "Guarantee",
@@ -1177,6 +1203,7 @@ __all__ = [
     "TransitionData",
     "ChangeLimit",
     "ValidDates",
+    "with_end_date",
     "DataResponse",
     "DataBasis",
     "UpdateVerdict",
