@@ -1013,7 +1013,7 @@ behind it (Zamani, Mazo, Khaled and Abate 2018; R-0149); see :doc:`../methods/za
 .. autofunction:: ddma.methods.networked_control.newest_arrived
 
 Plans for a system with an unknown push that changes slowly (``ddma.methods.drifting_offset``)
----------------------------------------------------------------------------------------------
+----------------------------------------------------------------------------------------------
 
 Bujarbaruah et al. 2021 (R-0406); see :doc:`../methods/bujarbaruah2019adaptive`.
 
