@@ -1040,7 +1040,7 @@ Farjadnia et al. 2024 with a proven error set (R-0397, R-0398); see
 .. autoclass:: ddma.methods.tube_predictive.ErrorModel
    :members: errors
 .. autoclass:: ddma.methods.tube_predictive.TubeDesign
-   :members: safe, nominal_limits, plan, set_plan, cost, distance, starts
+   :members: safe, half_widths, nominal_limits, plan, set_plan, cost, distance, starts
 .. autoclass:: ddma.methods.tube_predictive.TubeController
    :members: step, act, reset, guarantee, settles
 .. autoclass:: ddma.methods.tube_predictive.TubeStep

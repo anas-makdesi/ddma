@@ -123,7 +123,7 @@ def _tube_safety(view, ctx):
             Q=np.diag(x_size**-2.0), R=np.diag(weight * u_size**-2.0),
         )  # fmt: skip
         result = SafePolytope(design.starts())
-        note = f"half-widths of the tube {np.round(design.tube.radius(), 5).tolist()}"
+        note = f"half-widths of the tube {np.round(design.half_widths, 5).tolist()}"
     except TubeNotFound as exc:
         result, note = SafePolytope(None), f"no result: {exc}"
     g = result.guarantee

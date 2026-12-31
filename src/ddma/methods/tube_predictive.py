@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import itertools
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from functools import cached_property
 from typing import Any
@@ -112,6 +112,11 @@ class ErrorModel(LinearSystem):
         return self.disturbance.support
 
 
+def _size(box: Box) -> np.ndarray:
+    """The largest absolute value in each coordinate."""
+    return np.maximum(np.abs(box.lo), np.abs(box.hi))
+
+
 def _vertices(box: Box) -> np.ndarray:
     lo, hi = np.asarray(box.lo, float), np.asarray(box.hi, float)
     if not np.all(np.isfinite(np.r_[lo, hi])):
@@ -145,8 +150,9 @@ def model_error(models, W, X: Box, U: Box, nominal=None) -> ErrorModel:
         )
     lo, hi = oracle.box_image(Z[:, :n], Z[:, :n], Z[:, n:])
     at = Z @ M.T
-    size = np.abs(Z) @ np.maximum(np.abs(M), np.abs(models.center)).T
-    more = 1e-13 * (nz + 4) * np.max(size, axis=0)
+    parts = np.abs(models.generators)
+    size = np.abs(Z) @ (np.abs(M) + np.abs(models.center) + parts.sum(axis=0)).T
+    more = 1e-15 * (nz + len(parts) + 100) * (np.max(size, axis=0) + _size(W.box_hull()))
     guarantee = Guarantee(
         ModelContainment(),
         assumptions=(oracle.assumption(),),
@@ -177,6 +183,8 @@ def error_tube(A_K, errors: Box, share: float = 0.1, max_terms: int = 200) -> Zo
     generators. The set is enlarged by a millionth, so that the inclusion holds with room."""
     A = np.atleast_2d(np.asarray(A_K, float))
     n = len(A)
+    if not 0 < share < 1:
+        raise ValueError("share must lie between 0 and 1")
     if not np.max(np.abs(np.linalg.eigvals(A))) < 1:
         raise TubeNotFound("the gain does not stabilise the nominal model")
     c, r = (errors.lo + errors.hi) / 2, (errors.hi - errors.lo) / 2
@@ -194,13 +202,14 @@ def error_tube(A_K, errors: Box, share: float = 0.1, max_terms: int = 200) -> Zo
     raise TubeNotFound(f"the error dies out too slowly: {max_terms} steps leave {theta:.3g} of it")
 
 
-def _tube_rows(A_K, errors: Box, tube: Zonotope, P, max_rounds: int = 1000) -> tuple:
+def _tube_rows(A_K, errors: Box, tube: Zonotope, P, K, max_rounds: int = 1000) -> tuple:
     """``(polytope, corners)``: the tube with rows. For one and two states it is the zonotope.
 
-    For more states the zonotope has too many faces. Then it is the smallest polytope with the
-    :math:`3^n - 1` normals :math:`L v`, :math:`v \\in \\{-1, 0, 1\\}^n`, :math:`P = L L^\\top`,
-    that the error can't leave, found by growing the sides until the set takes its own errors
-    [elementary]."""
+    For more states the zonotope has too many faces. Then it is the smallest polytope that the
+    error can't leave with a fixed list of normals, found by growing the sides until the set takes
+    its own errors [elementary]: the :math:`3^n - 1` normals :math:`L v`,
+    :math:`v \\in \\{-1, 0, 1\\}^n`, :math:`P = L L^\\top`, and the rows of
+    :math:`A_K^i` and :math:`K A_K^i`, :math:`i \\le 2`. More normals only make it smaller."""
     from scipy.spatial import HalfspaceIntersection, QhullError
 
     n, c = len(A_K), tube.center
@@ -217,7 +226,10 @@ def _tube_rows(A_K, errors: Box, tube: Zonotope, P, max_rounds: int = 1000) -> t
         H = np.vstack([H, -H])
         return Polytope(H, np.abs(H @ G).sum(axis=1) + H @ c), np.vstack([half, -half]) + c
     V = np.array([v for v in itertools.product((-1.0, 0.0, 1.0), repeat=n) if any(v)])
-    H = V @ np.linalg.cholesky(P).T
+    first = np.vstack([np.eye(n), K])
+    more = np.vstack([first, first @ A_K, first @ A_K @ A_K])
+    more = more[np.linalg.norm(more, axis=1) > 0]
+    H = np.vstack([V @ np.linalg.cholesky(P).T, more, -more])
     H /= np.linalg.norm(H, axis=1)[:, None]
     push = np.abs(H) @ ((errors.hi - errors.lo) / 2)
     k = push
@@ -231,7 +243,7 @@ def _tube_rows(A_K, errors: Box, tube: Zonotope, P, max_rounds: int = 1000) -> t
             k, corners = k * (1 + 1e-5), corners * (1 + 1e-5)
             return Polytope(H, k + H @ c), corners + c
         k = np.maximum(k, new)
-        if not np.max(k / push) < 1e6:
+        if not np.max(k / push) < 1e9:
             break
     raise TubeNotFound(f"no tube with {len(H)} faces was found; another gain or P can help")
 
@@ -296,11 +308,10 @@ class TubeDesign:
 
     ``system``: the :class:`ErrorModel`; ``K``, ``P``: gain and weight of the last state; ``Q``,
     ``R``: weights of the cost; ``x_s``, ``u_s``: the set-point, at rest under the nominal model;
-    ``tube``: :math:`\\mathcal{S}`, a zonotope; ``tube_rows``, ``corners``: the polytope that is
-    used, the same set for one and two states and a little larger for more; ``alpha``: a plan ends
-    where :math:`\\|\\bar x - x_s\\|_P^2 \\le \\alpha`; ``q``: :math:`Q \\succeq q P`, so near the
-    set-point the squared distance falls by the factor :math:`1 - q` in every step; ``end``: the
-    certificate of the set where :math:`u = u_s + K (x - x_s)` is safe for ever."""
+    ``tube``, ``corners``: the set :math:`\\mathcal{S}` by its rows and its corners; ``alpha``: a
+    plan ends where :math:`\\|\\bar x - x_s\\|_P^2 \\le \\alpha`; ``q``: :math:`Q \\succeq q P`, so
+    near the set-point the squared distance falls by the factor :math:`1 - q` in every step;
+    ``end``: the certificate of the set where :math:`u = u_s + K (x - x_s)` is safe for ever."""
 
     system: ErrorModel
     K: np.ndarray
@@ -309,8 +320,7 @@ class TubeDesign:
     R: np.ndarray
     x_s: np.ndarray
     u_s: np.ndarray
-    tube: Zonotope
-    tube_rows: Polytope
+    tube: Polytope
     corners: np.ndarray
     alpha: float
     q: float
@@ -322,20 +332,28 @@ class TubeDesign:
         """The limits of the state."""
         return self.system.state_space
 
+    @property
+    def half_widths(self) -> np.ndarray:
+        """Half the width of the tube in each state."""
+        return np.ptp(self.corners, axis=0) / 2
+
+    def __getstate__(self):
+        return {k: v for k, v in self.__dict__.items() if k != "_problem"}  # not the solver
+
     @cached_property
     def nominal_limits(self) -> tuple:
         """``(X, U)`` for the nominal state and input: the limits without the tube, with a little
         room (eqs. (12c), (12d))."""
         out = []
         for S, L in ((self.safe, np.eye(len(self.K.T))), (self.system.input_space, self.K)):
-            room = ROOM * np.maximum(1.0, np.maximum(np.abs(S.lo), np.abs(S.hi)))
+            room = ROOM * _size(S)
             low, high = -_spread(self.corners, -L), _spread(self.corners, L)
             out.append((S.lo - low + room, S.hi - high - room))
         return tuple(out)
 
     def set_at(self, x) -> Polytope:
         """The tube around the nominal state ``x``."""
-        H, k = self.tube_rows.H, self.tube_rows.k
+        H, k = self.tube.H, self.tube.k
         return Polytope(H, k + H @ x)
 
     def rule(self, x, u) -> AffineFeedback:
@@ -374,39 +392,55 @@ class TubeDesign:
         except ImportError as exc:  # pragma: no cover
             raise ImportError("planning needs CVXPY: pip install 'ddma[sdp]'") from exc
         n, m, N = self.system.n_x, self.system.n_u, self.steps
-        x, u, first = cp.Variable((N + 1, n)), cp.Variable((N, m)), cp.Parameter(n)
+        A, B = self.system.A, self.system.B
+        size_x, size_u = _size(self.safe), _size(self.system.input_space)
+        # everything in parts of the limits, so that the units of the data don't matter
+        y, v, first = cp.Variable((N + 1, n)), cp.Variable((N, m)), cp.Parameter(n)
         (x_lo, x_hi), (u_lo, u_hi) = self.nominal_limits
-        half = [np.linalg.cholesky(M).T for M in (self.Q, self.R, self.P)]
-        dx, du = x - self.x_s[None], u - self.u_s[None]
-        last = cp.sum_squares(half[2] @ dx[N])
-        H, k = self.tube_rows.H, self.tube_rows.k
-        room = ROOM * np.maximum(1.0, np.abs(k) + np.abs(H) @ np.max(np.abs([x_lo, x_hi]), axis=0))
-        # for N = 1 the lists x[1:N] are empty
-        limits = [x[1:] == x[:-1] @ self.system.A.T + u @ self.system.B.T, x[1:N] >= x_lo[None],
-                  x[1:N] <= x_hi[None], u >= u_lo[None], u <= u_hi[None],
-                  last <= self.alpha * (1 - 1e-6)]  # fmt: skip
-        near = [H @ (first - x[0]) <= k - np.minimum(room, 0.5 * np.abs(k))]
-        cost = cp.sum_squares(dx[:N] @ half[0].T) + cp.sum_squares(du @ half[1].T) + last
-        way, inside = cp.Parameter(n), [x[0] >= x_lo, x[0] <= x_hi]
+        half = [np.linalg.cholesky(M).T * d for M, d in
+                ((self.Q, size_x), (self.R, size_u), (self.P, size_x))]  # fmt: skip
+        big = np.linalg.norm(half[2])
+        dy, dv = y - (self.x_s / size_x)[None], v - (self.u_s / size_u)[None]
+        last = cp.sum_squares(half[2] / big @ dy[N])
+        H = self.tube.H * size_x
+        k = self.tube.k / np.linalg.norm(H, axis=1)
+        H = H / np.linalg.norm(H, axis=1)[:, None]
+        # for N = 1 the lists y[1:N] are empty
+        limits = [y[1:] == y[:-1] @ (A * size_x / size_x[:, None]).T
+                  + v @ (B * size_u / size_x[:, None]).T,
+                  y[1:N] >= (x_lo / size_x)[None], y[1:N] <= (x_hi / size_x)[None],
+                  v >= (u_lo / size_u)[None], v <= (u_hi / size_u)[None],
+                  last * (big**2 / self.alpha) <= 1 - 1e-6]  # fmt: skip
+        near = [H @ (first - y[0]) <= k - np.minimum(ROOM, 0.5 * np.abs(k))]
+        cost = last + cp.sum_squares(dy[:N] @ (half[0] / big).T)
+        cost += cp.sum_squares(dv @ (half[1] / big).T)
+        way, inside = cp.Parameter(n), [y[0] >= x_lo / size_x, y[0] <= x_hi / size_x]
         return {
-            "x": x, "u": u, "first": first, "way": way,
+            "x": y, "u": v, "first": first, "way": way, "sizes": (size_x, size_u),
             "plan": cp.Problem(cp.Minimize(cost), limits + near),
-            "far": cp.Problem(cp.Maximize(way @ x[0]), limits + inside),
+            "far": cp.Problem(cp.Maximize(way @ y[0]), limits + inside),
         }  # fmt: skip
 
     def _solve(self, name: str) -> tuple | None:
+        import cvxpy as cp
+
         p = self._problem
-        p[name].solve(solver="CLARABEL")
+        try:
+            p[name].solve(solver="CLARABEL")
+        except cp.error.SolverError:
+            return None
         if p[name].status not in ("optimal", "optimal_inaccurate"):
             return None
-        inputs = np.array(p["u"].value, float)
-        return self.follow(p["x"].value[0], inputs), inputs
+        size_x, size_u = p["sizes"]
+        inputs = p["u"].value * size_u
+        return self.follow(p["x"].value[0] * size_x, inputs), inputs
 
     def plan(self, x) -> tuple | None:
         """``(states, inputs)`` of the cheapest nominal plan from the measured state ``x`` (problem
         (12) of the paper with a quadratic cost), or None. The proposal of a solver, not yet
         proven."""
-        self._problem["first"].value = np.asarray(x, float).reshape(self.system.n_x)
+        x = np.asarray(x, float).reshape(self.system.n_x)
+        self._problem["first"].value = x / self._problem["sizes"][0]
         return self._solve("plan")
 
     def cost(self, states, inputs) -> float:
@@ -418,6 +452,17 @@ class TubeDesign:
     def starts(self, directions: int = 16) -> SafeStarts:
         """A polytope of states that can be kept in the limits for ever; see :class:`SafeStarts`."""
         return SafeStarts.of(self, directions)
+
+
+def _wider(system: ErrorModel) -> ErrorModel:
+    """The same model with a slightly larger box of errors, which is still right: no side is
+    thinner than a hundred-thousandth of the limits or a thousandth of the widest one, relative to
+    the limits. A thinner tube would be below the errors of the solver, and with a side of width
+    zero the errors would never fit into a part of the box."""
+    e, size = system.errors, _size(system.state_space)
+    r = (e.hi - e.lo) / 2
+    more = np.maximum(max(1e-5, 1e-3 * float(np.max(r / size))) * size - r, 0)
+    return replace(system, disturbance=Box(e.lo - more, e.hi + more))
 
 
 def design_tube(
@@ -433,13 +478,15 @@ def design_tube(
     linear quadratic regulator of the nominal model. ``P``: default from the Lyapunov equation of
     :math:`A_K`; a given one must meet Assumption 5(iii) of the paper, which is checked. ``x_s``,
     ``u_s``: the wanted set-point and its input (default: the rest point with the most room). The
-    unknown system need not rest there exactly, but the nominal model must: the pair is moved to
-    the nearest rest point. ``steps``: length of a plan. ``share``: see :func:`error_tube`.
+    unknown system need not rest there exactly, but the nominal model must: the pair
+    :math:`(x_s, u_s)` is moved to the nearest one at rest. ``steps``: length of a plan.
+    ``share``: see :func:`error_tube`.
 
     Raises :class:`TubeNotFound` when the tube does not fit."""
     if models is None:
         models = consistent_models_constrained(data, W, inputs, successors)
     system = model_error(models, W, X, U, nominal)
+    system = _wider(system)
     n, m = system.n_x, system.n_u
     if steps < 1:
         raise ValueError("a plan needs at least one step")
@@ -447,6 +494,8 @@ def design_tube(
             for M, d in ((Q, n), (R, m)))  # fmt: skip
     if not (np.array_equal(Q, Q.T) and np.array_equal(R, R.T)):
         raise ValueError("Q and R must be symmetric")
+    if not is_definite(Dyadic.of(R).ints):
+        raise ValueError("R must be positive definite")
     A, B = system.A, system.B
     if K is None:
         from scipy.linalg import solve_discrete_are
@@ -471,7 +520,7 @@ def design_tube(
         raise ValueError(f"P must be symmetric of shape {(n, n)}")
     q = _exact_decrease(A, B, K, P, Q, R)
 
-    shape, corners = _tube_rows(A_K, system.errors, tube, P)
+    tube, corners = _tube_rows(A_K, system.errors, tube, P, K)
     design = TubeDesign(
         system,
         K,
@@ -481,7 +530,6 @@ def design_tube(
         x_s,
         u_s,
         tube,
-        shape,
         corners,
         0.0,
         float(q) * (1 - 1e-12),
@@ -502,10 +550,10 @@ def design_tube(
     of_x, of_u = np.diag(inv), np.diag(K @ inv @ K.T)
     reach = np.r_[of_x, of_x, of_u, of_u]
     alpha = 0.99 * float(np.min(room**2 / np.maximum(reach, 1e-300)))
-    end = _safe_end(system, K, x_s, u_s, tube)
+    end = _safe_end(system, K, x_s, u_s, corners.mean(axis=0))
     _end_covers(end, P, alpha, x_s, corners)
     return TubeDesign(
-        system, K, P, Q, R, x_s, u_s, tube, shape, corners, alpha, design.q, end, int(steps)
+        system, K, P, Q, R, x_s, u_s, tube, corners, alpha, design.q, end, int(steps)
     )  # fmt: skip
 
 
@@ -537,23 +585,27 @@ def _rest_point(A, B, lo, hi, x_s, u_s) -> tuple:
     return z[:n], z[n:]
 
 
-def _safe_end(system: ErrorModel, K, x_s, u_s, tube: Zonotope) -> Certificate:
-    """The certificate of the largest set in which :math:`u_s + K (x - x_s)` is safe for ever."""
+def _safe_end(system: ErrorModel, K, x_s, u_s, center) -> Certificate:
+    """The certificate of the largest set in which :math:`u_s + K (x - x_s)` is safe for ever. It is
+    computed in parts of the limits, so that the units of the data don't matter."""
     X, U = system.state_space, system.input_space
+    size = _size(X)
     k0 = u_s - K @ x_s
     (Hx, kx), (Hu, ku) = _box_rows(X), _box_rows(U)
-    H, k = np.vstack([Hx, Hu @ K]), np.r_[kx, ku - Hu @ k0]
-    size = np.linalg.norm(H, axis=1)
-    H, k = H[size > 0] / size[size > 0, None], k[size > 0] / size[size > 0]
+    H, k = np.vstack([Hx, Hu @ K]) * size, np.r_[kx, ku - Hu @ k0]
+    norm = np.linalg.norm(H, axis=1)
+    H, k = H[norm > 0] / norm[norm > 0, None], k[norm > 0] / norm[norm > 0]
     k = k - 1e-9 * np.maximum(1.0, np.abs(k))
-    errors = system.errors
+    errors = Box(system.errors.lo / size, system.errors.hi / size)
     room = 1e-7 * np.abs(H) @ ((errors.hi - errors.lo) / 2)
-    E = _largest_end(system.A + system.B @ K, system.B @ k0, errors, H, k, room)
-    middle = x_s + tube.center
-    sides = E.k - E.H @ middle
+    A_K = (system.A + system.B @ K) * size / size[:, None]
+    E = _largest_end(A_K, system.B @ k0 / size, errors, H, k, room)
+    middle = x_s + center
+    sides = E.k - E.H @ (middle / size)
     if np.min(sides) <= 0:
         raise TubeNotFound("the set-point is not inside the end set")
-    V = MaxAffine(E.H / sides[:, None], -(E.H @ middle) / sides)
+    rows = E.H / size
+    V = MaxAffine(rows / sides[:, None], -(rows @ middle) / sides)
     try:
         return check_certificate(system, V, barrier_decrease(1.0), AffineFeedback(K, k0))
     except CertificateNotProven as exc:
@@ -578,13 +630,16 @@ class TubeStep:
     """One step of a :class:`TubeController`. ``input``: what to apply; ``source``: ``"new"``,
     ``"old"`` or ``"end"`` as in :class:`~ddma.core.PlanningStep`; ``nominal``: the nominal state,
     the state lies in the tube around it; ``cost``: what the nominal plan still costs (None at
-    the end); ``why``: why there is no new plan."""
+    the end); ``why``: why there is no new plan; ``unexpected``: the state is outside the tube, so
+    the noise bound, the experiment's data or the measurement is wrong. The controller then plans
+    from the present state, and what was proven no longer counts."""
 
     input: np.ndarray
     source: str
     nominal: np.ndarray
     cost: float | None
     why: str = ""
+    unexpected: bool = False
 
 
 class TubeController:
@@ -604,7 +659,9 @@ class TubeController:
         """Start a new run."""
         self._inner.reset()
         self._states = self._inputs = self._new = None
-        self._k, self._at_end, self._time, self._delayed = 0, False, 0, False
+        self._k, self._at_end, self._time = 0, False, 0
+        self._wrong = False
+        self._bounds = []  # (time, cost left or None at the end, distance): see settles
 
     def _rest(self) -> tuple | None:
         """The rest of the plan in use."""
@@ -637,15 +694,35 @@ class TubeController:
         plan is found at the first step, or the state left the tube, which correct assumptions
         exclude."""
         d = self.design
+        x = np.array(x, float).reshape(-1)
+        unexpected = late = False
+        if self._states is not None:
+            H, k = d.tube.H, d.tube.k
+            offset = x - self._states[self._k]
+            room = 1e-9 * (np.abs(H) @ _size(d.safe) + np.abs(k))
+            unexpected = not np.all(H @ offset <= k + room)
+        if unexpected:  # what was planned no longer counts
+            self._wrong, self._states, self._at_end = True, None, False
         out = self._inner.step(x)
         if out.source == "new":
             self._states, self._inputs, self._k = *self._new, 0
             self._at_end = len(self._inputs) == 0
-        elif self._new is not None and len(self._new[1]) == 0 and self._k > 0:
-            # the end rule was due; design_tube leaves room so that it is taken
-            self._delayed = True
+        elif self._states is None:  # the end set still holds the state
+            self._states, self._inputs = (x - d.corners.mean(axis=0))[None], np.zeros((0, 0))
+            self._k, self._at_end = 0, True
+        elif out.source == "end" and not self._at_end:  # the old plan is used up
+            self._states, self._k, self._at_end = self._states[-1:], 0, True
+        elif not self._at_end and d.distance(self._states[self._k]) <= d.alpha:
+            late = True  # the end rule was due and not taken: the bounds counted on it
+            self._bounds = []
         nominal = self._states[self._k]
         cost = None if self._at_end else d.cost(*self._rest())
+        if self._at_end:
+            near, last = d.distance(nominal), self._bounds[-1] if self._bounds else (0, 0.0, 0.0)
+            if last[1] is not None or near < 0.99 * last[2]:
+                self._bounds.append((self._time, None, near))
+        elif not self._at_end and not late:
+            self._bounds.append((self._time, cost, d.alpha))
         if self._at_end:
             u = d.u_s + d.K @ (nominal - d.x_s)
             self._states = np.array([d.system.A @ nominal + d.system.B @ u])
@@ -653,7 +730,8 @@ class TubeController:
             self._k += 1
         self._time += 1
         source = "end" if self._at_end else out.source
-        return TubeStep(out.input, source, nominal, cost, "" if self._at_end else out.why)
+        why = "" if self._at_end and not unexpected else out.why
+        return TubeStep(out.input, source, nominal, cost, why, unexpected or out.unexpected)
 
     def act(self, x) -> np.ndarray:
         """The input for the state ``x`` (:meth:`step`)."""
@@ -672,25 +750,27 @@ class TubeController:
         With the cost :math:`J` that the plan in use still has: as long as
         :math:`\\|\\bar x - x_s\\|_P^2 > \\alpha`, a step costs more than :math:`q \\alpha`, and all
         coming steps together at most :math:`J`. After that the squared distance falls by the factor
-        :math:`1 - q` per step. The number is a rough bound at first and gets better as the run goes
-        on, because it uses what has happened so far."""
+        :math:`1 - q` per step. The number is a rough bound at first and never gets worse
+        during the run, because it is the smallest one that any step so far has given."""
         if self._states is None:
             raise ValueError("take the first step of the run before")
-        if self._delayed:
-            raise CertificateNotProven("the end rule was not taken when it was due")
         if not radius > 0:
             raise ValueError("radius must be positive")
+        if self._wrong:
+            raise CertificateNotProven("the state left the tube, so an assumption is wrong")
+        if not self._bounds:
+            raise CertificateNotProven("the end rule was not taken when it was due")
         d = self.design
         level = float(radius) ** 2
-        if self._at_end:
-            away, start = 0, d.distance(self._states[0])
-        else:
-            away, start = math.floor(d.cost(*self._rest()) * (1 + 1e-9) / (d.q * d.alpha)), d.alpha
-        near = 0
-        if start > level:  # q <= 1, and 1 only if one step is enough
-            near = math.ceil(math.log(level / start) / math.log1p(-d.q)) if d.q < 1 else 1
+        best = math.inf
+        for time, cost, distance in self._bounds:
+            away = 0 if cost is None else math.floor(cost * (1 + 1e-9) / (d.q * d.alpha))
+            near = 0
+            if distance > level:  # q <= 1, and 1 only if one step is enough
+                near = math.ceil(math.log(level / distance) / math.log1p(-d.q)) if d.q < 1 else 1
+            best = min(best, time + away + near)
         return Guarantee(
-            SettlesIn(self._time + away + near, level),
+            SettlesIn(int(best), level),
             sources=(Citation(SOURCE, "Thm. 1(iii), for its quadratic cost"),),
             results=("R-0398",),
             depends_on=(self.guarantee,),
@@ -737,7 +817,7 @@ class SafeStarts:
         end = np.asarray(d.end.problem.V.sublevel(1.0).vertices(), float)
         points, inputs = [end], [np.asarray(d.end.problem.controller.answer(end), float)]
         for way in ways:
-            d._problem["way"].value = way / size
+            d._problem["way"].value = way / np.linalg.norm(way)
             found = d._solve("far")
             if found is None or d.distance(found[0][-1]) > d.alpha:
                 continue
@@ -785,14 +865,33 @@ class SafeStarts:
         faces = ConvexHull(self.vertices / size).simplices
         x0, u0 = self.vertices.mean(axis=0), self.inputs.mean(axis=0)
         edges = np.swapaxes(self.vertices[faces] - x0, 1, 2)
-        solid = np.linalg.cond(edges / size[:, None]) < 1e10
+        solid = np.linalg.cond(edges / size[:, None]) < 1e10  # thin faces: see _mixture
         gains = np.swapaxes(self.inputs[faces] - u0, 1, 2)
         return x0, u0, np.linalg.inv(edges[solid]), gains[solid]
+
+    def _mixture(self, x) -> np.ndarray:
+        """The input for a state at a face too thin for :meth:`answer`: a linear program finds the
+        corners, and their weights are computed again from these corners alone."""
+        from scipy.optimize import linprog
+
+        size = _size(self.design.safe)
+        rows = np.vstack([(self.vertices / size).T, np.ones(len(self.vertices))])
+        side = np.r_[x / size, 1.0]
+        far = np.max(np.abs(self.vertices - x) / size, axis=1)
+        found = linprog(far, None, None, rows, side, method="highs-ds")
+        if found.status != 0:  # outside by less than a rounding error: the nearest mixture
+            from scipy.optimize import nnls
+
+            weights = nnls(rows, side)[0]
+            return weights @ self.inputs / weights.sum()
+        use = np.flatnonzero(found.x > 0)
+        weights = np.maximum(np.linalg.lstsq(rows[:, use], side, rcond=None)[0], 0)
+        return weights @ self.inputs[use] / weights.sum()
 
     def answer(self, x) -> np.ndarray:
         """An input at ``x`` (or one per row) that keeps the state in the hull: ``x`` is a mixture
         of the middle and the corners of one face, and the input is the same mixture of their
-        inputs (Gutman and Cwikel's vertex control)."""
+        inputs (Gutman and Cwikel's vertex control), up to a rounding error of the input."""
         x = np.asarray(x, float)
         rows = np.atleast_2d(x)
         if not np.all(self.contains(rows)):
@@ -801,8 +900,9 @@ class SafeStarts:
         weights = np.einsum("fij,rj->rfi", inverse, rows - x0)
         face = np.argmax(np.min(weights, axis=2), axis=1)
         weights = weights[np.arange(len(rows)), face]
-        if np.min(weights, initial=0.0) < -1e-9:  # pragma: no cover - the faces cover the hull
-            raise ValueError("no face of the hull was found for the state")
         U = self.design.system.input_space
-        u = np.clip(u0 + np.einsum("rij,rj->ri", gains[face], weights), U.lo, U.hi)
+        u = u0 + np.einsum("rij,rj->ri", gains[face], weights)
+        for i in np.flatnonzero(np.min(weights, axis=1) < -1e-12):
+            u[i] = self._mixture(rows[i])
+        u = np.clip(u, U.lo, U.hi)
         return u[0] if x.ndim == 1 else u

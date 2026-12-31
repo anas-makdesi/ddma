@@ -14,7 +14,7 @@ be repeated step by step with a different solver.
 3. **What does not hold.** The set S of Fig. 1(a) is not a tube: a nominal run within all limits of
    problem (12) exists, with noise within Z_w, along which the true system of Example 1 leaves
    x_nominal + S after two steps and the state limits after seven. The cause is Lemma 2 (R-0397).
-   Assumption 5(iii) fails in both examples, and 5(ii) in the second one.
+   Assumption 5(iii) fails in Example 1, Assumptions 4 and 5(ii) in Example 2.
 4. **ddma's version** (:mod:`ddma.methods.tube_predictive`) on the data, noise and limits of
    Example 1: the tube is proven, every plan is checked, and the run settles by a proven step.
 
@@ -41,8 +41,9 @@ DATA = Path(__file__).parent / "data" / "cdc2024_farjadnia.npz"
 A1, B1 = np.array([[1.0, 1.0], [0.0, 1.0]]), np.array([[0.5], [1.0]])
 G1 = np.array([[0.02, 0.01], [0.01, 0.02]])
 X1, U1 = Box([-7.5, -2.0], [0.5, 2.0]), Box([-1.3], [1.3])
-#: Example 2: limits around the set-point (22, 21.371) and 28.622, as in the authors' code
-X2 = Box([-2.0, 19 - 21.37142857142857], [2.0, 21.5 - 21.37142857142857])
+#: Example 2: limits around the set-point (22, 21.371) and 28.622, as in the authors' code (the
+#: paper prints 20.5 +- 1.25 for the wall in place of 20.25 +- 2)
+X2 = Box([-2.0, 18.25 - 21.37142857142857], [2.0, 22.25 - 21.37142857142857])
 
 
 def read_authors(path) -> dict:
@@ -129,31 +130,27 @@ def models_of_example_2(d) -> tuple:
 
 
 def table(d, e: int, X: Box, U) -> dict:
-    """The tightened limits and alpha of the tables in Figs. 1(a) and 2(a), from S and K."""
+    """The tightened limits and alpha of the tables in Figs. 1(a) and 2(a), from S and K. Without
+    the set-point inside the limits no alpha > 0 fits (0)."""
     S, K, P = d[f"S{e}"], d[f"K{e}"][0], d[f"P{e}"]
     c, r = S.mean(axis=1), (S[:, 1] - S[:, 0]) / 2
     KS = np.array([K @ c - np.abs(K) @ r, K @ c + np.abs(K) @ r])
     inv = np.linalg.inv(P)
     x, u = np.c_[X.lo - S[:, 0], X.hi - S[:, 1]], np.asarray(U, float) - KS
     faces = np.r_[(x**2 / np.diag(inv)[:, None]).ravel(), u**2 / (K @ inv @ K)]
-    return {"x": x, "u": u, "alpha": float(np.min(faces))}
+    inside = np.all(x[:, 0] < 0) and np.all(x[:, 1] > 0) and u[0] < 0 < u[1]
+    return {"x": x, "u": u, "alpha": float(np.min(faces)) if inside else 0.0}
 
 
 def decrease(P, K, models, Q) -> float:
-    """The largest eigenvalue of (A + B K)' P (A + B K) - P + Q over ``models``; Assumption 5(iii)
-    needs it to be at most 0 (there Q stands for Q + K' R K)."""
+    """The largest eigenvalue of (A + B K)' P (A + B K) - P + Q over ``models``. Assumption 5(iii)
+    needs it to be at most 0 for the nominal model, with Q + K' R K for Q; Assumption 4 needs it to
+    be negative without Q for every model of the paper's set."""
     top = -np.inf
     for M in models:
         F = M[:, :2] + M[:, 2:] @ K
         top = max(top, np.linalg.eigvalsh(F.T @ P @ F - P + Q)[-1])
     return float(top)
-
-
-def corner_models(center, gens):
-    """The corners of the interval matrix around the set of models."""
-    r = np.abs(gens).sum(axis=0)
-    for s in itertools.product([-1, 1], repeat=6):
-        yield center + r * np.reshape(s, (2, 3))
 
 
 def leave_the_tube(d, nominal, steps: int) -> dict:
@@ -255,7 +252,7 @@ def main(argv=None) -> dict:
         print(f"  Example {e}: limits differ by {off:.4f} at most; largest alpha that fits "
               f"{t['alpha']:.4f}, saved {d[f'alpha{e}'].item():.4f}")  # fmt: skip
         out[f"limits{e}"] = off
-    print("  Example 2: the difference is the radius of the wall temperature, printed 1.25, used 2")
+    print("  Example 2: wall temperature within 20.5 +- 1.25 (printed), 20.25 +- 2 (saved limits)")
     print(f"  Example 2: inputs left for the nominal plan, less that of the set-point: "
           f"[{d['U2'][0, 0]:.3f}, {d['U2'][0, 1]:.3f}] (0 is not in it)")  # fmt: skip
 
@@ -267,23 +264,22 @@ def main(argv=None) -> dict:
         print(f"  Example 1, true system after {steps} steps: {what}; nominal plan within all "
               f"limits: {r['limits kept']}")  # fmt: skip
     K, P = d["K1"], d["P1"]
-    models = list(corner_models(center, gens))
-    out["decrease 1"] = decrease(P, K, models, np.eye(2) + 0.01 * K.T @ K)
-    out["decrease 1 without Q"] = decrease(P, K, models, np.zeros((2, 2)))
-    print(f"  Example 1, Assumption 5(iii): eigenvalue {out['decrease 1']:.3f}, without the stage "
-          f"cost {out['decrease 1 without Q']:.3f} (must be <= 0)")  # fmt: skip
+    out["decrease 1"] = decrease(P, K, [lower], np.eye(2) + 0.01 * K.T @ K)
+    out["decrease 1 without Q"] = decrease(P, K, [lower], np.zeros((2, 2)))
+    print(f"  Example 1, Assumption 5(iii), their nominal model: eigenvalue {out['decrease 1']:.3f}, without "
+          f"the stage cost {out['decrease 1 without Q']:.3f} (must be <= 0)")  # fmt: skip
     signs = [np.sign(d["rows2"] @ s) for s in itertools.product([-1.0, 1.0], repeat=3)]
     inside = [center2 + np.tensordot(s, gens2, 1) for s in signs]
     radius = max(np.max(np.abs(np.linalg.eigvals(M[:, :2] + M[:, 2:] @ d["K2"]))) for M in inside)
     out["decrease 2"] = decrease(d["P2"], d["K2"], inside, np.zeros((2, 2)))
     out["radius 2"] = float(radius)
-    print(f"  Example 2: for a model of the set, eigenvalue {out['decrease 2']:.3f} without the "
-          f"stage cost, spectral radius with their gain {radius:.3f} (needs < 1)")  # fmt: skip
+    print(f"  Example 2, Assumption 4, models of M_D: eigenvalue {out['decrease 2']:.3f} without "
+          f"the stage cost, spectral radius with K {radius:.3f} (needs < 1)")  # fmt: skip
 
     start = time.perf_counter()
     design, control, run, inside = proven_version(d)
     seconds = time.perf_counter() - start
-    r = design.tube.radius()
+    r = design.half_widths
     switch = next(k for k, s in enumerate(run) if s[2] == "end")
     settled = control.settles(0.1).claim
     out |= {"tube": r, "switch": switch, "inside": inside, "settles": settled.steps,

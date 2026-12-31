@@ -37,7 +37,7 @@ design = design_tube(
     x_s=[0, 0],
     R=[[0.01]],
 )
-design.tube.radius()  # half-widths of the tube
+design.half_widths  # half-widths of the tube
 
 control = TubeController(design)
 step = control.step([-5, -2])
@@ -49,7 +49,7 @@ starts = design.starts()  # a polytope of safe starts
 starts.contains([[-4, 0], [0.4, 1.9]])
 ```
 
-- **The set-point.** The nominal model must rest there, so `x_s` is moved to the nearest such point (`design.x_s`). Without a wish ddma takes the point with the most room.
+- **The set-point.** The nominal model must rest there, so the pair of `x_s` and its input is moved to the nearest such pair (`design.x_s`, `design.u_s`). Without a wish ddma takes the point with the most room.
 - **No tube fits.** {class}`~ddma.methods.tube_predictive.TubeNotFound` says which step failed. More or better excited data, smaller limits or another gain `K` can help.
 - **Planning** needs CVXPY (`pip install 'ddma[sdp]'`). Every plan is proven before it is used; if the solver fails, the old plan goes on.
 - **Your own set of models:** pass `models`, a (constrained) matrix zonotope from {doc}`alanwar2023datadriven`.
@@ -63,19 +63,19 @@ starts.contains([[-4, 0], [0.4, 1.9]])
 | Example 1, 15 steps from $(-5, -2)$ | states and inputs of Figs. 1(b), 1(c) | equal to $2 \cdot 10^{-7}$ |
 | Example 2, a building, 188 steps | states and inputs of Figs. 2(b), 2(c) | equal to $10^{-4}$ (states) and $10^{-3}$ (inputs) |
 | Table in Fig. 1(a): limits of the plan, $\alpha$ | 0.0678 | equal |
-| Table in Fig. 2(a): limits of the plan | saved limits belong to a radius of 2 °C for the wall | with the printed 1.25 °C one limit differs by 0.75 |
+| Table in Fig. 2(a): limits of the plan | wall temperature within $20.5 \pm 1.25$ °C in the paper | the saved limits are equal with $20.25 \pm 2$ °C, as in the code |
 
 The runs follow the cost of the code, $\lVert x \rVert + 0.01 |u|$. With $\lVert x \rVert^2$, as printed, Example 1 differs by up to 0.19.
 
-**ddma on Example 1**, with the paper's data, noise and limits: the proven tube has the half-widths $(0.124, 0.118)$, half of the printed ones, because ddma uses the smaller, constrained set of models. From $(-5, -2)$ the end rule takes over at step 7. With the paper's own set of models the tube would be $\pm 0.54$ wide and does not fit, since $x_1 \le 0.5$.
+**ddma on Example 1**, with the paper's data, noise and limits: the proven tube has the half-widths $(0.124, 0.118)$, half of the printed ones, because ddma uses the smaller, constrained set of models. From $(-5, -2)$ the end rule takes over at step 7, and from step 8 on the state is proven to be near the set-point for good (within the tube and 0.1). With the paper's own set of models the tube would be $\pm 0.54$ wide and does not fit, since $x_1 \le 0.5$.
 
 ## Where the paper does not hold
 
-1. **Lemma 2** can give a set that is too small. [R-0397](../theory/R-0397.md) has an example by hand: the lemma allows a mismatch of 4, the true one is 5.
+1. **Lemma 2** can give a set that is too small. [R-0397](../theory/R-0397.md) has an example by hand: the lemma allows a mismatch of 4.33, the true one is 5. With the middle model and twice the radius the lemma would hold.
 2. **The set $\mathcal{S}$ of Example 1 is not a tube.** There is a nominal plan within all limits of the paper's problem (12), and noise within its bound, along which the true system is outside $\bar x + \mathcal{S}$ after two steps, by 0.12. After seven steps another one has $x_1 = 0.90$; the limit is 0.5. The runs in the paper do not show this: their noise and plans are not the worst ones. The set is also smaller than what the paper's own formulas need, even without $\mathcal{Z}_\epsilon$.
-3. **Assumption 5(iii)**, on which the proof of stability rests, fails in Example 1: the largest eigenvalue is $+0.921$ where at most 0 is needed. Without the stage cost it is $-0.079$, so the gain is stabilising; only the weights do not fit together.
+3. **Assumption 5(iii)**, on which the proof of stability rests, fails in Example 1 for the nominal model in use: the largest eigenvalue is $+0.857$ where at most 0 is needed. Without the stage cost it is $-0.143$, so the gain is stabilising; only the weights do not fit together.
 4. **The stage cost** of the examples contains $\lVert x \rVert$ (code) and $|u|$ (paper and code), not squares. The theorem is stated for squares.
-5. **Example 2.** Some models that explain the data are not stable with the printed gain (spectral radius up to 1.034). The set-point is not an allowed nominal state-input pair: inputs left for the plan start 0.36 °C above that of the set-point, so Assumption 5(ii) fails, and the saved $\alpha = 0.0056$ is larger than the largest one that fits, 0.0043. The data were taken at inputs between 25.00 and 25.01 °C, while the run uses 28 to 42 °C.
+5. **Example 2.** Assumption 4 asks for one gain that stabilises every model of the paper's set $\mathcal{M}_D$; some of them are unstable with the printed gain (spectral radius up to 1.034). The set $\mathcal{M}_D$ is larger than the set of models that explain the data, so this does not mean that the building could be unstable. The set-point is not an allowed nominal pair: the inputs left for the plan start 0.36 °C above that of the set-point, so Assumption 5(ii) fails for every $\alpha > 0$; the saved one is 0.0056. The data were taken at inputs between 25.00 and 25.01 °C, while the run uses 28.7 to 39.7 °C.
 
 The idea of the paper is sound, and its proof goes through once the error set is right (R-0398). ddma does not claim a proven controller for Example 2: with data from so small a range of inputs, too much is left open.
 
@@ -87,12 +87,13 @@ The certified set is `design.starts()`. On the quick runs: `thermal_two_zone` 10
 
 - Linear, constant systems; the state is measured exactly; noise with a known bound.
 - One box of errors for all allowed states and inputs. Large limits make a large tube.
+- A tube is never thinner than about a hundred-thousandth of the limits, also without noise.
 - $2^{n_x + n_u}$ corners; safe starts for two and more states, in practice up to three or four.
 - Safe at the sampling instants, not between them.
 
 ## Later work
 
-Searched on 2026-12-31 (the papers that cite this one in OpenAlex, the authors' later papers, and two rounds of web search). `quartullo2026data` replaces the matrix zonotope by interval matrices and avoids the distance to the data; `ghiasi2025safe` bounds the mismatch over the sets of states and inputs and lets the tube grow and shrink; `farjadnia2026bilinear` extends the method to bilinear systems. None of them says that Lemma 2 fails.
+Searched on 2026-12-31 (the papers that cite this one in OpenAlex, the authors' later papers, and two rounds of web search). `quartullo2026data` replaces the matrix zonotope by interval matrices, avoids the distance to the data, and lets the bound of the mismatch follow the planned states and inputs; `ghiasi2025safe` also bounds it along the plan, with a tube that shrinks; `farjadnia2026bilinear` extends the method to bilinear systems. None of them says that Lemma 2 fails.
 
 ## Not reproduced
 

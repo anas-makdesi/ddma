@@ -1,12 +1,13 @@
 """Predictive control with tubes from measurements (ddma.methods.tube_predictive)."""
 
+import pickle
 import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from ddma.core import Box, MatrixZonotope, NoSafePlan, Zonotope
+from ddma.core import Box, CertificateNotProven, MatrixZonotope, NoSafePlan, Zonotope
 from ddma.methods.tube_predictive import (
     TubeController,
     TubeDesign,
@@ -38,7 +39,7 @@ def test_the_example_by_hand():
     the tube is [-0.3, 0.3] and the nominal plan keeps |x_n| <= 1.7, |u_n| <= 0.7."""
     d = line()
     assert np.allclose([d.system.errors.lo, d.system.errors.hi], [[-0.3], [0.3]], atol=1e-9)
-    assert np.allclose(d.tube.radius(), 0.3, atol=1e-5) and np.allclose(d.tube.center, 0)
+    assert np.allclose(d.half_widths, 0.3, atol=1e-5) and np.allclose(d.corners.mean(axis=0), 0)
     limits = np.array(d.nominal_limits).ravel()
     assert np.allclose(limits, [-1.7, 1.7, -0.7, 0.7], atol=1e-5)
     # P = Q + K'RK = 2, Q = 1: the squared distance halves at least (here it is 0 at once)
@@ -88,6 +89,10 @@ def test_refusals():
         design_tube(None, W, X, U, models=LINE, P=[[1.0, 0.0]])
     with pytest.raises(ValueError, match="K must"):
         design_tube(None, W, X, U, models=LINE, K=[[1.0, 0.0]])
+    with pytest.raises(ValueError, match="R must be positive"):
+        line(R=[[0.0]])
+    with pytest.raises(ValueError, match="share"):
+        line(share=1.0)
     with pytest.raises(ValueError, match="at least one step"):
         line(steps=0)
     with pytest.raises(ValueError, match="take 2 states and inputs"):
@@ -137,7 +142,7 @@ def test_the_tube_takes_its_own_errors():
         S = error_tube(A, e, share)
         assert np.all(S.support(D @ A) + push < S.support(D))
         sizes.append(S.radius()[0])
-        T, corners = _tube_rows(A, e, S, np.eye(2))
+        T, corners = _tube_rows(A, e, S, np.eye(2), np.zeros((1, 2)))
         assert np.allclose(np.max(corners @ D.T, axis=0), S.support(D))
         assert np.allclose(np.max(corners @ T.H.T, axis=0), T.k)
     assert sizes[0] > sizes[1] > sizes[2]
@@ -148,18 +153,173 @@ def test_the_tube_takes_its_own_errors():
 
 
 def test_lemma_2_of_the_paper_can_be_too_small():
-    """R-0397, item 3: one measurement, x = 1 to 0, noise up to 1, true system x+ = x + w."""
-    noise, z, after = 1.0, 1.0, 0.0
-    lo, hi = after / z - noise / z, after / z + noise / z  # the models that explain it
-    for nominal, end in ((0.0, 5.0), (-1.0, 3.0)):
-        assert lo <= nominal <= hi and lo <= 1.0 <= hi
-        rest, delta = after - nominal * z, end + z
-        printed = rest - noise - max(-lo, hi) * delta / 2
-        assert (1.0 - nominal) * -end < printed  # the true mismatch at x = -end is outside
-    # ddma's box for the same models (the input is there but does nothing)
-    models = MatrixZonotope(np.array([[0.0, 0.0]]), np.array([[[1.0, 0.0]]]))
-    e = model_error(models, ([-1], [1]), Box([-5], [5]), Box([0], [0])).errors
-    assert np.allclose([e.lo, e.hi], [[-6], [6]])
+    """R-0397, item 3: x+ = 0.9 x + 0.5 u + w, |w| <= 0.9, two measurements, |x| <= 5, |u| <= 1."""
+    true, noise = np.array([0.9, 0.5]), 0.9
+    data, after = np.eye(2), np.zeros(2)  # (x, u) = (1, 0) and (0, 1), both go to 0
+    assert np.all(np.abs(after - data @ true) <= noise)
+    size = noise * np.sqrt(2)  # the models that explain it: both entries within 0.9
+    z = np.array([-5.0, -1.0])
+    delta = min(np.linalg.norm(z - d) for d in data)
+    assert delta == pytest.approx(np.sqrt(29))
+    low = (after - data @ np.zeros(2)).min() - noise  # nominal model 0
+    assert low - size * delta / 2 == pytest.approx(-4.327, abs=1e-3)
+    assert true @ z == pytest.approx(-5.0)
+    assert true @ z > low - size * delta  # enough with delta for this nominal model
+    corner = np.array([-noise, -noise])
+    low = (after - data @ corner).min() - noise
+    assert (true - corner) @ z < low - size * delta - 3  # not for another one of the set
+    gens = noise * np.eye(2)[:, None, :]
+    e = model_error(MatrixZonotope(np.zeros((1, 2)), gens), ([-0.9], [0.9]), Box([-5], [5]), U)
+    assert np.allclose([e.errors.lo, e.errors.hi], [[-6.3], [6.3]])
+
+
+# ---------------------------------------------------------------- found by the review
+
+
+INTEGRATOR = np.array([[1.0, 1.0, 0.5], [0.0, 1.0, 1.0]])
+
+
+def known(M):
+    return MatrixZonotope(np.asarray(M, float), np.zeros((0, *np.shape(M))))
+
+
+@pytest.mark.parametrize("noise", [0.0, 1e-6])
+def test_no_or_little_noise(noise):
+    w = noise * np.ones(2)
+    d = design_tube(None, (-w, w), paper.X1, paper.U1, models=known(INTEGRATOR), steps=7)
+    c, x = TubeController(d), np.array([-5.0, -1.0])
+    for _ in range(12):
+        x = INTEGRATOR @ np.r_[x, c.act(x)] + w
+        assert paper.X1.contains(x)
+    assert np.max(np.abs(x - d.x_s)) < 0.1
+
+
+def test_a_state_without_noise():
+    M = [[1, 0.1, 0.005], [0, 1, 0.1]]
+    limits = Box([-5, -3], [5, 3]), Box([-3], [3])
+    d = design_tube(None, ([0, -0.01], [0, 0.01]), *limits, models=known(M), R=[[0.01]])
+    assert 0.005 < d.half_widths[0] < 0.05
+    # three integrators, in both orders
+    h = 0.5
+    M = np.array([[1, h, h**2 / 2, h**3 / 6], [0, 1, h, h**2 / 2], [0, 0, 1, h]])
+    limits = Box([-5] * 3, [5] * 3), Box([-5], [5])
+    w, sizes = np.array([0, 0, 0.01]), []
+    for order in ([0, 1, 2], [2, 1, 0]):
+        N = M[np.ix_(order, [*order, 3])]
+        d = design_tube(None, (-w[order], w[order]), *limits, models=known(N))
+        sizes.append(d.half_widths[order])
+    assert np.allclose(*sizes, rtol=0.6) and np.max(sizes) < 0.1
+
+
+@pytest.mark.parametrize("unit", [1e-6, 1e6])
+def test_the_units_do_not_matter(unit):
+    M = INTEGRATOR * [1, 1, unit]  # the state in other units
+    w, box = 0.02 * unit * np.ones(2), Box(paper.X1.lo * unit, paper.X1.hi * unit)
+    Q = np.eye(2) / unit**2
+    d = design_tube(None, (-w, w), box, paper.U1, models=known(M), Q=Q, x_s=[0, 0], steps=7)
+    c, x = TubeController(d), np.array([-5.0, -1.0]) * unit
+    for _ in range(12):
+        x = M @ np.r_[x, c.act(x)] + w
+        assert box.contains(x)
+    assert np.max(np.abs(x)) < 0.3 * unit
+    assert d.starts(4).contains(d.x_s)
+
+
+def test_settling_is_not_forgotten():
+    d = line()
+    c, x, bounds = TubeController(d), np.array([2.0]), []
+    for _ in range(12):
+        x = 0.9 * x + c.act(x) - 0.1
+        bounds.append(c.settles(0.05).claim.steps)
+    assert bounds == sorted(bounds, reverse=True) and bounds[-1] <= 3
+
+
+def test_settling_with_three_states_names_the_set_that_is_used():
+    M = np.array([[1, 0.5, 0, 0, 0.1], [0, 0.9, 0.2, 1, 0], [0.1, 0, 0.8, 0, 1]])
+    w = 0.05 * np.ones(3)
+    limits = Box([-4] * 3, [4] * 3), Box([-3, -3], [3, 3])
+    d = design_tube(None, (-w, w), *limits, models=known(M), x_s=[0] * 3, steps=8)
+    x = np.array([-0.3172826, 0.13231546, 0.08663393]) * 0.98
+    c = TubeController(d)
+    for _ in range(40):  # the noise pushes towards one row of the tube
+        x = M @ np.r_[x, c.act(x)] + w * np.sign(d.tube.H[0])
+        if c.settles(1e-3).claim.steps <= c._time:
+            assert np.all(d.tube.H @ (x - d.x_s) <= d.tube.k + 2e-3)
+    assert c.settles(1e-3).claim.steps < 40
+
+
+def test_a_state_outside_the_tube_is_reported():
+    d = line()
+    c = TubeController(d)
+    c.step([0.0])
+    s = c.step([0.9])  # 0.3 is the most that the noise allows
+    assert s.unexpected and abs(s.nominal[0] - 0.9) <= 0.3 + 1e-6
+    with pytest.raises(CertificateNotProven, match="left the tube"):
+        c.settles(0.05)
+    assert not c.step(1.0 * np.array([0.9]) + s.input).unexpected
+    with pytest.raises(NoSafePlan):
+        c.step([3.0])
+    c.reset()
+    c.step([0.0])
+    assert c.settles(0.05).claim.steps >= 0
+
+
+def test_the_end_rule_is_refused_when_due(monkeypatch):
+    from ddma.core.controller import plans
+
+    d = line(steps=4)
+    c, x, check = TubeController(d), np.array([1.9]), plans.check_plan
+    x = x + c.step(x).input
+
+    def refuse(*a, **k):
+        raise CertificateNotProven("refused")
+
+    monkeypatch.setattr(plans, "check_plan", refuse)
+    sources = []
+    for _ in range(8):
+        s = c.step(x)
+        sources.append(s.source)
+        x = x + s.input + 0.1
+        assert X.contains(x)
+    assert sources[-1] == "end" and "old" in sources
+    monkeypatch.setattr(plans, "check_plan", check)
+
+
+def test_a_failed_solve_and_a_copy(design, monkeypatch):
+    import cvxpy as cp
+
+    solve, calls = cp.Problem.solve, []
+
+    def sometimes(self, *a, **k):
+        calls.append(1)
+        if len(calls) == 2:
+            raise cp.error.SolverError("numerical error")
+        return solve(self, *a, **k)
+
+    monkeypatch.setattr(cp.Problem, "solve", sometimes)
+    S = design.starts(4)
+    T = pickle.loads(pickle.dumps(S))
+    assert np.array_equal(T.answer(T.vertices.mean(axis=0)), S.answer(S.vertices.mean(axis=0)))
+
+
+def test_an_input_for_every_state_at_a_face():
+    M = np.array([[0.9, 0, 0, 1], [0, 0.8, 0, 1], [0, 0, 0.7, 1]])
+    w = 0.02 * np.ones(3)
+    limits = Box([-1] * 3, [1] * 3), U
+    S = design_tube(None, (-w, w), *limits, models=known(M)).starts()
+    rng = np.random.default_rng(0)
+    from scipy.spatial import ConvexHull
+
+    faces = S.vertices[ConvexHull(S.vertices).simplices]
+    pick = faces[rng.integers(len(faces), size=2000)]
+    x = np.einsum("ri,rij->rj", rng.dirichlet(np.ones(3), 2000), pick)
+    x = x + 1e-9 * (S.vertices.mean(axis=0) - x)
+    x = x[S.contains(x)]
+    assert len(x) > 500
+    after = np.c_[x, S.answer(x)] @ M.T
+    e = S.design.system.errors
+    push = np.maximum(S.hull.H * e.lo, S.hull.H * e.hi).sum(axis=1)
+    assert np.all(after @ S.hull.H.T + push <= S.hull.k + 1e-9)
 
 
 # ---------------------------------------------------------------- the paper
@@ -176,20 +336,20 @@ def test_the_runs_of_the_paper(results):
     assert results["ex2"]["x"] < 1e-4 and results["ex2"]["u"] < 1e-3
     assert results["ex1"]["noise"] < 1
     assert results["limits1"] < 1e-9
-    assert results["limits2"] == pytest.approx(0.75, abs=1e-9)
+    assert results["limits2"] < 1e-3 and results["table2"]["alpha"] == 0
     assert results["table1"]["alpha"] == pytest.approx(0.0677642854, abs=1e-9)
 
 
 def test_what_does_not_hold_in_the_paper(results):
     assert results["leave 2"]["limits kept"] and results["leave 2"]["outside"] > 0.12
     assert results["leave 7"]["limits kept"] and results["leave 7"]["state"][0] > 0.9  # limit 0.5
-    assert results["decrease 1"] == pytest.approx(0.921, abs=1e-3)
+    assert results["decrease 1"] == pytest.approx(0.857, abs=1e-3)
     assert results["decrease 1 without Q"] < 0
     assert results["decrease 2"] > 0.16 and results["radius 2"] > 1.03
 
 
 def test_the_proven_version_on_the_paper_example(results):
-    assert results["inside"] and results["switch"] <= 10 and results["settles"] <= 25
+    assert results["inside"] and results["switch"] <= 10 and results["settles"] <= 20
     assert np.allclose(results["tube"], [0.124, 0.118], atol=2e-3)
     assert "no room" in results["paper's models"]
 
@@ -286,10 +446,10 @@ def test_three_states_two_inputs_and_another_set_point():
     d = design_tube(None, (-w, w), X3, U3, models=models, x_s=[1.0, 0.0, 1.0], steps=6)
     assert np.allclose(d.system.A @ d.x_s + d.system.B @ d.u_s, d.x_s, atol=1e-9)
     assert np.linalg.norm(d.x_s - [1, 0, 1]) < 0.4 and np.max(np.abs(d.u_s)) > 0.01
-    H, T, e = d.tube_rows.H, d.corners, d.system.errors  # a polytope that takes its own errors
+    H, T, e = d.tube.H, d.corners, d.system.errors  # a polytope that takes its own errors
     A_K = d.system.A + d.system.B @ d.K
     push = np.maximum(H * e.lo, H * e.hi).sum(axis=1)
-    assert np.all(np.max(T @ (H @ A_K).T, axis=0) + push < d.tube_rows.k)
+    assert np.all(np.max(T @ (H @ A_K).T, axis=0) + push < d.tube.k)
     true = models.center + np.tensordot([1, -1, 1], gens, 1)
     c, x = TubeController(d), np.array([1.6, 0.4, 1.3])
     for _ in range(12):
