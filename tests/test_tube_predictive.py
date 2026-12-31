@@ -275,9 +275,29 @@ def test_one_wrong_reading_and_a_failing_solver(monkeypatch):
     with monkeypatch.context() as m:
         m.setattr(TubeDesign, "plan", lambda self, x: None)
         with pytest.raises(NoSafePlan):
-            c.step([0.9])
+            c.step([1.9])
+        assert c.step([0.9]).source == "end"  # in the end set
+    c.reset()
+    c.step([0.0])
     s = c.step([0.9])
     assert s.source != "old" and not c.step([0.9 + s.input[0]]).unexpected
+
+
+def test_the_end_rule_after_a_wrong_state():
+    """Outside the tube and no plan found, but in the end set: its rule is proven there."""
+    M = np.array([[1, 0.1, 0.005], [0, 1, 0.1]])
+    w, limits = np.array([0.001, 0.002]), (Box([-5, -3], [5, 3]), Box([-3], [3]))
+    d = design_tube(None, (-w, w), *limits, models=known(M), R=[[0.1]], x_s=[0, 0], steps=3)
+    c, x = TubeController(d), np.array([3.2225, -1.8056])
+    c.step([0.0, 0.0])
+    assert d.plan(x) is None
+    for t in range(40):
+        s = c.step(x)
+        assert s.source == "end" and s.unexpected == (t == 0) and abs(s.input[0]) <= 3
+        x = M @ np.r_[x, s.input] + w * (-1) ** t
+    assert np.linalg.norm(x) < 0.3
+    with pytest.raises(CertificateNotProven, match="left the tube"):
+        c.settles(0.05)
 
 
 def test_no_input_beyond_the_limits_after_a_wrong_state():
@@ -316,6 +336,20 @@ def test_an_input_at_a_thin_face():
     e = S.design.system.errors
     push = np.maximum(S.hull.H * e.lo, S.hull.H * e.hi).sum(axis=1)
     assert len(x) > 100 and np.all(y @ S.hull.H.T + push <= S.hull.k + 1e-12)
+
+
+def test_an_input_almost_at_a_corner():
+    """A linear program takes a state 1e-7 from a corner for the corner itself."""
+    M = known([[1.38, 0.38, -0.42, -1.07], [0.01, 1.17, 0.28, -1.67], [-0.23, 0.25, 0.54, -0.77]])
+    w, box = 1e-4 * np.ones(3), Box([-1] * 3, [1] * 3)
+    S = design_tube(None, (-w, w), box, U, models=M, R=[[1.0]], steps=5).starts()
+    x = [[0.2456763418502017, 0.9999988000696929, 0.9999806606521081]]
+    for part in (3e-8, 1e-7, 3e-7):
+        x = np.vstack([x, S.vertices + part * (np.roll(S.vertices, 7, axis=0) - S.vertices)])
+    x = x[S.contains(x)]
+    after = np.c_[x, S.answer(x)] @ M.center.T
+    push = np.maximum(S.hull.H * -w, S.hull.H * w).sum(axis=1)
+    assert len(x) > 50 and np.all(after @ S.hull.H.T + push <= S.hull.k + 1e-11)
 
 
 def test_the_end_rule_is_refused_when_due(monkeypatch):

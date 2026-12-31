@@ -31,6 +31,7 @@ with one *nominal* model :math:`[\\bar A\\ \\bar B]` and puts everything else in
 
 from __future__ import annotations
 
+import contextlib
 import itertools
 import math
 from dataclasses import dataclass, replace
@@ -673,6 +674,18 @@ class TubeController:
         return self._states[self._k :], self._inputs[self._k :]
 
     def _propose(self, x):
+        if self._states is not None or not self._wrong:
+            return self._propose_plan(x)
+        # after a state outside the tube there is no old plan; the end rule is proven for every
+        # state of the end set, so it is the way out when no plan is found
+        with contextlib.suppress(ValueError):
+            found = self._propose_plan(x)
+            if found is not None:
+                return found
+        self._new = (x - self.design.corners.mean(axis=0))[None], np.zeros((0, 0))
+        return SetPlan((Box(x, x),), ())
+
+    def _propose_plan(self, x):
         d, rest = self.design, self._rest()
         self._new = None
         if self._at_end:
@@ -873,22 +886,36 @@ class SafeStarts:
 
     def _mixture(self, x) -> np.ndarray:
         """The input for a state at a face too thin for :meth:`answer`: a linear program finds the
-        corners, and their weights are computed again from these corners alone."""
-        from scipy.optimize import linprog
+        weights of the corners. The solver allows an error of about 1e-7, so what is missing is
+        solved for again, magnified, until the weights rebuild the state."""
+        from scipy.optimize import linprog, nnls
 
-        size = _size(self.design.safe)
-        rows = np.vstack([(self.vertices / size).T, np.ones(len(self.vertices))])
-        side = np.r_[x / size, 1.0]
+        x0, u0 = self._parts[:2]
+        size = np.ptp(self.vertices, axis=0) / 2
+        rows = np.vstack([((self.vertices - x0) / size).T, np.ones(len(self.vertices))])
+        side = np.r_[(x - x0) / size, 1.0]
         far = np.max(np.abs(self.vertices - x) / size, axis=1)
-        found = linprog(far, None, None, rows, side, method="highs-ds")
-        if found.status != 0:  # outside by less than a rounding error: the nearest mixture
-            from scipy.optimize import nnls
-
+        best, miss = np.zeros(len(far)), 1.0
+        for _ in range(4):
+            lower = np.c_[-best / miss, np.full(len(far), np.inf)]
+            rest = (side - rows @ best) / miss
+            found = linprog(far, None, None, rows, rest, bounds=lower, method="highs-ds")
+            if found.status != 0:
+                break
+            weights = np.maximum(best + miss * found.x, 0)
+            left = np.max(np.abs(side - rows @ weights))
+            if left >= miss:
+                break
+            best, miss = weights, left
+            if miss <= 1e-14:
+                break
+        if miss > 1e-12:  # outside by less than a rounding error: the nearest mixture
             weights = nnls(rows, side)[0]
-            return weights @ self.inputs / weights.sum()
-        use = np.flatnonzero(found.x > 0)
-        weights = np.maximum(np.linalg.lstsq(rows[:, use], side, rcond=None)[0], 0)
-        return weights @ self.inputs[use] / weights.sum()
+            left = np.max(np.abs(side - rows @ weights))
+            best, miss = (weights, left) if left < miss else (best, miss)
+        if miss > 1e-10:
+            raise CertificateNotProven("no mixture of the corners gives this state")
+        return u0 + best @ (self.inputs - u0)
 
     def answer(self, x) -> np.ndarray:
         """An input at ``x`` (or one per row) that keeps the state in the hull: ``x`` is a mixture
