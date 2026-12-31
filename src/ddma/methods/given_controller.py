@@ -38,7 +38,15 @@ from typing import Any
 
 import numpy as np
 
-from ..core import Box, Citation, DiscreteTimeSystem, Guarantee, LinearSystem
+from ..core import (
+    Box,
+    Citation,
+    DirectOutput,
+    DiscreteTime,
+    DiscreteTimeSystem,
+    Guarantee,
+    LinearSystem,
+)
 from ..core.finite_model.rectangular import RectangularPartition
 from ..core.geometry.sets import widen
 from .interval_reachability import JacobianBounds, MixedMonotoneReachability
@@ -166,6 +174,44 @@ class FinishedController:
         u = np.clip(v, *self.limits)
         new = memory @ self.A.T + y @ self.B.T + self.b + (u - v) @ self.L.T
         return u, np.clip(new, *self.memory_limits)
+
+    def as_system(self, period: float | None = None, readings: Box | None = None):
+        """The controller as one part of a network (:func:`ddma.core.interconnect`): the state is
+        the memory, the input the reading and the output the command of the same instant.
+
+        ``period``: the time between two actions, needed next to parts in continuous time.
+        ``readings``: the set of the readings (default: all). Without limits and without a constant
+        term ``d`` in the command the result is a :class:`~ddma.core.LinearSystem`. When the first
+        memory depends on the first reading (``start_gain``), the start is not known to the part
+        alone: every memory within the limits is then a start (:meth:`first_memory` has the rule).
+        """
+        first = None if self.start_gain.any() else self.first_memory(np.zeros((1, self.n_y)))[0]
+        common = dict(
+            state_space=Box(*self.memory_limits),
+            input_space=Box(np.full(self.n_y, -np.inf), np.full(self.n_y, np.inf))
+            if readings is None
+            else readings,
+            output_space=Box(*self.limits),
+            initial=None if first is None else Box(first, first),
+            time=DiscreteTime(None if period is None else float(period)),
+            name=self.name,
+        )
+        free = all(np.all(np.isinf(a)) for a in (*self.limits, *self.memory_limits))
+        if free and not self.d.any():
+            return LinearSystem(self.A, self.B, C=self.C, D=self.D, c=self.b, **common)
+        if self.D.any():
+            command = DirectOutput(lambda memory, y: self.answer(memory, y)[0], self.D != 0)
+        else:  # the command needs the memory only
+
+            def command(memory):
+                u = self.answer(memory, np.zeros((1, self.n_y)))[0]
+                return u.reshape(*np.shape(memory)[:-1], self.n_u)
+
+        return DiscreteTimeSystem(
+            lambda memory, y, w: self.answer(memory, y)[1],
+            output_map=command,
+            **common,
+        )
 
     def memory_box(self, y_lo, y_hi) -> Box:
         """A box for the memory while the readings stay in ``[y_lo, y_hi]``: the limits where a

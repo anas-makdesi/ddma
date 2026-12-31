@@ -235,7 +235,7 @@ def test_a_disturbance_of_the_network_is_not_forgotten():
 
 
 def test_wiring_the_rooms_gives_the_same_controller_as_splitting_the_ring():
-    from ddma.core import LinearCoupling
+    from ddma.core import Coupling, LinearCoupling
 
     s, f, J = rooms(3)
     room = DiscreteTimeSystem(
@@ -254,9 +254,13 @@ def test_wiring_the_rooms_gives_the_same_controller_as_splitting_the_ring():
     g = sg.max_form(0.8, 0.05, 0.01)
     p, q = sg.compose([g] * 3, net), sg.compose([g] * 3, ring(3))
     assert p.precision() == q.precision()
-    # behind a coupling that is not linear every other part may be a neighbour
+    # behind a plain function a part may read itself, so ddma has to be told what it reads
     hidden = interconnect([room] * 3, disturbance_coupling=lambda y, d: y @ F.T, reads="state")
-    assert sg.compose([g] * 3, hidden).precision() == p.precision()
+    with pytest.raises(ValueError, match="may read itself"):
+        sg.compose([g] * 3, hidden)
+    told = Coupling(lambda y, d: y @ F.T, F != 0)
+    known = interconnect([room] * 3, disturbance_coupling=told, reads="state")
+    assert sg.compose([g] * 3, known).precision() == p.precision()
     shared = split_system(s, [(0,), (1,), (2,)], [(0,), (1, 2), ()])
     with pytest.raises(ValueError, match="own inputs"):
         sg.compose([g] * 3, shared)

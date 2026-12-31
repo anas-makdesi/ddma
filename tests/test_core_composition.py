@@ -293,7 +293,7 @@ def test_network_refuses_mixed_time_and_periods():
     ct = ContinuousTimeSystem(
         vector_field=lambda x, u, w: -x, state_space=Box([-1], [1]), input_space=Box([-1], [1])
     )
-    with pytest.raises(TypeError):
+    with pytest.raises(ValueError, match="fixed times"):  # no period is known
         interconnect([_dt(0.5), ct])
     a = DiscreteTimeSystem(
         dynamics=lambda x, u, w: x,
@@ -400,7 +400,7 @@ def test_review_edge_cases():
         n_w=1,
     )
     assert interconnect([bare]).system.n_w == 1
-    # a non-Moore component is refused with a clear message
+    # an output that depends directly on the input: fine alone, refused in a loop
     ft = LinearSystem(
         A=np.eye(1),
         B=np.eye(1),
@@ -409,8 +409,9 @@ def test_review_edge_cases():
         state_space=Box([-1], [1]),
         input_space=Box([-1], [1]),
     )
-    with pytest.raises(ValueError, match="not Moore"):
-        interconnect([ft])
+    assert np.allclose(interconnect([ft]).system.output([1.0], [0.5]), 1.5)
+    with pytest.raises(ValueError, match="'0' needs its own output at the same instant"):
+        interconnect([ft], input_coupling=LinearCoupling(F_y=[[0.5]]))
     # no dim on a mixed product: the usual "no dimension" refusal
     with pytest.raises(ValueError, match="no dimension"):
         DiscreteTimeSystem(
