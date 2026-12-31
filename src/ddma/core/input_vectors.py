@@ -144,6 +144,53 @@ class _Pieces:
         return np.where(lo == self.set.lo, lo, a)
 
 
+def search_pieces(pieces, inputs, best, bound, value, *, top, room, fixed, budget, chunk) -> tuple:
+    """Branch and bound over ``pieces`` for several states at once (``R-0269``, item 2 (c)). Row
+    ``i`` of the arrays belongs to the i-th state asked for.
+
+    - ``inputs``, ``best``: an input per state and its value; both are improved in place;
+    - ``bound(rows, pieces)``: numbers that the value of no input of the piece exceeds;
+    - ``value(rows, pieces)``: the values at the inputs ``pieces.point``;
+    - ``top``: a number that no value exceeds; ``room``: a state is done when no input can be better
+      by more than this; ``fixed``: the states in which the input changes nothing; ``budget``: most
+      pieces per state; ``chunk``: entries asked at once.
+
+    Returns ``(limit, looked)``: a number per state that the value of no input exceeds, and how many
+    pieces were looked at."""
+    k, limit, looked = best.size, best.copy(), 0
+    row = np.repeat(np.flatnonzero(~fixed), pieces.roots.size)
+    piece = np.tile(pieces.roots, int((~fixed).sum()))
+    top = top[row]
+    own = np.full(row.size, -np.inf)  # the value at the input tried in the piece
+    fresh, seen = np.ones(row.size, bool), np.zeros(k, np.int64)
+    while row.size:
+        new = np.flatnonzero(fresh)
+        for at in np.split(new, range(chunk, new.size, chunk)):
+            top[at] = np.minimum(top[at], bound(row[at], piece[at]))
+            mean = own[at] = value(row[at], piece[at])
+            order = at[np.argsort(-mean, kind="stable")]
+            r, first = np.unique(row[order], return_index=True)
+            first = order[first]
+            better = own[first] > best[r]
+            best[r[better]] = own[first[better]]
+            inputs[r[better]] = pieces.point(piece[first[better]])
+        looked += new.size
+        seen += np.bincount(row[new], minlength=k)
+        # pieces that are settled leave the list, their numbers stay in the limit
+        tiny = np.all(pieces.hi[piece] - pieces.lo[piece] <= 1e-12 * pieces.width, axis=1)
+        done = (top <= best[row] + room[row]) | tiny | (seen[row] >= budget[row])
+        np.maximum.at(limit, row[done], top[done])
+        row, piece, top, own = row[~done], piece[~done], top[~done], own[~done]
+        cut = (_rank(row, -top) < _WIDTH) | (_rank(row, -own) < _NEAR_BEST)
+        halves = pieces.split(piece[cut]).reshape(-1)
+        fresh = np.append(np.zeros((~cut).sum(), bool), np.ones(halves.size, bool))
+        row = np.append(row[~cut], np.repeat(row[cut], 2))
+        piece = np.append(piece[~cut], halves)
+        top = np.append(top[~cut], np.repeat(top[cut], 2))
+        own = np.append(own[~cut], np.full(halves.size, -np.inf))
+    return np.maximum(limit, best), looked
+
+
 class InputPieces:
     """Pieces of the input box of a :class:`VectorInputTransitions`, known by number, and what the
     inputs of a piece have in common. Goals of temporal logic read a model through it
@@ -182,13 +229,13 @@ class InputPieces:
     def hull(self, states, pieces) -> tuple:
         """Bounds ``(lo, hi)``, arrays (k, |Q|), that contain :math:`\\Gamma(q, a)` for every input
         :math:`a` of the piece."""
-        return self._model._remembered("range", np.asarray(states), np.asarray(pieces))
+        return self._model.piece_bounds("range", np.asarray(states), np.asarray(pieces))
 
     def common(self, states, pieces) -> tuple:
         """Bounds ``(lo, hi)`` such that every distribution between them lies in
         :math:`\\Gamma(q, a)` for *every* input :math:`a` of the piece. There may be none, and
         ``lo > hi`` is possible."""
-        return self._model._remembered("per_input", np.asarray(states), np.asarray(pieces))
+        return self._model.piece_bounds("per_input", np.asarray(states), np.asarray(pieces))
 
 
 class _Memory:
@@ -270,7 +317,7 @@ class VectorInputTransitions(StochasticModel):
         self.system, self.X, self.inputs = system, _grid(X), inputs
         self.tol, self.budget = float(tol), int(budget)
         # a coordinate with one value only is not cut
-        grid = np.where(inputs.hi > inputs.lo, grid, 1)
+        self.grid = grid = np.where(inputs.hi > inputs.lo, grid, 1)
         self._targets = _cell_targets(self.X)
         self._shared = _Shared(_Pieces(inputs, grid))
         self._sharp = False
@@ -319,9 +366,10 @@ class VectorInputTransitions(StochasticModel):
         states, inputs = self._asked(states), np.atleast_2d(np.asarray(inputs, float))
         return self._bounds(states, inputs, inputs)
 
-    def _remembered(self, kind: str, states, pieces):
-        """Rows for pieces: ``"point"`` for the input :meth:`_Pieces.point`, ``"range"`` over the
-        piece, ``"per_input"``."""
+    def piece_bounds(self, kind: str, states, pieces):
+        """Rows ``(lo, hi)`` for the pieces with these numbers: ``"point"`` for the one input
+        :meth:`InputPieces.point`, ``"range"`` as :meth:`InputPieces.hull`, ``"per_input"`` as
+        :meth:`InputPieces.common`. They are remembered."""
         shared = self._shared
         memory = shared.memory.setdefault(kind, _Memory(self.n_states))
 
@@ -356,52 +404,30 @@ class VectorInputTransitions(StochasticModel):
                 inputs[better], best[better] = cheap[better], own[better]
         elif spread == 0.0 or not k:
             return inputs, best, best.copy()
-        room, limit = np.full(k, self.tol * spread), best.copy()
+        room, budget = np.full(k, self.tol * spread), np.full(k, self.budget)
         if price is not None:  # relative to the cost of the state, which can be small beside V
             room = self.tol * np.clip(-best, 1e-3 * spread, spread) + 1e-12 * np.abs(best)
         # outside the grid an input changes nothing but the price
         fixed = (states == self.n_states - 1) & (price is None)
 
-        row = np.repeat(np.flatnonzero(~fixed), pieces.roots.size)
-        piece = np.tile(pieces.roots, int((~fixed).sum()))
-        top = np.full(row.size, float(V.max()))
-        own = np.full(row.size, -np.inf)  # the mean at the input tried in the piece
-        fresh, seen = np.ones(row.size, bool), np.zeros(k, np.int64)
-        while row.size:
-            new = np.flatnonzero(fresh)
-            step = max(1, _CHUNK // self.n_states)
-            for at in np.split(new, range(step, new.size, step)):
-                q, p = states[row[at]], piece[at]
-                bound = sign * lowest_mean(
-                    W, *self._remembered("range" if highest else "per_input", q, p)
-                )
-                mean = sign * lowest_mean(W, *self._remembered("point", q, p))
-                if price is not None:  # the best mean and the smallest price over the piece
-                    bound = bound - price.lowest(q, pieces.lo[p], pieces.hi[p])
-                    mean = mean - price.value(q, pieces.point(p))
-                top[at] = np.minimum(top[at], bound)
-                own[at] = mean
-                order = at[np.argsort(-mean, kind="stable")]
-                value = np.sort(-mean, kind="stable") * -1.0
-                r, first = np.unique(row[order], return_index=True)
-                better = value[first] > best[r]
-                best[r[better]] = value[first][better]
-                inputs[r[better]] = pieces.point(piece[order[first[better]]])
-            self._shared.looked += new.size
-            seen += np.bincount(row[new], minlength=k)
-            # pieces that are settled leave the list, their numbers stay in the limit
-            tiny = np.all(pieces.hi[piece] - pieces.lo[piece] <= 1e-12 * pieces.width, axis=1)
-            done = (top <= best[row] + room[row]) | tiny | (seen[row] >= self.budget)
-            np.maximum.at(limit, row[done], top[done])
-            row, piece, top, own = row[~done], piece[~done], top[~done], own[~done]
-            cut = (_rank(row, -top) < _WIDTH) | (_rank(row, -own) < _NEAR_BEST)
-            halves = pieces.split(piece[cut]).reshape(-1)
-            fresh = np.append(np.zeros((~cut).sum(), bool), np.ones(halves.size, bool))
-            row = np.append(row[~cut], np.repeat(row[cut], 2))
-            piece = np.append(piece[~cut], halves)
-            top = np.append(top[~cut], np.repeat(top[cut], 2))
-            own = np.append(own[~cut], np.full(halves.size, -np.inf))
-        return inputs, best, np.maximum(limit, best)
+        def bound(row, piece):
+            q, kind = states[row], "range" if highest else "per_input"
+            out = sign * lowest_mean(W, *self.piece_bounds(kind, q, piece))
+            if price is not None:  # the best mean and the smallest price over the piece
+                out = out - price.lowest(q, pieces.lo[piece], pieces.hi[piece])
+            return out
+
+        def value(row, piece):
+            q = states[row]
+            out = sign * lowest_mean(W, *self.piece_bounds("point", q, piece))
+            return out if price is None else out - price.value(q, pieces.point(piece))
+
+        limit, looked = search_pieces(
+            pieces, inputs, best, bound, value, top=np.full(k, float(V.max())), room=room,
+            fixed=fixed, budget=budget, chunk=max(1, _CHUNK // self.n_states),
+        )  # fmt: skip
+        self._shared.looked += looked
+        return inputs, best, limit
 
     def best_input(self, V, states, near=None, backend: str = "auto") -> BestInput:
         """The best input found, the mean that it guarantees, and a bound for all inputs of the box
@@ -447,6 +473,13 @@ class VectorInputTransitions(StochasticModel):
     def input_pieces(self) -> InputPieces:
         """The pieces of the box of inputs, for goals of temporal logic (``R-0288``)."""
         return InputPieces(self)
+
+    def on_pieces(self, pieces) -> VectorInputTransitions:
+        """The same model with other pieces of the same box: models that share their pieces can be
+        searched together (:class:`~ddma.core.ModeVectorTransitions`)."""
+        other = copy.copy(self)
+        other._shared = _Shared(pieces)
+        return other
 
     def sharper(self) -> VectorInputTransitions:
         """The same model with a thousand times smaller ``tol`` and four times the ``budget``."""

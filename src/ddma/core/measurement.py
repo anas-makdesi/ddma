@@ -516,6 +516,7 @@ def build_measured_abstraction(
     system=None,
     method_name: str | None = None,
     successor_sets: str = "union",
+    _on_readings=None,
 ):
     """Grid abstraction on the cells the controller reads (R-0075; module docstring).
 
@@ -549,7 +550,8 @@ def build_measured_abstraction(
         instead="build it without them and pass it to ddma.methods.late_readings "
         "(LostReadings, late_safety)",
     )
-    mo = MeasuredOracle(oracle, seen, X)
+    # an estimator that also knows how its estimates move brings its own oracle on readings
+    mo = (_on_readings or MeasuredOracle)(oracle, seen, X)
     measurement, R = mo.measurement, mo.reading_space
     base = build_box_abstraction(
         mo.box_image,
@@ -676,10 +678,17 @@ class MeasuredController:
     cells of value 0, its target).
     """
 
+    _keeps_estimate = False  # a grid that follows an estimate needs a controller that keeps it
+
     def __init__(self, controller, target=None):
         abst = controller.abstraction
         if getattr(abst, "measurement", None) is None:
             raise TypeError("the controller was not synthesized on a measured abstraction")
+        if getattr(abst, "follows", False) and not self._keeps_estimate:
+            raise TypeError(
+                "this grid follows how an estimate moves, so its cells are no independent "
+                "readings: use EstimatingController"
+            )
         if tuple(getattr(controller, "progress", ()) or ()):
             raise ValueError(
                 "controllers that rest on progress facts are not supported yet: their value is "

@@ -61,6 +61,7 @@ saoud2021compositional
 ghasemi2020compositional
 saoud2021assume
 apazaperez2021compositional
+apazaperez2021symbolic
 eqtami2019quantitative
 lesser2017approximate
 andriushchenko2022inductive
@@ -147,6 +148,7 @@ rickard2026datadriven
 wu2026pac
 giesl2014computation
 jagtap2020compositional
+mazouz2026piecewise
 wooding2026kinductive
 bound-estimators
 ```
