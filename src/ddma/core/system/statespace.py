@@ -42,7 +42,7 @@ import numpy as np
 from ..bound.dynamics import BoxDynamics, PointDynamics, SetDynamics, VectorField
 from ..capability import has
 from ..geometry.sets import Box, Sampleable
-from .systems import _SignatureMixin, identity_output
+from .systems import DirectOutput, _SignatureMixin, identity_output
 from .timedomain import ContinuousTime, DiscreteTime, SampledFrom, Uncertainty
 
 __all__ = [
@@ -315,7 +315,9 @@ class DiscreteTimeSystem(_PointSystem):
     def simulate(self, x0, inputs, disturbances=None) -> np.ndarray:
         """Trajectory :math:`x_0, \\dots, x_N`, shape (N + 1, n_x), for ``inputs`` (N, n_u)
         and ``disturbances`` (N, n_w; zero if omitted)."""
-        inputs = np.asarray(inputs, dtype=float).reshape(-1, self.n_u)
+        inputs = np.asarray(inputs, dtype=float)
+        if inputs.shape[1:] != (0,) or self.n_u:  # (N, 0): N steps of a system without inputs
+            inputs = inputs.reshape(-1, self.n_u)
         N = inputs.shape[0]
         W = _rows(disturbances, N, self.n_w, "disturbances") if N else np.zeros((0, self.n_w))
         xs = np.empty((N + 1, self.n_x))
@@ -569,7 +571,7 @@ def _keep_outputs(source, target):
 
 def _matrix(M, rows: int | None, name: str) -> np.ndarray:
     a = np.atleast_2d(np.asarray(M, dtype=float))
-    if rows is not None and a.size == 0:
+    if rows is not None and a.size == 0 and a.shape[0] != rows:
         a = a.reshape(rows, 0)
     if rows is not None and a.shape[0] != rows:
         raise ValueError(f"{name} must have {rows} rows, got shape {a.shape}")
@@ -591,17 +593,24 @@ class _LinearOutput:
         return np.asarray(x, dtype=float) @ self.C.T
 
 
-class _FeedthroughOutput:
-    """The output map of a :class:`LinearSystem` with :math:`D \\neq 0`: :math:`H(x)` is
-    not defined, so it raises."""
+class _FeedthroughOutput(DirectOutput):
+    """The output map :math:`C x + D u` of a :class:`LinearSystem` with :math:`D \\neq 0`:
+    :math:`H(x)` is not defined, so a call without the input raises."""
 
     __name__ = "linear_output_with_feedthrough"
 
-    def __call__(self, x):
-        raise TypeError(
-            "the output depends on the input (D != 0): H(x) is not defined; "
-            "use LinearSystem.output(x, u)"
-        )
+    def __init__(self, C, D):
+        super().__init__(_LinearSum(C, D), np.asarray(D) != 0)
+
+
+class _LinearSum:
+    """:math:`(x, u) \\mapsto C x + D u` on rows."""
+
+    def __init__(self, C, D):
+        self.C, self.D = C, D
+
+    def __call__(self, x, u):
+        return x @ self.C.T + u @ self.D.T
 
 
 @dataclass(frozen=True, eq=False)
@@ -678,7 +687,7 @@ class LinearSystem(_PointSystem):
         linear_out = self.output_map is None and not identity_out
         object.__setattr__(self, "_linear_out", linear_out)
         if linear_out and feedthrough:
-            object.__setattr__(self, "output_map", _FeedthroughOutput())
+            object.__setattr__(self, "output_map", _FeedthroughOutput(C, D))
         elif linear_out:
             object.__setattr__(self, "output_map", _LinearOutput(C))
         given_y = self.output_space
@@ -699,7 +708,7 @@ class LinearSystem(_PointSystem):
         which such a system does not have (the System signature has no input in H).
         """
         if not self._linear_out:
-            return self.output_map(x)
+            return super().output(x, u)
         y = np.asarray(x, dtype=float) @ self.C.T
         if np.any(self.D):
             if u is None:
