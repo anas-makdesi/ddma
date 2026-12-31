@@ -7,7 +7,7 @@ Theory register [R-0394](../theory/R-0394.md), [R-0346](../theory/R-0346.md).
 ## Status
 
 - MATLAB: planned (full parity, later stage).
-- Comparison: registered (`ddma.monotone_mpc.kept_box`: the largest box that is kept, cut into at most 64 pieces). @@COMP@@
+- Comparison: registered (`ddma.monotone_mpc.kept_box`: the largest box that is kept, cut into at most 64 pieces). Largest kept box as a share of the safe set, 10 test systems: 100 % for seven of them (motor, rooms, population models, the chain with ten states), 47 % for `lotka_volterra_2d`, 27 % for `jet_engine` (a grid: 18.7 %), 6 % for `lorenz` (a grid: 49 %). It finds none for three systems with position and speed.
 
 ## Problem
 
@@ -60,7 +60,28 @@ One nonlinear program with $O(N\,p\,(n_x + n_u))$ unknowns for $N$ steps and $p$
 
 One to five stirred tanks in a row, five states each. A and B react to a product and a side product, and the reactions make heat. Four numbers per tank are known only to 30 %.
 
-@@TABLE@@
+Cost of a run of 75 hours, compared with a controller that knows these numbers (100 %):
+
+| Tanks | Table I, no cuts | Table I, cuts | from the authors' stored runs |
+|---|---|---|---|
+| 1 | 149 % | 129 % | 149.4 %, 129.1 % |
+| 3 | 161 % | 114 % | 161.4 %, 113.6 % |
+| 5 | 142 % | 122 % | 141.9 %, 121.4 % |
+
+The robust plans never went above 79.98 degrees (limit 80). Without robustness up to 90.6 degrees were reached, as in Fig. 4.
+
+Own runs without cuts, with the authors' formula and with the printed one (the difference is explained below), in the scenarios of the stored runs, compared with the same full-knowledge runs:
+
+| Tanks, scenario | authors | ddma, scripts' formula | ddma, printed formula |
+|---|---|---|---|
+| 1, most heat | 155.9 % | 155.7 % | 152.3 % |
+| 1, random number 0 | 160.0 % | 160.6 % | 155.2 % |
+| 3, most heat | 166.4 % | 166.7 % | **114.7 %** |
+| 3, random number 0 | 180.3 % | 180.6 % | **119.6 %** |
+
+So with the printed formula three tanks need no cuts to be about as cheap as the paper's plans with cuts. The large gain of the cuts in Table I (161 to 114 %) comes to a large part from the slip.
+
+Both first plans, for one and for three tanks (15 states), are proven by ddma from the equations alone, in 11 and 34 seconds.
 
 ## What ddma found when checking the source
 
