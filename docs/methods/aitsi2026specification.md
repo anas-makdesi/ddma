@@ -65,6 +65,9 @@ margins.uniform  # one number that is good for all states
 For a grid abstraction of ddma use `ReachBoxes.from_abstraction(abstraction)`. The margins of a controller made by `ddma.safety` or `ddma.reach_avoid` are
 `robustness_margins(reach, controller)`. Grids in a linear frame, grids larger than the state set and models that hold for most states only are refused.
 
+When the system changes slowly, the smallest margin says until when an old controller is still proven: `end_date(controller, change)`, see
+{doc}`/guides/changing-systems` (R-0358, not from the source).
+
 ## Guarantee
 
 If in every step the added disturbance is smaller than the margin of the current cell and the input used, the controller meets its goal for the perturbed system (Thms. 4 to 7 of the source, R-0148).
