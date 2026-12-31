@@ -1,5 +1,6 @@
 """From which starts is a finished controller safe? A PID or a small state-space controller,
-designed in any other tool, checked on a known system.
+designed in any other tool, checked on a known system, or on one that is known from measurements
+only (:mod:`ddma.methods.measured_controller`).
 
 The controller reads :math:`y = H x` at every step, has a memory :math:`\\zeta` (the integral of
 the error, a filter, the states of an H-infinity controller) and cuts its command off at the
@@ -38,6 +39,7 @@ from typing import Any
 import numpy as np
 
 from ..core import Box, Citation, DiscreteTimeSystem, Guarantee, LinearSystem
+from ..core.finite_model.rectangular import RectangularPartition
 from ..core.geometry.sets import widen
 from .interval_reachability import JacobianBounds, MixedMonotoneReachability
 
@@ -624,7 +626,8 @@ class ControllerCheck:
     def guarantee(self) -> Guarantee:
         """What is proven: the safe set is never left at the instants at which the controller acts,
         from every start in ``starts``."""
-        return self._guarantee(self.game, SOURCES, (RESULT,))
+        given = getattr(self.loop, "sources", SOURCES), getattr(self.loop, "results", (RESULT,))
+        return self._guarantee(self.game, *given)
 
     @staticmethod
     def _guarantee(controller, sources, results) -> Guarantee:
@@ -690,7 +693,7 @@ def check_controller(
     system,
     controller: FinishedController,
     safe,
-    cells,
+    cells=None,
     *,
     slopes=None,
     reading=None,
@@ -699,21 +702,31 @@ def check_controller(
     memory: Box | None = None,
     inputs="auto",
 ) -> ControllerCheck:
-    """From which starts does the finished ``controller`` keep the known ``system`` in the set
-    ``safe`` for ever, and from which would the best controller found on the same grid?
+    """From which starts does the finished ``controller`` keep ``system`` in the set ``safe`` for
+    ever, and from which would the best controller found on the same grid?
+
+    ``system`` is known, or it is a model learned from measurements: then see
+    :mod:`ddma.methods.measured_controller` for what changes.
 
     Parameters
     ----------
     system : :math:`x^+ = f(x, u, w)`, a :class:`~ddma.core.DiscreteTimeSystem` or
         :class:`~ddma.core.LinearSystem`; one step per action of the controller. Every disturbance
-        in the box around its set is covered.
+        in the box around its set is covered. Or a model of the next state from measurements of any
+        states and inputs: a :class:`~ddma.BoundedDerivativeModel`, a
+        :class:`~ddma.PartitionedSimulatingMap` of the whole next state, or any
+        :class:`~ddma.core.BoxDynamics`.
     safe : the safe set of :math:`x`, a :class:`~ddma.core.Box` or, with ``X``, any set for which
         ddma can tell whether a cell lies inside.
-    cells : cells per axis of the grid on :math:`x` (on ``X``, default ``safe``).
+    cells : cells per axis of the grid on :math:`x` (on ``X``, default ``safe``), or a
+        :class:`~ddma.RectangularPartition` of ``X``. None, for a model from measurements only: the
+        cells of the model.
     slopes : limits of the partial derivatives of :math:`f` in :math:`(x, u, w)`: a pair of
         matrices (states, states + inputs + disturbances) that hold everywhere, or a function
         ``(lo, hi) -> (J_lo, J_hi)`` from rows of boxes of :math:`(x, u, w)`. Not needed for a
         :class:`~ddma.core.LinearSystem`. They are taken as given, and the guarantee names them.
+        For a model from measurements: of the whole next state in :math:`(x, u)`, default the limits
+        the model was learned with, if any.
     reading : the matrix :math:`H` of the readings :math:`y = H x` (default: the whole state).
     memory_cells, memory : cells per axis and box of the grid on the controller's memory (default:
         its limits, else :meth:`FinishedController.memory_box`). A run that leaves this box is
@@ -726,13 +739,22 @@ def check_controller(
     from ..core.bound.oracles import build_oracle_abstraction
     from ..core.goal.labels import box_tests
     from ..synthesis.controllers import safety
+    from . import measured_controller
 
-    loop = ControlledLoop(system, controller, reading, slopes)
     X = safe if X is None else X
     if not hasattr(X, "lo"):
         raise ValueError("the grid needs a box: give X around the safe set")
     X = Box(X.lo, X.hi)
-    n, n_z = system.n_x, controller.n_memory
+    measured = measured_controller.is_model(system)
+    if measured:
+        loop = measured_controller.MeasuredLoop(system, controller, reading, slopes, X.dim)
+        cells = loop.grid(X) if cells is None else cells
+        system = loop.system
+    else:
+        loop = ControlledLoop(system, controller, reading, slopes)
+        if cells is None:
+            raise ValueError("give cells, the number of cells per axis")
+    n, n_z = loop.n_x if measured else system.n_x, controller.n_memory
     if X.dim != n:
         raise ValueError(f"X has {X.dim} coordinates, the system {n} states")
     if n_z and memory is None:
@@ -744,40 +766,47 @@ def check_controller(
             "a state of the memory can take one value only: write it into the constant terms b, d"
         )
     both = Box(np.append(X.lo, memory.lo), np.append(X.hi, memory.hi)) if n_z else X
-    _check_commands(loop, both)
-    w = _pushes(system)
+    _check_commands(loop._loop if measured else loop, both)
 
     from ..methods.symbolic import grid_partition
 
-    x_grid = grid_partition(X, cells)
-    shape = list(x_grid.shape)
+    x_grid = grid = cells if hasattr(cells, "edges") else grid_partition(X, cells)
+    if not (np.array_equal(x_grid.lo, X.lo) and np.array_equal(x_grid.hi, X.hi)):
+        raise ValueError("the cells must cover exactly the box X")
     if n_z:
-        shape += [int(v) for v in np.broadcast_to(memory_cells, (n_z,))]
+        z_grid = grid_partition(memory, [int(v) for v in np.broadcast_to(memory_cells, (n_z,))])
+        grid = RectangularPartition([*x_grid.edges, *z_grid.edges])
 
-    oracle = _LoopImage(loop, w)
-    record = DiscreteTimeSystem(
-        lambda z, u, w: loop.step(z, w),
-        both,
-        Box([0.0], [0.0]),
-        disturbance=system.disturbance if w[0].size else None,
-        n_w=w[0].size,
-        time=system.time,
-        name=f"{system.name or 'system'} with {controller.name}",
-    )
+    if measured:
+        images = (measured_controller.MeasuredImage(loop, free) for free in (False, True))
+        record = loop.record(both)
+    else:
+        w = _pushes(system)
+        images = (make(loop, w) for make in (_LoopImage, _free_inputs))
+        record = DiscreteTimeSystem(
+            lambda z, u, w: loop.step(z, w),
+            both,
+            Box([0.0], [0.0]),
+            disturbance=system.disturbance if w[0].size else None,
+            n_w=w[0].size,
+            time=system.time,
+            name=f"{system.name or 'system'} with {controller.name}",
+        )
+    oracle, free_inputs = images
     model = build_oracle_abstraction(
-        oracle, both, np.zeros((1, 1)), shape, system=record, method_name="ddma.given_controller"
+        oracle, both, np.zeros((1, 1)), grid, system=record, method_name="ddma.given_controller"
     )
 
     in_safe = box_tests(safe, *x_grid.cell_boxes(np.arange(x_grid.n_cells)))[0]
     best = None
     if inputs is not None:
         points = _input_points(inputs, controller.limits, system.input_space)
-        best = safety(build_oracle_abstraction(_free_inputs(loop, w), X, points, x_grid), in_safe)
+        best = safety(build_oracle_abstraction(free_inputs, X, points, x_grid), in_safe)
     per = model.n_states // x_grid.n_cells  # memory cells: the last axes run fastest
     game = safety(model, np.repeat(in_safe, per))
     won = np.asarray(game.domain, bool).reshape(x_grid.n_cells, per)
     if n_z:
-        starts = _starting_cells(loop, x_grid, grid_partition(memory, shape[n:]), won)
+        starts = _starting_cells(loop, x_grid, z_grid, won)
     else:
         starts = won[:, 0]
     return ControllerCheck(loop, x_grid, starts, game, best)

@@ -1025,6 +1025,18 @@ From which starts a controller designed elsewhere is safe on a known system (R-0
 .. autoclass:: ddma.methods.given_controller.ControllerCheck
    :members: share, best_share, contains, best_contains, guarantee
 
+The same from measurements (``ddma.methods.measured_controller``)
+------------------------------------------------------------------
+
+What :func:`~ddma.methods.given_controller.check_controller` does with a model learned from
+transitions instead of a system (R-0260).
+
+.. automodule:: ddma.methods.measured_controller
+   :no-members:
+
+.. autoclass:: ddma.methods.measured_controller.MeasuredLoop
+   :members: certified, sources, results, grid, record, guarantee, joined, from_corner, image
+
 Readings that are inexact, late or lost (``ddma.methods.late_readings``)
 ------------------------------------------------------------------------
 

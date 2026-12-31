@@ -268,6 +268,8 @@ OK_RUNS = {
     # yardstick, a linear feedback with limits on the common grid (R-0352): bounded safe boxes
     # with Jacobian bounds and a feedback from the slopes in the middle
     "ddma.given_controller.safety": 10,
+    # the same yardstick from the shared transitions (R-0260), on the same entries
+    "ddma.given_controller.measured_safety": 10,
     # one ellipsoid from noisy data (R-0316): polynomial_samari, lorenz_tac
     "ddma.polynomial_certificates.safety": 2,
     # one ellipsoid from single steps and slope limits (R-0319): dc_motor_lavaei,

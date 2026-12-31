@@ -126,16 +126,17 @@ def _exact_data_assumptions(model) -> tuple:
             _disturbance(model),
         )
     if isinstance(model, BoundedDerivativeModel):
+        low, high = model.slope_limits
         out = [
             Assumption(
                 "jacobian_bounds",
                 "A_lo <= df/dx <= A_hi and B_lo <= df/du <= B_hi on the partitioned box and "
                 "between it and every data point",
                 parameters={
-                    "A_lo": _arr(model.Am),
-                    "A_hi": _arr(model.Ap),
-                    "B_lo": _arr(model.Bm),
-                    "B_hi": _arr(model.Bp),
+                    "A_lo": _arr(low[:, : model.n_x]),
+                    "A_hi": _arr(high[:, : model.n_x]),
+                    "B_lo": _arr(low[:, model.n_x :]),
+                    "B_hi": _arr(high[:, model.n_x :]),
                 },
             ),  # fmt: skip
             _disturbance(model),
