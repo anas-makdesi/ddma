@@ -50,7 +50,7 @@ to no wave, then the comparison of all methods. What is left on finished methods
 | M2 External methods, deterministic | 89 of 89 items done (M2.1 to M2.31, M2.33 to M2.90); M2.2 in Python, its MATLAB twin later | waves 1 to 4, 7 to 14 |
 | MS Specifications and synthesis | MS.1 done; games for any automaton acceptance in Python ([#109](https://github.com/anas-makdesi/ddma/pull/109)); patrol problem of Reissig et al. (MS.6) and which goals carry over (MS.3, [#341](https://github.com/anas-makdesi/ddma/pull/341)) done; next: MS.4, MS.5 | — |
 | M3 Sets beyond boxes | wave 5 done, M3.2 done in Python; left: MATLAB | wave 4 (partition core), wave 5 |
-| M4 Stochastic systems | M4.2, M4.4 to M4.11, M4.13 to M4.33, M4.35 to M4.58, M4.60 to M4.63 done, M4.1 and M4.3 done in Python | waves 6, 9 and 12 |
+| M4 Stochastic systems | M4.2, M4.4 to M4.11, M4.13 to M4.33, M4.35 to M4.63 done, M4.1 and M4.3 done in Python | waves 6, 9 and 12 |
 | M5 Relations without a partition | 9 of 11 items done (M5.1, M5.2, M5.5 to M5.11); M5.3 done but for its data-driven part, M5.4 in progress | waves 2, 3, 5 |
 | M6 Breadth | switched systems ([#94](https://github.com/anas-makdesi/ddma/pull/94)), networks (waves 3 and 12), stochastic differential equations (wave 6), neural networks (wave 8), time delays ([#292](https://github.com/anas-makdesi/ddma/pull/292)) and one reaction-diffusion method ([#306](https://github.com/anas-makdesi/ddma/pull/306)) are in | waves 3, 6, 8, 10, 12, 13 |
 | Long-term targets | hybrid automata and timed automata are built in Python (wave 14); partial differential equations: one method in, the heated rod with a proof for the equation itself (M4.58), the general route is kept open by every design choice | wave 14 |
