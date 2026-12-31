@@ -1,0 +1,25 @@
+1. The system from one run
+  oscillation: 7 steps give the printed system (off by < 1e-6)
+  polynomial: 6 steps give the printed system (off by < 1e-6)
+  pendulum: 5 steps give the printed system (off by < 1e-6)
+2. The printed networks in the printed conditions
+  oscillation: (9a), (9b), (9c) proven with room 0.0142, 0.0232, 0.0014
+    (9d) fails: from (0.18, -2.00), where B <= 0, B grows by 0.0417 in 2 steps
+    also the weaker conditions, only while runs stay in the state set: from (0.170, -1.990) with B = -0.0007 to B = 0.0402 after 2 steps inside
+  polynomial: (9a), (9b), (9c) proven with room 0.0250, 0.0150, 0.0015
+    (9d) fails: from (2.00, 2.00), where B <= 0, B grows by 0.2564 in 3 steps
+    also the weaker conditions, only while runs stay in the state set: from (0.730, -0.340) with B = -0.0001 to B = 0.0229 after 3 steps inside
+  oscillation: at (0.3, -2.0), for all numbers that round to the printed ones, B <= -0.025 and it grows by at least 0.021
+  polynomial: at (2.0, -1.1), for all numbers that round to the printed ones, B <= -0.139 and it grows by at least 0.123
+  oscillation: with k = 14 and eps = 0.15 / 13 the weaker conditions are proven
+3. Own networks, trained and proven
+  oscillation: all four conditions, k = 2, 17 parameters: proven
+    the same with k = 1, an ordinary barrier function: proven
+  polynomial: all four conditions, k = 3, 9 parameters: proven
+    the same with k = 1, an ordinary barrier function: proven
+  pendulum: all four conditions, k = 2, 129 parameters: proven
+    the same with k = 1, an ordinary barrier function: proven
+4. 10000 simulated runs from the first states, 200 steps
+  oscillation: 100 % leave the state set, the last at step 35; 0 unsafe
+  polynomial: 100 % leave the state set, the last at step 6; 0 unsafe
+  pendulum: 100 % leave the state set, the last at step 2; 0 unsafe

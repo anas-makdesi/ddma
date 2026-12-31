@@ -2580,6 +2580,30 @@ Random systems: a function with one value per cell of a grid bounds the chance o
 .. autoclass:: ddma.methods.piecewise_barriers.PiecewiseBarrier
    :members: probability, safety, to_dict
 
+Neural networks as certificate functions (``ddma.methods.neural_certificates``)
+--------------------------------------------------------------------------------
+
+A search by training and a proof that does not trust it (R-0337); see
+:doc:`../methods/wooding2026kinductive`.
+
+.. automodule:: ddma.methods.neural_certificates
+   :no-members:
+
+.. autofunction:: ddma.methods.neural_certificates.find_barrier
+.. autofunction:: ddma.methods.neural_certificates.find_safe_set
+.. autofunction:: ddma.methods.neural_certificates.check_k_inductive
+.. autoclass:: ddma.methods.neural_certificates.KInductiveCertificate
+   :members: level, safety, to_dict
+.. autoclass:: ddma.methods.neural_certificates.CertificateNetwork
+   :members: n_parameters, shifted, to_dict, from_dict
+.. autoclass:: ddma.methods.neural_certificates.ClippedFeedback
+   :members: to_dict
+.. autofunction:: ddma.methods.neural_certificates.linear_feedback
+.. autofunction:: ddma.methods.neural_certificates.best_feedback
+.. autofunction:: ddma.methods.neural_certificates.system_from_run
+.. autoclass:: ddma.methods.neural_certificates.SystemFromRun
+   :members: guarantee
+
 Polynomial certificates (``ddma.methods.polynomial_certificates``)
 -------------------------------------------------------------------
 
@@ -2758,6 +2782,16 @@ Taylor models (``ddma.numerics.taylor``)
 .. autoexception:: ddma.numerics.taylor.EnclosureError
 .. autoclass:: ddma.numerics.taylor.TaylorModel
    :members: range, sum, reshape
+
+Inequalities on boxes (``ddma.numerics.inequalities``)
+------------------------------------------------------
+
+.. automodule:: ddma.numerics.inequalities
+   :no-members:
+
+.. autofunction:: ddma.numerics.inequalities.prove_nonpositive
+.. autofunction:: ddma.numerics.inequalities.largest_value
+.. autoclass:: ddma.numerics.inequalities.Proof
 
 Certificates (``ddma.numerics.certificates``)
 ---------------------------------------------
@@ -3885,6 +3919,10 @@ Certificate functions of one system or of two (see :doc:`../guides/certificates`
    :members: chance, steps, contains, inside, safety, to_dict
 .. autofunction:: ddma.core.failure_bound
 .. autofunction:: ddma.core.noise_samples_needed
+.. autoclass:: ddma.core.ExpressionFunction
+   :members: bounds, largest_in, to_dict
+.. autoclass:: ddma.core.ExpressionFeedback
+   :members: answer, bounds, to_dict
 .. autoclass:: ddma.core.SystemWithSlopes
    :members: slope_box, successor_box, rests_at_zero, guarantee
 .. autoclass:: ddma.core.SystemFromSamples

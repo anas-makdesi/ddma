@@ -149,5 +149,6 @@ wu2026pac
 giesl2014computation
 jagtap2020compositional
 mazouz2026piecewise
+wooding2026kinductive
 bound-estimators
 ```

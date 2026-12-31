@@ -261,6 +261,7 @@ CHECKS = {
     "ecp2025_gunasingam": (["reproductions/ecp2025_gunasingam.py"], "quick"),
     "automatica2026_mazouz": (["reproductions/automatica2026_mazouz.py"], "full"),
     "hscc2020_jagtap": (["reproductions/hscc2020_jagtap.py"], "quick"),
+    "neus2026_wooding": (["reproductions/neus2026_wooding.py"], "quick"),
     "arxiv2026_dinh": (["reproductions/arxiv2026_dinh.py"], "quick"),
     "ecc2019_eqtami": (["reproductions/ecc2019_eqtami.py"], "quick"),
     "arxiv2023_saoud": (["reproductions/arxiv2023_saoud.py", "--no-plot"], "quick"),
