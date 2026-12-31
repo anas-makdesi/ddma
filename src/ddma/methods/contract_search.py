@@ -265,6 +265,7 @@ def _blocks(M, owner, places) -> dict:
 
 def _read(net: Network, state_set=None) -> list:
     """The matrices and sets of every part of a network of :class:`~ddma.core.LinearSystem`."""
+    net.require_plain("the search for contracts")
     for part, name in zip(net.components, net.names):
         if not isinstance(part, LinearSystem) or not isinstance(part.time, DiscreteTime):
             raise TypeError(f"part {name!r} is not a LinearSystem in discrete time")

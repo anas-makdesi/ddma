@@ -193,6 +193,7 @@ class _Parts:
     """The controllers of single parts for given sizes, each computed once."""
 
     def __init__(self, net, families, inputs, starts, sees, slices, knows):
+        net.require_plain("the search for promises")
         if net.reads != "state" or not isinstance(net.disturbance_coupling, LinearCoupling):
             raise ValueError('the parts must read states (reads="state") through a linear coupling')
         own = net.input_coupling

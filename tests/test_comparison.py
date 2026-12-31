@@ -171,6 +171,7 @@ KNOWN_EMPTY = {
     ),
     # a plain linear feedback (R-0352): a step moves the state by less than a cell of the quick
     # grid, and nothing is left; the best controller of the same grid keeps 0.187
+    ("ddma.given_controller.measured_safety", "jet_engine_lavaei"),
     ("ddma.given_controller.safety", "jet_engine_lavaei"),
     # Mathiesen et al. 2025: the proven error of the quick network (32 x 32, 3000 iterations)
     # is added to the disturbance; 0.33 m on the distance (acc2d_l4dc) and 0.6 to 0.9 on the
@@ -271,6 +272,8 @@ OK_RUNS = {
     # yardstick, a linear feedback with limits on the common grid (R-0352): bounded safe boxes
     # with Jacobian bounds and a feedback from the slopes in the middle
     "ddma.given_controller.safety": 10,
+    # the same yardstick from the shared transitions (R-0260), on the same entries
+    "ddma.given_controller.measured_safety": 10,
     # one ellipsoid from noisy data (R-0316): polynomial_samari, lorenz_tac
     "ddma.polynomial_certificates.safety": 2,
     # one ellipsoid from single steps and slope limits (R-0319): dc_motor_lavaei,

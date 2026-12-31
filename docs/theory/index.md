@@ -201,7 +201,11 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0346](R-0346.md) | predictive control with a proof: a plan is a chain of sets with a safe end; the rest of a proven plan is one, so a failed solver does no harm; safe starts are the states from which a plan exists | published, connecting steps elementary; Wabersich and Zeilinger 2021 (`wabersich2021predictive`), Sec. 4.1, Alg. 1; Heinlein, Subramanian and Lucia 2025 (`heinlein2025robust`), Thm. 2 | {func}`~ddma.core.check_plan`, {class}`~ddma.core.PlanningController`, {class}`~ddma.core.PlanExists` |
 | [R-0349](R-0349.md) | the largest error of a linear observer, entry by entry, and its estimate as a reading with an error [elementary] | elementary; Apaza-Perez et al. 2021 (`apazaperez2021symbolic`), Thm. 3; Mickelin, Ozay and Murray 2014 (`mickelin2014synthesis`), Defs. 3 to 5; Reissig, Weber and Rungger 2017 (TAC), Sec. VI-B | {class}`~ddma.core.LinearEstimator`, {class}`~ddma.core.BoundedErrorEstimator`, {func}`~ddma.core.build_estimate_abstraction` |
 | [R-0352](R-0352.md) | a finished controller with limits and memory, checked on a grid: slopes of the loop with cut-offs, safe starts with the first memory, and why the best controller of the grid is no limit [elementary] | published method, elementary steps; Reissig, Weber and Rungger 2017 (TAC), Thm. VI.3; Meyer, Devonport and Arcak 2021, Prop. 4.2 | {func}`~ddma.methods.given_controller.check_controller` |
+| [R-0260](R-0260.md) | a finished controller checked with a model from measurements: join the cells that the controller can use, or start from a corner and use the slopes of the loop; known parts, points between the vertices of a grid [elementary] | published ingredients, elementary steps; Makdesi 2023 (`makdesi2023thesis`), Sec. 3.1.2; Reissig, Weber and Rungger 2017 (TAC), Thm. VI.3; Meyer, Devonport and Arcak 2021, Prop. 4.2 | {func}`~ddma.methods.given_controller.check_controller`, {class}`~ddma.methods.measured_controller.MeasuredLoop` |
 | [R-0355](R-0355.md) | several players: my goal holds if the others keep their promises, and each of them can keep its promise alone, whatever the rest do; when my controller blocks a promise [elementary] | elementary; Chatterjee, Henzinger and Jobstmann 2008 (`chatterjee2008environment`), Sec. 3; Anand et al. 2023 (`anand2023computing`), Def. 3; Reissig, Weber and Rungger 2017 (TAC), Thm. VI.3 | {class}`~ddma.core.Players`, {func}`~ddma.core.goal_given_promises`, {func}`~ddma.synthesis.players.win_with_promises` |
+| [R-0376](R-0376.md) | networks with controllers that react at once or act at fixed times: when the outputs of one instant are unique, and what one step of the network is [elementary] | Broman et al. 2013 (`broman2013determinate`), Alg. 1, Lemma 1 (the order of the outputs); Reissig, Weber and Rungger 2017 (`reissig2017feedback`), Def. III.3; the rest elementary | {func}`ddma.core.interconnect` |
+| [R-0379](R-0379.md) | one goal about several parts of a network follows from what each part promises; the check, and what a history that keeps all promises and misses the goal means [check elementary] | published, check elementary; Abadi and Lamport 1995 (`abadi1995conjoining`), Thm. 3; Majumdar et al. 2021 (`majumdar2021symbolic`), Thm. 3.1; Baier and Katoen 2008 (`baier2008principles`), Sec. 4.2 | {func}`~ddma.synthesis.joint_goals.check_joint_goal`, {func}`~ddma.synthesis.joint_goals.prove_joint_goal` |
+| [R-0382](R-0382.md) | plans when every step has its own model or disturbance set: the safe end must be kept by every later system; the rest of a plan stays a plan; plans from an older, still true description stay proven [elementary] | published for linear systems with a changing offset, general form elementary; Bujarbaruah et al. 2019 (`bujarbaruah2019adaptive`), Thm. 1 | {class}`~ddma.core.SystemSchedule`, {func}`~ddma.core.check_plan`, {class}`~ddma.core.PlanningController` |
 
 ## New results (statements kept private until published)
 
@@ -276,6 +280,9 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0326 | the number of samples for the mean of a function that is linear in its coefficients, when the features are longer than 1 | new, unproven outside ddma (2026-12-28); elementary | {doc}`../methods/wu2026pac` |
 | R-0327 | when no set is kept by the samples, for a system with a drift that keeps the length of the state | new, unproven outside ddma (2026-12-28); elementary | {doc}`../methods/wu2026pac` |
 | R-0340 | a grid model in the middle of a chain of random systems: it shows the centre of each cell, the size of the cells counts in the gap, and a run that leaves the grid counts as failed. Points of cells and sums of errors published (Lavaei et al. 2020, Sec. 6.1, Prop. 3.6) | new as a whole, reviewed (2026-12-31); elementary | {func}`~ddma.core.relation_distance`, {func}`~ddma.core.random_distance`, {func}`~ddma.core.gap_chances`, {func}`~ddma.core.chain_distances` |
+| R-0358 | how long a finished controller on a grid stays proven when the system changes at a limited speed: until the change can have used up the smallest room that the proof has left; for staying safe and for reaching a target. The room is published (Ait Si et al. 2026, `aitsi2026specification`, eq. (5), Thms. 4, 5), and so is the life of any certificate that changes at a limited speed (Malik 2026, `malik2026cips`, Defs. 3.1, 3.4) | new in this form, reviewed (2026-12-31); elementary | {func}`~ddma.core.with_end_date`, {func}`ddma.methods.robustness_margins.end_date`, {func}`~ddma.core.after_update` |
+| R-0388 | the small system of R-0263 when the heater is wrong by up to a known limit: a disturbance on the slow patterns, a larger error, an approximate alternating simulation | elementary, reviewed (2026-12-31); not found published in this form | {class}`~ddma.core.HeatedRod` (`heater_error`), {class}`~ddma.core.SlowPatterns` |
+| R-0389 | the slow patterns estimated from few sensors: the equation with its estimator is related to a linear system for the estimate; the best gain for one pattern. The estimator and the grid on it are published (`apazaperez2021symbolic`, `mickelin2014synthesis`) | elementary, reviewed (2026-12-31); not found published for such equations | {func}`~ddma.core.see_small_system` |
 
 ## Retired IDs
 
@@ -425,6 +432,7 @@ R-0241
 R-0266
 R-0267
 R-0269
+R-0260
 R-0284
 R-0285
 R-0286
@@ -452,4 +460,7 @@ R-0346
 R-0349
 R-0352
 R-0355
+R-0376
+R-0379
+R-0382
 ```
