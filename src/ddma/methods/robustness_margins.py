@@ -920,7 +920,8 @@ def end_date(controller, change, *, since=None, inputs: str = "all", reach=None)
             end = best[0].dates.last
             if not np.isfinite(end):
                 break
-            units = limit.between(last, np.nextafter(end, np.inf), reach.X.ndim)[0]
+            after = end + 1e-11 * (end - last) + 16 * np.spacing(max(abs(end), abs(last)))
+            units = limit.between(last, after, reach.X.ndim)[0]  # with the jump that ends it
             if not units.any():
                 break
             other = result(robustness_margins(_in_units(reach, units), controller))
