@@ -516,6 +516,7 @@ def build_measured_abstraction(
     system=None,
     method_name: str | None = None,
     successor_sets: str = "union",
+    _on_readings=None,
 ):
     """Grid abstraction on the cells the controller reads (R-0075; module docstring).
 
@@ -549,7 +550,8 @@ def build_measured_abstraction(
         instead="build it without them and pass it to ddma.methods.late_readings "
         "(LostReadings, late_safety)",
     )
-    mo = MeasuredOracle(oracle, seen, X)
+    # an estimator that also knows how its estimates move brings its own oracle on readings
+    mo = (_on_readings or MeasuredOracle)(oracle, seen, X)
     measurement, R = mo.measurement, mo.reading_space
     base = build_box_abstraction(
         mo.box_image,

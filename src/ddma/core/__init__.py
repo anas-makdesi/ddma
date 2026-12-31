@@ -141,6 +141,16 @@ from .dynamics import (
 )
 from .ellipsoid import Ellipsoid
 from .energy import EnergyBound, EnergyDistance, signal_energy
+from .estimators import (
+    BoundedErrorEstimator,
+    EstimateSensor,
+    EstimatingController,
+    Estimator,
+    KnowledgeEstimator,
+    LastReading,
+    LinearEstimator,
+    build_estimate_abstraction,
+)
 from .events import (
     AnyMoment,
     ChangeTrigger,
@@ -790,6 +800,14 @@ __all__ = [
     "KnowledgeAbstraction",
     "KnowledgeController",
     "build_knowledge_abstraction",
+    "BoundedErrorEstimator",
+    "EstimateSensor",
+    "EstimatingController",
+    "Estimator",
+    "KnowledgeEstimator",
+    "LastReading",
+    "LinearEstimator",
+    "build_estimate_abstraction",
     "ReadingLosses",
     "MeasuredOracle",
     "Measurement",

@@ -133,6 +133,31 @@ from two gap readings has an error of up to 1.69 m/s. The memoryless constructio
 that error twice per step, and gives 0 % even for an error of 0.7 m/s. The knowledge box
 pays the error only once.
 
+## Controllers that act on an estimate
+
+An estimator turns all readings so far into one estimate. For ddma it has to answer three questions: how does it start, how does a new reading change it, and which true states still fit it? A controller may trust it when *the estimate stays right*: if the true state fits now, it fits after the next step too ({class}`~ddma.core.Estimator`).
+
+| estimator | how it is known to be right |
+|---|---|
+| {class}`~ddma.core.LinearEstimator` | an observer for a known linear system; ddma proves its largest error ([R-0349](../theory/R-0349.md)) |
+| {class}`~ddma.core.BoundedErrorEstimator` | any observer; you give its largest error, and the guarantee names it as an assumption |
+| {class}`~ddma.core.LastReading` | the last reading alone, as in the first part of this page |
+| {class}`~ddma.core.KnowledgeEstimator` | the knowledge boxes above |
+
+{func}`~ddma.core.build_estimate_abstraction` puts a grid on the estimates. There are two ways to say where the next estimate can be:
+
+- *The estimate is a sensor with an error* (`follow=False`): anywhere near a possible next state. This works for every estimator, but the error is paid twice in each step ([Apaza-Perez et al. 2021](../methods/apazaperez2021symbolic.md)).
+- *Follow the estimate* (`follow=True`, the default when the estimator allows it): the new estimate is the old one, moved by the input and corrected by a reading. The correction is small, so far fewer estimates are possible (`R-0257`; for piecewise affine systems Mickelin, Ozay and Murray 2014).
+
+For the cruise control with the leader's speed unmeasured (`examples/estimated_cruise.py`; the leader changes its speed by at most 1 m/s² there, so the shares are not comparable with the tables above):
+
+| controller | guaranteed |
+|---|---|
+| estimate as a sensor | 0 % |
+| estimate followed | 24.4 % |
+
+The guarantee starts when the first estimate is right. {meth}`~ddma.core.LinearEstimator.settling_steps` says how many steps an observer needs from a rough guess; these steps are driven without a guarantee.
+
 ## Readings that come late or not at all
 
 {mod}`ddma.methods.late_readings` takes any of the abstractions above. A reading may arrive some periods late,

@@ -243,6 +243,7 @@ CHECKS = {
     "nahs2022_dutreix": (["reproductions/nahs2022_dutreix.py"], "full"),
     "sicon2009_pola": (["reproductions/sicon2009_pola.py"], "quick"),
     "sicon2009_reis": (["reproductions/sicon2009_reis.py"], "quick"),
+    "lcss2021_apazaperez": (["reproductions/lcss2021_apazaperez.py"], "quick"),
     "cdc2021_apazaperez": (["reproductions/cdc2021_apazaperez.py", "--no-plot"], "quick"),
     "cdc2025_monir": (["reproductions/cdc2025_monir.py"], "quick"),
     "cdc2026_makdesi": (["reproductions/cdc2026_makdesi.py", "--no-plot"], "quick"),

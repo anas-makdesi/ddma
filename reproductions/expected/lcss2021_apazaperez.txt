@@ -1,0 +1,15 @@
+Apaza-Perez, Girard, Combastel, Zolghadri 2021, Sec. IV: cruise control with an observer
+  largest estimation error, printed matrix: [0.0449, 0.0572, 0.5978] (paper: 0.04, 0.06, 0.59)
+  from a start error of 0, same observer:   [0.025, 0.012, 0.464]
+  start error eps in Figure 3: e'Pe is at least 0.76, proven to stay below 0.356 only from below it
+  observer: smallest level kept 1.8286 (paper: 1.8286), 77.8 % of the cells safe
+  state read exactly: smallest level kept 1.0714 (paper: 1.1), 83.8 % of the cells safe
+  observer, eps as printed: smallest level kept 2.0300, 77.8 % of the cells safe
+  observer, leader within 3 both ways: smallest level kept 1.8286, 77.1 % of the cells safe
+  observer, error from 0: smallest level kept 1.6290, 77.7 % of the cells safe
+  Figure 2 (observer); read from the figure: 16.2 to 23.4 far away; at 30 m/s d < -85, -79, -61; at d = 0 v2 < 12.2, 15, 20
+    v1 = 12: kept at a distance 16.4 to 23.6 m/s; safe at 30 m/s for d < -84, at d = 0 for v2 < 12.4
+    v1 = 20: kept at a distance 16.4 to 23.6 m/s; safe at 30 m/s for d < -78, at d = 0 for v2 < 16.0
+    v1 = 28: kept at a distance 16.4 to 23.6 m/s; safe at 30 m/s for d < -58, at d = 0 for v2 < 20.8
+    every safe cell reaches the kept set: True
+  Figure 3 scenario: in the kept set after 1.0 s, then H <= 1.63 (proven 1.83); estimation errors up to [0.04, 0.05, 0.79]

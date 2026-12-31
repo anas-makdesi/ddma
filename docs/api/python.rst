@@ -4104,6 +4104,26 @@ Controllers that remember their readings (core requirement 1, CR-6, step 2):
 .. autoclass:: ddma.core.KnowledgeController
    :members: guarantee, seen, start, observe, in_domain, knows_reached, choose, closed_loop, guaranteed
 
+Controllers that act on an estimate of the state:
+
+.. automodule:: ddma.core.estimators
+   :no-members:
+.. autoclass:: ddma.core.Estimator
+   :members: start, update, fitting, describe, to_dict
+.. autoclass:: ddma.core.EstimateSensor
+   :members: reading_box, read, to_dict
+.. autoclass:: ddma.core.LastReading
+   :members: start, update, fitting
+.. autoclass:: ddma.core.BoundedErrorEstimator
+   :members: start, update, fitting, assumption
+.. autoclass:: ddma.core.LinearEstimator
+   :members: design, start, update, fitting, next_estimates, error_after, settling_steps, assumption
+.. autoclass:: ddma.core.KnowledgeEstimator
+   :members: start, update, fitting
+.. autofunction:: ddma.core.build_estimate_abstraction
+.. autoclass:: ddma.core.EstimatingController
+   :members: guarantee, start, observe, fitting, in_domain, knows_reached, choose, closed_loop
+
 Symmetries (core requirement 11, CR-10):
 
 .. automodule:: ddma.core.symmetry
