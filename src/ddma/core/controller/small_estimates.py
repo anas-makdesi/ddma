@@ -415,7 +415,8 @@ def see_small_system(
     starts = T.initial
     room = starts._room
     # what disturbs the slow patterns, and room for the rounding errors of the estimate
-    W = (np.zeros(n) if T.disturbance is None else T._w_box()[1]) + (1 - np.diag(F)) * 1e-13 * room
+    tiny = 1e-13 * (starts.size + (0.0 if starts.push is None else starts.push))
+    W = (np.zeros(n) if T.disturbance is None else T._w_box()[1]) + (1 - np.diag(F)) * tiny
     r = noise + value_errors
     out = np.abs(T.C[:, :n])
     if gain is None:
@@ -430,7 +431,8 @@ def see_small_system(
         L = np.broadcast_to(np.asarray(gain, float), (n, len(points)))
         estimator = LinearEstimator(F, B, V, L, W, r)
     alone = _alone(V, r)
-    still = bool(np.all(estimator.error <= 1e-6 * room))  # nearly nothing disturbs the equation
+    # nearly nothing disturbs the equation
+    still = np.max(out @ estimator.error) <= max(1e-6 * np.max(out @ room), 10 * np.max(out @ tiny))
     waits = gain is None and alone is not None and not np.any(estimator.gain)
     if error is None and (still or waits):
         # the smallest error is only approached: take what is known at the start

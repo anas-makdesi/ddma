@@ -301,7 +301,7 @@ class SlowPatterns:
                 return N
         raise ValueError(
             f"with {n} patterns no memory up to {self.max_memory} inputs gives an "
-            f"error of {self.precision:g}: keep more patterns"
+            f"error of {self.precision:g}: allow a larger error, or keep more patterns"
         )
 
     def reduce(self, equation) -> SmallSystem:

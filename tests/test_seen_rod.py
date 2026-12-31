@@ -265,6 +265,24 @@ def test_limits_touched_exactly():
                 assert abs(rod.output_map(x) - y)[0] <= small.error
 
 
+@pytest.mark.parametrize("patterns, memory", [(2, 18), (2, 25), (1, 70), (1, 150)])
+@pytest.mark.parametrize("points", [[], [1.0]])
+def test_long_memories_leave_only_rounding_errors(patterns, memory, points):
+    rod = _rod(heater_error=0.0)
+    small = small_system(rod, patterns=patterns, memory=memory)
+    seen = see_small_system(small, points, 0.0)
+    x = rod.profile(25)
+    for k in range(memory):
+        x = rod.step(x, 5.0 * (-1) ** (k // 2))
+    est = seen.start(x.inputs[::-1][:memory], seen.read(x))
+    assert est.ready
+    for k in range(20):
+        x = rod.step(x, 5.0 * (-1) ** (k // 3))
+        est.observe([x.inputs[-1]], seen.read(x))
+        gap = np.abs(seen.small.state(x)[:patterns] - est.state[:patterns])
+        assert np.all(gap <= seen.slow_error)
+
+
 def test_a_gain_that_mixes_patterns_without_a_heater_error():
     small = small_system(_rod(heater_error=0.0), patterns=2, memory=6)
     seen = see_small_system(small, [1.0], 0.0, gain=[[0.2], [-0.3]])
