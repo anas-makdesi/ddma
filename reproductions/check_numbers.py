@@ -310,6 +310,7 @@ CHECKS = {
     "short_delay_cruise": (["examples/short_delay_cruise.py"], "full"),
     "hscc2021_gleizer": (["reproductions/hscc2021_gleizer.py"], "quick"),
     "hscc2021_gleizer_full": (["reproductions/hscc2021_gleizer.py", "--full"], "full"),
+    "acc2004_dubljevic": (["reproductions/acc2004_dubljevic.py"], "quick"),
     "adhs2018_kido": (["reproductions/adhs2018_kido.py"], "quick"),
     "tac2012_girard": (["reproductions/tac2012_girard.py"], "quick"),
     "tac2012_girard_full": (["reproductions/tac2012_girard.py", "--full"], "full"),

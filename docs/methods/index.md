@@ -142,6 +142,7 @@ samari2026smallgain
 meyer2018compositional
 besselink2012model
 dogadin2024optimal
+dubljevic2004predictive
 samari2024trajectory
 bobiti2016sampling
 rickard2026datadriven

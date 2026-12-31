@@ -1,0 +1,23 @@
+1. reaction 50 * 4 * exp(-4) - 2 = 1.6631 (printed 1.66)
+   rates of the first patterns: [  0.66  -2.34  -7.34 -14.34]; 1 grows
+   largest error at z = 1.156 of a model with n patterns and N last inputs:
+   n =  2, N = 0: 7.0757
+   n = 50, N = 0: 0.5381
+   n = 50, N = 1: 0.0041
+   n = 40, N = 2: 0.0014
+2. lowest value at z = 1.156 (the limit is -0.035)
+   integral  limits read from             end    50 patterns  equation  no plan
+   2         slow patterns                zero       -0.0643   -0.0651        0
+   2         slow patterns                -          -0.0413   -0.0420        0
+   2         slow and fast patterns       zero       -0.0350   -0.0358        0
+   2         slow and fast patterns       -          -0.0350   -0.0357        0
+   2         fast, no new inputs          zero       -0.0843   -0.0843       28
+   2         fast, no new inputs          -          -0.0343   -0.0347        0
+   1         slow patterns                zero       -0.0613   -0.0621        0
+   1         slow and fast patterns       zero       -0.0349   -0.0353        0
+   1         fast, no new inputs          zero       -0.0831   -0.0831       27
+3. proven controller: 40 patterns, 2 last inputs, error 0.0014
+   claim from the first plan on: safety, for ever, at the sampling instants; needs an allowance for rounding: False
+   steps from a new plan 10, from the last one 90, from the safe end 0
+   the run at all times: between -0.0335 and 0.0740
+   after 100 steps: -0.0069

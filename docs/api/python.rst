@@ -1826,6 +1826,25 @@ Is there an accepting run? (``ddma.synthesis.emptiness``)
 .. autoclass:: ddma.synthesis.emptiness.Lasso
    :members: edges
 
+Predictive control with slow and fast patterns (``ddma.methods.slow_fast_planning``)
+------------------------------------------------------------------------------------
+
+A rod with a reaction, limits on its temperature, and plans with a proof (Dubljevic et al. 2004;
+R-0403); see :doc:`../methods/dubljevic2004predictive`.
+
+.. automodule:: ddma.methods.slow_fast_planning
+   :no-members:
+
+.. autoclass:: ddma.methods.slow_fast_planning.ReactionRod
+   :members: rates, shapes, growing, gain, fast_patterns, step, pattern_sizes, pattern_state, output_map, outputs, between
+.. autoclass:: ddma.methods.slow_fast_planning.ReactionState
+.. autoclass:: ddma.methods.slow_fast_planning.KeptPatterns
+   :members: reduce
+.. autofunction:: ddma.methods.slow_fast_planning.narrowed_limits
+.. autofunction:: ddma.methods.slow_fast_planning.propose_inputs
+.. autofunction:: ddma.methods.slow_fast_planning.settling_end
+.. autoclass:: ddma.methods.slow_fast_planning.LimitPlanner
+
 Reaction-diffusion equations (``ddma.methods.reaction_diffusion``)
 ------------------------------------------------------------------
 
