@@ -150,6 +150,7 @@ giesl2014computation
 jagtap2020compositional
 mazouz2026piecewise
 wooding2026kinductive
+farjadnia2024robust
 given-controller
 bound-estimators
 ```

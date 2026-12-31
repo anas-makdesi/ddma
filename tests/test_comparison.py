@@ -150,6 +150,9 @@ KNOWN_EMPTY = {
     # entries 0.06 to 0.22), so the one-step boxes leave the safe set; with the model known
     # (ddma.interval_reachability.dt_mixed_monotone) 98 % is certified
     ("ddma.matrix_zonotope.lti.safety", "dc_motor_pola"),
+    # Farjadnia et al. 2024: the current must stay above 0.05 and the tube needs 0.12 on each side,
+    # so the plan must rest at 0.17 or more; the largest input holds 0.168
+    ("ddma.tube_predictive.safety", "dc_motor_pola"),
     # the jet engine of Lavaei and Frazzoli 2023 moves less than half a cell per step, and
     # two trajectories approach each other too slowly (or not at all): the fitted relation is
     # about as wide as the state set. The data methods need more than the quick 2,000 points
@@ -430,6 +433,8 @@ OK_RUNS = {
     "ddma.matrix_zonotope.lti": 2,
     "ddma.matrix_zonotope.lti.safety": 4,
     "ddma.matrix_zonotope.lti.constrained.safety": 4,
+    # Farjadnia et al. 2024: those with two or three states
+    "ddma.tube_predictive.safety": 3,
     # Luetzow et al. 2026: the same four safety entries, no noise bound used
     "ddma.conformance.lti.safety": 4,
     # Lavaei and Frazzoli 2023: bounded safety entries without disturbance and with Jacobian

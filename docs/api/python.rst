@@ -1025,6 +1025,29 @@ From which starts a controller designed elsewhere is safe on a known system (R-0
 .. autoclass:: ddma.methods.given_controller.ControllerCheck
    :members: share, best_share, contains, best_contains, guarantee
 
+Predictive control with tubes from measurements (``ddma.methods.tube_predictive``)
+----------------------------------------------------------------------------------
+
+Farjadnia et al. 2024 with a proven error set (R-0397, R-0398); see
+:doc:`../methods/farjadnia2024robust`.
+
+.. automodule:: ddma.methods.tube_predictive
+   :no-members:
+
+.. autofunction:: ddma.methods.tube_predictive.design_tube
+.. autofunction:: ddma.methods.tube_predictive.model_error
+.. autofunction:: ddma.methods.tube_predictive.error_tube
+.. autoclass:: ddma.methods.tube_predictive.ErrorModel
+   :members: errors
+.. autoclass:: ddma.methods.tube_predictive.TubeDesign
+   :members: safe, nominal_limits, plan, set_plan, cost, distance, starts
+.. autoclass:: ddma.methods.tube_predictive.TubeController
+   :members: step, act, reset, guarantee, settles
+.. autoclass:: ddma.methods.tube_predictive.TubeStep
+.. autoclass:: ddma.methods.tube_predictive.SafeStarts
+   :members: of, contains, answer
+.. autoexception:: ddma.methods.tube_predictive.TubeNotFound
+
 Readings that are inexact, late or lost (``ddma.methods.late_readings``)
 ------------------------------------------------------------------------
 

@@ -159,6 +159,7 @@ CHECKS = {
         ["reproductions/tac2023_alanwar_polynomial.py", "--full"],
         "full",
     ),
+    "cdc2024_farjadnia": (["reproductions/cdc2024_farjadnia.py"], "quick"),
     "tac2023_alanwar_lipschitz": (["reproductions/tac2023_alanwar_lipschitz.py"], "quick"),
     "history_thermal": (["examples/history_thermal.py"], "quick"),
     "tac2017_reissig_patrol": (["reproductions/tac2017_reissig_patrol.py"], "quick"),

@@ -107,4 +107,4 @@ controller.starts.contains([[9.9], [14.0], [20.0], [60.0]])  # False, True, True
 
 ## Not yet
 
-Sensor errors, random disturbances with a probability, a proof that the state *arrives* somewhere, continuous time between the steps, and planning methods from the literature: ddma has no planner of its own.
+Sensor errors, random disturbances with a probability, and continuous time between the steps. For linear systems, also those known only from measurements, {doc}`/methods/farjadnia2024robust` brings its own planner and proves when the state arrives; for other systems ddma has no planner of its own.

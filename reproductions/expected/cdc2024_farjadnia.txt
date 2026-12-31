@@ -1,0 +1,20 @@
+Example 1, 15 steps: largest difference from the authors' run
+  cost with ||x|| (their code): states, inputs equal to 1e-6
+  cost with ||x||^2: states, inputs 0.19, 0.17
+  noise used: 0.923 of the largest allowed
+Example 2, 188 steps: largest difference from the authors' run
+  states below 1e-4: True, inputs below 1e-3: True
+tables of Figs. 1(a) and 2(a), from S and K
+  Example 1: limits differ by 0.0000 at most; largest alpha that fits 0.0678, saved 0.0678
+  Example 2: limits differ by 0.7500 at most; largest alpha that fits 0.0043, saved 0.0056
+  Example 2: the difference is the radius of the wall temperature, printed 1.25, used 2
+  Example 2: inputs left for the nominal plan, less that of the set-point: [0.358, 12.401] (0 is not in it)
+what does not hold
+  Example 1, true system after 2 steps: x - x_nominal is outside S by 0.124; nominal plan within all limits: True
+  Example 1, true system after 7 steps: x_1 = 0.904 (limit 0.5); nominal plan within all limits: True
+  Example 1, Assumption 5(iii): eigenvalue 0.921, without the stage cost -0.079 (must be <= 0)
+  Example 2: for a model of the set, eigenvalue 0.170 without the stage cost, spectral radius with their gain 1.034 (needs < 1)
+ddma, Example 1 (data, noise and limits of the paper)
+  proven tube: half-widths (0.124, 0.118); printed S: (0.252, 0.233)
+  run of 20 steps from (-5, -2): in the tube and the limits: True; the end rule takes over at step 7; proven near the set-point (0.1 in the norm of P) from step 20
+  with the paper's larger set of models: the tube has the half-widths [0.5382, 0.5338] in the state and [0.6434] in the input; the limits leave no room for it around the set-point

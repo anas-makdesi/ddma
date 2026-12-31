@@ -219,6 +219,7 @@ own symbol is given in the last column.
 | $1 - \beta$ | confidence that a learned model holds (sampling guarantee) | | `beta` of `scenario_confidence`, `estimated_bounds_assumptions` |
 | $\zeta$ | violation level of an estimated assumption: the probability mass on which it may still fail (a fresh sample violates it with probability at most $\zeta$) | Campi and Garatti 2008 (there $\varepsilon$, which ddma keeps for precision; $\eta$ is the cell size) | `violation` of {class}`~ddma.core.Assumption` |
 | $\zeta$, $H$, $L$, $\operatorname{sat}$ of a finished controller | memory of the controller, what it reads ($y = H x$), how it holds its memory back while its command is cut off, and the cut-off at the limits | Åström and Murray 2021, Sec. 11.4 (there $1/T_{aw}$ for $L$) | {class}`~ddma.methods.given_controller.FinishedController`, [R-0352](../theory/R-0352.md) |
+| $\bar x$, $\bar u$, $[\bar A\ \bar B]$; $\varphi \in \mathcal{Z}_\varphi$; $\mathcal{S}$; $\alpha$ | nominal state, input and model; what the nominal model misses in one step, noise included; tube around the nominal state; a plan ends where $\lVert \bar x - x_s \rVert_P^2 \le \alpha$ | Farjadnia et al. 2024, eqs. (5) to (12) | {class}`~ddma.methods.tube_predictive.TubeDesign`, [R-0398](../theory/R-0398.md) |
 
 ### Sets
 
