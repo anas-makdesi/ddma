@@ -215,6 +215,7 @@ class GuaranteeSummary:
         coverage = getattr(relation, "coverage", None)
         share = 1.0 if coverage is None else 1.0 - coverage.violation
         eps = 0.0 if prec is None else prec.epsilon
+        chance = getattr(guarantee.claim, "probability", None)  # None: a claim without a chance
         return cls(
             claim=guarantee.claim.kind,
             relation=None if relation is None else relation.kind,
@@ -223,7 +224,7 @@ class GuaranteeSummary:
             assumptions=tuple(a.name for a in assumptions),
             sources=tuple(dict.fromkeys(Citation(s.key, s.location) for s in sources)),
             relation_left=None if relation is None else relation.left,
-            probability=float(getattr(guarantee.claim, "probability", share)),
+            probability=float(share if chance is None else chance),
             epsilon=eps.tolist() if hasattr(eps, "tolist") else eps,
             delta=0.0 if prec is None else float(prec.delta),
             two_sided=False if relation is None else bool(relation.two_sided),

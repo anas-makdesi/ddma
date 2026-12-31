@@ -1,0 +1,12 @@
+1. Rooms: the printed inequality B(T+) <= 0.65 B(T) + 0.5 |w|
+  smallest value of B: 39.8831
+  at T = w = 21: right side minus left side -3.461
+  largest margin for T and w in [20, 23]: -2.449 (it holds nowhere there)
+  each room alone keeps {B <= 40}, inside [20.0703, 22.5781]: proven
+  10000 rooms, 50 steps: between 20.500 and 22.500
+2. Oscillators
+  first: smallest value of B 2.0000; [1.0481, 2.0935] is kept: proven
+    10000 oscillators, 20 steps: between 1.309 and 1.832
+  second: smallest value of B 12.9996; [4.1901, 5.2347] is kept: proven
+    10000 oscillators, 20 steps: between 4.451 and 4.974
+  printed rule with w* = 2 pi: all at 1.3090 take u = -0.6 and go to 0.9090, below 1.0472 (unsafe)

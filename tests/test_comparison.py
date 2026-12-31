@@ -260,6 +260,8 @@ OK_RUNS = {
     "ddma.linear_symbolic.safety": 3,
     # one ellipsoid with one linear feedback (R-0308): linear entries with 0 inside the sets
     "ddma.invariant_ellipsoids.safety": 3,
+    # one ellipsoid per part (R-0331): double_integrators_ghasemi declares its parts and inputs
+    "ddma.network_certificates.safety": 1,
     # one ellipsoid from noisy data (R-0316): polynomial_samari, lorenz_tac
     "ddma.polynomial_certificates.safety": 2,
     # one ellipsoid from single steps and slope limits (R-0319): dc_motor_lavaei,

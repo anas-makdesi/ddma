@@ -2547,6 +2547,25 @@ matrix inequalities and proven in exact arithmetic (Dogadin et al. 2024; R-0307,
    :members: ellipsoid, level, contains, safe_input, to_dict
 .. autoclass:: ddma.methods.invariant_ellipsoids.OutputFeedback
 
+One certificate per part of a network (``ddma.methods.network_certificates``)
+------------------------------------------------------------------------------
+
+Each part is proven alone against what its neighbours promise (R-0331); see
+:doc:`../methods/jagtap2020compositional`.
+
+.. automodule:: ddma.methods.network_certificates
+   :no-members:
+
+.. autofunction:: ddma.methods.network_certificates.certify_network
+.. autofunction:: ddma.methods.network_certificates.find_certificates
+.. autoclass:: ddma.methods.network_certificates.PartFunction
+.. autoclass:: ddma.methods.network_certificates.NetworkCertificate
+   :members: contains, control, safe_input, log_volume, to_dict
+.. autoclass:: ddma.methods.network_certificates.LevelSet
+   :members: contains, box_hull, sample, to_dict
+.. autoclass:: ddma.methods.network_certificates.CertifiedPart
+   :members: make, certify_contract
+
 Polynomial certificates (``ddma.methods.polynomial_certificates``)
 -------------------------------------------------------------------
 

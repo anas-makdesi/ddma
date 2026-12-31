@@ -44,6 +44,7 @@ BUILTIN_RECIPES: tuple[str, ...] = (
     "ddma.methods.interval_reachability_recipe",
     "ddma.methods.invariance_recipe",
     "ddma.methods.invariant_ellipsoids_recipe",
+    "ddma.methods.network_certificates_recipe",
     "ddma.methods.jacobian_image_recipe",
     "ddma.methods.latent_abstraction_recipe",
     "ddma.methods.late_readings_recipe",

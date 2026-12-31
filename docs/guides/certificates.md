@@ -207,6 +207,10 @@ seldom.safety(10)  # ten steps, with probability at least 0.904
 
 $V$ and the level must be chosen without these samples. {doc}`../methods/wu2026pac` splits the samples and looks for $V$. The result is not a `Certificate`, because it speaks about a number of steps and a probability.
 
+## A network: one function per part
+
+Two rooms warm each other: $x_1^+ = 0.5\,x_1 + 0.25\,x_2 + d_1$ with $|d_1| \le 1$, and the same for $x_2$. Each promises $|x_i| \le 4$. Room 1 then reaches at most $2 + 1 + 1 = 4$, so it keeps its promise, and so does room 2. Neither can be the first to break it, so nobody ever does. {func}`~ddma.methods.network_certificates.certify_network` checks one part at a time, so the work grows with the number of different parts and not with the size of all of them together; {func}`~ddma.methods.network_certificates.find_certificates` looks for ellipsoids and feedbacks. See {doc}`../methods/jagtap2020compositional` and [R-0331](../theory/R-0331.md).
+
 ## Relations and safe cells are certificates too
 
 A certificate is first a *set that is never left*. $\{V \le \ell\}$ is one way to write such a set. The pairs of a simulation relation are another, and so are the safe cells of a grid. {func}`~ddma.core.invariant_set` reads all of them in the same way: who is in, what is proven, and who chooses when.
