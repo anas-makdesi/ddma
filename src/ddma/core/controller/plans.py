@@ -199,7 +199,7 @@ class SetPlan:
         :math:`X_{k+1}` a box around all next states from :math:`X_k`. For a library that proposes
         only inputs. Each box is rounded outwards, and :func:`check_plan` checks it again.
         ``first_step``: for a :class:`~ddma.core.SystemSchedule`, the step at which the plan
-        starts."""
+        starts. For a plan that returns, make the sets a little larger: its steps need room."""
         sets = [start]
         for k, r in enumerate(cls([start] * (len(rules) + 1), rules).rules):
             sets.append(_next_box(PlanStep(_at(system, first_step + k), sets[-1], None, r), k))
@@ -225,6 +225,8 @@ class SetPlan:
     def place(self, k: int) -> int:
         """The number of the set in which the state is after ``k`` steps: ``k`` itself, unless the
         plan has a ``loop`` and is over."""
+        if k < 0:
+            raise ValueError("the number of steps must be >= 0")
         if self.loop is None or k < self.steps:
             return k
         return self.loop + (k - self.loop) % (self.steps - self.loop)
@@ -268,7 +270,7 @@ class PlanStep:
     and the next state lies in ``after`` (condition ``"next"``). ``before`` lies in the state set;
     that is checked separately. ``tol``: allowance for rounding, relative to the right side of
     each row. ``repeated``: the step belongs to a plan that returns, so its rounding errors could
-    grow in every round."""
+    grow in every round; a rule must then count its own rounding and use no allowance."""
 
     system: Any
     before: Any
@@ -847,11 +849,11 @@ class ProvenPlan:
         exactly, in :math:`X_k` or later in the set of the safe end up to a rounding error, or up
         to the ``tol`` of the check. ``size``: the largest number from which ``x`` was computed, by
         which a rounding error is measured."""
-        x = np.asarray(x, float).reshape(-1)
+        x, place = np.asarray(x, float).reshape(-1), self.plan.place(k)
         if k == 0:
             return _holds(self.plan.sets[0], x)
         if k <= self.steps or self.plan.loop is not None:
-            return _near(self.plan.sets[self.plan.place(k)], x, max(TOL, self.tol), float(size))
+            return _near(self.plan.sets[place], x, max(TOL, self.tol), float(size))
         return self.end is not None and bool(self._end_at(k).contains(x))
 
     def _end_at(self, k: int) -> PlanEnd:
@@ -919,6 +921,20 @@ def _rounding(miss: dict) -> tuple:
             f"conditions miss by a rounding error ({what}); it is not proven that this does no "
             "harm",
             parameters=miss,
+            certified=False,
+        ),
+    )
+
+
+def _model_rounding(system) -> tuple:
+    """What a plan that returns asks of a model with successor boxes of its own."""
+    if isinstance(system, LinearSystem):
+        return ()
+    return (
+        Assumption(
+            "model_rounding",
+            f"the successor boxes of the model are wrong by less than {MARGIN:g} of their size; "
+            "large numbers that cancel inside the model can break this",
             certified=False,
         ),
     )
@@ -1056,6 +1072,7 @@ def check_plan(
     guarantee = Guarantee(
         claim,
         assumptions=_schedule_assumption(system) + _rounding(miss)
+        + (_model_rounding(system) if plan.loop is not None else ())
         + _rounded_sets([
             *plan.sets[plan.loop != 0 :], safe,
             *(S for s in systems for S in (s.state_space, s.input_space)),
@@ -1279,7 +1296,7 @@ class PlanningController:
             )
             proven.answer(x)
             if proven.guarantee.conditional() and not self.guarantee.conditional():
-                return None, "the plan needs an allowance for rounding, and tol is 0"
+                return None, "the plan rests on an assumption about rounding, and tol is 0"
         except PlanNotProven as e:
             return None, f"the plan was not proven: {e}"
         except Exception as e:  # noqa: BLE001
@@ -1359,6 +1376,8 @@ class PlanningController:
         s = self.system
         systems = s.systems if _changes(s) else (s,)
         allowed = _rounding({"any condition of a plan": self.tol}) if self.tol else ()
+        if self.end is None:
+            allowed += _model_rounding(s)
         return Guarantee(
             SpecificationSatisfied("safety"),
             assumptions=_schedule_assumption(s)

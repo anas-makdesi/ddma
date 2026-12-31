@@ -393,6 +393,7 @@ SECONDS = {
     "l4dc2025_nazeri_full": 948,
     "l4dc2025_gracia_full": 912,
     "thesis_ch3": 730,
+    "tac2025_heinlein_full": 630,
     "nfm2024_sibai_table1": 564,
     "arxiv2026_riccardi_full": 470,
     "tac2020_nilsson": 444,

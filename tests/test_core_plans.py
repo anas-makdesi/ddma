@@ -609,6 +609,9 @@ def test_a_plan_that_returns_is_safe_for_ever():
     assert g.claim.specification == "safety" and "R-0394" in g.results
     assert proven.slacks[-1]["loop"] == 0 and plan.to_dict()["loop"] == 1
     assert [plan.place(k) for k in range(5)] == [0, 1, 1, 1, 1]
+    for wrong in (proven.answer, proven.contains):
+        with pytest.raises(ValueError, match=">= 0"):
+            wrong([0.0], -1)
     x = np.array([1.5])
     for k in range(30):  # the worst disturbance each time
         assert proven.contains(x, k)
@@ -685,6 +688,10 @@ def test_a_model_with_boxes_of_its_own_needs_room_when_the_plan_returns():
         system, SetPlan([kept, kept], [PieceInputs(e[:-1], e[1:] + 1e-15, u, u)], loop=0)
     ).guarantee
     assert "made larger by 1e-09" in g.note
+    assert g.conditional() and "model_rounding" in [a.name for a in g.assumptions]
+    loop = SetPlan([kept, kept], [PieceInputs(e[:-1], e[1:] + 1e-15, u, u)], loop=0)
+    controller = PlanningController(system, lambda x: loop, tol=0)
+    assert controller.step([0.5]).source == "new" and controller.guarantee.conditional()
 
 
 def test_a_set_lies_in_itself():
