@@ -31,6 +31,9 @@ Models of systems with bounded derivatives
 
 .. autoclass:: BoundedDerivativeModel
 
+.. autoclass:: ddma.methods.bounded_derivatives.DerivativeBoxes
+   :members: successor_box, guarantee
+
 .. autoclass:: GrowthMap
    :inherited-members:
 
@@ -147,6 +150,9 @@ Margins per cell and input below which a finished controller still meets its goa
 .. autoclass:: ddma.methods.robustness_margins.ReachBoxes
    :members: from_box_image, from_abstraction, on_cells, cell_of, distance
 .. autofunction:: ddma.methods.robustness_margins.abstraction_margins
+.. autofunction:: ddma.methods.robustness_margins.end_date
+.. autoclass:: ddma.methods.robustness_margins.EndDate
+   :members: dates
 
 Outside reachability tools (``ddma.tools.reach``)
 -------------------------------------------------
@@ -1025,6 +1031,41 @@ From which starts a controller designed elsewhere is safe on a known system (R-0
 .. autoclass:: ddma.methods.given_controller.ControllerCheck
    :members: share, best_share, contains, best_contains, guarantee
 
+The same from measurements (``ddma.methods.measured_controller``)
+------------------------------------------------------------------
+
+What :func:`~ddma.methods.given_controller.check_controller` does with a model learned from
+transitions instead of a system (R-0260).
+
+.. automodule:: ddma.methods.measured_controller
+   :no-members:
+
+.. autoclass:: ddma.methods.measured_controller.MeasuredLoop
+   :members: certified, sources, results, grid, record, guarantee, joined, from_corner, image
+
+Predictive control with tubes from measurements (``ddma.methods.tube_predictive``)
+----------------------------------------------------------------------------------
+
+Farjadnia et al. 2024 with a proven error set (R-0397, R-0398); see
+:doc:`../methods/farjadnia2024robust`.
+
+.. automodule:: ddma.methods.tube_predictive
+   :no-members:
+
+.. autofunction:: ddma.methods.tube_predictive.design_tube
+.. autofunction:: ddma.methods.tube_predictive.model_error
+.. autofunction:: ddma.methods.tube_predictive.error_tube
+.. autoclass:: ddma.methods.tube_predictive.ErrorModel
+   :members: errors
+.. autoclass:: ddma.methods.tube_predictive.TubeDesign
+   :members: safe, half_widths, nominal_limits, plan, set_plan, cost, distance, starts
+.. autoclass:: ddma.methods.tube_predictive.TubeController
+   :members: step, act, reset, guarantee, settles
+.. autoclass:: ddma.methods.tube_predictive.TubeStep
+.. autoclass:: ddma.methods.tube_predictive.SafeStarts
+   :members: of, contains, answer
+.. autoexception:: ddma.methods.tube_predictive.TubeNotFound
+
 Readings that are inexact, late or lost (``ddma.methods.late_readings``)
 ------------------------------------------------------------------------
 
@@ -1815,6 +1856,43 @@ My goal, given the promises of others (``ddma.synthesis.players``)
 .. autoclass:: ddma.synthesis.players.PromisesAnswer
    :members: contains, goal_if_promised, can_keep, proven_cells, keepable_cells, blocked_cells, hollow_cells, can_always_keep, in_words
 
+My goal, without ever blocking the others (``ddma.synthesis.without_blocking``)
+-------------------------------------------------------------------------------
+
+See :doc:`../methods/majumdar2019environmentally`.
+
+.. automodule:: ddma.synthesis.without_blocking
+   :no-members:
+
+.. autofunction:: ddma.synthesis.without_blocking.win_without_blocking
+.. autoclass:: ddma.synthesis.without_blocking.FriendlyController
+   :members: start, contains, winning_cells, decide
+
+The same for finite games:
+
+.. automodule:: ddma.synthesis.friendly_games
+   :no-members:
+
+.. autofunction:: ddma.synthesis.friendly_games.solve_gr1
+.. autoclass:: ddma.synthesis.friendly_games.GR1Solution
+   :members: avoided, choose
+.. autofunction:: ddma.synthesis.friendly_games.turn_based_game
+.. autoclass:: ddma.synthesis.friendly_games.WitnessGame
+   :members: witness_node, back, moves_into, witnesses_into
+
+One goal about several parts, proven from their promises (``ddma.synthesis.joint_goals``)
+-----------------------------------------------------------------------------------------
+
+See :doc:`../guides/joint-goals` and R-0379.
+
+.. automodule:: ddma.synthesis.joint_goals
+   :no-members:
+
+.. autofunction:: ddma.synthesis.joint_goals.check_joint_goal
+.. autofunction:: ddma.synthesis.joint_goals.prove_joint_goal
+.. autoclass:: ddma.synthesis.joint_goals.JointGoalAnswer
+   :members: proven, in_words
+
 Is there an accepting run? (``ddma.synthesis.emptiness``)
 ---------------------------------------------------------
 
@@ -1825,6 +1903,25 @@ Is there an accepting run? (``ddma.synthesis.emptiness``)
 .. autofunction:: ddma.synthesis.emptiness.accepting_states
 .. autoclass:: ddma.synthesis.emptiness.Lasso
    :members: edges
+
+Predictive control with slow and fast patterns (``ddma.methods.slow_fast_planning``)
+------------------------------------------------------------------------------------
+
+A rod with a reaction, limits on its temperature, and plans with a proof (Dubljevic et al. 2004;
+R-0403); see :doc:`../methods/dubljevic2004predictive`.
+
+.. automodule:: ddma.methods.slow_fast_planning
+   :no-members:
+
+.. autoclass:: ddma.methods.slow_fast_planning.ReactionRod
+   :members: rates, shapes, growing, gain, fast_patterns, step, pattern_sizes, pattern_state, output_map, outputs, between
+.. autoclass:: ddma.methods.slow_fast_planning.ReactionState
+.. autoclass:: ddma.methods.slow_fast_planning.KeptPatterns
+   :members: reduce
+.. autofunction:: ddma.methods.slow_fast_planning.narrowed_limits
+.. autofunction:: ddma.methods.slow_fast_planning.propose_inputs
+.. autofunction:: ddma.methods.slow_fast_planning.settling_end
+.. autoclass:: ddma.methods.slow_fast_planning.LimitPlanner
 
 Reaction-diffusion equations (``ddma.methods.reaction_diffusion``)
 ------------------------------------------------------------------
@@ -2638,6 +2735,21 @@ A search by training and a proof that does not trust it (R-0337); see
 .. autoclass:: ddma.methods.neural_certificates.SystemFromRun
    :members: guarantee
 
+Predictive control with boxes (``ddma.methods.monotone_mpc``)
+----------------------------------------------------------------
+
+Plans for monotone and mixed-monotone systems without a grid (Heinlein, Subramanian and Lucia 2025;
+R-0394); see :doc:`../methods/heinlein2025robust`. Needs CasADi (``pip install "ddma[mpc]"``).
+
+.. automodule:: ddma.methods.monotone_mpc
+   :no-members:
+
+.. autoclass:: ddma.methods.monotone_mpc.BoxPlanner
+   :members: kept_box, bounds, reset
+.. autoclass:: ddma.methods.monotone_mpc.BoxCuts
+   :members: pieces, size, axes, even
+.. autofunction:: ddma.methods.monotone_mpc.decomposition_from_slopes
+
 Polynomial certificates (``ddma.methods.polynomial_certificates``)
 -------------------------------------------------------------------
 
@@ -3035,6 +3147,10 @@ Measurements of a system that changes while it runs (see :doc:`../guides/changin
    :members:
 .. autoclass:: ddma.core.ValidDates
    :members:
+
+.. automodule:: ddma.core.guarantee.end_dates
+   :no-members:
+.. autofunction:: ddma.core.with_end_date
 
 How the data were drawn (core change 9; see :doc:`../guides/data`):
 
@@ -3909,9 +4025,14 @@ Modes, switched systems and networks (core change 3; see :doc:`../guides/composi
 .. autofunction:: ddma.core.split_system
 .. autofunction:: ddma.core.finest_parts
 .. autoclass:: ddma.core.Network
-   :members: split, join, part, neighbours, own_inputs, component_inputs, check_contracts, to_dict
+   :members: split, join, part, neighbours, own_inputs, component_inputs, linear_system, require_plain, check_contracts, to_dict
 .. autoclass:: ddma.core.LinearCoupling
    :members: bind, to_dict
+.. autoclass:: ddma.core.Coupling
+   :members: bind, to_dict
+.. autoclass:: ddma.core.DirectOutput
+.. automodule:: ddma.core.network.instants
+   :members: evaluation_order
 
 Certificate functions of one system or of two (see :doc:`../guides/certificates`):
 
@@ -4016,9 +4137,9 @@ Plans with a proof, and planning again at every step (see :doc:`../guides/planni
 .. autoclass:: ddma.core.PlanEnd
    :members: enter, contains, answer
 .. autoclass:: ddma.core.SafeEnd
-   :members: enter, contains, answer
+   :members: enter, on, contains, answer
 .. autoclass:: ddma.core.PlanningController
-   :members: propose, step, act, reset, starts, guarantee
+   :members: propose, step, act, reset, update, starts, guarantee
 .. autoclass:: ddma.core.PlanningStep
 .. autoexception:: ddma.core.NoSafePlan
 .. autoclass:: ddma.core.PlanExists
@@ -4027,6 +4148,13 @@ Plans with a proof, and planning again at every step (see :doc:`../guides/planni
 .. autofunction:: ddma.core.register_plan_rule
 .. autofunction:: ddma.core.plan_rules
 .. autoclass:: ddma.core.SatisfiedForSteps
+
+Another system at each step (see :doc:`../guides/planning`):
+
+.. automodule:: ddma.core.system.schedule
+   :no-members:
+.. autoclass:: ddma.core.SystemSchedule
+   :members: at, date, end, from_step, last_date, systems, to_dict
 
 Several players, each deciding some of the inputs (see :doc:`../guides/players`):
 
@@ -4039,6 +4167,8 @@ Several players, each deciding some of the inputs (see :doc:`../guides/players`)
 .. autofunction:: ddma.core.goal_given_promises
 .. autoclass:: ddma.core.PromisedGoal
 .. autoclass:: ddma.core.SatisfiedWithPromises
+.. autoclass:: ddma.core.JointGoalKept
+.. autoclass:: ddma.core.NeverBlocked
 
 Contracts between the parts of a network (see :doc:`../guides/composition`):
 
@@ -4059,31 +4189,50 @@ Contracts between the parts of a network (see :doc:`../guides/composition`):
 .. autofunction:: ddma.core.network.joint_probability.share_probability
 
 Equations with infinitely many states, and small systems for them (see
-:doc:`../guides/heated-rod`):
+:doc:`../guides/heated-rod` and :doc:`../guides/pipe`):
 
 .. automodule:: ddma.core.system.heat
    :no-members:
 .. autoclass:: ddma.core.HeatedRod
-   :members: middle, half_range, degrees, from_middle, profile, at_rest, capabilities, step, output_map, profile_at, pattern_sizes, patterns, warmed_up, pattern_state, to_dict
+   :members: middle, half_range, degrees, from_middle, profile, at_rest, capabilities, step, output_map, profile_at, pattern_sizes, patterns, seen_at, warmed_up, pattern_state, to_dict
 .. autoclass:: ddma.core.RodState
-   :members: steps
+   :members: steps, heater
 .. autoclass:: ddma.core.RodProfiles
    :members: contains, to_dict
 .. autoclass:: ddma.core.PatternExpansion
    :members: n_patterns
+.. automodule:: ddma.core.system.pipe
+   :no-members:
+.. autoclass:: ddma.core.PipeFlow
+   :members: delays, travel_periods, profile, capabilities, step, output_map, profile_at, seen_at, warmed_up, pattern_state, to_dict
+.. autoclass:: ddma.core.PipeProfiles
+   :members: contains, to_dict
 .. automodule:: ddma.core.guarantee.small_systems
    :no-members:
 .. autofunction:: ddma.core.small_system
 .. autoclass:: ddma.core.SmallSystem
-   :members: error, state, as_abstraction
+   :members: error, state, outputs_at, as_abstraction
 .. autoclass:: ddma.core.SmallSystemRule
    :members: reduce
 .. autoclass:: ddma.core.SlowPatterns
-   :members: reduce
+   :members: reduce, outputs
+.. autoclass:: ddma.core.LastInputs
+   :members: reduce, outputs
 .. autoclass:: ddma.core.SmallStarts
    :members: dim, contains, sample, to_dict
 .. autofunction:: ddma.core.register_small_system_rule
 .. autofunction:: ddma.core.small_system_rules
+.. automodule:: ddma.core.controller.small_estimates
+   :no-members:
+.. autofunction:: ddma.core.see_small_system
+.. autoclass:: ddma.core.SeenSmallSystem
+   :members: slow_error, error, read, update, start, as_abstraction
+.. autoclass:: ddma.core.RunningEstimate
+   :members: ready, observe
+.. autoclass:: ddma.core.EstimatedEquation
+   :members: capabilities, step, output_map, to_dict
+.. autoclass:: ddma.core.EstimatedStates
+   :members: contains, to_dict
 
 Hybrid systems: modes in the state, guards, resets, steps of fixed length (see
 :doc:`../guides/hybrid`):

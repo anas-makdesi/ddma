@@ -696,6 +696,7 @@ def build_network_model(net: Network, inputs, cells, L_x, L_w, **settings) -> Ne
     :func:`build_agent_model` are the same for all parts, ``cells`` may also be a list with one
     entry per part. Parts given as one and the same record with equal entries share one model."""
     N = len(net.components)
+    net.require_plain("a model per part")
     if not net.own_inputs:
         raise ValueError(
             "every part must receive exactly the inputs that it decides (input_index), unchanged"

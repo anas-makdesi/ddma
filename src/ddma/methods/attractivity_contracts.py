@@ -256,6 +256,7 @@ def attractivity_contracts(
     the target pulls the part further in). ``stop_in_target=False`` goes on until the attractors
     stop shrinking."""
     n = len(net.components)
+    net.require_plain("the search for timetables")
     if net.reads != "state" or not isinstance(net.disturbance_coupling, LinearCoupling):
         raise ValueError('the parts must read states (reads="state") through a linear coupling')
     if not net.own_inputs:

@@ -20,6 +20,7 @@ harapanahalli2024immrax
 meyer2021interval
 sibai2024symmetry
 liu2016finite
+majumdar2019environmentally
 majumdar2020abstraction
 outside-reachability-tools
 scots
@@ -142,6 +143,7 @@ samari2026smallgain
 meyer2018compositional
 besselink2012model
 dogadin2024optimal
+dubljevic2004predictive
 samari2024trajectory
 bobiti2016sampling
 rickard2026datadriven
@@ -150,6 +152,8 @@ giesl2014computation
 jagtap2020compositional
 mazouz2026piecewise
 wooding2026kinductive
+farjadnia2024robust
 given-controller
+heinlein2025robust
 bound-estimators
 ```

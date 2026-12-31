@@ -259,6 +259,23 @@ class GrowthComponent:
         pl = np.minimum(gh * t, gl * t)
         return np.maximum(ph[:, :-1], ph[:, 1:]), np.minimum(pl[:, :-1], pl[:, 1:])
 
+    def point_bounds(self, Z) -> tuple:
+        """``(lo, hi)`` of f_i(z) + [w_lo, w_hi] at the rows ``z`` of ``Z``, points of the grid's
+        box: the growth cones from the vertices of the cell of z (the constraints of eqs. 3.24-3.25
+        with the vertex values of eqs. 3.20-3.21), cut with the bounds of the cell."""
+        Z = np.atleast_2d(np.asarray(Z, float))
+        cell = self._cells(Z)
+        at = tuple(cell.T)
+        lo, hi = self.lower[at].copy(), self.upper[at].copy()
+        for b in self._corners:
+            vi = cell + b
+            v = np.stack([e[vi[:, j]] for j, e in enumerate(self.partition.edges)], axis=1)
+            p_lo, p_hi = self._phi(Z - v)
+            vi = tuple(vi.T)
+            np.minimum(hi, self.v_upper[vi] + p_hi, out=hi)
+            np.maximum(lo, self.v_lower[vi] + p_lo, out=lo)
+        return lo, hi
+
     @property
     def _use_cpp(self) -> bool:
         return self.backend != "numpy" and _core is not None

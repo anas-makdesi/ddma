@@ -1,0 +1,18 @@
+Fig. 5: rank (a, i, b, j) of every node that can avoid b on the way to a
+  q0: (1,2,1,1)  q1: (1,1,1,3)  q2: (1,1,1,2)  q3: (1,1,1,3)  q4: (1,1,1,1)  q5: (1,3,1,1)  q6: (1,2,1,2)  q7: (1,3,1,1)
+Fig. 6: rank (a, i, b, j) of every node that can avoid b on the way to a
+  q0: (1,1,1,4)  q1: (1,1,1,3)  q2: (1,1,1,2)  q3: (1,1,1,1)  q4: (1,2,1,1)  q5: (1,1,1,5)  q6: (1,1,1,7)  q7: (1,1,1,6)  q8: (1,1,1,5)  q9: (1,1,1,6)  q10: (1,1,1,5)
+  q3: (1,1,2,1)  q4: (1,2,2,1)
+  q0: (2,1,1,4)  q1: (2,1,1,3)  q2: (2,2,1,2)  q3: (2,2,1,2)  q4: (2,2,1,1)  q5: (2,1,1,5)  q6: (2,1,1,3)  q7: (2,1,1,2)  q8: (2,1,1,1)  q9: (2,1,1,2)  q10: (2,1,1,1)
+  q2: (2,2,2,2)  q3: (2,2,2,2)  q4: (2,2,2,1)  q8: (2,1,2,1)  q10: (2,1,2,1)
+
+Table 1: states of the closed loop (printed), * if the obstacle can get blocked
+3/2 walk  | 3FP 13* (10) <t> | 4FP 70 (46) <t> | heuristic 79 (12) <t>
+3/2 jump  | 3FP 55* (35) <t> | 4FP 98 (50) <t> | heuristic 91 (40) <t>
+3/2 share | 3FP 63 (35) <t> | 4FP 91 (50) <t> | heuristic 91 (40) <t>
+3/10 walk  | 3FP 61* (34) <t> | 4FP 5912 (1401) <t> | heuristic 2541 (1307) <t>
+3/10 jump  | 3FP 325* (1119) <t> | 4FP 4405 (1513) <t> | heuristic 2809 (1533) <t>
+3/10 share | 3FP 1722 (1119) <t> | 4FP 2699 (1513) <t> | heuristic 2731 (1533) <t>
+25/2 walk  | 3FP 638* (94) <t> | 4FP 3095 (2144) <t> | heuristic 3259 (n.r.) <t>
+25/2 jump  | 3FP 3038* (744) <t> | 4FP 5713 (2318) <t> | heuristic 5045 (n.r.) <t>
+25/2 share | 3FP 3833 (744) <t> | 4FP 4153 (2318) <t> | heuristic 4491 (n.r.) <t>
