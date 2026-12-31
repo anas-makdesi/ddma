@@ -49,7 +49,7 @@ controller.guarantee.valid_dates()  # ValidDates(first=20.0, last=40.0)
 controller.guarantee.describe()  # "... for steps that start from 20 until 40"
 ```
 
-A measurement counts with a margin: the largest change that is possible between its date and any date of the period. So the model holds at every date of the period, and every method that takes such a model works with it. It works with all five versions of the model and with readings that have an error (`v_error`). The statement is new and unpublished, with a proof checked inside this project (R-0248 in the [theory register](../theory/index.md)); for linear systems with a changing offset it is published (Bujarbaruah et al. 2019, Assumption 1 and eq. (6)).
+A measurement counts with a margin: the largest change that is possible between its date and any date of the period. So the model holds at every date of the period, and every method that takes such a model works with it. It works with all five versions of the model and with readings that have an error (`v_error`). The statement is new and unpublished, with a proof checked inside this project (R-0248 in the [theory register](../theory/index.md)); for linear systems with a changing offset it is published (Bujarbaruah et al. 2021, Assumption 1 and eq. (6)).
 
 What the end means:
 

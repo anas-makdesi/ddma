@@ -37,6 +37,7 @@ The bounds themselves can be estimated with the scenario approach (Section IV):
 
 from __future__ import annotations
 
+import copy
 from typing import Callable, Optional
 
 import numpy as np
@@ -90,8 +91,8 @@ class BoundedDerivativeModel:
 
     ``method`` selects one of the five approaches of the thesis (module docstring).
     All of them are sound; "lin_*" are the tightest and the slowest (one small linear
-    program per cell). "two_matrix" leaves cells unbounded where no data point lies on
-    the right side; the other methods bound every cell as soon as there is data. For
+    program per cell). "growth" and "lin_growth" bound every cell as soon as there is data;
+    the others leave cells unbounded where no data point lies on the right side. For
     methods other than "two_matrix", :meth:`update` refits exactly (same result as
     fitting all data at once), and for "growth" / "lin_growth" :meth:`update_local`
     offers the cheaper windowed update.
@@ -114,6 +115,8 @@ class BoundedDerivativeModel:
     change = None
     #: dates for which the model holds (:class:`~ddma.core.ValidDates`), None for a fixed system
     valid_dates = None
+
+    _slopes = None  # limits of the slopes as given, zero outside the features
 
     #: error box ``(lo, hi)`` of the state readings the model learns from, None for exact states
     v_error = None
@@ -333,6 +336,14 @@ class BoundedDerivativeModel:
             components,
         )
         model.v_error = error_bounds(v_error, n_x, "v_error")
+        given = (
+            np.hstack([np.atleast_2d(np.asarray(a, float)) for a in pair])
+            for pair in ((A_lo, B_lo), (A_hi, B_hi))
+        )
+        used = np.zeros((n_x, n_x + n_u))
+        for i, f in enumerate(features):
+            used[i, list(f)] = 1.0
+        model._slopes = tuple(np.where(used > 0, J, 0.0) for J in given)
         if change is not None:
             change.outputs(n_x)
             if not isinstance(valid_dates, ValidDates):
@@ -584,6 +595,36 @@ class BoundedDerivativeModel:
             lo = np.maximum(gm_lo + sm_lo, gp_lo - sp_hi)
             hi = np.minimum(gm_hi + sm_hi, gp_hi - sp_lo)
         return lo, hi
+
+    @property
+    def slope_limits(self) -> tuple:
+        """``(J_lo, J_hi)``, the limits of the partial derivatives of f in (x, u) that the model
+        was learned with, (n_x, n_x + n_u) each, without g."""
+        if self._slopes is None:  # a model from before they were kept: widened to contain 0
+            return np.hstack([self.Am, self.Bm]), np.hstack([self.Ap, self.Bp])
+        return self._slopes
+
+    def point_bounds(self, x, u, *, known: bool = True, output: int | None = None) -> tuple:
+        """Rows ``(lo, hi)`` that contain f(x, u) + g(x, u) + W at the rows of ``x`` and ``u``,
+        tighter than :meth:`bounds` for "growth" and "lin_growth", which know more about a point
+        than about its cell. ``known=False``: without g. ``output``: this output only, (k,)."""
+        x, u = np.atleast_2d(np.asarray(x, float)), np.atleast_2d(np.asarray(u, float))
+        Z = np.hstack([x, u])
+        if not np.all(self.partition.contains(Z)):
+            raise ValueError("some points lie outside the partitioned box")
+        some = range(self.n_x) if output is None else [output]
+        if self.method in ("growth", "lin_growth"):
+            ends = [self.components[i][1].point_bounds(Z[:, self.components[i][0]]) for i in some]
+            lo, hi = (np.stack(e, axis=1) for e in zip(*ends))
+        else:
+            bare = copy.copy(self)
+            bare.g = bare.g_bounds = None
+            lo, hi = bare.successor_bounds(self.partition.locate(Z), x, x, u, u)
+            lo, hi = lo[:, list(some)], hi[:, list(some)]
+        if known and self.g_bounds is not None:
+            g_lo, g_hi = self.g_bounds(x, x, u, u)
+            lo, hi = lo + g_lo[:, list(some)], hi + g_hi[:, list(some)]
+        return (lo, hi) if output is None else (lo[:, 0], hi[:, 0])
 
     def bounds(self, x, u):
         """Box containing f(x, u) + g(x, u) + W at given points (via their cells)."""

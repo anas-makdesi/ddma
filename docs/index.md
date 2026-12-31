@@ -95,9 +95,11 @@ guides/comparison
 guides/composition
 guides/hybrid
 guides/heated-rod
+guides/pipe
 guides/certificates
 guides/planning
 guides/players
+guides/joint-goals
 guides/constants
 guides/implicit
 guides/data
