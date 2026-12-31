@@ -31,6 +31,9 @@ Models of systems with bounded derivatives
 
 .. autoclass:: BoundedDerivativeModel
 
+.. autoclass:: ddma.methods.bounded_derivatives.DerivativeBoxes
+   :members: successor_box, guarantee
+
 .. autoclass:: GrowthMap
    :inherited-members:
 
@@ -147,6 +150,9 @@ Margins per cell and input below which a finished controller still meets its goa
 .. autoclass:: ddma.methods.robustness_margins.ReachBoxes
    :members: from_box_image, from_abstraction, on_cells, cell_of, distance
 .. autofunction:: ddma.methods.robustness_margins.abstraction_margins
+.. autofunction:: ddma.methods.robustness_margins.end_date
+.. autoclass:: ddma.methods.robustness_margins.EndDate
+   :members: dates
 
 Outside reachability tools (``ddma.tools.reach``)
 -------------------------------------------------
@@ -3036,6 +3042,10 @@ Measurements of a system that changes while it runs (see :doc:`../guides/changin
 .. autoclass:: ddma.core.ValidDates
    :members:
 
+.. automodule:: ddma.core.guarantee.end_dates
+   :no-members:
+.. autofunction:: ddma.core.with_end_date
+
 How the data were drawn (core change 9; see :doc:`../guides/data`):
 
 .. automodule:: ddma.core.bound.sampling
@@ -3909,9 +3919,14 @@ Modes, switched systems and networks (core change 3; see :doc:`../guides/composi
 .. autofunction:: ddma.core.split_system
 .. autofunction:: ddma.core.finest_parts
 .. autoclass:: ddma.core.Network
-   :members: split, join, part, neighbours, own_inputs, component_inputs, check_contracts, to_dict
+   :members: split, join, part, neighbours, own_inputs, component_inputs, linear_system, require_plain, check_contracts, to_dict
 .. autoclass:: ddma.core.LinearCoupling
    :members: bind, to_dict
+.. autoclass:: ddma.core.Coupling
+   :members: bind, to_dict
+.. autoclass:: ddma.core.DirectOutput
+.. automodule:: ddma.core.network.instants
+   :members: evaluation_order
 
 Certificate functions of one system or of two (see :doc:`../guides/certificates`):
 
@@ -4016,9 +4031,9 @@ Plans with a proof, and planning again at every step (see :doc:`../guides/planni
 .. autoclass:: ddma.core.PlanEnd
    :members: enter, contains, answer
 .. autoclass:: ddma.core.SafeEnd
-   :members: enter, contains, answer
+   :members: enter, on, contains, answer
 .. autoclass:: ddma.core.PlanningController
-   :members: propose, step, act, reset, starts, guarantee
+   :members: propose, step, act, reset, update, starts, guarantee
 .. autoclass:: ddma.core.PlanningStep
 .. autoexception:: ddma.core.NoSafePlan
 .. autoclass:: ddma.core.PlanExists
@@ -4027,6 +4042,13 @@ Plans with a proof, and planning again at every step (see :doc:`../guides/planni
 .. autofunction:: ddma.core.register_plan_rule
 .. autofunction:: ddma.core.plan_rules
 .. autoclass:: ddma.core.SatisfiedForSteps
+
+Another system at each step (see :doc:`../guides/planning`):
+
+.. automodule:: ddma.core.system.schedule
+   :no-members:
+.. autoclass:: ddma.core.SystemSchedule
+   :members: at, date, end, from_step, last_date, systems, to_dict
 
 Several players, each deciding some of the inputs (see :doc:`../guides/players`):
 

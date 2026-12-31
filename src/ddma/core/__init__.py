@@ -344,6 +344,7 @@ from .guarantee.builders import (
     restrict,
     summarize_record,
 )
+from .guarantee.end_dates import with_end_date
 from .guarantee.guarantees import (
     REACHED_AND_KNOWN,
     Assumption,
@@ -395,6 +396,7 @@ from .network.contracts import (
     falsify_contracts,
 )
 from .network.interconnection import (
+    Coupling,
     LinearCoupling,
     Network,
     finest_parts,
@@ -590,6 +592,7 @@ from .system.noise import (
 )
 from .system.players import Players
 from .system.polynomial_system import PolynomialFeedback, PolynomialFunction, PolynomialSystem
+from .system.schedule import SystemSchedule
 from .system.semiexplicit import NotIndexOneError, SemiExplicitSystem, unique_algebraic_solution
 from .system.statespace import ContinuousTimeSystem, DiscreteTimeSystem, LinearSystem, rk4_step
 from .system.stepcount import StepCounted, with_step_counter
@@ -621,6 +624,7 @@ from .system.symmetry import (
 )
 from .system.systems import (
     DataDrivenSystem,
+    DirectOutput,
     FiniteTransitionSystem,
     GridFiniteSystem,
     PointOutput,
@@ -747,6 +751,7 @@ __all__ = [
     "goal_given_promises",
     "NoSafePlan",
     "SetPlan",
+    "SystemSchedule",
     "PlanEnd",
     "PlanExists",
     "PlanNotProven",
@@ -928,6 +933,7 @@ __all__ = [
     "cell_set_tests",
     "induced_norm",
     "maps_cone",
+    "Coupling",
     "LinearCoupling",
     "Modes",
     "Network",
@@ -1098,6 +1104,7 @@ __all__ = [
     "GridFiniteSystem",
     "FiniteTransitionSystem",
     "PointOutput",
+    "DirectOutput",
     "ScaledOutput",
     "FunctionalWitness",
     "Guarantee",
@@ -1187,6 +1194,7 @@ __all__ = [
     "TransitionData",
     "ChangeLimit",
     "ValidDates",
+    "with_end_date",
     "DataResponse",
     "DataBasis",
     "UpdateVerdict",
