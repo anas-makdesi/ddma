@@ -48,10 +48,10 @@ class PreviewAutomaton:
     """What is promised about the changes of the mode (module docstring).
 
     ``modes``: a :class:`~ddma.core.Modes`, a number of modes or their names. ``notice``: for each
-    change that can happen, ``(from, to)``, the number of steps it is announced ahead: one number,
-    or ``(least, most)`` with ``most`` possibly ``math.inf``. A pair that is not listed can't
-    happen; a mode that nothing leaves is kept for ever once it is entered. ``stay``: the least
-    number of steps in a mode, one for all or one per mode (at least 1).
+    change that can happen, ``(from, to)``, the least number of steps it is announced ahead, or
+    ``(least, most)`` when a notice more than ``most`` steps ahead would be a mistake. A pair that
+    is not listed can't happen; a mode that nothing leaves is kept for ever once it is entered.
+    ``stay``: the least number of steps in a mode, one for all or one per mode (at least 1).
 
     >>> notice = {("flat", "hill"): 2, ("hill", "flat"): 0}
     >>> road = PreviewAutomaton(["flat", "hill"], notice, stay=5)
@@ -73,7 +73,7 @@ class PreviewAutomaton:
                 raise ValueError(f"a change from mode {modes.name(i)} to itself is no change")
             if (i, j) in notice:
                 raise ValueError(f"two notices for the change {modes.name(i)} to {modes.name(j)}")
-            lo, hi = a if np.ndim(a) else (a, a)
+            lo, hi = a if np.ndim(a) else (a, math.inf)
             lo, hi = _whole(lo, "a notice", 0), _whole(hi, "a notice", 0, inf=True)
             if hi < lo:
                 raise ValueError(f"the notice ({lo}, {hi}) has its ends the wrong way round")
@@ -111,11 +111,12 @@ class PreviewAutomaton:
     def without_notice(self) -> PreviewAutomaton:
         """The same changes, never announced: what the controller can do when it only sees the
         present mode."""
-        return PreviewAutomaton(self.modes, dict.fromkeys(self.notice, 0), self.stay)
+        return PreviewAutomaton(self.modes, dict.fromkeys(self.notice, (0, 0)), self.stay)
 
-    def watch(self) -> PreviewWatch:
-        """A :class:`PreviewWatch` for one run."""
-        return PreviewWatch(self)
+    def watch(self, *, entered: bool = True) -> PreviewWatch:
+        """A :class:`PreviewWatch` for one run. ``entered=False``: the run starts in the middle of
+        a mode, which may change at any time the notices allow."""
+        return PreviewWatch(self, entered)
 
     def sample(self, rng, steps: int, start=0, *, eager: float = 0.5) -> tuple:
         """A random run of the modes that keeps the promises: ``(modes, notices)``, each with
@@ -156,9 +157,9 @@ class PreviewBroken(RuntimeError):
 
 @dataclass(frozen=True)
 class PreviewPhase:
-    """What is known at a step: the ``mode``, how many steps it still lasts at least (``left``, 0
-    when it can change with the next step unless a notice is due), and the notice if there is one:
-    the mode is ``next_mode`` in ``steps`` steps."""
+    """What is known at a step: the ``mode``, how many steps it still lasts at least (``left``,
+    this one counted; at 0 and 1 it can change with the next step unless a notice is due), and
+    the notice if there is one: the mode is ``next_mode`` in ``steps`` steps."""
 
     mode: int
     left: float
@@ -171,16 +172,17 @@ class PreviewWatch:
     """Follows the mode and the notices of one run and checks them against the promises."""
 
     preview: PreviewAutomaton
+    entered: bool = True
     phase: PreviewPhase | None = field(default=None, init=False)
 
-    def reset(self) -> None:
-        """Forget the run."""
-        self.phase = None
+    def reset(self, *, entered: bool = True) -> None:
+        """Forget the run; ``entered`` as in :meth:`PreviewAutomaton.watch`."""
+        self.phase, self.entered = None, entered
 
     def see(self, mode, notice=None) -> PreviewPhase:
         """What is seen at the next step: its ``mode`` and a new notice ``(mode, steps)``, if one
-        comes now. The first call starts the run, with a mode that has just been entered. A notice
-        is given once; it stands until the change."""
+        comes now. The first call starts the run, with a mode that has just been entered (unless
+        ``entered`` is False). A notice is given once; it stands until the change."""
         phase = self._mode(self.preview.modes.index(mode))
         if notice is not None:
             phase = self._notice(phase, *notice)
@@ -190,7 +192,7 @@ class PreviewWatch:
     def _mode(self, m: int) -> PreviewPhase:
         P, old, name = self.preview, self.phase, self.preview.modes.name
         if old is None:
-            return PreviewPhase(m, P.least_stay(m))
+            return PreviewPhase(m, P.least_stay(m) if self.entered else 0)
         if old.next_mode is not None:
             steps = old.steps - 1
             want = old.next_mode if steps == 0 else old.mode

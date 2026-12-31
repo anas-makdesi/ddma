@@ -4,6 +4,7 @@ import itertools
 import json
 import math
 import pickle
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -11,15 +12,18 @@ import pytest
 import ddma
 from ddma.core import (
     Box,
+    DiscreteTime,
     ExplicitTransitions,
+    Frame,
     LinearSystem,
     Polytope,
     PreviewAutomaton,
     PreviewBroken,
     PreviewPhase,
     SwitchedSystem,
+    Uncertainty,
 )
-from ddma.methods.preview_control import NoSafeInput, preview_safe_sets
+from ddma.methods.preview_control import NoSafeInput, _same_reading, preview_safe_sets
 
 NONE = Box(np.zeros(0), np.zeros(0))
 
@@ -86,7 +90,7 @@ def test_watch_follows_a_run():
         ([(0, None), (1, None)], "not announced"),
         ([(0, (1, 2))], "too early"),
         ([(0, (1, 1))], "promised"),
-        ([(0, (1, 5))], "promised"),
+        ([(0, (1, 5))], "promised"),  # (least, most) was given
         ([(0, (0, 2))], "can't follow"),
         ([(0, (1, 3)), (1, None)], "was announced"),
         ([(0, (1, 3)), (0, None), (0, None), (0, None)], "was announced"),
@@ -379,8 +383,13 @@ def test_refusals():
         preview_safe_sets([good, good], P, Box([0.0], [0.0]))
     with pytest.raises(ValueError, match="input sets"):
         preview_safe_sets([good, line(0.0, u=np.inf)], P, S)
-    with pytest.raises(ValueError, match="margin"):
-        preview_safe_sets([good, good], P, S, margin=0.0)
+    for margin in (0.0, 1e-9):
+        with pytest.raises(ValueError, match="margin"):
+            preview_safe_sets([good, good], P, S, margin=margin)
+    with pytest.raises(ValueError, match="rounding"):
+        far = Box([1e10 - 3], [1e10 + 3])
+        s = LinearSystem([[1.0]], [[1.0]], far, Box([-2.0], [2.0]))
+        preview_safe_sets([s, s], P, far)
     with pytest.raises(TypeError, match="all linear"):
         preview_safe_sets([good, model([[[0]]])], P, S)
     with pytest.raises(ValueError, match="same states"):
@@ -443,3 +452,120 @@ def test_cruise_control_of_the_paper(notice, stay):
     r = preview_safe_sets(modes, PreviewAutomaton(3, near, stay=stay), X)
     for S in r.start:
         assert np.allclose(ends(S), [31.95, 32.0], atol=1e-6)
+
+
+# ------------------------------------------------------------------- found by the reviews of 12-31
+
+
+def test_start_in_the_middle_of_a_mode():
+    """The promised stay of 6 steps may be over already, so the change can come at once."""
+    P = PreviewAutomaton(2, {(0, 1): 0, (1, 0): 0}, stay=[6, 1])
+    r = preview_safe_sets([line(0.0), line(1.0)], P, Box([-3.0], [3.0]))
+    assert r.contains([0.99], 0, entered=False)
+    u = r.controller(entered=False).step([0.99], 0, prefer=[0.0])[0]
+    assert 2 * 0.99 + u <= 1  # a start of mode 1
+    assert 2 * 0.99 + r.controller().step([0.99], 0, prefer=[0.0])[0] > 1  # stays for sure
+    c = r.controller(entered=False)
+    c.step([0.0], 0)
+    c.step([0.0], 1)  # no alarm
+    c.watch.reset()
+    c.step([0.0], 0)
+    with pytest.raises(PreviewBroken, match="too early"):
+        c.step([0.0], 1)
+
+
+@pytest.mark.parametrize("margin", [1e-7, 1e-6, 1e-4, 1e-2])
+def test_waiting_sets_without_notice_fit_the_final_start_sets(margin):
+    X = Box([-1.0], [1.0])
+    f = LinearSystem([[1.25]], [[1.0]], X, Box([-1.5], [1.5]), c=[1.0])
+    g = LinearSystem([[-2.0]], [[1.0]], X, Box([-1.25], [1.25]), c=[0.25])
+    P = PreviewAutomaton(2, {(0, 1): 0, (1, 0): 0}, stay=[1, 2])
+    r = preview_safe_sets([f, g], P, X, margin=margin)
+    assert not r.start[0].is_empty()
+    assert r.start[1].contains_set(r.waiting[0], tol=1e-9)
+
+
+def test_no_input_for_an_unsafe_state():
+    X, P = Box([-1.0], [1.0]), PreviewAutomaton(2, {(0, 1): 1, (1, 0): 1})
+    f = LinearSystem([[0.5]], [[1.0]], X, Box([-1.0], [1.0]))
+    r = preview_safe_sets([f, f], P, X)
+    with pytest.raises(NoSafeInput):
+        r.controller().step([1.5], 0)
+    assert r.contains([1.0], 0) and r.controller().step([1.0], 0) is not None
+    r = preview_safe_sets([model([[[0]], [[0]]])] * 2, P, np.array([True, False]))
+    with pytest.raises(NoSafeInput):
+        r.controller().step(1, 0)
+
+
+def test_an_earlier_notice_is_welcome():
+    P = PreviewAutomaton(2, {(0, 1): 2, (1, 0): 0})
+    r = preview_safe_sets([line(0.0), line(1.0)], P, Box([-3.0], [3.0]))
+    c, x = r.controller(), 0.0
+    modes = [0] * 6 + [1] * 3 + [0]
+    notices = {0: (1, 6), 6: (0, 3)}
+    for t, m in enumerate(modes):
+        x = 2 * x + m + c.step([x], m, notices.get(t))[0]
+        assert abs(x) <= 3
+
+
+def test_switched_systems_are_read_by_name_or_refused():
+    S, U = Box([-3.0], [3.0]), Box([-2.0], [2.0])
+
+    def one(c, w):
+        E = dict(E=[[1.0]], disturbance=Box([-w], [w]))
+        return LinearSystem([[2.0]], [[1.0]], S, U, c=[c], **E)
+
+    flat, hill = one(0.0, 0.1), one(1.0, 0.1)
+    by_env = dict(chosen_by="environment")
+    P = PreviewAutomaton(["flat", "hill"], {(0, 1): 2, (1, 0): 2})
+    want = preview_safe_sets([flat, hill], P, S)
+    got = preview_safe_sets(SwitchedSystem(["hill", "flat"], (hill, flat), **by_env), P, S)
+    assert np.allclose([ends(a) for a in got.start], [ends(a) for a in want.start], atol=0)
+    with pytest.raises(ValueError, match="other names"):
+        preview_safe_sets(SwitchedSystem(["a", "flat"], (hill, flat), **by_env), P, S)
+    for more, words in (
+        (dict(mode_disturbance=Uncertainty(support=Box([-0.5], [0.5]))), "mode_disturbance"),
+        (dict(control_space=Box([-0.1], [0.1])), "control_space"),
+        (dict(state_space=Box([-1.0], [1.0])), "state_space"),
+    ):
+        with pytest.raises(ValueError, match=words):
+            preview_safe_sets(SwitchedSystem(P.modes, (flat, hill), **by_env, **more), P, S)
+
+
+def test_modes_with_an_empty_or_thin_safe_set_and_without_input():
+    X = Box([-1.0, -1.0], [1.0, 1.0])
+    f = LinearSystem(0.5 * np.eye(2), np.eye(2), X, Box([-1.0, -1.0], [1.0, 1.0]))
+    P = PreviewAutomaton(2, {(0, 1): 1})
+    for bad in (Polytope.empty(2), Box([0.0, 0.0], [1.0, 1e-9]), Box([5.0, 5.0], [6.0, 6.0])):
+        r = preview_safe_sets([f, f], P, [bad, X])
+        assert r.start[0].is_empty() and r.start[1].contains([0.9, 0.9])
+        r = preview_safe_sets([f, f], P, [X, bad])
+        assert all(S.is_empty() for S in r.start)
+    X = Box([-1.0], [1.0])
+    f = LinearSystem([[0.5]], None, X, NONE, c=[0.2])
+    r = preview_safe_sets([f, f], P, X)
+    assert np.allclose(ends(r.start[0]), [-1, 1], atol=1e-5)
+    assert r.controller().step([0.5], 0).size == 0
+
+
+def test_modes_must_agree_in_time_and_cells():
+    P, S = PreviewAutomaton(2, {(0, 1): 1}), Box([-3.0], [3.0])
+    a = LinearSystem([[1.0]], [[1.0]], S, Box([-1.0], [1.0]), time=DiscreteTime(period=0.1))
+    b = LinearSystem([[1.0]], [[1.0]], S, Box([-1.0], [1.0]), time=DiscreteTime(period=0.5))
+    with pytest.raises(ValueError, match="same time"):
+        preview_safe_sets([a, b], P, S)
+
+
+def test_frames_of_the_modes_must_agree():
+    grid = ddma.RectangularPartition.uniform([-2, -2], [2, 2], [4, 4])
+    X = Box([-1.0, -1.0], [1.0, 1.0])
+
+    def reads(M, domain=X):
+        return SimpleNamespace(X=grid, frame=Frame.linear(M), domain=domain)
+
+    a = reads([[1.0, 1.0], [1.0, -1.0]])
+    assert _same_reading(a, reads([[1.0, 1.0], [1.0, -1.0]]))
+    assert not _same_reading(a, reads([[1.0, -1.0], [1.0, 1.0]]))
+    assert not _same_reading(a, reads([[1.0, 1.0], [1.0, -1.0]], Box([-1.0, -1.0], [1.0, 0.5])))
+    assert not _same_reading(a, SimpleNamespace(X=grid))
+    assert not _same_reading(SimpleNamespace(periodic=(0,)), SimpleNamespace())

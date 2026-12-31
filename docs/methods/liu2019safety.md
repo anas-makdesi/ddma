@@ -52,19 +52,19 @@ box = sets.start[0].box_hull()
 print(box.lo.round(3), box.hi.round(3))  # [-2.] [1.75]
 
 controller = sets.controller()
-controller.step([1.7], mode=0)  # nothing announced
-controller.step([1.4], mode=0, notice=(1, 2))  # "mode 1 in two steps"
+controller.step([1.7], mode=0, prefer=[-1.9])  # nothing announced; the next state is 1.5
+controller.step([1.5], mode=0, notice=(1, 2))  # "mode 1 in two steps"
 ```
 
-`step` raises {class}`~ddma.core.PreviewBroken` when a promise is broken (a change that was not announced in time, a mode left too early). From then on nothing is proven.
+`step` raises {class}`~ddma.core.PreviewBroken` when a promise is broken (a change that was not announced in time, a mode left too early). From then on nothing is proven. `sets.controller(entered=False)` starts in the middle of a mode, from the sets `waiting`.
 
 **Two kinds of models.** Linear systems with bounded disturbances: the sets are polytopes. Finite models on common cells, one per mode, for example models that ddma learned from data: the sets are sets of cells, and the largest ones for these models. The guarantee then carries over to the real system like that of a safety controller.
 
 ## What is wrong or unclear in the source
 
-- **Algorithm 2 misses a safe set.** When none of the changes out of a mode is announced ($a_{mm'} = 0$, which Def. 1 allows), line 9 looks for a set that the mode can stay in, but does not ask that it is safe *in this mode*. Example: in mode 1 state $A$ leads to $B$, and $B$ is not safe there. In mode 2 $B$ leads to $A$, and both are safe there. The printed algorithm calls $A$ a safe start in mode 1, although the next state is $B$. The right answer is that no start is safe. The proof of Lemma 1 has the same gap. ddma adds the safe set. As soon as one change out of the mode is announced at least one step ahead, nothing is missing, so the results of the paper's own examples are not affected.
+- **Algorithm 2 misses a safe set.** When none of the changes out of a mode is announced ($a_{mm'} = 0$, which Def. 1 allows), line 9 looks for a set that the mode can stay in, but does not ask that it is safe *in this mode*. Example: in mode 1 state $A$ leads to $B$, and $B$ is not safe there. In mode 2 $B$ leads to $A$, and both are safe there. The printed algorithm calls $A$ a safe start in mode 1, although the next state is $B$. The right answer is that no start is safe. The proofs of Lemmas 1 and 2 have the same gap. ddma adds the safe set. As soon as one change out of the mode is announced at least one step ahead, or when all modes have the same safe set, nothing is missing. So the results of the paper's own examples are not affected.
 - **One step too many in Def. 2.** Its condition (3) asks for a stay of at least $H + 1$ steps. The text around it and Algorithm 2 use a stay of at least $H$. ddma uses $H$.
-- **How much a notice brings.** The paper compares only with a controller that does not know the present mode. In its cruise control example the present grade alone, with no notice at all, already makes the whole safe set safe. In lane keeping most of the gain has the same reason (table below).
+- **How much a notice brings.** The paper compares only with a controller that does not know the present mode. In its cruise control example the present grade alone, with no notice at all, already makes the whole safe set safe. In lane keeping, with the car used here, most of the gain has the same reason (table below).
 
 ## Reproduction (`reproductions/cdc2019_liu.py`)
 
@@ -74,9 +74,11 @@ controller.step([1.4], mode=0, notice=(1, 2))  # "mode 1 in two steps"
 | cruise control, grade unknown | none | none |
 | cruise control, notice 1, stay 2 | the whole safe set | the whole safe set; also with notice 0, stay 1 |
 | lane keeping, rounds for (notice, stay) = (1, 2), (2, 2), (1, 1), (5, 5) | 4, 4, 5, 3 | 4, 4, 6, 3 |
-| lane keeping, which sets lie in which (Figs. 5 to 7); (5, 5) the same as (1, 5) | read from the figures | the same |
+| lane keeping, inclusions of the sets of mode 2 (Figs. 6 and 7) | no knowledge, (1, 2), (2, 2); no knowledge, (1, 1), (1, 5): each in the next | the same |
+| (2, 2) against (1, 2) | visibly larger (Fig. 6) | equal to the printed digits |
+| (5, 5) against (1, 5) | equal for modes 2 to 4, slightly larger for 1 and 5 | equal for all modes up to $10^{-5}$ |
 
-The numbers of the car in lane keeping are cited, not printed, and the cited paper could not be opened. ddma uses two cars from other papers on lane keeping (`xu2018correctness`, Table I; `chou2018using`, Table 2) and the sampling period of 0.1 s of the other example. Shares of the safe set (car 1, second of the five ranges of curvature):
+The numbers of the car in lane keeping are cited, not printed, and the cited paper could not be opened. ddma uses two cars from other papers on lane keeping (`xu2018correctness`, Table I; `chou2018using`, Table 2) and the sampling period of 0.1 s of the other example, which explains why the numbers and the last two rows can differ. Shares of the safe set (car 1, second of the five ranges of curvature):
 
 | what the controller knows | share |
 |---|---|
@@ -89,7 +91,7 @@ The numbers of the car in lane keeping are cited, not printed, and the cited pap
 ## Limits
 
 - The controller measures the state exactly and sees the mode before it picks its input.
-- Polytope sets are a little smaller than the largest ones (`margin`), and are computed in floating point. Every step is checked again at the end with room to spare. This is not a proof in exact arithmetic.
+- For linear systems every step must have a little room to spare (`margin`). Where safety has none, starts are missed, sometimes all of them: $x^+ = u + w$ with $|w| \le 1$ keeps $|x| \le 1$ only exactly at the limit, and ddma finds nothing. The sets are computed in floating point. Every step is checked again at the end with room to spare. This is not a proof in exact arithmetic.
 - The number of rows of a polytope can grow quickly. Tried with 4 states and 1 input, and with 2 states and 2 inputs.
 - A notice that comes earlier than promised is used only from the promised time on, as in the source (Thm. 1 there: only the least notice counts).
 - Later work by the same authors asks how much a longer notice of a *disturbance* can still bring (`liu2021value`, `liu2024quantifying`). It is not part of ddma.

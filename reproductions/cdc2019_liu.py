@@ -6,7 +6,7 @@ Source: `liu2019safety`.
 1. Examples 3 and 4 (Figs. 3 and 4): a finite system with two modes.
 2. Sec. IV-A, cruise control on a road with three grades; also without any notice.
 3. Sec. IV-B, lane keeping with five ranges of the road's curvature: rounds of Table I, and which
-   sets lie in which (Figs. 5 to 7). The paper takes the numbers of the car from a source that
+   sets lie in which (Figs. 6 and 7). The paper takes the numbers of the car from a source that
    could not be read. Used instead: the numbers of two other lane keeping papers with the same
    equations, `xu2018correctness`, Table I (car 1), and `chou2018using`, Table 2 (car 2), and the
    sampling period of 0.1 s of Sec. IV-A.

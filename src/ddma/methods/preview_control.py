@@ -9,7 +9,8 @@ states can a controller keep the system safe for ever, and with which inputs?
 (`liu2019safety`, Algs. 1 and 2, corrected as in the theory register, R-0409). With
 :math:`S_m` the safe set of mode :math:`m`, :math:`a_{mm'}` the least notice, :math:`h_m` the least
 stay, :math:`\\underline a_m = \\min_{m'} a_{mm'}` and
-:math:`\\mathrm{Pre}_m(V) = \\{x : \\exists u\\ \\forall w,\\ f_m(x, u, w) \\in V\\}`:
+:math:`\\mathrm{Pre}_m(V) = \\{x : \\exists u\\ \\forall w,\\ \\emptyset \\ne f_m(x, u, w)
+\\subseteq V\\}`:
 
 - *announced*, :math:`l` steps before mode :math:`m'`: :math:`C^0_{mm'} = W_{m'}` and
   :math:`C^l_{mm'} = S_m \\cap \\mathrm{Pre}_m(C^{l-1}_{mm'})`;
@@ -28,8 +29,8 @@ Two kinds of modes are taken:
 - **linear systems** with polytopes: the sets are polytopes, :math:`\\mathrm{Pre}` removes the input
   from the inequalities (Fourier and Motzkin). Every step has to land deeper in its target than
   needed, by ``margin`` (the idea of `rungger2017computing`); this ends the loops and leaves room
-  for rounding. All sets are checked once more at the end, so they are safe, and a little smaller
-  than the largest ones;
+  for rounding. All sets are checked once more at the end, so they are safe. Starts that are safe
+  without any room to spare are not found;
 - **finite models**, one per mode on the same cells, such as :class:`ddma.SymbolicAbstraction` of
   learned models: the sets are sets of cells, the largest ones for these models.
 """
@@ -45,6 +46,7 @@ import numpy as np
 
 from ..core.finite_model.finite import FiniteTransitions, as_finite
 from ..core.geometry.polytope import Polytope, as_polytope
+from ..core.geometry.sets import Box
 from ..core.guarantee.guarantees import Assumption, Citation, Guarantee, SpecificationSatisfied
 from ..core.relation.goals import ask_carry_over, cell_controller_guarantee
 from ..core.system.modes import SwitchedSystem
@@ -65,6 +67,9 @@ class NoSafeInput(RuntimeError):
 # ------------------------------------------------------------------------------------- polytopes
 
 
+_EXACT = {"primal_feasibility_tolerance": 1e-10, "dual_feasibility_tolerance": 1e-10}
+
+
 def _ball(H, k):
     """Centre and radius of the largest ball in the (bounded) set; radius -inf if empty."""
     from scipy.optimize import linprog
@@ -77,6 +82,7 @@ def _ball(H, k):
         b_ub=k,
         bounds=[(None, None)] * d + [(None, 1.0)],
         method="highs",
+        options=_EXACT,
     )
     return (r.x[:-1], r.x[-1]) if r.status == 0 else (None, -math.inf)
 
@@ -141,11 +147,12 @@ class _PolytopeSets:
     None is the empty set."""
 
     def __init__(self, systems, safe, margin: float):
-        if not 0 < margin < 0.1:
-            raise ValueError("margin is a small part of the width of the safe set, above 0")
+        if not 1e-8 <= margin < 0.1:
+            raise ValueError("margin is a small part of the width of the safe set, at least 1e-8 "
+                             "(below, the linear solver is not exact enough)")  # fmt: skip
         self.systems, self.margin = systems, margin
         n = systems[0].n_x
-        boxes = [S.box_hull() for S in safe]
+        boxes = [S.box_hull() for S in safe if not S.is_empty()] or [Box(-np.ones(n), np.ones(n))]
         lo = np.min([b.lo for b in boxes], axis=0)
         hi = np.max([b.hi for b in boxes], axis=0)
         if not (np.all(np.isfinite(lo)) and np.all(np.isfinite(hi))) or np.any(hi <= lo):
@@ -155,6 +162,10 @@ class _PolytopeSets:
         self.n = n
         self.inputs = []  # rows for inputs in units of their half width, middle, half width
         for s in systems:
+            if s.n_u == 0:
+                self.inputs.append((np.zeros((0, 0)), *(np.zeros(0) for _ in range(3))))
+                self._refuse_rounding(s, np.zeros(0))
+                continue
             U = as_polytope(s.input_space, s.n_u)
             b = s.input_space.box_hull()
             finite = np.all(np.isfinite(b.lo)) and np.all(np.isfinite(b.hi))
@@ -163,9 +174,24 @@ class _PolytopeSets:
                                  "into c)")  # fmt: skip
             mid, half = (b.hi + b.lo) / 2, (b.hi - b.lo) / 2
             self.inputs.append((U.H * half, U.k - U.H @ mid, mid, half))
+            self._refuse_rounding(s, np.abs(mid) + half)
         self.safe = [self._scaled(S) for S in safe]
 
+    def _refuse_rounding(self, s, u):
+        """An error when the rounding of the constant terms is not far below the margin (a small
+        safe set far from the origin)."""
+        x = np.abs(self.mid) + self.half
+        size = np.abs(s.A) @ x + np.abs(s.B) @ u + np.abs(s.c) + x
+        if s.n_w:
+            size = size + np.abs(np.asarray(s.disturbance.support.support(s.E), float))
+            size = size + np.abs(np.asarray(s.disturbance.support.support(-s.E), float))
+        if np.any(10 * np.finfo(float).eps * size / self.half > self.margin / 8):
+            raise ValueError("the safe set is too small for its distance from the origin: rounding "
+                             "is not far below the margin; shift the origin into it")  # fmt: skip
+
     def _scaled(self, S: Polytope):
+        if S.is_empty():
+            return None
         if S.H_eq.shape[0]:
             raise ValueError("a safe set with equations is flat")
         return _fewer_rows(S.H * self.half, S.k - S.H @ self.mid, self.least)
@@ -185,7 +211,7 @@ class _PolytopeSets:
     def pre(self, m: int, V):
         """States of mode ``m`` from which one input leads into ``V``, less the margin (with
         several inputs only the safe ones)."""
-        if V is None:
+        if V is None or self.safe[m] is None:
             return None
         H, G, k = self.rows(m, V, self.margin)
         if G.shape[1] > 1:
@@ -287,14 +313,16 @@ class _PolytopeSets:
         size = np.linalg.norm(G, axis=1)
         if np.any(k[size == 0] < 0):
             return None
+        exact, k = k, k - 1e-9 * size  # room for the solver, checked below
         if prefer is None:  # the middle: the largest ball
             M, b, c = np.c_[G, size], k, np.r_[np.zeros(n_u), -1.0]
         else:
             one, eye = np.ones((n_u, 1)), np.eye(n_u)
             M = np.vstack([np.c_[G, 0 * size], np.c_[eye, -one], np.c_[-eye, -one]])
             b, c = np.concatenate([k, prefer, -prefer]), np.r_[np.zeros(n_u), 1.0]
-        r = linprog(c, A_ub=M, b_ub=b, bounds=[(None, None)] * n_u + [(0, None)], method="highs")
-        return r.x[:-1] if r.status == 0 else None
+        r = linprog(c, A_ub=M, b_ub=b, bounds=[(None, None)] * n_u + [(0, None)], method="highs",
+                    options=_EXACT)  # fmt: skip
+        return r.x[:-1] if r.status == 0 and np.all(G @ r.x[:-1] <= exact) else None
 
 
 # ----------------------------------------------------------------------------------------- cells
@@ -404,19 +432,24 @@ class PreviewSets:
         """Whether safety is proven from the state ``x`` in ``mode``, which has just been entered,
         or (``entered=False``) has been on for an unknown time without a notice."""
         m = self.preview.modes.index(mode)
-        return self._ops.contains((self._raw[0] if entered else self._raw[1])[m], x)
+        V = (self._raw[0] if entered else self._raw[1])[m]
+        return self._ops.contains(V, x) and self._ops.contains(self._ops.safe[m], x)
 
     def safe_input(self, x, phase: PreviewPhase, prefer=None):
         """An input that keeps the system safe from ``x`` when ``phase`` is what is known, or None
-        if there is no proven one. ``prefer``: an input to stay near to."""
+        if there is no proven one (``x`` unsafe already, or nothing found). ``prefer``: an input to
+        stay near to."""
+        if not self._ops.contains(self._ops.safe[phase.mode], x):
+            return None
         prefer = None if prefer is None else np.asarray(prefer, float).reshape(-1)
         if isinstance(self._ops, _CellSets) and not hasattr(self._ops.models[0], "U"):
             prefer = None if prefer is None else int(prefer[0])
         return self._ops.input(phase.mode, self._next(phase), x, prefer)
 
-    def controller(self) -> PreviewController:
-        """A :class:`PreviewController` for one run."""
-        return PreviewController(self)
+    def controller(self, *, entered: bool = True) -> PreviewController:
+        """A :class:`PreviewController` for one run. ``entered=False``: the run starts in the
+        middle of a mode, from ``waiting`` instead of ``start``."""
+        return PreviewController(self, entered)
 
     def to_dict(self) -> dict:
         """Plain-data form."""
@@ -443,15 +476,17 @@ class PreviewController:
     """The controller of one run: give it the state, the mode and any notice at every step."""
 
     sets: PreviewSets
+    entered: bool = True
     watch: PreviewWatch = field(init=False)
 
     def __post_init__(self):
-        self.watch = self.sets.preview.watch()
+        self.watch = self.sets.preview.watch(entered=self.entered)
 
     def step(self, x, mode, notice=None, prefer=None):
         """The input for this step. ``notice``: ``(mode, steps)`` when a change is announced now.
         Raises :class:`~ddma.core.PreviewBroken` when a promise about the changes is broken, and
-        :class:`NoSafeInput` when no input is proven (a start outside of ``sets.start``)."""
+        :class:`NoSafeInput` when no input is proven: always from an unsafe state, and
+        possibly from a start outside of ``sets.start`` (``sets.waiting`` for ``entered=False``)."""
         phase = self.watch.see(mode, notice)
         u = self.sets.safe_input(x, phase, prefer)
         if u is None:
@@ -500,6 +535,10 @@ def _solve(ops, preview: PreviewAutomaton, max_rounds: int) -> tuple:
                                "ends the search sooner")  # fmt: skip
     for (_, j), sets in C.items():
         sets[0] = W[j]
+    for m in range(n):  # D was cut with sets W that may have been larger by half the margin
+        now = [W[j] for j in after[m] if preview.least_notice(m, j) == 0]
+        if now:
+            D[m] = ops.meet(D[m], *now)
     return W, D, K, C, rounds
 
 
@@ -547,7 +586,8 @@ def preview_safe_sets(
     ``system``: one entry per mode of ``preview``, all :class:`~ddma.core.LinearSystem` in discrete
     time, or all finite models on the same cells (abstractions such as
     :class:`ddma.SymbolicAbstraction`, or :class:`~ddma.core.FiniteTransitions`); or a
-    :class:`~ddma.core.SwitchedSystem` of linear systems with ``chosen_by="environment"``. The
+    :class:`~ddma.core.SwitchedSystem` of linear systems with ``chosen_by="environment"``, whose
+    modes are matched by name when both sides have names. The
     controller sees the mode before it picks its input. ``safe``: the safe set, one for all modes or
     a list with one per mode: a bounded polytope or box, or a mask over the cells. The state set of
     a linear system counts as a part of its safe set.
@@ -557,12 +597,13 @@ def preview_safe_sets(
     so many rounds. ``model_only`` (finite models): solve also when safety is not known to carry
     over to the real system; then ``guarantee`` is None.
 
-    An empty set means that no safe start was found. For finite models there is none, for linear
-    systems at most a set about as thin as the margin was missed."""
+    An empty set means that no safe start was found. For finite models there is none. For linear
+    systems it only means none with this margin: also large sets are missed when safety has no
+    room to spare at every step (x+ = u + w, |w| <= 1, safe |x| <= 1)."""
     if isinstance(system, SwitchedSystem):
         if system.chosen_by != "environment":
             raise ValueError("the controller chooses the modes of this system: nothing to announce")
-        system = system.systems
+        system = _modes_of(system, preview)
     systems = tuple(system)
     n = preview.modes.n
     if len(systems) != n:
@@ -596,10 +637,37 @@ def preview_safe_sets(
     )
 
 
+def _modes_of(system: SwitchedSystem, preview: PreviewAutomaton) -> tuple:
+    """The systems of the modes in the order of ``preview``; an error for anything that was
+    declared for all modes together and that the systems of the modes don't say themselves."""
+    first = system.systems[0]
+    for mine, theirs in (("state_space", "state_space"), ("control_space", "input_space"),
+                         ("mode_disturbance", "disturbance")):  # fmt: skip
+        if getattr(system, mine) is not getattr(first, theirs, None):
+            raise ValueError(f"{mine} is set on the switched system: give it to the system of "
+                             "every mode")  # fmt: skip
+    if system.measurement_noise is not None:
+        raise ValueError("the controller needs the exact state; this system has measurement_noise")
+    a, b = system.modes.names, preview.modes.names
+    if not a or not b:
+        return system.systems
+    if set(a) != set(b):
+        raise ValueError(f"the modes have other names in the system {a} than in preview {b}")
+    return tuple(system.mode_system(name) for name in b)
+
+
+def _same_time(scopes):
+    """The common time scope of all modes."""
+    if len({None if t is None else (t.describe(), t.period) for t in scopes}) > 1:
+        raise ValueError("the modes must have the same time domain (period and way of sampling)")
+    return scopes[0]
+
+
 _ALGORITHM = Citation(SOURCE, "Algs. 1 and 2, Lemma 2")
 _NOTE = (
     "from every state of the start set of a mode that has just been entered, or of its waiting "
-    "set, with the state and the mode seen exactly at every step"
+    "set when the run starts in the middle of a mode (entered=False), with the state and "
+    "the mode seen exactly at every step"
 )
 
 
@@ -621,6 +689,7 @@ def _linear(systems, safe, margin) -> tuple:
         if s.state_space is not None and hasattr(s.state_space, "box_hull"):
             S = S.intersection(s.state_space)
         sets.append(S)
+    scope = _same_time([time_scope(s) for s in systems])
     ops = _PolytopeSets(systems, sets, margin)
 
     def promise(preview):
@@ -635,7 +704,7 @@ def _linear(systems, safe, margin) -> tuple:
             ),
             sources=(_ALGORITHM, Citation("rungger2017computing", "Thm. 2")),
             results=(RESULT,),
-            time_scope=time_scope(systems[0]),
+            time_scope=scope,
             note=f"{_NOTE}; computed in floating point, every step checked with room to spare "
             f"(a quarter of {margin:g} of the half width of the safe set)",
         ), ""  # fmt: skip
@@ -650,6 +719,19 @@ def _same_cells(a, b) -> bool:
         return False
     every = np.arange(math.prod(a.shape))
     return all(np.array_equal(p, q) for p, q in zip(a.cell_boxes(every), b.cell_boxes(every)))
+
+
+def _same_reading(a, b) -> bool:
+    """Whether both models find the cell of a state in the same way."""
+    if tuple(getattr(a, "periodic", ())) != tuple(getattr(b, "periodic", ())):
+        return False
+    F, G = getattr(a, "frame", None), getattr(b, "frame", None)
+    if F is None and G is None:
+        return True
+    if F is None or G is None or F.to_dict() != G.to_dict():
+        return False
+    P, Q = as_polytope(a.domain, F.matrix.shape[0]), as_polytope(b.domain, F.matrix.shape[0])
+    return P.to_dict() == Q.to_dict()
 
 
 def _one_mode(model) -> tuple:
@@ -670,7 +752,10 @@ def _finite(models, safe, model_only: bool) -> tuple:
     if len(size) != 1:
         raise ValueError("the finite models of all modes must have the same states")
     X = getattr(models[0], "X", None)
-    if any(not _same_cells(X, getattr(m, "X", None)) for m in models[1:]):
+    if any(
+        not (_same_cells(X, getattr(m, "X", None)) and _same_reading(models[0], m))
+        for m in models[1:]
+    ):
         raise ValueError("the finite models of all modes must have the same cells")
     masks = [np.array(S, bool).reshape(-1) for S in safe]
     if any(S.size != ops_models[0].n_states for S in masks):
@@ -681,7 +766,7 @@ def _finite(models, safe, model_only: bool) -> tuple:
 
     def promise(preview):
         depends, sources, results = [], [_ALGORITHM], [RESULT]
-        scope = None
+        scopes = []
         for m in {id(m): m for m in models}.values():
             g, reason = _one_mode(m)
             if g is None:
@@ -689,14 +774,14 @@ def _finite(models, safe, model_only: bool) -> tuple:
             depends += g.depends_on
             sources += g.sources
             results += g.results
-            scope = scope or g.time_scope
+            scopes.append(g.time_scope)
         return Guarantee(
             SpecificationSatisfied("safety"),
             assumptions=(_promises(preview),),
             sources=tuple(dict.fromkeys(sources)),
             depends_on=tuple({id(g): g for g in depends}.values()),
             results=tuple(dict.fromkeys(results)),
-            time_scope=scope,
+            time_scope=_same_time(scopes),
             note=_NOTE,
         ), ""
 
