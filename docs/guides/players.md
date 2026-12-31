@@ -44,8 +44,12 @@ def image(x_lo, x_hi, u_lo, u_hi):  # a box with all next states
 
 def grid(player, inputs):
     return build_box_abstraction(
-        cars.box_image(player, image), X, inputs, (50, 80),
-        assume_invariant=True, system=cars.view(player),
+        cars.box_image(player, image),
+        X,
+        inputs,
+        (50, 80),
+        assume_invariant=True,
+        system=cars.view(player),
     )
 
 
@@ -62,7 +66,7 @@ They are deterministic automata, for example from a translator such as Spot. The
 ```python
 def automaton(names, states, acceptance, body):
     return read_hoa(
-        f'HOA: v1\nStates: {states}\nStart: 0\nAcceptance: {acceptance}\nAP: {names}\n'
+        f"HOA: v1\nStates: {states}\nStart: 0\nAcceptance: {acceptance}\nAP: {names}\n"
         f"properties: trans-labels explicit-labels trans-acc deterministic\n--BODY--\n{body}--END--\n"
     )
 
@@ -70,9 +74,7 @@ def automaton(names, states, acceptance, body):
 stays_open = automaton(
     '1 "open"', 2, "1 Inf(0)", "State: 0\n[0] 1 {0}\n[!0] 0\nState: 1\n[0] 1 {0}\n"
 )
-merge = automaton(
-    '1 "merged"', 2, "1 Inf(0)", "State: 0\n[0] 1 {0}\n[!0] 0\nState: 1\n[t] 1 {0}\n"
-)
+merge = automaton('1 "merged"', 2, "1 Inf(0)", "State: 0\n[0] 1 {0}\n[!0] 0\nState: 1\n[t] 1 {0}\n")
 no_crash = automaton(
     '2 "crash" "merged"', 2, "0 t", "State: 0\n[1] 1\n[!1 & !0] 0\nState: 1\n[t] 1\n"
 )
