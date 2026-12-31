@@ -2566,6 +2566,20 @@ Each part is proven alone against what its neighbours promise (R-0331); see
 .. autoclass:: ddma.methods.network_certificates.CertifiedPart
    :members: make, certify_contract
 
+Barrier functions with one value per cell (``ddma.methods.piecewise_barriers``)
+--------------------------------------------------------------------------------
+
+Random systems: a function with one value per cell of a grid bounds the chance of becoming unsafe
+(Mazouz et al. 2026; R-0334); see :doc:`../methods/mazouz2026piecewise`.
+
+.. automodule:: ddma.methods.piecewise_barriers
+   :no-members:
+
+.. autofunction:: ddma.methods.piecewise_barriers.find_barrier
+.. autofunction:: ddma.methods.piecewise_barriers.check_barrier
+.. autoclass:: ddma.methods.piecewise_barriers.PiecewiseBarrier
+   :members: probability, safety, to_dict
+
 Polynomial certificates (``ddma.methods.polynomial_certificates``)
 -------------------------------------------------------------------
 
