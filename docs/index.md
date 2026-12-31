@@ -95,6 +95,7 @@ guides/comparison
 guides/composition
 guides/hybrid
 guides/heated-rod
+guides/pipe
 guides/certificates
 guides/planning
 guides/players

@@ -54,7 +54,7 @@ A second computation of the rod, with finite differences instead of patterns, ra
 
 ## Another equation, another rule
 
-`small_system` asks a *rule*. {class}`~ddma.core.SlowPatterns` is the default for a rod. It reads only the numbers in {class}`~ddma.core.PatternExpansion`: how fast each pattern shrinks, how the input moves it, how large it can be. An equation of your own needs the methods `patterns`, `warmed_up` and `pattern_state`, or its own rule:
+`small_system` asks a *rule*. {class}`~ddma.core.SlowPatterns` is the default for a rod. It reads only the numbers in {class}`~ddma.core.PatternExpansion`: how fast each pattern shrinks, how the input moves it, how large it can be. For the [flow through a pipe](pipe.md) the default is {class}`~ddma.core.LastInputs`, with error 0. An equation of your own needs the methods `patterns`, `warmed_up` and `pattern_state`, or its own rule:
 
 ```python
 class MyRule:

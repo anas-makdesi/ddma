@@ -374,6 +374,7 @@ from .guarantee.guarantees import (
     ValueBounds,
 )
 from .guarantee.small_systems import (
+    LastInputs,
     SlowPatterns,
     SmallStarts,
     SmallSystem,
@@ -588,6 +589,7 @@ from .system.noise import (
     UniformNoise,
     clopper_pearson,
 )
+from .system.pipe import PipeFlow, PipeProfiles
 from .system.players import Players
 from .system.polynomial_system import PolynomialFeedback, PolynomialFunction, PolynomialSystem
 from .system.semiexplicit import NotIndexOneError, SemiExplicitSystem, unique_algebraic_solution
@@ -664,6 +666,9 @@ __all__ = [
     "small_system",
     "small_system_rules",
     "HeatedRod",
+    "PipeFlow",
+    "PipeProfiles",
+    "LastInputs",
     "PatternExpansion",
     "RodProfiles",
     "RodState",

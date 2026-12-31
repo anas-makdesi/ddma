@@ -19,6 +19,8 @@ small system.
 - A rule (:class:`SmallSystemRule`) is any object with ``reduce(equation)`` that returns a
   :class:`SmallSystem`. :class:`SlowPatterns` is the rule of the example. It reads only the
   :class:`~ddma.core.PatternExpansion` of the equation, so it serves every equation that has one.
+  :class:`LastInputs` is the rule for equations that only delay, such as the flow through a pipe
+  (:class:`~ddma.core.PipeFlow`).
 - :class:`SmallSystem` holds the system, its error at every output, and what proves it.
   :meth:`SmallSystem.as_abstraction` is the relation that :func:`~ddma.core.compose` joins with the
   next step.
@@ -60,11 +62,13 @@ from ..geometry.products import ProductSet
 from ..geometry.sets import Box
 from ..relation.relations import Distance, Precision, Relation, SameInput
 from ..system.heat import HeatedRod
+from ..system.pipe import PipeFlow
 from ..system.statespace import LinearSystem
 from .abstractions import Abstraction, Method
 from .guarantees import Assumption, Citation, ErrorBound, Guarantee, RelationHolds
 
 __all__ = [
+    "LastInputs",
     "SlowPatterns",
     "SmallStarts",
     "SmallSystem",
@@ -313,10 +317,7 @@ class SlowPatterns:
         N = self._find_memory(E) if self.memory is None else int(self.memory)
         f, m = E.decay, E.gain.shape[1]
         B_slow = (1 - f[:n, None]) * E.steady[:n]
-        A = np.zeros((n + N * m, n + N * m))
-        A[:n, :n] = np.diag(f[:n])
-        A[n + m :, n:-m] = np.eye((N - 1) * m)  # every input moves one place back
-        B = np.vstack([B_slow, np.eye(m), np.zeros(((N - 1) * m, m))])
+        A, B = _remember(np.diag(f[:n]), B_slow, N)
         C, errors = _rows(E, n, N)
         U = equation.input_space
         size = E.size[:n]
@@ -385,6 +386,93 @@ class SlowPatterns:
         return _rows(equation.patterns(patterns + 1), patterns, memory)
 
 
+@dataclass(frozen=True)
+class LastInputs:
+    """Keep the last inputs and nothing else, for an equation that only delays its input: the rule
+    of :class:`~ddma.core.PipeFlow` (R-0391, elementary). It reads ``equation.delays``: output
+    :math:`i` shows the input from :math:`N_i` periods ago. With :math:`N` = ``memory``, by default
+    the largest :math:`N_i`,
+
+    .. math:: v_1^+ = u, \\qquad v_{j+1}^+ = v_j \\ (j < N), \\qquad y_i = v_{N_i} ,
+
+    and the error is 0. With more memory, points farther away can be looked at later
+    (:meth:`SmallSystem.outputs_at`)."""
+
+    memory: int | None = None
+    name: str = "last inputs"
+
+    def __post_init__(self):
+        if self.memory is not None and (int(self.memory) != self.memory or self.memory < 1):
+            raise ValueError("memory must be a number of inputs, at least 1")
+
+    def reduce(self, equation) -> SmallSystem:
+        """The small system of an equation with one input that offers ``delays``,
+        ``warmed_up(steps)`` and ``pattern_state(x, patterns, memory)``, as
+        :class:`~ddma.core.PipeFlow` does."""
+        N = max(equation.delays) if self.memory is None else int(self.memory)
+        C, errors = self.outputs(equation, 0, N)
+        A, B = _remember(np.zeros((0, 0)), np.zeros((0, 1)), N)
+        U = equation.input_space
+        system = LinearSystem(
+            A,
+            B,
+            state_space=ProductSet((U,) * N),
+            input_space=U,
+            C=C,
+            output_space=equation.output_space,
+            time=equation.time,
+            name=f"{equation.name}: last {N} inputs",
+        )
+        return SmallSystem(
+            equation.warmed_up(N),
+            system,
+            0,
+            N,
+            errors,
+            self,
+            assumptions=(
+                Assumption(
+                    "equation",
+                    "the equation, its constants and the period are exact, and there is no "
+                    "disturbance",
+                ),
+                Assumption(
+                    "known_inputs",
+                    f"the last {N} inputs before the first state are known",
+                    parameters={"memory": N},
+                ),
+            ),
+            sources=(
+                Citation("karafyllis2014relation", "transport equations and delays"),
+                Citation("zamani2018symbolic", "Sec. 4 (inputs on their way as states)"),
+            ),
+            results=("R-0391",),
+            note="every output is one of the last inputs (R-0391, elementary); holds at the "
+            "sampling instants",
+        )
+
+    def outputs(self, equation, patterns: int, memory: int) -> tuple:
+        """``(C, errors)`` for the outputs of ``equation`` (:meth:`SmallSystem.outputs_at`)."""
+        far = max(equation.delays)
+        if far > memory:
+            raise ValueError(
+                f"a point shows the input from {far} periods ago, and only {memory} are "
+                f"remembered: take memory={far}"
+            )
+        C = np.zeros((len(equation.delays), memory))
+        C[np.arange(len(C)), np.array(equation.delays) - 1] = 1.0
+        return C, np.zeros(len(C))
+
+
+def _remember(F, G, N: int) -> tuple:
+    """``(A, B)`` of :math:`a^+ = F a + G u` together with the last ``N`` inputs, newest first."""
+    n, m = G.shape
+    A = np.zeros((n + N * m, n + N * m))
+    A[:n, :n] = F
+    A[n + m :, n:-m] = np.eye((N - 1) * m)  # every input moves one place back
+    return A, np.vstack([G, np.eye(m), np.zeros(((N - 1) * m, m))])
+
+
 def _rows(E, n: int, N: int) -> tuple:
     """Output matrix of the small system, and the error per output."""
     return np.hstack([E.values[:, :n], *_responses(E, n, N)]), _errors(E, n, N)
@@ -428,6 +516,7 @@ def small_system_rules() -> dict:
 
 
 register_small_system_rule(HeatedRod, SlowPatterns)
+register_small_system_rule(PipeFlow, LastInputs)
 
 
 def small_system(equation, rule: SmallSystemRule | None = None, **options) -> SmallSystem:
@@ -436,7 +525,8 @@ def small_system(equation, rule: SmallSystemRule | None = None, **options) -> Sm
     ``rule``: a :class:`SmallSystemRule`; without one, the default rule of the class of
     ``equation`` with ``options``. For a :class:`~ddma.core.HeatedRod` this is
     :class:`SlowPatterns`: ``small_system(rod, memory=2)`` keeps one pattern and two inputs,
-    ``small_system(rod, precision=0.1)`` as many inputs as an error of 0.1 degrees needs."""
+    ``small_system(rod, precision=0.1)`` as many inputs as an error of 0.1 degrees needs. For a
+    :class:`~ddma.core.PipeFlow` it is :class:`LastInputs`, which needs no options."""
     if rule is None:
         make = next((_RULES[c] for c in type(equation).__mro__ if c in _RULES), None)
         if make is None:

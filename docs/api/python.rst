@@ -4059,7 +4059,7 @@ Contracts between the parts of a network (see :doc:`../guides/composition`):
 .. autofunction:: ddma.core.network.joint_probability.share_probability
 
 Equations with infinitely many states, and small systems for them (see
-:doc:`../guides/heated-rod`):
+:doc:`../guides/heated-rod` and :doc:`../guides/pipe`):
 
 .. automodule:: ddma.core.system.heat
    :no-members:
@@ -4071,6 +4071,12 @@ Equations with infinitely many states, and small systems for them (see
    :members: contains, to_dict
 .. autoclass:: ddma.core.PatternExpansion
    :members: n_patterns
+.. automodule:: ddma.core.system.pipe
+   :no-members:
+.. autoclass:: ddma.core.PipeFlow
+   :members: delays, travel_periods, profile, capabilities, step, output_map, profile_at, seen_at, warmed_up, pattern_state, to_dict
+.. autoclass:: ddma.core.PipeProfiles
+   :members: contains, to_dict
 .. automodule:: ddma.core.guarantee.small_systems
    :no-members:
 .. autofunction:: ddma.core.small_system
@@ -4079,6 +4085,8 @@ Equations with infinitely many states, and small systems for them (see
 .. autoclass:: ddma.core.SmallSystemRule
    :members: reduce
 .. autoclass:: ddma.core.SlowPatterns
+   :members: reduce, outputs
+.. autoclass:: ddma.core.LastInputs
    :members: reduce, outputs
 .. autoclass:: ddma.core.SmallStarts
    :members: dim, contains, sample, to_dict

@@ -202,6 +202,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0349](R-0349.md) | the largest error of a linear observer, entry by entry, and its estimate as a reading with an error [elementary] | elementary; Apaza-Perez et al. 2021 (`apazaperez2021symbolic`), Thm. 3; Mickelin, Ozay and Murray 2014 (`mickelin2014synthesis`), Defs. 3 to 5; Reissig, Weber and Rungger 2017 (TAC), Sec. VI-B | {class}`~ddma.core.LinearEstimator`, {class}`~ddma.core.BoundedErrorEstimator`, {func}`~ddma.core.build_estimate_abstraction` |
 | [R-0352](R-0352.md) | a finished controller with limits and memory, checked on a grid: slopes of the loop with cut-offs, safe starts with the first memory, and why the best controller of the grid is no limit [elementary] | published method, elementary steps; Reissig, Weber and Rungger 2017 (TAC), Thm. VI.3; Meyer, Devonport and Arcak 2021, Prop. 4.2 | {func}`~ddma.methods.given_controller.check_controller` |
 | [R-0355](R-0355.md) | several players: my goal holds if the others keep their promises, and each of them can keep its promise alone, whatever the rest do; when my controller blocks a promise [elementary] | elementary; Chatterjee, Henzinger and Jobstmann 2008 (`chatterjee2008environment`), Sec. 3; Anand et al. 2023 (`anand2023computing`), Def. 3; Reissig, Weber and Rungger 2017 (TAC), Thm. VI.3 | {class}`~ddma.core.Players`, {func}`~ddma.core.goal_given_promises`, {func}`~ddma.synthesis.players.win_with_promises` |
+| [R-0391](R-0391.md) | what leaves a pipe is an earlier input: the last inputs as a small system with error 0, also when the travel time is not a whole number of periods; what this says between the instants [elementary] | elementary; Karafyllis and Krstic 2014 (`karafyllis2014relation`), Thm. 3.1 (delay and transport equation); Zamani et al. 2018 (`zamani2018symbolic`), Sec. 4 | {class}`~ddma.core.PipeFlow`, {class}`~ddma.core.LastInputs` |
 
 ## New results (statements kept private until published)
 
@@ -454,4 +455,5 @@ R-0346
 R-0349
 R-0352
 R-0355
+R-0391
 ```
