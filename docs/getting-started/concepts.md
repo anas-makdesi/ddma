@@ -594,6 +594,9 @@ not a probability error). The margin $\varepsilon$ enlarges $G_i$ (R-0159, item 
 $r_i(0..k)$ and $z_i(0..k)$ closed under prefixes (once broken, always broken), and part $i$ satisfies its contract if $r_i(0..K-1) \in A_i$ implies $z_i(0..K) \in G_i$ for every $K$. A promise is
 stored as a **monitor** with states $s$ and boxes as guards. A box is the promise "always in this box". The source writes $E \stackrel{+}{\rightarrow} M$ (with a triangle) for such a contract.
 
+**A goal about several parts** (R-0379). $M$ is a set of endless histories $z(0), z(1), \dots$ of the signals of all parts side by side, given by a deterministic automaton. It holds in the network when every part keeps its promise and $E$ and
+$G_1, \dots, G_N$ together imply $M$ (Abadi and Lamport 1995, Thm. 3, use the same letter $M$).
+
 **Contracts with a probability** (Lavaei et al. 2023, `lavaei2023compositional`; Kazemi et al. 2024, `kazemi2024assume`; R-0241). Part $i$ has noise $\varsigma_i(k)$ and keeps its contract up to step $N$ with probability at least $p_i$, for the
 whole run and for every received signal that may react to the past. The **groups** $B$ sort the parts by shared noise: different groups have independent noise at each step, given the past. Lavaei et al. write $w_i$ for
 what part $i$ receives from its neighbours; here that is $r_i$.

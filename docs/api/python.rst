@@ -1815,6 +1815,19 @@ My goal, given the promises of others (``ddma.synthesis.players``)
 .. autoclass:: ddma.synthesis.players.PromisesAnswer
    :members: contains, goal_if_promised, can_keep, proven_cells, keepable_cells, blocked_cells, hollow_cells, can_always_keep, in_words
 
+One goal about several parts, proven from their promises (``ddma.synthesis.joint_goals``)
+----------------------------------------------------------------------------------------
+
+See :doc:`../guides/joint-goals` and R-0379.
+
+.. automodule:: ddma.synthesis.joint_goals
+   :no-members:
+
+.. autofunction:: ddma.synthesis.joint_goals.check_joint_goal
+.. autofunction:: ddma.synthesis.joint_goals.prove_joint_goal
+.. autoclass:: ddma.synthesis.joint_goals.JointGoalAnswer
+   :members: proven, in_words
+
 Is there an accepting run? (``ddma.synthesis.emptiness``)
 ---------------------------------------------------------
 
@@ -4039,6 +4052,7 @@ Several players, each deciding some of the inputs (see :doc:`../guides/players`)
 .. autofunction:: ddma.core.goal_given_promises
 .. autoclass:: ddma.core.PromisedGoal
 .. autoclass:: ddma.core.SatisfiedWithPromises
+.. autoclass:: ddma.core.JointGoalKept
 
 Contracts between the parts of a network (see :doc:`../guides/composition`):
 

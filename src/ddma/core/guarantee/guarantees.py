@@ -47,6 +47,7 @@ __all__ = [
     "SpecificationSatisfied",
     "SatisfiedForSteps",
     "SatisfiedWithPromises",
+    "JointGoalKept",
     "SatisfiedForMostStates",
     "SatisfiedOnNewRun",
     "SettlesAt",
@@ -377,6 +378,26 @@ class SatisfiedWithPromises:
     promised_by: tuple
     limits: Mapping = field(default_factory=dict)
     kind: str = field(default="satisfied_with_promises", init=False)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
+
+
+@dataclass(frozen=True, eq=False)
+class JointGoalKept:
+    """Every run of the network whose external signals keep ``inputs`` and ``disturbances`` meets
+    ``goal``, a goal about the signals of several ``parts`` together, because every part keeps its
+    promise and the promises imply the goal (R-0379). With random parts: with probability at least
+    ``probability``, up to step ``horizon`` (None: for ever)."""
+
+    goal: str
+    parts: tuple
+    inputs: Any = None
+    disturbances: Any = None
+    probability: float | None = None
+    horizon: int | None = None
+    kind: str = field(default="joint_goal_kept", init=False)
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""

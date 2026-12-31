@@ -111,6 +111,8 @@ With a limit of 2 m and the promise "open again and again", the first number is 
 
 What to do when a promise can't be proven: use a finer grid for the other car (the grids may differ), a stricter limit for yourself, or a weaker promise.
 
+For a goal about several players together, such as "never both in the crossing", see {doc}`joint-goals`.
+
 ## Limits
 
 - Every player measures the whole state exactly, and time runs in steps. Sample a continuous-time system first.
