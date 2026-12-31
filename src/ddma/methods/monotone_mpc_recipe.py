@@ -114,7 +114,7 @@ def _applies(view):
         (
             ComplexityStep(
                 "search",
-                "one nonlinear program with O(|S| (n_x + n_u)) unknowns, |S| pieces, three starts",
+                "O(|S| (n_x + n_u)) unknowns in one nonlinear program, |S| pieces, three starts",
                 Citation("heinlein2025robust", "Sec. II-D"),
                 "no bound on the iterations of IPOPT",
             ),
