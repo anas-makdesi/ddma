@@ -213,20 +213,23 @@ def test_point_bounds():
 
 @pytest.mark.parametrize("shift", [1e4, 1e6])
 def test_rounding_far_from_the_origin(shift):
-    """x1+ = a x1 - b x2 + u is a small difference of large numbers."""
+    """x1+ = a (x1 - x2) + b u: small differences of large numbers."""
     from fractions import Fraction as Q
 
     rng = np.random.default_rng(4)
-    A = np.array([[0.7310585, -0.7310584], [0.0, 1.0]])
-    X, U = shift + rng.uniform(-1, 1, (500, 2)), rng.uniform(-1, 1, (500, 1))
-    B = np.array([[1.0], [0.0]])
-    P = RectangularPartition.uniform([shift - 1] * 2 + [-1], [shift + 1] * 2 + [1], [4, 4, 4])
-    m = BoundedDerivativeModel.from_data(
-        X, U, X @ A.T + U @ B.T, P, A, A, B, B, -1e-13, 1e-13, method="growth"
-    )
-    held = MeasuredImage(MeasuredLoop(m, FinishedController([[0.0, 0.0]], limits=1.0)), free=True)
-    x, u = shift + rng.uniform(-1, 1, (300, 2)), rng.uniform(-1, 1, (300, 1))
-    lo, hi = held.box_image(x, x, u)
-    for k in range(300):
-        true = Q(A[0, 0]) * Q(x[k, 0]) + Q(A[0, 1]) * Q(x[k, 1]) + Q(u[k, 0])
-        assert Q(lo[k, 0]) <= true <= Q(hi[k, 0])
+    missed = 0
+    for _ in range(10):
+        a, b = rng.uniform(0.1, 2), rng.uniform(0.1, 2)
+        A, B = np.array([[a, -a], [0.0, 1.0]]), np.array([[b], [0.0]])
+        X, U = shift + rng.uniform(-1, 1, (500, 2)), rng.uniform(-1, 1, (500, 1))
+        exact = [Q(a) * (Q(x) - Q(y)) + Q(b) * Q(u) for (x, y), u in zip(X, U[:, 0])]
+        P = RectangularPartition.uniform([shift - 1] * 2 + [-1], [shift + 1] * 2 + [1], [4] * 3)
+        Y = np.column_stack([np.array([float(v) for v in exact]), X[:, 1]])
+        m = BoundedDerivativeModel.from_data(X, U, Y, P, A, A, B, B, 0.0, 0.0, method="growth")
+        loop = MeasuredLoop(m, FinishedController([[0.0, 0.0]], limits=1.0))
+        x, u = shift + rng.uniform(-1, 1, (300, 2)), rng.uniform(-1, 1, (300, 1))
+        lo, hi = MeasuredImage(loop, free=True).box_image(x, x, u)
+        for k in range(300):
+            true = Q(a) * (Q(x[k, 0]) - Q(x[k, 1])) + Q(b) * Q(u[k, 0])
+            missed += not Q(lo[k, 0]) <= true <= Q(hi[k, 0])
+    assert missed == 0
