@@ -1781,6 +1781,16 @@ Larsen and Pelánek 2006; R-0220); see :doc:`../methods/behrmann2006lower`.
 .. autoclass:: ddma.methods.clock_zones.ClockBounds
    :members: at
 
+My goal, given the promises of others (``ddma.synthesis.players``)
+------------------------------------------------------------------
+
+.. automodule:: ddma.synthesis.players
+   :no-members:
+
+.. autofunction:: ddma.synthesis.players.win_with_promises
+.. autoclass:: ddma.synthesis.players.PromisesAnswer
+   :members: contains, goal_if_promised, can_keep, proven_cells, keepable_cells, blocked_cells, hollow_cells, can_always_keep, in_words
+
 Is there an accepting run? (``ddma.synthesis.emptiness``)
 ---------------------------------------------------------
 
@@ -3982,6 +3992,18 @@ Plans with a proof, and planning again at every step (see :doc:`../guides/planni
 .. autofunction:: ddma.core.register_plan_rule
 .. autofunction:: ddma.core.plan_rules
 .. autoclass:: ddma.core.SatisfiedForSteps
+
+Several players, each deciding some of the inputs (see :doc:`../guides/players`):
+
+.. automodule:: ddma.core.system.players
+   :no-members:
+.. autoclass:: ddma.core.Players
+   :members: names, view, box_image, to_dict
+.. automodule:: ddma.core.goal.promised_goals
+   :no-members:
+.. autofunction:: ddma.core.goal_given_promises
+.. autoclass:: ddma.core.PromisedGoal
+.. autoclass:: ddma.core.SatisfiedWithPromises
 
 Contracts between the parts of a network (see :doc:`../guides/composition`):
 

@@ -46,6 +46,7 @@ __all__ = [
     "ChainTransfer",
     "SpecificationSatisfied",
     "SatisfiedForSteps",
+    "SatisfiedWithPromises",
     "SatisfiedForMostStates",
     "SatisfiedOnNewRun",
     "SettlesAt",
@@ -355,6 +356,25 @@ class SatisfiedForSteps:
     def __post_init__(self):
         if not self.steps >= 0:
             raise ValueError("steps must be >= 0")
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
+
+
+@dataclass(frozen=True, eq=False)
+class SatisfiedWithPromises:
+    """From the states the result names (R-0355): the closed loop of ``player`` satisfies
+    ``specification`` if every player in ``promised_by`` keeps its promise, and each of them **can**
+    keep it by itself, whatever all the others do, as long as every player stays within its
+    ``limits`` (player -> ``(lowest, highest)`` inputs). Nothing is said about whether they want to.
+    """
+
+    specification: str
+    player: str
+    promised_by: tuple
+    limits: Mapping = field(default_factory=dict)
+    kind: str = field(default="satisfied_with_promises", init=False)
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""

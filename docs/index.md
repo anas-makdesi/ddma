@@ -96,6 +96,7 @@ guides/composition
 guides/hybrid
 guides/certificates
 guides/planning
+guides/players
 guides/constants
 guides/implicit
 guides/data

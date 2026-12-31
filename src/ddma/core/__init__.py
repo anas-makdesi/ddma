@@ -319,6 +319,7 @@ from .goal.progress import (
     progress_assumptions,
     progress_from_increment_bound,
 )
+from .goal.promised_goals import PromisedGoal, goal_given_promises
 from .goal.specifications import TemporalSpecification
 from .goal.timed_goals import DeadlineTooShort, TimedFormula, always, eventually, release, until
 from .guarantee._views import estimated_bounds_assumptions
@@ -358,6 +359,7 @@ from .guarantee.guarantees import (
     SatisfiedForSteps,
     SatisfiedOnNewRun,
     SatisfiedWithProbability,
+    SatisfiedWithPromises,
     SettlesAt,
     SettlesIn,
     SpecificationSatisfied,
@@ -568,6 +570,7 @@ from .system.noise import (
     UniformNoise,
     clopper_pearson,
 )
+from .system.players import Players
 from .system.polynomial_system import PolynomialFeedback, PolynomialFunction, PolynomialSystem
 from .system.semiexplicit import NotIndexOneError, SemiExplicitSystem, unique_algebraic_solution
 from .system.statespace import ContinuousTimeSystem, DiscreteTimeSystem, LinearSystem, rk4_step
@@ -703,6 +706,10 @@ __all__ = [
     "SettlesAt",
     "SettlesIn",
     "SatisfiedForSteps",
+    "SatisfiedWithPromises",
+    "Players",
+    "PromisedGoal",
+    "goal_given_promises",
     "NoSafePlan",
     "SetPlan",
     "PlanEnd",
