@@ -468,7 +468,7 @@ def test_start_in_the_middle_of_a_mode():
     c = r.controller(entered=False)
     c.step([0.0], 0)
     c.step([0.0], 1)  # no alarm
-    c.watch.reset()
+    c.reset(entered=True)
     c.step([0.0], 0)
     with pytest.raises(PreviewBroken, match="too early"):
         c.step([0.0], 1)
@@ -554,6 +554,9 @@ def test_modes_must_agree_in_time_and_cells():
     b = LinearSystem([[1.0]], [[1.0]], S, Box([-1.0], [1.0]), time=DiscreteTime(period=0.5))
     with pytest.raises(ValueError, match="same time"):
         preview_safe_sets([a, b], P, S)
+    a, b = (LinearSystem([[1.0]], [[1.0]], S, S, state_names=(name,)) for name in "pv")
+    with pytest.raises(ValueError, match="state_names"):
+        preview_safe_sets([a, b], P, S)
 
 
 def test_frames_of_the_modes_must_agree():
@@ -569,3 +572,67 @@ def test_frames_of_the_modes_must_agree():
     assert not _same_reading(a, reads([[1.0, 1.0], [1.0, -1.0]], Box([-1.0, -1.0], [1.0, 0.5])))
     assert not _same_reading(a, SimpleNamespace(X=grid))
     assert not _same_reading(SimpleNamespace(periodic=(0,)), SimpleNamespace())
+
+
+@pytest.mark.parametrize("weak", [1e-6, 3e-10, 1e-12, 0.0])
+@pytest.mark.parametrize("prefer", [None, [1.0, 1.0], [900.0, -900.0]])
+def test_an_input_with_hardly_any_effect_raises_no_false_alarm(weak, prefer):
+    X, P = Box([-1.0], [1.0]), PreviewAutomaton(2, {(0, 1): 1, (1, 0): 1})
+    for size in (1.0, 1e3):
+        U = Box([-1.0, -size], [1.0, size])
+        f = LinearSystem([[1.0]], [[0.05, weak / size]], X, U)
+        c = preview_safe_sets([f, f], P, X).controller()
+        for x in (0.98, -0.98, 0.5):
+            c.reset()
+            u = c.step([x], 0, prefer=prefer)
+            assert U.contains(u) and abs(x + 0.05 * u[0] + weak / size * u[1]) <= 1
+
+
+def test_corners_and_inputs_at_their_limits():
+    X, P = Box([-3.0], [3.0]), PreviewAutomaton(2, {(0, 1): 1, (1, 0): 1})
+    f = LinearSystem([[0.1]], [[0.1]], X, Box([-2.34], [3.9]))
+    c = preview_safe_sets([f, f], P, X).controller()
+    assert c.step([0.0], 0, prefer=[9.0])[0] <= 3.9
+    with pytest.raises(ValueError, match="finite"):
+        c.step([0.0], 0, prefer=[math.nan])
+    S = Polytope([[1, 0], [-1, 0], [0, 1], [0, -1], [-2.3, -0.2], [-1.2, -0.7]], np.ones(6))
+    two = Box([-1.0, -1.0], [1.0, 1.0])
+    f = LinearSystem(0.3 * np.eye(2), np.eye(2), two, two)
+    r = preview_safe_sets([f, f], P, S)
+    for x in r.start[0].vertices():
+        assert r.contains(x, 0) and r.controller().step(x, 0) is not None
+
+
+def test_a_notice_from_before_the_run():
+    P = PreviewAutomaton(2, {(0, 1): 2, (1, 0): 2})
+    r = preview_safe_sets([line(0.0), line(1.0)], P, Box([-3.0], [3.0]))
+    c = r.controller(entered=False)
+    assert c.step([1.4], 0, notice=(1, 1))[0] + 2.8 <= 1
+    c.reset()
+    with pytest.raises(NoSafeInput):  # in the waiting set, but the notice is too short
+        c.step([1.7], 0, notice=(1, 1))
+    c.reset()
+    c.step([0.0], 0)
+    with pytest.raises(PreviewBroken, match="promised"):
+        c.step([0.0], 0, notice=(1, 1))
+    assert None in P.to_dict()["notice"][0]
+
+
+def test_time_of_a_switched_system_and_of_learned_models():
+    P, S = PreviewAutomaton(2, {(0, 1): 1}), Box([-3.0], [3.0])
+
+    def one(tau):
+        U, T = Box([-1.0], [1.0]), DiscreteTime(period=tau)
+        return LinearSystem([[1.0]], [[1.0]], S, U, time=T)
+
+    env = dict(chosen_by="environment")
+    pair = SwitchedSystem(2, (one(0.1), one(0.1)), state_space=Box([-3.0], [3.0]), **env)
+    assert not preview_safe_sets(pair, P, S).start[0].is_empty()  # the same box again is fine
+    pair = SwitchedSystem(2, (one(0.1), one(0.1)), time=DiscreteTime(period=0.5), **env)
+    with pytest.raises(ValueError, match="same time"):
+        preview_safe_sets(pair, P, S)
+    X = ddma.RectangularPartition.uniform([-3], [3], [20])
+    U = ddma.RectangularPartition.uniform([-1], [1], [4])
+    grids = [ddma.SymbolicAbstraction(X, U, one(tau)) for tau in (0.1, 0.5)]
+    with pytest.raises(ValueError, match="same time"):
+        preview_safe_sets(grids, P, np.ones(20, bool))

@@ -91,7 +91,7 @@ The numbers of the car in lane keeping are cited, not printed, and the cited pap
 ## Limits
 
 - The controller measures the state exactly and sees the mode before it picks its input.
-- For linear systems every step must have a little room to spare (`margin`). Where safety has none, starts are missed, sometimes all of them: $x^+ = u + w$ with $|w| \le 1$ keeps $|x| \le 1$ only exactly at the limit, and ddma finds nothing. The sets are computed in floating point. Every step is checked again at the end with room to spare. This is not a proof in exact arithmetic.
+- For linear systems every step must have a little room to spare (`margin`). Where safety has none, starts are missed, sometimes all of them: $x^+ = u + w$ with $|w| \le 1$ keeps $|x| \le 1$ only exactly at the limit, and ddma finds nothing. A set that shrinks very slowly ends in an error after `max_rounds` rounds. The sets are computed in floating point. Every step is checked again at the end with room to spare. This is not a proof in exact arithmetic.
 - The number of rows of a polytope can grow quickly. Tried with 4 states and 1 input, and with 2 states and 2 inputs.
 - A notice that comes earlier than promised is used only from the promised time on, as in the source (Thm. 1 there: only the least notice counts).
 - Later work by the same authors asks how much a longer notice of a *disturbance* can still bring (`liu2021value`, `liu2024quantifying`). It is not part of ddma.

@@ -115,7 +115,8 @@ class PreviewAutomaton:
 
     def watch(self, *, entered: bool = True) -> PreviewWatch:
         """A :class:`PreviewWatch` for one run. ``entered=False``: the run starts in the middle of
-        a mode, which may change at any time the notices allow."""
+        a mode, which may change at any time the notices allow. With the first call a notice may
+        then be shorter than promised, because it may have come before the run."""
         return PreviewWatch(self, entered)
 
     def sample(self, rng, steps: int, start=0, *, eager: float = 0.5) -> tuple:
@@ -142,12 +143,16 @@ class PreviewAutomaton:
         return modes[:steps], notices[:steps]
 
     def to_dict(self) -> dict:
-        """Plain-data form."""
+        """Plain-data form (None: no limit)."""
+
+        def plain(v):
+            return None if v == math.inf else v
+
         return {
             "type": "preview_automaton",
             "modes": self.modes.to_dict(),
-            "notice": [[i, j, lo, hi] for (i, j), (lo, hi) in self.notice.items()],
-            "stay": list(self.stay),
+            "notice": [[i, j, lo, plain(hi)] for (i, j), (lo, hi) in self.notice.items()],
+            "stay": [plain(s) for s in self.stay],
         }
 
 
@@ -175,9 +180,10 @@ class PreviewWatch:
     entered: bool = True
     phase: PreviewPhase | None = field(default=None, init=False)
 
-    def reset(self, *, entered: bool = True) -> None:
-        """Forget the run; ``entered`` as in :meth:`PreviewAutomaton.watch`."""
-        self.phase, self.entered = None, entered
+    def reset(self, *, entered: bool | None = None) -> None:
+        """Forget the run; ``entered`` as in :meth:`PreviewAutomaton.watch` (None: as before)."""
+        self.phase = None
+        self.entered = self.entered if entered is None else entered
 
     def see(self, mode, notice=None) -> PreviewPhase:
         """What is seen at the next step: its ``mode`` and a new notice ``(mode, steps)``, if one
@@ -222,6 +228,8 @@ class PreviewWatch:
         if (phase.mode, to) not in P.notice:
             raise PreviewBroken(f"mode {name(to)} can't follow mode {name(phase.mode)}")
         lo, hi = P.notice[phase.mode, to]
+        if self.phase is None and not self.entered:
+            lo = 1
         if not lo <= steps <= hi:
             raise PreviewBroken(f"a notice of {steps} steps; promised were {lo} to {hi}")
         if steps < phase.left:
