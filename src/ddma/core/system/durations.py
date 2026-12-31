@@ -61,6 +61,7 @@ import numpy as np
 
 from ..finite_model.finite import FiniteTransitions, as_finite
 from ..guarantee.guarantees import Citation
+from .systems import DirectOutput
 
 __all__ = [
     "Durations",
@@ -245,6 +246,12 @@ def with_durations(
             )
         return out
 
+    outputs = system.output_map
+    if isinstance(outputs, DirectOutput):  # the duration is no input of the old output map
+        links = outputs.depends
+        if links is not None:
+            links = np.hstack([links, np.zeros((len(links), 1), bool)])
+        outputs = DirectOutput(_WithoutDuration(system.output_map, n_u), links)
     U = ProductSet((system.input_space, FiniteSet(T.reshape(-1, 1))), names=("u", "tau"))
     out = DiscreteTimeSystem(
         dynamics,
@@ -256,7 +263,7 @@ def with_durations(
         initial=system.initial,
         time=DiscreteTime(None, sampled_from=link, durations=d.values),
         measurement_noise=system.measurement_noise,
-        output_map=system.output_map,
+        output_map=outputs,
         name=(system.name + "_durations") if name is None else name,
         state_names=system.state_names,
         input_names=tuple(system.input_names) + ("tau",) if system.input_names else (),
@@ -265,6 +272,16 @@ def with_durations(
     if system.output_space is None:
         object.__setattr__(out, "output_space", None)
     return out
+
+
+class _WithoutDuration:
+    """A direct output map that gets the first ``n_u`` inputs only."""
+
+    def __init__(self, outputs, n_u: int):
+        self.outputs, self.n_u = outputs, n_u
+
+    def __call__(self, x, v):
+        return self.outputs(x, v[:, : self.n_u])
 
 
 class StackedTransitions(FiniteTransitions):

@@ -70,6 +70,6 @@ The script `examples/pipe.py` computes the table and checks it with pieces of 1 
 - The guarantee speaks of the sampling instants; the two rules above say what this means in between.
 - When the travel time is exactly a whole number of periods, the new water arrives exactly at the instant and counts as arrived. If the water is a little slower than stated, a reading at the instant still shows the choice before it. An uncertain speed is not built in yet.
 
-Whole numbers are recognised from the numbers as you write them: 0.3 m at 0.1 m/s are exactly 3 s. Computed numbers have small rounding errors, so a travel time within a relative $10^{-12}$ of a whole number of periods counts as whole. If you give all numbers as `Fraction`, nothing is rounded.
+Whole numbers are recognised from the numbers as you write them: 0.3 m at 0.1 m/s are exactly 3 s. Computed numbers have small rounding errors, so a travel time within a relative $10^{-12}$ of a whole number of periods counts as whole. If you give all numbers as whole numbers or `Fraction`, nothing is rounded.
 
 The proofs are short and elementary ([R-0391](../theory/R-0391.md)); that a flow is a delay is textbook material (Karafyllis and Krstic 2014, `karafyllis2014relation`, Theorem 3.1). This is Python only, and not in the [comparison](comparison.md): no benchmark there has a whole profile as its state.

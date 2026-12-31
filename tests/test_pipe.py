@@ -141,6 +141,14 @@ def test_travel_times_are_exact():
     ten = PipeFlow(1, 0.1, 1, [0, 1], points=np.linspace(0.1, 1, 10))
     assert ten.delays == tuple(range(1, 11))
     assert PipeFlow(0.8, 1, 0.7, [0, 1], points=[0.8 - 0.1]).delays == (1,)
+    assert way(3 + tiny, 1, 1) == (3 + tiny, 4)  # whole numbers are exact too
+    assert PipeFlow(0.3, 0.1, 1, [0, 1], points=[3 * 0.1]).delays == (3,)  # not outside
+    with pytest.raises(ValueError, match="the input itself"):  # 1e-16 is the inlet
+        PipeFlow(10, 0.3, 25, [0, 1], points=[0.9, 0.9 - 0.3 * 3.0])
+    assert PipeFlow(10, 1, 1, [0, 1], points=[Fraction(1, 10**15)]).delays == (1,)
+    many = PipeFlow(1, Fraction(1, 12000), 1, [0, 1])
+    old = RodState(np.arange(12000.0), (0,) * 6081)
+    assert many.profile_at(old, [np.linspace(0, 1, 12001)[6083]])[0] == 1
     x = RodState(np.arange(10.0))
     np.testing.assert_array_equal(ten.output_map(x), x.start)
     np.testing.assert_array_equal(ten.output_map(ten.step(x, 1)), [1, *range(9)])

@@ -36,8 +36,45 @@ __all__ = [
     "PointOutput",
     "ScaledOutput",
     "with_output",
+    "DirectOutput",
     "identity_output",
 ]
+
+
+@dataclass(frozen=True, eq=False)
+class DirectOutput:
+    """The output map of a system whose output depends directly on its input: :math:`y = h(x, u)`,
+    such as a PI controller, whose command contains the reading of the same instant.
+
+    ``function(x, u)`` maps rows of states and inputs to rows of outputs. ``depends``
+    (n_y, n_u): nonzero where an output can change with an input at the same instant (default:
+    everywhere). It is the caller's claim, and :func:`~ddma.core.interconnect` uses it to tell a
+    loop from a chain. :math:`H(x)` alone is not defined, so a call without the input raises.
+    The output may not depend directly on the disturbance.
+    """
+
+    function: Callable
+    depends: Any = None
+
+    __name__ = "direct_output"
+
+    def __post_init__(self):
+        if self.depends is not None:
+            d = np.atleast_2d(np.asarray(self.depends) != 0)
+            d.setflags(write=False)
+            object.__setattr__(self, "depends", d)
+
+    def __call__(self, x, u=None):
+        """:math:`h(x, u)` for one point or rows."""
+        if u is None:
+            raise TypeError(
+                "the output depends on the input (D != 0): H(x) is not defined; give the input "
+                "too, output(x, u)"
+            )
+        x, u = np.asarray(x, dtype=float), np.asarray(u, dtype=float)
+        if x.ndim <= 1:
+            return np.asarray(self.function(np.atleast_2d(x), np.atleast_2d(u)), float)[0]
+        return np.asarray(self.function(x, u), dtype=float)
 
 
 def identity_output(x):
@@ -72,15 +109,18 @@ class _SignatureMixin:
     """Defaults and common methods of the system records."""
 
     def __post_init__(self):
-        if self.output_space is None:
+        if self.output_space is None and not isinstance(self.output_map, DirectOutput):
             object.__setattr__(self, "output_space", self.state_space)
         if self.initial is None:
             object.__setattr__(self, "initial", self.state_space)
         if self.output_map is None:
             object.__setattr__(self, "output_map", identity_output)
 
-    def output(self, x):
-        """:math:`H(x)`."""
+    def output(self, x, u=None):
+        """:math:`H(x)`, or :math:`h(x, u)` with a :class:`DirectOutput` (``u`` is then required,
+        and is ignored otherwise)."""
+        if isinstance(self.output_map, DirectOutput):
+            return self.output_map(x, u)
         return self.output_map(x)
 
     def _signature_dict(self) -> dict:

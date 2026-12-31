@@ -38,10 +38,14 @@ one from four periods ago arrives. Two consequences (R-0391, elementary):
 **Whole numbers.** Whether a travel time is a whole number of periods is decided with the numbers
 as they are written: 0.3 m at 0.1 m/s are 3 s, although 0.3 / 0.1 is below 3 in floating point. A
 number that was computed, such as 3 * 0.1 or 1/3, carries a rounding error, so a travel time within
-a relative 1e-12 of a whole number of periods counts as that number. With a
-:class:`~fractions.Fraction` for length (or point), speed and period nothing is rounded. When the
-way takes exactly :math:`N` periods, the new temperature arrives exactly at the sampling instant and
-counts as arrived; water that is only a little slower than stated would show the choice before it.
+a relative 1e-12 of a whole number of periods counts as that number. In the same way a point within
+1e-12 of the length from the inlet counts as the inlet, which is refused, and the borders of the
+pieces of a start profile are read. With whole numbers and :class:`~fractions.Fraction` for length,
+points, speed and period nothing is rounded.
+
+When the way takes exactly :math:`N` periods, the new temperature arrives exactly at the sampling
+instant and counts as arrived; water that is only a little slower than stated would show the choice
+before it.
 
 The class design is new (no published source). Python only.
 """
@@ -72,13 +76,15 @@ def _exact(v) -> Fraction:
     return Fraction(v) if isinstance(v, (int, Fraction)) else Fraction(repr(float(v)))
 
 
-def _whole(q: Fraction, *given) -> Fraction:
-    """``q``, or the whole number next to it when ``q`` was made from a float and is only a
-    rounding error away."""
-    if all(isinstance(v, (int, Fraction)) for v in given):
-        return q
+def _room(*given) -> Fraction:
+    """The relative rounding error allowed for a number made from ``given``: none without floats."""
+    return Fraction(0) if all(isinstance(v, (int, Fraction)) for v in given) else ROUNDING
+
+
+def _whole(q: Fraction, room: Fraction) -> Fraction:
+    """``q``, or the whole number next to it when it is at most ``room`` away."""
     n = round(q)
-    return Fraction(n) if n and abs(q - n) <= n * ROUNDING else q
+    return Fraction(n) if n and abs(q - n) <= room else q
 
 
 @dataclass(frozen=True, eq=False)
@@ -158,7 +164,7 @@ class PipeFlow(_SignatureMixin):
             v = getattr(self, key)
             if not 0 < float(v) < np.inf:
                 raise ValueError(f"{key} must be positive and finite")
-            object.__setattr__(self, key, v if isinstance(v, Fraction) else float(v))
+            object.__setattr__(self, key, v if isinstance(v, (int, Fraction)) else float(v))
         U = self.inputs
         if not isinstance(U, (Box, FiniteSet)):
             U = FiniteSet(np.ravel(U))
@@ -170,7 +176,7 @@ class PipeFlow(_SignatureMixin):
         object.__setattr__(self, "inputs", U)
         pts = self.points
         pts = (self.length,) if pts is None else (pts,) if np.isscalar(pts) else tuple(pts)
-        pts = tuple(x if isinstance(x, Fraction) else float(x) for x in pts)
+        pts = tuple(x if isinstance(x, (int, Fraction)) else float(x) for x in pts)
         self._check_points(pts)
         object.__setattr__(self, "points", pts)
         if int(self.warm_up) != self.warm_up or self.warm_up < 0:
@@ -187,7 +193,9 @@ class PipeFlow(_SignatureMixin):
             object.__setattr__(self, key, value)
 
     def _check_points(self, points):
-        if not points or not all(0 < x and _exact(x) <= _exact(self.length) for x in points):
+        L = _exact(self.length)
+        room = [L * _room(x, self.length) for x in points]
+        if not points or not all(e < _exact(x) <= L + e for x, e in zip(points, room)):
             raise ValueError(
                 "points must lie in (0, length]; at 0 the temperature is the input itself"
             )
@@ -201,7 +209,7 @@ class PipeFlow(_SignatureMixin):
         x = self.length if point is None else point
         self._check_points((x,))
         way = _exact(x) / (_exact(self.speed) * _exact(self.period))
-        return _whole(way, x, self.speed, self.period)
+        return _whole(way, way * _room(x, self.speed, self.period))
 
     @property
     def delays(self) -> tuple:
@@ -243,8 +251,9 @@ class PipeFlow(_SignatureMixin):
                 out.append(x.inputs[-ceil(periods)])
                 continue
             moved = x.steps * _exact(self.speed) * _exact(self.period)
-            at = (_exact(z) - moved) * x.start.size / _exact(self.length)
-            at = _whole(at, z, self.length, self.speed, self.period)
+            size = x.start.size / _exact(self.length)  # pieces per length
+            room = _exact(z) * size * _room(z, self.length, self.speed, self.period)
+            at = _whole((_exact(z) - moved) * size, room)
             out.append(x.start[min(ceil(at), x.start.size) - 1])
         return np.array(out, float)
 
