@@ -258,3 +258,21 @@ def test_slow_must_be_kept_patterns():
 def test_a_state_without_a_period():
     with pytest.raises(ValueError, match="no period"):
         rod().between(ReactionState((0.1, 0.0)))
+
+
+def test_small_corrections_from_the_review():
+    # the cut of the gain is part of the bounds: a run at its balance, many patterns grow
+    R = rod(reaction=1000.5, period=1e-4, actuators=(1.3,), strengths=(4,), points=(1.3,),
+            input_space=Box([-10], [10]))  # fmt: skip
+    lo, hi = R.between(R.step(ReactionState((0.0, 0.0)), [10.0]), parts=4)
+    assert np.all(hi - lo >= 6 * R._gain_after(R.growing + 1)[1])
+    # a tiny loss: the closed form continues the one without reaction
+    near, none = rod(reaction=-1e-13), rod(reaction=0.0)
+    k = np.arange(1, 20_001)[:, None]
+    drop = 2 / np.pi * 4e-13 * np.sum(
+        np.sin(k * 1.156) * np.sin(k * np.array(near.actuators)) / k**4.0, axis=0)  # fmt: skip
+    assert np.allclose(none.gain() - near.gain(), drop, atol=2e-15)
+    with pytest.raises(ValueError, match="grows by more"):
+        rod(reaction=2.0, period=800)
+    with pytest.raises(ValueError, match="not allowed"):
+        rod().between(ReactionState((0.1, 0.0), ((11.0, 0.0),)))

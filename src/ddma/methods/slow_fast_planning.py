@@ -176,6 +176,8 @@ class ReactionRod(_SignatureMixin):
             object.__setattr__(self, key, v)
         if not np.isfinite(self.reaction):
             raise ValueError("reaction must be finite")
+        if self.rates(1)[0] * self.period > 500:
+            raise ValueError("a pattern grows by more than exp(500) in one period")
         for key in ("actuators", "strengths", "points"):
             object.__setattr__(self, key, tuple(float(v) for v in np.ravel(getattr(self, key))))
         for z in (*self.actuators, *self.points):
@@ -224,7 +226,7 @@ class ReactionRod(_SignatureMixin):
 
     def _held(self, count: int, times) -> np.ndarray:
         """(count, times): :math:`(e^{\\lambda_k s} - 1) / \\lambda_k`, what a push of 1
-        that is held for the time s has added; s itself for a pattern that neither grows nor shrinks."""
+        that is held for the time s has added; s itself where the rate is 0."""
         lam, s = self.rates(count)[:, None], np.ravel(np.asarray(times, float))
         still = lam == 0
         return np.where(still, s, np.expm1(lam * s) / np.where(still, 1.0, lam))
@@ -246,7 +248,7 @@ class ReactionRod(_SignatureMixin):
         for i, z in enumerate(self.points):
             for j, (a, s) in enumerate(zip(self.actuators, self.strengths)):
                 lo, hi = min(z, a), L - max(z, a)
-                if om * L < 1e-6:  # no reaction
+                if om * L < 1e-8:  # no reaction: a relative difference below 1e-16
                     g = lo * hi / L
                 elif self.reaction > 0:
                     g = np.sin(om * lo) * np.sin(om * hi) / (om * np.sin(om * L))
@@ -375,8 +377,8 @@ class ReactionRod(_SignatureMixin):
 
     def outputs(self, x: ReactionState, parts) -> np.ndarray:
         """(steps, parts, points): the temperatures in each period of the run ``x``, at the
-        fractions ``parts`` in (0, 1] of the period. All patterns of ``x`` are counted; a
-        ``start_error`` is not."""
+        fractions ``parts`` in (0, 1] of the period. All patterns of ``x`` are counted, up
+        to rounding and a cut of the sums far below it; a ``start_error`` is not counted."""
         s = np.ravel(np.asarray(parts, float))
         if not np.all((s > 0) & (s <= 1)):
             raise ValueError("parts must lie in (0, 1]")
@@ -410,10 +412,10 @@ class ReactionRod(_SignatureMixin):
         q = self.growing + 1
         K = max(self._count(times[times > 0].min()), len(x.start), q + 1)
         V, push = self.shapes(self.points, K), self._push(K)
-        held = self._held(q, times)
+        held, (G, cut) = self._held(q, times), self._gain_after(q)
         return {
             "q": q, "V": V, "push": push, "lam": self.rates(K), "g": self._steady(q, K),
-            "E": np.exp(np.outer(self.rates(K), times)), "G": self._gain_after(q)[0],
+            "E": np.exp(np.outer(self.rates(K), times)), "G": G, "cut": cut,
             "held": np.einsum("pk,ki,ks->pis", V[:, :q], push[:q], held),
         }  # fmt: skip
 
@@ -428,12 +430,14 @@ class ReactionRod(_SignatureMixin):
         :math:`e^{\\lambda s}`, each of which differs on a piece of length :math:`\\delta` from the
         straight line between its ends by at most :math:`(\\lambda \\delta)^2 / 8` times its largest
         value there. A period is cut into ``parts`` pieces.
-        The whole start must be
-        known: a ``start_error`` is not added. Rounding errors are not bounded."""
+        The whole start must be known: a ``start_error`` is not added. Rounding errors are not
+        bounded."""
         P, h = int(parts), self.period
         if P < 1:
             raise ValueError("parts must be at least 1")
         self._has_run(x)
+        if not all(self.input_space.contains(u) for u in x.inputs):
+            raise ValueError("an input of this run is not allowed")
         r = self._run_parts(x, np.arange(P + 1) / P * h)
         q, V, G, g, E, lam = (r[key] for key in ("q", "V", "G", "g", "E", "lam"))
         # the largest second derivative on a piece, for a pattern whose slope at 0 is 1
@@ -455,7 +459,8 @@ class ReactionRod(_SignatureMixin):
             low.append((np.minimum(y[:, :-1], y[:, 1:]) - gap + lo).min(axis=1))
             high.append((np.maximum(y[:, :-1], y[:, 1:]) + gap + hi).max(axis=1))
             before = u
-        return np.array(low), np.array(high)
+        # G is used with u' and with u - u', at most three inputs of the box together
+        return np.array(low) - 3 * r["cut"], np.array(high) + 3 * r["cut"]
 
     def to_dict(self) -> dict:
         """Plain-data form."""
