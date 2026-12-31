@@ -30,8 +30,9 @@ def _spacing(e) -> tuple[float, bool]:
     lie on ``e[0] + j w`` up to :data:`LATTICE_FIT`, else the mean width (the rounding of the
     first one adds up along the axis), and whether the edges lie on that lattice."""
     j = np.arange(e.size)
+    # e - e[0] is nearly exact, while e[0] + j w would be rounded like the edges themselves
     for w in (e[1] - e[0], (e[-1] - e[0]) / (e.size - 1)):
-        fits = bool(np.all(np.abs(e - (e[0] + j * w)) <= LATTICE_FIT * w))
+        fits = bool(np.all(np.abs((e - e[0]) - j * w) <= LATTICE_FIT * w))
         if fits:
             break
     return w, fits
@@ -172,11 +173,16 @@ class RectangularPartition:
         return np.array([e[0] for e in edges]), np.array([_spacing(e)[0] for e in edges])
 
     @property
+    def axes_fit_lattice(self) -> np.ndarray:
+        """:attr:`fits_lattice` per axis, (n,) bool."""
+        return np.array([_spacing(e)[1] for e in getattr(self, "lattice_edges", self.edges)])
+
+    @property
     def fits_lattice(self) -> bool:
         """Whether every edge lies on :meth:`lattice` up to a quarter of a relative 1e-9 of a
         width. Equal neighbouring widths are not enough: their errors add up along the axis, and
         far from 0 the edges themselves are rounded."""
-        return all(_spacing(e)[1] for e in getattr(self, "lattice_edges", self.edges))
+        return bool(self.axes_fit_lattice.all())
 
     # ------------------------------------------------------------------ geometry
     def closed_cells(self, a, b) -> tuple[np.ndarray, np.ndarray]:
@@ -184,8 +190,11 @@ class RectangularPartition:
         (..., n) meet. Cells that a box only touches count, up to a relative 1e-9 of the
         smallest width of the axis (so rounding can only add cells); results are cut to the
         grid. By index arithmetic where the edges allow it (:attr:`fits_lattice`), else by
-        search in the edges."""
-        a, b = np.asarray(a, float), np.asarray(b, float)
+        search in the edges. A side that is not a number gives the first cell: the caller has to
+        leave such a box out."""
+        a, b = (
+            np.where(np.isnan(v), self.lo, v) for v in (np.asarray(a, float), np.asarray(b, float))
+        )
         top = np.asarray(self.shape) - 1
         try:
             origin, width = self.lattice()

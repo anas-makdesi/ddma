@@ -87,3 +87,26 @@ def test_a_periodic_axis_refuses_a_drifting_grid():
         build_box_abstraction(
             lambda lo, hi, u: (lo, hi), Box(grid.lo, grid.hi), [[0.0]], grid, periodic=(0,)
         )
+
+
+def test_only_the_periodic_axes_must_be_even():
+    """A map coordinate far from 0 beside an angle: its edges are rounded, but it does not wrap."""
+    X, e = Box([5e5, 0.0], [5e5 + 10, 6.28]), np.linspace(5e5, 5e5 + 10, 301)
+    grid = RectangularPartition.uniform(X.lo, X.hi, [300, 8])
+    assert grid.axes_fit_lattice.tolist() == [False, True]
+    y = e[200] + 3e-9 * (e[1] - e[0])
+
+    def image(lo, hi, u):
+        return np.full_like(lo, (y - 0.01, 6.0)), np.full_like(lo, (y, 6.5))
+
+    A = build_box_abstraction(image, X, [[0.0]], [300, 8], periodic=(1,))
+    assert A.enabled.all()
+    assert (A.first[0, 0, 0], A.last[0, 0, 0]) == met(e, y - 0.01, y)
+
+
+@pytest.mark.parametrize(
+    "P", [RectangularPartition.uniform([0.0], [1.0], [8]), RectangularPartition([[0.0, 1, 3]])]
+)
+def test_boxes_that_are_not_numbers_stay_in_the_grid(P):
+    f, g = P.closed_cells([[np.nan], [-np.inf]], [[np.nan], [np.inf]])
+    assert f.tolist() == [[0], [0]] and g.tolist() == [[0], [P.n_cells - 1]]
