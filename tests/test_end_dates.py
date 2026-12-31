@@ -308,6 +308,8 @@ def test_a_faster_change_ends_the_result():
     assert after_update(g, old, change=0.01).state == "unchanged"
     v = after_update(g, old, change=0.02)
     assert not v.keeps and "smaller limit" in v.reasons[-1]
+    with pytest.raises(ValueError, match="different numbers"):
+        ChangeLimit([1, 1]).allows([1, 1, 1])
     a, b = ChangeLimit(1, jumps=[(3, 2)]), ChangeLimit([1, 0.5], jumps=[(3, 1), (3, 1)])
     assert a.allows(b) and a.allows(0) and a.allows(None) and not b.allows(a)
     assert not a.allows(ChangeLimit(1, jumps=[(4, 1)])) and not a.allows(ChangeLimit(1, [(3, 3)]))
@@ -328,6 +330,9 @@ def test_time_scope_is_kept():
     assert g.time_scope is scope
     with pytest.raises(ValueError, match="between"):
         with_end_date(claim(time_scope=TimeScope("all_times")), 0.1, 0.01, since=0)
+    with pytest.raises(ValueError, match="between"):
+        below = claim(time_scope=TimeScope("all_times"))
+        with_end_date(claim(depends_on=(below,)), 0.1, 0.01, since=0)
 
 
 # ---------------------------------------------------------------------- chains and boxes

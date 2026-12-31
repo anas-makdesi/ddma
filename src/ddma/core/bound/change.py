@@ -95,10 +95,12 @@ class ValidDates:
         """A few words, e.g. ``"for steps that start from 0 until 30"``."""
         if self.empty:
             return "for no date (the periods of its parts do not overlap)"
-        last = f"{self.last:.12g}"
+        first, last = f"{self.first:.12g}", f"{self.last:.12g}"
+        if float(first) < self.first:
+            first = repr(self.first)
         if float(last) > self.last:  # never name a date that is not covered
             last = repr(self.last)
-        return f"for steps that start from {self.first:.12g} until {last}"
+        return f"for steps that start from {first} until {last}"
 
     def steps(self, start=None, every: float = 1.0) -> float:
         """How many steps in a row are covered when the first one starts at ``start`` (default:
@@ -191,6 +193,12 @@ class ChangeLimit:
         other = ChangeLimit.of(other)
         if other is None:
             return True
+
+        shapes = [
+            a.shape for a in (self.rate, other.rate, *(s for _, s in self.jumps + other.jumps))
+        ]
+        if len({shape for shape in shapes if shape}) > 1:
+            raise ValueError("the two limits have different numbers of outputs")
 
         def total(limit, moment):
             return sum((s for t, s in limit.jumps if t == moment), np.zeros(()))

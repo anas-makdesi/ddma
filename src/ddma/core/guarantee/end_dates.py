@@ -68,7 +68,8 @@ def with_end_date(
     if any(g.own_dates for g in guarantee.chain()):
         raise ValueError("the result already got an end date: start from the original result")
     scope = guarantee.time_scope
-    if scope is not None and (scope.kind == "all_times" or scope.between_samples is not None):
+    scopes = [g.time_scope for g in guarantee.chain() if g.time_scope is not None]
+    if any(s.kind == "all_times" or s.between_samples is not None for s in scopes):
         raise ValueError("the room is about the states after each step, not between them")
     known = guarantee.valid_dates()
     if known is None:

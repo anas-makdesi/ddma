@@ -420,7 +420,9 @@ def after_update(
     ``"to_recompute"`` too, because it was proven for a system that never changes; ddma can
     often give it an end date (:func:`ddma.methods.robustness_margins.end_date`), or a model for
     a period can be built. The same holds for a result whose dates rest on a smaller limit than
-    ``change``. With the limit 0 the verdict is the one for a fixed system.
+    ``change``, as far as the chain records its limits; that includes the limit behind the model,
+    because old measurements may have been carried over with it. With the
+    limit 0 the verdict is the one for a fixed system.
 
     Bounds that were estimated from data but
     recorded as given are read as given: record them as estimated
@@ -454,7 +456,8 @@ def after_update(
         used = a.parameters.get("change")
         if isinstance(used, ChangeLimit) and not used.allows(change):
             return verdict.recompute(
-                f"the dates of the result rest on a smaller limit on the change: {used.describe()}"
+                f"the result rests on a smaller limit on the change ({used.describe()}; "
+                f"assumption {a.name!r}): build it again with the larger one"
             )
     return verdict
 
@@ -646,9 +649,10 @@ def _outlived(guarantee: Guarantee, verdict: UpdateVerdict, abstraction) -> str:
     if not verdict.keeps or not any(g.own_dates for g in guarantee.chain()):
         return ""
     new = getattr(getattr(abstraction, "guarantee", None), "valid_dates", lambda: None)()
-    return (
-        "this is about the old controller, which can be used until its end; the new one holds "
-        f"{'without a proven end' if new is None else new.describe()}"
+    return "this is about the old controller, which can be used until its end; the new one " + (
+        "was made for a system that never changes, so nothing is proven about it here"
+        if new is None
+        else f"holds {new.describe()}"
     )
 
 
