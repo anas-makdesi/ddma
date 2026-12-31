@@ -576,9 +576,13 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
     return compose(step1, step2)
 
 
-def controller_guarantee(ctrl, model_guarantee_=None) -> Guarantee:
+def controller_guarantee(ctrl, model_guarantee_=None) -> Guarantee | None:
     """:class:`SpecificationSatisfied` for a :class:`ddma.Controller`, depending on the
     guarantee of its abstraction's relation.
+
+    The rest is about data-driven abstractions and grids in a frame. On any other grid (the
+    builders for known systems) it is the guarantee of :func:`ddma.core.cell_controller_guarantee`,
+    None when nothing is known for a controller that only reads the cell of the state.
 
     The controller is static: it applies an allowed input cell of the cell :math:`q(x)` of
     the state. The proof of thesis Thm. 3 (third condition) holds for every :math:`u` in
@@ -595,8 +599,12 @@ def controller_guarantee(ctrl, model_guarantee_=None) -> Guarantee:
         if model_guarantee_ is not None:
             raise ValueError("a frame abstraction carries its own model guarantee")
         chain = ctrl.abstraction.as_abstraction()
-    else:
+    elif hasattr(ctrl.abstraction, "sim_map"):  # data-driven chain (thesis Thm. 3)
         chain = symbolic_as_abstraction(ctrl.abstraction, model_guarantee_=model_guarantee_)
+    else:  # a grid abstraction with its own feedback refinement relation
+        if model_guarantee_ is not None:
+            raise ValueError("this abstraction carries its own guarantee")
+        return _grid_controller_guarantee(ctrl)
     spec = getattr(ctrl, "specification", None) or (
         "safety" if ctrl.value is None else "reach_avoid"
     )
@@ -637,6 +645,32 @@ def controller_guarantee(ctrl, model_guarantee_=None) -> Guarantee:
         note=note,
         results=("R-0001", "R-0002") + results,
     )
+
+
+def _grid_controller_guarantee(ctrl) -> Guarantee | None:
+    """:func:`controller_guarantee` on an abstraction with its own relation."""
+    from .goals import cell_controller_guarantee
+    from .progress import progress_assumptions
+
+    safety = ctrl.value is None
+    facts = tuple(getattr(ctrl, "progress", ()) or ())
+    note = "static controller: any allowed input of the cell of the state [elementary]"
+    if safety:
+        synth = Citation(TABUADA, "Thm. 6.6")
+    elif facts:
+        synth = Citation(SUN2014, "Algorithm 1, adapted to sets of inputs")
+        note += "; reach-avoid under progress facts, so a rank and not a number of steps (R-0061)"
+    else:
+        synth = Citation(TABUADA, "Thm. 6.10, avoid states removed")
+    return cell_controller_guarantee(
+        "safety" if safety else "reach_avoid",
+        getattr(ctrl, "specification", None) or ("safety" if safety else "reach_avoid"),
+        ctrl.abstraction,
+        sources=(synth,),
+        assumptions=progress_assumptions(facts) if facts else (),
+        results=("R-0061",) if facts else (),
+        note=note,
+    )[1]
 
 
 def cost_controller_guarantee(ctrl, model_guarantee_=None) -> Guarantee:

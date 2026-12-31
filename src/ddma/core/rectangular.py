@@ -20,6 +20,23 @@ import numpy as np
 __all__ = ["ClippedGrid", "RectangularPartition", "UnboundedGrid"]
 
 
+#: how far, in cell widths, the edges of an axis may lie from ``origin + j spacing`` for index
+#: arithmetic: a quarter of the relative 1e-9 by which the builders widen successor boxes
+LATTICE_FIT = 0.25e-9
+
+
+def _spacing(e) -> tuple[float, bool]:
+    """``(w, fits)`` of the edges ``e`` of one nearly even axis: the first width when all edges
+    lie on ``e[0] + j w`` up to :data:`LATTICE_FIT`, else the mean width (the rounding of the
+    first one adds up along the axis), and whether the edges lie on that lattice."""
+    j = np.arange(e.size)
+    for w in (e[1] - e[0], (e[-1] - e[0]) / (e.size - 1)):
+        fits = bool(np.all(np.abs(e - (e[0] + j * w)) <= LATTICE_FIT * w))
+        if fits:
+            break
+    return w, fits
+
+
 class RectangularPartition:
     """Product partition of the box [lo, hi] into rectangular cells.
 
@@ -139,20 +156,53 @@ class RectangularPartition:
     def lattice(self) -> tuple[np.ndarray, np.ndarray]:
         """``(origin, spacing)`` (n,) of the uniform lattice the cells come from: cell ``i``
         of axis ``j`` lies in ``[origin_j + i spacing_j, origin_j + (i + 1) spacing_j]``,
-        so successor index boxes can be computed arithmetically. For a uniform partition
-        these are the first edge and the first width of every axis (exactly as stored);
-        :class:`ClippedGrid` returns the lattice before clipping. Raises ValueError for a
-        partition with a non-uniform axis."""
+        up to small errors: index arithmetic finds the right cells only when
+        :attr:`fits_lattice` is True (:meth:`closed_cells` decides that by itself). These are the
+        first edge and the first width of every axis, or its mean width when the edges do not lie
+        on the lattice of the first one; :class:`ClippedGrid` returns the lattice before
+        clipping. Raises ValueError for a partition with a non-uniform axis."""
         for e in self.edges:  # a looser test than _uniform: linspace edges of fine grids
             d = np.diff(e)
             if not np.allclose(d, d[0], rtol=1e-9, atol=0):
                 raise ValueError("the partition is not uniform: it has no lattice")
-        return (
-            np.array([e[0] for e in self.edges]),
-            np.array([e[1] - e[0] for e in self.edges]),
-        )
+        return self._lattice_of(self.edges)
+
+    @staticmethod
+    def _lattice_of(edges):
+        return np.array([e[0] for e in edges]), np.array([_spacing(e)[0] for e in edges])
+
+    @property
+    def fits_lattice(self) -> bool:
+        """Whether every edge lies on :meth:`lattice` up to a quarter of a relative 1e-9 of a
+        width. Equal neighbouring widths are not enough: their errors add up along the axis, and
+        far from 0 the edges themselves are rounded."""
+        return all(_spacing(e)[1] for e in getattr(self, "lattice_edges", self.edges))
 
     # ------------------------------------------------------------------ geometry
+    def closed_cells(self, a, b) -> tuple[np.ndarray, np.ndarray]:
+        """``(first, last)``: per axis the first and last closed cell that the boxes ``[a, b]``
+        (..., n) meet. Cells that a box only touches count, up to a relative 1e-9 of the
+        smallest width of the axis (so rounding can only add cells); results are cut to the
+        grid. By index arithmetic where the edges allow it (:attr:`fits_lattice`), else by
+        search in the edges."""
+        a, b = np.asarray(a, float), np.asarray(b, float)
+        top = np.asarray(self.shape) - 1
+        try:
+            origin, width = self.lattice()
+        except ValueError:
+            origin = None
+        if origin is not None and self.fits_lattice:
+            tol = 1e-9 * width
+            f = np.ceil((a - origin - tol) / width - 1)
+            g = np.floor((b - origin + tol) / width)
+            return np.clip(f, 0, top).astype(np.intp), np.clip(g, 0, top).astype(np.intp)
+        f, g = np.empty(a.shape, np.intp), np.empty(b.shape, np.intp)
+        for j, e in enumerate(getattr(self, "lattice_edges", self.edges)):
+            tol = 1e-9 * float(np.min(np.diff(e)))
+            f[..., j] = np.searchsorted(e[1:], a[..., j] - tol, side="left")
+            g[..., j] = np.searchsorted(e[:-1], b[..., j] + tol, side="right") - 1
+        return np.clip(f, 0, top), np.clip(g, 0, top)
+
     def search(self, i: int, values, side: str = "right") -> np.ndarray:
         """``np.searchsorted(self.edges[i], values, side)``, O(1) per value on uniform axes.
 
@@ -352,12 +402,8 @@ class ClippedGrid(RectangularPartition):
         )
 
     def lattice(self) -> tuple[np.ndarray, np.ndarray]:
-        """``(origin, spacing)`` of the lattice before clipping (first edge and first width
-        of every axis of ``lattice_edges``)."""
-        return (
-            np.array([e[0] for e in self.lattice_edges]),
-            np.array([e[1] - e[0] for e in self.lattice_edges]),
-        )
+        """``(origin, spacing)`` of the lattice before clipping (of ``lattice_edges``)."""
+        return self._lattice_of(self.lattice_edges)
 
     def __repr__(self) -> str:
         return f"ClippedGrid(shape={self.shape}, lo={self.lo}, hi={self.hi})"
