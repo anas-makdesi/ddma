@@ -160,7 +160,7 @@ The guarantee starts when the first estimate is right. {meth}`~ddma.core.LinearE
 
 ## Readings that come late or not at all
 
-{mod}`ddma.methods.late_readings` takes any of the abstractions above. A reading may arrive some periods late,
+{mod}`ddma.methods.late_readings` takes any of the abstractions above except grids of estimates. A reading may arrive some periods late,
 an input may act some periods late, and readings may be lost in a pattern such as "never two in a row"
 ({class}`~ddma.core.ReadingLosses`). In a car-following example 85.3 % of the starts are guaranteed when every
 reading comes at once, 59.5 % when readings come up to one second late, and 85.3 % when one may be lost

@@ -38,7 +38,8 @@ Everything rests on one property, called **the estimate stays right**:
 
 Knowledge boxes bring their own finite model (:func:`~ddma.core.build_knowledge_abstraction`).
 
-**Limits.** The model and the bounds on disturbance and reading error must be true. The guarantee
+**Limits.** The model and the bounds on disturbance and reading error must be true. The rounding of
+the observer itself while it runs (about 1e-15 of the numbers) is not counted. The guarantee
 speaks of the sampling instants, and starts when the first estimate is right
 (:meth:`LinearEstimator.settling_steps` counts the steps driven before that). The class structure is
 a software design (new; no published source).
@@ -75,6 +76,10 @@ AS_SENSOR = (
 FOLLOWED = Citation(
     "mickelin2014synthesis", "Def. 5, Thm. 2 (piecewise affine systems; general form: R-0257)"
 )
+
+
+#: relative room for rounding when a box of possible first states is compared with the error
+_ROOM = 1e-9
 
 
 @runtime_checkable
@@ -156,7 +161,7 @@ class _WithSensor:
     """Shared part of the estimators whose fitting set is a box around the estimate."""
 
     sources: tuple = AS_SENSOR
-    results: tuple = ("R-0075",)
+    results: tuple = ("R-0075", "R-0349")
 
     def fitting(self, z, X):
         """The box of states of ``X`` that fit ``z``."""
@@ -180,6 +185,7 @@ class LastReading(_WithSensor):
     def __init__(self, sensor):
         self.sensor = sensor
         self.sources = (Citation("reissig2017feedback", "Sec. VI-B (measurement errors)"),)
+        self.results = ("R-0075",)
 
     def start(self, y, guess=None):
         """The first reading."""
@@ -200,7 +206,10 @@ class BoundedErrorEstimator(_WithSensor):
     - ``rule``: ``rule(z, u, y) -> z_next``. ``y`` is whatever the estimator needs, for an observer
       in continuous time all readings of one period;
     - ``n_x``, ``error``: the state dimension and the box of :math:`z - x`, a radius per coordinate
-      or a box. **ddma does not check it**: the guarantee lists it as an assumption;
+      or a box. The promise: an error in this box is in it again after every step. **ddma does not
+      check it**; the guarantee lists it as an assumption. A bound from an ellipsoid
+      :math:`e^\\top P e \\le c` promises less, only for runs that start inside the ellipsoid: check
+      that the box around it leads into itself over one step;
     - ``within``: a box that contains all true states; estimates are moved into it;
     - ``why``: where the largest error comes from (text of the assumption);
     - ``certified``: whether that is proven."""
@@ -224,7 +233,8 @@ class BoundedErrorEstimator(_WithSensor):
         lo, hi = _box_arrays(guess)
         s = self.sensor
         z = (lo + hi) / 2 + (s.error_lo + s.error_hi) / 2
-        if np.any(z - hi < s.error_lo) or np.any(z - lo > s.error_hi):
+        room = _ROOM * np.maximum(np.abs(s.error_lo), np.abs(s.error_hi))
+        if np.any(z - hi < s.error_lo - room) or np.any(z - lo > s.error_hi + room):
             raise ValueError("the box is too large: a state in it is further away than the error")
         return self._inside(z)
 
@@ -237,7 +247,10 @@ class BoundedErrorEstimator(_WithSensor):
         from .guarantees import Assumption
 
         s = self.sensor
-        text = f"estimate minus state stays in [{s.error_lo.tolist()}, {s.error_hi.tolist()}]"
+        text = (
+            f"when estimate minus state is in [{s.error_lo.tolist()}, {s.error_hi.tolist()}], "
+            "it is there again after every step"
+        )
         return Assumption(
             "estimation_error",
             text + (f": {self.why}" if self.why else ""),
@@ -247,6 +260,13 @@ class BoundedErrorEstimator(_WithSensor):
     def describe(self) -> str:
         """One line in words."""
         return f"an estimate of known largest error ({self.sensor.describe()})"
+
+
+def _finite_reading(y):
+    y = None if y is None else np.asarray(y, float).ravel()
+    if y is None or not np.all(np.isfinite(y)):
+        raise ValueError("this estimator needs every reading; knowledge boxes allow lost ones")
+    return y
 
 
 def _box_or_radius(e, n: int, name: str):
@@ -313,9 +333,11 @@ class LinearEstimator(_WithSensor):
                 f"proven one is {np.round(self._smallest(), 6).tolist()}"
             )
         self.error = np.array(eps)
-        self.sensor = EstimateSensor(n, self.error, name="estimate", within=within)
+        # a limit that holds also holds when all its entries grow by the same factor (M e + b <= e)
+        self._eps = self.error * (1 + 2 * _ROOM)
+        self.sensor = EstimateSensor(n, self._eps, name="estimate", within=within)
         self.sources = (*AS_SENSOR, FOLLOWED)
-        self.results = ("R-0075", "R-0257")
+        self.results = ("R-0075", "R-0349", "R-0257")
 
     @staticmethod
     def _up(value, terms):
@@ -334,8 +356,8 @@ class LinearEstimator(_WithSensor):
                 "no largest error can be proven for this gain: |(I - L C) A| has spectral radius "
                 f"{rho:.4g}, it must be below 1. Is every state visible in the readings over time?"
             )
-        eps = np.linalg.solve(np.eye(n) - self._M, self._b + 1e-12 * (self._b.max() + 1e-300))
-        return eps * (1 + 1e-9)
+        b = self._b + 1e-12 * (self._b.max() + 1e-300)
+        return np.linalg.solve(np.eye(n) - (1 + 1e-11) * self._M, (1 + 1e-11) * b)
 
     @classmethod
     def design(cls, A, B, C, W, V, *, scale=None, **options) -> LinearEstimator:
@@ -408,7 +430,7 @@ class LinearEstimator(_WithSensor):
         return z if W is None else np.clip(z, *_box_arrays(W))
 
     def _correct(self, p, y):
-        return p + self.gain @ (np.asarray(y, float).ravel() - self.v_mid - self.C @ p)
+        return p + self.gain @ (_finite_reading(y) - self.v_mid - self.C @ p)
 
     def start(self, y, guess=None):
         """The middle of ``guess``, corrected by the first reading ``y`` when that is needed.
@@ -417,11 +439,11 @@ class LinearEstimator(_WithSensor):
         if guess is None:
             raise ValueError("give a box that holds the first state")
         p, r = _box_or_radius(guess, len(self.c), "guess")
-        if np.all(r <= self.error):
+        if np.all(r <= self.error * (1 + _ROOM)):
             return self._inside(p)
         after = self._up(self._K, np.eye(len(p)) + np.abs(self.gain) @ np.abs(self.C)) @ r
         if y is not None and np.all(
-            self._grow(after + np.abs(self.gain) @ self.v_rad) <= self.error
+            self._grow(after + np.abs(self.gain) @ self.v_rad) <= self.error * (1 + _ROOM)
         ):
             return self._inside(self._correct(p, y))
         raise ValueError(
@@ -445,14 +467,13 @@ class LinearEstimator(_WithSensor):
         LC = self.gain @ self.C
         terms = np.abs(self.gain) @ np.abs(self.C)
         r = self._grow(
-            self._up(LC @ self.A, terms @ np.abs(self.A)) @ self.error
+            self._up(LC @ self.A, terms @ np.abs(self.A)) @ self._eps
             + self._up(LC, terms) @ self.w_rad
             + np.abs(self.gain) @ self.v_rad
         )
         size = np.abs(self.A) @ np.maximum(np.abs(zlo), np.abs(zhi)).T
-        r = r + 1e-14 * (
-            size.T + np.abs(u) @ np.abs(self.B).T + np.abs(self.c) + np.abs(self.w_mid)
-        )
+        size = size.T + np.abs(u) @ np.abs(self.B).T + np.abs(self.c) + np.abs(self.w_mid)
+        r = r + 1e-14 * (size + size @ terms.T)
         return (
             self._inside(zlo @ Ap.T + zhi @ An.T + shift - r),
             self._inside(zhi @ Ap.T + zlo @ An.T + shift + r),
@@ -662,6 +683,11 @@ def build_estimate_abstraction(
     if follow and not can:
         raise ValueError(f"the estimator {estimator.name} does not say how its estimates move")
     follow = can if follow is None else bool(follow)
+    within = getattr(estimator.sensor, "within", None)
+    if within is not None:
+        (a, b), (Xlo, Xhi) = _box_arrays(within), _box_arrays(X)
+        if np.any(a > Xlo) or np.any(b < Xhi):
+            raise ValueError("the estimator's box 'within' must contain X, all true states")
     base = build_measured_abstraction(
         oracle,
         estimator.sensor,
@@ -686,6 +712,10 @@ def build_estimate_abstraction(
     return out
 
 
+class _ByEstimate(MeasuredController):
+    _keeps_estimate = True
+
+
 class EstimatingController:
     """A controller that keeps an estimate and acts on it.
 
@@ -704,7 +734,7 @@ class EstimatingController:
 
             self._inner = KnowledgeController(controller, target)
         else:
-            self._inner = MeasuredController(controller, target)
+            self._inner = _ByEstimate(controller, target)
         self.controller, self.abstraction, self.estimator = controller, abst, estimator
         self.target = self._inner.target
         self.estimate = None

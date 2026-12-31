@@ -19,6 +19,7 @@ from ddma.core import (
     KnowledgeEstimator,
     LastReading,
     LinearEstimator,
+    MeasuredController,
     build_estimate_abstraction,
     build_knowledge_abstraction,
     build_measured_abstraction,
@@ -26,6 +27,7 @@ from ddma.core import (
 )
 from ddma.core.finite import as_finite
 from ddma.methods.interval_reachability import MonotoneReachability
+from ddma.methods.late_readings import NetworkDelays, late_safety
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "reproductions"))
 
@@ -370,3 +372,42 @@ def test_apaza_perez_successor_boxes(car):
             x = np.stack([x[:, 0] + 5e-4 * (x[:, 1] - x[:, 2]),
                           x[:, 1] + 5e-4 * (u[:, 0] - car.drag(x[:, 1])), v1], 1)  # fmt: skip
     assert np.all(a - 2e-3 <= x) and np.all(x <= b + 2e-3)
+
+
+# ------------------------------------------------------------------------- refused on purpose
+
+
+def test_uses_without_a_guarantee_are_refused(grids):
+    small = LinearEstimator(A, B, C, [[0.8], [0.4]], W, V, within=Box([-2, -1], [2, 1]))
+    with pytest.raises(ValueError, match="must contain X"):
+        build_estimate_abstraction(Cart(), small, X, PUSH, CELLS)
+    a = grids[True]
+    safe = cells_inside(a, X)
+    with pytest.raises(TypeError, match="use EstimatingController"):
+        MeasuredController(ddma.safety(a, safe))
+    with pytest.raises(TypeError, match="does not cover them"):
+        late_safety(a, NetworkDelays(sensor=(0, 1)), safe)
+    for y in (None, [np.nan]):
+        with pytest.raises(ValueError, match="needs every reading"):
+            a.estimator.update([0, 0], [0], y)
+
+
+def test_a_settled_observer_can_start_the_controller(observer):
+    rng = np.random.default_rng(0)
+    for e in (observer, BoundedErrorEstimator(observer.update, 2, observer.error, within=X)):
+        for _ in range(100):
+            z = rng.uniform(X.lo, X.hi)
+            assert np.allclose(e.start(None, Box(z - observer.error, z + observer.error)), z)
+
+
+def test_large_error_ratios_are_not_refused():
+    for a22, w2 in ((0.99, 1e-3), (0.999, 1e-2)):
+        e = LinearEstimator(
+            [[0.5, 0], [1, a22]], [[0], [1]], [[1, 0]], [[0.5], [0]], [0.1, w2], [0.1]
+        )
+        assert e.error[1] > 10
+    assert np.all(e.error_after(1, e._eps) <= e._eps)
+
+
+def test_apaza_perez_box_of_errors_leads_into_itself(car):
+    assert np.all(car.error_after_step(car.paper_error()) < car.paper_error())

@@ -678,10 +678,17 @@ class MeasuredController:
     cells of value 0, its target).
     """
 
+    _keeps_estimate = False  # a grid that follows an estimate needs a controller that keeps it
+
     def __init__(self, controller, target=None):
         abst = controller.abstraction
         if getattr(abst, "measurement", None) is None:
             raise TypeError("the controller was not synthesized on a measured abstraction")
+        if getattr(abst, "follows", False) and not self._keeps_estimate:
+            raise TypeError(
+                "this grid follows how an estimate moves, so its cells are no independent "
+                "readings: use EstimatingController"
+            )
         if tuple(getattr(controller, "progress", ()) or ()):
             raise ValueError(
                 "controllers that rest on progress facts are not supported yet: their value is "

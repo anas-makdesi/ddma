@@ -45,11 +45,11 @@ observer = LinearEstimator(A, B, C, gain=[[0.8], [0.4]], W=[0, 0.05], V=[0.1], w
 observer.error  # proven: position within 0.21, speed within 0.43
 
 
-def step(x, u, w=None):
-    return x @ np.transpose(A) + u @ np.transpose(B)
+def step(x, u, w):
+    return x @ np.transpose(A) + u @ np.transpose(B) + w @ [[0, 1]]
 
 
-oracle = MonotoneReachability(step, eps=[0, 0.05], origin="known equation")
+oracle = MonotoneReachability(step, eps=[0, 0], delta=[0], W=Box([-0.05], [0.05]))
 push = np.linspace(-0.6, 0.6, 7)[:, None]
 grid = build_estimate_abstraction(oracle, observer, X, push, (50, 60))
 ctrl = ddma.safety(grid, cells_inside(grid, X))
@@ -74,9 +74,10 @@ Section IV: 50 x 50 x 40 cells, 11 inputs, a step of 0.5 s. The controller finds
 | paper | 1.8286 | 1.1 |
 | ddma | 1.8286 | 1.07 |
 
-The sets of Figure 2 come out within about one cell, for the three printed speeds of the car in front. All safe cells reach the set that can be kept.
+The sets of Figure 2 come out within about one cell in distance and two in speed, for the three printed speeds of the car in front. All safe cells reach the set that can be kept.
 
-- The number needs the estimation error calculated from the printed matrix, (0.0449, 0.0572, 0.5978). The paper prints (0.04, 0.06, 0.59): two of the three are cut off, so the printed limit is slightly too small. With it the deviation would be 2.03.
+- The number needs the estimation error calculated from the printed matrix, (0.0449, 0.0572, 0.5978). The paper prints (0.04, 0.06, 0.59). The first and the last are cut off, so the printed limit is slightly too small to be true. The second is rounded up, and this alone would give 2.03, because it moves cells across an edge of the grid. The dashed lines in Figure 3 fit the unrounded numbers.
+- With the printed digits of all matrices the inequality (24) is missed by a little (largest eigenvalue 0.0033), so the limit cannot be confirmed exactly from the paper. ddma also needs that the *box* of errors leads into itself over one step. A numerical calculation shows this with room to spare: from any error in the box to at most (0.025, 0.012, 0.465).
 - Equation (19) has the sign of the distance the wrong way round, and divides an acceleration by the mass.
 - The table says that the car in front brakes with at most 1.7 and speeds up with at most 3 m/s². In Figure 3 it is the other way round. With 3 in both directions the deviation is the same.
 - Figure 3 starts with an error as large as the limit in all three parts. The proof does not cover this start. In ddma's simulation the error of the speed in front then grows to 0.79 for a moment, above the limit of 0.6.

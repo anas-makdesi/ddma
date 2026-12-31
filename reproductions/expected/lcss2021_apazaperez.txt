@@ -1,6 +1,7 @@
 Apaza-Perez, Girard, Combastel, Zolghadri 2021, Sec. IV: cruise control with an observer
   largest estimation error, printed matrix: [0.0449, 0.0572, 0.5978] (paper: 0.04, 0.06, 0.59)
   from a start error of 0, same observer:   [0.025, 0.012, 0.464]
+  from any error in the box, one step later: [0.025, 0.012, 0.465]
   start error eps in Figure 3: e'Pe is at least 0.76, proven to stay below 0.356 only from below it
   observer: smallest level kept 1.8286 (paper: 1.8286), 77.8 % of the cells safe
   state read exactly: smallest level kept 1.0714 (paper: 1.1), 83.8 % of the cells safe

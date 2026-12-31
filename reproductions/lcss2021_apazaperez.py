@@ -15,8 +15,10 @@ reduced to 1.1 (state)".
 
 Result: 1.8286 and 1.07 come out. They are the smallest levels that can be kept, which bound H on
 every run; the paper calls them values of one simulation. The estimation error behind them is the
-one computed from the printed matrix, (0.0449, 0.0572, 0.5978); the printed two digits are cut off
-and give 2.03. Slips in the paper that ddma corrects:
+one computed from the printed matrix, (0.0449, 0.0572, 0.5978). Of the printed digits the first and
+the last are cut off and the second is rounded up; the second alone gives 2.03. The box of errors
+leads into itself over one step (numerical), as ddma needs it. Slips in the paper that ddma
+corrects:
 
 - (19) says d' = v1 - v2; with d <= 0 behind car 1 it must be v2 - v1 (as in Girard and Eqtami).
   The observer is right for the gap -d, so eps does not change;
@@ -132,13 +134,18 @@ def paper_error():
 
 def error_from_zero(step=1e-3, end=3.0):
     """Largest error of the observer from an error of 0, for all disturbances: the integral of
-    |exp(A t) B| (numerical)."""
+    |exp(A t) B| (numerical). The noise of v2 counts twice, so it is a little too large."""
     B = np.column_stack([-L * DELTA, [0, STIFF * DELTA, 0], [0, 0, max(map(abs, BOTH))]])
     E, Phi, total = expm(ERROR_A * step / 2), expm(ERROR_A * step), np.zeros(3)
     for _ in range(int(end / step)):
         total += np.abs(E @ B).sum(1) * step
         E = Phi @ E
     return total
+
+
+def error_after_step(error):
+    """Largest error one period later, from any error in the box (numerical)."""
+    return np.abs(expm(ERROR_A * TAU)) @ error + error_from_zero(end=TAU)
 
 
 def solve(error, w=TABLE):
@@ -207,6 +214,8 @@ def main():
     print(f"  largest estimation error, printed matrix: {np.round(eps, 4).tolist()} "
           "(paper: 0.04, 0.06, 0.59)")  # fmt: skip
     print(f"  from a start error of 0, same observer:   {np.round(zero, 3).tolist()}")
+    later = np.round(error_after_step(eps), 3).tolist()
+    print(f"  from any error in the box, one step later: {later}")
     signs = np.array([[1, 1, 1], [-1, 1, 1], [1, -1, 1], [1, 1, -1]]) * eps
     start = float(np.einsum("ij,jk,ik->i", signs, P, signs).min())
     print(f"  start error eps in Figure 3: e'Pe is at least {start:.2f}, proven to stay below "
