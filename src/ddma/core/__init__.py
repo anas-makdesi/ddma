@@ -26,6 +26,7 @@ form of the start condition, mixed chains report no relation, and the class name
 one place in this package.
 """
 
+from .bound.change import ChangeLimit, ValidDates
 from .bound.data import TransitionData, as_transition_arrays
 from .bound.dynamics import (
     BoxDynamics,
@@ -227,7 +228,7 @@ from .finite_model.multiresolution import (
     cell_overlaps,
     refinement_map,
 )
-from .finite_model.partitions import BoxCells, FinitePointPartition, Partition
+from .finite_model.partitions import BoxCells, FinitePointPartition, Partition, ProductPartition
 from .finite_model.random_abstraction import (
     CellOrOutside,
     CoupledWitness,
@@ -364,6 +365,15 @@ from .guarantee.guarantees import (
     SettlesIn,
     SpecificationSatisfied,
     ValueBounds,
+)
+from .guarantee.small_systems import (
+    SlowPatterns,
+    SmallStarts,
+    SmallSystem,
+    SmallSystemRule,
+    register_small_system_rule,
+    small_system,
+    small_system_rules,
 )
 from .network.contracts import (
     Contract,
@@ -542,6 +552,7 @@ from .system.events import (
 )
 from .system.exponential import ExponentialOutOfRange, linear_flow, matrix_exponential
 from .system.gaussian_boxes import GridLanding, pair_below, set_probability_bounds
+from .system.heat import HeatedRod, PatternExpansion, RodProfiles, RodState
 from .system.hybrid import (
     AffineReset,
     HybridInputs,
@@ -632,6 +643,18 @@ from .system.timedomain import (
 )
 
 __all__ = [
+    "ProductPartition",
+    "SlowPatterns",
+    "SmallStarts",
+    "SmallSystem",
+    "SmallSystemRule",
+    "register_small_system_rule",
+    "small_system",
+    "small_system_rules",
+    "HeatedRod",
+    "PatternExpansion",
+    "RodProfiles",
+    "RodState",
     "certificate_chance",
     "ChainedRun",
     "ComparedSystems",
@@ -1150,6 +1173,8 @@ __all__ = [
     "StaticMap",
     "System",
     "TransitionData",
+    "ChangeLimit",
+    "ValidDates",
     "DataResponse",
     "DataBasis",
     "UpdateVerdict",

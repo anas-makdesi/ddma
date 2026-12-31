@@ -181,7 +181,7 @@ sensor and this grid.
 | measurement noise: controllers that see only noisy outputs | not a data question: the system's `measurement_noise` and output map (core change 3 page, and requirement 1); the data record only says what was measured |
 | data move with a coordinate frame, with their sampling law (cones requirement T) | built: `transform`, `Sampling.transformed`, `frame` (elementary steps only) |
 | distance as a general metric (later core change) | nothing in the data contract measures a distance; estimators that do (Lipschitz constants, nearby pairs) keep their own norm until the metric object exists |
-| sampled continuous-time systems as a recorded link (core change 5) | built: the time domain's {class}`~ddma.core.SampledFrom` link and the time scope of guarantees ([time guide](time.md)); `Sampling.period` and `TransitionData.times` hold $\tau$ and time stamps |
+| sampled continuous-time systems as a recorded link (core change 5) | built: the time domain's {class}`~ddma.core.SampledFrom` link and the time scope of guarantees ([time guide](time.md)); `Sampling.period` and `TransitionData.times` hold $\tau$ and time stamps; for a system that changes the time stamps are the dates of the measurements ({doc}`changing-systems`) |
 | per-cell and designed sampling (Kazemi et al.; simulator queries) | built: schemes `per_cell`, `stratified`, `designed` and {class}`~ddma.core.PerCellLaw`; the simulator-track grid builders record their draw (`sampling`, `keep_draws`) |
 
 Not built: the MATLAB side of the new fields

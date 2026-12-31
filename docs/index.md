@@ -94,6 +94,7 @@ guides/benchmarks
 guides/comparison
 guides/composition
 guides/hybrid
+guides/heated-rod
 guides/certificates
 guides/planning
 guides/players
@@ -108,6 +109,7 @@ guides/measurements
 guides/noisy-readings
 guides/families
 guides/growing-data
+guides/changing-systems
 guides/games
 guides/monitor
 guides/performance

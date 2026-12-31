@@ -336,7 +336,8 @@ class GridAbstraction:
     radius_patterns = None
     radius_pattern = None
     #: the box on which pairs are enabled (an enabled reach box lies in it), a
-    #: :class:`ddma.core.Box`; None: the partition's box
+    #: :class:`ddma.core.Box`; None: the partition's box. A set that is no box
+    #: (:func:`ddma.methods.product_grid.product_grid`): the state space the cells cover
     domain = None
     #: the input set of the concrete system of the default record (a set containing the
     #: abstract inputs); None: the abstract inputs themselves
@@ -438,6 +439,7 @@ class GridAbstraction:
         against rounding, lies in the box (:func:`build_box_abstraction`).
         """
         from ..core import Box, DiscreteTime, Method, UnknownSystem
+        from ..core.geometry.sets import same_set
         from ..core.guarantee.abstractions import Abstraction
         from ..core.system.timedomain import is_continuous_time
 
@@ -456,8 +458,14 @@ class GridAbstraction:
                 "record (for example system.discretize(tau))"
             )
         X1 = concrete.state_space
-        lo, hi = getattr(X1, "lo", None), getattr(X1, "hi", None)
-        if lo is None or not (np.array_equal(lo, box.lo) and np.array_equal(hi, box.hi)):
+        if not isinstance(box, Box):  # cells of a product (ddma.methods.product_grid)
+            if not same_set(X1, box):
+                raise ValueError("the concrete state space must be the set the cells were made for")
+        elif not (
+            getattr(X1, "lo", None) is not None
+            and np.array_equal(X1.lo, box.lo)
+            and np.array_equal(X1.hi, box.hi)
+        ):
             raise ValueError(
                 "the concrete state space must be the box on which pairs are enabled "
                 f"([{box.lo.tolist()}, {box.hi.tolist()}]): pairs are enabled when their reach "
