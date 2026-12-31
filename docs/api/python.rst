@@ -3341,7 +3341,7 @@ What a finite random model proves about a random system (wave 6; see
 .. autoclass:: ddma.core.ModeTransitions
    :members: mean, row, chances, landing, split, to_intervals, support
 .. autoclass:: ddma.core.ModeVectorTransitions
-   :members: input_set, best_input, highest_mean, input_mean, numbered
+   :members: input_set, inputs_at, landing, best_input, highest_mean, input_mean, numbered
 .. autoclass:: ddma.core.ModeAndCell
    :members: abstract_state, lift, set_masks, next_law
 .. autoclass:: ddma.core.JumpInputs
