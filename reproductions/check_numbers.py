@@ -259,6 +259,7 @@ CHECKS = {
     "hscc2026_wu_quick": (["reproductions/hscc2026_wu.py", "--quick"], "quick"),
     "hscc2026_wu": (["reproductions/hscc2026_wu.py"], "full"),
     "ecp2025_gunasingam": (["reproductions/ecp2025_gunasingam.py"], "quick"),
+    "automatica2026_mazouz": (["reproductions/automatica2026_mazouz.py"], "full"),
     "hscc2020_jagtap": (["reproductions/hscc2020_jagtap.py"], "quick"),
     "arxiv2026_dinh": (["reproductions/arxiv2026_dinh.py"], "quick"),
     "ecc2019_eqtami": (["reproductions/ecc2019_eqtami.py"], "quick"),

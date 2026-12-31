@@ -174,7 +174,7 @@ class FiniteStochasticSystem(_SignatureMixin):
         if isinstance(self.model, StochasticTransitions):
             return np.flatnonzero(self.model.enabled_mask[int(q)])
         can = bool(self.model.can_act[int(q)])
-        return self.model.input_set if can else EmptySet(int(self.model.input_set.dim))
+        return self.model.inputs_at(int(q)) if can else EmptySet(int(self.model.input_set.dim))
 
     def sample_step(self, rng, q, p, w=None) -> int:
         """A random next state; for a model with one distribution per pair. There is no

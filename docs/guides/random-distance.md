@@ -1,7 +1,7 @@
 # How far apart are two random systems?
 
 A model of a random system is never exact. This page shows how ddma says how far off it is, with one number for a **whole run** of $N$ steps. The
-statements are R-0242, R-0243 and R-0244 in the [theory register](../theory/index.md). For systems without inputs the number is known as the nested or
+statements are R-0242, R-0243, R-0244 and R-0340 in the [theory register](../theory/index.md). For systems without inputs the number is known as the nested or
 adapted distance (Backhoff-Veraguas et al. 2017); new and unpublished is only its form with inputs, disturbances and sets of probabilities.
 
 ## Two fans
@@ -190,6 +190,52 @@ If the ends of the chain can be compared directly, do that: the sum is often lar
 That the chances add up for three systems that run together is known (Lavaei, Soudjani and Zamani 2020, Prop. 3.6), and so is the sum of errors per step (Haesaert et
 al. 2017, Thm. 5).
 
+## A chain through a grid model
+
+A grid model says in which *cell* the state is. To compare it with a smaller model it has to show a value, so ddma lets it show the **centre of the cell**. The state is
+at most half a cell away from it, and this distance is added to the gap (R-0340).
+
+By hand: a room, two cells $[18, 20)$ and $[20, 22)$ with centres 19 and 21, so the room is at most 1 °C away from the centre. The small model always shows 20 °C.
+Both centres are 1 °C away from 20. In every step the room leaves the grid with 1 %. Within two steps this happens with $1 - 0.99^2 = 1.99\,\%$. So the room is ever more
+than $1 + 1 = 2$ °C away from 20 with at most 1.99 %.
+
+Now with a real system, $x^+ = 0.5 x$ + noise with standard deviation 1, a grid of 48 cells on $[-6, 6]$, and a small model with 12 states made by putting 4 cells together:
+
+```python
+from ddma.core.rectangular import RectangularPartition
+
+quiet = core.LinearSystem([[0.5]], [[0.0]], line, core.Box([0.0], [0.0]))
+real = core.StochasticSystem.from_nominal(quiet, core.GaussianNoise(std=1.0))
+X = RectangularPartition.uniform([-6], [6], [48])
+grid = core.markov_abstraction(real, X, core.FinitePointPartition([[0.0]]))
+
+one = core.relation_distance(grid, 5, points="inf")
+one.claim.cost.epsilon, one.claim.value  # 0.125, 0.122
+middle = one.claim.between.abstract  # the grid model that shows centres
+
+y = middle.output_map.points[:48, 0]  # the centres
+P = np.zeros((13, 1, 13))  # 12 states and the outside
+for q in range(48):  # the average of the rows of 4 neighbours
+    P[q // 4, 0] += np.bincount([*np.arange(48) // 4, 12], middle.model.row(q)) / 4
+small = core.FiniteStochasticSystem(
+    core.MarkovTransitions.from_dense(P),
+    output_space=line,
+    output_map=core.PointOutput([*[[v] for v in y.reshape(12, 4).mean(axis=1)], [np.nan]]),
+)
+two = core.random_distance(middle, small, "inf", 5, core.GapAbove(0.5), start=(24, 6))
+g = core.chain_distances(one, two.guarantee(24, 6))
+g.claim.cost.epsilon, g.claim.value  # 0.625, 0.357 = 0.122 + 0.234
+```
+
+The first number, 12.2 %, is the error of the grid model (2.6 % per step). With 96 cells it is 6.2 % and the chain gives 30.4 % for a gap above 0.5625.
+
+**Leaving the grid.** The outside of a grid shows nothing (a row of NaN). In the second step a run in which the grid model leaves while the small model does not counts as one with
+a gap above every limit. So the chance of leaving is already in the number, and nothing has to be subtracted for it when a goal is carried over (`real_end=0`). If the small model itself has a state
+for the outside, as here, the claim counts until it gets there (`claim.until`), and such a run must have counted as failed on the small model (`model_end_fails=True`).
+For averages this is not possible; `ends="stop"` stops counting at the end of either model, and then the chance of leaving has to be known separately.
+
+Any finite model that shows points can stand in the middle, for example the one of {class}`~ddma.methods.coupling_compensator.CompensatedRelation`.
+
 ## Limits
 
 - The exact numbers are for small models: one linear program per pair of states, choice of inputs and disturbance in each step, and for the largest gap also per
@@ -198,5 +244,7 @@ al. 2017, Thm. 5).
 - The controller's answer is not randomised. In rare cases a randomised answer would give a smaller distance.
 - Bounds for linear systems with Gaussian noise hold up to floating-point rounding, for noise without a cut-off, and for equations that hold at every state. In
   the 2-norm they are looser.
-- A chain from a real system over a grid model to a smaller finite model is not possible yet: the grid model shows numbers of cells, the real system its state.
+- A chain through a grid model is only as good as the error per step of the grid model, which adds up over the run. Grid models with *ranges* of probabilities have no such
+  error, but the second step then works only if a cell has at most about nine next cells with a range, which is rare for noise without a cut-off.
+- There is no ready controller for a chain through a grid model yet; the number says that one exists.
 - Not built yet: bounds for nonlinear systems.

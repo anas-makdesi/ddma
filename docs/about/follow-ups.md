@@ -87,6 +87,7 @@ Two points hold for many methods and are not repeated:
 | [Gracia et al. 2025](../methods/gracia2025efficient.md) | several interval sets per input; the four heated rooms (about 200 million transitions); bounds per group in the other methods with noise from samples |
 | [Haesaert et al. 2017](../methods/haesaert2017verification.md) | a choice of how the noises of the two systems are coupled |
 | [Jafarpour et al. 2025](../methods/jafarpour2025probabilistic.md) | Fig. 6 (its reference path is not printed); plans made with this bound from the start |
+| [Mazouz et al. 2026](../methods/mazouz2026piecewise.md) | functions that need no grid: quadratic and polynomial $V$ with a mean in the shared certificate check; the inputs chosen together with $V$ (Mazouz et al. 2025); a factor $\kappa < 1$ in the search; more than about 1,000 cells; the authors' toolbox for the rows that are not reproduced |
 | [Julius and Pappas 2009](../methods/julius2009approximations.md) | one matrix per mode for systems that switch at random; systems with inputs |
 | [Lahijanian et al. 2015](../methods/lahijanian2015formal.md) | a cross-check with IMPaCT or IntervalMDP.jl |
 | [Laurenti et al. 2021](../methods/laurenti2021formal.md) | temporal goals and targets at all times |

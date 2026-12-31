@@ -1,7 +1,7 @@
 # Control with an observer: a grid on the estimate (Apaza-Perez, Girard, Combastel and Zolghadri 2021)
 
 **Source:** `apazaperez2021symbolic` (IEEE Control Systems Letters 5(4), 2021; read as HAL hal-02995397), Thm. 3, eqs. (11), (12), (19) to (24), Prop. 4, Sec. IV. Theory register [R-0349](../theory/R-0349.md), item 5.
-The controller comes from Girard and Eqtami, "Least-violating symbolic controller synthesis for safety, reachability and attractivity specifications" (Automatica 2021; read as HAL hal-02533407).
+The controller comes from `girard2021least` (Automatica 127, 2021; read as HAL hal-02533407).
 **Code:** {mod}`ddma.core.estimators` ({class}`~ddma.core.BoundedErrorEstimator`, {func}`~ddma.core.build_estimate_abstraction`); reproduction `reproductions/lcss2021_apazaperez.py`; tests `tests/test_core_estimators.py`.
 
 Estimators in general are explained in {doc}`../guides/measurements`.

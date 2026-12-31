@@ -397,8 +397,6 @@ def test_input_vectors(switching):
         random_mode_abstraction(
             system, lambda s: vector_input_abstraction(s, GRID), product="intervals"
         )
-    with pytest.raises(NotImplementedError, match="time limit only"):
-        core.probability_bounds(free, None, target=goal)
 
 
 # ------------------------------------------------------------------ whole runs
