@@ -1,0 +1,56 @@
+{
+  "oscillation": {
+    "room": [
+      0.0142,
+      0.0232,
+      0.0014
+    ],
+    "worst": 0.0417,
+    "every rounding": [
+      -0.025,
+      0.021
+    ],
+    "k that works": 14,
+    "proven": [
+      2,
+      1
+    ],
+    "runs": {
+      "leave": 1.0,
+      "last": 35,
+      "unsafe": 0
+    }
+  },
+  "polynomial": {
+    "room": [
+      0.025,
+      0.015,
+      0.0015
+    ],
+    "worst": 0.2564,
+    "every rounding": [
+      -0.139,
+      0.123
+    ],
+    "proven": [
+      3,
+      1
+    ],
+    "runs": {
+      "leave": 1.0,
+      "last": 6,
+      "unsafe": 0
+    }
+  },
+  "pendulum": {
+    "proven": [
+      2,
+      1
+    ],
+    "runs": {
+      "leave": 1.0,
+      "last": 2,
+      "unsafe": 0
+    }
+  }
+}

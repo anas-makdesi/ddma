@@ -195,6 +195,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0325](R-0325.md) | k safe steps from every state of a set when the noise is only known from samples: count the samples that lead no state out | published, connecting steps elementary; Wu et al. 2026 (`wu2026pac`), Thm. 2; Dietrich et al. 2025 (`dietrich2025datadriven`), Thm. 1; Clopper and Pearson 1934 (`clopper1934use`) | {func}`~ddma.core.check_with_noise_samples`, {class}`~ddma.core.SeldomLeft`, {mod}`ddma.methods.noise_certificates` |
 | [R-0328](R-0328.md) | a nonlinear system settles at a point: the slopes between 0 and a box prove $V^+ \le \kappa V$ also at 0, for quadratic $V$ and linear feedback; a second function brings runs from farther away [connecting steps elementary] | published, connecting steps elementary; Serry et al. 2025 (`serry2025safe`), Props. 12, 14; Giesl and Hafstein 2014 (`giesl2014computation`), Thm. 2.10; Li, Hafstein and Kellett 2015 (`li2015computation`), Thm. 2.8 | {func}`~ddma.core.check_certificate` (rule `"slopes"`), {class}`~ddma.core.SettlesAt`, {mod}`ddma.methods.lyapunov_functions` |
 | [R-0331](R-0331.md) | one certificate per part of a network, joined by contracts; larger ellipsoids from what was proven before; why a small-gain condition is stronger than safety | published, connecting steps elementary; Saoud, Girard and Fribourg 2018 (`saoud2018composition`), Thm. 2; Chen et al. 2021 (`chen2021safety`), Thm. 2; Jagtap, Swikir and Zamani 2020 (`jagtap2020compositional`) | {mod}`ddma.methods.network_certificates` |
+| [R-0337](R-0337.md) | functions given by a formula or a neural network: how the inequality is proven with one multiplier per box; functions that may grow for some steps; why two printed functions fail; a target for the training | published, connecting steps elementary; Wooding, Zhang, Johnson and Lavaei 2026 (`wooding2026kinductive`), Prop. 6, Thm. 7; Edwards, Peruffo and Abate 2024 (`edwards2024fossil`), Sec. 2.4; So et al. 2024 (`so2024train`), Thm. 1 | {mod}`ddma.methods.neural_certificates`, {mod}`ddma.numerics.inequalities` |
 
 ## New results (statements kept private until published)
 
@@ -434,4 +435,5 @@ R-0322
 R-0325
 R-0328
 R-0331
+R-0337
 ```

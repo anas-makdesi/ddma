@@ -207,6 +207,22 @@ seldom.safety(10)  # ten steps, with probability at least 0.904
 
 $V$ and the level must be chosen without these samples. {doc}`../methods/wu2026pac` splits the samples and looks for $V$. The result is not a `Certificate`, because it speaks about a number of steps and a probability.
 
+## A neural network as function
+
+$V$ may be any formula. Take $x^+ = 0.5\,x + 0.4 \sin x$ on $[-3, 3]$ and a network with two neurons, $V(x) = 2 + \tanh(x - 1) - \tanh(x + 1)$. It grows with $|x|$: $V(0) = 0.48$, $V(1) = 1.04$, $V(3) = 1.96$. Since $|x^+| \le 0.9\,|x|$, no set $V \le \ell$ is ever left. ddma does not see this argument. It cuts $[-3, 3]$ into intervals, follows an affine function of $x$ through the step and the network, and proves each piece ([R-0337](../theory/R-0337.md)).
+
+```python
+from ddma.core import DiscreteTimeSystem
+from ddma.methods.neural_certificates import CertificateNetwork
+
+bent = DiscreteTimeSystem(lambda x, u, w: 0.5 * x + 0.4 * np.sin(x), Box([-3], [3]), none)
+net = CertificateNetwork([[[1], [1]], [[1, -1]]], [[-1, 1], [2]], ["tanh"])
+small = check_certificate(bent, net, barrier_decrease(1.0))
+small.rule  # 'expressions'
+```
+
+{doc}`../methods/wooding2026kinductive` trains such a network, with the failing states of one proof as new samples for the next training, and lets $V$ grow for some steps if it comes back.
+
 ## A network: one function per part
 
 Two rooms warm each other: $x_1^+ = 0.5\,x_1 + 0.25\,x_2 + d_1$ with $|d_1| \le 1$, and the same for $x_2$. Each promises $|x_i| \le 4$. Room 1 then reaches at most $2 + 1 + 1 = 4$, so it keeps its promise, and so does room 2. Neither can be the first to break it, so nobody ever does. {func}`~ddma.methods.network_certificates.certify_network` checks one part at a time, so the work grows with the number of different parts and not with the size of all of them together; {func}`~ddma.methods.network_certificates.find_certificates` looks for ellipsoids and feedbacks. See {doc}`../methods/jagtap2020compositional` and [R-0331](../theory/R-0331.md).
@@ -238,6 +254,7 @@ The order matters. "Some concrete input" may depend on the abstract input before
 | `"pieces"` | `BoxUnion`, a set made of boxes ($\kappa = 0$) | one system with `successor_box`; no controller, `SomeInput()` or `PieceInputs` | one step per box; for a monotone system one step per corner, and then exact |
 | `"samples"` | polynomial, `Quadratic`, `MaxAffine` | known only from single steps and slope limits (`SystemFromSamples`), with an affine or polynomial controller or free inputs | a lower bound of the slack; no equality; few dimensions |
 | `"slopes"` | `Quadratic`, $V^+ \le \kappa V$ with nothing added | one nonlinear system that rests at 0 and has slope limits (`PolynomialSystem`, `SystemWithSlopes`), with $u = K x$ | proven also at 0 itself; few dimensions, no disturbance |
+| `"expressions"` | `ExpressionFunction`: a formula in NumPy, for example a neural network | linear, or `dynamics` written in NumPy, with a controller of the same kind or free inputs; also pairs | a lower bound of the slack; no equality; few dimensions |
 | `"boxes"` | anything with `V(z)` and `bounds(lo, hi)`, for example `Quadratic` | anything with `successor_box`, also models learned from data | a lower bound of the slack; needs a bounded state set and few dimensions |
 
 The rule is chosen automatically (in at most 6 dimensions the slopes and the boxes are also tried when the matrix, the sums of squares or the slopes do not succeed), and {func}`~ddma.core.register_certificate_rule` adds one. If a condition is not proven, {class}`~ddma.core.CertificateNotProven` holds the slacks and, when one was found, a state where it fails. Without such a state nothing is refuted. The boxes cannot prove an inequality that is tight on a whole region; give it a little room (a larger $c$).
@@ -256,4 +273,4 @@ Three conditions are checked: the inequality, that the next state stays in the s
 
 ## Not yet
 
-Continuous time in the shared check (`Decrease` itself has it), inequalities about a mean in the shared check, quadratic functions with `SomeInput()`, settling at a point slower than every rate $\kappa^k$ (as for $x^+ = x - x^3$), and the search for $V$ with neural networks.
+Continuous time in the shared check (`Decrease` itself has it), inequalities about a mean in the shared check, quadratic functions with `SomeInput()`, and settling at a point slower than every rate $\kappa^k$ (as for $x^+ = x - x^3$).

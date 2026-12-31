@@ -155,6 +155,7 @@ from .events import (
     event_system,
 )
 from .exponential import ExponentialOutOfRange, linear_flow, matrix_exponential
+from .expression_check import ExpressionFeedback, ExpressionFunction
 from .factored import FactoredTransitions
 from .falsify import Counterexample, FalsificationReport, check_relation
 from .families import (
@@ -632,6 +633,8 @@ __all__ = [
     "CertificateProblem",
     "Ellipsoid",
     "Evidence",
+    "ExpressionFeedback",
+    "ExpressionFunction",
     "MaxAffine",
     "PolynomialFeedback",
     "PolynomialFunction",

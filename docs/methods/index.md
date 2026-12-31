@@ -147,5 +147,6 @@ rickard2026datadriven
 wu2026pac
 giesl2014computation
 jagtap2020compositional
+wooding2026kinductive
 bound-estimators
 ```

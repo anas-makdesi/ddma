@@ -1334,6 +1334,7 @@ def check_certificate(
                 "with SomeInput() and kappa = 0, 'pieces' a BoxUnion V, kappa = 0 and one system "
                 "with successor_box, 'samples' one SystemFromSamples and a polynomial or MaxAffine "
                 "V, 'slopes' a Quadratic V with c = 0 and one nonlinear system that rests at 0, "
+                "'expressions' an ExpressionFunction and systems written in NumPy, "
                 "'boxes' needs V.bounds and systems with successor_box"
             )
     elif rule not in _RULES:
@@ -1708,6 +1709,8 @@ class Certificate:
                 return math.inf if math.isnan(top) else top
         if isinstance(self.V, PolynomialFunction):
             return self._value_range(S)[1]
+        if hasattr(self.V, "largest_in"):
+            return self.V.largest_in(Box(*_finite_box(_hull(S), "set")))
         lo, hi = _hull(S).lo, _hull(S).hi
         if not getattr(self.V, "unbounded_boxes", False):
             lo, hi = _finite_box(_hull(S), "set")
