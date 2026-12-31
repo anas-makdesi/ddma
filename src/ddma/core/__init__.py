@@ -141,6 +141,16 @@ from .dynamics import (
 )
 from .ellipsoid import Ellipsoid
 from .energy import EnergyBound, EnergyDistance, signal_energy
+from .estimators import (
+    BoundedErrorEstimator,
+    EstimateSensor,
+    EstimatingController,
+    Estimator,
+    KnowledgeEstimator,
+    LastReading,
+    LinearEstimator,
+    build_estimate_abstraction,
+)
 from .events import (
     AnyMoment,
     ChangeTrigger,
@@ -155,6 +165,7 @@ from .events import (
     event_system,
 )
 from .exponential import ExponentialOutOfRange, linear_flow, matrix_exponential
+from .expression_check import ExpressionFeedback, ExpressionFunction
 from .factored import FactoredTransitions
 from .falsify import Counterexample, FalsificationReport, check_relation
 from .families import (
@@ -235,6 +246,7 @@ from .guarantees import (
     ReachSetInclusion,
     RelationHolds,
     SatisfiedForMostStates,
+    SatisfiedForSteps,
     SatisfiedOnNewRun,
     SatisfiedWithProbability,
     SettlesAt,
@@ -337,6 +349,21 @@ from .noise_check import (
 )
 from .observation import Observation, seen_by
 from .partitions import BoxCells, FinitePointPartition, Partition
+from .plans import (
+    NoSafePlan,
+    PlanEnd,
+    PlanExists,
+    PlanningController,
+    PlanningStep,
+    PlanNotProven,
+    PlanStep,
+    ProvenPlan,
+    SafeEnd,
+    SetPlan,
+    check_plan,
+    plan_rules,
+    register_plan_rule,
+)
 from .polynomial_system import PolynomialFeedback, PolynomialFunction, PolynomialSystem
 from .polytope import Polytope, as_polytope
 from .probability_errors import (
@@ -632,6 +659,8 @@ __all__ = [
     "CertificateProblem",
     "Ellipsoid",
     "Evidence",
+    "ExpressionFeedback",
+    "ExpressionFunction",
     "MaxAffine",
     "PolynomialFeedback",
     "PolynomialFunction",
@@ -662,6 +691,20 @@ __all__ = [
     "register_certificate_rule",
     "SettlesAt",
     "SettlesIn",
+    "SatisfiedForSteps",
+    "NoSafePlan",
+    "SetPlan",
+    "PlanEnd",
+    "PlanExists",
+    "PlanNotProven",
+    "PlanStep",
+    "PlanningController",
+    "PlanningStep",
+    "ProvenPlan",
+    "SafeEnd",
+    "check_plan",
+    "plan_rules",
+    "register_plan_rule",
     "Decrease",
     "barrier_decrease",
     "run_bound",
@@ -790,6 +833,14 @@ __all__ = [
     "KnowledgeAbstraction",
     "KnowledgeController",
     "build_knowledge_abstraction",
+    "BoundedErrorEstimator",
+    "EstimateSensor",
+    "EstimatingController",
+    "Estimator",
+    "KnowledgeEstimator",
+    "LastReading",
+    "LinearEstimator",
+    "build_estimate_abstraction",
     "ReadingLosses",
     "MeasuredOracle",
     "Measurement",

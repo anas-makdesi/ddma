@@ -2566,6 +2566,44 @@ Each part is proven alone against what its neighbours promise (R-0331); see
 .. autoclass:: ddma.methods.network_certificates.CertifiedPart
    :members: make, certify_contract
 
+Barrier functions with one value per cell (``ddma.methods.piecewise_barriers``)
+--------------------------------------------------------------------------------
+
+Random systems: a function with one value per cell of a grid bounds the chance of becoming unsafe
+(Mazouz et al. 2026; R-0334); see :doc:`../methods/mazouz2026piecewise`.
+
+.. automodule:: ddma.methods.piecewise_barriers
+   :no-members:
+
+.. autofunction:: ddma.methods.piecewise_barriers.find_barrier
+.. autofunction:: ddma.methods.piecewise_barriers.check_barrier
+.. autoclass:: ddma.methods.piecewise_barriers.PiecewiseBarrier
+   :members: probability, safety, to_dict
+
+Neural networks as certificate functions (``ddma.methods.neural_certificates``)
+--------------------------------------------------------------------------------
+
+A search by training and a proof that does not trust it (R-0337); see
+:doc:`../methods/wooding2026kinductive`.
+
+.. automodule:: ddma.methods.neural_certificates
+   :no-members:
+
+.. autofunction:: ddma.methods.neural_certificates.find_barrier
+.. autofunction:: ddma.methods.neural_certificates.find_safe_set
+.. autofunction:: ddma.methods.neural_certificates.check_k_inductive
+.. autoclass:: ddma.methods.neural_certificates.KInductiveCertificate
+   :members: level, safety, to_dict
+.. autoclass:: ddma.methods.neural_certificates.CertificateNetwork
+   :members: n_parameters, shifted, to_dict, from_dict
+.. autoclass:: ddma.methods.neural_certificates.ClippedFeedback
+   :members: to_dict
+.. autofunction:: ddma.methods.neural_certificates.linear_feedback
+.. autofunction:: ddma.methods.neural_certificates.best_feedback
+.. autofunction:: ddma.methods.neural_certificates.system_from_run
+.. autoclass:: ddma.methods.neural_certificates.SystemFromRun
+   :members: guarantee
+
 Polynomial certificates (``ddma.methods.polynomial_certificates``)
 -------------------------------------------------------------------
 
@@ -2744,6 +2782,16 @@ Taylor models (``ddma.numerics.taylor``)
 .. autoexception:: ddma.numerics.taylor.EnclosureError
 .. autoclass:: ddma.numerics.taylor.TaylorModel
    :members: range, sum, reshape
+
+Inequalities on boxes (``ddma.numerics.inequalities``)
+------------------------------------------------------
+
+.. automodule:: ddma.numerics.inequalities
+   :no-members:
+
+.. autofunction:: ddma.numerics.inequalities.prove_nonpositive
+.. autofunction:: ddma.numerics.inequalities.largest_value
+.. autoclass:: ddma.numerics.inequalities.Proof
 
 Certificates (``ddma.numerics.certificates``)
 ---------------------------------------------
@@ -3327,7 +3375,7 @@ What a finite random model proves about a random system (wave 6; see
 .. autoclass:: ddma.core.ModeTransitions
    :members: mean, row, chances, landing, split, to_intervals, support
 .. autoclass:: ddma.core.ModeVectorTransitions
-   :members: input_set, best_input, highest_mean, input_mean, numbered
+   :members: input_set, inputs_at, landing, best_input, highest_mean, input_mean, numbered
 .. autoclass:: ddma.core.ModeAndCell
    :members: abstract_state, lift, set_masks, next_law
 .. autoclass:: ddma.core.JumpInputs
@@ -3871,6 +3919,10 @@ Certificate functions of one system or of two (see :doc:`../guides/certificates`
    :members: chance, steps, contains, inside, safety, to_dict
 .. autofunction:: ddma.core.failure_bound
 .. autofunction:: ddma.core.noise_samples_needed
+.. autoclass:: ddma.core.ExpressionFunction
+   :members: bounds, largest_in, to_dict
+.. autoclass:: ddma.core.ExpressionFeedback
+   :members: answer, bounds, to_dict
 .. autoclass:: ddma.core.SystemWithSlopes
    :members: slope_box, successor_box, rests_at_zero, guarantee
 .. autoclass:: ddma.core.SystemFromSamples
@@ -3905,6 +3957,31 @@ Sets made of boxes, and controllers given box by box:
    :members: contains, value, in_words, to_dict
 .. autoclass:: ddma.core.CellSet
    :members: contains
+
+Plans with a proof, and planning again at every step (see :doc:`../guides/planning`):
+
+.. automodule:: ddma.core.plans
+   :no-members:
+.. autoclass:: ddma.core.SetPlan
+   :members: forward, steps, rest, to_dict
+.. autofunction:: ddma.core.check_plan
+.. autoclass:: ddma.core.ProvenPlan
+   :members: steps, contains, answer, to_dict
+.. autoexception:: ddma.core.PlanNotProven
+.. autoclass:: ddma.core.PlanEnd
+   :members: enter, contains, answer
+.. autoclass:: ddma.core.SafeEnd
+   :members: enter, contains, answer
+.. autoclass:: ddma.core.PlanningController
+   :members: propose, step, act, reset, starts, guarantee
+.. autoclass:: ddma.core.PlanningStep
+.. autoexception:: ddma.core.NoSafePlan
+.. autoclass:: ddma.core.PlanExists
+   :members: contains, plan_from, guarantee, dim
+.. autoclass:: ddma.core.PlanStep
+.. autofunction:: ddma.core.register_plan_rule
+.. autofunction:: ddma.core.plan_rules
+.. autoclass:: ddma.core.SatisfiedForSteps
 
 Contracts between the parts of a network (see :doc:`../guides/composition`):
 
@@ -4103,6 +4180,26 @@ Controllers that remember their readings (core requirement 1, CR-6, step 2):
    :members: n_states, n_inputs, enabled, finite_transitions, boxes, inside, meeting, reading_cell, update, update_lost, relation, guarantee, method_parameters
 .. autoclass:: ddma.core.KnowledgeController
    :members: guarantee, seen, start, observe, in_domain, knows_reached, choose, closed_loop, guaranteed
+
+Controllers that act on an estimate of the state:
+
+.. automodule:: ddma.core.estimators
+   :no-members:
+.. autoclass:: ddma.core.Estimator
+   :members: start, update, fitting, describe, to_dict
+.. autoclass:: ddma.core.EstimateSensor
+   :members: reading_box, read, to_dict
+.. autoclass:: ddma.core.LastReading
+   :members: start, update, fitting
+.. autoclass:: ddma.core.BoundedErrorEstimator
+   :members: start, update, fitting, assumption
+.. autoclass:: ddma.core.LinearEstimator
+   :members: design, start, update, fitting, next_estimates, error_after, settling_steps, assumption
+.. autoclass:: ddma.core.KnowledgeEstimator
+   :members: start, update, fitting
+.. autofunction:: ddma.core.build_estimate_abstraction
+.. autoclass:: ddma.core.EstimatingController
+   :members: guarantee, start, observe, fitting, in_domain, knows_reached, choose, closed_loop
 
 Symmetries (core requirement 11, CR-10):
 

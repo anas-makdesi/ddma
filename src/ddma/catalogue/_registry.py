@@ -63,6 +63,7 @@ BUILTIN_RECIPES: tuple[str, ...] = (
     "ddma.methods.msm_recipe",
     "ddma.methods.multilayer_recipe",
     "ddma.methods.neural_abstraction_recipe",
+    "ddma.methods.neural_certificates_recipe",
     "ddma.methods.network_compression_recipe",
     "ddma.methods.neural_regions_recipe",
     "ddma.methods.network_transitions_recipe",
