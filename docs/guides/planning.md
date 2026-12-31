@@ -41,6 +41,21 @@ If the library gives only inputs, `SetPlan.forward(system, start, rules)` comput
 
 A rule may depend on the state: `AffineFeedback(K, k0)` is $u = K x + k_0$. This matters. With fixed inputs the sets of this system get wider at every step ($1, 1.8, 2.44, \dots$), and after three steps they do not fit into $[10, 12]$ any more. With $u = v - 0.4\,x$ the widths are $1, 1.4, 1.56, \dots$ and stay below 1.67.
 
+A plan can also bring its own end. With `SetPlan(sets, rules, loop=j)` the last set must lie in set number $j$, and from then on the rules $j, j + 1, \dots$ are repeated ([R-0394](../theory/R-0394.md)). No certificate is needed, but a little room is: such a plan gets no allowance for rounding.
+
+```python
+from ddma.core import PieceInputs
+
+double = LinearSystem(  # x+ = 2x + u + w
+    [[2.0]], [[1.0]], Box([-8], [8]), Box([-4], [4]), E=[[1.0]], disturbance=Box([-0.4], [0.4])
+)
+edges = np.array([[-1.0], [-0.5], [0.0], [0.5], [1.0]])
+u = [[1.5], [0.5], [-0.5], [-1.5]]
+four = PieceInputs(edges[:-1], edges[1:], u, u)  # one input in each quarter of [-1, 1]
+kept = Box([-1], [1])
+check_plan(double, SetPlan([Box([1.5], [1.5]), kept, kept], [[-3.0], four], loop=1))
+```
+
 ## The controller
 
 A planner is any function that takes the state and returns a `SetPlan`, or None. This one asks SciPy for the least total input over four steps:
@@ -85,6 +100,12 @@ step.input, step.source  # the first input, "new"
 Every plan is checked before it is used. If the planner raises an error, finds nothing, or returns a plan that is not proven, the controller uses the rest of the old plan (`source` is `"old"`) and after that the safe end (`"end"`). `step.why` keeps the reason. So one proven plan at the start is enough for a run that is safe for ever.
 
 The proof rests on the model, on the limits of the disturbance and on an exact measurement of the state. If the state is found where the old plan excludes it, one of these is wrong. The controller then sets `step.unexpected`, and raises {class}`~ddma.core.NoSafePlan` if there is no new plan either. It does not limit the time of the planner: set a time limit in the library.
+
+Without `end`, the planner must return plans with a `loop`. That works only for a system that stays the same: with another model at each step (below) a `loop` is refused.
+
+## A planner without a grid
+
+For monotone and mixed-monotone systems ddma has a planner: {class}`~ddma.methods.monotone_mpc.BoxPlanner` (Heinlein, Subramanian and Lucia 2025, page {doc}`/methods/heinlein2025robust`). It finds a chain of boxes, cuts each box into a few pieces with one input each, and ends in a box that is kept. It needs CasADi: `pip install "ddma[mpc]"`.
 
 ## From where is it safe?
 
@@ -183,6 +204,8 @@ With `me(-1.4)` in place of `announced` the plan is refused. The proof holds as 
 
 For **models learned from dated measurements** ([changing systems](changing-systems.md)), build one model per step with `valid_dates=(t, t)` and use `DataDrivenSystem(X, U, model=model.on_boxes())`. A model is refused for a step outside of its period. The argument `dates=(d, p)` of the schedule says that step $t$ starts at the date $d + p\,t$.
 
+A planner that learns an unknown push during the run is in {doc}`../methods/bujarbaruah2019adaptive`.
+
 The statements, and what is not proven, are in [R-0382](../theory/R-0382.md).
 
 ## How a step is proven
@@ -196,4 +219,4 @@ The statements, and what is not proven, are in [R-0382](../theory/R-0382.md).
 
 ## Not yet
 
-A safe set that differs from step to step, sensor errors, random disturbances with a probability, a proof that the state *arrives* somewhere, continuous time between the steps, and planning methods from the literature: ddma has no planner of its own.
+A safe set that differs from step to step, sensor errors, random disturbances with a probability, continuous time between the steps, and further planning methods from the literature. For linear systems, also those known only from measurements, {doc}`/methods/farjadnia2024robust` brings its own planner and proves when the state arrives; for other systems there is no proof yet that the state *arrives* somewhere.

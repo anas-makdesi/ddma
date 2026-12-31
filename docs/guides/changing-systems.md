@@ -49,7 +49,7 @@ controller.guarantee.valid_dates()  # ValidDates(first=20.0, last=40.0)
 controller.guarantee.describe()  # "... for steps that start from 20 until 40"
 ```
 
-A measurement counts with a margin: the largest change that is possible between its date and any date of the period. So the model holds at every date of the period, and every method that takes such a model works with it. It works with all five versions of the model and with readings that have an error (`v_error`). The statement is new and unpublished, with a proof checked inside this project (R-0248 in the [theory register](../theory/index.md)); for linear systems with a changing offset it is published (Bujarbaruah et al. 2019, Assumption 1 and eq. (6)).
+A measurement counts with a margin: the largest change that is possible between its date and any date of the period. So the model holds at every date of the period, and every method that takes such a model works with it. It works with all five versions of the model and with readings that have an error (`v_error`). The statement is new and unpublished, with a proof checked inside this project (R-0248 in the [theory register](../theory/index.md)); for linear systems with a changing offset it is published (Bujarbaruah et al. 2021, Assumption 1 and eq. (6)).
 
 What the end means:
 
@@ -127,6 +127,10 @@ t = monitor.times()  # for the next model
 | with dates and the limit | never | 1.3 m |
 
 This is a simulation of one made-up car, not a proof.
+
+## A known system with an unknown push
+
+If you know the system up to an offset that drifts (the slope of a road), you can also plan ahead with what is known about it: {doc}`Bujarbaruah et al. 2021 <../methods/bujarbaruah2019adaptive>`. At $x = 0$ the input 0 leads to 0.45, with a noise of 0.1. So the offset was at least 0.35, and if it changes by at most 0.05 per step, it is at least 0.30 now and at least 0.25 one step later.
 
 ## What it can't do
 

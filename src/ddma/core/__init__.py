@@ -176,6 +176,13 @@ from .controller.refinement import (
     tracking_controller,
 )
 from .controller.sensors import NoisySensor, SensedAbstraction, reading_ranges, sensed_abstraction
+from .controller.small_estimates import (
+    EstimatedEquation,
+    EstimatedStates,
+    RunningEstimate,
+    SeenSmallSystem,
+    see_small_system,
+)
 from .finite_model.factored import FactoredTransitions
 from .finite_model.families import (
     AbstractionFamily,
@@ -351,7 +358,9 @@ from .guarantee.guarantees import (
     ErrorBound,
     ExpectedCost,
     Guarantee,
+    JointGoalKept,
     ModelContainment,
+    NeverBlocked,
     NoController,
     PairInequality,
     ProbabilityError,
@@ -368,6 +377,7 @@ from .guarantee.guarantees import (
     ValueBounds,
 )
 from .guarantee.small_systems import (
+    LastInputs,
     SlowPatterns,
     SmallStarts,
     SmallSystem,
@@ -389,6 +399,7 @@ from .network.contracts import (
     falsify_contracts,
 )
 from .network.interconnection import (
+    Coupling,
     LinearCoupling,
     Network,
     finest_parts,
@@ -582,6 +593,7 @@ from .system.noise import (
     UniformNoise,
     clopper_pearson,
 )
+from .system.pipe import PipeFlow, PipeProfiles
 from .system.players import Players
 from .system.polynomial_system import PolynomialFeedback, PolynomialFunction, PolynomialSystem
 from .system.preview import PreviewAutomaton, PreviewBroken, PreviewPhase, PreviewWatch
@@ -617,6 +629,7 @@ from .system.symmetry import (
 )
 from .system.systems import (
     DataDrivenSystem,
+    DirectOutput,
     FiniteTransitionSystem,
     GridFiniteSystem,
     PointOutput,
@@ -650,11 +663,19 @@ __all__ = [
     "SlowPatterns",
     "SmallStarts",
     "SmallSystem",
+    "EstimatedEquation",
+    "EstimatedStates",
+    "RunningEstimate",
+    "SeenSmallSystem",
+    "see_small_system",
     "SmallSystemRule",
     "register_small_system_rule",
     "small_system",
     "small_system_rules",
     "HeatedRod",
+    "PipeFlow",
+    "PipeProfiles",
+    "LastInputs",
     "PatternExpansion",
     "RodProfiles",
     "RodState",
@@ -732,7 +753,9 @@ __all__ = [
     "SettlesAt",
     "SettlesIn",
     "SatisfiedForSteps",
+    "NeverBlocked",
     "SatisfiedWithPromises",
+    "JointGoalKept",
     "Players",
     "PromisedGoal",
     "goal_given_promises",
@@ -924,6 +947,7 @@ __all__ = [
     "cell_set_tests",
     "induced_norm",
     "maps_cone",
+    "Coupling",
     "LinearCoupling",
     "Modes",
     "Network",
@@ -1094,6 +1118,7 @@ __all__ = [
     "GridFiniteSystem",
     "FiniteTransitionSystem",
     "PointOutput",
+    "DirectOutput",
     "ScaledOutput",
     "FunctionalWitness",
     "Guarantee",
