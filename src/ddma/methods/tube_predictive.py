@@ -180,7 +180,7 @@ def error_tube(A_K, errors: Box, share: float = 0.1, max_terms: int = 200) -> Zo
     :math:`A_K^\\kappa Z_0 \\subseteq \\theta Z_0` (`farjadnia2024robust`, Prop. 1, after Raković;
     the centre is moved so that the box need not contain 0 [elementary]). :math:`\\kappa` is the
     first number with :math:`\\theta \\le` ``share``: a smaller one gives a tighter tube with more
-    generators. The set is enlarged by a millionth, so that the inclusion holds with room."""
+    generators. The set is enlarged by a ten-thousandth, so that the inclusion holds with room."""
     A = np.atleast_2d(np.asarray(A_K, float))
     n = len(A)
     if not 0 < share < 1:
@@ -195,7 +195,7 @@ def error_tube(A_K, errors: Box, share: float = 0.1, max_terms: int = 200) -> Zo
         power = power @ A
         theta = float(np.max(np.abs(power) @ r / r))
         if theta <= share:
-            G = np.hstack(terms) * (1 + 1e-6) / (1 - theta)
+            G = np.hstack(terms) * (1 + 1e-4) / (1 - theta)
             if n == 1:
                 G = np.abs(G).sum(keepdims=True)
             return Zonotope(np.linalg.solve(np.eye(n) - A, c), G)
@@ -240,8 +240,9 @@ def _tube_rows(A_K, errors: Box, tube: Zonotope, P, K, max_rounds: int = 1000) -
             raise TubeNotFound(f"the corners of the tube were not found: {exc}") from exc
         new = np.max(corners @ (H @ A_K).T, axis=0) + push
         if np.all(new <= k * (1 + 1e-9)):
-            k, corners = k * (1 + 1e-5), corners * (1 + 1e-5)
-            return Polytope(H, k + H @ c), corners + c
+            wide, points = k * (1 + 1e-4), corners * (1 + 1e-4)
+            if np.all(np.max(points @ (H @ A_K).T, axis=0) + push < wide * (1 - 1e-12)):
+                return Polytope(H, wide + H @ c), points + c
         k = np.maximum(k, new)
         if not np.max(k / push) < 1e9:
             break
@@ -460,6 +461,8 @@ def _wider(system: ErrorModel) -> ErrorModel:
     the limits. A thinner tube would be below the errors of the solver, and with a side of width
     zero the errors would never fit into a part of the box."""
     e, size = system.errors, _size(system.state_space)
+    if np.min(size) == 0:
+        raise TubeNotFound("the limits leave no room for a tube: one state may only be 0")
     r = (e.hi - e.lo) / 2
     more = np.maximum(max(1e-5, 1e-3 * float(np.max(r / size))) * size - r, 0)
     return replace(system, disturbance=Box(e.lo - more, e.hi + more))
@@ -632,7 +635,7 @@ class TubeStep:
     the state lies in the tube around it; ``cost``: what the nominal plan still costs (None at
     the end); ``why``: why there is no new plan; ``unexpected``: the state is outside the tube, so
     the noise bound, the experiment's data or the measurement is wrong. The controller then plans
-    from the present state, and what was proven no longer counts."""
+    from the present state (``NoSafePlan`` if it can't), and what was proven no longer counts."""
 
     input: np.ndarray
     source: str
@@ -701,15 +704,13 @@ class TubeController:
             offset = x - self._states[self._k]
             room = 1e-9 * (np.abs(H) @ _size(d.safe) + np.abs(k))
             unexpected = not np.all(H @ offset <= k + room)
-        if unexpected:  # what was planned no longer counts
+        if unexpected:  # what was planned no longer counts, so nobody may fall back on it
             self._wrong, self._states, self._at_end = True, None, False
+            self._inner.reset()
         out = self._inner.step(x)
         if out.source == "new":
             self._states, self._inputs, self._k = *self._new, 0
             self._at_end = len(self._inputs) == 0
-        elif self._states is None:  # the end set still holds the state
-            self._states, self._inputs = (x - d.corners.mean(axis=0))[None], np.zeros((0, 0))
-            self._k, self._at_end = 0, True
         elif out.source == "end" and not self._at_end:  # the old plan is used up
             self._states, self._k, self._at_end = self._states[-1:], 0, True
         elif not self._at_end and d.distance(self._states[self._k]) <= d.alpha:
@@ -731,7 +732,7 @@ class TubeController:
         self._time += 1
         source = "end" if self._at_end else out.source
         why = "" if self._at_end and not unexpected else out.why
-        return TubeStep(out.input, source, nominal, cost, why, unexpected or out.unexpected)
+        return TubeStep(out.input, source, nominal, cost, why, unexpected)
 
     def act(self, x) -> np.ndarray:
         """The input for the state ``x`` (:meth:`step`)."""
@@ -775,7 +776,8 @@ class TubeController:
             results=("R-0398",),
             depends_on=(self.guarantee,),
             note="the distance of the state to the tube around the set-point, in the norm of P; "
-            "rounding in the cost is not counted",
+            "rounding in the cost is not counted, and the end rule must be taken when it is due "
+            "(design_tube leaves room for that)",
         )
 
 
@@ -865,9 +867,9 @@ class SafeStarts:
         faces = ConvexHull(self.vertices / size).simplices
         x0, u0 = self.vertices.mean(axis=0), self.inputs.mean(axis=0)
         edges = np.swapaxes(self.vertices[faces] - x0, 1, 2)
-        solid = np.linalg.cond(edges / size[:, None]) < 1e10  # thin faces: see _mixture
+        solid = np.linalg.cond(edges / size[:, None]) < 1e5  # thin faces: see _mixture
         gains = np.swapaxes(self.inputs[faces] - u0, 1, 2)
-        return x0, u0, np.linalg.inv(edges[solid]), gains[solid]
+        return x0, u0, edges[solid], np.linalg.inv(edges[solid]), gains[solid]
 
     def _mixture(self, x) -> np.ndarray:
         """The input for a state at a face too thin for :meth:`answer`: a linear program finds the
@@ -896,13 +898,15 @@ class SafeStarts:
         rows = np.atleast_2d(x)
         if not np.all(self.contains(rows)):
             raise ValueError("the state is not in the set")
-        x0, u0, inverse, gains = self._parts
+        x0, u0, edges, inverse, gains = self._parts
         weights = np.einsum("fij,rj->rfi", inverse, rows - x0)
         face = np.argmax(np.min(weights, axis=2), axis=1)
         weights = weights[np.arange(len(rows)), face]
         U = self.design.system.input_space
         u = u0 + np.einsum("rij,rj->ri", gains[face], weights)
-        for i in np.flatnonzero(np.min(weights, axis=1) < -1e-12):
+        miss = np.abs(np.einsum("rij,rj->ri", edges[face], weights) - (rows - x0))
+        miss = np.max(miss / _size(self.design.safe), axis=1)
+        for i in np.flatnonzero((np.min(weights, axis=1) < -1e-12) | (miss > 1e-13)):
             u[i] = self._mixture(rows[i])
         u = np.clip(u, U.lo, U.hi)
         return u[0] if x.ndim == 1 else u

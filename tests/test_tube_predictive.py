@@ -39,13 +39,13 @@ def test_the_example_by_hand():
     the tube is [-0.3, 0.3] and the nominal plan keeps |x_n| <= 1.7, |u_n| <= 0.7."""
     d = line()
     assert np.allclose([d.system.errors.lo, d.system.errors.hi], [[-0.3], [0.3]], atol=1e-9)
-    assert np.allclose(d.half_widths, 0.3, atol=1e-5) and np.allclose(d.corners.mean(axis=0), 0)
+    assert np.allclose(d.half_widths, 0.3, atol=1e-4) and np.allclose(d.corners.mean(axis=0), 0)
     limits = np.array(d.nominal_limits).ravel()
-    assert np.allclose(limits, [-1.7, 1.7, -0.7, 0.7], atol=1e-5)
+    assert np.allclose(limits, [-1.7, 1.7, -0.7, 0.7], atol=1e-4)
     # P = Q + K'RK = 2, Q = 1: the squared distance halves at least (here it is 0 at once)
     assert d.P[0, 0] == pytest.approx(2, abs=1e-5) and d.q == pytest.approx(0.5, abs=1e-5)
     # |K (x - x_s)| <= 0.7 on {2 x^2 <= alpha}: alpha = 0.98, and one percent is left free
-    assert d.alpha == pytest.approx(0.98 * 0.99, abs=1e-4)
+    assert d.alpha == pytest.approx(0.98 * 0.99, abs=1e-3)
 
 
 @pytest.mark.parametrize("sign", [1, -1])
@@ -58,7 +58,7 @@ def test_a_start_on_the_limit_with_the_worst_system(sign):
         if k == 0:
             assert s.source == "new" and s.input[0] == pytest.approx(-sign, abs=1e-4)
             first = c.settles(0.05).claim.steps
-        assert abs(x[0] - s.nominal[0]) <= 0.3 + 1e-6 and U.contains(s.input)
+        assert abs(x[0] - s.nominal[0]) <= 0.3 + 1e-4 and U.contains(s.input)
         x = 1.1 * x + s.input + 0.1 * sign
         assert X.contains(x)
     assert s.source == "end" and s.cost is None and s.why == ""
@@ -91,6 +91,8 @@ def test_refusals():
         design_tube(None, W, X, U, models=LINE, K=[[1.0, 0.0]])
     with pytest.raises(ValueError, match="R must be positive"):
         line(R=[[0.0]])
+    with pytest.raises(TubeNotFound, match="may only be 0"):
+        design_tube(None, W, Box([0], [0]), U, models=LINE)
     with pytest.raises(ValueError, match="share"):
         line(share=1.0)
     with pytest.raises(ValueError, match="at least one step"):
@@ -253,7 +255,7 @@ def test_a_state_outside_the_tube_is_reported():
     c = TubeController(d)
     c.step([0.0])
     s = c.step([0.9])  # 0.3 is the most that the noise allows
-    assert s.unexpected and abs(s.nominal[0] - 0.9) <= 0.3 + 1e-6
+    assert s.unexpected and abs(s.nominal[0] - 0.9) <= 0.3 + 1e-4
     with pytest.raises(CertificateNotProven, match="left the tube"):
         c.settles(0.05)
     assert not c.step(1.0 * np.array([0.9]) + s.input).unexpected
@@ -262,6 +264,58 @@ def test_a_state_outside_the_tube_is_reported():
     c.reset()
     c.step([0.0])
     assert c.settles(0.05).claim.steps >= 0
+
+
+def test_one_wrong_reading_and_a_failing_solver(monkeypatch):
+    """The old plan is not used again after a state outside the tube, and nothing is mislabelled."""
+    c = TubeController(line())
+    c.step([1.9])
+    with pytest.raises(NoSafePlan):
+        c.step([5.0])
+    with monkeypatch.context() as m:
+        m.setattr(TubeDesign, "plan", lambda self, x: None)
+        with pytest.raises(NoSafePlan):
+            c.step([0.9])
+    s = c.step([0.9])
+    assert s.source != "old" and not c.step([0.9 + s.input[0]]).unexpected
+
+
+def test_no_input_beyond_the_limits_after_a_wrong_state():
+    """States of size 1 and inputs of size 1e9: the tolerance of the inputs is none of the state."""
+    M = known([[1.5, 1e-9]])
+    d = design_tube(
+        None, ([-0.1], [0.1]), Box([-3], [3]), Box([-1e9], [1e9]), models=M, K=[[-1.5e9]]
+    )
+    c = TubeController(d)
+    c.step([1.0])
+    try:
+        assert abs(c.step([2.6]).input[0]) <= 1e9
+    except NoSafePlan:
+        pass
+
+
+def test_a_noise_much_smaller_in_one_state():
+    M = known([[1.32, -0.14, 1.76], [0.34, 0.60, 0.2]])
+    w, box = np.array([0.0156, 0.000165]), Box([-1, -2], [1, 2])
+    d = design_tube(None, (-w, w), box, U, models=M, R=[[0.1]], steps=5)
+    rng = np.random.default_rng(0)
+    for x in 0.4 * box.sample(rng, 6):
+        TubeController(d).step(x)  # a plan is found and proven
+
+
+def test_an_input_at_a_thin_face():
+    M = known([[0.78, -0.6, -0.11], [-0.15, 0.89, -1.26]])
+    w, box = 1e-4 * np.ones(2), Box([-1, -1], [1, 1])
+    S = design_tube(None, (-w, w), box, U, models=M, R=[[1.0]], steps=7).starts()
+    rng = np.random.default_rng(0)
+    a, b = S.vertices, np.roll(S.vertices, 1, axis=0)
+    x = np.vstack([t * a + (1 - t) * b for t in rng.uniform(0, 1, 30)])
+    x = np.vstack([x, 0.999 * x, [[0.4450070660098336, -0.9997579359638518]]])
+    x = x[S.contains(x)]
+    y = np.c_[x, S.answer(x)] @ M.center.T
+    e = S.design.system.errors
+    push = np.maximum(S.hull.H * e.lo, S.hull.H * e.hi).sum(axis=1)
+    assert len(x) > 100 and np.all(y @ S.hull.H.T + push <= S.hull.k + 1e-12)
 
 
 def test_the_end_rule_is_refused_when_due(monkeypatch):

@@ -266,8 +266,9 @@ def main(argv=None) -> dict:
     K, P = d["K1"], d["P1"]
     out["decrease 1"] = decrease(P, K, [lower], np.eye(2) + 0.01 * K.T @ K)
     out["decrease 1 without Q"] = decrease(P, K, [lower], np.zeros((2, 2)))
-    print(f"  Example 1, Assumption 5(iii), their nominal model: eigenvalue {out['decrease 1']:.3f}, without "
-          f"the stage cost {out['decrease 1 without Q']:.3f} (must be <= 0)")  # fmt: skip
+    print(f"  Example 1, Assumption 5(iii), their nominal model: eigenvalue "
+          f"{out['decrease 1']:.3f}, without the stage cost "
+          f"{out['decrease 1 without Q']:.3f} (must be <= 0)")  # fmt: skip
     signs = [np.sign(d["rows2"] @ s) for s in itertools.product([-1.0, 1.0], repeat=3)]
     inside = [center2 + np.tensordot(s, gens2, 1) for s in signs]
     radius = max(np.max(np.abs(np.linalg.eigvals(M[:, :2] + M[:, 2:] @ d["K2"]))) for M in inside)
