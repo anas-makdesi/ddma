@@ -74,16 +74,20 @@ Cost of a run of 75 hours, compared with a controller that knows these numbers (
 
 The robust plans never went above 79.98 degrees (limit 80). Without robustness up to 90.6 degrees were reached, as in Fig. 4.
 
-Own runs without cuts, with the authors' formula and with the printed one (the difference is explained below), in the scenarios of the stored runs, compared with the same full-knowledge runs:
+Own runs in single scenarios, compared with the same full-knowledge runs. "Script" is the formula of the authors' scripts, "printed" the one of the paper (the difference is explained below):
 
-| Tanks, scenario | authors | ddma, scripts' formula | ddma, printed formula |
-|---|---|---|---|
-| 1, most heat | 155.9 % | 155.7 % | 152.3 % |
-| 1, random number 0 | 160.0 % | 160.6 % | 155.2 % |
-| 3, most heat | 166.4 % | 166.7 % | **114.7 %** |
-| 3, random number 0 | 180.3 % | 180.6 % | **119.6 %** |
+| Tanks, scenario | cuts | authors | ddma, script | ddma, printed |
+|---|---|---|---|---|
+| 1, most heat | no | 155.9 % | 155.7 % | 152.3 % |
+| 1, most heat | yes | 129.5 % | 129.5 % | 129.8 % |
+| 1, random number 0 | no | 160.0 % | 160.6 % | 155.2 % |
+| 1, random number 0 | yes | 134.4 % | not run | 135.0 % |
+| 3, most heat | no | 166.4 % | 166.7 % | **114.7 %** |
+| 3, most heat | yes | 115.1 % | not run | 114.0 % |
+| 3, random number 0 | no | 180.3 % | 180.6 % | **119.6 %** |
+| 5, most heat | no | 135.6 % | not run | 107.4 % |
 
-So with the printed formula three tanks need no cuts to be about as cheap as the paper's plans with cuts. The large gain of the cuts in Table I (161 to 114 %) comes to a large part from the slip.
+So for one tank the cuts help as the paper says. For three tanks they gain less than one percentage point in the scenario tried, when the printed formula is used. The large gain in Table I (161 to 114 %) comes from the slip there.
 
 Both first plans, for one and for three tanks (15 states), are proven by ddma from the equations alone, in 11 and 34 seconds.
 
