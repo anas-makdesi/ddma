@@ -93,13 +93,9 @@ class SystemSchedule:
                 raise ValueError("the systems must have the same numbers of states and of inputs")
             if _step_time(s) != _step_time(a):
                 raise ValueError("the steps of the systems must take the same time")
+        object.__setattr__(self, "_valid", {id(s): _valid_dates(s) for s in every})
         for t in range(self.first, self.end + (self.after is not None)):
-            valid = _valid_dates(self.at(t))
-            if valid is not None and not valid.contains(self.date(t)):
-                raise ValueError(
-                    f"the model of step {t} holds {valid.describe()}, but this step starts at "
-                    f"{self.date(t):.12g}"
-                )
+            self.at(t)  # raises when the model does not hold at this date
 
     @property
     def end(self) -> int:
@@ -116,17 +112,27 @@ class SystemSchedule:
         return self.dates[0] + self.dates[1] * t
 
     def at(self, t: int):
-        """The system of step ``t``."""
+        """The system of step ``t``. Raises ValueError when nothing is known about this step: it
+        lies outside of the schedule, or outside of the period of its learned model."""
         if t < self.first:
             raise ValueError(f"the schedule starts at step {self.first}, not at {t}")
         if t < self.end:
-            return self.steps[t - self.first]
+            return self._dated(self.steps[t - self.first], t)
         if self.after is None:
             raise ValueError(
                 f"nothing is known about step {t}: the schedule ends before step {self.end} and "
                 "has no system for later (after=)"
             )
-        return self.after
+        return self._dated(self.after, t)
+
+    def _dated(self, system, t: int):
+        valid = self._valid[id(system)]
+        if valid is not None and not valid.contains(self.date(t)):
+            raise ValueError(
+                f"the model of step {t} holds {valid.describe()}, but this step starts at "
+                f"{self.date(t):.12g}"
+            )
+        return system
 
     def from_step(self, t: int) -> tuple:
         """The different systems of step ``t`` and all later ones, for ever, each once."""
@@ -145,9 +151,9 @@ class SystemSchedule:
     def last_date(self) -> float:
         """The last date for which :attr:`after` holds: infinity, unless it is a learned model
         for a period."""
-        valid = None if self.after is None else _valid_dates(self.after)
         if self.after is None:
             return self.date(self.end - 1)
+        valid = self._valid[id(self.after)]
         return math.inf if valid is None else valid.last
 
     def to_dict(self) -> dict:

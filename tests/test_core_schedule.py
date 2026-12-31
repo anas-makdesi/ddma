@@ -449,3 +449,137 @@ def test_the_code_of_the_guide_runs():
         exec(code, names)  # noqa: S102
     assert names["low"][-1] == pytest.approx(19.2, abs=1e-6)
     assert names["low"].max() == pytest.approx(21.1, abs=1e-6)
+
+
+# ------------------------------------------------------ faults found by the independent reviews
+
+
+def dated_heater(first, last):
+    """The heater measured with 0.9 at date 0, as a model for a period."""
+    X, U = np.array([[15.0], [25.0]]), np.array([[0.0], [0.7]])
+    grid = ddma.RectangularPartition([np.linspace(15, 25, 3), np.linspace(0, 0.7, 2)])
+    model = ddma.BoundedDerivativeModel.from_data(
+        X, U, X + 0.9 - U, grid, [[1.0]], [[1.0]], [[0.0]], [[0.0]], 0.0, 0.0,
+        times=[0.0, 0.0], change=ChangeLimit(0.01), valid_dates=(first, last),
+        g=lambda X, U: -U, g_bounds=lambda a, b, c, d: (-d, -c),
+    )  # fmt: skip
+    return DataDrivenSystem(Box([15], [25]), Box([0], [0.7]), model=model.on_boxes())
+
+
+def test_a_model_for_later_steps_ends_with_its_period():
+    s = SystemSchedule(after=dated_heater(0, 2))
+    door = PieceInputs([[15.0]], [[25.0]], [[0.0]], [[0.7]])
+    wide = [Box([19], [19]), *(Box([19], [19 + 1.1 * k]) for k in range(1, 6))]
+    assert check_plan(s, SetPlan(wide[:4], [door] * 3), WARM).guarantee.valid_dates().last == 2
+    with pytest.raises(ValueError, match="model of step 3 holds"):
+        check_plan(s, SetPlan(wide[:5], [door] * 4), WARM)
+    with pytest.raises(ValueError, match="model of step 100 holds"):
+        check_plan(s, SetPlan(wide[:2], [door]), WARM, first_step=100)
+
+
+def test_a_view_of_a_learned_model_keeps_its_period():
+    X, U = np.array([[15.0], [25.0]]), np.array([[0.0, 0.0], [0.4, 0.3]])  # a door for each
+    lines = [np.linspace(15, 25, 3), np.linspace(0, 0.4, 2), np.linspace(0, 0.3, 2)]
+    one, none = [[1.0]], [[0.0, 0.0]]
+    both = ddma.BoundedDerivativeModel.from_data(
+        X, U, X + 0.9 - U.sum(axis=1, keepdims=True), ddma.RectangularPartition(lines),
+        one, one, none, none, 0.0, 0.0,
+        times=[0.0, 0.0], change=ChangeLimit(0.01), valid_dates=(0, 2),
+        g=lambda X, U: -U.sum(axis=1, keepdims=True),
+        g_bounds=lambda a, b, c, d: (
+            -d.sum(axis=1, keepdims=True), -c.sum(axis=1, keepdims=True)
+        ),
+    )  # fmt: skip
+    house = DataDrivenSystem(Box([15], [25]), Box([0, 0], [0.4, 0.3]), model=both.on_boxes())
+    late = Players(house, {"me": [0], "you": [1]}).view("me")
+    with pytest.raises(ValueError, match="holds"):
+        SystemSchedule([late], first=100).at(0)
+    door = PieceInputs([[15.0]], [[25.0]], [[0.0]], [[0.4]])
+    plan = SetPlan([Box([19], [19]), Box([19], [20.1])], [door])
+    g = check_plan(SystemSchedule([late]), plan, WARM).guarantee
+    model = [d for d in g.depends_on if d.claim.kind == "model_containment"]
+    assert [m.valid_dates().last for m in model] == [2] and g.status == "new_unproven"
+
+
+def lazy(w=0.5, X=(-9.0, 9.0)):
+    """x+ = x + u + w; |x| <= 2 is kept with u = -0.5 x."""
+    return LinearSystem([[1.0]], [[1.0]], Box([X[0]], [X[1]]), Box([-4], [4]), E=[[1.0]],
+                        disturbance=Box([-w], [w]))  # fmt: skip
+
+
+def lazy_end(system, **more):
+    V, half = MaxAffine.distance([0.0]), AffineFeedback([[-0.5]], [0.0])
+    return check_certificate(system, V, barrier_decrease(2.0), half, **more)
+
+
+def test_the_run_is_compared_with_the_end_of_its_own_step():
+    narrow = lazy(X=(-1.0, 9.0))  # its certificate knows only the states from -1 on
+    end = lazy_end(narrow)
+    c = PlanningController(SystemSchedule(after=lazy()), lambda x, t: None, end)
+    c.planner = lambda x, t: SetPlan([Box([-2], [2])], []) if t == 0 else None
+    c.act([-1.8])
+    assert c.step([-1.4]).source == "end"
+
+
+def test_steps_without_a_plan_count_too():
+    broken = PlanningController(MINUTES, lambda x, t: None, warm_end(CLOSED), WARM)
+    for t in range(20):
+        assert broken.step_number == t
+        with pytest.raises(NoSafePlan):
+            broken.act([22.0])
+    broken.planner = heater_planner(MINUTES)
+    with pytest.raises(NoSafePlan):  # safe from 19 at minute 0, from 20.9 at minute 20
+        broken.act([19.0])
+
+
+def test_the_controller_stops_with_its_proof():
+    class Until(SafeEnd):
+        def enter(self, S, system, safe=None):
+            return replace(super().enter(S, system, safe), dates=ddma.core.ValidDates(0, 50))
+
+    real = heater_planner(MINUTES)
+    c = PlanningController(
+        MINUTES, lambda x, t: real(x, t) if t == 0 else None, Until(warm_end(CLOSED)), WARM
+    )
+    for _ in range(51):
+        c.act([23.0]) if c.step_number else c.act([19.0])
+    with pytest.raises(NoSafePlan, match="until 50 only"):
+        c.act([23.0])
+
+
+def test_the_end_keeps_its_assumptions_and_options():
+    calm, s = lazy(0.25), lazy()
+    guess = ddma.core.Assumption("guess", "not certain", certified=False)
+    end = lazy_end(s, evidence=ddma.core.Evidence(assumptions=(guess,)))
+    plan = SetPlan([Box([-1], [1])], [])
+    assert check_plan(SystemSchedule(after=calm), plan, None, end).guarantee.conditional()
+    few = SafeEnd(lazy_end(s), options={"rule": "boxes", "max_boxes": 1})
+    with pytest.raises(PlanNotProven, match="another step"):
+        check_plan(SystemSchedule(after=calm), plan, None, few)
+
+
+def test_contradicting_data_are_not_hidden_by_other_cells():
+    grid = ddma.RectangularPartition([np.linspace(0, 2, 3), np.array([0.0, 1.0])])
+    X, U = np.array([[0.0], [0.0], [2.0], [0.2], [0.8]]), np.zeros((5, 1))
+    Y = np.array([[0.0], [0.0], [0.0], [3.0], [-3.0]])  # the slope is not 0
+    m = ddma.BoundedDerivativeModel.from_data(
+        X, U, Y, grid, [[0.0]], [[0.0]], [[0.0]], [[0.0]], 0.0, 0.0
+    ).on_boxes()
+    lo, hi = m.successor_box([0.1], [1.9], [0.0], [0.0])
+    assert lo[0, 0] > hi[0, 0]
+
+
+def test_a_new_run_starts_at_a_known_step():
+    end = warm_end(CLOSED)
+    with pytest.raises(ValueError, match="starts at step 10"):
+        PlanningController(SystemSchedule(after=CLOSED, first=10), crash, end, WARM)
+    with pytest.raises(ValueError, match="whole number"):
+        PlanningController(MINUTES, crash, end, WARM, first_step=2.7)
+    c = PlanningController(MINUTES, heater_planner(MINUTES), end, WARM)
+    for _ in range(10):
+        c.act([23.0])
+    c.update(SystemSchedule(after=CLOSED, first=10))
+    with pytest.raises(ValueError, match="starts at step 10"):
+        c.reset()
+    c.reset(12)
+    assert c.step_number == 12

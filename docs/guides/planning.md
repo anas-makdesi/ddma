@@ -130,6 +130,7 @@ check_plan(minutes, chain, warm, stays_warm).guarantee.claim  # safety, for ever
 - **Without `after`,** nothing is known about later steps, and only the steps of the plan are claimed.
 - **The controller** calls the planner with the state and the number of the step: `planner(x, t)`. `controller.starts` are the safe starts at the present step; they can grow or shrink with time.
 - **New measurements during the run:** `controller.update(schedule)` takes sharper models for the steps to come. The old plan stays in use until there is a new one, because the old models are still true. If they turned out to be wrong, use `keep_plan=False`.
+- **When the last model holds only for a period,** the controller stops with {class}`~ddma.core.NoSafePlan` after its last date instead of going on without a proof. Every call of `step` counts as one step, also one that raises this error.
 
 For **another car's announcement**, build one {class}`~ddma.core.Players` per step, with the limits that the other car announced for this step:
 
@@ -155,7 +156,24 @@ announced = SystemSchedule([me(1.0)] * 3, after=me(-1.4))
 [round(float(S.lo[0]), 6) for S in SetPlan.forward(me(-1.4), start, steer).sets]  # 5.1, 3.7, 2.3, 0.9
 ```
 
-With the announcement the gap is never below 5.1 m, and I can change lanes. The proof holds as long as the other car does what it announced; the guarantee lists this as the assumption "schedule".
+With the announcement the gap is at least 5.1 m during these three steps, and I am in my lane at the end of them. There the gap does not matter any more, so the lane is the safe end:
+
+```python
+from ddma.core import UnionSet
+
+in_lane = check_certificate(  # side >= 3 is never left when I stop steering
+    me(-1.4),
+    MaxAffine([[0.0, -1.0]], [3.0]),
+    barrier_decrease(0.0),
+    AffineFeedback([[0.0, 0.0]], [0.0]),
+)
+wide, lane = Box([4, 0], [np.inf, 4]), Box([-np.inf, 3], [np.inf, 4])
+no_crash = UnionSet([Box([-np.inf, 0], [np.inf, 1.5]), wide, lane])
+change = SetPlan.forward(announced, start, steer)
+check_plan(announced, change, no_crash, in_lane).guarantee.claim  # safety, for ever
+```
+
+With `me(-1.4)` in place of `announced` the plan is refused. The proof holds as long as the other car does what it announced; the guarantee lists this as the assumption "schedule".
 
 For **models learned from dated measurements** ([changing systems](changing-systems.md)), build one model per step with `valid_dates=(t, t)` and use `DataDrivenSystem(X, U, model=model.on_boxes())`. A model is refused for a step outside of its period. The argument `dates=(d, p)` of the schedule says that step $t$ starts at the date $d + p\,t$.
 

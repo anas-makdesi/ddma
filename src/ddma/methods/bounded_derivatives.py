@@ -604,7 +604,9 @@ class DerivativeBoxes:
     """A :class:`BoundedDerivativeModel` that answers for any pair of boxes and not only for cells
     (:class:`~ddma.core.BoxDynamics`): the box is cut along the cells, and the result is a box
     around the answers of the parts [elementary]. Outside of the partition nothing is known, and the
-    answer is unbounded. ``max_cells``: a box pair that meets more cells is refused.
+    answer is unbounded; where the data
+    contradict the bounds it is empty (``lo > hi``). ``max_cells``: a box pair that meets more
+    cells is refused.
 
     The part inside a cell is used by the method ``"two_matrix"`` only; the other methods give one
     answer per cell, so there small boxes need small cells."""
@@ -638,7 +640,10 @@ class DerivativeBoxes:
             a, b = self.model.successor_bounds(
                 idx, c_lo[:, :n], c_hi[:, :n], c_lo[:, n:], c_hi[:, n:]
             )
-            lo[r], hi[r] = np.min(a, axis=0), np.max(b, axis=0)
+            if np.any(a > b):  # the data contradict the bounds: empty, also if other cells are fine
+                lo[r], hi[r] = np.inf, -np.inf
+            else:
+                lo[r], hi[r] = np.min(a, axis=0), np.max(b, axis=0)
         return lo, hi
 
 
