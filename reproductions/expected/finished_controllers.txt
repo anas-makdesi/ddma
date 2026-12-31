@@ -1,0 +1,8 @@
+1. x+ = 1.2 x + u with u = -x cut off at 1: safe from -4.98 to 4.98
+   best controller on the same cells: 83.0% of [-6, 6]
+2. pendulum, share of starts          proven  survives  best on the grid
+   PD 20, 6, push 0.2                  83.9%     84.3%     83.9%
+   PID 20, 5, 6, push 0.2              83.0%     84.3%     83.0%
+   H-infinity, angle only, push 0.2    60.5%     72.6%     83.3%
+   PD 20, 6, push 1                    80.2%     81.0%     80.2%
+   PD 40, 5, push 1                    60.9%     67.9%     80.2%

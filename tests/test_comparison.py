@@ -265,6 +265,9 @@ OK_RUNS = {
     # one tanh network with a linear feedback (R-0337): acc2d_l4dc, dc_motor_lavaei,
     # jet_engine_lavaei, both lotka_volterra_2d
     "ddma.neural_certificates.safety": 5,
+    # yardstick, a linear feedback with limits on the common grid (R-0352): bounded safe boxes
+    # with Jacobian bounds and a feedback from the slopes in the middle
+    "ddma.given_controller.safety": 10,
     # one ellipsoid from noisy data (R-0316): polynomial_samari, lorenz_tac
     "ddma.polynomial_certificates.safety": 2,
     # one ellipsoid from single steps and slope limits (R-0319): dc_motor_lavaei,
