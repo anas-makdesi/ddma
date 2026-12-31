@@ -70,6 +70,7 @@ class Players:
       :class:`~ddma.core.DiscreteTimeSystem` (sample a continuous-time system first), or a
       :class:`~ddma.core.DataDrivenSystem` whose model has a successor box. Every player measures
       the whole state exactly.
+      Its input set must be a box.
     - ``inputs``: player name -> the coordinates of :math:`u` that this player decides. Every
       coordinate has exactly one owner.
     - ``limits``: player name -> a :class:`~ddma.core.Box`, what this player may do (in the order of
@@ -108,18 +109,21 @@ class Players:
         if unknown:
             raise ValueError(f"limits of unknown players: {sorted(unknown)}")
         U, limits = s.input_space, {}
+        if not isinstance(U, Box):  # else a move allowed to each alone could be forbidden together
+            raise ValueError(
+                "the input set of the system must be a Box: what one player may do "
+                "must not depend on the moves of the others"
+            )
         for p, own in inputs.items():
             idx = list(own)
             B = self.limits.get(p)
             if B is None:
-                if not isinstance(U, Box):
-                    raise ValueError(f"the input set is no box: give the limits of {p!r}")
                 B = Box(U.lo[idx], U.hi[idx])
             if not isinstance(B, Box) or B.dim != len(own):
                 raise ValueError(f"the limits of {p!r} must be a Box of dim {len(own)}")
             if not np.all(np.isfinite([B.lo, B.hi])):
                 raise ValueError(f"the limits of {p!r} must be bounded")
-            if isinstance(U, Box) and (np.any(B.lo < U.lo[idx]) or np.any(B.hi > U.hi[idx])):
+            if np.any(B.lo < U.lo[idx]) or np.any(B.hi > U.hi[idx]):
                 raise ValueError(f"the limits of {p!r} go beyond the input set of the system")
             limits[p] = B
         object.__setattr__(self, "inputs", inputs)

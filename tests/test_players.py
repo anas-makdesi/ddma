@@ -10,11 +10,14 @@ import pytest
 from ddma.core import (
     Box,
     DataDrivenSystem,
+    DiscreteTime,
     DiscreteTimeSystem,
+    FiniteSet,
     LinearSystem,
     Players,
     goal_given_promises,
     read_hoa,
+    time_scope,
 )
 from ddma.methods.symbolic import build_box_abstraction
 from ddma.synthesis.players import win_with_promises
@@ -119,7 +122,8 @@ def test_with_a_limit_of_2_m_the_win_is_a_block():
     hollow = a.hollow_cells()[start].mean()
     assert 0.5 < hollow < a.blocked_cells("other")[start].mean()
     text = a.in_words(start)
-    assert "this controller of me blocks it" in text and "wins only by blocking" in text
+    assert "can't be kept while me uses this controller" in text
+    assert "wins only because a promise gets broken" in text
 
 
 def test_not_proven_is_not_blocked():
@@ -276,6 +280,65 @@ def test_three_players_each_promise_needs_its_own_check():
     assert a.guarantee.claim.promised_by == ("a", "b")
 
 
+def line(promises, goal, sets, mine=0.0, time=None):
+    """x+ = clip(x + me + a + b, 0, 4) on 8 cells."""
+    kw = {} if time is None else {"time": time}
+
+    def f(x, u, w=None):
+        return np.clip(x + u.sum(-1, keepdims=True), 0, 4)
+
+    s = DiscreteTimeSystem(f, Box([0], [4]), Box([-mine, -1, -1], [mine, 1, 1]), **kw)
+    P = Players(s, {"me": [0], "a": [1], "b": [2]})
+
+    def model(p):
+        B = P.limits[p]
+        img = P.box_image(p, lambda xl, xh, ul, uh: (f(xl, ul), f(xh, uh)))
+        U = np.unique([B.lo, B.hi, 0 * B.lo], axis=0)
+        return build_box_abstraction(
+            img, s.state_space, U, (8,), assume_invariant=True, system=P.view(p)
+        )
+
+    promises = {p: (model(p), A) for p, A in promises.items()}
+    return win_with_promises(P, "me", model("me"), goal, promises, sets)
+
+
+def test_promises_that_only_fail_together_are_reported():
+    sets = {"high": Box([3], [4]), "low": Box([0], [1]), "never": Box([9], [9.5])}
+    promises = {"a": stays("high"), "b": stays("low")}
+    a = line(promises, once("never"), sets, time=DiscreteTime(0.1))
+    assert a.hollow_cells().all()  # x can't stay high and low
+    assert not a.blocked_cells("a").any() and not a.blocked_cells("b").any()
+    assert "8 of 8 cells (100.0 %) this controller never reaches the goal" in a.in_words()
+    assert a.guarantee.time_scope.describe() == time_scope(a.players.system).describe()
+
+
+def test_the_end_of_a_periodic_grid_is_read_as_its_start():
+    # the state stays put; 4.0 is in my last cell and in the first cell of the other's grid
+    s = DiscreteTimeSystem(lambda x, u, w=None: x, Box([0], [4]), Box([0, 0], [1, 1]))
+    P = Players(s, {"me": [0], "a": [1]})
+
+    def model(p, **kw):
+        img = P.box_image(p, lambda xl, xh, ul, uh: (xl + 0.1, xh - 0.1))
+        return build_box_abstraction(img, s.state_space, [[0.0]], (4,), system=P.view(p), **kw)
+
+    sets = {"first": Box([0], [0.5]), "all": Box([0], [4])}
+    never = hoa(["first"], 1, "0 t", "State: 0\n[!0] 0\n")
+    a = win_with_promises(
+        P, "me", model("me"), once("all"), {"a": (model("a", periodic=(0,)), never)}, sets
+    )
+    np.testing.assert_array_equal(a.contains([[1.5], [3.9], [4.0]]), [True, True, False])
+    np.testing.assert_array_equal(a.proven_cells(), [False, False, True, False])
+
+
+def test_nothing_is_said_when_nothing_is_won():
+    text = line(
+        {"a": again("all")}, once("never"), {"all": Box([0], [4]), "never": Box([9], [9.5])}
+    )
+    text = text.in_words()
+    assert "from 0 of 8 cells" in text and "nothing is said here about the promises" in text
+    assert "from all of them" not in text
+
+
 # ---------------------------------------------------------------------- joined goals
 def accepts(A, prefix, cycle):
     """Whether the deterministic automaton accepts prefix cycle^omega."""
@@ -334,6 +397,9 @@ def test_what_is_refused():
         Players(s, {"me": [0], "other": [1]}, {"me": Box([0], [3])})
     with pytest.raises(ValueError, match="at least two players"):
         Players(s, {"me": [0, 1]})
+    few = DiscreteTimeSystem(step, Box(LO, HI), FiniteSet([[0, 0, 0], [-1, 1, 1]]))
+    with pytest.raises(ValueError, match="must be a Box"):
+        Players(few, {"me": [0, 1], "other": [2]}, {"me": Box([-1, 0], [0, 1])})
     with pytest.raises(ValueError, match="measure the whole state"):
         gap_line(measurement_noise=Box([-0.1], [0.1]))
     P, Q = cars(1.0), cars(1.0)

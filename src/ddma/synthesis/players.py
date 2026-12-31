@@ -14,9 +14,10 @@ its own abstraction, and the two controllers may run at the same time [elementar
 There are three answers for a state, and **"not proven" is not "can be blocked"**:
 
 - *can keep it*: a controller of the owner is found and proven for the real system;
-- *blocked by my controller*: under the controller found for me, no run of the model keeps the
-  promise. The model has every run of the real system, so there the owner can't keep it either.
-  Another controller of mine may still leave it possible;
+- *blocked under my controller*: while the controller found for me is used, no run of the model
+  keeps the promise. The model has every run of the real system, so the owner can't keep it there
+  either. Another controller of mine may still leave it possible, or none may: a start can be
+  hopeless for the promise whatever I do;
 - *not proven*: neither. The grid may be too coarse.
 """
 
@@ -34,6 +35,7 @@ from ..core.goal.labels import CellLabels, box_tests, label_cells
 from ..core.goal.promised_goals import PromisedGoal, goal_given_promises
 from ..core.guarantee.guarantees import Citation, Guarantee, SatisfiedWithPromises
 from ..core.system.players import Players
+from ..core.system.timedomain import time_scope
 from .emptiness import accepting_states
 from .omega import OmegaController, letter_moves, synthesize_omega
 
@@ -149,15 +151,21 @@ class PromisesAnswer:
     # ------------------------------------------------------------------ on the player's own cells
     def keepable_cells(self, name: str) -> np.ndarray:
         """The cells of ``abstraction`` in which every state is one of :meth:`can_keep`. When the
-        two grids differ, a cell counts if all cells of the other grid that touch it do."""
+        two grids differ, a cell counts if all cells of the other grid that touch it do. If only the
+        other grid is periodic in a coordinate, the last cells there never count, because their end
+        is read as the first cell of the other grid."""
         mine, theirs = self.abstraction.X, self.keeper_abstractions[name].X
+        round_axes = set(getattr(self.keeper_abstractions[name], "periodic", ()))
+        round_axes -= set(getattr(self.abstraction, "periodic", ()))
         won = self.keepers[name].winning_cells()
-        if theirs is mine or _same_grid(mine, theirs):
+        if not round_axes and (theirs is mine or _same_grid(mine, theirs)):
             return won
         if not hasattr(theirs, "closed_cells"):
             raise ValueError("the cells of the keeper form no grid: ask can_keep(name, x)")
         lo, hi = mine.cell_boxes(np.arange(mine.n_cells))
         covered = np.all((lo >= theirs.lo) & (hi <= theirs.hi), axis=1)
+        for i in round_axes:
+            covered &= hi[:, i] < theirs.hi[i]
         first, last = theirs.closed_cells(lo, hi)
         grid = won.reshape(theirs.shape)
         for q in np.flatnonzero(covered):
@@ -173,14 +181,16 @@ class PromisesAnswer:
         return out
 
     def blocked_cells(self, name: str) -> np.ndarray:
-        """The winning cells from which ``controller`` makes it impossible for ``name`` to keep its
-        promise, whatever ``name`` does: a proof, but about this controller only. It counts the
-        whole run, also what happens after the goal is reached."""
+        """The winning cells from which ``name`` can't keep its promise while ``controller`` is
+        used, whatever ``name`` does. This is proven, but it does not say that ``controller`` is
+        the reason: from some starts the promise may be hopeless under every controller. It counts
+        the whole run, also what happens after the goal is reached."""
         return self._impossible(self.goal.promises[list(self.keepers).index(name)])
 
     def hollow_cells(self) -> np.ndarray:
         """The winning cells from which ``controller`` never reaches the goal, whatever the others
-        do: it wins only because a promise gets broken."""
+        do: it wins only because a promise gets broken. Also found when each promise could be kept
+        alone, but never all of them together."""
         return self._impossible(self.goal.goal)
 
     def _impossible(self, condition) -> np.ndarray:
@@ -194,10 +204,11 @@ class PromisesAnswer:
 
     # ------------------------------------------------------------------ during the run
     def can_always_keep(self, name: str) -> bool:
-        """Whether player ``name`` can keep its promise not only from the start but from **every**
-        state of its grid at every moment of a run, whatever happened before, unless the promise is
-        broken already. If so, a promise that gets broken was broken by a move of its owner, never
-        by the others. False means that this is not proven."""
+        """Whether player ``name`` can still keep its promise from **every** state of its grid at
+        every moment of a run, whatever happened before, **unless it is broken already**. If so, a
+        promise that could be kept at the start and gets broken was broken by its owner's moves,
+        never by the others. A promise can be broken at the start by nobody's move, so ask
+        :meth:`can_keep` for the start as well. False means that this is not proven."""
         c, abst = self.keepers[name], self.keeper_abstractions[name]
         A = c.automaton
         names = list(A.aps)
@@ -226,20 +237,25 @@ class PromisesAnswer:
 
         kept = " and ".join(f"{p} keeps its promise" for p in self.keepers)
         out = [f"{self.player} reaches the goal from {share(won)} if {kept}."]
-        for name in self.keepers:
+        if not won.any():
+            out.append("So nothing is said here about the promises: ask can_keep(name, x).")
+        hollow = self.hollow_cells() & won
+        if hollow.any():
+            out.append(
+                f"From {share(hollow)} this controller never reaches the goal: it wins only "
+                "because a promise gets broken."
+            )
+        for name in self.keepers if won.any() else ():
             can = self.keepable_cells(name) & won
             if can.sum() == won.sum():
                 text = f"{name} can keep its promise from all of them, whatever the others do."
             else:
                 text = f"That {name} can keep its promise is proven from {share(can)}."
                 blocked = self.blocked_cells(name) & won & ~can
-                hollow = blocked & self.hollow_cells()
                 rest = won & ~can & ~blocked
                 if blocked.any():
-                    text += f" From {share(blocked)} this controller of {self.player} blocks it."
-                if hollow.any():
-                    text += f" From {share(hollow)} it never reaches the goal: it wins only by "
-                    text += "blocking."
+                    text += f" From {share(blocked)} it can't be kept while {self.player} uses "
+                    text += "this controller; whether another one would leave it possible is open."
                 if rest.any():
                     text += f" Not proven either way: {share(rest)}. That does not mean that the "
                     text += "promise can be blocked; a finer grid may prove it."
@@ -381,6 +397,7 @@ def win_with_promises(
         sources=SOURCES,
         depends_on=(mine.guarantee, *(c.guarantee for c in keepers.values())),
         results=("R-0355",),
+        time_scope=time_scope(players.system),
         note="from the states of contains(x); every player measures the whole state exactly",
     )
     return out

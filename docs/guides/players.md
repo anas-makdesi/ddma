@@ -89,7 +89,7 @@ on_ramp = mine.X.cell_boxes(np.arange(mine.X.n_cells))[1][:, 1] <= 1.5
 print(answer.in_words(on_ramp))
 ```
 
-It says that you reach the goal from 98.6 % of the starts on the ramp if the promise is kept, and that the other car can keep it from all of them. `answer.contains(x)` tells for a state `x` whether both are proven, and `answer.guarantee` is the guarantee for the real cars. `answer.can_always_keep("other")` is True here: at every moment of every run the other car can still keep its promise, so if it gets broken, it was not you.
+It says that you reach the goal from 98.6 % of the starts on the ramp if the promise is kept, and that the other car can keep it from all of them. `answer.contains(x)` tells for a state `x` whether both are proven, and `answer.guarantee` is the guarantee for the real cars. `answer.can_always_keep("other")` is True here: at every moment of every run the other car can still keep its promise, unless it is broken already. So if it could be kept at the start and gets broken, it was not you.
 
 ## The three answers
 
@@ -99,11 +99,12 @@ With a limit of 2 m and the promise "open again and again", the first number is 
 |---|---|---|
 | I reach my goal if the promise is kept | 98.6 % | 98.6 % |
 | the other car **can keep** the promise (`keepable_cells`) | all starts | none |
-| my controller **blocks** the promise (`blocked_cells`) | none of these | 98.6 % |
-| ... and never merges, whatever the other does (`hollow_cells`) | none | 64.9 % |
+| under my controller the promise **can't be kept** (`blocked_cells`) | none of these | 98.6 % |
+| ... and I never merge, whatever the other does (`hollow_cells`) | none | 64.9 % |
 
 - *Can keep* is proven for the real system.
-- *Blocked* is proven too, but only for the controller that ddma found. Another one may leave the other car more room.
+- *Can't be kept under my controller* is proven too, but only for the controller that ddma found. Another one may leave the other car more room. It does not say who is to blame either: from some starts a promise can be hopeless whatever you do.
+- *Never merges* (`hollow_cells`) also catches promises that can each be kept alone, but not all together.
 - Everything else is **not proven**, and that is **not** "can be blocked". With a limit of 1.2 m the gap can still grow by 1.4 − 1.2 = 0.2 m per step, so the other car can always open it. This grid proves it from only 40 % of its cells, because 0.2 m is one cell.
 
 What to do when a promise can't be proven: use a finer grid for the other car (the grids may differ), a stricter limit for yourself, or a weaker promise.
