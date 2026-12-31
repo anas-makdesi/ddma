@@ -49,6 +49,10 @@ gives:
 - **to recompute** otherwise, with one reason per guarantee; also when a chain holds with a
   confidence level or rests on estimated assumptions but records no data.
 
+For a system that changes while it runs, a result also has an end: after it the answer is **to
+recompute**, whatever the data say. With a limit on the change (`change=`), a result that names no
+end is to recompute as well ({doc}`changing-systems`).
+
 Bounds estimated from data must be recorded as estimated
 ({func}`ddma.core.estimated_bounds_assumptions`); bounds passed to a model as plain numbers
 are read as given. A recomputation that needs
