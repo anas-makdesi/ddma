@@ -880,17 +880,19 @@ class Polytope:
         return sol[:-1], max(float(sol[-1]), 0.0) + 0.0
 
     def volume(self) -> float:
-        """n-dimensional volume of a bounded set (0 for a lower-dimensional one), from
-        Qhull."""
+        """n-dimensional volume of a bounded set, from Qhull; 0 for a lower-dimensional one, also
+        one thinner than about 1e-10 of its size or 1e-13 of its distance from the origin."""
         self._need_bounded("volume()")
         if self.is_empty():
             return 0.0
         V = self.vertices()
         if V.shape[0] <= self.dim:
             return 0.0
-        _, _, H_eq, _, _ = _hull_rep(V)
-        if H_eq.shape[0]:
-            return 0.0
+        if _hull_rep(V)[2].shape[0]:  # flat, or only thin next to its distance from the origin
+            size = np.ptp(V, axis=0).max()
+            noise = 1e-13 * np.abs(V).max() / size if size > 0 else 1.0
+            if _hull_rows(V - V.min(axis=0), max(FLAT_DIRECTION, noise))[2].shape[0]:
+                return 0.0
         if self.dim == 1:
             return float(V.max() - V.min())
         Z, _, det = _principal(V)

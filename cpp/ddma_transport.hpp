@@ -112,7 +112,7 @@ constexpr double kDropped = 1e-9;    // a rest of free mass up to this is read a
 // One nominal distribution with the best target for every state it uses.
 struct Plan {
   double cost, mean;
-  double size;  // mean of |value| + mu * cost, for `relative`
+  double size, value;  // means of |value| + mu * cost and of value + mu * cost, for `relative`
   std::vector<double> mass;
   std::vector<std::size_t> target;
 };
@@ -123,8 +123,10 @@ struct Plan {
 // Lowest mean of V per pair. reach_ptr/reach_idx (or null): the states each pair may move mass
 // to, which include its nominal successors. With `prob` and `state` (or null; 2 * row length per pair, starting at 2 * start[i]) also a
 // distribution that attains it.
-// The search ends when a new plan gains less than 1e-15 of max(1, value), or with `relative` less than
-// 1e-15 of the sizes of its terms: then a gain of 1e-17 counts when V is 0 where the mass stays.
+// The search ends when a new plan gains less than 1e-15 of max(1, value). With `relative` a gain of
+// 1e-17 counts when V is 0 where the mass stays (R-0300, item 5): the gain is compared with the
+// sizes of the terms, a move that pays its price only up to rounding is not made, and the result is
+// the largest g(mu) minus what its rounding cannot exceed, so a lower bound on the lowest mean.
 inline void mean_transport(const std::int64_t* ptr, const std::int64_t* idx, const double* lower,
                            const double* upper, const double* free, const BoxCosts& c,
                            double budget, const double* V,
@@ -146,6 +148,7 @@ inline void mean_transport(const std::int64_t* ptr, const std::int64_t* idx, con
         if (used[j]) shared[j] = targets_of(c, V, by_value, nullptr, j);
     });
   }
+  constexpr double eps = std::numeric_limits<double>::epsilon();
   for_pairs(n, 16 * work, [&](std::ptrdiff_t a, std::ptrdiff_t b) {
     std::vector<Targets> own;
     std::vector<const Targets*> T;
@@ -194,31 +197,37 @@ inline void mean_transport(const std::int64_t* ptr, const std::int64_t* idx, con
           left -= take;
         }
         if (left > 0.0) p.mass[order[0]] += left;
-        p.cost = p.mean = p.size = 0.0;
+        p.cost = p.mean = p.size = p.value = 0.0;
         for (std::int64_t e = 0; e < m; ++e) {
           p.cost += p.mass[e] * T[e]->cost[p.target[e]];
           p.mean += p.mass[e] * T[e]->value[p.target[e]];
           p.size += p.mass[e] * (std::fabs(T[e]->value[p.target[e]]) +
                                  std::max(mu, 0.0) * T[e]->cost[p.target[e]]);
+          p.value += p.mass[e] * h[e];
         }
+      };
+      // g at a price a little above mu, minus the rounding of the plan `p` for mu
+      const auto below = [&](double mu, const Plan& p) {
+        return p.value - (double(m) + 32.0) * eps * p.size - mu * budget * (1.0 + 32.0 * eps);
       };
       double share = 0.0;  // of `low` in the mix that uses the budget exactly
       plan(0.0, low);
       if (low.cost <= budget) {
-        out[i] = low.mean;
+        out[i] = relative ? below(0.0, low) : low.mean;
         share = 1.0;
       } else {
         plan(-1.0, high);
-        out[i] = high.mean;
+        out[i] = relative ? below(0.0, high) : high.mean;
         if (budget > 0.0) {
-          double bound = low.mean;  // g(0)
+          double bound = relative ? below(0.0, low) : low.mean;  // g(0)
           int round = 0;
           for (; round < kRounds; ++round) {
-            const double mu = (high.mean - low.mean) / (low.cost - high.cost);
+            double mu = (high.mean - low.mean) / (low.cost - high.cost);
             if (!(mu > 0.0)) break;
+            if (relative) mu *= 1.0 + 8.0 * eps;
             plan(mu, next);
-            const double value = next.mean + mu * next.cost;
-            bound = std::max(bound, value - mu * budget);
+            const double value = relative ? next.value : next.mean + mu * next.cost;
+            bound = std::max(bound, relative ? below(mu, next) : value - mu * budget);
             const double chord = high.mean + mu * high.cost;
             const double size = relative ? next.size : std::fabs(chord) + 1.0;
             if (!(value < chord - 1e-15 * size)) break;
@@ -231,7 +240,8 @@ inline void mean_transport(const std::int64_t* ptr, const std::int64_t* idx, con
             }
           }
           share = (budget - high.cost) / (low.cost - high.cost);
-          out[i] = std::min(bound, high.mean + share * (low.mean - high.mean));
+          out[i] = relative ? bound
+                            : std::min(bound, high.mean + share * (low.mean - high.mean));
           // `bound` is a lower bound at any time, the mix of plans only after the search has ended
           if (round == kRounds && prob) out[i] = std::numeric_limits<double>::quiet_NaN();
         }

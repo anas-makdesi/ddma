@@ -516,3 +516,13 @@ def test_equality_rows_of_a_long_segment_are_orthonormal():
     P = Polytope.from_vertices(V)
     np.testing.assert_allclose(P.H_eq @ P.H_eq.T, np.eye(2), atol=1e-12)
     assert np.all(np.abs(P.H_eq @ V.T - P.k_eq[:, None]) < 1e-5)
+
+
+@pytest.mark.parametrize("centre", [(0, 0), (10, -13), (100, -130)])
+def test_volume_of_a_thin_slanted_set_far_from_the_origin(centre):
+    c, s = np.cos(0.7), np.sin(0.7)
+    D = np.array([[c, s], [-s, c], [-c, -s], [s, -c]])
+    P = Polytope(D, D @ centre + np.array([0.5, 5e-9, 0.5, 5e-9]))
+    assert P.volume() == pytest.approx(1e-8, rel=1e-4)
+    line = Polytope.from_vertices([np.add(centre, D[0]), centre, np.subtract(centre, D[0] / 3)])
+    assert line.volume() == 0

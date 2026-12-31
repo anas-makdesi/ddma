@@ -74,7 +74,6 @@ from ..core.relations import CellInputs, Equal, Precision, Relation
 from ..core.sets import Box, IndexSet
 from ..core.stochastic import StochasticSystem
 from ..core.systems import with_output
-from ..core.unlimited import centred_excess
 from ..numerics._linprog import linprog_twice
 
 try:  # optional compiled kernel
@@ -324,7 +323,8 @@ class TransportTransitions(StochasticTransitions):
     # ------------------------------------------------------------------ lowest mean
     def _plans(self, V, pairs, backend, plans: bool, relative: bool = False):
         """``(mean, ptr, idx, prob)`` for the lowest mean; the last three only with ``plans``.
-        ``relative``: the search ends relative to the size of its terms, not to 1."""
+        ``relative``: gains count relative to their terms, not to 1, and ``mean`` is a lower bound
+        on the lowest mean also after rounding (``R-0300``, item 5)."""
         order = np.argsort(V, kind="stable")
         reach = self._allowed or (np.zeros(0, np.int64),) * 2
         size = 2 * (self._table[0][pairs + 1] - self._table[0][pairs])
@@ -402,33 +402,43 @@ class TransportTransitions(StochasticTransitions):
                 if left > 0:
                     mass[best[0]] += left
                 size = float(mass @ (np.abs(v) + (mu or 0.0) * c))
-                return float(mass @ c), float(mass @ v), mass, s, size
+                total = float(mass @ (v + (mu or 0.0) * c))
+                return float(mass @ c), float(mass @ v), mass, s, size, total
 
             low, share = plan(0.0), 1.0
-            high, mean[i] = low, low[1]
+            high, mean[i] = low, self._below(0.0, low) if relative else low[1]
             if low[0] > self.budget:
                 high, share = plan(None), 0.0
-                mean[i] = high[1]
+                mean[i] = self._below(0.0, high) if relative else high[1]
                 if self.budget > 0:
                     mean[i], low, high = self._search(plan, low, high, relative)
                     share = (self.budget - high[0]) / (low[0] - high[0])
-                    mean[i] = min(mean[i], high[1] + share * (low[1] - high[1]))
+                    if not relative:
+                        mean[i] = min(mean[i], high[1] + share * (low[1] - high[1]))
             prob += [share * low[2], (1 - share) * high[2]]
             state += [low[3] if share > 0 else own, high[3] if share < 1 else own]
         if not prob:
             return mean, np.zeros(0), np.zeros(0, np.int64)
         return mean, np.concatenate(prob), np.concatenate(state).astype(np.int64)
 
+    def _below(self, mu, plan):
+        """The dual value at a price a little above ``mu``, minus the rounding of the plan."""
+        eps = np.finfo(float).eps
+        rounding = (len(plan[2]) + 32) * eps * plan[4]
+        return plan[5] - rounding - mu * self.budget * (1 + 32 * eps)
+
     def _search(self, plan, low, high, relative: bool = False):
         """The largest dual value, and the cheapest plans on both sides of the budget."""
-        bound = low[1]
+        bound = self._below(0.0, low) if relative else low[1]
         for _ in range(_ROUNDS):
             mu = (high[1] - low[1]) / (low[0] - high[0])
             if not mu > 0:
                 break
+            if relative:  # a move that only just pays its price is not made
+                mu *= 1 + 8 * np.finfo(float).eps
             new = plan(mu)
-            value = new[1] + mu * new[0]
-            bound = max(bound, value - mu * self.budget)
+            value = new[5] if relative else new[1] + mu * new[0]
+            bound = max(bound, self._below(mu, new) if relative else value - mu * self.budget)
             chord = high[1] + mu * high[0]
             if not value < chord - 1e-15 * (new[4] if relative else abs(chord) + 1):
                 break
@@ -459,7 +469,7 @@ class TransportTransitions(StochasticTransitions):
         state is asked again with ``V`` minus that value (``R-0300``, item 4)."""
         V, pairs = self._values(V), self._pairs(pairs)
         if highest:
-            return self._highest_about(V, V[pairs // self.n_inputs], pairs, backend)
+            return self._highest_about(V, V[pairs // self.n_inputs], pairs, backend)[0]
         mean, *rows = self._plans(V, pairs, backend, True)
         self._check_ended(mean)
         return tuple(rows)
@@ -470,38 +480,36 @@ class TransportTransitions(StochasticTransitions):
             raise RuntimeError("the search for the worst distribution did not end")
 
     def _highest_about(self, V, centre, pairs, backend: str = "auto"):
-        """:meth:`extreme` for the highest mean, relative to ``centre`` where that is close."""
-        mean, ptr, idx, prob = self._plans(-V, pairs, backend, True)
+        """:meth:`extreme` for the highest mean, relative to ``centre`` where that is close, and
+        upper bounds on the highest mean of ``V`` minus ``centre``."""
+        mean, ptr, idx, prob = self._plans(-V, pairs, backend, True, True)
         self._check_ended(mean)
         top = max(np.abs(V).max(initial=0.0), np.abs(centre).max(initial=0.0))
         # where no value is above the centre, staying below it needs no second look
-        near = np.flatnonzero((np.abs(mean + centre) <= 1e-7 * top) & (centre < V.max(initial=0.0)))
+        ends = centre >= V.max(initial=0.0)
+        over = -mean - centre + 4 * np.finfo(float).eps * (np.abs(mean) + np.abs(centre))
+        over[ends] = np.minimum(over[ends], 0.0)
+        near = np.flatnonzero((np.abs(mean + centre) <= 1e-7 * top) & ~ends)
         for c in np.unique(centre[near]):
             at = near[centre[near] == c]
             again, _, state, p = self._plans(c - V, pairs[at], backend, True, True)
             self._check_ended(again)
             e = _take(ptr, at)[1]
-            idx[e], prob[e] = state, p
-        return ptr, idx, prob
+            idx[e], prob[e], over[at] = state, p, -again
+        return (ptr, idx, prob), over
 
     def _extreme_about(self, V, centre, highest: bool, pairs):
         if centre is None or not highest:
             return self.extreme(V, highest, pairs)
-        return self._highest_about(self._values(V), np.asarray(centre, float), self._pairs(pairs))
+        V, centre = self._values(V), np.asarray(centre, float)
+        return self._highest_about(V, centre, self._pairs(pairs))[0]
 
     def excess(self, V, centre, pairs) -> np.ndarray:
-        """See :meth:`ddma.core.StochasticTransitions.excess`. The bound also covers the rounding of
-        the prices: a move is only made when its price is at most what it gains."""
-        V, pairs, centre = self._values(V), self._pairs(pairs), np.asarray(centre, float)
-        ptr, idx, prob = self._highest_about(V, centre, pairs)
-        out = centred_excess((ptr, idx, prob), V, centre)
-        own, e = _take(self._table[0], pairs)
-        size = np.diff(own)
-        gap = np.abs(V[self._table[1][e]] - centre[_rows_of(own)])  # of where the mass comes from
-        place = np.arange(idx.size) - np.repeat(ptr[:-1], 2 * size)
-        place = np.repeat(own[:-1], 2 * size) + place % np.maximum(np.repeat(size, 2 * size), 1)
-        lost = np.bincount(_rows_of(ptr), prob * gap[place], minlength=pairs.size)
-        return out + (2 * size + 5) * np.finfo(float).eps * lost
+        """See :meth:`ddma.core.StochasticTransitions.excess`. By weak duality any price gives an
+        upper bound, so also a search that ends early cannot make the number too small
+        (``R-0300``, item 5)."""
+        V, centre = self._values(V), np.asarray(centre, float)
+        return self._highest_about(V, centre, self._pairs(pairs))[1]
 
     # ------------------------------------------------------------------ what is possible
     def _label_costs(self, label, want, pairs, backend: str = "auto") -> np.ndarray:

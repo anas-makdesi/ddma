@@ -508,3 +508,29 @@ def test_relative_search_finds_tiny_gains(backend):
         assert -mean[0] / scale == pytest.approx(-model._plans(
             0.5 - V, np.array([5]), "numpy", True, True)[0][0] / scale, rel=1e-9)  # fmt: skip
         assert -mean[0] / scale > -0.05
+
+
+@pytest.mark.parametrize("backend", ["numpy", "cpp"])
+@pytest.mark.parametrize("scale", [1, 1e-9])
+@pytest.mark.parametrize("leak", [1e-6, 1e-17])
+def test_large_moves_that_only_just_pay_do_not_hide_a_tiny_gain(backend, scale, leak):
+    """The states 0 and 1 (value 1/2) go to each other or, with probability ``leak``, to 3 (value
+    0). The budget 1.5 leak brings all of the leak back to 1 (cost 1) and with the rest 1/10 of it
+    on to the goal 10 (cost 5 more): 1/20 leak above 1/2. A move from 1 to the goal pays less."""
+    low = np.zeros((12, 1, 12))
+    q = np.arange(12)
+    low[q, 0, q] = 1
+    low[0, 0, :] = 0
+    low[0, 0, [0, 1, 3]] = 0.3 * (1 - leak), 0.7 * (1 - leak), leak
+    lo = np.arange(11.0)[:, None]
+    rows = [[0, 1, 3, 10]] + [[i] for i in range(1, 12)]
+    reach = np.append(0, np.cumsum([len(r) for r in rows])), np.concatenate(rows)
+    model = TransportTransitions(
+        IntervalTransitions.from_dense(low, low), lo, lo + 1, [0], [11], 1, 1.5 * leak, reach
+    )
+    V = np.zeros(12)
+    V[[0, 1, 10]] = 0.5 * scale, 0.5 * scale, scale
+    mean = -model._plans(V[0] - V, np.array([0]), backend, False, True)[0][0]
+    assert mean == pytest.approx(leak * scale / 20, rel=1e-6, abs=0)
+    assert mean >= leak * scale / 20 * (1 - 1e-9)
+    assert model.excess(V, V[[0]], np.array([0]))[0] == pytest.approx(mean, rel=1e-6, abs=0)
