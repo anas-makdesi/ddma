@@ -1,6 +1,7 @@
 """Plans with a proof and planning again (ddma.core.controller.plans, R-0346)."""
 
 from fractions import Fraction as Fr
+from itertools import product
 
 import numpy as np
 import pytest
@@ -33,6 +34,7 @@ from ddma.core import (
     plan_rules,
     register_plan_rule,
 )
+from ddma.core.certificate.box_union import _covered
 from ddma.core.controller import plans as plans_module
 
 SAFE = Box([10.0], [np.inf])
@@ -188,8 +190,11 @@ def test_unions_go_part_by_part():
         check_plan(s, SetPlan([start, start], [[0.0]]), safe)
     with pytest.raises(PlanNotProven):  # 0.5 to the right leads the left part to the obstacle
         check_plan(s, SetPlan([parts, away], [[0.5]]), safe)
-    with pytest.raises(PlanNotProven, match="no single state box"):
-        check_plan(s, SetPlan([Box([-1], [1]), Box([-3], [3])], [split]))
+    middle = SetPlan([Box([-1], [1]), Box([-3], [3])], [split])  # both halves are needed
+    assert check_plan(s, middle).used == ("boxes",)
+    hole = PieceInputs([[-9], [0.5]], [[0], [9]], [[-1], [1]], [[-1], [1]])
+    with pytest.raises(PlanNotProven, match="do not cover"):
+        check_plan(s, SetPlan(middle.sets, [hole]))
 
 
 class Doubling:
@@ -407,8 +412,8 @@ def test_safe_starts_are_where_a_plan_exists():
 
 def test_the_controller_needs_an_end_that_is_safe():
     s = room()
-    with pytest.raises(ValueError, match="safe end"):
-        PlanningController(s, cheapest, None, SAFE)
+    with pytest.raises(NoSafePlan, match="no safe end"):
+        PlanningController(s, cheapest, None, SAFE).step([12.0])
     with pytest.raises(CertificateNotProven):  # [10, 12] is not above 10.5
         PlanningController(s, cheapest, kept(s), Box([10.5], [np.inf]))
 
@@ -577,3 +582,104 @@ def test_an_empty_first_set_with_a_rule():
     nothing = Polytope([[1.0], [-1.0]], [0, -1])
     with pytest.raises(PlanNotProven, match="empty"):
         check_plan(room(), SetPlan([nothing, Box([0], [1])], [[0.0]]))
+
+
+# ------------------------------------------------------------------ plans that return (R-0394)
+
+DOUBLE = LinearSystem(  # x+ = 2x + u + w
+    [[2.0]], [[1.0]], Box([-8], [8]), Box([-4], [4]), E=[[1.0]], disturbance=Box([-0.5], [0.5])
+)
+EDGES = np.linspace(-1, 1, 5)  # four pieces of width 0.5: 2 * 0.5 + 1 = 2
+FOUR = PieceInputs(EDGES[:-1, None], EDGES[1:, None], *[-(EDGES[:-1] + EDGES[1:])[:, None]] * 2)
+KEPT = Box([-1], [1])
+
+
+def returning():
+    """From 1.5 into [-1, 1], which is kept."""
+    return SetPlan([Box([1.5], [1.5]), KEPT, KEPT], [[-3.0], FOUR], loop=1)
+
+
+def test_a_plan_that_returns_is_safe_for_ever():
+    plan = returning()
+    proven = check_plan(DOUBLE, plan, Box([-1], [2]))
+    g = proven.guarantee
+    assert g.claim.specification == "safety" and "R-0394" in g.results
+    assert proven.slacks[-1]["loop"] == 0 and plan.to_dict()["loop"] == 1
+    assert [plan.place(k) for k in range(5)] == [0, 1, 1, 1, 1]
+    x = np.array([1.5])
+    for k in range(30):  # the worst disturbance each time
+        assert proven.contains(x, k)
+        u = proven.answer(x, k)
+        x = 2 * x + u + (0.5 if x[0] >= 0 else -0.5)
+    # without the loop only two steps are claimed
+    short = check_plan(DOUBLE, SetPlan(plan.sets, plan.rules), Box([-1], [2]))
+    assert short.guarantee.claim.steps == 2
+
+
+def test_the_last_set_must_lie_in_the_one_to_which_the_plan_returns():
+    # 0.5 -> [0, 1] -> [-1, 1]: the last set is larger than the one before
+    three = PieceInputs(EDGES[2:4, None], EDGES[3:, None], [[-0.5], [-1.5]], [[-0.5], [-1.5]])
+    sets = [Box([0.5], [0.5]), Box([0], [1]), KEPT]
+    good = SetPlan(sets, [[-0.5], three])
+    check_plan(DOUBLE, good)
+    with pytest.raises(PlanNotProven, match="returns") as e:
+        check_plan(DOUBLE, SetPlan(sets, [[-0.5], three], loop=1))
+    assert e.value.slacks["loop"] == -1
+    grown = Box([-1 - 1e-12], [1 + 1e-12])
+    late = SetPlan([KEPT, grown], [FOUR], loop=0)
+    with pytest.raises(PlanNotProven, match="returns"):
+        check_plan(DOUBLE, late, tol=0)
+    assert check_plan(DOUBLE, late).guarantee.conditional()  # allowed, and named
+    for loop in (-1, 1, 0.5):
+        with pytest.raises(ValueError, match="number of a step"):
+            SetPlan([KEPT, KEPT], [FOUR], loop=loop)
+
+
+def test_every_rest_of_a_returning_plan_is_proven():
+    turn = LinearSystem([[-1.0]], [[1.0]], Box([-9], [9]), Box([-1], [1]))
+    B, C = Box([1], [2]), Box([-2], [-1])
+    plan = SetPlan([Box([2], [2]), C, B, C, B], [[0.0]] * 4, loop=2)
+    assert check_plan(turn, plan, UnionSet([B, C])).guarantee.claim.specification == "safety"
+    for k in range(plan.steps + 1):
+        rest = plan.rest(k)
+        assert rest.sets[0] == plan.sets[plan.place(k)]
+        check_plan(turn, rest, UnionSet([B, C]))
+        for j in range(6):
+            assert rest.sets[rest.place(j)] == plan.sets[plan.place(k + j)]
+    with pytest.raises(PlanNotProven):  # returns to the wrong half
+        check_plan(turn, SetPlan(plan.sets, plan.rules, loop=1), UnionSet([B, C]))
+
+
+def test_a_controller_whose_plans_bring_their_own_end():
+    calls = []
+
+    def once(x):
+        calls.append(x)
+        return returning() if len(calls) == 1 else None
+
+    controller = PlanningController(DOUBLE, once, safe=Box([-1], [2]))
+    x, rng = np.array([1.5]), np.random.default_rng(0)
+    for k in range(40):
+        step = controller.step(x)
+        assert step.source == ("new" if k == 0 else "old") and not step.unexpected
+        x = 2 * x + step.input + rng.choice([-0.5, 0.5])
+        assert np.all(KEPT.contains(x))
+    g = controller.guarantee
+    assert "R-0394" in g.results and g.claim.specification == "safety"
+
+
+def test_pieces_cover_a_set_together():
+    """The sides are whole numbers, so the points at multiples of 1/2 decide."""
+    rng, yes = np.random.default_rng(0), 0
+    for _ in range(400):
+        n, k = rng.integers(1, 4), rng.integers(1, 7)
+        lo, a = rng.integers(0, 3, n), rng.integers(0, 4, (k, n)).astype(float)
+        hi, b = lo + rng.integers(0, 3, n), a + rng.integers(0, 4, (k, n))
+        axes = [np.arange(2 * p, 2 * q + 1) / 2 for p, q in zip(lo, hi)]
+        points = np.array(list(product(*axes)))[:, None, :]
+        true = np.all(np.any(np.all((a <= points) & (points <= b), axis=2), axis=1))
+        assert _covered(lo, hi, a, b) == true
+        yes += true
+    assert 50 < yes < 350
+    gap = [[0.0], [np.nextafter(0.5, 1)]], [[0.5], [1.0]]  # nothing holds the numbers between
+    assert not _covered([0], [1], *map(np.array, gap))

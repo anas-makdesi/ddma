@@ -76,6 +76,39 @@ def _violation(lo, hi, a, b, scale) -> np.ndarray:
     return out
 
 
+def _covered(a_lo, a_hi, lo, hi) -> bool:
+    """Whether the box ``[a_lo, a_hi]`` lies in the union of the closed boxes ``[lo, hi]`` (rows):
+    each of them is taken away, which leaves at most two parts per coordinate, and nothing may be
+    left [elementary]. Only comparisons, so nothing is rounded."""
+    left = [(np.array(a_lo, float), np.array(a_hi, float))]
+    meet = np.all((lo <= left[0][1]) & (left[0][0] <= hi), axis=1)
+    lo, hi = lo[meet], hi[meet]
+    if np.any(np.all((lo <= left[0][0]) & (left[0][1] <= hi), axis=1)):
+        return True  # one of them is enough
+    for a, b in zip(lo, hi):
+        rest = []
+        for x, y in left:
+            if np.any((b < x) | (y < a) | ((x < y) & ((b == x) | (y == a)))):  # at most a face
+                rest.append((x, y))
+                continue
+            x, y = x.copy(), y.copy()
+            for i in np.flatnonzero((x < a) | (b < y)):
+                if x[i] < a[i]:  # the part below, without its upper face, which is closed here
+                    cut = y.copy()
+                    cut[i] = a[i]
+                    rest.append((x.copy(), cut))
+                    x[i] = a[i]
+                if b[i] < y[i]:
+                    cut = x.copy()
+                    cut[i] = b[i]
+                    rest.append((cut, y.copy()))
+                    y[i] = b[i]
+        left = rest
+        if not left:
+            return True
+    return False
+
+
 @dataclass(frozen=True, eq=False)
 class BoxUnion:
     """:math:`V(x) = \\min_j \\max_i \\max\\{\\ell_{ji} - x_i, x_i - h_{ji}\\} / s_i`: at most 0
@@ -188,7 +221,7 @@ class PieceInputs:
     """A controller given box by box: in the state box :math:`[\\ell_j, h_j]` every input of
     :math:`[u^\\ell_j, u^h_j]` may be used. Give it as the controller of a :class:`BoxUnion`; the
     check proves it for *every* one of these inputs. Its boxes need not be those of :math:`V`, but
-    each box of :math:`V` must lie in one of them, and each of them is checked in full, so boxes
+    together they must cover it, and each of them is checked in full, so boxes
     that reach far out of the set can fail."""
 
     lo: Any
@@ -338,11 +371,12 @@ def _pieces_rule(p: CertificateProblem) -> RuleResult:
             raise ValueError("the boxes of the controller do not fit the system")
         c_lo, c_hi = np.maximum(c.lo, D.lo), np.minimum(c.hi, D.hi)
         use = np.all(c_lo <= c_hi, axis=1)
-        covered = _violation(c_lo[use], c_hi[use], lo, hi, 1.0) if use.any() else None
-        if covered is None or np.any(covered.min(axis=1) > 0):
-            raise CertificateNotProven(
-                "a box of the set lies in no single state box of the controller"
-            )
+        if not use.any():
+            raise CertificateNotProven("no state box of the controller meets the state set")
+        alone = _violation(c_lo[use], c_hi[use], lo, hi, 1.0).min(axis=1) <= 0
+        more = [_covered(lo[j], hi[j], c_lo[use], c_hi[use]) for j in np.flatnonzero(~alone)]
+        if not all(more):
+            raise CertificateNotProven("the state boxes of the controller do not cover the set")
         x_lo, x_hi, u_lo, u_hi = c_lo[use], c_hi[use], c.u_lo[use], c.u_hi[use]
         U = p.answer_set
         if isinstance(U, FiniteSet):

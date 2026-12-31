@@ -265,6 +265,9 @@ OK_RUNS = {
     "ddma.invariant_ellipsoids.safety": 3,
     # one ellipsoid per part (R-0331): double_integrators_ghasemi declares its parts and inputs
     "ddma.network_certificates.safety": 1,
+    # one box cut into pieces with one input each (R-0394): entries in discrete time with slope
+    # bounds and box inputs whose equations run on CasADi symbols
+    "ddma.monotone_mpc.kept_box": 10,
     # one tanh network with a linear feedback (R-0337): acc2d_l4dc, dc_motor_lavaei,
     # jet_engine_lavaei, both lotka_volterra_2d
     "ddma.neural_certificates.safety": 5,

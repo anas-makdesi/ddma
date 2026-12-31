@@ -281,6 +281,8 @@ CHECKS = {
     "acta2020_girard_quick": (["reproductions/acta2020_girard.py", "--quick"], "quick"),
     "acta2020_girard": (["reproductions/acta2020_girard.py"], "full"),
     "tac2026_samari": (["reproductions/tac2026_samari.py"], "quick"),
+    "tac2025_heinlein": (["reproductions/tac2025_heinlein.py"], "quick"),
+    "tac2025_heinlein_full": (["reproductions/tac2025_heinlein.py", "--full"], "full"),
     "tac2012_besselink": (["reproductions/tac2012_besselink.py"], "quick"),
     "rnc2015_pola": (["reproductions/rnc2015_pola.py"], "quick"),
     "automatica2019_swikir": (["reproductions/automatica2019_swikir.py"], "quick"),

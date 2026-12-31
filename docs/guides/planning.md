@@ -41,6 +41,21 @@ If the library gives only inputs, `SetPlan.forward(system, start, rules)` comput
 
 A rule may depend on the state: `AffineFeedback(K, k0)` is $u = K x + k_0$. This matters. With fixed inputs the sets of this system get wider at every step ($1, 1.8, 2.44, \dots$), and after three steps they do not fit into $[10, 12]$ any more. With $u = v - 0.4\,x$ the widths are $1, 1.4, 1.56, \dots$ and stay below 1.67.
 
+A plan can also bring its own end. With `SetPlan(sets, rules, loop=j)` the last set must lie in set number $j$, and from then on the rules $j, j + 1, \dots$ are repeated ([R-0394](../theory/R-0394.md)). No certificate is needed:
+
+```python
+from ddma.core import PieceInputs
+
+double = LinearSystem(  # x+ = 2x + u + w
+    [[2.0]], [[1.0]], Box([-8], [8]), Box([-4], [4]), E=[[1.0]], disturbance=Box([-0.5], [0.5])
+)
+edges = np.array([[-1.0], [-0.5], [0.0], [0.5], [1.0]])
+u = [[1.5], [0.5], [-0.5], [-1.5]]
+four = PieceInputs(edges[:-1], edges[1:], u, u)  # one input in each quarter of [-1, 1]
+kept = Box([-1], [1])
+check_plan(double, SetPlan([Box([1.5], [1.5]), kept, kept], [[-3.0], four], loop=1))
+```
+
 ## The controller
 
 A planner is any function that takes the state and returns a `SetPlan`, or None. This one asks SciPy for the least total input over four steps:
@@ -86,6 +101,12 @@ Every plan is checked before it is used. If the planner raises an error, finds n
 
 The proof rests on the model, on the limits of the disturbance and on an exact measurement of the state. If the state is found where the old plan excludes it, one of these is wrong. The controller then sets `step.unexpected`, and raises {class}`~ddma.core.NoSafePlan` if there is no new plan either. It does not limit the time of the planner: set a time limit in the library.
 
+Without `end`, the planner must return plans with a `loop`.
+
+## A planner without a grid
+
+For monotone and mixed-monotone systems ddma has a planner: {class}`~ddma.methods.monotone_mpc.BoxPlanner` (Heinlein, Subramanian and Lucia 2025, page {doc}`/methods/heinlein2025robust`). It finds a chain of boxes, cuts each box into a few pieces with one input each, and ends in a box that is kept. It needs CasADi: `pip install "ddma[mpc]"`.
+
 ## From where is it safe?
 
 A state is a safe start if a plan from it is found and proven. No grid is needed, and no formula for the set:
@@ -107,4 +128,4 @@ controller.starts.contains([[9.9], [14.0], [20.0], [60.0]])  # False, True, True
 
 ## Not yet
 
-Sensor errors, random disturbances with a probability, a proof that the state *arrives* somewhere, continuous time between the steps, and planning methods from the literature: ddma has no planner of its own.
+Sensor errors, random disturbances with a probability, a proof that the state *arrives* somewhere, continuous time between the steps, and further planning methods from the literature.

@@ -9,6 +9,8 @@ library only *proposes*, and ddma *checks*:
    :math:`X_{k+1}`, for every disturbance, and that every set is safe.
 2. **A safe end** (:class:`SafeEnd`): :math:`X_N` lies in a set that is never left, proven by a
    :class:`~ddma.core.Certificate`. Then the runs are safe for ever, not only for :math:`N` steps.
+   A plan can also carry its own end (R-0394): with ``loop`` :math:`= j` the last set lies in
+   :math:`X_j`, and the rules :math:`j, \\dots, N - 1` are repeated for ever.
 3. **Safe starts given by "a plan exists"** (:class:`PlanExists`): a state is a safe start if a
    plan from it is found and proven. No grid and no formula for the set is needed.
 4. **One rule against failure** (:class:`PlanningController`): if no new plan is proven, the rest
@@ -45,7 +47,7 @@ import numpy as np
 
 from ..bound.dynamics import BoxDynamics
 from ..capability import has
-from ..certificate.box_union import PieceInputs
+from ..certificate.box_union import PieceInputs, _covered
 from ..certificate.certificates import (
     TOL,
     AffineFeedback,
@@ -92,6 +94,7 @@ __all__ = [
 ]
 
 RESULT = "R-0346"
+LOOP = "R-0394"
 _SOURCES = (
     Citation("wabersich2021predictive", "Sec. 4.1, Alg. 1"),
     Citation("heinlein2025robust", "Thm. 2"),
@@ -146,11 +149,14 @@ class SetPlan:
     them. ``rules``: :math:`N` rules; rule :math:`k` gives the input at a state of :math:`X_k`. A
     vector stands for a fixed input; otherwise an :class:`~ddma.core.AffineFeedback`, a
     :class:`~ddma.core.PieceInputs` (another input in each box), or any object with ``answer(x)``
-    and ``bounds(x_lo, x_hi, v_lo, v_hi)``, of which the plan keeps a copy. A plan is only a
-    proposal: :func:`check_plan` proves it."""
+    and ``bounds(x_lo, x_hi, v_lo, v_hi)``, of which the plan keeps a copy. ``loop``: a number
+    :math:`j < N` when the plan returns: :math:`X_N` lies in :math:`X_j`, and after the last step
+    rule :math:`j` is used again, then :math:`j + 1`, and so on (R-0394). A plan is only a proposal:
+    :func:`check_plan` proves it."""
 
     sets: Sequence
     rules: Sequence = ()
+    loop: int | None = None
 
     def __post_init__(self):
         sets, rules = tuple(self.sets), []
@@ -166,6 +172,10 @@ class SetPlan:
             elif not isinstance(r, (AffineFeedback, PieceInputs, _NoInput)):
                 r = copy.deepcopy(r)  # a later change must not reach a plan that was proven
             rules.append(r)
+        if self.loop is not None:
+            if self.loop != int(self.loop) or not 0 <= self.loop < len(rules):
+                raise ValueError("loop must be the number of a step of the plan")
+            object.__setattr__(self, "loop", int(self.loop))
         object.__setattr__(self, "sets", sets)
         object.__setattr__(self, "rules", tuple(rules))
 
@@ -185,10 +195,23 @@ class SetPlan:
         return len(self.rules)
 
     def rest(self, k: int) -> SetPlan:
-        """The plan without its first ``k`` steps."""
+        """The plan without its first ``k`` steps. When the ``loop`` has begun, the rest is
+        one whole round, from where it stands."""
         if not 0 <= k <= self.steps:
             raise ValueError(f"k must lie between 0 and {self.steps}")
-        return SetPlan(self.sets[k:], self.rules[k:])
+        j = self.loop
+        if j is None or k <= j:
+            return SetPlan(self.sets[k:], self.rules[k:], None if j is None else j - k)
+        k = self.place(k)
+        sets = (*self.sets[k:-1], *self.sets[j : k + 1])
+        return SetPlan(sets, (*self.rules[k:], *self.rules[j:k]), 0)
+
+    def place(self, k: int) -> int:
+        """The number of the set in which the state is after ``k`` steps: ``k`` itself, unless the
+        plan has a ``loop`` and is over."""
+        if self.loop is None or k < self.steps:
+            return k
+        return self.loop + (k - self.loop) % (self.steps - self.loop)
 
     def to_dict(self) -> dict:
         """Plain-data form."""
@@ -196,6 +219,7 @@ class SetPlan:
             "type": "set_plan",
             "sets": [S.to_dict() for S in self.sets],
             "rules": [r.to_dict() for r in self.rules],
+            **({} if self.loop is None else {"loop": self.loop}),
         }
 
 
@@ -396,8 +420,8 @@ def _pieces(step: PlanStep) -> tuple:
         return [(i, h.lo, h.hi) for i, h in enumerate(hulls)], None
     inputs = []
     for i, h in enumerate(hulls):
-        if not np.any(np.all((c.lo <= h.lo) & (h.hi <= c.hi), axis=1)):
-            raise PlanNotProven("a part of the set lies in no single state box of its rule")
+        if not _covered(h.lo, h.hi, c.lo, c.hi):
+            raise PlanNotProven("the state boxes of the rule do not cover the set")
         lo, hi = np.maximum(c.lo, h.lo), np.minimum(c.hi, h.hi)
         for j in np.flatnonzero(np.all(lo <= hi, axis=1)):  # any of these may give the input
             rows.append((i, lo[j], hi[j]))
@@ -670,7 +694,8 @@ def _as_end(end) -> PlanEnd | None:
 class ProvenPlan:
     """A plan that :func:`check_plan` proved. ``slacks``: per step and per set the smallest slack
     of each condition; ``used``: the rule that proved each step; ``guarantee``: safe for ever when
-    the plan has a safe end, else for its :math:`N` steps, from every state of the first set."""
+    the plan has a safe end or a ``loop``, else for its :math:`N` steps, from every state of the
+    first set."""
 
     plan: SetPlan
     system: Any
@@ -694,13 +719,13 @@ class ProvenPlan:
         x = np.asarray(x, float).reshape(-1)
         if k == 0:
             return _holds(self.plan.sets[0], x)
-        if k <= self.steps:
-            return _near(self.plan.sets[k], x, max(TOL, self.tol), float(size))
+        if k <= self.steps or self.plan.loop is not None:
+            return _near(self.plan.sets[self.plan.place(k)], x, max(TOL, self.tol), float(size))
         return self.end is not None and bool(self.end.contains(x))
 
     def answer(self, x, k: int = 0) -> np.ndarray:
         """The input at the state ``x`` after ``k`` steps."""
-        x = np.asarray(x, float).reshape(-1)
+        x, k = np.asarray(x, float).reshape(-1), self.plan.place(k)
         if k < self.steps:
             return np.asarray(self.plan.rules[k].answer(x), float).reshape(-1)
         if self.end is None:
@@ -777,7 +802,9 @@ def check_plan(
     every disturbance, the rule gives an input that the system has and the next state lies in
     :math:`X_{k+1}`. ``end``: a :class:`~ddma.core.Certificate` of the same system, or a
     :class:`PlanEnd`: :math:`X_N` lies in its set. With an end the plan is safe for ever, without
-    one for :math:`N` steps. In a union, each part must go into *one* part of the next union.
+    one for :math:`N` steps. A plan with a ``loop`` brings its own end, and ``end``
+    is not used: :math:`X_N` lies in the set to which the plan returns, so it is safe for ever
+    (R-0394). In a union, each part must go into *one* part of the next union.
 
     ``rule``: a name of :func:`plan_rules`; default every rule that applies, until one succeeds or
     an exact one refuses. ``tol``: a condition may miss by ``tol`` times its right side (a limit at
@@ -789,7 +816,7 @@ def check_plan(
         raise KeyError(f"unknown rule {rule!r}; known: {plan_rules()}")
     if not tol >= 0:
         raise ValueError("tol must be >= 0")
-    end = _as_end(end)
+    end = _as_end(end) if plan.loop is None else None
     X = system.state_space
     if plan.sets[0].dim != X.dim:
         raise ValueError(f"the plan has {plan.sets[0].dim} coordinates, the state {X.dim}")
@@ -827,7 +854,17 @@ def check_plan(
         used.append(name)
         notes.append(result.note)
     depends = _models(system)
-    if end is None:
+    if plan.loop is not None:
+        slack, ok = _inside(plan.sets[-1], plan.sets[plan.loop], tol)
+        if not ok:
+            raise PlanNotProven(
+                f"the last set is not proven to lie in the set {plan.loop}, to which the plan "
+                f"returns (slack {slack:.3g})", plan.steps, {"loop": slack},
+            )  # fmt: skip
+        slacks[-1]["loop"] = slack
+        note_miss(plan.steps, {"loop": slack})
+        claim = SpecificationSatisfied("safety")
+    elif end is None:
         claim = SatisfiedForSteps("safety", plan.steps)
     else:
         try:
@@ -836,12 +873,14 @@ def check_plan(
             raise PlanNotProven(f"the last set is not proven to be a safe end: {e}") from e
         claim, depends = SpecificationSatisfied("safety"), (*depends, last)
     known = dict.fromkeys(f"rule {a!r}: {b}" for a, b in zip(used, notes))
+    if plan.loop is not None:
+        known[f"after the last step the rules {plan.loop} to {plan.steps - 1} are repeated"] = None
     guarantee = Guarantee(
         claim,
         assumptions=_rounding(miss)
         + _rounded_sets([*plan.sets[1:], X, safe, system.input_space]),
         sources=_SOURCES,
-        results=(RESULT,),
+        results=(RESULT,) if plan.loop is None else (RESULT, LOOP),
         depends_on=depends,
         time_scope=time_scope(system),
         note="; ".join([
@@ -924,19 +963,20 @@ class PlanningController:
     plan is checked (:func:`check_plan`) before it is used. If there is no new proven plan, the
     controller follows the rest of the old one, then the safe ``end``. So if a proven plan exists at
     the first step, every run is safe for ever, whatever the planner does later (R-0346, item 4).
+    ``end=None``: the planner must return plans with a ``loop``, which bring their own end.
 
     The state must be measured exactly. The planner must return in time: give the library a time
     limit. Call :meth:`act` (or :meth:`step`) once per step of the
     system and apply its input; :meth:`reset` starts a new run. ``options`` go to
     :func:`check_plan`."""
 
-    def __init__(self, system, planner: Callable, end, safe=None, *, tol: float = TOL, **options):
+    def __init__(
+        self, system, planner: Callable, end=None, safe=None, *, tol: float = TOL, **options
+    ):
         _check_system(system)
         self.system, self.planner, self.safe, self.tol = system, planner, safe, tol
         self.end = _as_end(end)
-        if self.end is None:
-            raise ValueError("a controller that must be safe for ever needs a safe end")
-        self._end_proof = self.end.enter(None, system, safe)
+        self._end_proof = () if self.end is None else (self.end.enter(None, system, safe),)
         self.options = options
         self.reset()
 
@@ -962,6 +1002,8 @@ class PlanningController:
             return None, "the planner found no plan"
         if not isinstance(plan, SetPlan):
             return None, f"the planner returned a {type(plan).__name__}, not a SetPlan"
+        if self.end is None and plan.loop is None:
+            return None, "the plan has no safe end: it needs a loop, or the controller an end"
         try:
             if plan.sets[0].dim != x.size or not _holds(plan.sets[0], x):
                 return None, "the first set of the plan does not contain the state"
@@ -994,7 +1036,8 @@ class PlanningController:
             )  # fmt: skip
             raise NoSafePlan(f"{why}; {first}")
         plan, k = self._plan, self._k
-        source = "new" if new is not None else "old" if k < plan.steps else "end"
+        old = k < plan.steps or plan.plan.loop is not None
+        source = "new" if new is not None else "old" if old else "end"
         out = PlanningStep(plan.answer(x, k), source, k, plan, why, unexpected)
         self._k += 1
         self._size = float(np.max(np.abs(np.r_[x, out.input])))
@@ -1019,8 +1062,8 @@ class PlanningController:
             assumptions=allowed
             + _rounded_sets([self.system.state_space, self.system.input_space, self.safe]),
             sources=_SOURCES,
-            results=(RESULT,),
-            depends_on=(*_models(self.system), self._end_proof),
+            results=(RESULT,) if self.end is not None else (RESULT, LOOP),
+            depends_on=(*_models(self.system), *self._end_proof),
             time_scope=time_scope(self.system),
             note="from every state for which a plan is found and proven; the state is measured "
             "exactly; if planning fails later, the rest of the old plan and then the safe end are "

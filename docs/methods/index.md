@@ -151,5 +151,6 @@ jagtap2020compositional
 mazouz2026piecewise
 wooding2026kinductive
 given-controller
+heinlein2025robust
 bound-estimators
 ```

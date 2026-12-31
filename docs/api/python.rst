@@ -2638,6 +2638,21 @@ A search by training and a proof that does not trust it (R-0337); see
 .. autoclass:: ddma.methods.neural_certificates.SystemFromRun
    :members: guarantee
 
+Predictive control with boxes (``ddma.methods.monotone_mpc``)
+----------------------------------------------------------------
+
+Plans for monotone and mixed-monotone systems without a grid (Heinlein, Subramanian and Lucia 2025;
+R-0394); see :doc:`../methods/heinlein2025robust`. Needs CasADi (``pip install "ddma[mpc]"``).
+
+.. automodule:: ddma.methods.monotone_mpc
+   :no-members:
+
+.. autoclass:: ddma.methods.monotone_mpc.BoxPlanner
+   :members: kept_box, bounds, reset
+.. autoclass:: ddma.methods.monotone_mpc.BoxCuts
+   :members: pieces, size, axes, even
+.. autofunction:: ddma.methods.monotone_mpc.decomposition_from_slopes
+
 Polynomial certificates (``ddma.methods.polynomial_certificates``)
 -------------------------------------------------------------------
 
