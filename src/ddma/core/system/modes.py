@@ -180,7 +180,11 @@ class _ModeOutput:
         self.outputs, self.values = outputs, values
 
     def __call__(self, x, m):
-        return self.outputs(x, self.values[np.asarray(m, dtype=int).reshape(-1)])
+        m = np.asarray(m).reshape(-1)
+        k = m.astype(int)
+        if np.any(k != m) or np.any(k < 0) or np.any(k >= len(self.values)):
+            raise ValueError(f"unknown mode in {m.tolist()}: {len(self.values)} modes")
+        return self.outputs(x, self.values[k])
 
 
 def _same_dims(systems, attr: str) -> int:
@@ -340,6 +344,9 @@ class SwitchedSystem(_SignatureMixin):
             raise TypeError(
                 "needs a discrete-time system with step or a continuous-time one with rhs"
             )
+        if direct and system.output_space is None:  # not Y = X
+            for mode in modes_:
+                object.__setattr__(mode, "output_space", None)
         out = cls(
             modes=len(values) if names is None else names,
             systems=modes_,

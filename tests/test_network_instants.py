@@ -471,3 +471,57 @@ def test_small_gain_reads_the_same_wiring_in_both_forms():
     net = interconnect([slow, direct], disturbance_coupling=SWAP, disturbance=free(0))
     with pytest.raises(NotImplementedError, match="depends directly"):
         compose([gain, gain], net)
+
+
+def test_a_value_that_is_infinite_outside_the_input_set_refuses_nothing():
+    # 1 / u is infinite at 0, which is not an allowed input; by hand: 1/2, 1, 2 * 1, 2 * 2
+    inverse = DiscreteTimeSystem(
+        lambda x, u, w: x, free(1), free(1), output_map=DirectOutput(lambda x, u: 1 / u)
+    )
+    slow, twice = linear([[0.5]], [[1.0]]), linear([[0.0]], [[0.0]], C=[[0.0]], D=[[2.0]])
+    F = np.zeros((4, 4))
+    F[2, 1] = F[3, 2] = 1
+    net = interconnect(
+        [inverse, slow, twice, twice],
+        input_coupling=LinearCoupling(F_y=F, F_v=[[1.0], [0.0], [0.0], [0.0]]),
+        input_space=Box([0.5], [3.0]),
+    )
+    assert np.allclose(net.system.output([0.0, 1.0, 0.0, 0.0], [2.0]), [0.5, 1, 2, 4])
+
+
+def test_steps_of_chosen_length_are_kept_in_every_order():
+    from ddma.core.system.durations import with_durations
+
+    flow = LinearSystem([[-1.0]], [[1.0]], free(1), free(1), time=ContinuousTime())
+    chosen, plain = with_durations(flow, (0.5, 1.0)), linear([[0.5]], [[1.0]])
+    for parts in ([chosen, plain], [plain, chosen]):
+        time = interconnect(parts).system.time
+        assert tuple(time.durations) == (0.5, 1.0)
+        assert time_scope(interconnect(parts).system).kind == "chosen_instants"
+    # two of them may take steps of different length: no common instants
+    assert time_scope(interconnect([chosen, chosen]).system).kind == "steps"
+
+
+def test_a_sampled_part_that_disturbs_itself_is_no_sample():
+    # x' = w with w = x: held over a period 1 becomes 2, really e = 2.718
+    link = DiscreteTime(1.0, sampled_from=SampledFrom("exact"))
+    part = linear([[1.0]], [[1.0]], E=[[1.0]], time=link)
+    loop = interconnect([part], disturbance_coupling=LinearCoupling([[1.0]]), disturbance=free(0))
+    assert loop.system.step([1.0], [0.0]) == 2 and time_scope(loop.system).kind == "steps"
+    # fed back to its input it is a controller that acts at fixed times
+    held = interconnect([part], input_coupling=LinearCoupling([[1.0]]), input_space=free(0))
+    assert time_scope(held.system).kind == "sampling_instants"
+
+
+def test_the_mode_systems_claim_no_wrong_output_set():
+    from ddma.core import SwitchedSystem
+
+    one = Box([-1.0], [1.0])
+    s = DiscreteTimeSystem(
+        lambda x, u, w: x, one, free(1), output_map=DirectOutput(lambda x, u: x + u)
+    )
+    modes = SwitchedSystem.from_inputs(s, [[5.0], [1.0]])
+    assert modes.mode_system(0).output([1.0]) == 6
+    assert modes.mode_system(0).output_space is None
+    with pytest.raises(ValueError, match="unknown mode"):
+        modes.output([1.0], -1)

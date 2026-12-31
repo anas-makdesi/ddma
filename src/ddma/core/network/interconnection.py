@@ -466,7 +466,7 @@ def _signals(net: Network, X: np.ndarray, v=None, held=None, check=True) -> np.n
 def _check_claims(net, X, Y, V, held, outputs, fixed) -> None:
     """The order rests on claims of the user (``depends``, ``reads``): a wrong one must not pass
     unseen. The outputs are put into the equations again, and those that should not depend on the
-    external input are computed without it."""
+    external input are computed for another value of it from its set."""
 
     def differ(a, b):
         return not np.allclose(a, b, rtol=1e-9, atol=1e-9, equal_nan=True)
@@ -474,7 +474,16 @@ def _check_claims(net, X, Y, V, held, outputs, fixed) -> None:
     U = _columns(net.input_coupling(Y, V), len(Y), sum(net.sizes["n_u"]))
     at = _slices(net.sizes["n_ys"])
     free = np.setdiff1d(np.arange(Y.shape[1]), net.outside)
-    alone = _signals(net, X, None, held, check=False) if V.any() and len(free) else Y
+    alone = Y
+    if V.size and len(free):
+        try:
+            other = _some_point(net.system.input_space, V.shape[1])
+        except TypeError:  # a set without a point that ddma can name
+            other = V
+        if np.any(V != other):
+            alone = _signals(net, X, np.tile(other, (len(V), 1)), held, check=False)
+    # an infinite value elsewhere in the network turns others into nan: that shows no link
+    alone = np.where(np.isnan(alone), Y, alone)
     for i, r in enumerate(at):
         if not is_direct(net.components[i]) or i in fixed:
             continue
@@ -694,30 +703,43 @@ def _mixed_time(comps, names, noisy) -> tuple:
     return sampled, periods[0]
 
 
-def _step_of(comps, names, reads, owner):
+def _step_of(comps, names, reads, own, owner):
     """The time of a discrete-time network. What it says about continuous time (``sampled_from``)
     must hold for every part. Sampled parts that read each other do so through values held over a
-    period, so then the network is no sample of a continuous-time system.
+    period, so then the network is no sample of a continuous-time system. The same holds for a
+    part that disturbs itself, and when the steps of two sampled parts can have different lengths.
 
-    ``reads`` (parts, signals): where a part reads a signal; ``owner``: the part of each signal."""
-    time = comps[0].time
+    ``reads`` (parts, signals): where a part reads a signal; ``own`` (parts): where a part reads
+    itself through its disturbance; ``owner``: the part of each signal."""
     linked = [i for i, c in enumerate(comps) if c.time.sampled_from is not None]
     if not linked:
-        return time
-    links = [comps[i].time.sampled_from for i in linked]
+        return comps[0].time
+    weak = {"exact": 2, "numerical": 1}
+
+    def says(i):
+        link = comps[i].time.sampled_from
+        return weak.get(link.scheme, 1) if link.at_instants else 0
+
+    time = comps[min(linked, key=says)].time
+    chosen = [i for i in linked if comps[i].time.durations is not None]
+    note = None
+    if chosen and len(linked) > 1:
+        time = comps[chosen[0]].time
+        note = f"the steps of the sampled parts can differ in length ({names[chosen[0]]!r})"
     for i in linked:
         near = set(owner[reads[i]].tolist()) & set(linked) - {i}
-        if near:
-            both = f"{names[i]!r} reads {names[min(near)]!r}"
+        if near or own[i]:
+            both = f"{names[i]!r} reads {names[min(near) if near else i]!r}"
             note = f"sampled parts read each other through values held over a period ({both})"
-            return dataclasses.replace(time, sampled_from=SampledFrom("approximation", note))
-    weak = {"exact": 2, "numerical": 1}
-    worst = min(links, key=lambda k: weak.get(k.scheme, 1) if k.at_instants else 0)
-    kinds = {k.disturbance for k in links}
+            break
+    if note is not None:
+        return dataclasses.replace(time, sampled_from=SampledFrom("approximation", note))
+    kinds = {comps[i].time.sampled_from.disturbance for i in linked}
     kind = next(k for k in ("constant", "varying", "none") if k in kinds)
-    if worst.disturbance != kind:
-        worst = dataclasses.replace(worst, disturbance=kind)
-    return time if time.sampled_from is worst else dataclasses.replace(time, sampled_from=worst)
+    if time.sampled_from.disturbance == kind:
+        return time
+    worst = dataclasses.replace(time.sampled_from, disturbance=kind)
+    return dataclasses.replace(time, sampled_from=worst)
 
 
 def interconnect(
@@ -980,12 +1002,16 @@ def interconnect(
     time = comps[0].time
     if dt:
         widths = n_x if reads == "state" else y_dims
-        seen = np.zeros((len(comps), n_y), bool)
+        owner_of = np.repeat(np.arange(len(comps)), widths)
+        seen, own = np.zeros((len(comps), n_y), bool), np.zeros(len(comps), bool)
         for coupling, sizes_in in ((alpha, n_u), (beta, n_w)):
             table = _reads(coupling, sum(sizes_in), n_y)
             for i, rows in enumerate(_slices(sizes_in)):
-                seen[i] |= table[rows].any(axis=0)
-        time = _step_of(comps, names, seen, np.repeat(np.arange(len(comps)), widths))
+                read = table[rows].any(axis=0)
+                seen[i] |= read
+                if coupling is beta:
+                    own[i] = np.any(owner_of[read] == i)
+        time = _step_of(comps, names, seen, own, owner_of)
     if sampled:
         link = SampledFrom(
             "exact" if exact else "numerical",

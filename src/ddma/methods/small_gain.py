@@ -458,9 +458,11 @@ def compose(functions, neighbours, *, rounding=0.0, lam=1.0, chi=2.0, scaling="s
         if not net.own_inputs:
             raise ValueError("every part must receive its own inputs only")
         neighbours = net.neighbours
-        known = isinstance(net.disturbance_coupling, LinearCoupling | Coupling)
-        if not known:  # it may read all others
-            neighbours = tuple(tuple(j for j in b if j != i) for i, b in enumerate(neighbours))
+        if not isinstance(net.disturbance_coupling, LinearCoupling | Coupling):
+            raise ValueError(
+                "the disturbance coupling is a plain function, so a part may read itself: say what "
+                "it reads with ddma.core.Coupling(function, reads)"
+            )
     if len(neighbours) != n:
         raise ValueError("neighbours needs one list per part")
     r = np.broadcast_to(np.asarray(rounding, float), (n,))
