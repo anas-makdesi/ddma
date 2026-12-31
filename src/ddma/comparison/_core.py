@@ -792,6 +792,10 @@ def _plain(v):
         v = v.item()
     elif isinstance(v, np.ndarray):
         v = v.tolist()
+    elif callable(getattr(v, "to_dict", None)):
+        v = v.to_dict()
+    if isinstance(v, dict):
+        return {k: _plain(x) for k, x in v.items()}
     if isinstance(v, (list, tuple)):
         return [_plain(x) for x in v]
     if isinstance(v, float) and not math.isfinite(v):

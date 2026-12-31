@@ -173,7 +173,9 @@ class FinishedController:
         free = ~(np.isfinite(lo) & np.isfinite(hi))
         if not free.any():
             return Box(lo, hi)
-        why = "give memory_limits, or say with memory= where to put the grid"
+        why = "give memory_limits on both sides, or say with memory= where to put the grid"
+        if np.any(np.isfinite(lo[free]) | np.isfinite(hi[free])):
+            raise ValueError(f"the memory has a limit on one side only: {why}")
         if self.L[free].any():
             raise ValueError(f"the memory has no limits and its range is not known: {why}")
         A = self.A[np.ix_(free, free)]
@@ -198,9 +200,10 @@ class FinishedController:
             low, high = np.minimum(low, at - room), np.maximum(high, at + room)
             if np.max(np.abs(power)) < 1e-12:
                 break
+        else:
+            raise ValueError(f"the memory forgets too slowly to find its range: {why}")
         little = 1e-9 * (1 + np.abs(low) + np.abs(high))
-        lo[free] = np.maximum(lo[free], low - little)
-        hi[free] = np.minimum(hi[free], high + little)
+        lo[free], hi[free] = low - little, high + little
         return Box(lo, hi)
 
     def to_dict(self) -> dict:
@@ -310,7 +313,8 @@ def controller_from_control(
 
     A controller in continuous time needs ``tau``: it then acts every ``tau`` and holds the reading
     in between (the exact solution of its equations for a held reading, which is a controller of
-    its own and not the continuous one). One in discrete time has its own period. ``kwargs``:
+    its own and not the continuous one). One in discrete time has its own period (``dt=True``:
+    not stated, ``tau`` is not checked); a gain without states needs none. ``kwargs``:
     ``memory_limits``, ``L``, ``start``, ``start_gain`` of :class:`FinishedController`."""
     import control
 
@@ -319,7 +323,9 @@ def controller_from_control(
     if not isinstance(sys, control.StateSpace):
         raise TypeError("expected a python-control StateSpace or TransferFunction")
     A, B, C, D = (np.asarray(M, float) for M in (sys.A, sys.B, sys.C, sys.D))
-    if sys.dt is None:
+    if tau is not None and not float(tau) > 0:
+        raise ValueError("tau must be positive")
+    if sys.dt is None and A.size:
         raise ValueError("the controller does not say whether its time is continuous (dt=None)")
     if sys.dt == 0:
         if tau is None:
@@ -330,7 +336,9 @@ def controller_from_control(
             from ..core.system.exponential import linear_flow
 
             A, _, B = linear_flow(A, float(tau), c=B)
-    elif tau is not None and sys.dt is not True and not np.isclose(tau, sys.dt, rtol=1e-9):
+    elif (
+        A.size and tau is not None and sys.dt is not True and not np.isclose(tau, sys.dt, rtol=1e-9)
+    ):
         raise ValueError(f"the controller acts every {sys.dt}, not every {tau}")
     n_y, n_u = B.shape[1], C.shape[0]
     b, d = None, _vector(rest_input, n_u, "rest_input")
@@ -433,6 +441,8 @@ class ControlledLoop:
             raise TypeError(
                 "needs a system in discrete time, one step per action of the controller"
             )
+        if getattr(s, "measurement_noise", None) is not None:
+            raise ValueError("the system has readings with an error: only exact ones are covered")
         H = (
             np.eye(s.n_x)
             if self.reading is None
@@ -462,19 +472,47 @@ class ControlledLoop:
         w = np.zeros((len(z), int(self.system.n_w or 0))) if w is None else w
         return np.hstack([np.asarray(self.system.step(z[:, :n], u, w), float), memory])
 
+    def _commands(self, lo, hi) -> tuple:
+        """``K`` and the range of the commands ``K z + d`` before the cut-off."""
+        c = self.controller
+        K = np.hstack([c.D @ self.reading, c.C])
+        return K, *_range(K, c.d, lo, hi)
+
+    def _system_slopes(self, lo, hi, v_lo, v_hi) -> tuple:
+        """Limits of the slopes of the system where the commands are ``[v_lo, v_hi]``, cut off."""
+        n, limits = self.system.n_x, self.controller.limits
+        ends = (
+            np.hstack([z[:, :n], np.clip(v, *limits), np.broadcast_to(w, (len(z), w.size))])
+            for z, v, w in zip((lo, hi), (v_lo, v_hi), _pushes(self.system))
+        )
+        return self._on(*ends)
+
+    def _rounding(self, lo, hi) -> np.ndarray:
+        """What the rounding of the commands and of the next memory can change in :meth:`step`.
+        It counts for large gains, where a small command is the difference of large numbers."""
+        c, n = self.controller, self.system.n_x
+        size = np.maximum(np.abs(lo), np.abs(hi))
+        K, v_lo, v_hi = self._commands(lo, hi)
+        v = _ROUNDING * (K.shape[1] + 2) * (size @ np.abs(K).T + np.abs(c.d))
+        J = self._system_slopes(lo, hi, v_lo, v_hi)
+        J = np.maximum(np.abs(J[0]), np.abs(J[1]))[:, :, n : n + c.n_u]
+        moving = _cut_slopes(v_lo, v_hi, c.limits)[1]
+        x = np.einsum("kij,kj->ki", J, v * moving)
+        M = np.hstack([c.B @ self.reading, c.A])
+        cut = np.abs(np.clip(v_lo, *c.limits) - v_lo)
+        cut = np.maximum(cut, np.abs(np.clip(v_hi, *c.limits) - v_hi))
+        terms = size @ np.abs(M).T + np.abs(c.b) + cut @ np.abs(c.L).T
+        memory = _ROUNDING * (M.shape[1] + c.n_u + 2) * terms + v @ np.abs(c.L).T
+        return np.hstack([x, memory])
+
     def slope_limits(self, lo, hi, _u=None) -> JacobianBounds:
         """Limits of the slopes of :meth:`step` on rows of boxes (R-0352)."""
         c, n = self.controller, self.system.n_x
         k, N = lo.shape
-        K = np.hstack([c.D @ self.reading, c.C])  # v = K z + d
-        v_lo, v_hi = _range(K, c.d, lo, hi)
+        K, v_lo, v_hi = self._commands(lo, hi)
         s_lo, s_hi = _cut_slopes(v_lo, v_hi, c.limits)
         w_lo, w_hi = _pushes(self.system)
-        ends = [
-            np.hstack([z[:, :n], np.clip(v, *c.limits), np.broadcast_to(w, (k, w.size))])
-            for z, v, w in ((lo, v_lo, w_lo), (hi, v_hi, w_hi))
-        ]
-        J_lo, J_hi = self._on(*ends)
+        J_lo, J_hi = self._system_slopes(lo, hi, v_lo, v_hi)
         m = c.n_u
         out_lo, out_hi = np.zeros((k, N, N)), np.zeros((k, N, N))
         G = _scaled(K, s_lo, s_hi)
@@ -638,7 +676,14 @@ def _input_points(inputs, limits, U) -> np.ndarray:
             raise ValueError("the inputs have no limits: give the input points of the comparison")
         axes = [np.linspace(a, b, int(inputs)) for a, b in zip(lo, hi)]
         return np.stack(np.meshgrid(*axes, indexing="ij"), -1).reshape(-1, n_u)
-    return np.asarray(inputs, float).reshape(-1, n_u)
+    points = np.asarray(inputs, float).reshape(-1, n_u)
+    allowed = np.all((points >= limits[0]) & (points <= limits[1]), axis=1) & U.contains(points)
+    if not np.all(allowed):
+        raise ValueError(
+            "the input points of the comparison must lie in the system's inputs and within the "
+            f"limits of the controller: {points[~allowed][0].tolist()} does not"
+        )
+    return points
 
 
 def check_controller(
@@ -694,6 +739,10 @@ def check_controller(
         memory = controller.memory_box(*_range(loop.reading, np.zeros(controller.n_y), X.lo, X.hi))
     if n_z and memory.dim != n_z:
         raise ValueError(f"memory has {memory.dim} coordinates, the controller {n_z}")
+    if n_z and not np.all(memory.lo < memory.hi):
+        raise ValueError(
+            "a state of the memory can take one value only: write it into the constant terms b, d"
+        )
     both = Box(np.append(X.lo, memory.lo), np.append(X.hi, memory.hi)) if n_z else X
     _check_commands(loop, both)
     w = _pushes(system)
@@ -746,6 +795,7 @@ class _LoopImage(MixedMonotoneReachability):
         bounds.origin = f"the given slopes of the system with those of the controller ({RESULT})"
         name = "mixed monotonicity of the controlled loop"
         super().__init__(lambda z, u, w: loop.step(z, w), bounds, w, n_w=w[0].size, name=name)
+        self.loop = loop
         free = np.full(loop.system.n_x, np.inf)
         lo, hi = widen(*loop.controller.memory_limits, self.margin)
         self.cut = np.append(-free, lo), np.append(free, hi)
@@ -753,6 +803,10 @@ class _LoopImage(MixedMonotoneReachability):
     def box_image(self, lo, hi, u=None):
         """As in the base class, cut at the limits of the memory."""
         a, b = super().box_image(lo, hi, u)
+        # the base class has widened by its margin; more is needed for large gains only
+        room = self.loop._rounding(lo, hi)
+        a = a - np.maximum(0, room - 0.9 * self.margin * (1 + np.abs(a)))
+        b = b + np.maximum(0, room - 0.9 * self.margin * (1 + np.abs(b)))
         return np.clip(a, *self.cut), np.clip(b, *self.cut)
 
 
@@ -776,10 +830,10 @@ def _check_commands(loop, both) -> None:
     U, c = loop.system.input_space, loop.controller
     if not hasattr(U, "lo"):
         raise ValueError("the system needs a box of inputs")
-    K = np.hstack([c.D @ loop.reading, c.C])
-    ends = _range(K, c.d, both.lo[None], both.hi[None])
+    _, *ends = loop._commands(both.lo[None], both.hi[None])
     lo, hi = (np.clip(v[0], *c.limits) for v in ends)
-    if np.any(lo < U.lo) or np.any(hi > U.hi):
+    room = 1e-12 * (1 + np.maximum(np.abs(lo), np.abs(hi)))  # the ends are widened for rounding
+    if np.any(lo < U.lo - room) or np.any(hi > U.hi + room):
         raise ValueError(
             f"the controller can send commands in {lo.tolist()} to {hi.tolist()}, the system takes "
             f"{U.lo.tolist()} to {U.hi.tolist()}: give the controller its limits"

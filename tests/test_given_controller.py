@@ -315,3 +315,73 @@ def test_guarantee():
     assert unsure.guarantee.status == "conditional" or any(
         not a.certified for d in unsure.guarantee.depends_on for a in d.assumptions
     )
+
+
+def test_noisy_readings_are_refused():
+    """x+ = 2x + u read with an error up to 1: the loop leaves the safe set, so no proof."""
+    noisy = LinearSystem(
+        [[2.0]], [[1.0]], Box([-0.5], [0.5]), Box([-1.0], [1.0]),
+        measurement_noise=Box([-1.0], [1.0]),
+    )  # fmt: skip
+    with pytest.raises(ValueError, match="exact"):
+        check_controller(noisy, FinishedController([[-2.0]], limits=1.0), noisy.state_space, [10])
+
+
+def test_input_points_must_be_allowed():
+    line = LinearSystem([[1.2]], [[1.0]], Box([-6.0], [6.0]), Box([-1.0], [1.0]))
+    gain = FinishedController([[-1.0]], limits=1.0)
+    with pytest.raises(ValueError, match="input points"):
+        check_controller(line, gain, line.state_space, [10], inputs=[[-3], [0], [3]])
+    found = check_controller(line, gain, line.state_space, [600], inputs=[[-1], [0], [1]])
+    assert found.best_share < 0.84
+
+
+def test_commands_may_reach_the_ends_of_the_inputs():
+    half = LinearSystem([[0.5]], [[1.0]], Box([-1.0], [1.0]), Box([-1.0], [1.0]))
+    assert check_controller(half, FinishedController([[-1.0]]), half.state_space, [10]).share == 1.0
+
+
+def test_memory_range_is_refused_when_it_is_not_known():
+    slow = FinishedController([[0.0]], [[0.99999]], [[1.0]], [[1e-7]])
+    with pytest.raises(ValueError, match="too slowly"):
+        slow.memory_box([-1.0], [1.0])
+    one_side = FinishedController([[0.0]], [[0.5]], [[1.0]], [[1.0]], memory_limits=(0.0, np.inf))
+    with pytest.raises(ValueError, match="one side"):
+        one_side.memory_box([-1.0], [1.0])
+    pinned = FinishedController([[0.0]], [[0.5]], [[1.0]], [[1.0]], memory_limits=0.0)
+    half = LinearSystem([[0.5]], [[1.0]], Box([-1.0], [1.0]), Box([-1.0], [1.0]))
+    with pytest.raises(ValueError, match="one value"):
+        check_controller(half, pinned, half.state_space, [10])
+
+
+def test_periods_and_plain_gains_from_control():
+    control = pytest.importorskip("control")
+    gain = controller_from_control(control.tf([2.0], [1.0]), tau=0.1, limits=1)
+    assert gain.n_memory == 0 and gain.D.tolist() == [[2.0]]
+    for tau in (0, -0.1):
+        with pytest.raises(ValueError, match="positive"):
+            controller_from_control(control.ss([[-5]], [[1]], [[-1]], [[-3]]), tau=tau, limits=1)
+
+
+def test_large_gains_count_the_rounding():
+    """x+ = u with u = K (x - 1/3), K = 1e8: exact successors stay in the boxes."""
+    from fractions import Fraction
+
+    from ddma.methods.given_controller import ControlledLoop, _LoopImage, _pushes
+
+    line = LinearSystem([[0.0]], [[1.0]], Box([-1.0], [1.0]), Box([-1e9], [1e9]))
+    K, d = 1e8, -1e8 / 3
+    loop = ControlledLoop(line, FinishedController([[K]], d=[d], limits=1e9))
+    x = 1 / 3 + np.random.default_rng(0).uniform(-1e-9, 1e-9, (200, 1))
+    lo, hi = _LoopImage(loop, _pushes(line)).box_image(x, x, np.zeros((200, 1)))
+    for p, a, b in zip(x[:, 0], lo[:, 0], hi[:, 0]):
+        assert Fraction(a) <= Fraction(K) * Fraction(p) + Fraction(d) <= Fraction(b)
+
+
+def test_a_given_controller_can_be_exported():
+    import json
+
+    from ddma.comparison._core import _plain
+
+    given = FinishedController([[-1.0, -1.0]])
+    assert json.loads(json.dumps(_plain(given)))["limits"] == [["-inf"], ["inf"]]
