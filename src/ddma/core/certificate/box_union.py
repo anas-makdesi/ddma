@@ -76,36 +76,36 @@ def _violation(lo, hi, a, b, scale) -> np.ndarray:
     return out
 
 
-def _covered(a_lo, a_hi, lo, hi) -> bool:
+def _covered(a_lo, a_hi, lo, hi, most: int = 100_000) -> bool:
     """Whether the box ``[a_lo, a_hi]`` lies in the union of the closed boxes ``[lo, hi]`` (rows):
     each of them is taken away, which leaves at most two parts per coordinate, and nothing may be
-    left [elementary]. Only comparisons, so nothing is rounded."""
-    left = [(np.array(a_lo, float), np.array(a_hi, float))]
-    meet = np.all((lo <= left[0][1]) & (left[0][0] <= hi), axis=1)
-    lo, hi = lo[meet], hi[meet]
-    if np.any(np.all((lo <= left[0][0]) & (left[0][1] <= hi), axis=1)):
+    left [elementary]. Only comparisons, so nothing is rounded. After ``most`` parts the answer is
+    "not shown", False."""
+    if np.any(np.all((lo <= a_lo) & (a_hi <= hi), axis=1)):
         return True  # one of them is enough
-    for a, b in zip(lo, hi):
-        rest = []
-        for x, y in left:
-            if np.any((b < x) | (y < a) | ((x < y) & ((b == x) | (y == a)))):  # at most a face
-                rest.append((x, y))
-                continue
-            x, y = x.copy(), y.copy()
-            for i in np.flatnonzero((x < a) | (b < y)):
-                if x[i] < a[i]:  # the part below, without its upper face, which is closed here
-                    cut = y.copy()
-                    cut[i] = a[i]
-                    rest.append((x.copy(), cut))
-                    x[i] = a[i]
-                if b[i] < y[i]:
-                    cut = x.copy()
-                    cut[i] = b[i]
-                    rest.append((cut, y.copy()))
-                    y[i] = b[i]
-        left = rest
+    left = [(np.array(a_lo, float), np.array(a_hi, float), 0)]
+    for _ in range(most):
         if not left:
             return True
+        x, y, j = left.pop()
+        # the next box that meets this part in more than a face; a flat side counts when touched
+        more = np.where(x < y, (lo[j:] < y) & (x < hi[j:]), (lo[j:] <= y) & (x <= hi[j:]))
+        meets = np.flatnonzero(np.all(more, axis=1))
+        if not len(meets):
+            return False
+        j += int(meets[0])
+        a, b = lo[j], hi[j]
+        for i in np.flatnonzero((x < a) | (b < y)):
+            if x[i] < a[i]:  # the part below, with its upper face, which is harmless
+                cut = y.copy()
+                cut[i] = a[i]
+                left.append((x.copy(), cut, j + 1))
+                x[i] = a[i]
+            if b[i] < y[i]:
+                cut = x.copy()
+                cut[i] = b[i]
+                left.append((cut, y.copy(), j + 1))
+                y[i] = b[i]
     return False
 
 

@@ -587,9 +587,9 @@ def test_an_empty_first_set_with_a_rule():
 # ------------------------------------------------------------------ plans that return (R-0394)
 
 DOUBLE = LinearSystem(  # x+ = 2x + u + w
-    [[2.0]], [[1.0]], Box([-8], [8]), Box([-4], [4]), E=[[1.0]], disturbance=Box([-0.5], [0.5])
+    [[2.0]], [[1.0]], Box([-8], [8]), Box([-4], [4]), E=[[1.0]], disturbance=Box([-0.4], [0.4])
 )
-EDGES = np.linspace(-1, 1, 5)  # four pieces of width 0.5: 2 * 0.5 + 1 = 2
+EDGES = np.linspace(-1, 1, 5)  # four pieces of width 0.5: 2 * 0.5 + 0.8 = 1.8 < 2
 FOUR = PieceInputs(EDGES[:-1, None], EDGES[1:, None], *[-(EDGES[:-1] + EDGES[1:])[:, None]] * 2)
 KEPT = Box([-1], [1])
 
@@ -610,14 +610,14 @@ def test_a_plan_that_returns_is_safe_for_ever():
     for k in range(30):  # the worst disturbance each time
         assert proven.contains(x, k)
         u = proven.answer(x, k)
-        x = 2 * x + u + (0.5 if x[0] >= 0 else -0.5)
+        x = 2 * x + u + (0.4 if x[0] >= 0 else -0.4)
     # without the loop only two steps are claimed
     short = check_plan(DOUBLE, SetPlan(plan.sets, plan.rules), Box([-1], [2]))
     assert short.guarantee.claim.steps == 2
 
 
 def test_the_last_set_must_lie_in_the_one_to_which_the_plan_returns():
-    # 0.5 -> [0, 1] -> [-1, 1]: the last set is larger than the one before
+    # 0.5 -> [0, 1] -> [-0.9, 0.9], in [-1, 1]: the last set is larger than the one before
     three = PieceInputs(EDGES[2:4, None], EDGES[3:, None], [[-0.5], [-1.5]], [[-0.5], [-1.5]])
     sets = [Box([0.5], [0.5]), Box([0], [1]), KEPT]
     good = SetPlan(sets, [[-0.5], three])
@@ -628,8 +628,7 @@ def test_the_last_set_must_lie_in_the_one_to_which_the_plan_returns():
     grown = Box([-1 - 1e-12], [1 + 1e-12])
     late = SetPlan([KEPT, grown], [FOUR], loop=0)
     with pytest.raises(PlanNotProven, match="returns"):
-        check_plan(DOUBLE, late, tol=0)
-    assert check_plan(DOUBLE, late).guarantee.conditional()  # allowed, and named
+        check_plan(DOUBLE, late)
     for loop in (-1, 1, 0.5):
         with pytest.raises(ValueError, match="number of a step"):
             SetPlan([KEPT, KEPT], [FOUR], loop=loop)
@@ -650,6 +649,63 @@ def test_every_rest_of_a_returning_plan_is_proven():
         check_plan(turn, SetPlan(plan.sets, plan.rules, loop=1), UnionSet([B, C]))
 
 
+def test_what_is_repeated_gets_no_allowance_for_rounding():
+    """x+ = 2x - 1 near 1: a miss that is allowed once doubles in every round."""
+    double = LinearSystem([[2.0]], [[1.0]], Box([-8], [8]), Box([-4], [4]))
+    tiny = Box([1 - 1e-13], [1 + 1e-13])
+    once = check_plan(double, SetPlan([tiny, tiny], [[-1.0]]), tol=1e-9)
+    assert once.guarantee.conditional()  # one step: allowed, and named
+    for sets, loop in [([tiny, tiny], 0), ([tiny, tiny, tiny], 1), ([tiny, tiny, tiny], 0)]:
+        with pytest.raises(PlanNotProven):
+            check_plan(double, SetPlan(sets, [[-1.0]] * (len(sets) - 1), loop=loop), tol=1e-9)
+    assert not check_plan(DOUBLE, returning(), tol=1e-9).guarantee.conditional()
+
+
+def test_the_first_set_is_named_when_the_plan_returns_to_it():
+    """Turning a zonotope into rows rounds. This also counts for the set to which a plan returns."""
+    shrink = LinearSystem(
+        0.25 * np.eye(2), np.eye(2), Box([-8] * 2, [8] * 2), Box([-4] * 2, [4] * 2)
+    )
+    Z = Zonotope([0, 0], [[1.0, 0.3], [0.1, 0.7]])
+    small = Box([-0.4] * 2, [0.4] * 2)
+    plan = SetPlan([Z, small], [[0.0, 0.0]], loop=0)
+    assert "rounded_set" in [a.name for a in check_plan(shrink, plan).guarantee.assumptions]
+
+
+def test_a_planner_is_told_the_inputs_and_the_new_run():
+    class Planner:
+        told = ()
+
+        def __call__(self, x):
+            return returning() if x[0] == 1.5 else None
+
+        def applied(self, u):
+            self.told = (*self.told, float(u[0]))
+
+        def reset(self):
+            self.told = ()
+
+    planner = Planner()
+    controller = PlanningController(DOUBLE, planner)
+    controller.propose([1.5])  # only a question
+    assert planner.told == ()
+    controller.act([1.5]), controller.act([0.3])
+    assert planner.told == (-3.0, -0.5)
+    controller.reset()
+    assert planner.told == ()
+    planner.applied = lambda: None  # an error there does no harm
+    with pytest.warns(UserWarning, match="applied"):
+        assert controller.act([1.5]) == -3
+
+
+def test_many_pieces_that_miss_a_little_are_refused_quickly():
+    grid = np.array(list(product(*[np.linspace(-1, 1, 5)[:-1]] * 4)))
+    lo, hi = grid, grid + 0.5
+    assert _covered([-1] * 4, [1] * 4, lo, hi)
+    assert not _covered([-1] * 4, [1] * 4, lo, hi - 1e-9)
+    assert not _covered([-1] * 4, [1] * 4, lo, hi, most=10)  # gave up: not shown
+
+
 def test_a_controller_whose_plans_bring_their_own_end():
     calls = []
 
@@ -662,7 +718,7 @@ def test_a_controller_whose_plans_bring_their_own_end():
     for k in range(40):
         step = controller.step(x)
         assert step.source == ("new" if k == 0 else "old") and not step.unexpected
-        x = 2 * x + step.input + rng.choice([-0.5, 0.5])
+        x = 2 * x + step.input + rng.choice([-0.4, 0.4])
         assert np.all(KEPT.contains(x))
     g = controller.guarantee
     assert "R-0394" in g.results and g.claim.specification == "safety"

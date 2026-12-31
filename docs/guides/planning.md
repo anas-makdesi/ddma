@@ -41,13 +41,13 @@ If the library gives only inputs, `SetPlan.forward(system, start, rules)` comput
 
 A rule may depend on the state: `AffineFeedback(K, k0)` is $u = K x + k_0$. This matters. With fixed inputs the sets of this system get wider at every step ($1, 1.8, 2.44, \dots$), and after three steps they do not fit into $[10, 12]$ any more. With $u = v - 0.4\,x$ the widths are $1, 1.4, 1.56, \dots$ and stay below 1.67.
 
-A plan can also bring its own end. With `SetPlan(sets, rules, loop=j)` the last set must lie in set number $j$, and from then on the rules $j, j + 1, \dots$ are repeated ([R-0394](../theory/R-0394.md)). No certificate is needed:
+A plan can also bring its own end. With `SetPlan(sets, rules, loop=j)` the last set must lie in set number $j$, and from then on the rules $j, j + 1, \dots$ are repeated ([R-0394](../theory/R-0394.md)). No certificate is needed, but a little room is: such a plan gets no allowance for rounding.
 
 ```python
 from ddma.core import PieceInputs
 
 double = LinearSystem(  # x+ = 2x + u + w
-    [[2.0]], [[1.0]], Box([-8], [8]), Box([-4], [4]), E=[[1.0]], disturbance=Box([-0.5], [0.5])
+    [[2.0]], [[1.0]], Box([-8], [8]), Box([-4], [4]), E=[[1.0]], disturbance=Box([-0.4], [0.4])
 )
 edges = np.array([[-1.0], [-0.5], [0.0], [0.5], [1.0]])
 u = [[1.5], [0.5], [-0.5], [-1.5]]

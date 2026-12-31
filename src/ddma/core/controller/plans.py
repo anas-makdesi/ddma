@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import copy
 import math
+import warnings
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from functools import cached_property
@@ -804,7 +805,8 @@ def check_plan(
     :class:`PlanEnd`: :math:`X_N` lies in its set. With an end the plan is safe for ever, without
     one for :math:`N` steps. A plan with a ``loop`` brings its own end, and ``end``
     is not used: :math:`X_N` lies in the set to which the plan returns, so it is safe for ever
-    (R-0394). In a union, each part must go into *one* part of the next union.
+    (R-0394). Its steps get no allowance for rounding, which every round could make larger: leave
+    some room. In a union, each part must go into *one* part of the next union.
 
     ``rule``: a name of :func:`plan_rules`; default every rule that applies, until one succeeds or
     an exact one refuses. ``tol``: a condition may miss by ``tol`` times its right side (a limit at
@@ -847,7 +849,8 @@ def check_plan(
         _check_rule(system, plan.sets[k], r, k)
     used, notes = [], []
     for k, r in enumerate(plan.rules):
-        step = PlanStep(system, plan.sets[k], plan.sets[k + 1], r, tol)
+        # what is repeated for ever may miss nothing: each round could make the miss larger
+        step = PlanStep(system, plan.sets[k], plan.sets[k + 1], r, tol if plan.loop is None else 0)
         name, result = _prove_step(step, k, rule, options)
         slacks[k].update(result.slacks)
         note_miss(k, result.slacks)
@@ -855,14 +858,13 @@ def check_plan(
         notes.append(result.note)
     depends = _models(system)
     if plan.loop is not None:
-        slack, ok = _inside(plan.sets[-1], plan.sets[plan.loop], tol)
+        slack, ok = _inside(plan.sets[-1], plan.sets[plan.loop], 0.0)
         if not ok:
             raise PlanNotProven(
                 f"the last set is not proven to lie in the set {plan.loop}, to which the plan "
                 f"returns (slack {slack:.3g})", plan.steps, {"loop": slack},
             )  # fmt: skip
         slacks[-1]["loop"] = slack
-        note_miss(plan.steps, {"loop": slack})
         claim = SpecificationSatisfied("safety")
     elif end is None:
         claim = SatisfiedForSteps("safety", plan.steps)
@@ -878,7 +880,7 @@ def check_plan(
     guarantee = Guarantee(
         claim,
         assumptions=_rounding(miss)
-        + _rounded_sets([*plan.sets[1:], X, safe, system.input_space]),
+        + _rounded_sets([*plan.sets[plan.loop != 0 :], X, safe, system.input_space]),
         sources=_SOURCES,
         results=(RESULT,) if plan.loop is None else (RESULT, LOOP),
         depends_on=depends,
@@ -966,9 +968,9 @@ class PlanningController:
     ``end=None``: the planner must return plans with a ``loop``, which bring their own end.
 
     The state must be measured exactly. The planner must return in time: give the library a time
-    limit. Call :meth:`act` (or :meth:`step`) once per step of the
-    system and apply its input; :meth:`reset` starts a new run. ``options`` go to
-    :func:`check_plan`."""
+    limit. If it has a method ``applied(u)``, it is told each input that is really used, and
+    ``reset()`` is passed on to it. Call :meth:`act` (or :meth:`step`) once per step of the system
+    and apply its input; :meth:`reset` starts a new run. ``options`` go to :func:`check_plan`."""
 
     def __init__(
         self, system, planner: Callable, end=None, safe=None, *, tol: float = TOL, **options
@@ -985,6 +987,16 @@ class PlanningController:
         self._plan: ProvenPlan | None = None
         self._k = 0
         self._size = 0.0
+        self._tell("reset")
+
+    def _tell(self, name: str, *args) -> None:
+        """Call this method of the planner if it has one. Its errors do no harm."""
+        tell = getattr(self.planner, name, None)
+        if callable(tell):
+            try:
+                tell(*args)
+            except Exception as e:  # noqa: BLE001
+                warnings.warn(f"{name}() of the planner failed: {e}", stacklevel=3)
 
     def propose(self, x) -> tuple:
         """``(plan, why)``: a new proven plan from ``x``, or None and the reason. Does not change
@@ -1041,6 +1053,7 @@ class PlanningController:
         out = PlanningStep(plan.answer(x, k), source, k, plan, why, unexpected)
         self._k += 1
         self._size = float(np.max(np.abs(np.r_[x, out.input])))
+        self._tell("applied", out.input.copy())
         return out
 
     def act(self, x) -> np.ndarray:
@@ -1062,12 +1075,12 @@ class PlanningController:
             assumptions=allowed
             + _rounded_sets([self.system.state_space, self.system.input_space, self.safe]),
             sources=_SOURCES,
-            results=(RESULT,) if self.end is not None else (RESULT, LOOP),
+            results=(RESULT, LOOP),
             depends_on=(*_models(self.system), *self._end_proof),
             time_scope=time_scope(self.system),
             note="from every state for which a plan is found and proven; the state is measured "
-            "exactly; if planning fails later, the rest of the old plan and then the safe end are "
-            "used",
+            "exactly; if planning fails later, the rest of the old plan is used, and then the "
+            "safe end or the part of the plan that returns",
         )
 
 

@@ -198,7 +198,7 @@ def follow(plan):
         else:
             state.update(plan=new, k=0)
         u = state["plan"].rules[state["k"]].answer(x)
-        plan.last_input = u
+        plan.applied(u)
         return u
 
     control.state = state

@@ -175,11 +175,31 @@ def test_the_last_input_counts_and_reset_forgets_it():
         stage=lambda x, u, before: (u[:, 0] - before[:, 0]) ** 2,
     )  # fmt: skip
     assert p([0.0]).rules[0].k0[0] == pytest.approx(1.5, abs=1e-4)
-    p.last_input = [-2.0]
+    assert p.last_input == [1.5]  # an answer is not yet an input that was used
+    p.applied([-2.0])
     assert p([0.0]).rules[0].k0[0] == pytest.approx(-2, abs=1e-4)
     p.reset()
     assert p([0.0]).rules[0].k0[0] == pytest.approx(1.5, abs=1e-4)
     assert p([11.0]) is None and "state space" in p.status
+
+
+def test_numbers_next_to_symbols():
+    """The disturbance is a number, the state a symbol: np.sin must take both."""
+    from casadi import DM, SX, Function
+
+    d = decomposition_from_slopes(
+        lambda x, u, w: np.stack([np.sin(x[:, 0]) + np.sin(w[:, 0])], 1),
+        [[-1.0, -1.0]],
+        [[1.0, 1.0]],
+        1,
+    )
+    s = np.empty((1, 1), object)
+    s[0, 0] = SX.sym("x")
+    w = np.array([[0.5]])
+    out = np.asarray(d(s, w, s, w, np.zeros((1, 1)))).reshape(-1)[0]
+    assert float(Function("f", [s[0, 0]], [out])(DM(0.3))) == pytest.approx(
+        np.sin(0.3) + np.sin(0.5)
+    )
 
 
 def test_refusals():

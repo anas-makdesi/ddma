@@ -61,6 +61,8 @@ def decomposition_from_slopes(f: Callable, J_lo, J_hi, n_w: int = 0) -> Callable
 
     def d(x, w, xh, wh, u):
         z, zh = np.hstack([x, w]), np.hstack([xh, wh])
+        if z.dtype == object:  # numbers next to symbols: np.sin needs symbols everywhere
+            z, zh = _all_symbols(z), _all_symbols(zh)
         out = []
         for i in range(n):
             at = np.where(hat[i], zh, z)
@@ -162,9 +164,10 @@ class BoxPlanner:
     continuous time, the error of the collocation (``degree`` points in each of ``elements`` parts
     of a period). ``options``: for IPOPT, without the prefix.
 
-    A planner remembers its last solution, as a start for the next one, and its last input for the
-    cost: set ``last_input`` when another input was applied, and call :meth:`reset` before a new
-    run. ``status`` is the last answer of the solver, ``value`` its cost."""
+    A planner remembers its last solution, as a start for the next one. The last input, for the
+    cost, it must be told (:meth:`applied`); before a new run call :meth:`reset`. A
+    :class:`~ddma.core.PlanningController` does both. ``status`` is the last answer of the
+    solver, ``value`` its cost."""
 
     def __init__(
         self,
@@ -236,6 +239,8 @@ class BoxPlanner:
         """``(lower, upper)``: the two evaluations of ``d`` for the boxes ``[lo, hi]``, rows
         (Prop. 2)."""
         w_lo, w_hi = (np.broadcast_to(w, (len(lo), w.shape[1])) for w in self._w)
+        if np.asarray(lo).dtype == object:
+            w_lo, w_hi = _all_symbols(w_lo), _all_symbols(w_hi)
         return self.d(lo, w_lo, hi, w_hi, u), self.d(hi, w_hi, lo, w_lo, u)
 
     def _step(self):
@@ -432,9 +437,12 @@ class BoxPlanner:
             return None
         v = np.asarray(found["x"]).ravel()
         self._last = v
-        plan = self._plan(x, v)
-        self.last_input = np.array(plan.rules[0].answer(x), float)
-        return plan
+        return self._plan(x, v)
+
+    def applied(self, u) -> None:
+        """The input that was really used, for the cost of the next one. A
+        :class:`~ddma.core.PlanningController` calls this."""
+        self.last_input = np.array(u, float).reshape(-1)
 
     def _plan(self, x, v) -> SetPlan:
         """The numbers of the solver as a plan: boxes with an input for each piece."""
@@ -506,6 +514,16 @@ def _symbols(row) -> np.ndarray:
     out = np.empty((1, row.shape[1]), object)
     for i in range(row.shape[1]):
         out[0, i] = row[0, i]
+    return out
+
+
+def _all_symbols(a) -> np.ndarray:
+    """The array with its plain numbers as CasADi constants."""
+    from casadi import SX
+
+    out = np.empty(a.shape, object)
+    for k, e in np.ndenumerate(a):
+        out[k] = e if isinstance(e, SX) else SX(float(e))
     return out
 
 

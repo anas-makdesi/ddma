@@ -1,6 +1,6 @@
 # Predictive control with boxes for monotone systems (Heinlein, Subramanian, Lucia 2025)
 
-**Source:** `heinlein2025robust` (IEEE TAC 70(9), 2025, read as arXiv:2408.17348v3), Def. 2, Prop. 2, problems (5) and (8), Assumption 3, Thms. 1 and 2, Sec. V; its supplementary material, eq. (1). For decomposition functions from slopes: `meyer2019tira`, eqs. (5), (6), (8).
+**Source:** `heinlein2025robust` (IEEE TAC 70(9), 2025, read as arXiv:2408.17348v3), Def. 2, Prop. 2, problems (5) and (8), Assumptions 3 and 4, Thms. 1 and 2, Sec. V; its supplementary material, eq. (1). For decomposition functions from slopes: `meyer2019tira`, eqs. (5), (6), (8).
 Theory register [R-0394](../theory/R-0394.md), [R-0346](../theory/R-0346.md).
 **Code:** {mod}`ddma.methods.monotone_mpc`; plans and their check in {mod}`ddma.core`; test system {mod}`ddma.benchmarks.reactor_cascade`; reproduction `reproductions/tac2025_heinlein.py`; tests `tests/test_monotone_mpc.py`. Needs CasADi with IPOPT: `pip install "ddma[mpc]"`.
 
@@ -24,9 +24,9 @@ For $x^+ = 2x + u + w$ with $|w| \le 0.9$ a box of width $\delta$ becomes one of
 
 ## Guarantee
 
-The optimization is not trusted. {func}`~ddma.core.check_plan` proves each plan, also with a model that knows only the equations of the system. Then the run is safe for ever, also if the solver finds nothing later ({class}`~ddma.core.PlanningController`). The state must be measured exactly.
+The optimization is not trusted. {func}`~ddma.core.check_plan` proves each plan, also with a model that knows only the equations of the system. Then the run is safe for ever, also if the solver finds nothing later ({class}`~ddma.core.PlanningController`). The state must be measured exactly. For a system in continuous time the proof is about the moments at which the state is measured, and it assumes that the check integrates the equations exactly.
 
-"No plan" does not mean "not safe". And some systems have no box that is kept: position and speed, with an input that acts on the speed (R-0394, item 5).
+"No plan" does not mean "not safe". And some systems have no box that is kept: for example position and speed, with an input that acts only on the speed (R-0394, item 5).
 
 ## Use
 
