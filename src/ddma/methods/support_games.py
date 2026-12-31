@@ -36,15 +36,15 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..core.builders import Scope
-from ..core.guarantees import Citation, Guarantee, SatisfiedWithProbability
-from ..core.labels import CellLabels, label_cells
-from ..core.noise import GaussianNoise, IndependentNoise
-from ..core.random_abstraction import CellOrOutside, _check_inputs, _enabled
-from ..core.rectangular import RectangularPartition
-from ..core.refinement import _pick_point
-from ..core.sets import Box
-from ..core.stochastic import StochasticSystem
+from ..core.controller.refinement import _pick_point
+from ..core.finite_model.random_abstraction import CellOrOutside, _check_inputs, _enabled
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.geometry.sets import Box
+from ..core.goal.labels import CellLabels, label_cells
+from ..core.guarantee.builders import Scope
+from ..core.guarantee.guarantees import Citation, Guarantee, SatisfiedWithProbability
+from ..core.system.noise import GaussianNoise, IndependentNoise
+from ..core.system.stochastic import StochasticSystem
 from ..synthesis.almost_sure import AlmostSure, BoxSupport, almost_sure
 
 __all__ = ["AlmostSureControl", "almost_sure_control", "support_boxes"]

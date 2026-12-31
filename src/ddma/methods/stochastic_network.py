@@ -32,15 +32,15 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..core.abstractions import Abstraction
-from ..core.ltl import Formula, parse_ltl
-from ..core.multiresolution import AdaptiveBoxPartition
-from ..core.noise import GaussianNoise, coordinate_least
-from ..core.partitions import FinitePointPartition
-from ..core.random_abstraction import CellOrOutside, interval_abstraction
-from ..core.sets import Box, FiniteSet
-from ..core.statespace import DiscreteTimeSystem
-from ..core.stochastic import LandingRange, StochasticSystem, _boxes
+from ..core.finite_model.multiresolution import AdaptiveBoxPartition
+from ..core.finite_model.partitions import FinitePointPartition
+from ..core.finite_model.random_abstraction import CellOrOutside, interval_abstraction
+from ..core.geometry.sets import Box, FiniteSet
+from ..core.goal.ltl import Formula, parse_ltl
+from ..core.guarantee.abstractions import Abstraction
+from ..core.system.noise import GaussianNoise, coordinate_least
+from ..core.system.statespace import DiscreteTimeSystem
+from ..core.system.stochastic import LandingRange, StochasticSystem, _boxes
 from ..synthesis.finite_traces import prefix_automaton, prefix_probability
 from ..synthesis.random_goals import AutomatonBounds, _state_labels, automaton_bounds
 from .formula_refinement import _given, _parents

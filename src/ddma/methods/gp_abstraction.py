@@ -19,7 +19,7 @@ Two constructions:
   L_i\\sqrt{\\varepsilon} + \\eta_x`. :math:`R(\\varepsilon) = \\{(x_q, x): \\|x_q - x\\|_\\infty
   \\le \\varepsilon\\}` is then an approximate alternating simulation relation (Prop. 1);
 - :class:`GPOracle`: the same idea per cell and per coordinate, as a successor oracle
-  (:mod:`ddma.core.oracles`): the known part on the cell, plus the range of each :math:`d_i`
+  (:mod:`ddma.core.bound.oracles`): the known part on the cell, plus the range of each :math:`d_i`
   over the cell, plus the noise of each coordinate. "x lies in the cell" is a feedback
   refinement relation [elementary] (theory page R-0123, item 5). No lattice margin is needed,
   coordinates without an unknown part get none, and for
@@ -37,7 +37,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..core import Assumption, Citation
-from ..core.sets import widen
+from ..core.geometry.sets import widen
 from ..numerics.rkhs_regression import NoisyGaussianProcess
 
 __all__ = [
@@ -107,7 +107,7 @@ class GPOracle:
     """
 
     name = "Gaussian process"
-    #: relative margin against rounding on every box (:func:`ddma.core.sets.widen`)
+    #: relative margin against rounding on every box (:func:`ddma.core.geometry.sets.widen`)
     margin = 1e-12
 
     def __init__(self, known, residuals, noise, parts: int = 4, clip=None, freeze: float = 0.0):
@@ -254,14 +254,14 @@ def definition5_box(f, residuals, x, u, margin):
 def gp_safety(oracle, X, inputs, cells, safe, known_winning=None, *, system=None):
     """Grid abstraction from ``oracle`` and its maximal safety controller.
 
-    - ``X``, ``inputs``, ``cells``: as in :func:`ddma.core.oracles.build_oracle_abstraction`
+    - ``X``, ``inputs``, ``cells``: as in :func:`ddma.core.bound.oracles.build_oracle_abstraction`
       (``cells`` may be a partition whose box is X);
     - ``safe(lo, hi) -> mask``: which cells ``[lo, hi]`` lie in the safe set;
     - ``known_winning``: a set of cells known to be controlled invariant, from an earlier
       round ([hashimoto2022learning], Alg. 5; :func:`ddma.safety`).
 
     Returns the :class:`ddma.Controller`; its ``abstraction`` is the grid abstraction."""
-    from ..core.oracles import build_oracle_abstraction
+    from ..core.bound.oracles import build_oracle_abstraction
     from ..synthesis.controllers import safety
 
     abst = build_oracle_abstraction(

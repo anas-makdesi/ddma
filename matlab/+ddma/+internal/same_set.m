@@ -2,7 +2,7 @@ function tf = same_set(a, b)
 %SAME_SET True when two set records have the same type and data fields (internal).
 %   In the sets of ddma, function handles (contains, sample, ...) are built from the data and
 %   not compared: MATLAB takes two handles created separately as unequal. In a set of any other
-%   type the handles must be the same too. Python: ddma.core.sets.same_set.
+%   type the handles must be the same too. Python: ddma.core.geometry.sets.same_set.
 if isempty(a) || isempty(b), tf = isempty(a) && isempty(b); return, end
 if ~isstruct(a) || ~isstruct(b), tf = isequal(a, b); return, end
 tf = isfield(a, 'type') && isfield(b, 'type') && strcmp(a.type, b.type);

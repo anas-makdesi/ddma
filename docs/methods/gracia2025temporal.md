@@ -41,7 +41,7 @@ from ddma.methods.polytopic_abstraction import NoisePieces, polytopic_abstractio
 nominal = core.LinearSystem([[0.5]], [[1.0]], core.Box([0], [1]), core.FiniteSet([[0.1], [0.4]]))
 law = core.GaussianNoise(0.0, std=[0.05], support=core.Box([-0.2], [0.2]))
 system = core.StochasticSystem.from_nominal(nominal, law)
-X = core.rectangular.RectangularPartition.uniform([0], [1], [40])
+X = core.finite_model.rectangular.RectangularPartition.uniform([0], [1], [40])
 measured = law.sample(np.random.default_rng(0), 5000)  # only these values are used
 pieces = NoisePieces.from_samples(measured, 50)
 c = X.cell_centers(X.all_indices())[:, 0]

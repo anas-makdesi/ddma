@@ -22,8 +22,8 @@ from ..catalogue._helpers import _needs, _summary
 from ..catalogue._records import concrete_of
 from ..comparison._core import register
 from ..core import Box, Citation
-from ..core.builders import Scope
-from ..core.statespace import LinearSystem
+from ..core.guarantee.builders import Scope
+from ..core.system.statespace import LinearSystem
 
 MAX_CELLS = 6  # regions per axis (the input arrangement per region grows fast)
 MAX_N_X = 2
@@ -143,9 +143,9 @@ class PWASafety:
     version="1",
 )
 def _pwa_safety(view, ctx):
-    from ..core.automata import Acceptance, Automaton, Edge
-    from ..core.ltl import Formula
-    from ..core.polytope import Polytope
+    from ..core.geometry.polytope import Polytope
+    from ..core.goal.automata import Acceptance, Automaton, Edge
+    from ..core.goal.ltl import Formula
     from .pwa_control import PWASystem, control_abstraction, synthesize
 
     sysm = view.system

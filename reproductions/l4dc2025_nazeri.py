@@ -38,7 +38,7 @@ from pathlib import Path
 import numpy as np
 
 from ddma.core import Box, DiscreteTimeSystem, SampledNoise, StochasticSystem, probability_bounds
-from ddma.core.rectangular import RectangularPartition
+from ddma.core.finite_model.rectangular import RectangularPartition
 from ddma.methods.sampled_target_abstraction import reachable_targets, sampled_target_abstraction
 
 PI = np.pi

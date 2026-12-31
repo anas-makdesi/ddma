@@ -1,7 +1,7 @@
 """Merging symmetric cells and using them to guide reach-avoid synthesis (Sibai, Huriot,
 Martin and Arcak, NFM 2024, [sibai2024symmetry], Algs. 3-5).
 
-:mod:`ddma.core.symmetry` transports reachable sets between symmetric cells. The source goes
+:mod:`ddma.core.system.symmetry` transports reachable sets between symmetric cells. The source goes
 one step further. Seen from a frame attached to the vehicle, every cell has the same start
 (or one of few), and only the target and the obstacles move. Two cells whose best input in
 that frame is the same are likely to need the same inputs, so they share an entry of a table:
@@ -43,8 +43,8 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..core import Citation
-from ..core.finite import FiniteTransitions, IndexBoxTransitions, as_finite
-from ..core.symmetry import PlanarRigidSymmetry, SymmetricOracle
+from ..core.finite_model.finite import FiniteTransitions, IndexBoxTransitions, as_finite
+from ..core.system.symmetry import PlanarRigidSymmetry, SymmetricOracle
 
 __all__ = [
     "MERGED_SOURCE",
@@ -280,7 +280,7 @@ def relative_target_points(symmetry: PlanarRigidSymmetry, lo, hi, target_lo, tar
 
     The relative target of a cell is :math:`\\bigcap_\\alpha \\phi_\\alpha^{-1}(T)` over the
     parameters :math:`\\alpha` that map the representative onto the cell
-    (:meth:`~ddma.core.symmetry.PlanarRigidSymmetry.representative`). The turn is taken at
+    (:meth:`~ddma.core.system.symmetry.PlanarRigidSymmetry.representative`). The turn is taken at
     the two end headings of the range, as in the source; the result only orders inputs, so
     nothing rests on it. When that set is empty (a target too small for the cell), the
     middle of the target seen from the cell is used on the axes where the target is narrower
@@ -453,7 +453,7 @@ def merge_symmetric_cells(
     limit=None,
 ) -> MergedCells:
     """The merged states of a grid abstraction built from ``oracle``
-    (:func:`ddma.core.oracles.build_oracle_abstraction`): :func:`representative_images`,
+    (:func:`ddma.core.bound.oracles.build_oracle_abstraction`): :func:`representative_images`,
     :func:`relative_target_points`, :func:`rank_inputs` and :func:`merge_cells` in one call.
 
     ``target``, ``avoid``: cell masks; ``target_box``: ``(lo, hi)`` of the target. An input

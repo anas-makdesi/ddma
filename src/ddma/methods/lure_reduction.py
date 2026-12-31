@@ -40,13 +40,13 @@ import numpy as np
 import scipy.linalg as la
 from scipy.optimize import minimize_scalar
 
-from ..core.abstractions import Abstraction, Method
-from ..core.exponential import linear_flow
-from ..core.guarantees import Assumption, Citation, ErrorBound, Guarantee, RelationHolds
-from ..core.relations import Distance, Precision, Relation, SameInput
-from ..core.sets import Box
-from ..core.statespace import ContinuousTimeSystem, DiscreteTimeSystem, LinearSystem
-from ..core.timedomain import ContinuousTime, is_continuous_time
+from ..core.geometry.sets import Box
+from ..core.guarantee.abstractions import Abstraction, Method
+from ..core.guarantee.guarantees import Assumption, Citation, ErrorBound, Guarantee, RelationHolds
+from ..core.relation.relations import Distance, Precision, Relation, SameInput
+from ..core.system.exponential import linear_flow
+from ..core.system.statespace import ContinuousTimeSystem, DiscreteTimeSystem, LinearSystem
+from ..core.system.timedomain import ContinuousTime, is_continuous_time
 from .reduction import balanced_truncation
 
 __all__ = [

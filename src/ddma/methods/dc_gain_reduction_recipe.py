@@ -19,7 +19,7 @@ from ..comparison._core import register
 from ..comparison._reduced_control import N_INPUTS, TASK
 from ..comparison._verification import horizon_steps
 from ..core import Box, Citation, LinearSystem
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .reduced_control_recipe import _inputs, _single_input_exact
 
 SOURCE = "kawano2020datadriven"

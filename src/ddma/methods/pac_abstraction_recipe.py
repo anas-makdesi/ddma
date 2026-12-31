@@ -12,7 +12,7 @@ from ..catalogue._reach import _check_pairs, _metrics, _needs_reach, _setup, _so
 from ..catalogue._records import grid_record
 from ..comparison._core import register
 from ..core import Citation
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .grid_reach import REACH_SOURCE
 from .pac_abstraction import (
     PAC,

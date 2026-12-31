@@ -18,7 +18,7 @@ import math
 import numpy as np
 
 from ddma.benchmarks.flexible_beam import damped_beam, supported_beam
-from ddma.core.exponential import linear_flow
+from ddma.core.system.exponential import linear_flow
 from ddma.methods.lure_reduction import (
     energy_error_from_gains,
     peak_error_from_gains,

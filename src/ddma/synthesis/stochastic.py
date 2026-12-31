@@ -26,8 +26,8 @@ an enabled input, or whose letter has no edge in the automaton, fails.
 4. **The claim does not rest on the search.** For the controller found, almost every run that fails
    comes to a state where nothing can be guaranteed or to a set of states in which the adversary
    can circle for ever with an odd smallest level; ``lower`` is 1 minus a *checked* upper bound on
-   the probability of getting there (:func:`ddma.core.unlimited.highest_reach`, R-0095). ``limit``
-   is the same kind of bound for one adversary and every controller.
+   the probability of getting there (:func:`ddma.core.goal.unlimited.highest_reach`, R-0095).
+   ``limit`` is the same kind of bound for one adversary and every controller.
 
 "Find the states that are won with certainty, then reach them" is **not** used: it can be wrong
 when the adversary can switch a transition off (`bahmani2026automata`, Example 1).
@@ -41,11 +41,11 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ..core.automata import Automaton, Edge, _parity_condition
-from ..core.finite import _gather_csr
-from ..core.finite_stochastic import StochasticModel, StochasticTransitions
-from ..core.labels import CellLabels
-from ..core.unlimited import (
+from ..core.finite_model.finite import _gather_csr
+from ..core.finite_model.finite_stochastic import StochasticModel, StochasticTransitions
+from ..core.goal.automata import Automaton, Edge, _parity_condition
+from ..core.goal.labels import CellLabels
+from ..core.goal.unlimited import (
     _best,
     _circles,
     _fixed,

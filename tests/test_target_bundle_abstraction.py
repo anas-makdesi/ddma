@@ -12,7 +12,7 @@ import pytest
 
 import ddma
 from ddma import core
-from ddma.core.noise import GaussianNoise, SampledNoise
+from ddma.core.system.noise import GaussianNoise, SampledNoise
 from ddma.methods.target_bundle_abstraction import (
     BundledRowTransitions,
     _covered,
@@ -305,7 +305,7 @@ def test_rounding_of_the_inputs_cannot_hide_a_miss():
     # of a cell. It can make the rule prefer a point that the first input misses by just as much.
     A, B, c = np.diag([1, 0.887]), np.diag([1, 0.8]), np.array([0, 1.13e8])
     U = core.Box([-0.499999882, -np.inf], [3, 1.8749998309808695])
-    X = core.rectangular.RectangularPartition([np.arange(4.0), 1e9 + np.arange(3.0)])
+    X = core.finite_model.rectangular.RectangularPartition([np.arange(4.0), 1e9 + np.arange(3.0)])
     noise = SampledNoise(np.tile([0.499999941, 0.0], (4000, 1)))
     system = core.StochasticSystem.from_nominal(
         core.LinearSystem(A, B, core.Box(X.lo, X.hi), U, c=c), noise
@@ -323,7 +323,9 @@ def test_rounding_of_the_inputs_cannot_hide_a_miss():
 
 def test_rounding_errors_that_overflow_are_refused():
     U = core.Box([0, -5], [1e-307, 5])
-    X = core.rectangular.RectangularPartition([np.array([0, 1, 2, 1e16]), np.arange(4.0)])
+    X = core.finite_model.rectangular.RectangularPartition(
+        [np.array([0, 1, 2, 1e16]), np.arange(4.0)]
+    )
     system = core.StochasticSystem.from_nominal(
         core.LinearSystem(np.diag([0, 0.5]), np.eye(2), core.Box(X.lo, X.hi), U, c=[0.5, 0]),
         SampledNoise(np.zeros((1000, 2))),

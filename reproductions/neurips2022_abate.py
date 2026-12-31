@@ -41,7 +41,7 @@ from arxiv2025_mathiesen import (  # noqa: E402
 from arxiv2025_mathiesen import load as load_2025  # noqa: E402
 
 from ddma.core import Box  # noqa: E402
-from ddma.core.polytope import Polytope  # noqa: E402
+from ddma.core.geometry.polytope import Polytope  # noqa: E402
 from ddma.methods.inclusion_tube import TubeFailure, inclusion_tube  # noqa: E402
 from ddma.methods.neural_abstraction import TaylorBounds, certify_error  # noqa: E402
 from ddma.methods.neural_network import NeuralNetwork, fit_network  # noqa: E402

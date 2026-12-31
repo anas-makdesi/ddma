@@ -48,14 +48,10 @@ from typing import Any
 
 import numpy as np
 
-from ..core.abstractions import Abstraction, Method
 from ..core.capability import has
-from ..core.finite_stochastic import MarkovTransitions
-from ..core.goals import Goal
-from ..core.guarantees import Assumption, Citation, Guarantee, RelationHolds, ValueBounds
-from ..core.labels import box_tests
-from ..core.partitions import FinitePointPartition
-from ..core.random_abstraction import (
+from ..core.finite_model.finite_stochastic import MarkovTransitions
+from ..core.finite_model.partitions import FinitePointPartition
+from ..core.finite_model.random_abstraction import (
     CellOrOutside,
     CoupledWitness,
     FiniteStochasticDynamics,
@@ -64,10 +60,14 @@ from ..core.random_abstraction import (
     RememberingPolicy,
     _ask_probability,
 )
-from ..core.rectangular import RectangularPartition
-from ..core.relations import Distance, Precision, Relation
-from ..core.sets import Box, FiniteSet
-from ..core.stochastic import StochasticSystem
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.geometry.sets import Box, FiniteSet
+from ..core.goal.labels import box_tests
+from ..core.guarantee.abstractions import Abstraction, Method
+from ..core.guarantee.guarantees import Assumption, Citation, Guarantee, RelationHolds, ValueBounds
+from ..core.relation.goals import Goal
+from ..core.relation.relations import Distance, Precision, Relation
+from ..core.system.stochastic import StochasticSystem
 from .hierarchical_control import LinearInterface
 from .linear_gaussian_reduction import (
     MEMBER_TOL,

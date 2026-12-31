@@ -205,7 +205,7 @@ def with_successors(E):
 
 
 def _table(E):
-    from ddma.core.finite import ExplicitTransitions
+    from ddma.core.finite_model.finite import ExplicitTransitions
 
     ptr = np.r_[0, E.sum(axis=1).cumsum()]
     return ExplicitTransitions(np.ones((len(E), 1), bool), ptr, np.nonzero(E)[1])

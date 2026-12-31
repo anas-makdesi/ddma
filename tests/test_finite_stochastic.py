@@ -1,5 +1,5 @@
-"""Finite stochastic models (ddma.core.finite_stochastic): the lowest and highest means, the
-finite-horizon solvers, published examples, and agreement with the solvers without
+"""Finite stochastic models (ddma.core.finite_model.finite_stochastic): the lowest and highest
+means, the finite-horizon solvers, published examples, and agreement with the solvers without
 probabilities."""
 
 import itertools
@@ -20,7 +20,7 @@ from ddma.core import (
     StochasticTransitions,
     as_finite,
 )
-from ddma.core.finite import _core
+from ddma.core.finite_model.finite import _core
 
 BACKENDS = ["numpy", *(["cpp"] if _core is not None else [])]
 

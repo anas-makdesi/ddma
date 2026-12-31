@@ -32,8 +32,8 @@ from scipy.linalg import expm
 
 import ddma
 from ddma.core import Assumption, Box, Citation
-from ddma.core.oracles import build_oracle_abstraction
-from ddma.core.rectangular import RectangularPartition
+from ddma.core.bound.oracles import build_oracle_abstraction
+from ddma.core.finite_model.rectangular import RectangularPartition
 from ddma.methods.network_compression import (
     CompressedAbstraction,
     OracleBoxes,

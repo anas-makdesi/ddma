@@ -17,8 +17,8 @@ from ddma.core import (
     cells_inside,
     cells_meeting,
 )
-from ddma.core.finite import ExplicitTransitions, as_finite
-from ddma.core.oracles import SuccessorOracle, build_oracle_abstraction
+from ddma.core.bound.oracles import SuccessorOracle, build_oracle_abstraction
+from ddma.core.finite_model.finite import ExplicitTransitions, as_finite
 from ddma.methods.interval_reachability import JacobianBounds, MonotoneReachability, ode_flow
 from ddma.methods.late_readings import (
     LostReadings,

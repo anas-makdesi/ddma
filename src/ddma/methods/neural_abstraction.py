@@ -55,9 +55,9 @@ from ..core import (
     Relation,
     RelationHolds,
 )
-from ..core.relations import Equal, Identity, SameInput
-from ..core.sets import widen
-from ..core.statespace import identity_output
+from ..core.geometry.sets import widen
+from ..core.relation.relations import Equal, Identity, SameInput
+from ..core.system.statespace import identity_output
 from ..numerics.taylor import EnclosureError, taylor_variables
 from .neural_network import LinearBounds, NeuralNetwork, _boxes
 
@@ -438,7 +438,7 @@ class NeuralAbstraction:
         [elementary].
 
     It offers the map-level model contract (``box_bounds``, with the error and W) and, in
-    discrete time, the successor oracle of :func:`ddma.core.oracles.build_oracle_abstraction`
+    discrete time, the successor oracle of :func:`ddma.core.bound.oracles.build_oracle_abstraction`
     (``box_image``, ``assumption``), so every grid synthesis of ddma runs on it.
     """
 
@@ -503,7 +503,7 @@ class NeuralAbstraction:
 
     def box_image(self, lo, hi, u) -> tuple:
         """``(ylo, yhi)`` containing every successor of the cells ``[lo, hi]`` (k, n_x) under
-        the input points ``u`` (the contract :class:`ddma.core.oracles.SuccessorOracle`)."""
+        the input points ``u`` (the contract :class:`ddma.core.bound.oracles.SuccessorOracle`)."""
         if self.continuous:
             raise ValueError("box images are one-step images: the network is a vector field")
         lo, hi = np.atleast_2d(lo), np.atleast_2d(hi)

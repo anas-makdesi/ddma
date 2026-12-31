@@ -20,7 +20,7 @@ from ..catalogue._helpers import CellSet, _summary
 from ..catalogue._records import grid_record
 from ..comparison._core import register
 from ..core import Citation
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .grid_reach import FRR_SOURCE, REACH_SOURCE, REFINE_SOURCE
 from .interval_reachability_recipe import (
     _CT_PARAMETERS,
@@ -90,8 +90,8 @@ def _merged_symmetry_reach(view, ctx):
         is_clipped,
         reach_grid,
     )
-    from ..core.oracles import build_oracle_abstraction
-    from ..core.symmetry import PlanarRigidSymmetry, SymmetricOracle
+    from ..core.bound.oracles import build_oracle_abstraction
+    from ..core.system.symmetry import PlanarRigidSymmetry, SymmetricOracle
     from .grid_reach import FlowBoundController
     from .interval_reachability import MixedMonotoneReachability
     from .merged_symmetry import guided_reach_avoid, merge_symmetric_cells

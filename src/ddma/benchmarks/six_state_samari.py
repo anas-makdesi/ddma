@@ -10,7 +10,7 @@ system goes to the origin.
 
 import numpy as np
 
-from ..core.statespace import LinearSystem
+from ..core.system.statespace import LinearSystem
 from ._record import Benchmark, Box, Source, Specification
 from .building_control import OUTPUT_SAFETY_CONTROL
 

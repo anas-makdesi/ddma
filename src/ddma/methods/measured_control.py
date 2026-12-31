@@ -241,7 +241,7 @@ def reading_cell_horizon(plant, X, V, W, safe_output: Box, steps: int, *, inputs
     """Finite-horizon output safety on reading cells (module docstring): grid of ``cells`` per
     axis on :math:`X + V`, robust safe labels, :func:`ddma.safety_horizon`."""
     from ..core import BoxMeasurement, build_measured_abstraction, restrict
-    from ..core.measurement import _cell_consistent
+    from ..core.controller.measurement import _cell_consistent
     from ..synthesis.controllers import safety_horizon
 
     X, V, inputs = _check(plant, X, V, inputs)

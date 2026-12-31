@@ -187,13 +187,13 @@ def test_registry_is_open_but_needs_citations():
     try:
         assert core.relation_kind("tmp_kind") is k
     finally:
-        from ddma.core import relations
+        from ddma.core.relation import relations
 
         relations._REGISTRY.pop("tmp_kind")
 
 
 def test_registry_table_is_shared_with_matlab():
-    py = (ROOT / "src" / "ddma" / "core" / "relation_kinds.json").read_text()
+    py = (ROOT / "src" / "ddma" / "core" / "relation" / "relation_kinds.json").read_text()
     ml = (ROOT / "matlab" / "+ddma" / "relation_kinds.json").read_text()
     assert py == ml
     keys = [e["key"] for e in json.loads(py)["kinds"]]

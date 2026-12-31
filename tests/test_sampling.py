@@ -1,4 +1,4 @@
-"""The data and sampling contract (core change 9): ddma.core.sampling and the new fields of
+"""The data and sampling contract (core change 9): ddma.core.bound.sampling and the new fields of
 TransitionData (trajectories, update batches, frames)."""
 
 import pickle
@@ -24,7 +24,7 @@ from ddma.core import (
     require,
     sampling_schemes,
 )
-from ddma.core.sampling import _SCHEMES
+from ddma.core.bound.sampling import _SCHEMES
 
 
 def _system(n_w=1):

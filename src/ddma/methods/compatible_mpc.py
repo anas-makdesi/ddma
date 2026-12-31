@@ -56,7 +56,7 @@ from typing import Callable, Optional, Sequence
 
 import numpy as np
 
-from ..core.rectangular import RectangularPartition
+from ..core.finite_model.rectangular import RectangularPartition
 
 __all__ = [
     "multiaffine_weights",
@@ -1028,7 +1028,7 @@ class LearningMPC:
         """The finite-state model of ADHS eq. (11) (the controller's grid) is alternatingly
         simulated by the system (ADHS Prop. 3, from TAC 2024 Thm. 3): cell membership
         (periodic axes reduced), any input of an input cell answers it."""
-        from ..core.relations import (
+        from ..core.relation.relations import (
             CellInputs,
             CellMembership,
             Equal,

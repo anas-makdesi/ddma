@@ -4,7 +4,7 @@ M1.5).
 Each field is an object rather than a flag, so that entries with other kinds of sets,
 continuous time, stochastic noise or temporal-logic specifications fit without changing the
 record: those add new set, noise or specification objects, not new fields. Since roadmap M1.5
-the system is a core record (:mod:`ddma.core.statespace`, :class:`ddma.core.SetValuedMap`),
+the system is a core record (:mod:`ddma.core.system.statespace`, :class:`ddma.core.SetValuedMap`),
 :class:`Box` and :class:`FiniteSet` are aliases of the core sets, and :func:`System` is a
 deprecated factory that returns the core class.
 """
@@ -20,13 +20,13 @@ from typing import Any
 
 import numpy as np
 
-from ..core import sets as _core_sets
-from ..core.guarantees import Citation
-from ..core.maps import SetValuedMap
-from ..core.statespace import ContinuousTimeSystem, DiscreteTimeSystem, LinearSystem
-from ..core.stochastic_ct import JumpDiffusionSystem
-from ..core.systems import System as _CoreSystem
-from ..core.timedomain import DiscreteTime, is_continuous_time
+from ..core.geometry import sets as _core_sets
+from ..core.guarantee.guarantees import Citation
+from ..core.system.maps import SetValuedMap
+from ..core.system.statespace import ContinuousTimeSystem, DiscreteTimeSystem, LinearSystem
+from ..core.system.stochastic_ct import JumpDiffusionSystem
+from ..core.system.systems import System as _CoreSystem
+from ..core.system.timedomain import DiscreteTime, is_continuous_time
 
 TIME_DOMAINS = ("discrete", "continuous", "map")
 #: the built-in specification kinds; :func:`register_spec_kind` adds others
@@ -307,7 +307,7 @@ class Specification:
         ``sets`` (roadmap MS.1): ``"safety"`` gives ``G safe``, ``"reach_avoid"`` gives
         ``!avoid U (target & !avoid)``, ``"ltl"`` gives ``formula``. Other kinds, and an
         entry without the sets or the formula it needs, raise ``ValueError``."""
-        from ..core.specifications import TemporalSpecification
+        from ..core.goal.specifications import TemporalSpecification
 
         need = {"safety": ("safe",), "reach_avoid": ("target", "avoid")}.get(self.kind, ())
         if any(k not in self.sets for k in need):
@@ -453,8 +453,8 @@ class Benchmark:
         ``X``, ``U_data`` or ``U``; ``Z`` for a static map) and the disturbance's law, the
         entry as source and the source's data law in the note. Raises NotImplementedError
         where :meth:`sample_data` does."""
-        from ..core.maps import _pairs_record
-        from ..core.statespace import _iid_record
+        from ..core.system.maps import _pairs_record
+        from ..core.system.statespace import _iid_record
 
         s = self._data_system()
         if _is_static_map(s):

@@ -120,7 +120,7 @@ def test_periodic_unbounded_box_meets_the_whole_axis():
 def test_periodic_relation_controller_and_note():
     """The relation witness and the safety controller reduce angles modulo the period;
     a caller's guarantee note is kept."""
-    from ddma.core.relations import PeriodicCellMembership
+    from ddma.core.relation.relations import PeriodicCellMembership
 
     X = Box([0.0, -np.pi], [3.0, np.pi])
 

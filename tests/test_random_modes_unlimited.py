@@ -31,13 +31,13 @@ from ddma.core import (
     interval_abstraction,
     random_mode_abstraction,
 )
-from ddma.core.finite_stochastic import (
+from ddma.core.finite_model.finite_stochastic import (
     IntervalTransitions,
     MarkovTransitions,
     SetValuedTransitions,
     StochasticTransitions,
 )
-from ddma.core.random_modes import _corners, _exact_corners
+from ddma.core.finite_model.random_modes import _corners, _exact_corners
 from ddma.methods.credible_set_abstraction import OverlapTransitions
 from ddma.methods.jump_abstraction import JumpTransitions
 from ddma.methods.product_form import MarginalRows, MixtureTransitions, ProductTransitions

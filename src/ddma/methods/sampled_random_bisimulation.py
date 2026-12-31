@@ -64,17 +64,21 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..core import Box, Citation, Guarantee
-from ..core.abstractions import Abstraction, Method
 from ..core.capability import has
-from ..core.finite_stochastic import IntervalTransitions, MarkovTransitions, ProbabilityResult
-from ..core.guarantees import Assumption, RelationHolds, SatisfiedWithProbability
-from ..core.noise import BoxProbability, BoxProbabilityRange, GaussianNoise, clopper_pearson
-from ..core.relations import Distance, Precision, Relation, SameInput
-from ..core.sets import FiniteSet
-from ..core.statespace import identity_output
-from ..core.stochastic import StochasticSystem
-from ..core.supermartingale import LargestOutput
-from ..core.timedomain import TimeScope
+from ..core.certificate.supermartingale import LargestOutput
+from ..core.finite_model.finite_stochastic import (
+    IntervalTransitions,
+    MarkovTransitions,
+    ProbabilityResult,
+)
+from ..core.geometry.sets import FiniteSet
+from ..core.guarantee.abstractions import Abstraction, Method
+from ..core.guarantee.guarantees import Assumption, RelationHolds, SatisfiedWithProbability
+from ..core.relation.relations import Distance, Precision, Relation, SameInput
+from ..core.system.noise import BoxProbability, BoxProbabilityRange, GaussianNoise, clopper_pearson
+from ..core.system.statespace import identity_output
+from ..core.system.stochastic import StochasticSystem
+from ..core.system.timedomain import TimeScope
 from .approximate_bisimulation import LevelSetWitness
 from .sampled_bisimulation import _cell_index, _grid_points, _shape
 from .stochastic_neural_simulation import run_bound

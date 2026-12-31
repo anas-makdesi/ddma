@@ -30,7 +30,7 @@ The result is proven whatever the guide is. A bad guide costs probability, never
 ```python
 import numpy as np
 from ddma import core
-from ddma.core.rectangular import RectangularPartition
+from ddma.core.finite_model.rectangular import RectangularPartition
 from ddma.methods import guided_abstraction as ga
 
 

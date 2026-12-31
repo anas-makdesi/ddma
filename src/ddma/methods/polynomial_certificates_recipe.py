@@ -21,7 +21,7 @@ from ..catalogue._helpers import _needs, _summary
 from ..catalogue._knowledge import knowledge
 from ..comparison._core import register
 from ..core import ANY_TRUE_TRANSITIONS, Box, Citation
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 
 #: default number of transitions used (options["pc_data"])
 PC_DATA = 100

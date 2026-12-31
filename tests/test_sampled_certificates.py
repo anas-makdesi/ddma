@@ -1,4 +1,5 @@
-"""Certificates proven from single steps and slope limits (ddma.core.sample_check, R-0319)."""
+"""Certificates proven from single steps and slope limits (ddma.core.certificate.sample_check,
+R-0319)."""
 
 import dataclasses
 import importlib.util
@@ -23,7 +24,7 @@ from ddma.core import (
     barrier_decrease,
     check_certificate,
 )
-from ddma.core.polytope import Polytope
+from ddma.core.geometry.polytope import Polytope
 from ddma.methods.sampled_certificates import (
     find_barrier,
     find_controller,
@@ -124,7 +125,7 @@ def test_wrong_descriptions_are_refused():
         SystemFromSamples(LINE, [[2.0]], [[1.4]], **ask)
     with pytest.raises(ValueError, match="dimensions"):
         SystemFromSamples(LINE, [[0.5]], [[1.4]], data=steps(lambda x, u: x, [[1.0, 2.0]]))
-    from ddma.core.sets import UnionSet
+    from ddma.core.geometry.sets import UnionSet
 
     with pytest.raises(TypeError, match="straight line"):
         SystemFromSamples(UnionSet((LINE, Box([3], [4]))), [[0.5]], [[1.4]], **ask)
@@ -231,8 +232,8 @@ def test_random_systems_against_dense_points(seed):
 
 def test_the_slack_never_passes_the_truth_on_boxes():
     """The bound itself, on random boxes and steps, against points of the box."""
-    from ddma.core.certificates import CertificateProblem
-    from ddma.core.sample_check import _Check
+    from ddma.core.certificate.certificates import CertificateProblem
+    from ddma.core.certificate.sample_check import _Check
 
     for seed in range(60):
         rng = np.random.default_rng(1000 + seed)

@@ -99,13 +99,13 @@ from typing import Any
 
 import numpy as np
 
-from ..core.abstractions import Abstraction, Method
-from ..core.decrease import Decrease
-from ..core.guarantees import Assumption, Citation, ErrorBound, Guarantee, RelationHolds
-from ..core.relations import Distance, Precision, Relation
-from ..core.sets import Box
-from ..core.statespace import LinearSystem
-from ..core.timedomain import ContinuousTime
+from ..core.certificate.decrease import Decrease
+from ..core.geometry.sets import Box
+from ..core.guarantee.abstractions import Abstraction, Method
+from ..core.guarantee.guarantees import Assumption, Citation, ErrorBound, Guarantee, RelationHolds
+from ..core.relation.relations import Distance, Precision, Relation
+from ..core.system.statespace import LinearSystem
+from ..core.system.timedomain import ContinuousTime
 from ..numerics.certificates import TOL, CertificateError, sdp_available
 from .approximate_bisimulation import LevelSetWitness, _common_output_space
 from .hierarchical_control import LinearInterface
@@ -271,8 +271,8 @@ def network(subsystems, coupling, *, name: str = ""):
     ``system.rhs`` is the vector field of :func:`interconnect`, which gives the same
     network in closed linear form (tested); the network's output is the stacked
     :math:`y_2`, the closed form's the stacked external outputs :math:`y_1`."""
-    from ..core.interconnection import LinearCoupling
-    from ..core.interconnection import interconnect as _core_interconnect
+    from ..core.network.interconnection import LinearCoupling
+    from ..core.network.interconnection import interconnect as _core_interconnect
 
     subs = list(subsystems)
     if not subs:

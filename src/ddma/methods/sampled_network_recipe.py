@@ -21,7 +21,7 @@ from ..catalogue._helpers import _needs, _summary, input_points
 from ..catalogue._knowledge import knowledge
 from ..comparison._core import register
 from ..core import Box, Citation, DiscreteTimeSystem, finest_parts, split_system
-from ..core.builders import NoRecord, Scope, register_no_record_kind
+from ..core.guarantee.builders import NoRecord, Scope, register_no_record_kind
 from .sampled_network import SNL, build_network_model
 
 #: most states of one agent, and most neighbouring states of one agent
@@ -112,7 +112,7 @@ def _applies(b):
 )
 def _safety(view, ctx):
     from ..core import DiscreteTime
-    from ..core.systems import UnknownSystem
+    from ..core.system.systems import UnknownSystem
 
     k = knowledge(view)
     X, U = view.sets["X"], view.sets["U"]

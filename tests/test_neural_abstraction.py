@@ -12,7 +12,7 @@ from ddma.core import (
     IntervalMap,
     has,
 )
-from ddma.core.oracles import SuccessorOracle, build_oracle_abstraction
+from ddma.core.bound.oracles import SuccessorOracle, build_oracle_abstraction
 from ddma.methods.mixed_monotone import safety_controller
 from ddma.methods.neural_abstraction import (
     JacobianMeanValueBounds,

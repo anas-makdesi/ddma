@@ -12,7 +12,7 @@ import pytest
 pytest.importorskip("scipy")
 
 from ddma.core import Box, FiniteDynamics, has  # noqa: E402
-from ddma.core.rectangular import RectangularPartition  # noqa: E402
+from ddma.core.finite_model.rectangular import RectangularPartition  # noqa: E402
 from ddma.methods.growth_bound import (  # noqa: E402
     GrowthBoundAbstraction,
     LipschitzBounds,
@@ -286,7 +286,7 @@ def test_every_grid_class_is_a_form_of_the_shared_one():
     of GridAbstraction; shared code (successor cells, the finite system, cell masks, the
     record's input-set rule) works on all of them and gives what the old classes gave."""
     from ddma import SymbolicAbstraction
-    from ddma.core.finite import as_finite
+    from ddma.core.finite_model.finite import as_finite
     from ddma.methods.grid_reach import ModelGridAbstraction
 
     assert issubclass(SymbolicAbstraction, GridAbstraction)
@@ -319,7 +319,7 @@ def test_model_grid_abstraction_uses_the_shared_record():
     """The bounded-derivative grid: domain = state set, input set = U, shared record."""
     from ddma import core
     from ddma.core import FinitePointPartition
-    from ddma.core.relations import CellInputs, CellMembership, Relation
+    from ddma.core.relation.relations import CellInputs, CellMembership, Relation
     from ddma.methods.grid_reach import ModelGridAbstraction
 
     class _Model:
@@ -436,7 +436,7 @@ def test_review_fixes_fp4():
     """Code review of FP-4: 256-cell axes (uint8 indices), fresh guarantees, the abstract
     time domain of a model grid, scalar w_bar, PerCellLaw counts, state_set setter."""
     from ddma import SymbolicAbstraction, core
-    from ddma.core.finite import as_finite
+    from ddma.core.finite_model.finite import as_finite
     from ddma.methods.scenario_growth import scenario_sampling
 
     X = RectangularPartition.uniform([0], [1], [256])
@@ -461,7 +461,7 @@ def test_review_fixes_fp4():
     with pytest.raises(ValueError, match="k\\^n"):
         PerCellLaw(X2, "stratified", 5, k=2)
     # a model grid without time takes the given system's time domain on the abstract side
-    from ddma.core.relations import CellInputs, CellMembership, Relation
+    from ddma.core.relation.relations import CellInputs, CellMembership, Relation
     from ddma.methods.grid_reach import ModelGridAbstraction
 
     class _Model:

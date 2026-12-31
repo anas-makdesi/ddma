@@ -20,8 +20,8 @@ from ..catalogue._helpers import _needs, _summary
 from ..catalogue._records import concrete_of
 from ..comparison._core import register
 from ..core import Citation, NoRecord, SwitchedSystem
-from ..core.builders import Scope
-from ..core.sets import FiniteSet
+from ..core.geometry.sets import FiniteSet
+from ..core.guarantee.builders import Scope
 from .switched_symbolic_recipe import _affine_modes, _ModeInputs
 
 MAX_SEQUENCES = 60_000

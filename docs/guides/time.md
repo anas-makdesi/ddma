@@ -141,7 +141,7 @@ because their theorem covers every time within $\Delta\tau$ of a sample on both 
 timed formulas and unequal sample spacing need; for untimed specifications with equal steps
 the nearer instant is at most $\tau/2$ away.
 
-**What the harness does** (`ddma.comparison._between`, `ddma.core.intersample`):
+**What the harness does** (`ddma.comparison._between`, `ddma.core.guarantee.intersample`):
 
 | specification | strengthened |
 |---|---|

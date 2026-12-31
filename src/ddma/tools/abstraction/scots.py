@@ -345,7 +345,7 @@ class UniformGrid:
     def partition(self):
         """The cells as a uniform :class:`ddma.RectangularPartition` (flat indices in C
         order, the cell of grid point ``x`` is ``x + [-eta/2, eta/2]``)."""
-        from ...core.rectangular import RectangularPartition
+        from ...core.finite_model.rectangular import RectangularPartition
 
         h = self.eta / 2
         return RectangularPartition.uniform(self.lower_left - h, self.upper_right + h, self.shape)
@@ -616,8 +616,8 @@ def import_abstraction(
     [rungger2016scots] Sec. 2.1 states for SCOTS's construction), resting on
     ``outside_tool_assumption`` (conditional) unless another assumption is given."""
     from ...core import Box
-    from ...core.partitions import FinitePointPartition
-    from ...core.relations import CellInputs, CellMembership, Relation
+    from ...core.finite_model.partitions import FinitePointPartition
+    from ...core.relation.relations import CellInputs, CellMembership, Relation
     from ...methods.symbolic import GridAbstraction
 
     tf.check()

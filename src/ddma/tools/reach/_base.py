@@ -21,7 +21,7 @@ def _box(B, k, what):
 
 
 class ToolOracle:
-    """A :class:`ddma.core.oracles.SuccessorOracle` backed by an outside tool.
+    """A :class:`ddma.core.bound.oracles.SuccessorOracle` backed by an outside tool.
 
     Subclasses set ``name``, ``tool``, ``sources``, the statement of what the tool computes
     (``_method_statement``) and ``_compute(lo, hi, uw_lo, uw_hi) -> (ylo, yhi, ok)`` on
@@ -29,7 +29,7 @@ class ToolOracle:
     (``ok`` False) gets the box of all of R^n, so the pair is disabled in a grid abstraction
     (sound: nothing is claimed for it); ``failures`` counts such rows.
 
-    :meth:`set_image` (the :class:`ddma.core.oracles.SetOracle` protocol) also returns the
+    :meth:`set_image` (the :class:`ddma.core.bound.oracles.SetOracle` protocol) also returns the
     tool's own sets: while it runs, ``_want_sets`` is True and ``_compute`` returns a fourth
     item, per row a list of :class:`ddma.core.Zonotope` (the tool's set at tau, order-reduced
     by the tool to at most ``set_order`` generators per dimension; one per branch when the

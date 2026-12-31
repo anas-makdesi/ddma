@@ -9,8 +9,8 @@ from dataclasses import replace
 
 import numpy as np
 
-from ..core.sets import Box
-from ..core.stochastic_ct import LinearJump, LinearJumpDiffusion
+from ..core.geometry.sets import Box
+from ..core.system.stochastic_ct import LinearJump, LinearJumpDiffusion
 from ..methods.stochastic_bisimulation import LinearHybridAutomaton, Location, Transition
 from ._record import Benchmark, Source, Specification
 

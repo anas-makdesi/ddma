@@ -33,10 +33,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..core.finite import ExplicitTransitions, as_finite
-from ..core.goals import tree_goal_needs
-from ..core.guarantees import Guarantee
-from ..core.progress import ProgressFact
+from ..core.finite_model.finite import ExplicitTransitions, as_finite
+from ..core.goal.progress import ProgressFact
+from ..core.guarantee.guarantees import Guarantee
+from ..core.relation.goals import tree_goal_needs
 
 __all__ = ["CTLCheck", "CTLFormula", "check_ctl", "parse_ctl"]
 
@@ -66,8 +66,8 @@ class CTLFormula:
         return tuple(dict.fromkeys(own + tuple(n for a in self.args for n in a.propositions())))
 
     def goal_needs(self) -> frozenset:
-        """What the formula speaks of (:mod:`ddma.core.goals`): the tree of runs, "for all runs"
-        and "for some run" (a negation swaps the two), and the next step if it is used."""
+        """What the formula speaks of (:mod:`ddma.core.relation.goals`): the tree of runs, "for all
+        runs" and "for some run" (a negation swaps the two), and the next step if it is used."""
         return tree_goal_needs(self, {"AX", "AU"}, {"EX", "EU"}, {"AX", "EX"})
 
     def __str__(self) -> str:

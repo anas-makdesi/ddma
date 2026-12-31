@@ -26,7 +26,7 @@ from ..catalogue._reach import (
 from ..catalogue._records import grid_record
 from ..comparison._core import register
 from ..core import Citation
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .grid_reach import FRR_SOURCE, build_flow_bound_abstraction
 
 NETWORK_SOURCE = Citation("zamani2018symbolic", "(4.6), Sec. 5.1, Sec. 6.2")

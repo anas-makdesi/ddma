@@ -47,17 +47,22 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..core.abstractions import Abstraction, Method
-from ..core.finite import _use_cpp
-from ..core.finite_stochastic import SetValuedTransitions, StochasticTransitions
-from ..core.guarantees import Citation, Guarantee, RelationHolds, ValueBounds
-from ..core.labels import box_tests
-from ..core.random_abstraction import KIND, FiniteStochasticSystem, RefinedPolicy, _ask_probability
-from ..core.rectangular import RectangularPartition
-from ..core.relations import Equal, Precision, Relation
-from ..core.sets import FiniteSet, IndexSet
-from ..core.stochastic import StochasticSystem
-from ..core.systems import with_output
+from ..core.finite_model.finite import _use_cpp
+from ..core.finite_model.finite_stochastic import SetValuedTransitions, StochasticTransitions
+from ..core.finite_model.random_abstraction import (
+    KIND,
+    FiniteStochasticSystem,
+    RefinedPolicy,
+    _ask_probability,
+)
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.geometry.sets import FiniteSet, IndexSet
+from ..core.goal.labels import box_tests
+from ..core.guarantee.abstractions import Abstraction, Method
+from ..core.guarantee.guarantees import Citation, Guarantee, RelationHolds, ValueBounds
+from ..core.relation.relations import Equal, Precision, Relation
+from ..core.system.stochastic import StochasticSystem
+from ..core.system.systems import with_output
 
 try:  # optional compiled kernel
     from .. import _core

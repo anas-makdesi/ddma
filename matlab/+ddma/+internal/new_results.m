@@ -1,7 +1,7 @@
 function c = new_results()
 %NEW_RESULTS The new (unpublished) results of the theory register (internal).
 %   docs/theory/index.md; a guarantee or assumption that cites one makes the guarantee
-%   'new_unproven'. Python ddma.core.guarantees.NEW_RESULTS (tests keep both equal to the
+%   'new_unproven'. Python ddma.core.guarantee.guarantees.NEW_RESULTS (tests keep both equal to the
 %   register).
 c = {'R-0010', 'R-0011', 'R-0012', 'R-0013', 'R-0014', 'R-0017', 'R-0018', 'R-0020', ...
      'R-0021', 'R-0022', 'R-0025', 'R-0027', 'R-0028', 'R-0029', 'R-0030', ...

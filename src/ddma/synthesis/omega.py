@@ -47,7 +47,7 @@ enabled pair keeps the state in the abstraction's domain, so a concrete trajecto
 stops. This is :class:`OmegaController`.
 
 **Progress facts** (``progress=`` of :func:`product_game` and :func:`synthesize_omega`;
-:mod:`ddma.core.progress`). A fact :math:`(G_j, V_j)` says that no concrete run stays for
+:mod:`ddma.core.goal.progress`). A fact :math:`(G_j, V_j)` says that no concrete run stays for
 ever in the cells of :math:`G_j` with inputs in the input cells of :math:`V_j`. Sun, Ozay,
 Wolff, Liu and Murray 2014 (`sun2014efficient`, Sec. III-C, eq. (3)) reduce synthesis on an
 abstraction with progress groups to synthesis without them for the specification
@@ -84,12 +84,12 @@ from typing import Any
 
 import numpy as np
 
-from ..core.abstractions import Abstraction
-from ..core.automata import Acceptance, Automaton
-from ..core.finite import _facts, as_finite
-from ..core.guarantees import Citation
-from ..core.labels import CellLabels
-from ..core.relations import Relation
+from ..core.finite_model.finite import _facts, as_finite
+from ..core.goal.automata import Acceptance, Automaton
+from ..core.goal.labels import CellLabels
+from ..core.guarantee.abstractions import Abstraction
+from ..core.guarantee.guarantees import Citation
+from ..core.relation.relations import Relation
 from .games import Arena, GameSolution, solve_emerson_lei
 
 try:  # optional compiled kernel
@@ -367,7 +367,7 @@ class OmegaController:
         """``(answer, guarantee, reason)``: what the controller is worth on the real system of
         ``record`` (a :class:`ddma.core.Abstraction` of the same model; default its own), see
         :func:`ddma.core.cell_controller_guarantee`."""
-        from ..core.goals import carry_over, cell_controller_guarantee
+        from ..core.relation.goals import carry_over, cell_controller_guarantee
 
         if self.own_labels:
             if record is None:
@@ -399,7 +399,7 @@ class OmegaController:
     def assumptions(self) -> tuple:
         """The progress facts as :class:`ddma.core.Assumption` records (empty without
         facts); every one with ``certified = False`` makes the guarantee conditional."""
-        from ..core.progress import progress_assumptions
+        from ..core.goal.progress import progress_assumptions
 
         return progress_assumptions(self.progress)
 
@@ -456,19 +456,19 @@ def synthesize_omega(
     :func:`ddma.core.tracking_controller` (theory register R-0058). ``propositions`` still
     names the sets, which :meth:`OmegaController.valuation` reads at concrete states.
 
-    ``progress``: progress facts (:mod:`ddma.core.progress`) assumed of every concrete run;
+    ``progress``: progress facts (:mod:`ddma.core.goal.progress`) assumed of every concrete run;
     the game is solved for "the automaton accepts, or some fact is broken" (module
     docstring; after `sun2014efficient`, Sec. III-C; R-0062, new). They transfer through
     the cells only, so they cannot be combined with ``labels``.
 
     **What the controller is worth.** When ``abst`` states its relation to a real system
-    (``as_abstraction()``), the goal has to carry over through it (:mod:`ddma.core.goals`);
+    (``as_abstraction()``), the goal has to carry over through it (:mod:`ddma.core.relation.goals`);
     otherwise :class:`ddma.core.GoalRefused` is raised before the game is solved, with the
     reasons. ``model_only=True`` solves the game anyway, for the model only. The result's
     ``guarantee`` speaks of the real system; it is None, with the reason in ``no_guarantee``,
     when no relation is stated or more than the cell has to be known at run time."""
-    from ..core.goals import GoalRefused
-    from ..core.labels import label_cells
+    from ..core.goal.labels import label_cells
+    from ..core.relation.goals import GoalRefused
 
     progress = _facts(progress)
     if progress and labels is not None:

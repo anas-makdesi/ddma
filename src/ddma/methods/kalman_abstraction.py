@@ -35,14 +35,14 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..core.gaussian_boxes import GridLanding, _parts, set_probability_bounds
-from ..core.gaussian_filter import GaussianFilter, LateSteps
-from ..core.guarantees import Citation, Guarantee, ValueBounds
-from ..core.noise import Normal1D
-from ..core.partitions import FinitePointPartition
-from ..core.random_abstraction import _steps, interval_abstraction
-from ..core.rectangular import RectangularPartition
-from ..core.sets import Box, UnionSet
+from ..core.controller.gaussian_filter import GaussianFilter, LateSteps
+from ..core.finite_model.partitions import FinitePointPartition
+from ..core.finite_model.random_abstraction import _steps, interval_abstraction
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.geometry.sets import Box, UnionSet
+from ..core.guarantee.guarantees import Citation, Guarantee, ValueBounds
+from ..core.system.gaussian_boxes import GridLanding, _parts, set_probability_bounds
+from ..core.system.noise import Normal1D
 from .target_point_abstraction import _enabled_targets
 
 __all__ = ["KalmanBounds", "KalmanController", "error_margin", "kalman_bounds"]

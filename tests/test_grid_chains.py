@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from ddma import core
-from ddma.core.rectangular import RectangularPartition
+from ddma.core.finite_model.rectangular import RectangularPartition
 
 ENDS = "the abstraction reaches a state without an enabled input or without an output"
 

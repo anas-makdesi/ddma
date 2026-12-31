@@ -28,7 +28,7 @@ from ddma.core import (
     interconnect,
     split_system,
 )
-from ddma.core.contracts import _own_first_states
+from ddma.core.network.contracts import _own_first_states
 from ddma.methods.network_certificates import (
     LevelSet,
     PartFunction,

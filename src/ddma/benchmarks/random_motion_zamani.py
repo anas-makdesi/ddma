@@ -11,8 +11,8 @@ the notation of ddma both are :math:`dx = f(x, u)\\,dt + \\sum_i F_i x\\,dB_i`.
 
 import numpy as np
 
-from ..core.sets import Box
-from ..core.stochastic_ct import JumpDiffusionSystem, LinearJumpDiffusion
+from ..core.geometry.sets import Box
+from ..core.system.stochastic_ct import JumpDiffusionSystem, LinearJumpDiffusion
 from ._record import Benchmark, Source, Specification
 
 # ---------------------------------------------------------------- P8, eq. (VI.1)

@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from ddma.core import Box, DiscreteTimeSystem, FiniteSet, GaussianNoise, StochasticSystem
-from ddma.core.rectangular import RectangularPartition
+from ddma.core.finite_model.rectangular import RectangularPartition
 from ddma.methods.bayesian_network import network_safety, out_weights, slices_needed
 
 A = np.array([[0.7, 0.0], [-0.2, 0.7]])

@@ -20,8 +20,8 @@ from ..catalogue import Complexity, ComplexityStep, Outcome
 from ..catalogue._helpers import _needs, _summary
 from ..comparison._core import register
 from ..core import Box, Citation
-from ..core.builders import Scope
-from ..core.statespace import LinearSystem
+from ..core.guarantee.builders import Scope
+from ..core.system.statespace import LinearSystem
 
 
 def _state_box(b) -> Box:

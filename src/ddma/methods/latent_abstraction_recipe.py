@@ -22,7 +22,7 @@ from ..catalogue._knowledge import knowledge
 from ..catalogue._records import concrete_of
 from ..comparison._core import register
 from ..core import Assumption, Citation
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .jacobian_image_recipe import _safety_applies
 
 SOURCES = [

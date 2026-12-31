@@ -19,7 +19,7 @@ from ..comparison._core import register
 from ..comparison._reduced_control import TASK
 from ..comparison._verification import horizon_steps
 from ..core import NoRecord, ReadingLosses
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .late_readings import LATE_SOURCES
 from .measured_control import MAJUMDAR, REISSIG_VI
 from .measured_control_recipe import _inputs, _knowledge_applies, _state_box

@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from ddma.core import Box, DiscreteTime, DiscreteTimeSystem
-from ddma.core.finite import as_finite
+from ddma.core.finite_model.finite import as_finite
 from ddma.methods.jacobian_image import JacobianBoundImage, build_jacobian_bound_abstraction
 from ddma.methods.modular_abstraction import (
     FiniteModule,

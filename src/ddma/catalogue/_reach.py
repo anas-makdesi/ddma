@@ -75,7 +75,7 @@ def _solve(view, abst):
 
 
 def _metrics(abst, ctrl, n_samples):
-    from ..core.finite import as_finite
+    from ..core.finite_model.finite import as_finite
 
     return {
         "n_samples": int(n_samples),
@@ -190,7 +190,7 @@ GRID_OPTIONS = ("aligned", "centred", "centred_unclipped")
 def is_clipped(Xp) -> bool:
     """Whether a grid of :func:`reach_grid` is a centred grid cut to X
     (:class:`ddma.ClippedGrid`), so that recipes building their own grid clip it too."""
-    from ..core.rectangular import ClippedGrid
+    from ..core.finite_model.rectangular import ClippedGrid
 
     return isinstance(Xp, ClippedGrid)
 

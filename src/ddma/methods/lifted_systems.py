@@ -47,7 +47,7 @@ from ..core import (
     RelationHolds,
     SameInput,
 )
-from ..core.statespace import DiscreteTimeSystem
+from ..core.system.statespace import DiscreteTimeSystem
 from ..numerics.polynomials import (
     Polynomial,
     as_polynomial,

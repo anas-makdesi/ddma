@@ -12,7 +12,7 @@ import pytest
 
 import ddma
 from ddma import core
-from ddma.core.noise import GaussianNoise, SampledNoise
+from ddma.core.system.noise import GaussianNoise, SampledNoise
 from ddma.methods import target_set_abstraction as tsa
 from ddma.methods.target_point_abstraction import target_point_abstraction
 from ddma.methods.target_set_abstraction import (
@@ -509,7 +509,10 @@ def test_a_coordinate_of_much_smaller_numbers():
     # the second row of B is a billion times larger, so the computed inverse is off by 1e-7 or so in
     # the first input, which is no longer small against the numbers of the first coordinate
     rng = np.random.default_rng(1)
-    X, slack = core.rectangular.RectangularPartition([np.arange(4.0)] * 2), np.array([5e-9, 5.0])
+    X, slack = (
+        core.finite_model.rectangular.RectangularPartition([np.arange(4.0)] * 2),
+        np.array([5e-9, 5.0]),
+    )
     cell, half = np.array([0]), np.zeros((1, 2))
     exact = np.vectorize(Fraction)
     for _ in range(100):

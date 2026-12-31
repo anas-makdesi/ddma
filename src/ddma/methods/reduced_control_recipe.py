@@ -23,7 +23,7 @@ from ..core import (
     NoRecord,
     SpecificationSatisfied,
 )
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 
 # ----------------------------------------------------------------------------- methods
 

@@ -66,7 +66,7 @@ def _register_samplers():
     # the maze's wall: Reissig et al. 2017, Fig. 6; Ajeleye et al. 2023, Fig. 2; Kazemi et
     # al. 2024, Figs. 3, 4). Read by the speed-margin check between sampling instants only
     # (agreed with Anas, 2026-12-14); the orientation is not bounded by a wall.
-    from ..core.sets import Box
+    from ..core.geometry.sets import Box
     from ._between import register_stay_in
 
     inf = np.inf

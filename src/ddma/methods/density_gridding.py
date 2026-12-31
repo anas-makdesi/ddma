@@ -62,9 +62,7 @@ from ..core import (
     Normal1D,
     ProbabilityError,
 )
-from ..core.builders import Scope
-from ..core.probability_errors import total_variation_bound
-from ..core.random_modes import (
+from ..core.finite_model.random_modes import (
     JumpSystem,
     ModeChances,
     ModeTransitions,
@@ -72,7 +70,9 @@ from ..core.random_modes import (
     _table_chances,
     _weight_mean,
 )
-from ..core.rectangular import RectangularPartition
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.guarantee.builders import Scope
+from ..core.relation.probability_errors import total_variation_bound
 
 __all__ = [
     "KINDS",

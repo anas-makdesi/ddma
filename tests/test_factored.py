@@ -8,7 +8,7 @@ import pytest
 import ddma
 from ddma import core
 from ddma.core import FactoredTransitions, MarkovTransitions
-from ddma.core import factored as module
+from ddma.core.finite_model import factored as module
 from ddma.methods.coupling_compensator import robust_bounds
 from ddma.methods.lifted_network import SlopeSystem, reduce_part, relate_network
 

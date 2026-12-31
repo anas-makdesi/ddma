@@ -15,10 +15,10 @@ their Fig. 4(a). The networks are not published, so the record holds the system 
 
 import numpy as np
 
-from ..core.noise import GaussianNoise
-from ..core.sets import Box, FiniteSet
-from ..core.statespace import DiscreteTimeSystem
-from ..core.stochastic import StochasticSystem
+from ..core.geometry.sets import Box, FiniteSet
+from ..core.system.noise import GaussianNoise
+from ..core.system.statespace import DiscreteTimeSystem
+from ..core.system.stochastic import StochasticSystem
 from ._record import Benchmark, Source, Specification
 from .random_linear import PROBABILISTIC
 

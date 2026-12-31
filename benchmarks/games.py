@@ -164,7 +164,7 @@ def family_traffic(args):
     sys.path.insert(0, str(ROOT / "reproductions"))
     import hscc2015_coogan_synthesis as C
 
-    from ddma.core.labels import label_cells
+    from ddma.core.goal.labels import label_cells
     from ddma.synthesis.omega import product_game
 
     abst, t_abs = timed(C.abstraction)
@@ -192,7 +192,7 @@ def reach_arena(abst, target, avoid):
     """Reach-avoid as a Büchi game: cell vertices (controller) -> pair vertices
     (environment) -> successor cells; target cells (outside avoid) loop with colour 0;
     avoid cells and cells without enabled inputs have no edges (the controller loses)."""
-    from ddma.core.automata import Acceptance
+    from ddma.core.goal.automata import Acceptance
 
     nq, npu = abst.enabled.shape
     tgt = np.asarray(target, bool).ravel() & ~np.asarray(avoid, bool).ravel()

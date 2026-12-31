@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from ddma.core import Box, DiscreteTime, FiniteSet
-from ddma.core.statespace import LinearSystem
+from ddma.core.system.statespace import LinearSystem
 from ddma.numerics.certificates import CertificateError
 
 pytest.importorskip("cvxpy")
@@ -297,7 +297,7 @@ def test_the_relation_between_the_systems(discrete):
 
 def test_the_relation_with_a_given_system_needs_matching_outputs(discrete):
     from ddma.core import ContinuousTime, DiscreteTime, UnknownSystem
-    from ddma.core.statespace import LinearSystem
+    from ddma.core.system.statespace import LinearSystem
 
     whole = {"state_space": Box([-9] * 3, [9] * 3), "input_space": Box([-9] * 2, [9] * 2)}
     whole["time"] = ContinuousTime()

@@ -37,16 +37,16 @@ from typing import Any
 import numpy as np
 
 from ..core.capability import has
-from ..core.contracts import Contract, ContractCheck, _own_disturbances
-from ..core.finite_stochastic import MarkovTransitions
-from ..core.noise import BoxProbability, UniformNoise
-from ..core.partitions import FinitePointPartition
-from ..core.promises import Promise, Region, as_promise
-from ..core.random_abstraction import interval_abstraction
-from ..core.rectangular import RectangularPartition
-from ..core.sets import Box
-from ..core.stochastic import StochasticSystem
-from ..core.systems import identity_output
+from ..core.finite_model.finite_stochastic import MarkovTransitions
+from ..core.finite_model.partitions import FinitePointPartition
+from ..core.finite_model.random_abstraction import interval_abstraction
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.geometry.sets import Box
+from ..core.network.contracts import Contract, ContractCheck, _own_disturbances
+from ..core.network.promises import Promise, Region, as_promise
+from ..core.system.noise import BoxProbability, UniformNoise
+from ..core.system.stochastic import StochasticSystem
+from ..core.system.systems import identity_output
 from .promise_control import KNOWS, _ahead, cell_moves
 
 __all__ = [

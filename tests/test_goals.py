@@ -8,7 +8,8 @@ import pytest
 
 import ddma
 from ddma import core
-from ddma.core import Box, Goal, GoalRefused, carry_over, goals, read_hoa
+from ddma.core import Box, Goal, GoalRefused, carry_over, read_hoa
+from ddma.core.relation import goals
 from ddma.methods.pac_abstraction import build_pac_abstraction
 from ddma.methods.symbolic import build_abstraction
 from ddma.methods.timed_automata import check
@@ -133,7 +134,7 @@ def test_a_kind_that_says_nothing_about_goals_carries_none():
     base = core.relation_kind("simulation")
     from dataclasses import replace
 
-    from ddma.core import relations
+    from ddma.core.relation import relations
 
     core.register_relation_kind(replace(base, key="silent_kind", goals={}))
     try:
@@ -148,7 +149,7 @@ def test_a_kind_that_says_nothing_about_goals_carries_none():
 
 
 def test_a_new_feature_is_refused_until_a_kind_keeps_it():
-    from ddma.core import goals
+    from ddma.core.relation import goals
 
     core.register_goal_feature(core.GoalFeature("colour", "the colour", "has no colours"))
 
@@ -680,7 +681,9 @@ def test_the_usual_solvers_ask(name, growth_bound_model):
 
 def test_the_solvers_of_the_methods_ask():
     """The methods that solve their own table put the same question first."""
-    from ddma.core import answers, input_costs, invariant_sets, random_abstraction
+    from ddma.core.certificate import invariant_sets
+    from ddma.core.finite_model import random_abstraction
+    from ddma.core.goal import answers, input_costs
     from ddma.methods import (
         coupling_compensator,
         data_interface,

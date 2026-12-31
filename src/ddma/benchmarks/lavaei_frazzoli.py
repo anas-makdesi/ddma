@@ -34,9 +34,9 @@ so that methods with input cells apply too, and keep the spacing in ``setup``.
 
 import numpy as np
 
-from ..core.noise import GaussianNoise
-from ..core.statespace import DiscreteTimeSystem, LinearSystem
-from ..core.stochastic import StochasticSystem
+from ..core.system.noise import GaussianNoise
+from ..core.system.statespace import DiscreteTimeSystem, LinearSystem
+from ..core.system.stochastic import StochasticSystem
 from ._record import Benchmark, Box, Source, Specification
 
 TAU = 0.01

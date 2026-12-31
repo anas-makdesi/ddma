@@ -44,8 +44,8 @@ from ..core import (
     ReachSetInclusion,
     Zonotope,
 )
-from ..core.exponential import ExponentialOutOfRange, linear_flow
-from ..core.timedomain import TimeScope
+from ..core.system.exponential import ExponentialOutOfRange, linear_flow
+from ..core.system.timedomain import TimeScope
 from ..numerics.taylor import EnclosureError
 
 __all__ = ["InclusionTube", "TubeFailure", "inclusion_tube"]

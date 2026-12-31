@@ -10,8 +10,8 @@ from test_multiresolution import _in_cell, _points, _random_adaptive
 import ddma
 from ddma import AdaptiveBoxPartition, BoxPartition, RectangularPartition, UnboundedGrid, core
 from ddma.core import Box, adjacent_cells, boxes_to_cells, refinement_map
-from ddma.core.measurement import BoxMeasurement, build_measured_abstraction
-from ddma.core.oracles import build_oracle_abstraction
+from ddma.core.bound.oracles import build_oracle_abstraction
+from ddma.core.controller.measurement import BoxMeasurement, build_measured_abstraction
 from ddma.methods.durations import stack_durations
 from ddma.methods.symbolic import (
     LipschitzGrowthBound,

@@ -45,7 +45,7 @@ import numpy as np
 
 from ddma.benchmarks.vehicle_maze import flow as maze_flow
 from ddma.core import Assumption, Box, PlanarRigidSymmetry, SymmetricOracle, TranslationSymmetry
-from ddma.core.oracles import build_oracle_abstraction
+from ddma.core.bound.oracles import build_oracle_abstraction
 from ddma.methods.interval_reachability import MixedMonotoneReachability, ode_flow
 from ddma.synthesis.controllers import reach_avoid
 

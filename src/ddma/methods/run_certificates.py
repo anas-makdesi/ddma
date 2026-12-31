@@ -48,7 +48,7 @@ from ..core import (
     count_bound,
     count_runs,
 )
-from ..core.whole_runs import flat_sets, inside, new_run_guarantee
+from ..core.certificate.whole_runs import flat_sets, inside, new_run_guarantee
 from ..numerics.polynomials import Polynomial, polynomial_variables
 from .neural_network import NeuralNetwork
 

@@ -45,13 +45,13 @@ from typing import Any
 
 import numpy as np
 
-from ..core.abstractions import Abstraction, Method
-from ..core.guarantees import Assumption, Citation, ErrorBound, Guarantee, RelationHolds
-from ..core.relations import Distance, Precision, Relation, SameInput
-from ..core.sets import Box
-from ..core.statespace import LinearSystem
-from ..core.systems import UnknownSystem
-from ..core.timedomain import DiscreteTime
+from ..core.geometry.sets import Box
+from ..core.guarantee.abstractions import Abstraction, Method
+from ..core.guarantee.guarantees import Assumption, Citation, ErrorBound, Guarantee, RelationHolds
+from ..core.relation.relations import Distance, Precision, Relation, SameInput
+from ..core.system.statespace import LinearSystem
+from ..core.system.systems import UnknownSystem
+from ..core.system.timedomain import DiscreteTime
 from ..numerics.certificates import CertificateError, sdp_available
 from .data_reduced_models import ConsistentSystems, _golden, _root, _solve
 from .reduction import (

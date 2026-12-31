@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from ddma.core import ConstrainedMatrixZonotope, MatrixZonotope, Zonotope
-from ddma.core.data import TransitionData
+from ddma.core.bound.data import TransitionData
 from ddma.methods.matrix_zonotope_measurement_noise import (
     consistent_models_measured,
     consistent_models_measured_constrained,

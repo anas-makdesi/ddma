@@ -73,10 +73,10 @@ from ..core import (
     ModelContainment,
     RelationHolds,
 )
-from ..core.relations import BoxMembership, InputBox, OutputInclusion, Precision, Relation
-from ..core.sets import Box, BoxSubsets, IntervalPairs, boxes_inside, widen
-from ..core.systems import identity_output
-from ..core.timedomain import ContinuousTime, DiscreteTime, is_continuous_time
+from ..core.geometry.sets import Box, BoxSubsets, IntervalPairs, boxes_inside, widen
+from ..core.relation.relations import BoxMembership, InputBox, OutputInclusion, Precision, Relation
+from ..core.system.systems import identity_output
+from ..core.system.timedomain import ContinuousTime, DiscreteTime, is_continuous_time
 from ..numerics.interval import Interval, as_interval
 
 __all__ = [
@@ -634,7 +634,7 @@ class _EmbeddingBoxDynamics:
     ``successor_box(x_lo, x_hi, u_lo, u_hi)`` is one step of the embedding, widened by
     :data:`MARGIN`."""
 
-    #: relative margin against rounding on every box (:func:`ddma.core.sets.widen`)
+    #: relative margin against rounding on every box (:func:`ddma.core.geometry.sets.widen`)
     margin = MARGIN
 
     def __init__(self, emb):
@@ -872,7 +872,7 @@ class EmbeddingSystem:
 
     def _inside(self, lo, hi, margin: float = 0.0):
         """Rows whose box lies in X (``margin``: by how much it was widened), as in the grid
-        builders (:func:`ddma.core.sets.boxes_inside`)."""
+        builders (:func:`ddma.core.geometry.sets.boxes_inside`)."""
         if self.X is None:
             return np.ones(lo.shape[0], dtype=bool)
         return boxes_inside(lo, hi, self.X.lo, self.X.hi, margin)

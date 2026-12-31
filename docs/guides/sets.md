@@ -96,7 +96,7 @@ $r = \pm e_j - \mathsf{H}^\top y - \mathsf{H}_{=}^\top \mu$ the side of the box 
 $y^\top \mathsf{k} + \mu^\top \mathsf{k}_{=} + \max r^\top x$, evaluated in fractions and
 rounded outward (`guilbeau2017review`, eqs. (2) and (5); [elementary: linear programming
 duality]). Bounds of $x$ for the last term come from the same multipliers, by an argument given with its
-proof in `ddma.core._lp_bounds` (elementary; not found in a source). Solver errors can
+proof in `ddma.core.geometry._lp_bounds` (elementary; not found in a source). Solver errors can
 only make the box larger, or infinite. A set made with `from_vertices` has the smallest box around
 the points given.
 
@@ -206,7 +206,7 @@ free: for $\{1 + \beta\}$ times
 $\{1 + \xi\}$ in one dimension the products fill $[0, 4]$ and the result is $[-2, 4]$ (a
 test). Soundness (every product inside) is Prop. 2 and is tested on samples.
 
-**Order reduction** ({mod}`ddma.core.zonotope_reduction`). Every method returns a
+**Order reduction** ({mod}`ddma.core.geometry.zonotope_reduction`). Every method returns a
 superset with fewer generators (and, for constrained zonotopes, fewer constraints); the
 methods are interchangeable behind one interface, `Zonotope.reduce(order, method=...)` and
 `ConstrainedZonotope.reduce(order, max_constraints=..., method=...)`, and new ones are added

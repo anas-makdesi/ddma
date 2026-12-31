@@ -18,7 +18,7 @@ from ..comparison._core import register
 from ..comparison._reduced_control import TASK, exact_reading
 from ..comparison._verification import horizon_steps
 from ..core import Citation, Guarantee, NoRecord, SpecificationSatisfied
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from ..numerics.certificates import CertificateError, sdp_available
 from .data_reduced_models import DISCRETE, FreeRunController, certified_reduced_model
 

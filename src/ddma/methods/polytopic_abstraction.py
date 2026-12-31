@@ -44,9 +44,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..core.abstractions import Abstraction, Method
-from ..core.finite import _use_cpp
-from ..core.finite_stochastic import (
+from ..core.finite_model.finite import _use_cpp
+from ..core.finite_model.finite_stochastic import (
     FREE_MASS_TOLERANCE,
     SUM_TOLERANCE,
     IntervalTransitions,
@@ -61,13 +60,14 @@ from ..core.finite_stochastic import (
     _TableTransitions,
     _take,
 )
-from ..core.guarantees import Citation, Guarantee, RelationHolds
-from ..core.noise import beta_quantile_below
-from ..core.random_abstraction import KIND, _check_inputs, _enabled, _record
-from ..core.rectangular import RectangularPartition
-from ..core.relations import Precision
-from ..core.sets import Box
-from ..core.stochastic import StochasticSystem
+from ..core.finite_model.random_abstraction import KIND, _check_inputs, _enabled, _record
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.geometry.sets import Box
+from ..core.guarantee.abstractions import Abstraction, Method
+from ..core.guarantee.guarantees import Citation, Guarantee, RelationHolds
+from ..core.relation.relations import Precision
+from ..core.system.noise import beta_quantile_below
+from ..core.system.stochastic import StochasticSystem
 
 try:  # optional compiled kernel
     from .. import _core

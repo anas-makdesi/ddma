@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from ddma.core import Box
-from ddma.core.finite import DeterministicTransitions
+from ddma.core.finite_model.finite import DeterministicTransitions
 from ddma.methods.counting_control import (
     CountingConstraint,
     CountingPlan,

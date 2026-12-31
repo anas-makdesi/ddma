@@ -49,7 +49,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..core import Assumption, Box, Citation, Guarantee, RelationHolds, SpecificationSatisfied
-from ..core.finite import IndexBoxTransitions, SafetyResult
+from ..core.finite_model.finite import IndexBoxTransitions, SafetyResult
 from .interval_reachability import DT_MM, POINTS, decomposition_points
 
 __all__ = [
@@ -440,7 +440,7 @@ class OverlappingAbstraction:
         [elementary]. A pair that may leave X is not enabled; every other pair has a successor
         (Prop. 2). ``system``: the concrete system for the record."""
         from .. import FinitePointPartition
-        from ..core.relations import CellInputs, Relation
+        from ..core.relation.relations import CellInputs, Relation
         from .symbolic import GridAbstraction, _cell_witness
 
         d, shape = self.decomposition, tuple(self.cells.shape)
@@ -504,7 +504,7 @@ class OverlappingAbstraction:
     def guarantee(self) -> Guarantee:
         """The composed abstraction is related to the system by a feedback refinement relation
         ([meyer2018compositional], Thm. 3), given the box images."""
-        from ..core.relations import Relation
+        from ..core.relation.relations import Relation
         from .symbolic import _cell_witness
 
         witness = _cell_witness(self.cells, np.zeros(self.decomposition.n_x, bool))
@@ -550,7 +550,7 @@ def _count(shape, factors) -> int:
 class OverlappingController:
     """The controller :math:`C_c` of [meyer2018compositional], (10): each subsystem chooses its own
     inputs from the cell of the states it models. ``results``: per subsystem the
-    :class:`~ddma.core.finite.SafetyResult`."""
+    :class:`~ddma.core.finite_model.finite.SafetyResult`."""
 
     abstraction: OverlappingAbstraction
     results: tuple[SafetyResult, ...]

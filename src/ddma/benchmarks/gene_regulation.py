@@ -22,12 +22,12 @@ sampling interval :math:`\\Delta`; its numbers :math:`l_1, l_2, p_1` in Sec. 6.2
 
 import numpy as np
 
-from ..core.finite_stochastic import MarkovTransitions
-from ..core.noise import GaussianNoise
-from ..core.random_modes import JumpSystem
-from ..core.sets import Box
-from ..core.statespace import DiscreteTimeSystem
-from ..core.stochastic import StochasticSystem
+from ..core.finite_model.finite_stochastic import MarkovTransitions
+from ..core.finite_model.random_modes import JumpSystem
+from ..core.geometry.sets import Box
+from ..core.system.noise import GaussianNoise
+from ..core.system.statespace import DiscreteTimeSystem
+from ..core.system.stochastic import StochasticSystem
 from ._record import Benchmark, Source, Specification
 from .random_linear import PROBABILISTIC
 

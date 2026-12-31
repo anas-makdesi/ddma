@@ -22,7 +22,7 @@ import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
-from ..core.automata import Acceptance
+from ..core.goal.automata import Acceptance
 
 __all__ = ["Lasso", "accepting_lasso", "accepting_states"]
 

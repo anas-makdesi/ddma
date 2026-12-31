@@ -39,7 +39,7 @@ y = z @ [[0.9], [0.5]] + rng.normal(0, 0.3, (2000, 1))  # next states of the unk
 model = BayesianLinearModel.fit(z, y, [[0.09]], prior_variance=10.0)
 
 f = MonomialBasis([[1, 0], [0, 1]], n_x=1)  # the features x and u
-X = core.rectangular.RectangularPartition.uniform([-2], [2], [80])
+X = core.finite_model.rectangular.RectangularPartition.uniform([-2], [2], [80])
 U = core.FinitePointPartition([[-1.0], [0.0], [1.0]])
 a = credible_set_abstraction(model, f, X, U, alpha=0.1)
 b = core.probability_bounds(a, 10, safe=core.Box([-1], [1]))

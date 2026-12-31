@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from ddma.core import ContinuousTimeSystem, LinearSystem
-from ddma.core.sets import Box
+from ddma.core.geometry.sets import Box
 
 
 def reference() -> dict:

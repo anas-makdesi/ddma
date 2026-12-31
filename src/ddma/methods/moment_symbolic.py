@@ -64,17 +64,17 @@ from typing import Any
 import numpy as np
 
 from ..core import Abstraction, Box, Citation, FiniteSet, Guarantee, LinearJumpDiffusion
-from ..core.abstractions import Method
-from ..core.builders import Scope
-from ..core.exponential import linear_flow, rounding_margin
-from ..core.finite import DeterministicTransitions
-from ..core.guarantees import Assumption, RelationHolds
-from ..core.moments import KIND, MomentBall, MomentDistance, moment_tail
-from ..core.relations import InputPoints, Precision, Relation
-from ..core.stochastic_ct import Generator
-from ..core.supermartingale import LargestOutput, OutputMoment, exceedance_bound
-from ..core.systems import FiniteTransitionSystem, PointOutput
-from ..core.timedomain import DiscreteTime, TimeScope
+from ..core.certificate.supermartingale import LargestOutput, OutputMoment, exceedance_bound
+from ..core.finite_model.finite import DeterministicTransitions
+from ..core.guarantee.abstractions import Method
+from ..core.guarantee.builders import Scope
+from ..core.guarantee.guarantees import Assumption, RelationHolds
+from ..core.relation.moments import KIND, MomentBall, MomentDistance, moment_tail
+from ..core.relation.relations import InputPoints, Precision, Relation
+from ..core.system.exponential import linear_flow, rounding_margin
+from ..core.system.stochastic_ct import Generator
+from ..core.system.systems import FiniteTransitionSystem, PointOutput
+from ..core.system.timedomain import DiscreteTime, TimeScope
 from .incremental_stability import (
     MAX_CUBE_DIM,
     _alphas,

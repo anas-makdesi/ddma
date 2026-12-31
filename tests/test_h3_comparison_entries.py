@@ -155,7 +155,7 @@ def test_held_steps_check_every_base_step():
 def test_polytope_image_under_a_nearly_singular_map():
     """The sampled motor's e^(5A) has condition number 5e7: the image's rows are scaled so
     that the linear programs succeed, and the image is the hull of the vertex images."""
-    from ddma.core.polytope import Polytope
+    from ddma.core.geometry.polytope import Polytope
 
     s = dc_motor.sample_exact(get("dc_motor_pola").system, dc_motor.TAU)
     P = Polytope.from_box(Box([0.0, 0.0], [0.03, 0.03])).affine_image(s.A)

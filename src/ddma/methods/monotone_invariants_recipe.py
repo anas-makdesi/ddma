@@ -19,7 +19,7 @@ from ..catalogue._helpers import _needs, _summary, grid_domain, input_points, lo
 from ..catalogue._knowledge import knowledge
 from ..comparison._core import register
 from ..core import Box, Citation, FiniteSet
-from ..core.builders import NoRecord, Scope
+from ..core.guarantee.builders import NoRecord, Scope
 from .sparse_monotone_recipe import _AdditiveStep
 
 SAOUD = "saoud2023characterization"

@@ -46,10 +46,10 @@ from typing import Any
 
 import numpy as np
 
-from ..core.contracts import Contract, ContractReport, _affine_range, check_contracts
-from ..core.interconnection import LinearCoupling, interconnect
-from ..core.promises import Promise, as_promise
-from ..core.sets import Box
+from ..core.geometry.sets import Box
+from ..core.network.contracts import Contract, ContractReport, _affine_range, check_contracts
+from ..core.network.interconnection import LinearCoupling, interconnect
+from ..core.network.promises import Promise, as_promise
 from .promise_control import PartController, control_part
 
 __all__ = ["PromiseFamily", "PromiseSearch", "find_promises", "one_pass"]

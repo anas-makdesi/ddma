@@ -19,7 +19,7 @@ from ..catalogue._helpers import _SYMBOLIC_STEPS, TAC, THESIS, _grid, _needs, _s
 from ..catalogue._knowledge import knowledge
 from ..comparison._core import register
 from ..core import ANY_TRUE_TRANSITIONS, Citation
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 
 
 class FrameCellSet:

@@ -43,16 +43,16 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..core.abstractions import Abstraction, Method
-from ..core.finite import ExplicitTransitions
-from ..core.finite_stochastic import StochasticTransitions
-from ..core.guarantees import Citation, Guarantee, RelationHolds
-from ..core.random_abstraction import KIND, CellOrOutside, FiniteStochasticSystem
-from ..core.rectangular import RectangularPartition
-from ..core.relations import Equal, Precision, Relation
-from ..core.sets import Box, FiniteSet, IndexSet
-from ..core.stochastic import StochasticSystem
-from ..core.systems import with_output
+from ..core.finite_model.finite import ExplicitTransitions
+from ..core.finite_model.finite_stochastic import StochasticTransitions
+from ..core.finite_model.random_abstraction import KIND, CellOrOutside, FiniteStochasticSystem
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.geometry.sets import Box, FiniteSet, IndexSet
+from ..core.guarantee.abstractions import Abstraction, Method
+from ..core.guarantee.guarantees import Citation, Guarantee, RelationHolds
+from ..core.relation.relations import Equal, Precision, Relation
+from ..core.system.stochastic import StochasticSystem
+from ..core.system.systems import with_output
 from .target_point_abstraction import (
     SharedRowTransitions,
     _check_options,

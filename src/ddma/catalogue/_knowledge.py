@@ -522,7 +522,7 @@ def _thermal_two_zone(b):
     [[0.675, 0.0025], [0.25, 0.775]] and M B diag(-1, 1) = [[0.045, 0.1], [0.15, 0]] are
     entrywise non-negative). The second generator lies just past the dominant eigenvector
     (1, 0.276) of A, so the cone is not on the edge of the test."""
-    from ..core.cones import OrderCone
+    from ..core.geometry.cones import OrderCone
 
     base = _linear(b)
     return replace(
@@ -588,7 +588,7 @@ def _dcdc_boost(b):
     # structural zero (identical evaluations) and stays 0, which keeps sign patterns
     J_lo, J_hi = J_lo - 1e-9 * np.abs(J_lo), J_hi + 1e-9 * np.abs(J_hi)
     from ..benchmarks.dcdc_boost import A1, A2
-    from ..core.exponential import matrix_exponential
+    from ..core.system.exponential import matrix_exponential
     from ..methods.symbolic import LipschitzGrowthBound
 
     tau = float(sysm.time.period)
@@ -640,7 +640,7 @@ def _dc_motor_pola(b):
     as E v, so w_bar = |E| v_bar in state units) [elementary]."""
     from ..benchmarks import dc_motor
     from ..core import LinearSystem, is_discrete_time
-    from ..core.exponential import matrix_exponential
+    from ..core.system.exponential import matrix_exponential
     from ..methods.symbolic import LipschitzGrowthBound
 
     if not (isinstance(b.system, LinearSystem) and is_discrete_time(b.system)):
@@ -687,8 +687,8 @@ def _pendulum_janssens(b):
     knowledge is marked uncertified (as the Reissig-Rungger pendulum reproduction)."""
     from ..benchmarks import pendulum_janssens as pj
     from ..core import is_discrete_time
-    from ..core.exponential import matrix_exponential
-    from ..core.statespace import rk4_step
+    from ..core.system.exponential import matrix_exponential
+    from ..core.system.statespace import rk4_step
     from ..methods.symbolic import LipschitzGrowthBound
 
     if not is_discrete_time(b.system) or getattr(b.system.time, "period", None) is None:
@@ -910,8 +910,8 @@ def _sirs_epidemic(b):
     the state set between two samples, so the knowledge is marked uncertified."""
     from ..benchmarks import sirs_epidemic as se
     from ..core import is_discrete_time
-    from ..core.exponential import matrix_exponential
-    from ..core.statespace import rk4_step
+    from ..core.system.exponential import matrix_exponential
+    from ..core.system.statespace import rk4_step
     from ..methods.symbolic import LipschitzGrowthBound
 
     if not is_discrete_time(b.system) or getattr(b.system.time, "period", None) is None:

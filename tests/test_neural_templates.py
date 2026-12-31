@@ -9,7 +9,7 @@ import pytest
 pytest.importorskip("scipy")
 
 from ddma.core import Box  # noqa: E402
-from ddma.core.polytope import Polytope  # noqa: E402
+from ddma.core.geometry.polytope import Polytope  # noqa: E402
 from ddma.methods.inclusion_tube import inclusion_tube  # noqa: E402
 from ddma.methods.neural_abstraction import (  # noqa: E402
     NeuralAbstraction,

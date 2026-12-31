@@ -56,7 +56,7 @@ from ..core import (
     compression_bound,
     most_states_guarantee,
 )
-from ..core.relations import RelationError
+from ..core.relation.relations import RelationError
 from ..synthesis.controllers import reach_avoid
 from .grid_reach import REACH_SOURCE, sampled_scope
 
@@ -522,8 +522,8 @@ class ExplorationAbstraction:
         it, which cannot be computed from the state, so it has no witness: a controller keeps
         the past instead (:class:`ExplorationReachController`)."""
         from ..core import Method, UnknownSystem
-        from ..core.abstractions import Abstraction
-        from ..core.systems import FiniteTransitionSystem, PointOutput
+        from ..core.guarantee.abstractions import Abstraction
+        from ..core.system.systems import FiniteTransitionSystem, PointOutput
 
         m = self.horizon if steps is None else int(steps)
         labels = FiniteSet(np.arange(self.n_outputs, dtype=float).reshape(-1, 1))

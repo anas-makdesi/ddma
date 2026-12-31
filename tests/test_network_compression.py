@@ -10,8 +10,8 @@ import pytest
 
 import ddma
 from ddma.core import Assumption, Box, Citation, DiscreteTimeSystem
-from ddma.core.finite import as_finite
-from ddma.core.oracles import SuccessorOracle, build_oracle_abstraction
+from ddma.core.bound.oracles import SuccessorOracle, build_oracle_abstraction
+from ddma.core.finite_model.finite import as_finite
 from ddma.methods.network_compression import (
     AbstractionBoxes,
     CompressedAbstraction,

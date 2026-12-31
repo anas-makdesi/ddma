@@ -24,7 +24,7 @@ method on four states and four inputs takes several minutes; pass :func:`benchma
 
 import numpy as np
 
-from ..core.statespace import DiscreteTimeSystem
+from ..core.system.statespace import DiscreteTimeSystem
 from ._record import Benchmark, Box, Source, Specification
 
 A, B, M = 0.45, 0.045, 0.09

@@ -121,7 +121,7 @@ def test_the_bounds_and_the_controller_hold_in_simulation(split):
     for _ in range(n):
         xs, _ = b.controller.closed_loop(x0, rng, lambda t, x, u: [0.05])
         good += len(xs) == 5 and bool(np.all(SAFE.contains(xs)))
-    k_lo, k_hi = core.noise.clopper_pearson(good, n, 1e-6)
+    k_lo, k_hi = core.system.noise.clopper_pearson(good, n, 1e-6)
     assert 0 < low <= k_hi and k_lo <= high < 1
 
 
@@ -231,7 +231,7 @@ def test_a_split_can_lower_the_bound_of_another_cell():
         safe = np.append((hi <= 0) | (lo >= 2), False)
         return core.probability_bounds(M, 1, safe=safe).at([-1.0])
 
-    one, half = (np.diff(core.noise.Normal1D().mass(-np.inf, np.array([-r, r])))[0]
+    one, half = (np.diff(core.system.noise.Normal1D().mass(-np.inf, np.array([-r, r])))[0]
                  for r in (1.0, 0.5))  # fmt: skip
     assert bound(A, P)[0] == pytest.approx(1 - one, abs=1e-6)
     assert bound(B, Q)[0] == pytest.approx(1 - 2 * half, abs=1e-6)

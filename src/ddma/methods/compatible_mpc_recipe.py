@@ -28,7 +28,7 @@ import numpy as np
 from ..catalogue import Complexity, ComplexityStep, GuaranteeSummary, Outcome
 from ..comparison._core import register
 from ..core import ANY_TRUE_TRANSITIONS, Box, Citation, NoRecord
-from ..core.builders import Scope, no_record_kinds, register_no_record_kind
+from ..core.guarantee.builders import Scope, no_record_kinds, register_no_record_kind
 
 ADHS = "makdesi2024online"
 EJC = "makdesi2023safe"
@@ -141,7 +141,7 @@ def _build(view, ctx, learning: bool):
     import time
 
     from ..catalogue._knowledge import knowledge
-    from ..core.rectangular import RectangularPartition
+    from ..core.finite_model.rectangular import RectangularPartition
     from .bounded_derivatives import BoundedDerivativeModel
     from .compatible_mpc import CompatibleModel, CompatibleMPC, IncrementSafety, LearningMPC
     from .data_abstraction import affine_bounds

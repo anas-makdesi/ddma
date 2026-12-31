@@ -19,7 +19,7 @@ from __future__ import annotations
 import numpy as np
 
 from .._deprecation import deprecated_attribute, renamed_keywords
-from ..core.rectangular import RectangularPartition
+from ..core.finite_model.rectangular import RectangularPartition
 from ..numerics._reading_error import error_bounds, shifted_points, sign_shift
 from ..numerics._signs import normalize_signs
 from ._records import RecordsData
@@ -111,7 +111,7 @@ class PartitionedSimulatingMap(RecordsData):
     def guarantee(self):
         """What the model is worth: a :class:`ddma.core.Guarantee` with claim
         ``ModelContainment``, its assumptions and its source (roadmap M1.1)."""
-        from ..core._views import model_guarantee
+        from ..core.guarantee._views import model_guarantee
 
         return model_guarantee(self)
 

@@ -1,5 +1,5 @@
 """Goals without a time limit on finite random models whose inputs are not numbered
-(ddma.core.unlimited_inputs, R-0142)."""
+(ddma.core.goal.unlimited_inputs, R-0142)."""
 
 import copy
 
@@ -16,8 +16,8 @@ from ddma.core import (
     Polytope,
     StochasticModel,
 )
-from ddma.core import unlimited_inputs as module
-from ddma.core.unlimited import lowest_reach
+from ddma.core.goal import unlimited_inputs as module
+from ddma.core.goal.unlimited import lowest_reach
 from ddma.methods import continuous_inputs as ci
 
 

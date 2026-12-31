@@ -24,7 +24,7 @@ from ddma.core import (
     interconnect,
     product,
 )
-from ddma.core.timedomain import ContinuousTime, DiscreteTime
+from ddma.core.system.timedomain import ContinuousTime, DiscreteTime
 
 # -- product sets ---------------------------------------------------------------------------
 

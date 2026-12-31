@@ -30,7 +30,7 @@ from ddma.core import (
     metric_from_dict,
     with_step_counter,
 )
-from ddma.core.relations import _composed_precision, _generic_check
+from ddma.core.relation.relations import _composed_precision, _generic_check
 
 
 def test_p_norms_and_rows():

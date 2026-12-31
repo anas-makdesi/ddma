@@ -30,7 +30,7 @@ from ..catalogue._reach import (
 from ..catalogue._records import grid_record
 from ..comparison._core import register
 from ..core import Citation
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .grid_reach import (
     FRR_SOURCE,
     REACH_SOURCE,

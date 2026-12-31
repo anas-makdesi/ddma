@@ -47,7 +47,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..core.sets import Box
+from ..core.geometry.sets import Box
 from .neural_network import NeuralNetwork
 
 __all__ = [
@@ -659,7 +659,7 @@ def as_abstraction(result: LoopComparison):
         SameInput,
         with_step_counter,
     )
-    from ..core.abstractions import Abstraction
+    from ..core.guarantee.abstractions import Abstraction
 
     if result.bound.start != 0:
         raise ValueError("the relation needs loops that start in the same state")

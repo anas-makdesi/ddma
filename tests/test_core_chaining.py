@@ -195,7 +195,9 @@ def test_a_step_without_relation_is_refused_unless_not_strict():
 
 
 def test_chain_rules_are_cited_and_shared_with_matlab():
-    table = json.loads((ROOT / "src" / "ddma" / "core" / "relation_kinds.json").read_text())
+    table = json.loads(
+        (ROOT / "src" / "ddma" / "core" / "relation" / "relation_kinds.json").read_text()
+    )
     rules = core.chain_rules()
     assert {r["key"] for r in table["chains"]} == {r.key for r in rules.values()}
     bib = (ROOT / "docs" / "references.bib").read_text()
@@ -223,7 +225,7 @@ def test_chain_registry_is_open_but_needs_citations():
         core.register_chain_rule(replace(tmp, transfers=frozenset({"teleport"})))
     with pytest.raises(KeyError):
         core.register_chain_rule(replace(tmp, inner=("no_such_kind", "concrete")))
-    from ddma.core import relations
+    from ddma.core.relation import relations
 
     core.register_chain_rule(tmp)
     try:
@@ -327,7 +329,7 @@ def test_implicit_linear_middle_systems(name):
 def test_random_linear_middle_systems(name):
     """Continuous time with Brownian noise and jumps; compared by the signature itself, as no
     rule chains these systems with an exact simulation."""
-    from ddma.core.abstractions import _differences
+    from ddma.core.guarantee.abstractions import _differences
 
     def system(**kw):
         args = dict(A=[[0.5]], B=[[1.0]], E=[[1.0]], F=[[[0.1]]], G=[[0.1]], state_space=XL,
@@ -389,7 +391,7 @@ KINDS = {
 
 @pytest.mark.parametrize("kind", KINDS)
 def test_two_different_middle_systems_of_every_kind_are_refused(kind):
-    from ddma.core.abstractions import _differences
+    from ddma.core.guarantee.abstractions import _differences
 
     build, recognised = KINDS[kind]
     a, b = build(0.5), build(2.0)
@@ -440,7 +442,7 @@ def test_unknown_systems_are_known_by_their_name():
 
 
 def test_noise_laws_given_without_an_uncertainty_record_are_told_apart():
-    from ddma.core.abstractions import _differences
+    from ddma.core.guarantee.abstractions import _differences
 
     laws = [core.GaussianNoise(0, std=s) for s in (1.0, 5.0)]
     for part in ("disturbance", "measurement_noise"):
@@ -454,7 +456,7 @@ def test_noise_laws_given_without_an_uncertainty_record_are_told_apart():
 
 
 def test_parts_that_equality_leaves_out_and_values_on_demand():
-    from ddma.core.abstractions import _differences
+    from ddma.core.guarantee.abstractions import _differences
 
     @dataclass(frozen=True)
     class Gain:
@@ -513,7 +515,7 @@ def test_arrays_of_arrays_give_a_refusal_not_a_crash():
 
 
 def test_a_system_class_that_is_no_dataclass():
-    from ddma.core.abstractions import _differences
+    from ddma.core.guarantee.abstractions import _differences
 
     class Plain:
         def __init__(self, gain, hidden=0):
@@ -525,7 +527,7 @@ def test_a_system_class_that_is_no_dataclass():
 
 
 def test_finite_systems_without_a_model_are_known_by_their_own_name_only():
-    from ddma.core.abstractions import _differences
+    from ddma.core.guarantee.abstractions import _differences
 
     def system(**kw):
         return core.FiniteTransitionSystem(None, core.IndexSet(2), core.IndexSet(1), **kw)

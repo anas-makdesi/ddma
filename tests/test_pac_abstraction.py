@@ -9,7 +9,7 @@ import ddma
 from ddma import benchmarks, core
 from ddma import comparison as cmp
 from ddma.benchmarks import marine_vessel as mv
-from ddma.core.statespace import rk4_step
+from ddma.core.system.statespace import rk4_step
 from ddma.methods.pac_abstraction import (
     PacReachController,
     build_pac_abstraction,

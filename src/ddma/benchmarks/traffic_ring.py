@@ -22,7 +22,7 @@ import itertools
 
 import numpy as np
 
-from ..core.statespace import LinearSystem
+from ..core.system.statespace import LinearSystem
 from ._record import Benchmark, Box, FiniteSet, Source, Specification
 
 R = 10 / 3600 * 70 / 0.25

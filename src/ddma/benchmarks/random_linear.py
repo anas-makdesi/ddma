@@ -21,10 +21,10 @@ same square.
 
 import numpy as np
 
-from ..core.noise import GaussianNoise, UniformNoise
-from ..core.sets import Box, FiniteSet
-from ..core.statespace import DiscreteTimeSystem, LinearSystem
-from ..core.stochastic import StochasticSystem
+from ..core.geometry.sets import Box, FiniteSet
+from ..core.system.noise import GaussianNoise, UniformNoise
+from ..core.system.statespace import DiscreteTimeSystem, LinearSystem
+from ..core.system.stochastic import StochasticSystem
 from ._record import Benchmark, Source, Specification, register_spec_kind
 
 PROBABILISTIC = register_spec_kind(

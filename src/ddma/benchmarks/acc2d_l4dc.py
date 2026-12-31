@@ -16,7 +16,7 @@ points sampled in the safe set. Reproduction: ``reproductions/l4dc_acc.py``.
 
 import numpy as np
 
-from ..core.statespace import DiscreteTimeSystem
+from ..core.system.statespace import DiscreteTimeSystem
 from ._record import Benchmark, Box, Source, Specification
 
 VC, T0, M, F0, F1, F2 = 20.0, 0.1, 1370.0, 52.0, 1.2567, 0.4342

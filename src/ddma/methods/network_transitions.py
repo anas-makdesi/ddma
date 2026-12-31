@@ -41,21 +41,21 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..core.abstractions import Abstraction, Method
-from ..core.finite import ExplicitTransitions
-from ..core.guarantees import (
+from ..core.finite_model.finite import ExplicitTransitions
+from ..core.finite_model.multiresolution import AdaptiveBoxPartition
+from ..core.finite_model.random_abstraction import CellOrOutside
+from ..core.geometry.sets import IndexSet
+from ..core.goal.progress import ProgressFact
+from ..core.guarantee.abstractions import Abstraction, Method
+from ..core.guarantee.guarantees import (
     Assumption,
     Citation,
     Guarantee,
     RelationHolds,
     SpecificationSatisfied,
 )
-from ..core.multiresolution import AdaptiveBoxPartition
-from ..core.progress import ProgressFact
-from ..core.random_abstraction import CellOrOutside
-from ..core.relations import Equal, InputPoints, Relation
-from ..core.sets import IndexSet
-from ..core.systems import FiniteTransitionSystem, with_output
+from ..core.relation.relations import Equal, InputPoints, Relation
+from ..core.system.systems import FiniteTransitionSystem, with_output
 from .neural_network import NeuralNetwork, _open_ends
 
 __all__ = [

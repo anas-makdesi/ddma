@@ -65,7 +65,7 @@ import numpy as np
 
 import ddma
 from ddma.core import Box
-from ddma.core.statespace import rk4_step
+from ddma.core.system.statespace import rk4_step
 from ddma.methods.symbolic import LipschitzGrowthBound, build_abstraction
 
 # ---------------------------------------------------------------- inverted pendulum

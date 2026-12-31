@@ -23,10 +23,10 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..core.finite_stochastic import IntervalTransitions
-from ..core.input_vectors import numbered_intervals
-from ..core.unlimited import highest_reach
-from ..core.unlimited_inputs import _Listed
+from ..core.finite_model.finite_stochastic import IntervalTransitions
+from ..core.finite_model.input_vectors import numbered_intervals
+from ..core.goal.unlimited import highest_reach
+from ..core.goal.unlimited_inputs import _Listed
 
 __all__ = ["solve_vector_inputs"]
 

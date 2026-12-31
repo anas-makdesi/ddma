@@ -1,5 +1,5 @@
 """Liu and Ozay, Nonlinear Analysis: Hybrid Systems 22 (2016), Section 6: adaptive cruise
-control with measurement errors (theory register R-0075; ddma.core.measurement).
+control with measurement errors (theory register R-0075; ddma.core.controller.measurement).
 
 The source's example (read in a copy of the accepted manuscript, 2026-12-15):
 

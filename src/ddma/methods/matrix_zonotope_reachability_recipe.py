@@ -10,7 +10,7 @@
 - ``ddma.matrix_zonotope.lti.safety`` (``invariant_set``): the one-step map of Alg. 1 as a
   successor oracle (:class:`~ddma.methods.matrix_zonotope_reachability.MatrixZonotopeOracle`;
   Thm. 1 with N = 1 from each cell), the grid abstraction of
-  :func:`ddma.core.oracles.build_oracle_abstraction` and the maximal safety controller, on
+  :func:`ddma.core.bound.oracles.build_oracle_abstraction` and the maximal safety controller, on
   the grid and input points of the other box-image methods
   (``ddma.interval_reachability.dt_mixed_monotone``). It uses data and the noise bound only,
   where those methods use the entry's Jacobian.
@@ -41,7 +41,7 @@ from ..catalogue._records import grid_record
 from ..comparison._core import register
 from ..comparison._verification import horizon_steps
 from ..core import ANY_TRUE_TRANSITIONS, Citation, NoRecord, Zonotope
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .matrix_zonotope_reachability import SOURCE
 
 #: default reduction order of the reachable sets on the output-verification task (None: no
@@ -282,7 +282,7 @@ def _lti_safety(view, ctx):
 def _safety_outcome(view, ctx, oracle, T: int, method_name: str, note: str = ""):
     """The grid abstraction of ``oracle`` on the shared grid and input points and its maximal
     safety controller."""
-    from ..core.oracles import build_oracle_abstraction
+    from ..core.bound.oracles import build_oracle_abstraction
     from .mixed_monotone import safety_controller
 
     X, U = view.sets["X"], view.sets["U"]

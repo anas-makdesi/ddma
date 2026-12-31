@@ -48,7 +48,7 @@ from ...catalogue._reach import _avoid_boxes, _metrics, reach_grid
 from ...catalogue._records import grid_record
 from ...comparison._core import register
 from ...core import Box, Citation, FiniteSet
-from ...core.builders import Scope
+from ...core.guarantee.builders import Scope
 
 #: classical Runge-Kutta steps per sampling period: at least 5 (SCOTS's "dcdc" example and
 #: the tool paper's vehicle, [rungger2016scots] Sec. 4.1: 5 steps of 0.06 s) and steps of at

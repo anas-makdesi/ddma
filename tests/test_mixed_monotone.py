@@ -328,7 +328,7 @@ def test_hull_choice_reaches_every_view():
     """A hull choice made on the abstraction holds for its transition-system view too, and
     reach-avoid on parts matches the round-by-round iteration on listed transitions."""
     from ddma import reach_avoid
-    from ddma.core.finite import ExplicitTransitions, as_finite
+    from ddma.core.finite_model.finite import ExplicitTransitions, as_finite
 
     def F(x, u, w):
         return x + u + w

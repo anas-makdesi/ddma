@@ -1,4 +1,4 @@
-"""Symmetries in the core (CR-10, ddma.core.symmetry, R-0071)."""
+"""Symmetries in the core (CR-10, ddma.core.system.symmetry, R-0071)."""
 
 import itertools
 
@@ -14,7 +14,7 @@ from ddma.core import (
     SymmetricOracle,
     TranslationSymmetry,
 )
-from ddma.core.oracles import SuccessorOracle, build_oracle_abstraction
+from ddma.core.bound.oracles import SuccessorOracle, build_oracle_abstraction
 
 TAU = 0.3
 

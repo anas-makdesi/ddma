@@ -67,7 +67,7 @@ from ..core import (
     check_certificate,
     interconnect,
 )
-from ..core.polytope import as_polytope
+from ..core.geometry.polytope import as_polytope
 from .invariant_ellipsoids import largest_ellipsoid
 
 __all__ = [
@@ -310,8 +310,8 @@ def _checked(net) -> None:
 
 def _output_rows(comp):
     """The matrix of the signal that the others read; None when it is not linear."""
-    from ..core.contracts import _linear_output
-    from ..core.systems import identity_output
+    from ..core.network.contracts import _linear_output
+    from ..core.system.systems import identity_output
 
     if isinstance(comp, LinearSystem):
         if not _linear_output(comp) or np.any(comp.D):
@@ -362,7 +362,7 @@ def _received(net, promises: Sequence[Box], outside: Box) -> tuple:
 
 
 def _outside(net, given) -> Box:
-    from ..core.contracts import _external
+    from ..core.network.contracts import _external
 
     space = given
     if space is None:
@@ -372,7 +372,7 @@ def _outside(net, given) -> Box:
 
 def _first_states(net, given) -> tuple:
     """Per part its set of first states, or None: the whole set of the part."""
-    from ..core.contracts import _network_initial_parts
+    from ..core.network.contracts import _network_initial_parts
 
     N = len(net.components)
     if given is not None:
@@ -675,7 +675,7 @@ def _around_zero(S):
 
 def _range(C, S) -> Box:
     """The box of ``C @ x`` over a set."""
-    from ..core._lp_bounds import upper_bounds
+    from ..core.geometry._lp_bounds import upper_bounds
 
     if isinstance(S, Box) and np.array_equal(C, np.eye(S.dim)):
         return S

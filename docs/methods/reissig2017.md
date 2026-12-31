@@ -230,7 +230,7 @@ cover exactly $X$ on a periodic axis (no centring there), else ValueError. For
 {func}`~ddma.methods.symbolic.build_box_abstraction` the caller also claims that the box images
 commute with the period ($F(x + p_j e_j, u) = F(x, u) + p_j e_j$, the discrete-time form of
 the hypothesis). The relation's witness is
-{class}`ddma.core.relations.PeriodicCellMembership`, and the controllers of
+{class}`ddma.core.relation.relations.PeriodicCellMembership`, and the controllers of
 {func}`ddma.safety` and {func}`ddma.reach_avoid` locate states modulo the period too. The
 successor rows are stored exactly (`succ_ptr`/`succ_idx`, sorted; the index box is the whole
 axis when the cells wrap), so {func}`ddma.safety`, {func}`ddma.reach_avoid` and

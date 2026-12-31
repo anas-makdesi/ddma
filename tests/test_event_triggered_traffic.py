@@ -6,7 +6,7 @@ from fractions import Fraction
 import numpy as np
 import pytest
 
-from ddma.core.exponential import linear_flow
+from ddma.core.system.exponential import linear_flow
 from ddma.methods.event_triggered_traffic import (
     NonzeroStates,
     PeriodicEventTriggering,

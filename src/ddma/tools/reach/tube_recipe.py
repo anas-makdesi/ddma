@@ -46,8 +46,8 @@ from ...catalogue._helpers import _summary
 from ...comparison._core import register
 from ...comparison._verification import horizon_steps
 from ...core import Citation, Guarantee, LinearSystem, NoRecord, ReachSetInclusion
-from ...core.builders import Scope
-from ...core.timedomain import TimeScope, is_continuous_time
+from ...core.guarantee.builders import Scope
+from ...core.system.timedomain import TimeScope, is_continuous_time
 from ...methods.reachability import OutputRange
 
 #: fraction of the smallest finite safe bound used as CORA's output error

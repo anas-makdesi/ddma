@@ -50,7 +50,7 @@ from ..core import (
     ModelContainment,
     PiecewiseSystem,
 )
-from ..core.polytope import Polytope, _lp
+from ..core.geometry.polytope import Polytope, _lp
 from .neural_abstraction import _MARGIN, TaylorBounds, _bounds_or_split, _halves
 from .neural_network import LinearBounds, NeuralNetwork, _boxes
 
@@ -661,7 +661,7 @@ class PiecewiseAffineAbstraction:
 
     def box_image(self, lo, hi, u) -> tuple:
         """``(ylo, yhi)`` containing every successor of the cells ``[lo, hi]`` (k, n_x) under
-        the input points ``u`` (the contract :class:`ddma.core.oracles.SuccessorOracle`)."""
+        the input points ``u`` (the contract :class:`ddma.core.bound.oracles.SuccessorOracle`)."""
         if self.continuous:
             raise ValueError("box images are one-step images: the pieces are a vector field")
         lo, hi = np.atleast_2d(lo), np.atleast_2d(hi)

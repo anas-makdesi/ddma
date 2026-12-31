@@ -37,8 +37,8 @@ Markov decision processes, `boutilier2000stochastic`). The numbers are the same.
 
 **Where ddma departs from the source.** For a noise size that varies over a cell, eqs. (8) and (9)
 of the source try only the smallest and the largest size. The largest probability of a slice can
-lie in between (``R-0144``, item 5). ddma uses :func:`ddma.core.noise.coordinate_range`, which is
-exact.
+lie in between (``R-0144``, item 5). ddma uses :func:`ddma.core.system.noise.coordinate_range`,
+which is exact.
 """
 
 from __future__ import annotations
@@ -50,10 +50,9 @@ from typing import Any
 
 import numpy as np
 
-from ..core.abstractions import Abstraction, Method
 from ..core.capability import has
-from ..core.finite import ExplicitTransitions, _gather_csr, _use_cpp
-from ..core.finite_stochastic import (
+from ..core.finite_model.finite import ExplicitTransitions, _gather_csr, _use_cpp
+from ..core.finite_model.finite_stochastic import (
     FREE_MASS_TOLERANCE,
     SUM_TOLERANCE,
     IntervalTransitions,
@@ -64,15 +63,16 @@ from ..core.finite_stochastic import (
     _sums,
     _two_sum,
 )
-from ..core.guarantees import Citation, Guarantee, RelationHolds
-from ..core.noise import _pairs, coordinate_range
-from ..core.random_abstraction import KIND, _check_inputs, _enabled, _record
-from ..core.random_modes import _weight_mean
-from ..core.rectangular import RectangularPartition
-from ..core.relations import Precision
-from ..core.stochastic import LandingProbability, LandingRanges, StochasticDynamics
-from ..core.systems import _SignatureMixin
-from ..core.unlimited import product_above
+from ..core.finite_model.random_abstraction import KIND, _check_inputs, _enabled, _record
+from ..core.finite_model.random_modes import _weight_mean
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.goal.unlimited import product_above
+from ..core.guarantee.abstractions import Abstraction, Method
+from ..core.guarantee.guarantees import Citation, Guarantee, RelationHolds
+from ..core.relation.relations import Precision
+from ..core.system.noise import _pairs, coordinate_range
+from ..core.system.stochastic import LandingProbability, LandingRanges, StochasticDynamics
+from ..core.system.systems import _SignatureMixin
 
 try:  # optional compiled kernel
     from .. import _core

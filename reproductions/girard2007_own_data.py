@@ -53,7 +53,7 @@ import numpy as np
 from scipy.linalg import solve_continuous_lyapunov
 
 from ddma.core import Box
-from ddma.core.exponential import matrix_exponential
+from ddma.core.system.exponential import matrix_exponential
 from ddma.methods.approximate_bisimulation import (
     max_quadratic_on_box,
     projection_bisimulation,

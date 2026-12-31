@@ -247,7 +247,7 @@ def test_component_aliases():
 
 def test_user_model_with_old_disturbance_names():
     """A model of the user's own that still stores d_lo, d_hi keeps its W in T_sys."""
-    from ddma.core._views import default_concrete_system
+    from ddma.core.guarantee._views import default_concrete_system
 
     class Old:
         d_lo = np.array([-0.1])

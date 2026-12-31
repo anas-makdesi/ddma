@@ -7,9 +7,15 @@ from test_stochastic_synthesis import AGAIN
 from ddma import RectangularPartition
 from ddma.benchmarks import bistable_switch as switch
 from ddma.core import Box, DiscreteTimeSystem, FinitePointPartition, FiniteSet
-from ddma.core.noise import GaussianNoise, IndependentNoise, SampledNoise, Uniform1D, UniformNoise
-from ddma.core.random_abstraction import interval_abstraction
-from ddma.core.stochastic import StochasticSystem
+from ddma.core.finite_model.random_abstraction import interval_abstraction
+from ddma.core.system.noise import (
+    GaussianNoise,
+    IndependentNoise,
+    SampledNoise,
+    Uniform1D,
+    UniformNoise,
+)
+from ddma.core.system.stochastic import StochasticSystem
 from ddma.methods.support_games import almost_sure_control, support_boxes
 from ddma.synthesis.almost_sure import ListedSupport, almost_sure
 

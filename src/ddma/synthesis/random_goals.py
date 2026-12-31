@@ -15,12 +15,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..core.abstractions import Abstraction
-from ..core.automata import Automaton
 from ..core.capability import has
-from ..core.guarantees import Citation, Guarantee, ValueBounds
-from ..core.labels import CellLabels
-from ..core.random_abstraction import (
+from ..core.controller.refinement import _pick_point
+from ..core.finite_model.random_abstraction import (
     APPROXIMATE,
     KIND,
     FiniteStochasticDynamics,
@@ -31,8 +28,11 @@ from ..core.random_abstraction import (
     _covers_inputs,
     _masks,
 )
-from ..core.refinement import _pick_point
-from ..core.relations import Distance, _single_valued
+from ..core.goal.automata import Automaton
+from ..core.goal.labels import CellLabels
+from ..core.guarantee.abstractions import Abstraction
+from ..core.guarantee.guarantees import Citation, Guarantee, ValueBounds
+from ..core.relation.relations import Distance, _single_valued
 from .stochastic import AutomatonProbability, automaton_probability
 
 __all__ = ["AutomatonBounds", "AutomatonPolicy", "automaton_bounds"]

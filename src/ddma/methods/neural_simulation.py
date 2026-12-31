@@ -61,7 +61,7 @@ from ..core import (
     Relation,
     RelationHolds,
 )
-from ..core.relations import Distance
+from ..core.relation.relations import Distance
 from ..numerics.taylor import EnclosureError, TaylorModel, taylor_variables
 from .network_training import (
     Adam,

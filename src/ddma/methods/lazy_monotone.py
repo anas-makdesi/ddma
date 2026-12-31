@@ -46,8 +46,8 @@ from typing import Callable, Optional
 import numpy as np
 
 from ..core import Citation
-from ..core.guarantees import Assumption, Guarantee, ModelContainment
-from ..core.rectangular import RectangularPartition
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.guarantee.guarantees import Assumption, Guarantee, ModelContainment
 
 __all__ = [
     "MonotoneCornerModel",
@@ -223,7 +223,7 @@ class MonotoneSafetyResult:
         """``SpecificationSatisfied("safety")`` from every state of the domain, for the
         system :math:`p \\circ f` (projection across the grid's lower sides; f itself when
         the trajectories never leave the grid through them)."""
-        from ..core.guarantees import SpecificationSatisfied
+        from ..core.guarantee.guarantees import SpecificationSatisfied
 
         sol = self.solver
         proj = Assumption(
@@ -259,7 +259,7 @@ class MonotoneSafetyResult:
         pair of :mod:`ddma.methods.sparse_monotone`, on :math:`\\downarrow G`): the pieces
         and the record name that system (:attr:`LazyMonotoneSafety.system_label`), so
         answers about :math:`f` never count them."""
-        from ..core.answers import YES, AnswerPiece, Answers
+        from ..core.goal.answers import YES, AnswerPiece, Answers
 
         label = self.solver.system_label
         piece = AnswerPiece(self.solver.cells, self.domain, YES, self.guarantee, name, label)
@@ -361,7 +361,7 @@ class UpperFaceCells:
     def split(self, cells=None, axes=None) -> "UpperFaceCells":
         """A finer grid with the same rule: the intervals under ``cells`` halved along
         ``axes`` (:func:`ddma.core.split_grid`)."""
-        from ..core.families import split_grid
+        from ..core.finite_model.families import split_grid
 
         return UpperFaceCells(grid=split_grid(self.grid, cells, axes), signs=self.sigma)
 
@@ -443,7 +443,7 @@ class LazyMonotoneSafety:
         given (the record's concrete system, see :meth:`as_abstraction`): the box
         abstraction is a feedback refinement of :math:`p \\circ f`, and nothing checks that a
         given system is that one."""
-        from ..core.families import FamilyMember
+        from ..core.finite_model.families import FamilyMember
 
         rec = self.as_abstraction(system)
         return FamilyMember(
@@ -589,10 +589,10 @@ class LazyMonotoneSafety:
         for a lower-closed safe set (Prop. 8). With :math:`p` monotone, :math:`p \\circ f` is
         monotone and the projected corner images bound its successors [elementary]."""
         from ..core import Abstraction, Method
-        from ..core.finite import LazyIndexBoxTransitions
-        from ..core.guarantees import RelationHolds
-        from ..core.relations import CellMembership, InputPoints, Relation
-        from ..core.systems import FiniteTransitionSystem
+        from ..core.finite_model.finite import LazyIndexBoxTransitions
+        from ..core.guarantee.guarantees import RelationHolds
+        from ..core.relation.relations import CellMembership, InputPoints, Relation
+        from ..core.system.systems import FiniteTransitionSystem
 
         concrete = self.concrete_system() if system is None else system
         X1 = concrete.state_space
@@ -830,7 +830,7 @@ def refine_lazy_monotone(model, partition, inputs, safe_lo, safe_hi, input_monot
     Returns the :class:`ddma.core.RefinementRun`; its ``results`` hold each round's
     :class:`MonotoneSafetyResult`. Every round answers about :math:`p \\circ f` for the
     same grid box, so the rounds' answers are about one system and combine [elementary]."""
-    from ..core.families import refine_until_decided
+    from ..core.finite_model.families import refine_until_decided
 
     def solve(P):
         res = lazy_monotone_safety(model, P.grid, inputs, safe_lo, safe_hi, input_monotone)

@@ -14,7 +14,7 @@ from ..core import (
     ANY_TRUE_TRANSITIONS,
     NoRecord,
 )
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 
 COMPLEXITY = {
     "ddma.monotone_envelope": Complexity(

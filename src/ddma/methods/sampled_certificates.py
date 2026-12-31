@@ -38,7 +38,7 @@ from ..core import (
     barrier_decrease,
     check_certificate,
 )
-from ..core.sets import UnionSet
+from ..core.geometry.sets import UnionSet
 from ..numerics.polynomials import Polynomial, polynomial_variables
 
 __all__ = ["find_barrier", "find_controller", "largest_level", "recording"]

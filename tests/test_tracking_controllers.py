@@ -17,8 +17,8 @@ from ddma.core import (
     label_balls,
     tracking_controller,
 )
-from ddma.core.automata import read_hoa
-from ddma.core.relations import RelationError
+from ddma.core.goal.automata import read_hoa
+from ddma.core.relation.relations import RelationError
 from ddma.methods.incremental_stability import build_symbolic_model, incremental_certificate
 from ddma.methods.linear_symbolic import build_linear_symbolic_model
 from ddma.methods.switched_symbolic import affine_flow, build_switched_model, switched_certificate
@@ -235,7 +235,7 @@ def test_safety_tracking_matches_static_set(pgt08):
 def test_tracking_needs_a_witness():
     class M:
         def relation(self):
-            from ddma.core.relations import Distance, Precision, Relation
+            from ddma.core.relation.relations import Distance, Precision, Relation
 
             return Relation("alternating_simulation", left="abstract",
                             output_match=Distance(norm="2"), precision=Precision(0.1))  # fmt: skip
@@ -296,7 +296,7 @@ def test_input_propositions_refused_where_the_state_fixes_the_input():
 
 def test_memory_controller_capability_is_marked():
     from ddma.catalogue import MemoryController
-    from ddma.core.refinement import RefinedController
+    from ddma.core.controller.refinement import RefinedController
 
     assert isinstance(object.__new__(TrackingController), MemoryController)
     assert not isinstance(object.__new__(RefinedController), MemoryController)

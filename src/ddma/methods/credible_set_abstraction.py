@@ -50,9 +50,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..core.abstractions import Abstraction, Method
-from ..core.finite import ExplicitTransitions, _use_cpp
-from ..core.finite_stochastic import (
+from ..core.finite_model.finite import ExplicitTransitions, _use_cpp
+from ..core.finite_model.finite_stochastic import (
     SUM_TOLERANCE,
     IntervalTransitions,
     ShiftedTransitions,
@@ -61,20 +60,21 @@ from ..core.finite_stochastic import (
     _sums,
     _take,
 )
-from ..core.guarantees import Assumption, Citation, Guarantee, RelationHolds
-from ..core.noise import GaussianNoise
-from ..core.partitions import FinitePointPartition
-from ..core.random_abstraction import (
+from ..core.finite_model.partitions import FinitePointPartition
+from ..core.finite_model.random_abstraction import (
     KIND,
     CellOrOutside,
     FiniteStochasticSystem,
     interval_abstraction,
 )
-from ..core.relations import CellInputs, Equal, Precision, Relation
-from ..core.sets import Box, IndexSet
-from ..core.statespace import DiscreteTimeSystem
-from ..core.stochastic import StochasticSystem
-from ..core.systems import with_output
+from ..core.geometry.sets import Box, IndexSet
+from ..core.guarantee.abstractions import Abstraction, Method
+from ..core.guarantee.guarantees import Assumption, Citation, Guarantee, RelationHolds
+from ..core.relation.relations import CellInputs, Equal, Precision, Relation
+from ..core.system.noise import GaussianNoise
+from ..core.system.statespace import DiscreteTimeSystem
+from ..core.system.stochastic import StochasticSystem
+from ..core.system.systems import with_output
 from ..numerics.bayesian_regression import BayesianLinearModel
 
 try:  # optional compiled kernel

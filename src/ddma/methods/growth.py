@@ -33,7 +33,7 @@ from __future__ import annotations
 import numpy as np
 
 from .._deprecation import renamed_keywords
-from ..core.rectangular import RectangularPartition
+from ..core.finite_model.rectangular import RectangularPartition
 from ._bd_components import GrowthComponent
 from ._records import RecordsData
 
@@ -72,7 +72,7 @@ class GrowthMap(RecordsData, GrowthComponent):
     def guarantee(self):
         """What the model is worth: a :class:`ddma.core.Guarantee` with claim
         ``ModelContainment``, its assumptions and its source (roadmap M1.1)."""
-        from ..core._views import model_guarantee
+        from ..core.guarantee._views import model_guarantee
 
         return model_guarantee(self)
 

@@ -8,7 +8,7 @@ import pytest
 
 import ddma
 from ddma.core import Box
-from ddma.core.statespace import DiscreteTimeSystem, LinearSystem
+from ddma.core.system.statespace import DiscreteTimeSystem, LinearSystem
 from ddma.methods.integer_program import SolverUndecided
 from ddma.methods.multiresolution_bisimulation import (
     LocalDistance,

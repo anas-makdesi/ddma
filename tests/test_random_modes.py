@@ -20,9 +20,9 @@ from ddma.core import (
     random_mode_abstraction,
     vector_input_abstraction,
 )
-from ddma.core.finite_stochastic import IntervalTransitions, MarkovTransitions
-from ddma.core.random_abstraction import CellOrOutside, next_state_law
-from ddma.core.random_modes import _corners
+from ddma.core.finite_model.finite_stochastic import IntervalTransitions, MarkovTransitions
+from ddma.core.finite_model.random_abstraction import CellOrOutside, next_state_law
+from ddma.core.finite_model.random_modes import _corners
 from ddma.methods.polytopic_abstraction import (
     NoisePieces,
     polytopic_abstraction,

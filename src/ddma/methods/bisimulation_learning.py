@@ -60,8 +60,8 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..core import Citation, Guarantee
-from ..core.guarantees import Assumption
-from ..core.ltl import Formula, parse_ltl
+from ..core.goal.ltl import Formula, parse_ltl
+from ..core.guarantee.guarantees import Assumption
 from .integer_program import IntegerProgram, SolverUndecided, _z3, feature_values
 
 __all__ = [
@@ -331,7 +331,7 @@ class LearnedBisimulation(ClassifiedStates):
 
     def finite_transitions(self):
         """The quotient as a :class:`ddma.core.DeterministicTransitions` with one input."""
-        from ..core.finite import DeterministicTransitions
+        from ..core.finite_model.finite import DeterministicTransitions
 
         return DeterministicTransitions(np.array(self.successor, np.intp)[:, None])
 

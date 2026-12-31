@@ -20,13 +20,13 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..core.capability import has
-from ..core.guarantees import Citation, Guarantee, ValueBounds
-from ..core.labels import box_tests
-from ..core.noise import BoxProbability
-from ..core.random_abstraction import _cell_targets, _masks, probability_bounds
-from ..core.readings import Plan
-from ..core.refinement import _pick_point
-from ..core.sensors import SensedAbstraction
+from ..core.controller.readings import Plan
+from ..core.controller.refinement import _pick_point
+from ..core.controller.sensors import SensedAbstraction
+from ..core.finite_model.random_abstraction import _cell_targets, _masks, probability_bounds
+from ..core.goal.labels import box_tests
+from ..core.guarantee.guarantees import Citation, Guarantee, ValueBounds
+from ..core.system.noise import BoxProbability
 from .noisy_readings import PlanResult, _steps, reach_avoid_plan, safety_plan
 
 __all__ = ["PlanBounds", "PlanController", "plan_bounds", "start_probability"]

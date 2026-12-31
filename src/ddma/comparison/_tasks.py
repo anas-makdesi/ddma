@@ -1125,7 +1125,7 @@ def _closed_loop(benchmark, res, starts, rng, V, horizon):
             w = V[rng.integers(len(V), size=idx.size)]
         nxt = s.step(x[idx], us, w)
         if tracking:
-            from ..core.relations import RelationError
+            from ..core.relation.relations import RelationError
 
             for j, i in enumerate(idx):
                 try:

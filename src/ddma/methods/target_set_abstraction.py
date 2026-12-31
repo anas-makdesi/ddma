@@ -51,20 +51,20 @@ from functools import cached_property
 
 import numpy as np
 
-from ..core.abstractions import Abstraction, Method
 from ..core.capability import has
-from ..core.guarantees import Citation, Guarantee, RelationHolds
-from ..core.noise import BoxProbability, BoxProbabilityRange, clopper_pearson
-from ..core.polytope import Polytope, as_polytope
-from ..core.products import product
-from ..core.random_abstraction import KIND, CellOrOutside, FiniteStochasticSystem
-from ..core.rectangular import RectangularPartition
-from ..core.relations import Equal, Precision, Relation
-from ..core.sets import Box, FiniteSet, IndexSet
-from ..core.statespace import DiscreteTimeSystem
-from ..core.stochastic import StochasticSystem
-from ..core.systems import with_output
-from ..core.timedomain import Uncertainty
+from ..core.finite_model.random_abstraction import KIND, CellOrOutside, FiniteStochasticSystem
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.geometry.polytope import Polytope, as_polytope
+from ..core.geometry.products import product
+from ..core.geometry.sets import Box, FiniteSet, IndexSet
+from ..core.guarantee.abstractions import Abstraction, Method
+from ..core.guarantee.guarantees import Citation, Guarantee, RelationHolds
+from ..core.relation.relations import Equal, Precision, Relation
+from ..core.system.noise import BoxProbability, BoxProbabilityRange, clopper_pearson
+from ..core.system.statespace import DiscreteTimeSystem
+from ..core.system.stochastic import StochasticSystem
+from ..core.system.systems import with_output
+from ..core.system.timedomain import Uncertainty
 from .target_point_abstraction import SharedRowTransitions
 
 __all__ = [

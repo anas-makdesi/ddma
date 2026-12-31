@@ -34,8 +34,8 @@ of [meyer2019tira]):
   [reissig2017feedback] Thm. VIII.5, :class:`ddma.methods.symbolic.LipschitzGrowthBound`).
 - :func:`select_method`: the choice of TIRA's hub function ([meyer2019tira] Algorithm 1).
 
-Every class is a :class:`ddma.core.oracles.SuccessorOracle` (``box_image``, ``assumption``,
-``sources``), so :func:`ddma.core.oracles.build_oracle_abstraction` turns it into a finite
+Every class is a :class:`ddma.core.bound.oracles.SuccessorOracle` (``box_image``, ``assumption``,
+``sources``), so :func:`ddma.core.bound.oracles.build_oracle_abstraction` turns it into a finite
 abstraction (book Ch. 10, eq. (10.2)).
 
 **Correction.** The book's choice of the evaluation points of the decomposition function,
@@ -66,8 +66,8 @@ from collections.abc import Callable
 import numpy as np
 
 from ..core import Assumption, Citation, Guarantee, ModelContainment
-from ..core.oracles import oracle_guarantee
-from ..core.sets import boxes_inside, widen
+from ..core.bound.oracles import oracle_guarantee
+from ..core.geometry.sets import boxes_inside, widen
 
 __all__ = [
     "GrowthBoundReachability",
@@ -368,7 +368,7 @@ class _Oracle:
 
     name = ""
     sources: tuple = ()
-    #: relative margin against rounding on every box (:func:`ddma.core.sets.widen`)
+    #: relative margin against rounding on every box (:func:`ddma.core.geometry.sets.widen`)
     margin = MARGIN
 
     @property

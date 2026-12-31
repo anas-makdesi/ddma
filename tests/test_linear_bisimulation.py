@@ -319,8 +319,8 @@ def test_synthesis_vehicles():
 
 
 def test_synthesis_rejects_unknown_proposition():
-    from ddma.core.automata import Acceptance, Automaton, Edge
-    from ddma.core.ltl import Formula
+    from ddma.core.goal.automata import Acceptance, Automaton, Edge
+    from ddma.core.goal.ltl import Formula
 
     aut = Automaton(1, ((0,),), ("nope",), 1, Acceptance("Inf", set=0),
                     (Edge(0, Formula.ap("nope"), (0,), frozenset({0})),))  # fmt: skip
@@ -329,8 +329,8 @@ def test_synthesis_rejects_unknown_proposition():
 
 
 def test_controller_outside_winning_raises():
-    from ddma.core.automata import Acceptance, Automaton, Edge
-    from ddma.core.ltl import Formula
+    from ddma.core.goal.automata import Acceptance, Automaton, Edge
+    from ddma.core.goal.ltl import Formula
 
     Q = camera()  # "always home": only home states that can stay home win
     aut = Automaton(1, ((0,),), ("home",), 1, Acceptance("Inf", set=0),

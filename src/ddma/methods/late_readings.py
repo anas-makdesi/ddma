@@ -16,8 +16,8 @@ an unknown disturbance, so the present state can not be computed from an old one
   Published for exactly known states: [chen2018unsure], Lemma 1 and Remark 1.
 - *Lost.* Which readings may be lost is a finite automaton (:class:`ddma.core.ReadingLosses`,
   [yang2021missing]). Its state joins the abstract state. After a lost reading the controller
-  keeps what may have happened: a larger knowledge box (:mod:`ddma.core.knowledge`), or a set
-  of cells (:class:`LostReadings`).
+  keeps what may have happened: a larger knowledge box (:mod:`ddma.core.controller.knowledge`), or a
+  set of cells (:class:`LostReadings`).
 
 The two combine in any order, because both only change the finite system the game is played on.
 
@@ -45,18 +45,18 @@ from typing import Any, Callable, Optional
 
 import numpy as np
 
-from ..core.finite import ExplicitTransitions, _mask, as_finite
-from ..core.goals import ask_carry_over
-from ..core.guarantees import (
+from ..core.controller.knowledge import KnowledgeAbstraction, KnowledgeController
+from ..core.controller.losses import ReadingLosses
+from ..core.controller.observation import Observation, seen_by, with_losses
+from ..core.finite_model.finite import ExplicitTransitions, _mask, as_finite
+from ..core.guarantee.guarantees import (
     REACHED_AND_KNOWN,
     Assumption,
     Citation,
     Guarantee,
     SpecificationSatisfied,
 )
-from ..core.knowledge import KnowledgeAbstraction, KnowledgeController
-from ..core.losses import ReadingLosses
-from ..core.observation import Observation, seen_by, with_losses
+from ..core.relation.goals import ask_carry_over
 from ..synthesis.controllers import _cells_of, reach_avoid, safety, safety_horizon
 from .networked_control import DelayedInputTransitions, NetworkDelays
 from .short_delays import LIU_OZAY_DELAY, ShortDelay

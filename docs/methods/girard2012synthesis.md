@@ -37,7 +37,7 @@ def no_error(V, A, B, a, U_vertices):  # the system is affine: nothing to cover
 edges = np.linspace(-1, 1, 9)
 T = grid_triangulation([edges, edges], free=True)
 d = edges[5]  # the target: a hexagon with corners at the neighbours of 0
-from ddma.core.polytope import Polytope
+from ddma.core.geometry.polytope import Polytope
 
 target = Polytope([[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1]], [d] * 6)
 C = synthesize(S, T, target, no_error)

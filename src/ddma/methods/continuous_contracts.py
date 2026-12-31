@@ -11,8 +11,8 @@ The parts :math:`\\dot x_i = f_i(x_i, r_i)`, :math:`r_i = (u_i, w_i)`, of a cont
 - **strong**: the guarantee on :math:`z_i` then even holds on :math:`[0, t + \\delta]` for some
   :math:`\\delta > 0`, which may depend on the run and on :math:`t`.
 
-In discrete time the step-by-step reading of :mod:`ddma.core.contracts` settles every loop. In
-continuous time there is no next step, and weak contracts around a loop can fail (Example 6:
+In discrete time the step-by-step reading of :mod:`ddma.core.network.contracts` settles every loop.
+In continuous time there is no next step, and weak contracts around a loop can fail (Example 6:
 :math:`\\dot x = \\sqrt{w}`, :math:`w = x` leaves 0 along :math:`t^2/4`). One of three theorems
 is needed, and :func:`check_network_contracts` looks for one:
 
@@ -45,18 +45,18 @@ from typing import Any
 import numpy as np
 
 from ..core import Assumption, Citation, Guarantee
-from ..core.contracts import (
+from ..core.geometry.sets import Box
+from ..core.network.contracts import (
     _external,
     _network_initial_parts,
     _sample_box,
     _signal_dims,
     _support_box,
 )
-from ..core.interconnection import LinearCoupling
-from ..core.sets import Box
-from ..core.statespace import LinearSystem, _LinearOutput, rk4_step
-from ..core.systems import identity_output
-from ..core.timedomain import ContinuousTime
+from ..core.network.interconnection import LinearCoupling
+from ..core.system.statespace import LinearSystem, _LinearOutput, rk4_step
+from ..core.system.systems import identity_output
+from ..core.system.timedomain import ContinuousTime
 from ..numerics.polynomials import round_up
 
 __all__ = [

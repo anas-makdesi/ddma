@@ -1,7 +1,7 @@
 function c = result_ids(v)
 %RESULT_IDS Theory-register IDs as a 1-by-n cell of 'R-0002'-style strings (internal).
 %   Accepts a char, a cell of chars, a string array or empty; raises on any other form.
-%   docs/theory/index.md lists the IDs. Python ddma.core.guarantees._results.
+%   docs/theory/index.md lists the IDs. Python ddma.core.guarantee.guarantees._results.
 if isempty(v), c = {}; return, end
 if ischar(v) || isstring(v), v = cellstr(v); end
 c = reshape(v, 1, []);

@@ -1,4 +1,4 @@
-"""Tests of ddma.core.descriptor: linear systems given by implicit equations (CR-3)."""
+"""Tests of ddma.core.system.descriptor: linear systems given by implicit equations (CR-3)."""
 
 import importlib
 import sys

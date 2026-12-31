@@ -134,7 +134,8 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..core import Citation, Guarantee
-from ..core.descriptor import (
+from ..core.guarantee.guarantees import Assumption
+from ..core.system.descriptor import (
     LinearDescriptorSystem,
     _LinearOutput,
     _null,
@@ -143,10 +144,9 @@ from ..core.descriptor import (
     _unit,
     consistent_subspace,
 )
-from ..core.guarantees import Assumption
-from ..core.statespace import LinearSystem
-from ..core.systems import identity_output
-from ..core.timedomain import ContinuousTime
+from ..core.system.statespace import LinearSystem
+from ..core.system.systems import identity_output
+from ..core.system.timedomain import ContinuousTime
 
 __all__ = [
     "SubspaceRelation",

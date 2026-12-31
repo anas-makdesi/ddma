@@ -37,7 +37,7 @@ from ddma.methods.product_form import product_abstraction
 inputs = core.FiniteSet([[a, b] for a in (-1, 0, 1) for b in (-1, 0, 1)])
 car = core.LinearSystem(0.9 * np.eye(2), 0.7 * np.eye(2), core.Box([-10, -10], [10, 10]), inputs)
 system = core.StochasticSystem.from_nominal(car, core.GaussianNoise(std=[1.0, 1.0]))
-X = core.rectangular.RectangularPartition.uniform([-10, -10], [10, 10], [40, 40])
+X = core.finite_model.rectangular.RectangularPartition.uniform([-10, -10], [10, 10], [40, 40])
 U = core.FinitePointPartition(inputs.points)
 
 a = product_abstraction(system, X, U)

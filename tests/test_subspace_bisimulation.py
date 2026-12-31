@@ -6,7 +6,7 @@ import pytest
 from scipy.linalg import expm, null_space
 
 from ddma.core import ContinuousTime, LinearSystem
-from ddma.core.sets import Box
+from ddma.core.geometry.sets import Box
 from ddma.methods.subspace_bisimulation import (
     SubspaceRelation,
     bisimilar,

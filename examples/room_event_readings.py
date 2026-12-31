@@ -22,7 +22,7 @@ from ddma.core import (
     event_system,
     step_durations,
 )
-from ddma.core.oracles import build_oracle_abstraction
+from ddma.core.bound.oracles import build_oracle_abstraction
 from ddma.methods.event_steps import build_event_abstraction
 from ddma.methods.interval_reachability import MonotoneReachability
 

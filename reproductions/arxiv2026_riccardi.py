@@ -27,9 +27,9 @@ import time
 import numpy as np
 
 from ddma.core import Box, DiscreteTimeSystem, StochasticSystem, UnionSet
-from ddma.core.finite_stochastic import IntervalTransitions
-from ddma.core.noise import GaussianNoise
-from ddma.core.rectangular import RectangularPartition
+from ddma.core.finite_model.finite_stochastic import IntervalTransitions
+from ddma.core.finite_model.rectangular import RectangularPartition
+from ddma.core.system.noise import GaussianNoise
 from ddma.methods import verified_input_sets as vis
 
 RUNS = 100

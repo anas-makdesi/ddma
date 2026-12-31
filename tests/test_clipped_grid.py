@@ -6,7 +6,7 @@ import pytest
 
 from ddma import ClippedGrid, RectangularPartition
 from ddma.core import Box
-from ddma.core.oracles import build_oracle_abstraction
+from ddma.core.bound.oracles import build_oracle_abstraction
 from ddma.methods.symbolic import (
     build_abstraction,
     build_box_abstraction,

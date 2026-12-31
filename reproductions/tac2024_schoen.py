@@ -29,7 +29,7 @@ from scipy.special import ndtr
 from scipy.stats import chi2
 
 from ddma.core import Box, FinitePointPartition, FiniteSet, interval_abstraction, probability_bounds
-from ddma.core.rectangular import RectangularPartition
+from ddma.core.finite_model.rectangular import RectangularPartition
 from ddma.methods.credible_set_abstraction import (
     credible_set_abstraction,
     credible_set_system,

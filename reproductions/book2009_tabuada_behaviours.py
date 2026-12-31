@@ -29,7 +29,7 @@ from ddma.core import (
     behaviour_inclusion,
     live_states,
 )
-from ddma.core.sets import FiniteSet
+from ddma.core.geometry.sets import FiniteSet
 
 SWIPE, IDLE, QUARTER = 0, 1, 2
 INPUTS = ("swipe", "idle", "quarter")

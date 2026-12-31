@@ -44,7 +44,7 @@ f = lambda x, u, w: x + 0.3 * np.sin(x) + u  # only evaluated, its formula is no
 noise = core.SampledNoise(np.random.default_rng(0).laplace(0, 0.03, (4000, 1)))
 one = core.Box([-1], [1])
 system = core.StochasticSystem.from_nominal(core.DiscreteTimeSystem(f, one, one), noise)
-X = core.rectangular.RectangularPartition.uniform([-1], [1], [20])
+X = core.finite_model.rectangular.RectangularPartition.uniform([-1], [1], [20])
 a = sampled_target_abstraction(
     system, X, slopes=[[1.3]], inputs=np.linspace(-1, 1, 81), states=5, alpha=0.05
 )

@@ -48,11 +48,9 @@ from ..core import (
     barrier_decrease,
     check_certificate,
 )
-from ..core._exact_matrices import is_psd
-from ..core._outward import outward
-from ..core.certificates import _hrep
-from ..core.polynomial_check import set_sides
-from ..core.sum_of_squares import (
+from ..core.certificate.certificates import _hrep
+from ..core.certificate.polynomial_check import set_sides
+from ..core.certificate.sum_of_squares import (
     _bases,
     _integers,
     _Program,
@@ -61,6 +59,8 @@ from ..core.sum_of_squares import (
     monomials_up_to,
     solver_available,
 )
+from ..core.geometry._exact_matrices import is_psd
+from ..core.geometry._outward import outward
 from ..numerics.polynomials import Polynomial, as_polynomial, polynomial_variables
 from .matrix_zonotope_nonlinear import MonomialBasis
 from .matrix_zonotope_reachability import data_columns
@@ -487,8 +487,8 @@ def find_barrier(
         raise ImportError("the search needs CVXPY: pip install ddma[sdp]")
     import cvxpy as cp
 
-    from ..core.certificates import CertificateProblem
-    from ..core.polynomial_check import _Problem, _row, _rows
+    from ..core.certificate.certificates import CertificateProblem
+    from ..core.certificate.polynomial_check import _Problem, _row, _rows
 
     if isinstance(system, PolynomialModel):
         system = system.system
@@ -696,7 +696,7 @@ def find_controller(
     Raises :class:`~ddma.core.CertificateNotProven` when nothing was found."""
     if not solver_available():
         raise ImportError("the search needs CVXPY: pip install ddma[sdp]")
-    from ..core.polynomial_check import _rows
+    from ..core.certificate.polynomial_check import _rows
 
     plant = _Plant(system)
     if isinstance(system, PolynomialModel):

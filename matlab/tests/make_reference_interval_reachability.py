@@ -1,6 +1,6 @@
 """Write reference_interval_reachability.json: the successor oracles of interval
 reachability (Meyer, Devonport and Arcak: TIRA 2019 and the book 2021;
-ddma.methods.interval_reachability, ddma.core.oracles).
+ddma.methods.interval_reachability, ddma.core.bound.oracles).
 
 Run from the repository root:  python matlab/tests/make_reference_interval_reachability.py
 run_interval_reachability_tests.m builds the same oracles with ddma.monotone_reachability,
@@ -20,7 +20,7 @@ from scipy.linalg import expm
 
 from ddma import RectangularPartition, safety
 from ddma.core import Box
-from ddma.core.oracles import build_oracle_abstraction
+from ddma.core.bound.oracles import build_oracle_abstraction
 from ddma.methods.interval_reachability import (
     GrowthBoundReachability,
     JacobianBounds,

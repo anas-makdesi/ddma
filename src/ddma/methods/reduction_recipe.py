@@ -21,7 +21,7 @@ from ..core import (
     ReachSetInclusion,
 )
 from ..core import Method as CoreMethod
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .reachability import OutputRange, linear_output_range
 from .reachability_recipe import _RANGE_STEP
 

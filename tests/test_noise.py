@@ -20,7 +20,7 @@ from ddma.core import (
     clopper_pearson,
     has,
 )
-from ddma.core.noise import coordinate_range
+from ddma.core.system.noise import coordinate_range
 
 scipy_stats = pytest.importorskip("scipy.stats")
 from scipy.integrate import quad  # noqa: E402

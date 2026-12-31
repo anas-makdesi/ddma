@@ -332,8 +332,8 @@ def test_a_random_sensor_says_with_probability_one():
 
 def test_reached_and_known_answers_reached():
     from ddma.core import Guarantee, SpecificationSatisfied
-    from ddma.core.answers import NO, YES, AnswerPiece, Answers
-    from ddma.core.guarantees import NoController
+    from ddma.core.goal.answers import NO, YES, AnswerPiece, Answers
+    from ddma.core.guarantee.guarantees import NoController
 
     grid, cells = GRID([0.0], [1.0], [2]), np.array([True, False])
     known = AnswerPiece(grid, cells, YES, Guarantee(SpecificationSatisfied(REACHED_AND_KNOWN)))
@@ -366,7 +366,7 @@ def test_no_state_is_lost_to_rounding(gain, shift):
 def test_the_verdict_does_not_look_back():
     """0 -> 1 or 2, 1 -> 3, 2 -> 4, target {1, 4}. When the reading of instant 1 is lost, only
     the next one tells whether the target was reached then: not reached and known (R-0303)."""
-    from ddma.core.finite import ExplicitTransitions
+    from ddma.core.finite_model.finite import ExplicitTransitions
 
     succ = [1, 2, 3, 4, 3, 4]  # of 0 (two), 1, 2, 3, 4
     plant = ExplicitTransitions(np.ones((5, 1), bool), [0, 2, 3, 4, 5, 6], succ)

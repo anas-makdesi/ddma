@@ -19,8 +19,8 @@ from ..catalogue._knowledge import knowledge
 from ..catalogue._records import grid_record
 from ..comparison._core import register
 from ..core import Citation
-from ..core.builders import NoRecord, Scope, no_record_kinds, register_no_record_kind
-from ..core.rectangular import RectangularPartition
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.guarantee.builders import NoRecord, Scope, no_record_kinds, register_no_record_kind
 from .overlapping import (
     MGW,
     MixedMonotoneImage,

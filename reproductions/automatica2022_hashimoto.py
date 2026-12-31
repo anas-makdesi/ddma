@@ -28,7 +28,7 @@ import numpy as np
 
 from ddma import RectangularPartition
 from ddma.core import Box
-from ddma.core.finite import as_finite
+from ddma.core.finite_model.finite import as_finite
 from ddma.methods.bounded_derivatives import BoundedDerivativeModel
 from ddma.methods.gp_abstraction import (
     AffineImage,

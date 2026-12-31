@@ -71,10 +71,10 @@ from typing import Any, Callable
 import numpy as np
 
 from ..core import Box, Citation, Guarantee
-from ..core.finite import DeterministicTransitions
-from ..core.goals import ask_carry_over
-from ..core.guarantees import Assumption, RelationHolds, SpecificationSatisfied
-from ..core.relations import BallWitness, Distance, InputPoints, Precision, Relation
+from ..core.finite_model.finite import DeterministicTransitions
+from ..core.guarantee.guarantees import Assumption, RelationHolds, SpecificationSatisfied
+from ..core.relation.goals import ask_carry_over
+from ..core.relation.relations import BallWitness, Distance, InputPoints, Precision, Relation
 from .scenario_growth import binomial_tail
 
 __all__ = [
@@ -590,8 +590,8 @@ class SampledSymbolicModel:
         )
 
     def as_abstraction(self, system):
-        """The record view (:func:`ddma.core._views.lattice_as_abstraction`)."""
-        from ..core._views import lattice_as_abstraction
+        """The record view (:func:`ddma.core.guarantee._views.lattice_as_abstraction`)."""
+        from ..core.guarantee._views import lattice_as_abstraction
 
         return lattice_as_abstraction(
             self, system, points=self.points, inputs=self.inputs,

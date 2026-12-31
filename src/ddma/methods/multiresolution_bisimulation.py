@@ -64,11 +64,11 @@ from typing import Any
 import numpy as np
 
 from ..core import Box, Citation, Guarantee
-from ..core.finite import DeterministicTransitions
-from ..core.guarantees import Assumption, RelationHolds
-from ..core.relations import Distance, Precision, Relation
-from ..core.statespace import LinearSystem
-from ..core.systems import identity_output
+from ..core.finite_model.finite import DeterministicTransitions
+from ..core.guarantee.guarantees import Assumption, RelationHolds
+from ..core.relation.relations import Distance, Precision, Relation
+from ..core.system.statespace import LinearSystem
+from ..core.system.systems import identity_output
 from .integer_program import SolverUndecided, _z3, no_python_branches
 
 __all__ = [
@@ -885,7 +885,7 @@ class MultiresolutionBisimulation:
         (outputs: the points), related by :meth:`relation`. Only when no step leaves the box."""
         self._needs_closed_box()
         from ..core import Abstraction, Method
-        from ..core.systems import FiniteTransitionSystem, PointOutput
+        from ..core.system.systems import FiniteTransitionSystem, PointOutput
 
         concrete = replace(self.system, state_space=self.mesh.X, initial=self.mesh.X)
         abstract = FiniteTransitionSystem(

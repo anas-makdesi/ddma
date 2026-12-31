@@ -8,7 +8,7 @@ import pytest
 pytest.importorskip("scipy")
 
 from ddma.core import Box, read_hoa  # noqa: E402
-from ddma.core.polytope import Polytope  # noqa: E402
+from ddma.core.geometry.polytope import Polytope  # noqa: E402
 from ddma.methods.pwa_control import PWASystem, control_abstraction, synthesize  # noqa: E402
 
 DATA = Path(__file__).resolve().parent.parent / "reproductions" / "data" / "yordanov2012"

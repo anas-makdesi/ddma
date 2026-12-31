@@ -290,7 +290,7 @@ def _one_state_parts(net, J_lo, J_hi) -> tuple:
 
 def _base_point(net) -> tuple:
     """A state and an input of the network, taken from its sets."""
-    from ..core.interconnection import _some_point
+    from ..core.network.interconnection import _some_point
 
     sysm = net.system
     return _some_point(sysm.state_space, sysm.n_x), _some_point(sysm.input_space, sysm.n_u)

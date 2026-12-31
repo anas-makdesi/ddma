@@ -7,9 +7,9 @@ import pytest
 
 from ddma import RectangularPartition, safety
 from ddma.core import Box, BoxMeasurement, build_knowledge_abstraction, build_measured_abstraction
-from ddma.core.oracles import build_oracle_abstraction
-from ddma.core.sets import boxes_inside, unwiden, widen
-from ddma.core.symmetry import PlanarRigidSymmetry, SymmetricOracle, TranslationSymmetry
+from ddma.core.bound.oracles import build_oracle_abstraction
+from ddma.core.geometry.sets import boxes_inside, unwiden, widen
+from ddma.core.system.symmetry import PlanarRigidSymmetry, SymmetricOracle, TranslationSymmetry
 from ddma.methods.embedding import (
     EmbeddingSystem,
     build_embedding_abstraction,

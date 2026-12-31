@@ -6,7 +6,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-import ddma.core.certificates as certificates
+import ddma.core.certificate.certificates as certificates
 from ddma.core import (
     AffineFeedback,
     Assumption,

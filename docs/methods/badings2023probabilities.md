@@ -36,14 +36,14 @@ solved by {func}`~ddma.core.probability_bounds`.
 ```python
 import numpy as np
 from ddma import core
-from ddma.core.noise import SampledNoise
+from ddma.core.system.noise import SampledNoise
 from ddma.methods.target_set_abstraction import target_set_abstraction, uncertain_linear_system
 
 rng = np.random.default_rng(0)
 noise = SampledNoise(rng.laplace(0, 0.02, (2000, 1)))
 one = core.Box([-1], [1])
 system = uncertain_linear_system([[[0.8]], [[0.9]]], [[[1.0]], [[1.1]]], one, one, noise)
-X = core.rectangular.RectangularPartition.uniform([-1], [1], [20])
+X = core.finite_model.rectangular.RectangularPartition.uniform([-1], [1], [20])
 a = target_set_abstraction(system, X, alpha=0.05)
 stay = np.append(np.ones(20, bool), False)  # every cell, not the outside
 core.probability_bounds(a, 10, safe=stay).at([0.0])

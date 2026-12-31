@@ -4,7 +4,7 @@
 2021), Chs. 3-6, Ch. 10 and App. A, and `meyer2019tira` (TIRA toolbox paper, HSCC 2019),
 Secs. 2-5 and App. A, both read at the source (published PDFs) on 2026-12-08; the
 sampled-data method goes back to `meyer2018sampled`. **Code:** {mod}`ddma.methods.interval_reachability`
-(the reachability methods), {mod}`ddma.core.oracles` (the oracle protocol and the grid abstraction
+(the reachability methods), {mod}`ddma.core.bound.oracles` (the oracle protocol and the grid abstraction
 built from any oracle); comparison methods `ddma.interval_reachability.dt_mixed_monotone`
 (safety), `ddma.interval_reachability.ct_mixed_monotone.reach` and
 `ddma.interval_reachability.ct_mixed_monotone.local.reach` (reach-avoid), all model track;
@@ -13,7 +13,7 @@ reproductions `reproductions/hscc2019_tira.py` and `reproductions/book2021_meyer
 The sources compute a box that contains the reachable set of a box of initial states
 (Problems 1.1-1.2 of the book, Problems 1-2 of TIRA). ddma treats each method as a
 **successor oracle**: a map $(\underline x, \overline x, u) \mapsto [\underline y,
-\overline y]$ with a stated assumption, from which {func}`ddma.core.oracles.build_oracle_abstraction`
+\overline y]$ with a stated assumption, from which {func}`ddma.core.bound.oracles.build_oracle_abstraction`
 builds a grid abstraction (the book's Ch. 10, eq. (10.2)). The same protocol is meant for
 outside reachability tools (CORA, JuliaReach: catalogue #17,
 [outside reachability tools](outside-reachability-tools.md)).
@@ -99,7 +99,7 @@ shifts of the book's App. A. The book's own rule for the point (eqs. (4.3), (4.4
 
 ## Abstraction and relation
 
-{func}`ddma.core.oracles.build_oracle_abstraction` asks the oracle for the box of every (cell,
+{func}`ddma.core.bound.oracles.build_oracle_abstraction` asks the oracle for the box of every (cell,
 input point) of a grid on $X$ and calls {func}`ddma.methods.symbolic.build_box_abstraction`: the
 successor cells of a pair are the cells the box meets (book eq. (10.2)). If the oracle's
 box contains every successor of the cell under that input and every disturbance, the map

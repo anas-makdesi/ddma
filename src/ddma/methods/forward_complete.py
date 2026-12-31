@@ -93,9 +93,9 @@ from collections.abc import Callable
 import numpy as np
 
 from ..core import Box, Citation, Guarantee
-from ..core.exponential import ExponentialOutOfRange, matrix_exponential, rounding_margin
-from ..core.guarantees import Assumption, RelationHolds
-from ..core.relations import CellInputs, Distance, Precision, Relation
+from ..core.guarantee.guarantees import Assumption, RelationHolds
+from ..core.relation.relations import CellInputs, Distance, Precision, Relation
+from ..core.system.exponential import ExponentialOutOfRange, matrix_exponential, rounding_margin
 from .symbolic import GridAbstraction
 
 __all__ = [
@@ -537,7 +537,7 @@ def build_symbolic_model(
         first[:, j] = np.clip(f, 0, shape - 1)
         last[:, j] = np.clip(g, 0, shape - 1)
 
-    from ..core.relations import CellInputs, CellMembership
+    from ..core.relation.relations import CellInputs, CellMembership
 
     placeholder = Relation(
         "feedback_refinement", "concrete", None, witness=CellMembership(Xp),

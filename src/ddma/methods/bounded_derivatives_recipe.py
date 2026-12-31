@@ -49,7 +49,7 @@ from ..core import (
     INDEPENDENT_DRAWS,
     Citation,
 )
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .grid_reach import (
     FRR_SOURCE,
     REACH_SOURCE,
@@ -268,7 +268,7 @@ def _needs_scipy(b):
 def _sym_bdm_est(b, ctx):
     from .. import BoundedDerivativeModel, estimate_derivative_bounds
     from ..core import estimated_bounds_assumptions
-    from ..core._views import default_model_assumptions
+    from ..core.guarantee._views import default_model_assumptions
 
     n = b.n_x
     k = knowledge(b)
@@ -358,7 +358,7 @@ def _bd_run(view, ctx, J_lo, J_hi, w_lo, w_hi, records=None, k=None):
     # the entry's sparsity (which coordinates each output depends on) is used by both
     # variants: it is structural knowledge, and without it the joint grid of the full maze
     # does not fit in memory
-    from ..core._views import default_model_assumptions
+    from ..core.guarantee._views import default_model_assumptions
     from .growth_bound import growth_bound_samples, growth_bound_sampling
 
     X, Xp, inputs = _setup(view, ctx)

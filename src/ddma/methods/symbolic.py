@@ -54,8 +54,8 @@ from collections.abc import Callable
 import numpy as np
 
 from ..core import Assumption, Citation, Guarantee, RelationHolds
-from ..core.exponential import ExponentialOutOfRange, linear_flow, rounding_margin
-from ..core.sets import boxes_inside
+from ..core.geometry.sets import boxes_inside
+from ..core.system.exponential import ExponentialOutOfRange, linear_flow, rounding_margin
 
 __all__ = [
     "GridAbstraction",
@@ -118,7 +118,7 @@ class LipschitzGrowthBound:
       the theorem's hypothesis (False for estimated bounds; the guarantee is then
       conditional).
 
-    Both terms come from :func:`~ddma.core.exponential.linear_flow`. Results are widened by
+    Both terms come from :func:`~ddma.core.system.exponential.linear_flow`. Results are widened by
     a relative 1e-9 against rounding and cached per input point.
     """
 
@@ -272,7 +272,7 @@ class GridAbstraction:
     F-60 (2026-12-11): the exact union is the default everywhere.
 
     When a successor set finer than a box is known (for example a zonotope from CORA or
-    JuliaReach, :func:`ddma.core.oracles.build_oracle_abstraction` with ``use_sets=True``),
+    JuliaReach, :func:`ddma.core.bound.oracles.build_oracle_abstraction` with ``use_sets=True``),
     ``succ_ptr`` (n_q * p + 1) and ``succ_idx`` hold the exact successor cells of every pair
     in compressed rows (pair ``(q, p)`` is row ``q * n_p + p``; a disabled pair has an empty
     row); ``first``/``last`` still hold their index box (a superset, so code that reads only
@@ -392,7 +392,7 @@ class GridAbstraction:
     def finite_system(self):
         """The abstraction as a :class:`ddma.core.GridFiniteSystem` (one abstract step per
         sampling period when ``time`` is set)."""
-        from ..core.systems import GridFiniteSystem
+        from ..core.system.systems import GridFiniteSystem
 
         if self.time is None:
             return GridFiniteSystem(abstraction=self)
@@ -438,8 +438,8 @@ class GridAbstraction:
         against rounding, lies in the box (:func:`build_box_abstraction`).
         """
         from ..core import Box, DiscreteTime, Method, UnknownSystem
-        from ..core.abstractions import Abstraction
-        from ..core.timedomain import is_continuous_time
+        from ..core.guarantee.abstractions import Abstraction
+        from ..core.system.timedomain import is_continuous_time
 
         box = self.domain if self.domain is not None else Box(self.X.lo, self.X.hi)
         concrete = self.concrete if system is None else system
@@ -637,7 +637,7 @@ def _periodic_axes(periodic, n) -> np.ndarray:
 
 def _cell_witness(Xp, per):
     """The relation witness "x lies in the cell" (modulo the period on periodic axes)."""
-    from ..core.relations import CellMembership, PeriodicCellMembership
+    from ..core.relation.relations import CellMembership, PeriodicCellMembership
 
     if per.any():
         return PeriodicCellMembership(Xp, tuple(int(j) for j in np.flatnonzero(per)))
@@ -799,7 +799,7 @@ def _is_free(cells) -> bool:
 def _given_partition(cells, X_lo, X_hi, may_leave_X: bool):
     """Checks of a partition given instead of counts: it covers X (exactly, unless
     ``may_leave_X``), is bounded, and its cells fill its box."""
-    from ..core.multiresolution import _check_fills
+    from ..core.finite_model.multiresolution import _check_fills
 
     if not np.all(np.isfinite([cells.lo, cells.hi])):
         raise ValueError("this builder needs bounded cells (UnboundedGrid is for hybrid models)")
@@ -862,7 +862,7 @@ class _FreeRows:
     def add(self, p, ok, ylo, yhi):
         """The successors of the pairs ``(q, p)`` with ``ok[q]``: the union over the boxes
         ``ylo``, ``yhi`` (L, n_q, n)."""
-        from ..core.multiresolution import boxes_to_cells
+        from ..core.finite_model.multiresolution import boxes_to_cells
 
         q = np.flatnonzero(ok)
         L, n = ylo.shape[0], ylo.shape[2]
@@ -992,7 +992,7 @@ def build_abstraction(
     growth bound absorbs: the guarantee does not account for integration error.
     """
     from .. import FinitePointPartition, RectangularPartition
-    from ..core.relations import CellInputs, Relation
+    from ..core.relation.relations import CellInputs, Relation
 
     if not callable(step) and hasattr(step, "state_space"):  # a system record
         _check_system(step)
@@ -1114,7 +1114,7 @@ def _check_system(system) -> None:
     sampled system): the abstraction is related to it, not to a continuous-time one."""
     if system is None:
         return
-    from ..core.timedomain import is_continuous_time
+    from ..core.system.timedomain import is_continuous_time
 
     if not hasattr(system, "state_space") or not hasattr(system, "input_space"):
         raise TypeError("system must be a ddma.core system record (state_space, input_space)")
@@ -1196,7 +1196,7 @@ def build_box_abstraction(
       construction (default: [reissig2017feedback] Thm. VIII.4); ``note``: replaces the
       default guarantee note.
     - ``margin``: the relative margin against rounding by which ``box_image`` widened its
-      boxes (:func:`ddma.core.sets.widen`), 0 when it did not. A box may pass ``X`` by this
+      boxes (:func:`ddma.core.geometry.sets.widen`), 0 when it did not. A box may pass ``X`` by this
       margin only.
     - ``system``: the concrete (discrete-time) system record, kept as the concrete side of
       :meth:`GridAbstraction.as_abstraction`; ``method_name``: the method's name in the
@@ -1214,7 +1214,7 @@ def build_box_abstraction(
     such a union.
     """
     from .. import FinitePointPartition, RectangularPartition
-    from ..core.relations import CellInputs, Relation
+    from ..core.relation.relations import CellInputs, Relation
 
     _check_system(system)
     if successor_sets not in ("union", "hull"):

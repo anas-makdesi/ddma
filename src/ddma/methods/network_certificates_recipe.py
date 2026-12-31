@@ -19,7 +19,7 @@ from ..catalogue._helpers import _summary
 from ..catalogue._knowledge import knowledge
 from ..comparison._core import register
 from ..core import Citation, split_system
-from ..core.builders import NoRecord, Scope
+from ..core.guarantee.builders import NoRecord, Scope
 from .invariant_ellipsoids_recipe import _applies as _ellipsoid_applies
 from .invariant_ellipsoids_recipe import _state_box
 

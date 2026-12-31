@@ -21,7 +21,7 @@ from ..comparison._core import register
 from ..core import (
     ANY_TRUE_TRANSITIONS,
 )
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 
 COMPLEXITY = {
     "ddma.growth_map": Complexity(

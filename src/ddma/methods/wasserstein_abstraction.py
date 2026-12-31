@@ -52,9 +52,8 @@ from dataclasses import replace
 
 import numpy as np
 
-from ..core.abstractions import Abstraction, Method
-from ..core.finite import ExplicitTransitions, _use_cpp
-from ..core.finite_stochastic import (
+from ..core.finite_model.finite import ExplicitTransitions, _use_cpp
+from ..core.finite_model.finite_stochastic import (
     SUM_TOLERANCE,
     IntervalTransitions,
     ShiftedTransitions,
@@ -62,18 +61,19 @@ from ..core.finite_stochastic import (
     _rows_of,
     _take,
 )
-from ..core.guarantees import Citation, Guarantee, RelationHolds
-from ..core.noise import BoxProbability, BoxProbabilityRange, SampledNoise
-from ..core.random_abstraction import (
+from ..core.finite_model.random_abstraction import (
     KIND,
     CellOrOutside,
     FiniteStochasticSystem,
     interval_abstraction,
 )
-from ..core.relations import CellInputs, Equal, Precision, Relation
-from ..core.sets import Box, IndexSet
-from ..core.stochastic import StochasticSystem
-from ..core.systems import with_output
+from ..core.geometry.sets import Box, IndexSet
+from ..core.guarantee.abstractions import Abstraction, Method
+from ..core.guarantee.guarantees import Citation, Guarantee, RelationHolds
+from ..core.relation.relations import CellInputs, Equal, Precision, Relation
+from ..core.system.noise import BoxProbability, BoxProbabilityRange, SampledNoise
+from ..core.system.stochastic import StochasticSystem
+from ..core.system.systems import with_output
 from ..numerics._linprog import linprog_twice
 
 try:  # optional compiled kernel
@@ -579,7 +579,7 @@ class TransportTransitions(StochasticTransitions):
         when the cheaper states are full; in doubt yes). With a positive budget a little mass
         can then reach every state of the label, so all of them are listed; when the cheapest
         way uses up the whole budget, that may be too many: the safe side for
-        :mod:`ddma.core.unlimited`."""
+        :mod:`ddma.core.goal.unlimited`."""
         pairs, label = self._pairs(pairs), np.asarray(label)
         if label.shape != (self.n_states,):
             raise ValueError(f"label must have {self.n_states} entries")

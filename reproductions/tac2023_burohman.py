@@ -23,7 +23,7 @@ from __future__ import annotations
 import numpy as np
 
 from ddma.core import Box
-from ddma.core.statespace import LinearSystem
+from ddma.core.system.statespace import LinearSystem
 from ddma.methods.data_balanced_truncation import (
     consistent_linear_systems,
     data_balanced_truncation,

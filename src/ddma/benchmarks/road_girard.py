@@ -24,7 +24,7 @@ digits in sections 1 to 4, section 5 is drawn 1 % larger (``reproductions/acta20
 
 import numpy as np
 
-from ..core.statespace import ContinuousTimeSystem
+from ..core.system.statespace import ContinuousTimeSystem
 from ._record import Benchmark, Box, FiniteSet, Source, Specification
 
 RATE = 280.0  # v / l per hour

@@ -12,7 +12,7 @@ import dataclasses
 
 import numpy as np
 
-from ...core.finite_stochastic import IntervalTransitions, StochasticTransitions
+from ...core.finite_model.finite_stochastic import IntervalTransitions, StochasticTransitions
 from .models import IntervalMDPModel
 
 __all__ = ["ExportedModel", "from_interval_model", "to_interval_model"]

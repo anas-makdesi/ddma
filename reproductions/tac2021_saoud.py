@@ -26,7 +26,7 @@ from common import RESULTS, Timer, save
 from scipy.linalg import expm
 
 from ddma.core import Box, DiscreteTimeSystem, LinearCoupling, interconnect
-from ddma.core.finite import IndexBoxTransitions
+from ddma.core.finite_model.finite import IndexBoxTransitions
 from ddma.methods.promise_search import find_promises, one_pass
 
 A, B, G, TE, TH = 0.45, 0.045, 0.09, -1.0, 50.0

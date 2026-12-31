@@ -8,9 +8,9 @@ import numpy as np
 import pytest
 
 from ddma.core import Box, DiscreteTimeSystem
-from ddma.core.falsify import check_relation
-from ddma.core.multiresolution import AdaptiveBoxPartition
-from ddma.core.rectangular import RectangularPartition
+from ddma.core.finite_model.multiresolution import AdaptiveBoxPartition
+from ddma.core.finite_model.rectangular import RectangularPartition
+from ddma.core.relation.falsify import check_relation
 from ddma.methods.network_transitions import (
     SafeCells,
     cell_transitions,

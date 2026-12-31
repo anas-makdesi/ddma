@@ -1,4 +1,4 @@
-"""CR-11: data that keeps arriving (ddma.core.updates)."""
+"""CR-11: data that keeps arriving (ddma.core.bound.updates)."""
 
 import numpy as np
 import pytest
@@ -303,7 +303,7 @@ def test_confidence_below_one_or_unrecorded_data_recompute():
 def test_room_for_responses_that_survive_reestimation():
     """Room for Anas's research question (2026-12-16): a response whose source proves
     that old results survive re-estimated bounds lifts the estimated-assumption rule."""
-    from ddma.core.updates import _RESPONSES
+    from ddma.core.bound.updates import _RESPONSES
 
     with pytest.raises(ValueError, match="with_estimated"):
         register_data_response(DataResponse("x_estimated", False, "s", with_estimated=True))

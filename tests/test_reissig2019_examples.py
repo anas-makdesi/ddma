@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from ddma.core.statespace import rk4_step
+from ddma.core.system.statespace import rk4_step
 
 
 @pytest.fixture(scope="module")

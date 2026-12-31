@@ -130,7 +130,7 @@ class QuadraticCertificate:
     def decrease(self):
         """The decay of :math:`V = \\|x\\|_M` as the record shared by all certificate functions
         (:class:`ddma.core.Decrease`, R-0295)."""
-        from ..core.decrease import Decrease
+        from ..core.certificate.decrease import Decrease
 
         return Decrease(self.rate, time="steps" if self.time == "discrete" else "continuous")
 

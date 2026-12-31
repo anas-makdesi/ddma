@@ -33,8 +33,8 @@ import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
-from ..core.finite import as_finite
-from ..core.goals import tree_goal_needs
+from ..core.finite_model.finite import as_finite
+from ..core.relation.goals import tree_goal_needs
 
 __all__ = ["CTLStarFormula", "check_ctl_star", "parse_ctl_star"]
 
@@ -79,8 +79,8 @@ class CTLStarFormula:
         return self.op == "X" or any(a.uses_next() for a in self.args)
 
     def goal_needs(self) -> frozenset:
-        """What the formula speaks of (:mod:`ddma.core.goals`): the tree of runs, "for all runs"
-        and "for some run" (a negation swaps the two), and the next step if it is used."""
+        """What the formula speaks of (:mod:`ddma.core.relation.goals`): the tree of runs, "for all
+        runs" and "for some run" (a negation swaps the two), and the next step if it is used."""
         return tree_goal_needs(self, {"A"}, {"E"}, {"X"})
 
     def __str__(self) -> str:

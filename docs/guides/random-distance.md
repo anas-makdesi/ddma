@@ -202,7 +202,7 @@ than $1 + 1 = 2$ °C away from 20 with at most 1.99 %.
 Now with a real system, $x^+ = 0.5 x$ + noise with standard deviation 1, a grid of 48 cells on $[-6, 6]$, and a small model with 12 states made by putting 4 cells together:
 
 ```python
-from ddma.core.rectangular import RectangularPartition
+from ddma.core.finite_model.rectangular import RectangularPartition
 
 quiet = core.LinearSystem([[0.5]], [[0.0]], line, core.Box([0.0], [0.0]))
 real = core.StochasticSystem.from_nominal(quiet, core.GaussianNoise(std=1.0))

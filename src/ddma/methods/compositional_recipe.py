@@ -48,7 +48,7 @@ from ..catalogue._knowledge import knowledge
 from ..catalogue._reach import _avoid_boxes, _cells_inside, _cells_meeting
 from ..comparison._core import register
 from ..core import Assumption, Box, Citation, Guarantee, RelationHolds, SpecificationSatisfied
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .grid_reach import FRR_SOURCE, REACH_SOURCE, REFINE_SOURCE, sampled_scope
 
 ZA18 = "zamani2018compositional"
@@ -290,7 +290,7 @@ def projection_relation(view, P, Pi, K, R, delta):
     on the left of a delta-approximate alternating simulation of the entry's sampled linear
     network, witness :class:`ProjectionWitness`, interface :class:`AggregationInterface`,
     outputs (states) within delta in the infinity norm (Tabuada 2009, Def. 9.6)."""
-    from ..core.relations import Distance, Precision, Relation
+    from ..core.relation.relations import Distance, Precision, Relation
 
     n = P.shape[0]
     A_d, B_d = np.asarray(view.system.A, float), np.asarray(view.system.B, float)

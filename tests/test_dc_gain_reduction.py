@@ -4,8 +4,8 @@ import numpy as np
 import pytest
 
 from ddma.core import Box, LinearSystem
-from ddma.core.statespace import ContinuousTimeSystem, DiscreteTimeSystem, rk4_step
-from ddma.core.timedomain import ContinuousTime, DiscreteTime, is_continuous_time
+from ddma.core.system.statespace import ContinuousTimeSystem, DiscreteTimeSystem, rk4_step
+from ddma.core.system.timedomain import ContinuousTime, DiscreteTime, is_continuous_time
 from ddma.methods import dc_gain_reduction as dg
 
 pytest.importorskip("scipy")

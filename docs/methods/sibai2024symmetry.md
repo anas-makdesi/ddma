@@ -3,7 +3,7 @@
 **Source:** `sibai2024symmetry` (NFM 2024, LNCS 14627, pp. 166-185), read on arXiv
 2403.11816v2 (HTML) on 2026-12-14, Secs. 2-5 and Apps. A-C; the authors' code
 (github.com/HusseinSibai/symmetric_control_synthesis) was read, not run.
-**Code:** {mod}`ddma.core.symmetry` ({class}`~ddma.core.SymmetricOracle`,
+**Code:** {mod}`ddma.core.system.symmetry` ({class}`~ddma.core.SymmetricOracle`,
 {class}`~ddma.core.TranslationSymmetry`, {class}`~ddma.core.PlanarRigidSymmetry`,
 {class}`~ddma.core.LinearSymmetry`); {mod}`ddma.methods.merged_symmetry` (Algs. 3-5);
 theory register [R-0071](../theory/R-0071.md); reproductions
@@ -38,7 +38,7 @@ on every query.
 
 ## Abstraction and relation
 
-Any successor oracle ({mod}`ddma.core.oracles`) is wrapped: for each cell a
+Any successor oracle ({mod}`ddma.core.bound.oracles`) is wrapped: for each cell a
 representative cell and a box of parameters covering the cell are chosen, the oracle runs
 once per distinct representative and input, and its box is transported (R-0071, items
 3, 6). The result is an ordinary grid abstraction with the feedback refinement relation

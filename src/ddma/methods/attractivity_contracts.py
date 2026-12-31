@@ -36,11 +36,11 @@ from typing import Any
 
 import numpy as np
 
-from ..core.contracts import Contract, ContractCheck, _affine_range
-from ..core.finite import IndexBoxTransitions, as_finite
-from ..core.interconnection import LinearCoupling
-from ..core.promises import Promise, as_promise
-from ..core.sets import Box
+from ..core.finite_model.finite import IndexBoxTransitions, as_finite
+from ..core.geometry.sets import Box
+from ..core.network.contracts import Contract, ContractCheck, _affine_range
+from ..core.network.interconnection import LinearCoupling
+from ..core.network.promises import Promise, as_promise
 from .promise_control import ControlledPart, PartAbstractions, cell_moves
 
 __all__ = ["AttractivityResult", "CellController", "attractivity_contracts"]

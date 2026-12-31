@@ -5,14 +5,14 @@ oracles turned into grid abstractions (catalogue #17).
   ``reach_avoid``): the tool's box of the reachable set at the sampling time of each (cell,
   input point) of the reference's grid (the grid and input points of
   ``ddma.symbolic.flow_bound`` and ``ddma.interval_reachability.ct_mixed_monotone.reach``),
-  the grid abstraction of :func:`ddma.core.oracles.build_oracle_abstraction` and the reach-avoid
-  fixed point. Both tools get the vector field itself (as expressions, checked against the
-  entry's Python vector field), so the runs compare the reachability methods on one grid.
+  the grid abstraction of :func:`ddma.core.bound.oracles.build_oracle_abstraction` and the
+  reach-avoid fixed point. Both tools get the vector field itself (as expressions, checked against
+  the entry's Python vector field), so the runs compare the reachability methods on one grid.
 
 - ``ddma.reach_tools.cora.zonotope.reach`` and ``ddma.reach_tools.juliareach.zonotope.reach``:
   the same, but a successor cell is kept only if it also meets the tool's zonotope at the
   sampling time (CORA's time-point zonotope; the zonotope enclosure of JuliaReach's Taylor
-  model), not just its box (:func:`ddma.core.oracles.build_oracle_abstraction` with
+  model), not just its box (:func:`ddma.core.bound.oracles.build_oracle_abstraction` with
   ``use_sets=True``); metric ``box_transitions`` gives the count with boxes only.
 
 The tools are optional: without MATLAB + CORA or Julia + ReachabilityAnalysis.jl the runs
@@ -27,7 +27,7 @@ from ...catalogue._helpers import CellSet, _summary
 from ...catalogue._records import grid_record
 from ...comparison._core import register
 from ...core import Citation
-from ...core.builders import Scope
+from ...core.guarantee.builders import Scope
 
 #: default most (cell, input) pairs (option ``max_pairs``; ``None``: no limit)
 MAX_PAIRS = 2_000
@@ -68,7 +68,7 @@ def _run(view, ctx, tool, sets=False):
         is_clipped,
         reach_grid,
     )
-    from ...core.oracles import build_oracle_abstraction
+    from ...core.bound.oracles import build_oracle_abstraction
     from ...methods.grid_reach import FlowBoundController
     from ...synthesis.controllers import reach_avoid
     from . import cora_available, juliareach_available, oracle_from_system

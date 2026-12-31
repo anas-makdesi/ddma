@@ -43,7 +43,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..core.automata import Acceptance
+from ..core.goal.automata import Acceptance
 
 try:  # optional compiled kernel
     from .. import _core

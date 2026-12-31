@@ -7,7 +7,7 @@ R = jsondecode(fileread(fullfile(here, 'reference_core.json')));
 nfail = 0;
 
 % the registry table is the one Python reads
-py = fileread(fullfile(here, '..', '..', 'src', 'ddma', 'core', 'relation_kinds.json'));
+py = fileread(fullfile(here, '..', '..', 'src', 'ddma', 'core', 'relation', 'relation_kinds.json'));
 ml = fileread(fullfile(here, '..', '+ddma', 'relation_kinds.json'));
 nfail = nfail + check(strcmp(py, ml), 'relation_kinds.json identical in both languages');
 k = ddma.relation_kind('alternating_simulation');

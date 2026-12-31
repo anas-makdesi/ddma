@@ -5,7 +5,7 @@ import pytest
 from test_stochastic_synthesis import AGAIN, CONDITIONS, automaton, on_labels
 
 from ddma.core import CellLabels
-from ddma.core.finite_stochastic import IntervalTransitions
+from ddma.core.finite_model.finite_stochastic import IntervalTransitions
 from ddma.synthesis.almost_sure import BoxSupport, ListedSupport, almost_sure
 from ddma.synthesis.stochastic import automaton_probability
 

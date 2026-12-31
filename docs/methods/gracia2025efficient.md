@@ -35,7 +35,7 @@ rng = np.random.default_rng(0)
 measured = rng.normal(0, 0.01, (20, 1))  # 20 measured noise values
 nominal = core.LinearSystem([[0.5]], [[1.0]], core.Box([0], [1]), core.FiniteSet([[0.1], [0.4]]))
 system = core.StochasticSystem.from_nominal(nominal, WassersteinBall(measured, radius=0.02))
-X = core.rectangular.RectangularPartition.uniform([0], [1], [40])
+X = core.finite_model.rectangular.RectangularPartition.uniform([0], [1], [40])
 a = wasserstein_abstraction(system, X, core.FinitePointPartition([[0.1], [0.4]]))
 b = core.probability_bounds(a, 10, target=core.Box([0.7], [0.9]), safe=core.Box([0], [1]))
 b.at([0.1])  # holds for every noise law within 0.02 of the measured one

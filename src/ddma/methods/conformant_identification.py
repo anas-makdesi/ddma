@@ -1281,7 +1281,7 @@ def calibration_size(n_runs: int, n_decision: int) -> int:
 @dataclass(frozen=True, eq=False)
 class StepOracle:
     """The linear model :math:`x^+ \\in A x + B u + a \\oplus W` as a successor oracle
-    (:mod:`ddma.core.oracles`), with the disturbance set :math:`W` of ``identified``, a
+    (:mod:`ddma.core.bound.oracles`), with the disturbance set :math:`W` of ``identified``, a
     :class:`ConformantModel` from :func:`identify_step`; ``beta``: the confidence parameter
     :math:`\\beta`."""
 

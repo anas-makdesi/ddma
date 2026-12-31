@@ -31,7 +31,7 @@ from ddma.core import (
     time_scope,
     time_scopes,
 )
-from ddma.core import timedomain as td
+from ddma.core.system import timedomain as td
 
 #: qualifiers printed by TimeScope.describe
 CONST = "disturbance held constant over each period"

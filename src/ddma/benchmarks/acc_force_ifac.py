@@ -49,8 +49,8 @@ moving cars exists. The entry keeps the leader force as the disturbance over
 
 import numpy as np
 
-from ..core.statespace import DiscreteTimeSystem
-from ..core.timedomain import DiscreteTime, SampledFrom
+from ..core.system.statespace import DiscreteTimeSystem
+from ..core.system.timedomain import DiscreteTime, SampledFrom
 from ._record import Benchmark, Box, Source, Specification
 
 #: the step is one explicit Euler step taken as the system (no claim about the

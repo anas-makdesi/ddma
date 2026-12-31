@@ -35,11 +35,11 @@ from typing import Any
 
 import numpy as np
 
-from ..core.contracts import Contract, ContractCheck, _own_disturbances, _with_disturbance
-from ..core.finite import as_finite
-from ..core.promises import Promise, Region, as_promise
-from ..core.sets import Box
-from ..core.statespace import DiscreteTimeSystem
+from ..core.finite_model.finite import as_finite
+from ..core.geometry.sets import Box
+from ..core.network.contracts import Contract, ContractCheck, _own_disturbances, _with_disturbance
+from ..core.network.promises import Promise, Region, as_promise
+from ..core.system.statespace import DiscreteTimeSystem
 from .symbolic import build_box_abstraction
 
 __all__ = ["ControlledPart", "PartController", "control_part"]

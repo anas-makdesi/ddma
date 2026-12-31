@@ -54,7 +54,7 @@ from dataclasses import dataclass, field, fields
 import numpy as np
 
 from ..core import Box, Citation, Guarantee
-from ..core.guarantees import Assumption, RelationHolds
+from ..core.guarantee.guarantees import Assumption, RelationHolds
 from .switched_symbolic import (
     SwitchedCertificate,
     SwitchedSymbolicModel,
@@ -249,8 +249,8 @@ class LateSwitchModel(SwitchedSymbolicModel):
         :math:`\\tau - s + s'`; its output is :math:`x`. It starts at a switch, with
         :math:`s = 0`."""
         from ..core import DiscreteTime, DiscreteTimeSystem
-        from ..core.products import product
-        from ..core.sets import FiniteSet
+        from ..core.geometry.products import product
+        from ..core.geometry.sets import FiniteSet
 
         n, tau, modes = len(self.domain.lo), float(self.tau), self.modes
         everywhere = Box(np.full(n, -np.inf), np.full(n, np.inf))

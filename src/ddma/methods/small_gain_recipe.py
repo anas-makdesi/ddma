@@ -19,7 +19,7 @@ from ..catalogue._records import concrete_of
 from ..comparison._core import register
 from ..comparison._store import Codec, register_codec
 from ..core import Box, Citation, NoRecord, finest_parts, split_system
-from ..core.builders import Scope, register_no_record_kind
+from ..core.guarantee.builders import Scope, register_no_record_kind
 from ..numerics.certificates import CertificateError
 from .small_gain import (
     SZ19,

@@ -27,9 +27,9 @@ from ..catalogue._helpers import _needs, _summary
 from ..catalogue._records import concrete_of
 from ..comparison._core import register
 from ..core import Box, Citation
-from ..core.builders import Scope
-from ..core.exponential import ExponentialOutOfRange, linear_flow, matrix_exponential
-from ..core.statespace import LinearSystem
+from ..core.guarantee.builders import Scope
+from ..core.system.exponential import ExponentialOutOfRange, linear_flow, matrix_exponential
+from ..core.system.statespace import LinearSystem
 
 MAX_N_X = 4
 MAX_STATES = 200_000  # lattice points the run builds at most (the points per axis are capped)
@@ -169,7 +169,7 @@ def _linear_symbolic_safety(view, ctx):
 
 def _applies_reach(b):
     from ..catalogue._reach import _needs_reach
-    from ..core.timedomain import is_discrete_time
+    from ..core.system.timedomain import is_discrete_time
 
     sysm = b.system
     if not isinstance(sysm, LinearSystem) or not is_discrete_time(sysm):
@@ -282,7 +282,7 @@ def _continuous_linear(b):
     """The entry's continuous-time :class:`~ddma.core.LinearSystem` before the harness
     sampled it, or ``None``."""
     from ..benchmarks import get
-    from ..core.timedomain import is_continuous_time
+    from ..core.system.timedomain import is_continuous_time
 
     if "sampled" not in b.tags:
         return None

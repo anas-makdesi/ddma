@@ -25,7 +25,7 @@ from ddma.core import (
     certificate_rules,
     check_certificate,
 )
-from ddma.core import sum_of_squares as sos
+from ddma.core.certificate import sum_of_squares as sos
 from ddma.numerics.polynomials import as_polynomial, polynomial_variables
 
 pytest.importorskip("cvxpy")
@@ -262,7 +262,7 @@ def test_the_level_is_compared_exactly():
 def test_a_zonotope_is_never_made_smaller():
     """Every corner c + G s, computed exactly, satisfies all sides."""
     from ddma.core import Zonotope
-    from ddma.core.polynomial_check import set_sides
+    from ddma.core.certificate.polynomial_check import set_sides
 
     rng = np.random.default_rng(0)
     for _ in range(10):
@@ -276,7 +276,7 @@ def test_a_zonotope_is_never_made_smaller():
 
 def test_a_polytope_keeps_its_rows_exactly():
     from ddma.core import Polytope
-    from ddma.core.polynomial_check import set_sides
+    from ddma.core.certificate.polynomial_check import set_sides
 
     P = Polytope([[3.0, 0.0], [-3.0, 0.0], [1.0, 1.0]], [1.0, 1.0, 0.5])  # |x1| <= 1/3
     sides = set_sides(P, list(polynomial_variables(2)))

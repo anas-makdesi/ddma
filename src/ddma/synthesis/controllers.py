@@ -23,8 +23,8 @@ from typing import Any, Callable, Optional
 
 import numpy as np
 
-from ..core.finite import FiniteTransitions, _facts, as_finite
-from ..core.goals import Goal, ask_carry_over
+from ..core.finite_model.finite import FiniteTransitions, _facts, as_finite
+from ..core.relation.goals import Goal, ask_carry_over
 from ..methods.data_abstraction import SymbolicAbstraction
 
 __all__ = [
@@ -134,7 +134,7 @@ class Controller:
         :func:`reach_avoid`), depending on the guarantee of the abstraction's relation. None
         when nothing is known about the real system (:func:`ddma.core.cell_controller_guarantee`
         gives the reason)."""
-        from ..core._views import controller_guarantee
+        from ..core.guarantee._views import controller_guarantee
 
         self._concrete("guarantee")
         return controller_guarantee(self)
@@ -432,7 +432,7 @@ def reach_avoid(
     the pairs of the undecided states only and lists no transitions (the controller still
     holds a dense table of allowed inputs).
 
-    ``progress``: progress facts (:class:`ddma.core.ProgressFact`, :mod:`ddma.core.progress`)
+    ``progress``: progress facts (:class:`ddma.core.ProgressFact`, :mod:`ddma.core.goal.progress`)
     the solver may assume of every run: a run cannot stay for ever in the cells of a fact
     while using only its inputs, so loops there do not stop the controller from winning
     (:meth:`ddma.core.FiniteTransitions.reach_avoid_progress`; R-0061, new, reviewed). The
@@ -495,9 +495,9 @@ class GeneralizedBuchiController:
         """``(answer, guarantee, reason)``: what the controller is worth on the real system of
         ``record`` (a :class:`ddma.core.Abstraction` of the same model; default its own), see
         :func:`ddma.core.cell_controller_guarantee`."""
-        from ..core.goals import cell_controller_guarantee
-        from ..core.guarantees import Assumption, Citation
-        from ..core.progress import progress_assumptions
+        from ..core.goal.progress import progress_assumptions
+        from ..core.guarantee.guarantees import Assumption, Citation
+        from ..core.relation.goals import cell_controller_guarantee
 
         return cell_controller_guarantee(
             "generalized_buchi", "generalized_buchi", self.abstraction, record,

@@ -26,9 +26,9 @@ reproduced in ``reproductions/adhs2024_online_mpc.py`` (layout read off Fig. 4 t
 
 import numpy as np
 
-from ..core.sets import UnionSet
-from ..core.statespace import ContinuousTimeSystem, DiscreteTimeSystem
-from ..core.timedomain import DiscreteTime, SampledFrom
+from ..core.geometry.sets import UnionSet
+from ..core.system.statespace import ContinuousTimeSystem, DiscreteTimeSystem
+from ..core.system.timedomain import DiscreteTime, SampledFrom
 from ._record import Benchmark, Box, Source, Specification
 
 #: the step is one explicit Euler step taken as the system (no claim about the

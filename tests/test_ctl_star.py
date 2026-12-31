@@ -5,7 +5,7 @@ import itertools
 import numpy as np
 import pytest
 
-from ddma.core.finite import ExplicitTransitions
+from ddma.core.finite_model.finite import ExplicitTransitions
 from ddma.methods.bisimulation_learning import _along_quotient
 from ddma.synthesis.ctl_star import CTLStarFormula, check_ctl_star, parse_ctl_star
 

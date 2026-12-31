@@ -119,11 +119,11 @@ from typing import Callable
 import numpy as np
 
 from ..core import Box, Citation, Guarantee
-from ..core.decrease import Decrease
-from ..core.finite import DeterministicTransitions
-from ..core.goals import ask_carry_over
-from ..core.guarantees import Assumption, RelationHolds, SpecificationSatisfied
-from ..core.relations import BallWitness, Distance, InputPoints, Precision, Relation
+from ..core.certificate.decrease import Decrease
+from ..core.finite_model.finite import DeterministicTransitions
+from ..core.guarantee.guarantees import Assumption, RelationHolds, SpecificationSatisfied
+from ..core.relation.goals import ask_carry_over
+from ..core.relation.relations import BallWitness, Distance, InputPoints, Precision, Relation
 
 __all__ = [
     "IncrementalCertificate",
@@ -616,9 +616,9 @@ class SymbolicModel:
         system ``system`` (the sampled system in continuous time) to this model as a
         :class:`ddma.core.FiniteTransitionSystem` whose states output their lattice points,
         with :meth:`relation` (symbolic input ``p`` answered by ``inputs[p]``) and
-        :attr:`guarantee` (R-0042). See :func:`ddma.core._views.lattice_as_abstraction`.
+        :attr:`guarantee` (R-0042). See :func:`ddma.core.guarantee._views.lattice_as_abstraction`.
         Nothing is recomputed."""
-        from ..core._views import lattice_as_abstraction
+        from ..core.guarantee._views import lattice_as_abstraction
 
         return lattice_as_abstraction(
             self, system, points=self.points, inputs=self.inputs,

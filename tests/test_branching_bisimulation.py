@@ -8,7 +8,7 @@ import time
 import numpy as np
 import pytest
 
-from ddma.core.finite import ExplicitTransitions
+from ddma.core.finite_model.finite import ExplicitTransitions
 from ddma.methods.bisimulation_learning import LearningFailed, learn_bisimulation
 from ddma.methods.branching_bisimulation import (
     _coarsest,

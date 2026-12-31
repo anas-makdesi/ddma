@@ -3,8 +3,8 @@
 import numpy as np
 import pytest
 
-from ddma.core.finite import ExplicitTransitions
-from ddma.core.progress import ProgressFact
+from ddma.core.finite_model.finite import ExplicitTransitions
+from ddma.core.goal.progress import ProgressFact
 from ddma.synthesis.ctl import CTLFormula, check_ctl, parse_ctl
 
 FORMULAS = [

@@ -25,7 +25,7 @@ import numpy as np
 from ..catalogue import Complexity, ComplexityStep
 from ..comparison._core import register
 from ..core import Citation
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .jacobian_image_recipe import _map_applies
 from .neural_abstraction_recipe import _applies, known_bounds
 from .neural_regions_recipe import _regions_map, _regions_safety

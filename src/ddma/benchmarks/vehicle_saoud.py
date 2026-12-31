@@ -32,8 +32,8 @@ entries. No reproduction script yet.
 
 import numpy as np
 
-from ..core.statespace import ContinuousTimeSystem, DiscreteTimeSystem
-from ..core.timedomain import DiscreteTime
+from ..core.system.statespace import ContinuousTimeSystem, DiscreteTimeSystem
+from ..core.system.timedomain import DiscreteTime
 from ._record import Benchmark, Box, Source, Specification
 
 M, F0, F2 = 1370.0, 51.0709, 0.4161

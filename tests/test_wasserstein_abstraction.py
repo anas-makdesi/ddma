@@ -16,8 +16,8 @@ from ddma.core import (
     interval_abstraction,
     probability_bounds,
 )
-from ddma.core.random_abstraction import CellOrOutside, next_state_law
-from ddma.core.rectangular import RectangularPartition
+from ddma.core.finite_model.random_abstraction import CellOrOutside, next_state_law
+from ddma.core.finite_model.rectangular import RectangularPartition
 from ddma.methods.wasserstein_abstraction import (
     EmpiricalNoise,
     TransportTransitions,

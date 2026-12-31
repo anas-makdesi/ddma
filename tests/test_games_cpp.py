@@ -106,7 +106,7 @@ def test_traffic_product_and_solution_equal():
     sys.path.insert(0, str(ROOT / "reproductions"))
     import hscc2015_coogan_synthesis as C
 
-    from ddma.core.labels import label_cells
+    from ddma.core.goal.labels import label_cells
     from ddma.synthesis.omega import product_game
 
     abst = C.abstraction()

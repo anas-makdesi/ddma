@@ -80,7 +80,7 @@ from ddma.benchmarks import get
 from ddma.benchmarks import pendulum_janssens as pj
 from ddma.benchmarks.vehicle_maze import OBSTACLES_2D, flow, obstacles
 from ddma.core import Box, input_durations, with_durations
-from ddma.core.statespace import rk4_step
+from ddma.core.system.statespace import rk4_step
 from ddma.methods.durations import build_duration_abstraction, clear_between_instants
 from ddma.methods.symbolic import LipschitzGrowthBound, build_abstraction
 

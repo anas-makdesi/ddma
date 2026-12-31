@@ -12,7 +12,7 @@ Cors. 1-4, Thms. 1-5, Props. 1-8, Algs. 1-3, Sec. 8. The sparse abstractions ext
 `ddma.lazy_monotone.safety` (task `invariant_set`, model track); reproduction
 `reproductions/automatica2022_ivanova.py`; tests `tests/test_lazy_monotone.py` and
 `tests/test_lazy_vs_finite_contract.py` (the lazy controller equals the shared finite
-contract's fixed point, {mod}`ddma.core.finite`, on the upper-sparse and on the box
+contract's fixed point, {mod}`ddma.core.finite_model.finite`, on the upper-sparse and on the box
 abstraction: Thms. 3-5, Prop. 8, Cor. 4).
 
 Catalogue entry #27 of the abstraction-methods plan, wave 4 (scaling). The other lazy

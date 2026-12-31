@@ -24,7 +24,7 @@ from ..catalogue._knowledge import knowledge
 from ..catalogue._records import grid_record
 from ..comparison._core import register
 from ..core import ANY_TRUE_TRANSITIONS, Citation
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 
 #: most transitions used (options["gp_data"]): the regression costs their cube
 GP_DATA = 300
@@ -95,7 +95,7 @@ def _applies(view):
     version="2",
 )
 def _gp_verification_safety(view, ctx):
-    from ..core.oracles import build_oracle_abstraction
+    from ..core.bound.oracles import build_oracle_abstraction
     from ..numerics.gp_confidence import ConfidentGaussianProcess
     from ..numerics.rkhs_regression import RadialKernel
     from .gp_verification import LearnedMap

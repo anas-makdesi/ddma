@@ -81,11 +81,11 @@ from typing import Any
 import numpy as np
 
 from ..core import Box, Citation, DiscreteTime, DiscreteTimeSystem, Guarantee
-from ..core.finite import DeterministicTransitions
-from ..core.guarantees import Assumption, RelationHolds
-from ..core.metrics import WeightedNorm
-from ..core.relations import BallWitness, Distance, InputPoints, Precision, Relation
-from ..core.timedomain import SampledFrom
+from ..core.finite_model.finite import DeterministicTransitions
+from ..core.guarantee.guarantees import Assumption, RelationHolds
+from ..core.relation.metrics import WeightedNorm
+from ..core.relation.relations import BallWitness, Distance, InputPoints, Precision, Relation
+from ..core.system.timedomain import SampledFrom
 
 __all__ = [
     "DelaySystem",
@@ -660,9 +660,9 @@ class DelaySymbolicModel:
         )
 
     def as_abstraction(self, system=None):
-        """The record view (:func:`ddma.core._views.lattice_as_abstraction`) from ``system``
-        (default :meth:`sampled_system`) to this model. Nothing is recomputed."""
-        from ..core._views import lattice_as_abstraction
+        """The record view (:func:`ddma.core.guarantee._views.lattice_as_abstraction`) from
+        ``system`` (default :meth:`sampled_system`) to this model. Nothing is recomputed."""
+        from ..core.guarantee._views import lattice_as_abstraction
 
         return lattice_as_abstraction(
             self, self.sampled_system() if system is None else system,

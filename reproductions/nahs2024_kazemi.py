@@ -31,7 +31,7 @@ from common import save
 from scipy.linalg import expm
 
 from ddma.benchmarks.dcdc_boost import A1, A2, B
-from ddma.core.rectangular import RectangularPartition
+from ddma.core.finite_model.rectangular import RectangularPartition
 from ddma.methods.scenario_growth import (
     FlowLipschitz,
     build_scenario_abstraction,

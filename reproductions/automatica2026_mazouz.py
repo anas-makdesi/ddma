@@ -45,7 +45,7 @@ def both(a, safe, first):
     closed set ``first``; a cell that only shares an edge with it counts."""
     v = find_barrier(a, safe, first, STEPS)
     g = a.abstract.stochastic_transitions().safety_probability(v.safe, STEPS)
-    at = core.random_abstraction._masks(a, first)[1]
+    at = core.finite_model.random_abstraction._masks(a, first)[1]
     return v.probability(STEPS, first), 1 - v.limit, g.lower[at].min(), g.upper[at].min()
 
 

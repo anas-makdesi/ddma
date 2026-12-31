@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from ddma.core import Box, DriftCondition, LinearSystem
-from ddma.core.timedomain import ContinuousTime
+from ddma.core.system.timedomain import ContinuousTime
 from ddma.methods import small_gain as sg
 from ddma.methods.approximate_bisimulation import bisimulation_function
 from ddma.methods.compositional import NetworkSimulationFunction

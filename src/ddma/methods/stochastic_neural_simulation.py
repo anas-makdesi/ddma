@@ -32,15 +32,15 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..core.abstractions import Abstraction, Method
 from ..core.capability import has
-from ..core.decrease import Decrease, run_bound
-from ..core.guarantees import Assumption, Citation, Guarantee, RelationHolds
-from ..core.noise import GaussianNoise
-from ..core.relations import Distance, Precision, Relation
-from ..core.stochastic import StochasticDynamics
-from ..core.supermartingale import LargestOutput
-from ..core.timedomain import TimeScope
+from ..core.certificate.decrease import Decrease, run_bound
+from ..core.certificate.supermartingale import LargestOutput
+from ..core.guarantee.abstractions import Abstraction, Method
+from ..core.guarantee.guarantees import Assumption, Citation, Guarantee, RelationHolds
+from ..core.relation.relations import Distance, Precision, Relation
+from ..core.system.noise import GaussianNoise
+from ..core.system.stochastic import StochasticDynamics
+from ..core.system.timedomain import TimeScope
 from .approximate_bisimulation import LevelSetWitness
 from .network_training import Adam, backward, forward, random_network
 from .neural_network import NeuralNetwork

@@ -10,8 +10,8 @@ from ..catalogue._helpers import _summary
 from ..catalogue._reach import _avoid_boxes, _needs_reach, reach_grid
 from ..comparison._core import register
 from ..core import Citation
-from ..core.builders import Scope
-from ..core.rectangular import RectangularPartition
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.guarantee.builders import Scope
 from .grid_reach import REACH_SOURCE
 from .pac_abstraction_recipe import _no_disturbance
 from .random_exploration import (

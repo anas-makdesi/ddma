@@ -54,8 +54,8 @@ entries were chosen for monotone methods.
 
 import numpy as np
 
-from ..core.sets import UnionSet
-from ..core.statespace import ContinuousTimeSystem
+from ..core.geometry.sets import UnionSet
+from ..core.system.statespace import ContinuousTimeSystem
 from ._record import Benchmark, Box, FiniteSet, Source, Specification
 
 #: the obstacles as (x1 lo, x1 hi, x2 lo, x2 hi), in the order of [rungger2015scotsvehicle]
@@ -446,7 +446,7 @@ def benchmark_course() -> Benchmark:
 
 
 def _register_speed_bound():
-    from ..core.intersample import register_speed_bound
+    from ..core.guarantee.intersample import register_speed_bound
 
     register_speed_bound(dynamics, speed_bound)
 

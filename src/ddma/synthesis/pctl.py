@@ -31,10 +31,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..core.abstractions import Abstraction
 from ..core.capability import has
-from ..core.guarantees import Citation, Guarantee, ValueBounds
-from ..core.random_abstraction import (
+from ..core.finite_model.random_abstraction import (
     APPROXIMATE,
     KIND,
     FiniteStochasticDynamics,
@@ -43,8 +41,10 @@ from ..core.random_abstraction import (
     _covers_inputs,
     _masks,
 )
-from ..core.relations import _single_valued
-from ..core.unlimited import highest_reach, lowest_reach
+from ..core.goal.unlimited import highest_reach, lowest_reach
+from ..core.guarantee.abstractions import Abstraction
+from ..core.guarantee.guarantees import Citation, Guarantee, ValueBounds
+from ..core.relation.relations import _single_valued
 
 __all__ = [
     "FormulaCheck",

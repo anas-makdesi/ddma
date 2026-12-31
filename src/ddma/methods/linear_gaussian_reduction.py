@@ -50,13 +50,13 @@ from typing import Any
 
 import numpy as np
 
-from ..core.abstractions import Abstraction, Method
-from ..core.guarantees import Assumption, Citation, Guarantee, RelationHolds
-from ..core.noise import GaussianNoise
-from ..core.relations import Distance, Precision, Relation
-from ..core.sets import Box
-from ..core.statespace import LinearSystem
-from ..core.stochastic import StochasticSystem
+from ..core.geometry.sets import Box
+from ..core.guarantee.abstractions import Abstraction, Method
+from ..core.guarantee.guarantees import Assumption, Citation, Guarantee, RelationHolds
+from ..core.relation.relations import Distance, Precision, Relation
+from ..core.system.noise import GaussianNoise
+from ..core.system.statespace import LinearSystem
+from ..core.system.stochastic import StochasticSystem
 from .hierarchical_control import LinearInterface, matching_residuals
 
 __all__ = [

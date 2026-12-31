@@ -40,9 +40,9 @@ from typing import Optional
 
 import numpy as np
 
-from ..core.finite import FiniteTransitions, _mask
-from ..core.guarantees import Assumption, Citation, Guarantee, SpecificationSatisfied
-from ..core.rectangular import RectangularPartition
+from ..core.finite_model.finite import FiniteTransitions, _mask
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.guarantee.guarantees import Assumption, Citation, Guarantee, SpecificationSatisfied
 
 __all__ = [
     "GOALS",

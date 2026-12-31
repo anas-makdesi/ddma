@@ -61,11 +61,11 @@ from ..core import (
     RelationHolds,
     SpecificationSatisfied,
 )
-from ..core.finite import ExplicitTransitions
-from ..core.goals import ask_carry_over
-from ..core.partitions import FinitePointPartition
-from ..core.rectangular import RectangularPartition
-from ..core.relations import CellInputs, CellMembership
+from ..core.finite_model.finite import ExplicitTransitions
+from ..core.finite_model.partitions import FinitePointPartition
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.relation.goals import ask_carry_over
+from ..core.relation.relations import CellInputs, CellMembership
 from ..numerics.decision_diagrams import DecisionDiagrams, Diagram
 from .grid_reach import sampled_scope
 
@@ -159,7 +159,8 @@ class Wire:
         lo, hi = np.where(ok, lo, 0.0)[:, None], np.where(ok, hi, 0.0)[:, None]
         ends = self.values if self.edges is None else self.edges
         size = np.maximum(np.maximum(np.abs(lo), np.abs(hi)), np.abs(ends).max())
-        # never less than ddma.core.sets.widen adds: a map may pass through numbers of size 1
+        # never less than ddma.core.geometry.sets.widen adds: a map may pass through numbers of size
+        # 1
         pad = rounding * size + min(rounding, 1e-12)
         if self.edges is None:
             pad = rounding * np.abs(self.values)

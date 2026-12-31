@@ -37,7 +37,7 @@ from ddma.core import (
     GaussianNoise,
     StochasticSystem,
 )
-from ddma.core.rectangular import RectangularPartition
+from ddma.core.finite_model.rectangular import RectangularPartition
 from ddma.methods.wasserstein_abstraction import (
     TransportTransitions,
     WassersteinBall,

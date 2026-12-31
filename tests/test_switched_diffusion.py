@@ -9,7 +9,7 @@ import pytest
 
 import ddma
 from ddma import core
-from ddma.core.noise import _upper_tail
+from ddma.core.system.noise import _upper_tail
 from ddma.methods.switched_diffusion import (
     DiffusionCells,
     SampledSwitchedDiffusion,

@@ -42,17 +42,18 @@ moment.
 
 **Without a time limit** (``horizon=None``) a plan may go through its lines again and again, for
 example "look until the last two looks agree". Checking such a plan is one linear problem on the
-pairs (state, line), solved with a proof by :mod:`ddma.core.unlimited` (R-0095, R-0282). Whether a
-plan with a wanted probability exists cannot be decided in general (`madani2003undecidability`,
-through `bork2020verification`), so there is no search over all plans and no promise that the plan
-is good. ddma improves a table step by step (policy iteration for tables, `hansen1998solving`, Fig.
-2): it computes what every line guarantees, forms for many probabilities of the state the best new
-line in front of the present ones, puts it in the place of a line that it beats in every state, or
-else adds it, and drops the lines that nothing uses. The first table repeats one input for ever, or
-is a plan for some steps whose last lines lead back into the table. The new lines are formed only
-for probabilities that can occur, as in ``"beliefs"``. When probabilities are only known as ranges,
-the search uses one law inside them. The ranges then decide between its plan, the plans it started
-from, each input repeated for ever, and plans for one and three steps.
+pairs (state, line), solved with a proof by :mod:`ddma.core.goal.unlimited` (R-0095, R-0282).
+Whether a plan with a wanted probability exists cannot be decided in general
+(`madani2003undecidability`, through `bork2020verification`), so there is no search over all plans
+and no promise that the plan is good. ddma improves a table step by step (policy iteration for
+tables, `hansen1998solving`, Fig. 2): it computes what every line guarantees, forms for many
+probabilities of the state the best new line in front of the present ones, puts it in the place of a
+line that it beats in every state, or else adds it, and drops the lines that nothing uses. The first
+table repeats one input for ever, or is a plan for some steps whose last lines lead back into the
+table. The new lines are formed only for probabilities that can occur, as in ``"beliefs"``. When
+probabilities are only known as ranges, the search uses one law inside them. The ranges then decide
+between its plan, the plans it started from, each input repeated for ever, and plans for one and
+three steps.
 
 **Drawing at random during the run** is not used. With exactly known probabilities it cannot improve
 the average. With sets it can (R-0234, item 2), so ``best`` compares only plans without it.
@@ -67,10 +68,10 @@ from itertools import product
 
 import numpy as np
 
-from ..core.finite import _mask
-from ..core.finite_stochastic import SUM_TOLERANCE, MarkovTransitions
-from ..core.readings import IntervalReadings, Plan, PlanTransitions, ReadingModel
-from ..core.unlimited import highest_reach, lowest_reach
+from ..core.controller.readings import IntervalReadings, Plan, PlanTransitions, ReadingModel
+from ..core.finite_model.finite import _mask
+from ..core.finite_model.finite_stochastic import SUM_TOLERANCE, MarkovTransitions
+from ..core.goal.unlimited import highest_reach, lowest_reach
 
 __all__ = ["PlanResult", "reach_avoid_plan", "safety_plan"]
 

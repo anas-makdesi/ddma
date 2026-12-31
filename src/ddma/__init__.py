@@ -19,10 +19,14 @@ harness), :mod:`ddma.benchmarks`, :mod:`ddma.numerics` (shared numerics), :mod:`
 (outside tools). The names below are the most used ones, importable from ``ddma``.
 """
 
-from .core.data import TransitionData
-from .core.multiresolution import AdaptiveBoxPartition, BoxPartition, PartitionHierarchy
-from .core.partitions import FinitePointPartition
-from .core.rectangular import ClippedGrid, RectangularPartition, UnboundedGrid
+from .core.bound.data import TransitionData
+from .core.finite_model.multiresolution import (
+    AdaptiveBoxPartition,
+    BoxPartition,
+    PartitionHierarchy,
+)
+from .core.finite_model.partitions import FinitePointPartition
+from .core.finite_model.rectangular import ClippedGrid, RectangularPartition, UnboundedGrid
 from .methods.bounded_derivatives import (
     BoundedDerivativeModel,
     estimate_derivative_bounds,

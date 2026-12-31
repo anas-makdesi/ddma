@@ -1,4 +1,5 @@
-"""Tests for ddma.core.knowledge (controllers that remember their readings, CR-6 step 2)."""
+"""Tests for ddma.core.controller.knowledge (controllers that remember their readings, CR-6 step
+2)."""
 
 import numpy as np
 import pytest

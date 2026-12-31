@@ -11,8 +11,15 @@ from ddma.comparison import Budget, compare, default_budget
 from ddma.comparison._between import _ltl_roles, between_samples_checks, derived_entry
 from ddma.comparison._core import Context, sampled_entry
 from ddma.core import ContinuousTime, LinearSystem
-from ddma.core.intersample import SpeedMargin, erode, grow, speed_bound, speed_margin, walls
-from ddma.core.sets import Box, EmptySet, UnionSet
+from ddma.core.geometry.sets import Box, EmptySet, UnionSet
+from ddma.core.guarantee.intersample import (
+    SpeedMargin,
+    erode,
+    grow,
+    speed_bound,
+    speed_margin,
+    walls,
+)
 
 ON = {"between_samples": "speed_margin"}
 

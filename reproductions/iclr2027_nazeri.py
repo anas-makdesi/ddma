@@ -41,8 +41,8 @@ from pathlib import Path
 import numpy as np
 
 from ddma import core
-from ddma.core.noise import GaussianNoise
-from ddma.core.rectangular import RectangularPartition
+from ddma.core.finite_model.rectangular import RectangularPartition
+from ddma.core.system.noise import GaussianNoise
 from ddma.methods import guided_abstraction as ga
 from ddma.methods.neural_network import NeuralNetwork
 from ddma.methods.policy_training import PolicyOptions, TrainedPolicy, train_policy
@@ -357,9 +357,9 @@ def tube_of(c, guide, margin=None, k=None):
     grid, rng = c.grid(), np.random.default_rng(0)
     target, avoid = c.sets()
     lo, hi = grid.cell_boxes(np.arange(grid.n_cells))
-    stop = core.labels.box_tests(target, lo, hi)[0]
+    stop = core.goal.labels.box_tests(target, lo, hi)[0]
     if avoid is not None:
-        stop |= core.labels.box_tests(avoid, lo, hi)[1]
+        stop |= core.goal.labels.box_tests(avoid, lo, hi)[1]
     return ga.guided_tube(
         c.system(), grid, c.points(), guide, c.starts(grid, rng), margin=margin or c.margin,
         n_inputs=k or c.k, steps=128, rng=rng, stop=stop, periodic=c.periodic,

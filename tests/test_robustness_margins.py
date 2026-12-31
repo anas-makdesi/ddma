@@ -8,7 +8,7 @@ import pytest
 
 import ddma
 from ddma.core import Box, ExplicitTransitions
-from ddma.core.finite import as_finite
+from ddma.core.finite_model.finite import as_finite
 from ddma.methods.frame_abstraction import FrameSymbolicAbstraction
 from ddma.methods.robustness_margins import (
     GOALS,

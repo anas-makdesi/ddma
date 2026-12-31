@@ -16,7 +16,7 @@ ddma's notation table. Reproduction: ``reproductions/cdc2026_makdesi.py``.
 
 import numpy as np
 
-from ..core.statespace import LinearSystem
+from ..core.system.statespace import LinearSystem
 from ._record import Benchmark, Box, Source, Specification
 
 A = np.array([[0.85, -0.25], [0.05, 0.60]])

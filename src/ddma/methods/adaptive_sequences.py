@@ -50,9 +50,9 @@ from functools import cached_property
 import numpy as np
 
 from ..core import Box, Citation, Guarantee
-from ..core.finite import DeterministicTransitions
-from ..core.guarantees import Assumption, RelationHolds, SpecificationSatisfied
-from ..core.relations import BallWitness, Distance, InputPoints, Precision, Relation
+from ..core.finite_model.finite import DeterministicTransitions
+from ..core.guarantee.guarantees import Assumption, RelationHolds, SpecificationSatisfied
+from ..core.relation.relations import BallWitness, Distance, InputPoints, Precision, Relation
 from .input_sequences import _gap, _step
 from .switched_symbolic import SwitchedCertificate
 
@@ -380,7 +380,7 @@ class ControlledPart:
         this part (as :meth:`ddma.methods.switched_symbolic.SwitchedSymbolicModel.
         as_abstraction`). ``mode_inputs`` (m, k): the concrete input that selects each mode."""
         from ..core import SwitchedSystem
-        from ..core._views import lattice_as_abstraction
+        from ..core.guarantee._views import lattice_as_abstraction
 
         m = self.model
         if isinstance(system, SwitchedSystem) and mode_inputs is None:

@@ -2,7 +2,7 @@
 
 A controller reads the state, sets the input and waits. The next reading comes when a
 condition on the state holds, for example when a temperature has changed by half a degree
-(:mod:`ddma.core.events`). :func:`build_event_abstraction` gives the finite model on a grid:
+(:mod:`ddma.core.system.events`). :func:`build_event_abstraction` gives the finite model on a grid:
 for each cell :math:`q` and input :math:`p` the cells in which the step can end, and an
 interval :math:`[\\underline\\tau(q, p), \\overline\\tau(q, p)]` for how long it can last.
 
@@ -28,9 +28,9 @@ from __future__ import annotations
 import numpy as np
 
 from ..core import Citation, Guarantee, SpecificationSatisfied
-from ..core.events import EVENT_RESULT, EVENT_SOURCES, EventRule, event_steps
-from ..core.sets import Box
-from ..core.timedomain import EventTime, SampledFrom, TimeScope
+from ..core.geometry.sets import Box
+from ..core.system.events import EVENT_RESULT, EVENT_SOURCES, EventRule, event_steps
+from ..core.system.timedomain import EventTime, SampledFrom, TimeScope
 from .symbolic import FRR_SOURCE, GridAbstraction, build_box_abstraction
 
 __all__ = ["EventGridAbstraction", "build_event_abstraction"]

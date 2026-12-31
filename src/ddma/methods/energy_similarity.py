@@ -51,7 +51,7 @@ from fractions import Fraction
 
 import numpy as np
 
-from ..core.energy import EnergyBound
+from ..core.relation.energy import EnergyBound
 from ..numerics.certificates import CertificateError
 
 __all__ = ["EnergySimilarity", "check_energy_similarity", "energy_similarity"]
@@ -76,8 +76,8 @@ def _joint(concrete, abstract):
     """The joint system of the source, eqs. (8), (32): x = (x_c, x_a), the output gap C x, the
     inputs (u_c, u_a) through Eu, the disturbance d_c through Ed, the answer d_a through B. The core
     checks the systems (:class:`~ddma.core.RelationError`)."""
-    from ..core.energy import _check_similarity
-    from ..core.statespace import LinearSystem
+    from ..core.relation.energy import _check_similarity
+    from ..core.system.statespace import LinearSystem
 
     states = sum(s.n_x for s in (concrete, abstract) if isinstance(s, LinearSystem))
     any_bound = EnergyBound(1, 1, storage=np.eye(max(states, 1)))
@@ -215,7 +215,7 @@ class EnergySimilarity:
         side of the bound for the held signals without the term of the answer, and ``peak``, its
         bound on the gap at every instant. The answer can move much faster than the instants: its
         energy cannot be read off its samples then."""
-        from ..core.exponential import matrix_exponential
+        from ..core.system.exponential import matrix_exponential
 
         A, B, C, Eu, Ed = _joint(self.concrete, self.abstract)
         t = np.asarray(times, float)

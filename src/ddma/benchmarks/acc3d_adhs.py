@@ -18,7 +18,7 @@ Specification: assume-guarantee contract (8). Reproduction: ``reproductions/adhs
 
 import numpy as np
 
-from ..core.statespace import DiscreteTimeSystem
+from ..core.system.statespace import DiscreteTimeSystem
 from ._record import Benchmark, Box, Source, Specification
 
 T0, M, F0, F1, F2 = 0.5, 1370.0, 51.0, 1.2567, 0.4342

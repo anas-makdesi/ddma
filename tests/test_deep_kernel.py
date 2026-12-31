@@ -5,7 +5,7 @@ import pytest
 from scipy.stats import norm
 
 from ddma import RectangularPartition, core
-from ddma.core.noise import Normal1D, coordinate_range
+from ddma.core.system.noise import Normal1D, coordinate_range
 from ddma.methods.deep_kernel import (
     DeepKernelModel,
     _ErrorTable,

@@ -4,7 +4,7 @@
 - ``ddma.matrix_zonotope.polynomial.safety`` (``invariant_set``): the one-step map of Alg. 5
   as a successor oracle (:class:`~ddma.methods.matrix_zonotope_nonlinear.PolynomialOracle`;
   Thm. 4 with N = 1 from each cell), the grid abstraction of
-  :func:`ddma.core.oracles.build_oracle_abstraction` and the maximal safety controller, on
+  :func:`ddma.core.bound.oracles.build_oracle_abstraction` and the maximal safety controller, on
   the grid and input points of the other box-image methods;
 - ``ddma.matrix_zonotope.polynomial.mean_value.safety``: the same with every box cut by its
   mean value form (R-0092 item 6; standard in interval analysis, not in the source).
@@ -25,7 +25,7 @@ from ..catalogue._knowledge import knowledge
 from ..catalogue._records import grid_record
 from ..comparison._core import register
 from ..core import ANY_TRUE_TRANSITIONS, Citation
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .matrix_zonotope_reachability import SOURCE
 
 #: default number of transitions used (options["mz_data"]): Alg. 5's set of coefficients does
@@ -71,7 +71,7 @@ _COMPLEXITY = Complexity(
 
 
 def _run(view, ctx, mean_value: bool, name: str):
-    from ..core.oracles import build_oracle_abstraction
+    from ..core.bound.oracles import build_oracle_abstraction
     from .matrix_zonotope_nonlinear import (
         MonomialBasis,
         PolynomialOracle,
