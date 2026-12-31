@@ -115,7 +115,7 @@ A promise itself may not say "some day" (see {doc}`composition`), but a joint go
 ## Limits
 
 - *Not implied* means that the promises are too weak, not that the goal fails. Strengthen a promise: the history shows where.
-- For goals about boxes the check is exact. With polytopes it can end with "not decided".
+- For goals about boxes the answer is yes or no. With polytopes the check can end with "not decided". Borders are compared exactly, without a tolerance: keep a small distance between a promise and a set that it should avoid.
 - Discrete time only, and every promise is about the part's own signal.
 - The number of cases grows with the number of parts that one goal names. "At most one of eight cars" is fine. For many more, prove the goal pair by pair. An automaton can name at most 16 sets, a formula any number.
 - With random parts the goal gets the probability that all promises are kept ({func}`~ddma.core.check_contracts`).

@@ -388,7 +388,8 @@ class SatisfiedWithPromises:
 class JointGoalKept:
     """Every run of the network whose external signals keep ``inputs`` and ``disturbances`` meets
     ``goal``, a goal about the signals of several ``parts`` together, because every part keeps its
-    promise and the promises imply the goal (R-0379). With random parts: with probability at least
+    promise and the promises imply the goal (R-0379). A run that stops because its outside can't go
+    on has not lost the goal. With random parts: with probability at least
     ``probability``, up to step ``horizon`` (None: for ever)."""
 
     goal: str

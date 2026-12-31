@@ -372,3 +372,52 @@ def test_the_guide_runs():
     exec(code, ns)
     assert ns["answer"].proven and ns["between"].proven
     assert not ns["weak"].implied and ns["weak"].broken_at == 6
+
+
+# faults that the second independent check found (2026-12-31)
+
+
+def test_sums_that_touch_the_border():
+    """A at 1 and B at 9 keep their promises, and 1 + 9 <= 10: rounding must not hide it."""
+    for a, b in itertools.product(range(1, 12), repeat=2):
+        promises = {"A": Box([a], [40]), "B": Box([b], [40])}
+        low = Polytope([[1, 1]], [a + b])
+        weak = check_joint_goal(promises, "!low", {"low": low})
+        assert not weak.implied and weak.broken_at == 0
+        assert weak.history["A"][0] == a and weak.history["B"][0] == b
+        below = Polytope([[1, 1]], [np.nextafter(a + b, 0)])
+        assert check_joint_goal(promises, "!low", {"low": below}).implied
+
+
+@pytest.mark.parametrize("size", [1e-170, 1e-14, 1.0, 1e160])
+def test_the_size_of_a_row_does_not_matter(size):
+    """x_A - x_B <= -5 never holds for values in [0, 1]; the second row changes nothing."""
+    unit = {"A": Box([0], [1]), "B": Box([0], [1])}
+    far = Polytope(np.array([[1, -1], [1, -1]]) * size, np.array([-5, 100]) * size)
+    answer = check_joint_goal(unit, "far", {"far": far})
+    assert not answer.implied and answer.broken_at == 0
+    assert check_joint_goal(unit, "!far", {"far": far}).implied
+
+
+def test_a_run_that_stops_can_lose_the_goal():
+    """The outside may be high once and then can't go on. The part copies it, so it is high at step
+    1. No endless run does this, but the run up to step 1 does."""
+    low, high = Box([0], [1]), Box([2], [3])
+    outside = Promise((((low, 1), (high, 2)), ((low, 1),), ()))
+    promise = Promise((((low, 1),), ((low, 3), (high, 2)), (), ((low, 3),)))
+    copy = LinearSystem(
+        [[0.0]], E=[[1.0]], state_space=Box([0], [3]), input_space=Box([], []),
+        disturbance=Box([0], [3]), initial=low,
+    )  # fmt: skip
+    net = interconnect(
+        [copy], names="A", reads="state", contracts=[Contract(promise, disturbances=outside)]
+    )
+    answer = prove_joint_goal(net, "!high", {"high": {"A": high}}, disturbances=outside)
+    assert answer.report.proven and not answer.proven
+    assert answer.broken_at == 1
+    assert check_joint_goal({"A": promise}, "!high", {"high": {"A": high}}).implied
+
+
+def test_two_parts_with_the_same_name():
+    with pytest.raises(ValueError, match="same name"):
+        check_joint_goal({1: Box([0], [1]), "1": Box([5], [6])}, "a", {"a": {"1": Box([0], [1])}})

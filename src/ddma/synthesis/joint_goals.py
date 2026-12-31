@@ -8,7 +8,7 @@ network (:func:`ddma.core.check_contracts`) and then gives the guarantee for the
 
 That a goal of the whole follows when the promises of the parts imply it is published: the
 Composition Theorem of Abadi and Lamport (1995, `abadi1995conjoining`), Thm. 3, hypothesis 2(b); for
-tubes around one plan for all agents `majumdar2021multiagent`, Thm. 3.1. "Imply" is a question
+tubes around one plan for all agents `majumdar2021symbolic`, Thm. 3.1. "Imply" is a question
 about languages: is there a history that keeps every promise and misses the goal? The monitors of
 the promises and the automaton of the goal run side by side (`baier2008principles`, Sec. 4.2), and
 :mod:`ddma.synthesis.emptiness` looks for such a run [elementary; R-0379].
@@ -28,6 +28,7 @@ import itertools
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
+from fractions import Fraction
 
 import numpy as np
 
@@ -43,7 +44,6 @@ from .emptiness import accepting_lasso, accepting_states
 
 __all__ = ["JointGoalAnswer", "check_joint_goal", "prove_joint_goal"]
 
-_TOL = 1e-12  # the tolerance of ddma.core.network.contracts
 #: combinations of cases looked at before the check gives up ("not decided")
 MAX_CASES = 500_000
 #: linear programs solved, and cases kept per edge, while looking for a history in numbers
@@ -115,7 +115,7 @@ class _Sets:
         self.names, self.dims = names, dims
         self.at = np.cumsum([0, *dims])
         self.boxes: list = [{} for _ in names]  # part -> proposition -> Box
-        self.joint: dict = {}  # proposition -> Polytope
+        self.joint: dict = {}  # proposition -> _Rows
         missing = sorted(set(used) - set(sets))
         if missing:
             raise ValueError(f"propositions without a set: {missing}")
@@ -126,7 +126,7 @@ class _Sets:
             elif isinstance(S, Polytope):
                 if S.dim != self.at[-1]:
                     raise ValueError(f"the set {a!r} must have dimension {self.at[-1]}")
-                self.joint[a] = _rows(S)
+                self.joint[a] = _Rows(S)
             elif isinstance(S, Box) and S.dim == self.at[-1]:
                 parts = {
                     n: Box(S.lo[i:j], S.hi[i:j])
@@ -152,17 +152,12 @@ class _Sets:
 
     def needed(self) -> list:
         """The parts that the goal speaks about."""
-        out = {i for i, boxes in enumerate(self.boxes) if boxes}
-        for H, _ in self.joint.values():
-            out |= {i for i in range(len(self.names)) if H[:, self.at[i] : self.at[i + 1]].any()}
-        return sorted(out)
+        return sorted(self.compared() | {i for i, boxes in enumerate(self.boxes) if boxes})
 
     def compared(self) -> set:
         """The parts that appear in a polytope: there the exact region of a value matters."""
-        out = set()
-        for H, _ in self.joint.values():
-            out |= {i for i in range(len(self.names)) if H[:, self.at[i] : self.at[i + 1]].any()}
-        return out
+        used = {j for P in self.joint.values() for terms, _ in P.exact for j, _ in terms}
+        return {int(np.searchsorted(self.at, j, side="right")) - 1 for j in used}
 
     def letter(self, v) -> frozenset:
         """The propositions that hold at the joint value ``v``."""
@@ -175,21 +170,64 @@ class _Sets:
                 if a in b
             )
         }
-        return frozenset(out | {a for a, (H, k) in self.joint.items() if np.all(H @ v <= k)})
+        return frozenset(out | {a for a, P in self.joint.items() if P.holds(v)})
 
 
 def _is_whole(B: Box) -> bool:
     return bool(np.all(np.isneginf(B.lo)) and np.all(np.isposinf(B.hi)))
 
 
-def _rows(P: Polytope) -> tuple:
-    H, k = np.asarray(P.H, float), np.asarray(P.k, float)
-    if P.H_eq is not None and len(P.H_eq):
-        E, e = np.asarray(P.H_eq, float), np.asarray(P.k_eq, float)
-        H, k = np.vstack([H, E, -E]), np.concatenate([k, e, -e])
-    size = np.linalg.norm(H, axis=1)  # rows of length 1: the tolerance is then a distance
-    size = np.where(size > 0, size, 1.0)
-    return H / size[:, None], k / size
+class _Rows:
+    """The inequalities of a polytope: ``exact`` in fractions, which decide everything, and ``H``,
+    ``k`` with rows of length about 1 for the linear program, which only proposes values.
+
+    A comparison in floating point can be wrong at a border, and also by a lot when the numbers are
+    very small or very large."""
+
+    def __init__(self, P: Polytope):
+        H, k = np.asarray(P.H, float), np.asarray(P.k, float)
+        if P.H_eq is not None and len(P.H_eq):
+            E, e = np.asarray(P.H_eq, float), np.asarray(P.k_eq, float)
+            H, k = np.vstack([H, E, -E]), np.concatenate([k, e, -e])
+        if not np.isfinite(H).all() or not np.isfinite(k).all():
+            raise ValueError("a polytope in the goal needs finite numbers")
+        self.exact = [
+            ([(int(j), Fraction(float(h[j]))) for j in np.flatnonzero(h)], Fraction(float(b)))
+            for h, b in zip(H, k)
+        ]
+        size = np.abs(H).max(axis=1, initial=0.0)
+        size = np.where(size > 0, size, 1.0)
+        with np.errstate(over="ignore", under="ignore"):
+            self.H, self.k = H / size[:, None], np.clip(k / size, -1e300, 1e300)
+
+    def holds(self, v) -> bool:
+        """Is the value ``v`` in the polytope?"""
+        return all(sum(h * Fraction(float(v[j])) for j, h in terms) <= k for terms, k in self.exact)
+
+    def on(self, R: Region) -> bool | None:
+        """True when every value of ``R`` is in the polytope, False when none is; None: open."""
+        every = True
+        for terms, k in self.exact:
+            low = _extreme(terms, R, -1)
+            if low is not None and (low[0] > k or (low[0] == k and not low[1])):
+                return False
+            high = _extreme(terms, R, 1)
+            every = every and high is not None and high[0] <= k
+        return True if every else None
+
+
+def _extreme(terms, R: Region, sign: int):
+    """The largest (``sign`` 1) or smallest (-1) value of a linear term on ``R``, and whether a
+    value of ``R`` takes it; None when there is no limit."""
+    total, taken = Fraction(0), True
+    for j, h in terms:
+        upper = (h > 0) == (sign > 0)
+        end = float(R.hi[j] if upper else R.lo[j])
+        if not math.isfinite(end):
+            return None
+        total += h * Fraction(end)
+        taken = taken and not bool(R.hi_open[j] if upper else R.lo_open[j])
+    return total, taken
 
 
 # ------------------------------------------------------------------------------- cases of a part
@@ -244,18 +282,6 @@ def _point(R: Region) -> np.ndarray:
     return np.where(low & high, mid, one)
 
 
-def _values(H, k, R: Region) -> tuple:
-    """Per row of ``H v <= k`` whether it holds for every ``v`` in ``R``, and whether it holds for
-    none. A row that holds up to 1e-12 counts as holding, as in ddma.core.network.contracts."""
-    low, high = np.where(H > 0, R.lo, R.hi), np.where(H > 0, R.hi, R.lo)
-    low_open = np.where(H > 0, R.lo_open, R.hi_open)
-    used = H != 0
-    lo = np.sum(np.where(used, H * np.where(used, low, 0.0), 0.0), axis=1)
-    hi = np.sum(np.where(used, H * np.where(used, high, 0.0), 0.0), axis=1)
-    never = (lo > k) | ((lo == k) & np.any(used & low_open, axis=1))
-    return hi <= k + _TOL, never
-
-
 def _find_point(sets: _Sets, R: Region, letter: frozenset, budget: list):
     """A joint value in ``R`` at which exactly the polytopes in ``letter`` hold, far from all
     borders, or None. The linear program only proposes it; the caller tests the numbers."""
@@ -271,17 +297,17 @@ def _find_point(sets: _Sets, R: Region, letter: frozenset, budget: list):
             if np.isfinite(side):
                 rows.append(np.r_[np.where(np.arange(n) == j, sign, 0.0), 0.0 if flat[j] else 1.0])
                 rhs.append(sign * side)
-    for choice in itertools.product(*(range(len(k)) for _, k in outside)):
+    for choice in itertools.product(*(range(len(P.k)) for P in outside)):
         if budget[0] <= 0:
             return None
         budget[0] -= 1
         A, b = list(rows), list(rhs)
-        for H, k in inside:
-            A += [np.r_[h, 1.0] for h in H]
-            b += list(k)
-        for (H, k), r in zip(outside, choice):
-            A.append(np.r_[-H[r], 1.0])
-            b.append(-k[r])
+        for P in inside:
+            A += [np.r_[h, 1.0] for h in P.H]
+            b += list(P.k)
+        for P, r in zip(outside, choice):
+            A.append(np.r_[-P.H[r], 1.0])
+            b.append(-P.k[r])
         A.append(np.r_[np.zeros(n), 1.0])
         b.append(1.0)
         try:
@@ -385,7 +411,9 @@ def check_joint_goal(promises: Mapping, goal, sets: Mapping) -> JointGoalAnswer:
 
     This is about the promises only; that the parts keep them is a separate proof
     (:func:`prove_joint_goal` makes both). Only histories count that can go on for ever while the
-    promises are kept. Without polytopes the answer is exact, unless there are too many cases."""
+    promises are kept. All comparisons are exact for the numbers as the computer stores them, with
+    no tolerance. Without polytopes the answer is yes or no, unless there are too many cases or two
+    borders are next to each other in floating point."""
     if not promises:
         raise ValueError("give at least one promise")
     return _check(promises, _goal_automaton(goal), sets, endless=True)
@@ -395,6 +423,8 @@ def _check(promises: Mapping, A: Automaton, sets: Mapping, endless: bool) -> Joi
     """``endless``: only histories count that can go on for ever while the promises are kept.
     Without it every finite history counts, for promises that are only proven up to a step."""
     names = [str(n) for n in promises]
+    if len(set(names)) < len(names):
+        raise ValueError("two parts have the same name")
     Ps = [as_promise(P) for P in promises.values()]
     S = _Sets(names, [P.dim for P in Ps], sets, A.aps)
     for n, P in zip(names, Ps):
@@ -500,12 +530,12 @@ def _letters(S: _Sets, need, cases, R: Region):
         for a in S.boxes[i]:
             held[a] = held.get(a, True) and a in c.inside
     fixed, open_ = {a for a, yes in held.items() if yes}, []
-    for a, (H, k) in S.joint.items():
-        always, never = _values(H, k, R)
-        if always.all():
-            fixed.add(a)
-        elif not never.any():
+    for a, P in S.joint.items():
+        holds = P.on(R)
+        if holds is None:
             open_.append(a)
+        elif holds:
+            fixed.add(a)
     for bits in itertools.product((False, True), repeat=len(open_)):
         yield frozenset(fixed | {a for a, b in zip(open_, bits) if b}), not open_
 
@@ -559,7 +589,10 @@ def prove_joint_goal(
 
     With random parts the goal gets the probability with which all promises are kept
     (:func:`~ddma.core.check_contracts`). If that holds up to a step only, the goal must be one that
-    a run loses at some step (acceptance ``t``), and it is proven up to that step."""
+    a run loses at some step (acceptance ``t``), and it is proven up to that step.
+
+    What the contracts assume about the outside may allow histories that can't go on. Then the goal
+    must also not be lost in any finite history that keeps the promises."""
     A = _goal_automaton(goal)
     cs = _contracts_of(net, contracts)
     promises = {
@@ -568,7 +601,12 @@ def prove_joint_goal(
     }
     report = net.check_contracts(contracts, inputs=inputs, disturbances=disturbances, **options)
     kept = None if report.guarantee is None else report.guarantee.claim
-    answer = _check(promises, A, sets, endless=kept is None or kept.horizon is None)
+    # a run may stop when its outside can't go on; then finite histories count as well
+    goes_on = kept is None or kept.horizon is None
+    for outside in () if kept is None else (kept.inputs, kept.disturbances):
+        if isinstance(outside, Promise) and _endless(outside) != set(outside.reachable()):
+            goes_on = False
+    answer = _check(promises, A, sets, endless=goes_on)
     answer.report = report
     if not answer.implied:
         return answer
