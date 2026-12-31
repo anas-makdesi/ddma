@@ -181,6 +181,11 @@ class _Reader:
                 "nothing is proven for a single state"
             )
         self.finite = as_finite(model)
+        if getattr(self.base, "estimator", None) is not None:
+            raise TypeError(
+                "late or lost readings change the estimate itself; a grid of estimates "
+                "(build_estimate_abstraction) does not cover them"
+            )
         wit = getattr(getattr(self.base, "relation", None), "witness", None)
         self.witness = wit if hasattr(wit, "reading_cell") else None  # a grid of reading cells
         self.seen = seen_by(model)
