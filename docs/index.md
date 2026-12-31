@@ -94,6 +94,7 @@ guides/benchmarks
 guides/comparison
 guides/composition
 guides/hybrid
+guides/heated-rod
 guides/certificates
 guides/planning
 guides/constants
