@@ -536,3 +536,45 @@ def test_a_rule_that_stops_is_no_crash():
     with pytest.raises(PlanNotProven, match="bounded sets") as e:
         check_plan(s, SetPlan([Box([0], [np.inf]), Box([0], [np.inf])], [[0.0]]))
     assert e.value.step == 0
+
+
+def only_here(x):
+    return SetPlan([Box(x, x)], [])
+
+
+def test_a_far_limit_does_not_widen_the_end():
+    s, _ = plain(X=1e9)
+    V = MaxAffine.distance([0.0])
+    end = check_certificate(s, V, barrier_decrease(1.8), AffineFeedback([[-1.0]], [1.6]))
+    with pytest.raises(CertificateNotProven, match="more than a rounding error"):
+        PlanningController(s, only_here, end, Box([-1e9], [1.0]))  # 1.8 is not below 1
+    s = LinearSystem(s.A, s.B, s.state_space, Box([-1e9], [1.0]), E=s.E, disturbance=s.disturbance)
+    end = check_certificate(s, V, barrier_decrease(1.8), AffineFeedback([[-1.0]], [0.0]))
+    with pytest.raises(CertificateNotProven, match="input"):  # the input 1.8 is not below 1
+        PlanningController(s, only_here, end)
+
+
+def test_with_tol_0_a_start_just_outside_the_end_is_refused():
+    s, end = plain()
+    near = [[1.0], [1.0 + 5e-10]]
+    assert list(PlanningController(s, only_here, end).starts.contains(near)) == [True, True]
+    strict = PlanningController(s, only_here, end, tol=0)
+    assert not strict.guarantee.conditional()
+    assert list(strict.starts.contains(near)) == [True, False]
+    V = MaxAffine([[1.0], [-1.0]], [1e9, 1e9])  # at most 1e9 + 1 for |x| <= 1
+    s, _ = plain(w=0.0)
+    end = check_certificate(s, V, barrier_decrease(1e9 + 1), AffineFeedback([[-1.9]], [0.0]))
+    for tol in (0, 1e-9):
+        assert not PlanningController(s, only_here, end, tol=tol).starts.contains([1.9])
+
+
+def test_a_union_can_be_reached_after_cutting():
+    s = LinearSystem([[1.0]], [[1.0]], Box([-9], [9]), Box([-1], [1]))
+    after = UnionSet([Box([-0.5], [1.0]), Box([0.9], [2.5])])
+    assert check_plan(s, SetPlan([Box([0], [2]), after], [[0.0]])).used == ("boxes",)
+
+
+def test_an_empty_first_set_with_a_rule():
+    nothing = Polytope([[1.0], [-1.0]], [0, -1])
+    with pytest.raises(PlanNotProven, match="empty"):
+        check_plan(room(), SetPlan([nothing, Box([0], [1])], [[0.0]]))

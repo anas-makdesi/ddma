@@ -38,6 +38,7 @@ import copy
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
+from functools import cached_property
 from typing import Any, NamedTuple, Protocol, runtime_checkable
 
 import numpy as np
@@ -69,7 +70,7 @@ from .guarantees import (
     SatisfiedForSteps,
     SpecificationSatisfied,
 )
-from .polytope import as_polytope
+from .polytope import Polytope, as_polytope
 from .sets import Box, FiniteSet, UnionSet
 from .statespace import LinearSystem
 from .timedomain import is_discrete_time, time_scope
@@ -360,7 +361,11 @@ def _linear_rule(step: PlanStep) -> StepResult:
         slacks["next"] = min(slacks["next"], nxt)
         slacks["input"] = min(slacks["input"], float(np.min(room, initial=math.inf)))
         proven = proven and ok and bool(np.all(room >= -step.tol * np.abs(k_u)))
-    return StepResult(slacks, proven, "linear programs whose bounds are evaluated exactly", True)
+    # a union may be reached part by part after cutting, and other disturbance sets were enlarged
+    W = getattr(step.system.disturbance, "support", None) if step.system.n_w else None
+    exact = len(_members(step.after)) == 1 and isinstance(W, (type(None), Box, Polytope))
+    note = "linear programs whose bounds are evaluated exactly"
+    return StepResult(slacks, proven, note, exact)
 
 
 # ------------------------------------------------------------------------------------------ boxes
@@ -572,7 +577,9 @@ class SafeEnd:
             refused = None
             for T in (None,) if safe is None else _members(safe):
                 try:
-                    proofs.append(self.certificate.safety(T, self.level, start=M))
+                    proofs.append(
+                        self._only_rounding(self.certificate.safety(T, self.level, start=M))
+                    )
                     break
                 except CertificateNotProven as e:
                     refused = e
@@ -585,6 +592,33 @@ class SafeEnd:
             depends_on=tuple(proofs), time_scope=time_scope(system),
             note="one proof for each part of the set",
         )  # fmt: skip
+
+    @cached_property
+    def _size(self) -> float:
+        """The largest finite coordinate or input in the set."""
+        c, one = self.certificate, np.eye(self.certificate.problem.n)
+        level = c.problem.numbers.level if self.level is None else float(self.level)
+        top = c._largest_on(np.vstack([one, -one]), level)
+        ends = [top]
+        if np.all(np.isfinite(top)) and hasattr(c.problem.controller, "bounds"):
+            none = np.zeros((1, 0))
+            lo, hi = -top[None, len(one) :], top[None, : len(one)]
+            ends += [np.ravel(u) for u in c.problem.controller.bounds(lo, hi, none, none)]
+        ends = np.abs(np.concatenate(ends))
+        return float(np.max(ends[np.isfinite(ends)], initial=0.0))
+
+    def _only_rounding(self, g: Guarantee) -> Guarantee:
+        """The allowance of a certificate grows with far limits, such as -1e9, and with the values
+        of V. Here a miss must be small against the states and inputs of the set itself."""
+        allowed = max(TOL, self.certificate.problem.tol) * self._size
+        for a in g.assumptions:
+            for name, miss in a.parameters.items() if a.name == "rounding" else ():
+                if miss > allowed:
+                    raise CertificateNotProven(
+                        f"the end misses a condition ({name}) by {miss:.2g}, which is more than a "
+                        "rounding error"
+                    )
+        return g
 
     def contains(self, x) -> bool:
         """Whether :math:`V(x) \\le \\ell`, up to a rounding error."""
@@ -759,8 +793,6 @@ def check_plan(
     X = system.state_space
     if plan.sets[0].dim != X.dim:
         raise ValueError(f"the plan has {plan.sets[0].dim} coordinates, the state {X.dim}")
-    for k, r in enumerate(plan.rules):
-        _check_rule(system, plan.sets[k], r, k)
     slacks, miss = [], {}
 
     def note_miss(k, found):
@@ -784,6 +816,8 @@ def check_plan(
                 )  # fmt: skip
         slacks.append(found)
         note_miss(k, found)
+    for k, r in enumerate(plan.rules):
+        _check_rule(system, plan.sets[k], r, k)
     used, notes = [], []
     for k, r in enumerate(plan.rules):
         step = PlanStep(system, plan.sets[k], plan.sets[k + 1], r, tol)
@@ -935,8 +969,8 @@ class PlanningController:
                 self.system, plan, self.safe, self.end, tol=self.tol, **self.options
             )
             proven.answer(x)
-            if not self.tol and _rounded_sets(plan.sets[1:]):
-                return None, "tol is 0, and the plan has sets that are read with rounding"
+            if proven.guarantee.conditional() and not self.guarantee.conditional():
+                return None, "the plan needs an allowance for rounding, and tol is 0"
         except PlanNotProven as e:
             return None, f"the plan was not proven: {e}"
         except Exception as e:  # noqa: BLE001
