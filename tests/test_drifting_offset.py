@@ -309,9 +309,38 @@ def test_a_lost_measurement_starts_a_new_run():
     """Two steps must not be read as one: 0.45 after two steps says little about the offset."""
     control = OffsetController(OffsetPlanner(line(), steps=2, K=[[-1.0]]))
     u = control.step([0.0]).input[0]
-    with pytest.raises(ValueError, match="finite"):
-        control.step([np.nan])
-    assert ends(control.step([u + 0.45]).known) == pytest.approx([-0.5, 0.5])
+    for wrong in ([np.nan], ["n/a"], [10**400], [0.0, 0.0]):
+        with pytest.raises((ValueError, OverflowError)):
+            control.step(wrong)
+        assert ends(control.step([u + 0.45]).known) == pytest.approx([-0.5, 0.5])
+
+    def stop(*_):
+        raise KeyboardInterrupt
+
+    solve, control.planner.plan = control.planner.plan, stop
+    with pytest.raises(KeyboardInterrupt):
+        control.step([0.4])
+    control.planner.plan = solve
+    assert ends(control.step([0.4]).known) == pytest.approx([-0.5, 0.5])
+
+
+def test_a_change_with_0_at_its_border():
+    """Corners give rows with rounding errors such as -7e-18; 0 still belongs to the set."""
+    s = LinearSystem(np.eye(2) * 0.5, np.eye(2), Box([-9, -9], [9, 9]), Box([-1, -1], [1, 1]),
+                     E=np.eye(2), disturbance=Box([-0.1] * 2, [0.1] * 2))  # fmt: skip
+    omega, rng = Box([-0.5] * 2, [0.5] * 2), np.random.default_rng(0)
+    sets = [[[0, 0], [0.05, 0.02]], [[0, 0], [0.05, 0.03], [0.02, 0.07]]]
+    sets += [np.vstack([[0, 0], rng.uniform(-0.1, 0.1, (n, 2))]) for n in (1, 2) for _ in range(20)]
+    for corners in sets:
+        m = OffsetModel(s, omega, Polytope.from_vertices(np.array(corners, float)))
+        assert np.all(m._known[2] >= 0)
+    for corners in ([[1e-6, 0], [0.05, 0.02]], [[0.01, 0.01], [0.05, 0.03], [0.02, 0.07]]):
+        with pytest.raises(ValueError, match="stay"):
+            OffsetModel(s, omega, Polytope.from_vertices(np.array(corners, float)))
+    free = LinearSystem([[0.5]], [[1.0]], Box([-np.inf], [np.inf]), Box([-np.inf], [np.inf]),
+                        E=[[1.0]], disturbance=Box([-0.1], [0.1]))  # fmt: skip
+    with pytest.raises(CertificateNotProven, match="no limits"):
+        OffsetPlanner(OffsetModel(free, Box([0], [1]), Box([0], [0.1])))
 
 
 def test_limits_on_one_side_only():

@@ -135,7 +135,9 @@ class OffsetModel:
             P = as_polytope(S)
             if P.is_empty() or not P.is_bounded():
                 raise ValueError(f"the set of {name} must be bounded and not empty")
-        if np.any(_rows(self.change, p)[1] < 0):
+        H, k = _rows(self.change, p)
+        far = np.abs(_largest(np.vstack([np.eye(p), -np.eye(p)]), self.change))
+        if np.any(k < -1e-12 * np.abs(H) @ np.maximum(*np.split(far, 2))):  # up to rounding
             # else some direction grows in every step, and no offset stays in a bounded set
             raise ValueError("the offset must be allowed to stay as it is: put 0 into change")
         E.setflags(write=False)
@@ -168,7 +170,7 @@ class OffsetModel:
         H, k = _rows(self.offsets, self.offsets.dim)
         used = np.flatnonzero(np.any(self.E != 0, axis=1))
         D = np.vstack([self.E[used], -self.E[used]])
-        sides, grow = _largest(D, self.offsets), _largest(D, self.change)
+        sides, grow = _largest(D, self.offsets), np.maximum(_largest(D, self.change), 0)
         data = np.r_[np.zeros(len(k), bool), np.ones(len(D), bool)]
         return np.vstack([H, D]), np.r_[k, sides], np.r_[0 * k, grow], data, used
 
@@ -421,6 +423,8 @@ class OffsetPlanner:
             H, k = _useful(np.vstack([rows, Hu @ self.K]), np.r_[sides, ku - Hu @ k0])
         except ValueError as exc:
             raise CertificateNotProven("the limits leave no room for an end set") from exc
+        if not len(k):
+            raise CertificateNotProven("there are no limits, so there is nothing to keep")
         E = _kept_set(A_K, drift, H, k - 1e-9 * np.abs(k), push)
         centre, room = _deepest(E)
         V = MaxAffine(E.H / room[:, None], -(E.H @ centre) / room)
@@ -490,7 +494,7 @@ class OffsetPlanner:
             weights.append((Y, row))
         parts = [_root(W) * d for W, d in
                  ((self.Q, sx), (self.R, su), (self.P, sx))]  # fmt: skip
-        big = max(np.linalg.norm(p) for p in parts)
+        big = max(np.linalg.norm(p) for p in parts) or 1.0
         xs, us = self.x_s / sx, self.u_s / su
         cost = cp.sum_squares(parts[2] / big @ (x[N] - xs))
         for k in range(N):
@@ -752,28 +756,31 @@ class OffsetController:
 
     def step(self, x) -> OffsetStep:
         """The input for the measured state ``x``. Raises :class:`~ddma.core.NoSafePlan` when there
-        is no plan at the first step, or after a step that nothing explains. A state that is
-        not finite raises ValueError and starts a new run."""
+        is no plan at the first step, or after a step that nothing explains. After any
+        error a new run starts, with nothing known but the limits."""
         s = self.planner.model.system
+        known, before, last = self.known, self._before, self._plan
+        # If this call ends without an input, whatever the reason, the next state is not one step
+        # after the last one. So everything is forgotten first, and kept again at the end.
+        self.reset()
         x = np.array(x, float).reshape(-1)
         if x.shape != (s.n_x,) or not np.all(np.isfinite(x)):
-            self.reset()  # the next state is not one step after the last one
             raise ValueError(f"the state must be {s.n_x} finite numbers")
         unexpected, old = False, None
-        if self._before is not None:
-            x0, u0 = self._before
+        if before is not None:
+            x0, u0 = before
             try:
-                known = self.known.after(x0, u0, x)
-                old = self._plan
+                known = known.after(x0, u0, x)
+                old = last
                 if old is not None and old.steps:
                     old = old.rest(x - (s.A @ x0 + s.B @ u0 + s.c))
             except OffsetAlarm:
                 unexpected, known = True, self.planner.model.start()
-            self.known = known if self.adapt else self.planner.model.start()
-        self._before = None  # a step without an input is not a step
+        if not self.adapt:
+            known = self.planner.model.start()
         why = ""
         try:
-            new = self.planner.plan(x, self.known)
+            new = self.planner.plan(x, known)
         except Exception as e:  # noqa: BLE001 - the old plan is still right
             new, why = None, f"the solver failed: {type(e).__name__}: {e}"
         if new is not None:
@@ -785,15 +792,14 @@ class OffsetController:
                 source = "end"
                 H, k = self.planner._end_rows  # without the allowance of SafeEnd.contains
                 if old is None and not np.all(H @ x <= k):
-                    self._plan = None
                     raise NoSafePlan(f"{why}, and there is no old one")
         u = plan.v[0] if source != "end" else self._end.answer(x)
         if isinstance(s.input_space, Box):  # by less than a rounding error
             u = np.clip(u, s.input_space.lo, s.input_space.hi)
         if source == "end":
             plan = HistoryPlan(np.zeros((0, s.n_u)), np.zeros((0, 0, s.n_u, s.n_x)))
-        self._plan, self._before = plan, (x, np.array(u, float))
-        return OffsetStep(np.array(u, float), source, self.known, plan, why, unexpected)
+        self.known, self._plan, self._before = known, plan, (x, np.array(u, float))
+        return OffsetStep(np.array(u, float), source, known, plan, why, unexpected)
 
     def act(self, x) -> np.ndarray:
         """The input for the state ``x`` (:meth:`step`)."""
