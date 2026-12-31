@@ -37,8 +37,10 @@ from ddma.methods.embedding import EmbeddingSystem, natural_inclusion
 from ddma.methods.monotone_mpc import BoxPlanner
 
 HORIZON, STEPS = 35, 75
-#: the cuts of Sec. V: 32, 16 and 4 pieces. State i of kind j has the number j * tanks + i
-CUTS = {1: [(4, 2), (2, 2), (3, 4), (0, 2)], 3: [(0, 4), (9, 4)], 5: [(15, 4)]}
+#: the cuts of the authors' scripts: 32, 16 and 4 pieces. State i of kind j has the number
+#: j * tanks + i. For one tank the text of Sec. V says 4 parts in c_S and 2 in c_A; the script does
+#: it the other way round, which gives much cheaper plans
+CUTS = {1: [(4, 2), (2, 2), (3, 2), (0, 4)], 3: [(0, 4), (9, 4)], 5: [(15, 4)]}
 #: constant disturbances (k1, k2, dH1, dH2): "worst" has the fastest reactions and the most heat
 SCENARIOS = {
     "worst": [2.6, 2.6, -130.0, -65.0],

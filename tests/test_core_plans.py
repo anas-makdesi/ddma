@@ -28,6 +28,7 @@ from ddma.core import (
     Polytope,
     SafeEnd,
     SetPlan,
+    SystemSchedule,
     UnionSet,
     Zonotope,
     barrier_decrease,
@@ -711,6 +712,44 @@ def test_the_first_set_is_named_when_the_plan_returns_to_it():
     small = Box([-0.4] * 2, [0.4] * 2)
     plan = SetPlan([Z, small], [[0.0, 0.0]], loop=0)
     assert "rounded_set" in [a.name for a in check_plan(shrink, plan).guarantee.assumptions]
+
+
+def test_a_plan_that_returns_needs_a_system_that_stays_the_same():
+    """The second system pushes twice as hard: the first one keeps [-1, 1], the second does not."""
+    harder = LinearSystem(
+        [[2.0]], [[1.0]], Box([-8], [8]), Box([-4], [4]), E=[[1.0]], disturbance=Box([-0.8], [0.8])
+    )
+    for schedule in (SystemSchedule([DOUBLE] * 3, after=harder), SystemSchedule([], after=DOUBLE),
+                     SystemSchedule([DOUBLE] * 9)):  # fmt: skip
+        with pytest.raises(ValueError, match="stays the same"):
+            check_plan(schedule, returning())
+        with pytest.raises(ValueError, match="safe end"):
+            PlanningController(schedule, lambda x, t: returning())
+    controller = PlanningController(DOUBLE, lambda x: returning() if x[0] == 1.5 else None)
+    controller.act([1.5])
+    with pytest.raises(ValueError, match="safe end"):
+        controller.update(SystemSchedule([], after=harder))
+    assert controller.system is DOUBLE and controller.step([0.3]).source == "old"
+    # a better description that stays the same: the old plan is still proven
+    calm = LinearSystem(
+        [[2.0]], [[1.0]], Box([-8], [8]), Box([-4], [4]), E=[[1.0]], disturbance=Box([-0.1], [0.1])
+    )
+    controller.update(calm)
+    assert controller.system is calm and controller.step([0.3]).source == "old"
+    controller.update(harder, keep_plan=False)  # the old description was wrong
+    with pytest.raises(NoSafePlan):
+        controller.step([0.3])
+
+
+def test_a_schedule_refuses_a_returning_plan_and_keeps_the_end():
+    system = room()
+    set_ = Box([11.0], [11.5])  # 0.8 x + 2.3 +- 0.5 gives [10.6, 12]: only the kind of plan counts
+    plan = SetPlan([set_, set_], [[2.3]], loop=0)
+    controller = PlanningController(
+        SystemSchedule(after=system), lambda x, t: plan, kept(system), SAFE
+    )
+    new, why = controller.propose([11.2])
+    assert new is None and "stays the same" in why
 
 
 def test_a_planner_is_told_the_inputs_and_the_new_run():
