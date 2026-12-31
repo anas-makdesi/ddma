@@ -46,6 +46,8 @@ __all__ = ["JointGoalAnswer", "check_joint_goal", "prove_joint_goal"]
 _TOL = 1e-12  # the tolerance of ddma.core.network.contracts
 #: combinations of cases looked at before the check gives up ("not decided")
 MAX_CASES = 500_000
+#: linear programs solved, and cases kept per edge, while looking for a history in numbers
+MAX_PROGRAMS, KEPT = 2_000, 20
 
 SOURCES = (Citation("abadi1995conjoining", "Thm. 3 (Composition Theorem), hypothesis 2(b)"),)
 
@@ -80,6 +82,9 @@ class _Goal:
 
     def __init__(self, A: Automaton):
         self.A, self.start, self._moves = A, A.initial[0][0], {}
+        if len(A.aps) > 16:  # a formula for every step; larger automata are refused before
+            self.live = np.ones(1, bool)
+            return
         edges = [e for e in A.edges if any(e.guard.evaluate(v) for v in A._valuations())]
         colours = np.array([[s in e.acc for s in range(A.n_sets)] for e in edges], bool)
         self.live = accepting_states(
@@ -182,7 +187,9 @@ def _rows(P: Polytope) -> tuple:
     if P.H_eq is not None and len(P.H_eq):
         E, e = np.asarray(P.H_eq, float), np.asarray(P.k_eq, float)
         H, k = np.vstack([H, E, -E]), np.concatenate([k, e, -e])
-    return H, k
+    size = np.linalg.norm(H, axis=1)  # rows of length 1: the tolerance is then a distance
+    size = np.where(size > 0, size, 1.0)
+    return H / size[:, None], k / size
 
 
 # ------------------------------------------------------------------------------- cases of a part
@@ -198,10 +205,21 @@ class _Case:
     inside: frozenset
 
 
-def _cases(P: Promise, state: int, boxes: Mapping, keep_all: bool) -> list:
-    """The values that ``P`` allows in ``state``, sorted by next state and by the boxes they lie
-    in."""
-    pieces = [_Case(R, t, frozenset()) for R, t in P.regions(state)]
+def _endless(P: Promise) -> set:
+    """The monitor states from which the promise can be kept for ever."""
+    after = {s: {t for _, t in P.regions(s)} for s in P.reachable()}
+    out = set(after)
+    while True:
+        dead = {s for s in out if not after[s] & out}
+        if not dead:
+            return out
+        out -= dead
+
+
+def _cases(P: Promise, state: int, boxes: Mapping, keep_all: bool, usable: set) -> list:
+    """The values that ``P`` allows in ``state`` on the way to a ``usable`` state, sorted by next
+    state and by the boxes they lie in."""
+    pieces = [_Case(R, t, frozenset()) for R, t in P.regions(state) if t in usable]
     for a, B in boxes.items():
         cut, S = [], Region.of(B)
         for c in pieces:
@@ -221,7 +239,8 @@ def _point(R: Region) -> np.ndarray:
     low, high = np.isfinite(lo), np.isfinite(hi)
     lo0, hi0 = np.where(low, lo, 0.0), np.where(high, hi, 0.0)
     mid = lo0 + (hi0 - lo0) / 2
-    one = np.where(low, lo0 + 1.0, np.where(high, hi0 - 1.0, 0.0))
+    far = np.maximum(1.0, np.abs(lo0 + hi0))
+    one = np.where(low, lo0 + far, np.where(high, hi0 - far, 0.0))
     return np.where(low & high, mid, one)
 
 
@@ -237,7 +256,7 @@ def _values(H, k, R: Region) -> tuple:
     return hi <= k + _TOL, never
 
 
-def _find_point(sets: _Sets, R: Region, letter: frozenset):
+def _find_point(sets: _Sets, R: Region, letter: frozenset, budget: list):
     """A joint value in ``R`` at which exactly the polytopes in ``letter`` hold, far from all
     borders, or None. The linear program only proposes it; the caller tests the numbers."""
     from ..core.geometry.polytope import _lp
@@ -253,6 +272,9 @@ def _find_point(sets: _Sets, R: Region, letter: frozenset):
                 rows.append(np.r_[np.where(np.arange(n) == j, sign, 0.0), 0.0 if flat[j] else 1.0])
                 rhs.append(sign * side)
     for choice in itertools.product(*(range(len(k)) for _, k in outside)):
+        if budget[0] <= 0:
+            return None
+        budget[0] -= 1
         A, b = list(rows), list(rhs)
         for H, k in inside:
             A += [np.r_[h, 1.0] for h in H]
@@ -362,11 +384,16 @@ def check_joint_goal(promises: Mapping, goal, sets: Mapping) -> JointGoalAnswer:
       the distance between two cars.
 
     This is about the promises only; that the parts keep them is a separate proof
-    (:func:`prove_joint_goal` makes both). An answer without polytopes is always exact, unless there
-    are too many cases."""
+    (:func:`prove_joint_goal` makes both). Only histories count that can go on for ever while the
+    promises are kept. Without polytopes the answer is exact, unless there are too many cases."""
     if not promises:
         raise ValueError("give at least one promise")
-    A = _goal_automaton(goal)
+    return _check(promises, _goal_automaton(goal), sets, endless=True)
+
+
+def _check(promises: Mapping, A: Automaton, sets: Mapping, endless: bool) -> JointGoalAnswer:
+    """``endless``: only histories count that can go on for ever while the promises are kept.
+    Without it every finite history counts, for promises that are only proven up to a step."""
     names = [str(n) for n in promises]
     Ps = [as_promise(P) for P in promises.values()]
     S = _Sets(names, [P.dim for P in Ps], sets, A.aps)
@@ -376,14 +403,17 @@ def check_joint_goal(promises: Mapping, goal, sets: Mapping) -> JointGoalAnswer:
                 f"the promise of {n!r} can't be kept for more than {P.longest()} step(s), so "
                 "everything would follow from it"
             )
+    if not S.needed():
+        raise ValueError("the goal says nothing about any part")
     G = _Goal(A)
     if not G.live[G.start]:
         raise ValueError("no history meets this goal")
-    graph = _explore(Ps, S, G)
+    usable = [_endless(P) if endless else set(P.reachable()) for P in Ps]
+    graph = _explore(Ps, S, G, usable)
     if graph is None:
         return JointGoalAnswer(A, False, reason=f"more than {MAX_CASES} cases to look at")
-    src, dst, colours, values, n = graph
-    every, known = np.ones(len(src), bool), np.array([v is not None for v in values], bool)
+    src, dst, colours, cases, n = graph
+    every = np.ones(len(src), bool)
     never, alive = A.acceptance.negation(), dst >= 0
 
     def unmet(edges):
@@ -396,6 +426,9 @@ def check_joint_goal(promises: Mapping, goal, sets: Mapping) -> JointGoalAnswer:
     if _first_loss(src, dst, every) is None and unmet(every) is None:
         return JointGoalAnswer(A, True)
     # something is not ruled out: show it with numbers
+    budget = [MAX_PROGRAMS]
+    values = [_value(S, kept, budget) for kept in cases]
+    known = np.array([v is not None for v in values], bool)
     found, path = JointGoalAnswer(A, False), _first_loss(src, dst, known)
     if path is not None:
         found.broken_at = len(path) - 1
@@ -413,11 +446,10 @@ def check_joint_goal(promises: Mapping, goal, sets: Mapping) -> JointGoalAnswer:
     return found
 
 
-def _explore(Ps, S: _Sets, G: _Goal):
+def _explore(Ps, S: _Sets, G: _Goal, usable: list):
     """All combinations of monitor states and goal states: ``(src, dst, colours, values, n)``, one
     entry per edge, or None when there are too many. ``dst`` is -1 where the goal is lost.
-    ``values`` holds a joint value for the edge, or None when none was found (then the edge may not
-    be real)."""
+    ``values`` holds for each edge some of its cases ``(region, letter, sure)``."""
     need, exact = S.needed(), S.compared()
     options: dict = {}
     start = (*(Ps[i].initial for i in need), G.start)
@@ -426,7 +458,7 @@ def _explore(Ps, S: _Sets, G: _Goal):
         *states, g = node
         for i, s in zip(need, states):
             if (i, s) not in options:
-                options[i, s] = _cases(Ps[i], s, S.boxes[i], i in exact)
+                options[i, s] = _cases(Ps[i], s, S.boxes[i], i in exact, usable[i])
         for cases in itertools.product(*(options[i, s] for i, s in zip(need, states))):
             R = _joint_region(S, need, cases)
             for letter, sure in _letters(S, need, cases, R):
@@ -439,8 +471,9 @@ def _explore(Ps, S: _Sets, G: _Goal):
                     number[nxt] = len(number)
                     todo.append(nxt)
                 key = (number[node], number[nxt] if to >= 0 else -1, acc)
-                if edges.get(key) is None:
-                    edges[key] = _value(S, R, letter, sure)
+                kept = edges.setdefault(key, [])
+                if len(kept) < KEPT and not (kept and kept[0][2]):
+                    kept.insert(0 if sure else len(kept), (R, letter, sure))
     colours = np.zeros((len(edges), G.A.n_sets), bool)
     for e, (_, _, acc) in enumerate(edges):
         colours[e, list(acc)] = True
@@ -477,12 +510,14 @@ def _letters(S: _Sets, need, cases, R: Region):
         yield frozenset(fixed | {a for a, b in zip(open_, bits) if b}), not open_
 
 
-def _value(S: _Sets, R: Region, letter: frozenset, sure: bool):
-    """A joint value in ``R`` with this letter, tested number by number, or None."""
-    v = _point(R) if sure else _find_point(S, R, letter)
-    if v is None or not R.holds(v[None])[0] or S.letter(v) != letter:
-        return None
-    return v
+def _value(S: _Sets, kept: list, budget: list):
+    """A joint value for one of the cases of an edge, tested number by number, or None (then the
+    edge may not be real)."""
+    for R, letter, sure in kept:
+        v = _point(R) if sure else _find_point(S, R, letter, budget)
+        if v is not None and R.holds(v[None])[0] and S.letter(v) == letter:
+            return v
+    return None
 
 
 def _first_loss(src, dst, usable):
@@ -523,21 +558,21 @@ def prove_joint_goal(
     without couplings.
 
     With random parts the goal gets the probability with which all promises are kept
-    (:func:`~ddma.core.check_contracts`). If that holds up to a step only, the goal must be one that a run loses at some
-    step (acceptance ``t``), and it is proven up to that step."""
+    (:func:`~ddma.core.check_contracts`). If that holds up to a step only, the goal must be one that
+    a run loses at some step (acceptance ``t``), and it is proven up to that step."""
     A = _goal_automaton(goal)
     cs = _contracts_of(net, contracts)
     promises = {
         name: as_promise(_whole(n) if c is None else c.guarantee)
         for name, n, c in zip(net.names, _signal_dims(net), cs, strict=True)
     }
-    answer = check_joint_goal(promises, A, sets)
-    answer.report = report = net.check_contracts(
-        contracts, inputs=inputs, disturbances=disturbances, **options
-    )
+    report = net.check_contracts(contracts, inputs=inputs, disturbances=disturbances, **options)
+    kept = None if report.guarantee is None else report.guarantee.claim
+    answer = _check(promises, A, sets, endless=kept is None or kept.horizon is None)
+    answer.report = report
     if not answer.implied:
         return answer
-    if not report.proven or report.guarantee is None:
+    if not report.proven or kept is None:
         failed = next(
             (c for c in (*report.compatibility, *report.components) if not c.proven), None
         )
@@ -548,7 +583,13 @@ def prove_joint_goal(
         )
         answer.reason = "it is not proven that every part keeps its promise" + why
         return answer
-    kept = report.guarantee.claim
+    for outside in (kept.inputs, kept.disturbances):
+        if isinstance(outside, Promise) and outside.longest() < math.inf:
+            answer.reason = (
+                f"what is assumed about the outside can't hold for more than {outside.longest()} "
+                "step(s), so nothing follows for longer runs"
+            )
+            return answer
     if kept.horizon is not None and A.acceptance_kind != "all":
         answer.reason = (
             f"the promises are proven up to step {kept.horizon} only, and this goal can't be "

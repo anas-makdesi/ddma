@@ -72,33 +72,32 @@ The cars here do not influence each other. When the parts do, each contract says
 
 The proof above speaks about the steps, not about the time between them. At step 5, A may still be at 13 m and B at 9.9 m. One step later both promises are kept if A is at 15 m and B at 12 m, but on the way both were inside.
 
-A stronger goal repairs this: *if A is not past the crossing at some step, B is in front of it at that step and at the next one.* The argument needs that a car moves in one direction within a step, and that A stays past the crossing once it is, which its promise says:
-
-- If A is inside at some moment between two steps, it was not past the crossing at the first of them.
-- So B is in front at both steps, and therefore also in between.
-
-This goal needs a memory, so it is an automaton:
+A stronger goal repairs this: *in every step, B is in front of the crossing at both ends of the step, or A is past it at both ends.* If a car moves in one direction within a step, it then stays in front, or past, for the whole step. So the cars are never both inside, also not on the way. This goal needs a memory of one step, so it is an automaton:
 
 ```python
-one_step_apart = read_hoa("""HOA: v1
-States: 2
+one_stays_out = read_hoa("""HOA: v1
+States: 3
 Start: 0
 Acceptance: 0 t
 AP: 2 "a_past" "b_before"
 properties: trans-labels explicit-labels trans-acc deterministic
 --BODY--
-State: 0 "A was past it one step ago, or the run starts"
-[0] 0
-[!0 & 1] 1
-State: 1 "A was not past it one step ago"
+State: 0 "start, or both hold"
 [0 & 1] 0
-[!0 & 1] 1
+[0 & !1] 1
+[!0 & 1] 2
+State: 1 "only A is past it"
+[0 & 1] 0
+[0 & !1] 1
+State: 2 "only B is in front of it"
+[0 & 1] 0
+[!0 & 1] 2
 --END--""")
 places = {"a_past": {"A": past}, "b_before": {"B": before}}
-check_joint_goal(promises, one_step_apart, places).broken_at  # 6: the promises are too weak
+check_joint_goal(promises, one_stays_out, places).broken_at  # 6: the promises are too weak
 
 earlier = promises | {"A": Promise.timetable([road] * 5, then=past)}  # past it from step 5 on
-between = prove_joint_goal(cars(earlier), one_step_apart, places)
+between = prove_joint_goal(cars(earlier), one_stays_out, places)
 between.proven  # True
 ```
 
@@ -116,9 +115,9 @@ A promise itself may not say "some day" (see {doc}`composition`), but a joint go
 ## Limits
 
 - *Not implied* means that the promises are too weak, not that the goal fails. Strengthen a promise: the history shows where.
-- The check is exact for goals about boxes. With polytopes it can end with "not decided".
+- For goals about boxes the check is exact. With polytopes it can end with "not decided".
 - Discrete time only, and every promise is about the part's own signal.
-- The number of cases grows with the number of parts that one goal names. "At most one of eight cars" is fine. For many more, prove the goal pair by pair.
+- The number of cases grows with the number of parts that one goal names. "At most one of eight cars" is fine. For many more, prove the goal pair by pair. An automaton can name at most 16 sets, a formula any number.
 - With random parts the goal gets the probability that all promises are kept ({func}`~ddma.core.check_contracts`).
 - ddma does not look for the promises here. {func}`~ddma.methods.promise_search.find_promises` does that for goals of single parts.
 - For players that share one system, such as a gap that both push, see {doc}`players`. A joint goal for those is not built yet.

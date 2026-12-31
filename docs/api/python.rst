@@ -1816,7 +1816,7 @@ My goal, given the promises of others (``ddma.synthesis.players``)
    :members: contains, goal_if_promised, can_keep, proven_cells, keepable_cells, blocked_cells, hollow_cells, can_always_keep, in_words
 
 One goal about several parts, proven from their promises (``ddma.synthesis.joint_goals``)
-----------------------------------------------------------------------------------------
+-----------------------------------------------------------------------------------------
 
 See :doc:`../guides/joint-goals` and R-0379.
 

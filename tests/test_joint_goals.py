@@ -88,18 +88,38 @@ def test_borders_count():
 
 
 def test_a_goal_with_memory():
-    """While A is not past the crossing, B is not even at its start one step later: then the cars
-    are never both inside between two steps either."""
+    """In every step B is in front at both ends or A is past at both ends."""
     A = hoa(
         ["past", "front"],
-        2,
+        3,
         "0 t",
-        "State: 0\n[0] 0\n[!0] 1\nState: 1\n[1 & 0] 0\n[1 & !0] 1\n",
+        "State: 0\n[0 & 1] 0\n[0 & !1] 1\n[!0 & 1] 2\nState: 1\n[0 & 1] 0\n[0 & !1] 1\n"
+        "State: 2\n[0 & 1] 0\n[!0 & 1] 2\n",
     )
     sets = {"past": {"A": PAST}, "front": {"B": BEFORE}}
     late = check_joint_goal(crossing(6, 5), A, sets)
     assert not late.implied and late.broken_at == 6
     assert check_joint_goal(crossing(5, 5), A, sets).implied
+
+
+def test_histories_that_cannot_go_on_do_not_count():
+    """In front at step 0 or 1 follows, because past it from step 2 on there is no way back."""
+    P = Promise.timetable([ROAD] * 2, then=PAST).both(Promise.deadline(BEFORE, 5))
+    A = hoa(["f"], 3, "0 t", "State: 0\n[0] 2\n[!0] 1\nState: 1\n[0] 2\nState: 2\n[t] 2\n")
+    assert P.longest() == np.inf
+    assert check_joint_goal({"B": P}, A, {"f": {"B": BEFORE}}).implied
+    every = joint_goals._check({"B": P}, A, {"f": {"B": BEFORE}}, endless=False)
+    assert not every.implied and every.broken_at == 1
+
+
+def test_the_size_of_the_numbers_plays_no_role():
+    """Two cars at 0 are not 2 m apart, in whatever unit the inequality is written."""
+    P = {"A": Box([0], [0]), "B": Box([0], [0])}
+    for s in (1.0, 1e-14, 1e14):
+        answer = check_joint_goal(P, "far", {"far": Polytope([[s, -s]], [-2 * s])})
+        assert not answer.implied and answer.broken_at == 0
+    far = check_joint_goal({"A": Box([0], [np.inf])}, "a", {"a": {"A": Box([0], [1e17])}})
+    assert far.history["A"][far.broken_at, 0] > 1e17
 
 
 def test_goals_for_ever():
@@ -219,6 +239,13 @@ def test_many_cars():
     assert not check_joint_goal(P, pairs, sets).implied
 
 
+def test_seventeen_cars():
+    P = {f"c{i}": Promise.timetable([BEFORE] * i + [ROAD], then=PAST) for i in range(17)}
+    sets = {f"in{i}": {f"c{i}": CROSSING} for i in range(17)}
+    goal = " & ".join(f"!(in{i} & in{i + 1})" for i in range(16))
+    assert check_joint_goal(P, goal, sets).implied
+
+
 def test_too_many_cases(monkeypatch):
     monkeypatch.setattr(joint_goals, "MAX_CASES", 3)
     answer = check_joint_goal(crossing(), NEVER_BOTH, SETS)
@@ -238,6 +265,8 @@ def test_refusals():
     with pytest.raises(ValueError, match="everything would follow"):
         short = Promise((((ROAD, 1),), ()))
         check_joint_goal({"A": short, "B": ROAD}, NEVER_BOTH, SETS)
+    with pytest.raises(ValueError, match="nothing about any part"):
+        check_joint_goal(P, "far", {"far": Polytope([[0.0, 0.0]], [1.0])})
     with pytest.raises(ValueError, match="no history meets"):
         check_joint_goal(P, "a & !a", SETS)
     with pytest.raises(TypeError, match="implied"):
@@ -299,6 +328,21 @@ def test_no_guarantee_without_kept_promises():
     answer = prove_joint_goal(net, NEVER_BOTH, SETS)
     assert answer.implied and not answer.proven
     assert "not proven that every part keeps its promise" in answer.in_words()
+
+
+def test_an_outside_promise_that_ends_gives_nothing():
+    """Nobody owes anything after the outside has ended, so "some day" is not proven."""
+    calm = Box([-0.1], [0.1])
+    ends = Promise((((calm, 1),), ((calm, 2),), ((calm, 3),), ()))
+    still = LinearSystem(
+        [[1.0]], E=[[0.0]], state_space=ROAD, input_space=Box([], []), disturbance=calm,
+        initial=Box([0.0], [0.0]),
+    )  # fmt: skip
+    c = Contract(Promise.deadline(PAST, 8), disturbances=ends)
+    net = interconnect([still], names="A", reads="state", contracts=[c])
+    answer = prove_joint_goal(net, some_day("p"), {"p": {"A": PAST}}, disturbances=ends)
+    assert answer.report.proven and answer.implied and not answer.proven
+    assert "outside" in answer.reason
 
 
 def test_random_parts():
