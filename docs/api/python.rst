@@ -3920,6 +3920,31 @@ Sets made of boxes, and controllers given box by box:
 .. autoclass:: ddma.core.CellSet
    :members: contains
 
+Plans with a proof, and planning again at every step (see :doc:`../guides/planning`):
+
+.. automodule:: ddma.core.plans
+   :no-members:
+.. autoclass:: ddma.core.SetPlan
+   :members: forward, steps, rest, to_dict
+.. autofunction:: ddma.core.check_plan
+.. autoclass:: ddma.core.ProvenPlan
+   :members: steps, contains, answer, to_dict
+.. autoexception:: ddma.core.PlanNotProven
+.. autoclass:: ddma.core.PlanEnd
+   :members: enter, contains, answer
+.. autoclass:: ddma.core.SafeEnd
+   :members: enter, contains, answer
+.. autoclass:: ddma.core.PlanningController
+   :members: propose, step, act, reset, starts, guarantee
+.. autoclass:: ddma.core.PlanningStep
+.. autoexception:: ddma.core.NoSafePlan
+.. autoclass:: ddma.core.PlanExists
+   :members: contains, plan_from, guarantee, dim
+.. autoclass:: ddma.core.PlanStep
+.. autofunction:: ddma.core.register_plan_rule
+.. autofunction:: ddma.core.plan_rules
+.. autoclass:: ddma.core.SatisfiedForSteps
+
 Contracts between the parts of a network (see :doc:`../guides/composition`):
 
 .. automodule:: ddma.core.contracts

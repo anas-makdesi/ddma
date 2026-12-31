@@ -203,18 +203,11 @@ def cell_cone_abstraction(X, Xp, inputs, samples, J_lo, J_hi, w):
         dn = (succ - 2 * w + cand.min(axis=0).sum(axis=-1)).max(axis=0)
         lo[q, p], hi[q, p] = dn, up
         n_data += len(pts)
-    lo_g, widths = Xp.lattice()  # index arithmetic (a clipped grid's lattice, FP-5)
-    shape = np.asarray(Xp.shape)
     enabled = np.all(np.isfinite(lo) & np.isfinite(hi) & (lo <= hi), axis=-1)
     enabled &= np.all(lo >= X.lo, axis=-1) & np.all(hi <= X.hi, axis=-1)
-    tol = 1e-9 * widths
-    with np.errstate(invalid="ignore"):
-        f = np.ceil((lo - lo_g - tol) / widths - 1)
-        g = np.floor((hi - lo_g + tol) / widths)
-    f = np.where(np.isfinite(f), f, 0).astype(np.int64)
-    g = np.where(np.isfinite(g), g, 0).astype(np.int64)
-    first = np.clip(f, 0, shape - 1).astype(np.int32)
-    last = np.clip(g, 0, shape - 1).astype(np.int32)
+    # a pair without a finite box is disabled: any cell will do
+    first, last = Xp.closed_cells(*(np.where(np.isfinite(b), b, Xp.lo) for b in (lo, hi)))
+    first, last = first.astype(np.int32), last.astype(np.int32)
     relation = Relation(
         "feedback_refinement",
         "concrete",
