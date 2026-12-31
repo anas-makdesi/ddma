@@ -349,6 +349,8 @@ class GridAbstraction:
     #: asked to keep them; None otherwise
     draws = None
     assumption = None
+    #: guarantees that the successor boxes rest on, for example that of a learned model
+    rests_on = ()
     how = ""
     _sources = None
     _note = None
@@ -596,6 +598,7 @@ class GridAbstraction:
             RelationHolds(self.relation),
             (self.assumption,),
             sources=sources,
+            depends_on=tuple(self.rests_on),
             note=f"{self.how}. {note}",
         )
 
