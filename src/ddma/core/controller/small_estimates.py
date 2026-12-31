@@ -59,6 +59,7 @@ from ..guarantee.guarantees import Assumption, Citation, ErrorBound, Guarantee, 
 from ..relation.relations import Distance, Precision, Relation, SameInput
 from ..system.statespace import LinearSystem
 from ..system.systems import _SignatureMixin
+from ..system.timedomain import Uncertainty
 from .estimators import LinearEstimator
 
 __all__ = [
@@ -109,7 +110,7 @@ class EstimatedStates:
 class EstimatedEquation(_SignatureMixin):
     """An equation together with its thermometers and its estimator, as one system: the state is
     :math:`(x, (z, v))` (:class:`EstimatedStates`), the output that of the equation, and the
-    disturbance a pair: that of the equation, and the reading errors."""
+    disturbance that of the equation followed by the reading errors, as far as there are any."""
 
     seen: Any
     name: str = ""
@@ -125,7 +126,8 @@ class EstimatedEquation(_SignatureMixin):
     def __post_init__(self):
         eq, e = self.seen.small.equation, self.seen.reading_error
         own = getattr(eq, "disturbance", None)
-        parts = ([] if own is None else [own]) + ([Box(-e, e)] if e.size else [])
+        parts = [] if own is None else [own.support]
+        parts += [Box(-e, e)] if e.size else []
         states = EstimatedStates(self.seen)
         for key, value in (
             ("name", self.name or f"{eq.name}, seen at {e.size} points"),
@@ -134,7 +136,7 @@ class EstimatedEquation(_SignatureMixin):
             ("output_space", eq.output_space),
             ("initial", states),
             ("time", eq.time),
-            ("disturbance", None if not parts else ProductSet(tuple(parts))),
+            ("disturbance", None if not parts else Uncertainty(ProductSet(tuple(parts)))),
         ):
             object.__setattr__(self, key, value)
 
@@ -143,12 +145,25 @@ class EstimatedEquation(_SignatureMixin):
         return (PointDynamics,)
 
     def step(self, state, u, w=None):
-        """The equation moves, the thermometers are read, the estimate follows. ``w``: a pair
-        (disturbance of the equation, reading errors); None: both are zero."""
+        """The equation moves, the thermometers are read, the estimate follows. ``w``: a point of
+        the set in ``disturbance``, or a pair (disturbance of the equation, reading errors), where
+        None stands for zero; None: both are zero."""
         x, z = state
-        push, noise = (None, None) if w is None else w
+        push, noise = self._parts(w)
         after = self.seen.small.equation.step(x, u, push)
         return after, self.seen.update(z, u, self.seen.read(after, noise))
+
+    def _parts(self, w) -> tuple:
+        """The disturbance of the equation and the reading errors in ``w`` (see :meth:`step`)."""
+        if w is None:
+            return None, None
+        if isinstance(w, tuple) and len(w) == 2:
+            return w
+        if self.disturbance is None:
+            raise ValueError("this system has no disturbance")
+        parts = list(self.disturbance.support.split(w))
+        noise = parts.pop() if self.seen.reading_error.size else None
+        return (parts[0] if parts else None), noise
 
     def output_map(self, state) -> np.ndarray:
         """The output of the equation."""
@@ -216,6 +231,8 @@ class SeenSmallSystem:
     def update(self, z, u, y) -> np.ndarray:
         """The next :math:`(z, v)` after the input ``u`` and the next readings ``y`` (in the units
         of the equation; for the rod measured from the middle)."""
+        if not self.small.system.input_space.contains(np.ravel(np.asarray(u, float))):
+            raise ValueError(f"{u} is not an input of this system (in the units of the equation)")
         n, v = self.small.patterns, self._shift(z, u)
         slow = self.estimator.update(np.asarray(z, float)[:n], u, self._slow_reading(y, v))
         return np.concatenate([slow, v])
@@ -369,11 +386,16 @@ def see_small_system(
     - ``gain`` (n, p): how much a reading corrects the estimate; ``0``: not at all after the start.
       Default: of a few gains the one with the smallest proven error at the outputs;
     - ``error``: a larger error of the estimate than needed, one number or one per slow pattern, to
-      be ready sooner. Without a sensor the smallest error is only approached.
+      be ready sooner. With ``gain=0``, or without a sensor, the smallest error is only
+      approached, and being ready can take a hundred periods.
 
-    When nothing disturbs the equation, the smallest error is 0 and never reached. Without
-    ``error`` the smaller of two others is then taken: that of one reading, or what the known inputs
-    leave open at the start. The estimate is ready at once.
+    **The default error.** When the default gain is 0 and one reading can show the slow patterns,
+    the error of one reading is taken (never less than the smallest error), so the estimate is ready
+    with its first reading. For a smaller error after a longer wait give ``error``. When nothing
+    disturbs the equation, the smallest error is 0 and never reached; then the error is that of one
+    reading, or what the known inputs leave open at the start, whichever is smaller, and the
+    estimate is ready at once. When one reading can't show the slow patterns (fewer sensors than
+    patterns), the wait remains.
 
     With one slow pattern the default is the best gain for the error: the largest error is then a
     ratio of two linear functions of the gain, so its minimum lies at no gain or at one sensor
@@ -406,9 +428,12 @@ def see_small_system(
         estimator = LinearEstimator(F, B, V, L, W, r)
     starts = T.initial
     room = starts._room
-    if error is None and np.all(estimator.error <= 1e-6 * room):
-        # nearly nothing disturbs the equation: take what is known at the start
-        known, alone = [room], _alone(V, r)
+    alone = _alone(V, r)
+    still = bool(np.all(estimator.error <= 1e-6 * room))  # nearly nothing disturbs the equation
+    waits = gain is None and alone is not None and not np.any(estimator.gain)
+    if error is None and (still or waits):
+        # the smallest error is only approached: take what is known at the start
+        known = [room]
         if alone is not None and np.any(r):
             known.append(np.abs(alone) @ r)
         error = min(known, key=lambda v: float(np.max(out @ v)))

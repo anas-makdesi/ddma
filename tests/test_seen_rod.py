@@ -203,6 +203,40 @@ def test_step_of_the_rod_with_its_estimator():
     assert any(a.name == "reading_error" for a in A.all_assumptions())
 
 
+def test_the_default_is_ready_with_the_first_reading():
+    """A small heater error makes gain 0 the best one, whose smallest error is only approached."""
+    small = small_system(_rod(heater_error=0.1), memory=2)
+    seen = see_small_system(small, [1.0], 0.1)
+    assert seen.estimator.gain[0, 0] == 0 and seen.slow_error == pytest.approx([0.2023], abs=1e-3)
+    assert seen.start([5.0, 5.0], [3.0]).ready
+    late = see_small_system(small, [1.0], 0.1, error=0.128)
+    est, waited = late.start([5.0, 5.0], [3.0]), 0
+    while not est.ready:
+        est.observe([5.0], [3.0])
+        waited += 1
+    assert 10 < waited < 30
+
+
+@pytest.mark.parametrize("heater, points", [(0.5, []), (0.5, [1.0]), (0.5, [0.5, 1.0]), (0, [1.0])])
+def test_step_takes_points_of_its_own_disturbance_set(heater, points):
+    rod = _rod(heater_error=heater)
+    seen = see_small_system(small_system(rod, memory=2), points, 0.1)
+    E, x = seen.as_abstraction().concrete, rod.at_rest(25, 2)
+    z = np.concatenate([seen.small.state(x)[:1], [5.0, 5.0]])
+    w = E.disturbance.support.sample(np.random.default_rng(0), 1)[0]
+    assert E.disturbance.support.contains(w) and len(w) == bool(heater) + len(points)
+    pair = (w[:1] if heater else None, w[bool(heater) :] if points else None)
+    for a, b in zip(E.step((x, z), [5.0], w), E.step((x, z), [5.0], pair)):
+        if isinstance(a, RodState):
+            a, b = rod.output_map(a), rod.output_map(b)
+        np.testing.assert_array_equal(a, b)
+    if heater:
+        assert rod.disturbance.support.contains([0.5])
+    none = see_small_system(small_system(_rod(heater_error=0), memory=2)).as_abstraction().concrete
+    with pytest.raises(ValueError, match="no disturbance"):
+        none.step((x, z), [5.0], [0.1])
+
+
 def test_chain_from_thermometers_to_a_grid():
     rod = _rod(inputs=np.linspace(15, 25, 5))
     seen = see_small_system(small_system(rod, memory=2), [1.0], 0.1, gain=0)
@@ -260,6 +294,8 @@ def test_wrong_use():
         (lambda: seen.read(x, [0.2]), ValueError, "within its limit"),
         (lambda: seen.start([5.0, 1.0], [0.0]), ValueError, "last inputs"),
         (lambda: seen.start([5.0, 5.0], [np.nan]), ValueError, "must be read"),
+        (lambda: seen.start([5.0, 5.0], [0.0]).observe([25.0], [0.0]), ValueError, "not an input"),
+        (lambda: small_system(rod, precision=0.1), ValueError, "disturbance alone"),
     ):
         with pytest.raises(error, match=words):
             call()

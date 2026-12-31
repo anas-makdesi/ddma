@@ -46,7 +46,7 @@ import numpy as np
 from ..bound.dynamics import PointDynamics
 from ..geometry.sets import Box, FiniteSet
 from .systems import _SignatureMixin
-from .timedomain import DiscreteTime
+from .timedomain import DiscreteTime, Uncertainty
 
 __all__ = ["HeatedRod", "PatternExpansion", "RodProfiles", "RodState"]
 
@@ -316,7 +316,7 @@ class HeatedRod(_SignatureMixin):
             ("input_space", V),
             ("output_space", Box(np.full(n, -np.inf), np.full(n, np.inf))),
             ("initial", RodProfiles(d, V, self.warm_up, delta)),
-            ("disturbance", Box([-delta], [delta]) if delta else None),
+            ("disturbance", Uncertainty(Box([-delta], [delta])) if delta else None),
             ("time", DiscreteTime(period=self.period)),
         ):
             object.__setattr__(self, key, value)

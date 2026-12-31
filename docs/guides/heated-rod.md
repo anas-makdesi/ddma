@@ -100,7 +100,7 @@ How far from 20 degrees can the far end get (inputs 15, 16, ..., 25; 200 interva
 | the thermometer for the start only (`gain=0`) | 0.637 | 20 ± 0.925 | at once |
 | the thermometer at every step | 0.312 | 20 ± 1.760 | at once |
 
-The last row has the best estimate and the worst range. An estimate that follows every reading also jumps with every reading error, here by up to 0.694 per period, and the grid must be ready for every jump. In this rod the start fades by itself, so the thermometer helps most at the start. `gain=` sets how much a reading corrects the estimate.
+The last row has the best estimate and the worst range. An estimate that follows every reading also jumps with every reading error, here by up to 0.694 per period, and the grid must be ready for every jump. In this rod the start fades by itself, so the thermometer helps most at the start. `gain=` sets how much a reading corrects the estimate. When the heater error is small, the default gain is 0, and the default error is then what one reading leaves open, so the estimate is ready with its first reading. A smaller `error=` is possible after a longer wait.
 
 ## What is assumed
 

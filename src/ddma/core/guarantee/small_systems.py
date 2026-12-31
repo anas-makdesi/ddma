@@ -285,12 +285,22 @@ class SlowPatterns:
 
     def _find_memory(self, E) -> int:
         """The shortest memory for ``precision``; the error falls with every further input, up to
-        the part that comes from cutting the sums."""
+        the part that comes from cutting the sums and the part of a disturbance, which no memory
+        changes."""
+        n, pushed = self.patterns, 0.0
+        if E.pushed is not None:  # costly, so found once
+            pushed = np.asarray(E.pushed(n), float)
+            if np.max(pushed) > self.precision:
+                raise ValueError(
+                    f"the disturbance alone adds {np.max(pushed):.3g} to the error with {n} "
+                    f"patterns, more than {self.precision:g}: no memory changes that. Allow a "
+                    "larger error, or try another number of patterns"
+                )
         for N in range(1, self.max_memory + 1):
-            if np.max(_errors(E, self.patterns, N)) <= self.precision:
+            if np.max(_errors(E, n, N, pushed)) <= self.precision:
                 return N
         raise ValueError(
-            f"with {self.patterns} patterns no memory up to {self.max_memory} inputs gives an "
+            f"with {n} patterns no memory up to {self.max_memory} inputs gives an "
             f"error of {self.precision:g}: keep more patterns"
         )
 
@@ -390,13 +400,15 @@ def _responses(E, n: int, N: int) -> list:
     return out
 
 
-def _errors(E, n: int, N: int) -> np.ndarray:
+def _errors(E, n: int, N: int, pushed=None) -> np.ndarray:
     """Per output: the patterns that are left after N periods, those that are not listed, and what
     is cut from :math:`h_1, \\dots, h_N`; then what a disturbance adds through the patterns from
-    ``n`` on."""
+    ``n`` on (``pushed``, when it is known already)."""
     left = np.abs(E.values[:, n:]) @ (E.size[n:] * E.decay[n:] ** N)
     old = left + E.rest(N) + sum(E.rest(max(j - 1, 1)) for j in range(1, N + 1))
-    return old if E.pushed is None else old + np.asarray(E.pushed(n), float)
+    if pushed is None:
+        pushed = 0.0 if E.pushed is None else np.asarray(E.pushed(n), float)
+    return old + pushed
 
 
 _RULES: dict[type, Callable] = {}
