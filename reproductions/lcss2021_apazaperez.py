@@ -243,7 +243,7 @@ def main():
     print(f"    every safe cell reaches the kept set: {np.array_equal(r['safe'], r['reach'])}")
     both = runs["observer, leader within 3 both ways"]
     hs, off, k = simulate(both, eps)
-    print(f"  Figure 3 scenario: in the kept set after {k * TAU:.1f} s, then H <= "
+    print(f"  Figure 3 scenario: in the kept set after {k} steps, then H <= "
           f"{hs[k:].max():.2f} (proven {both['level']:.2f}); estimation errors up to "
           f"{np.round(off, 2).tolist()}")  # fmt: skip
     out["figure2"] = borders(r)

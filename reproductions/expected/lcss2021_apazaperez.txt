@@ -13,4 +13,4 @@ Apaza-Perez, Girard, Combastel, Zolghadri 2021, Sec. IV: cruise control with an 
     v1 = 20: kept at a distance 16.4 to 23.6 m/s; safe at 30 m/s for d < -78, at d = 0 for v2 < 16.0
     v1 = 28: kept at a distance 16.4 to 23.6 m/s; safe at 30 m/s for d < -58, at d = 0 for v2 < 20.8
     every safe cell reaches the kept set: True
-  Figure 3 scenario: in the kept set after 1.0 s, then H <= 1.63 (proven 1.83); estimation errors up to [0.04, 0.05, 0.79]
+  Figure 3 scenario: in the kept set after 2 steps, then H <= 1.63 (proven 1.83); estimation errors up to [0.04, 0.05, 0.79]
