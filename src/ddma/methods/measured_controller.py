@@ -33,6 +33,7 @@ from ..core.bound.dynamics import BoxDynamics
 from ..core.finite_model.rectangular import RectangularPartition
 from ..core.geometry.sets import widen
 from .given_controller import (
+    _ROUNDING,
     RESULT,
     SOURCES,
     ControlledLoop,
@@ -309,10 +310,23 @@ class MeasuredLoop:
         if self.slopes is None and getattr(self.model, "g_bounds", None) is not None:
             rest = self.model.g_bounds(x_lo, x_hi, *commands(np.arange(len(lo)), x_lo, x_hi))
         a, b = self.from_corner(lo, hi, J, command, rest)
+        room = self._rounding(x_lo, x_hi)
         if u is None:  # the rounding of the command at the corner
-            room = loop._rounding(lo, hi)[:, :n]
-            a, b = a - room, b + room
-        return np.maximum(low, a), np.minimum(high, b)
+            room = room + loop._rounding(lo, hi)[:, :n]
+        return np.maximum(low, a - room), np.minimum(high, b + room)
+
+    def _rounding(self, x_lo, x_hi) -> np.ndarray:
+        """What the rounding of the products of slopes and states can change. It counts when the
+        next state is a small difference of large numbers."""
+        P, n = getattr(self.model, "partition", None), self.n_x
+        U = self.system.input_space
+        u_lo, u_hi = (np.broadcast_to(v, (len(x_lo), v.size)) for v in (U.lo, U.hi))
+        J = self._loop._on(np.hstack([x_lo, u_lo]), np.hstack([x_hi, u_hi]))
+        J = np.maximum(np.abs(J[0]), np.abs(J[1]))
+        ends = (x_lo, x_hi) if P is None else (P.lo[:n], P.hi[:n])  # the data come from all of it
+        x = np.maximum(np.abs(ends[0]), np.abs(ends[1])) * np.ones_like(x_lo)
+        size = np.hstack([x, np.maximum(np.abs(u_lo), np.abs(u_hi))])
+        return 4 * _ROUNDING * (J.shape[2] + 2) * np.einsum("kij,kj->ki", J, size)
 
 
 class MeasuredImage:

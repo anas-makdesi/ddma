@@ -90,8 +90,8 @@ class BoundedDerivativeModel:
 
     ``method`` selects one of the five approaches of the thesis (module docstring).
     All of them are sound; "lin_*" are the tightest and the slowest (one small linear
-    program per cell). "two_matrix" leaves cells unbounded where no data point lies on
-    the right side; the other methods bound every cell as soon as there is data. For
+    program per cell). "growth" and "lin_growth" bound every cell as soon as there is data;
+    the others leave cells unbounded where no data point lies on the right side. For
     methods other than "two_matrix", :meth:`update` refits exactly (same result as
     fitting all data at once), and for "growth" / "lin_growth" :meth:`update_local`
     offers the cheaper windowed update.

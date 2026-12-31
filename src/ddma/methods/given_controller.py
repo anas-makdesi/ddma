@@ -726,7 +726,7 @@ def check_controller(
         ``(lo, hi) -> (J_lo, J_hi)`` from rows of boxes of :math:`(x, u, w)`. Not needed for a
         :class:`~ddma.core.LinearSystem`. They are taken as given, and the guarantee names them.
         For a model from measurements: of the whole next state in :math:`(x, u)`, default the limits
-        the model was learned with, if any.
+        the model was learned with, if any. They must hold for every fixed disturbance.
     reading : the matrix :math:`H` of the readings :math:`y = H x` (default: the whole state).
     memory_cells, memory : cells per axis and box of the grid on the controller's memory (default:
         its limits, else :meth:`FinishedController.memory_box`). A run that leaves this box is

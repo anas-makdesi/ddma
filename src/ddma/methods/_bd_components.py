@@ -261,8 +261,8 @@ class GrowthComponent:
 
     def point_bounds(self, Z) -> tuple:
         """``(lo, hi)`` of f_i(z) + [w_lo, w_hi] at the rows ``z`` of ``Z``, points of the grid's
-        box: the growth cones from the vertices of the cell of z (Def. 8 with the vertex values
-        of eqs. 3.20-3.21), cut with the bounds of the cell."""
+        box: the growth cones from the vertices of the cell of z (the constraints of eqs. 3.24-3.25
+        with the vertex values of eqs. 3.20-3.21), cut with the bounds of the cell."""
         Z = np.atleast_2d(np.asarray(Z, float))
         cell = self._cells(Z)
         at = tuple(cell.T)

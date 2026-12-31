@@ -209,3 +209,24 @@ def test_point_bounds():
         assert np.allclose(a + gx[:, 1], lo[:, 1]) and np.allclose(b + gx[:, 1], hi[:, 1])
     cell = m.bounds(x, u)
     assert np.mean(hi - lo) < 0.7 * np.mean(cell[1] - cell[0])
+
+
+@pytest.mark.parametrize("shift", [1e4, 1e6])
+def test_rounding_far_from_the_origin(shift):
+    """x1+ = a x1 - b x2 + u is a small difference of large numbers."""
+    from fractions import Fraction as Q
+
+    rng = np.random.default_rng(4)
+    A = np.array([[0.7310585, -0.7310584], [0.0, 1.0]])
+    X, U = shift + rng.uniform(-1, 1, (500, 2)), rng.uniform(-1, 1, (500, 1))
+    B = np.array([[1.0], [0.0]])
+    P = RectangularPartition.uniform([shift - 1] * 2 + [-1], [shift + 1] * 2 + [1], [4, 4, 4])
+    m = BoundedDerivativeModel.from_data(
+        X, U, X @ A.T + U @ B.T, P, A, A, B, B, -1e-13, 1e-13, method="growth"
+    )
+    held = MeasuredImage(MeasuredLoop(m, FinishedController([[0.0, 0.0]], limits=1.0)), free=True)
+    x, u = shift + rng.uniform(-1, 1, (300, 2)), rng.uniform(-1, 1, (300, 1))
+    lo, hi = held.box_image(x, x, u)
+    for k in range(300):
+        true = Q(A[0, 0]) * Q(x[k, 0]) + Q(A[0, 1]) * Q(x[k, 1]) + Q(u[k, 0])
+        assert Q(lo[k, 0]) <= true <= Q(hi[k, 0])
