@@ -368,3 +368,22 @@ def test_free_inputs_from_corners():
         p = check_certificate(s, V, Decrease(0.0, 0.0, gain=2.0)).problem
         assert p.nu >= -min(x[0] for x in THIN)
         assert p._free_hull.hi[0] >= PAST[0]
+
+
+@pytest.mark.parametrize("scale", [1.0, 1e-9, 1e6])
+def test_a_far_side_does_not_hide_a_miss_at_the_near_one(scale):
+    """x+ = u with u = 1.9 on [-1e9, 1]: once 0.9 too far, and accepted as a rounding error of the
+    side -1e9 (F-1181). The same for inputs up to 1 of which 1.9 is used."""
+    long, wide = interval(-1e9 * scale, scale), interval(-1e10 * scale, 1e10 * scale)
+    V = MaxAffine([[1.0]], [0.0])
+    state = LinearSystem([[0.0]], None, long, NONE, c=[1.9 * scale])
+    steered = LinearSystem([[0.0]], [[1.0]], wide, long)
+    u = AffineFeedback([[0.0]], [1.9 * scale])
+    for rule in ("linear", "boxes", None):
+        with pytest.raises(CertificateNotProven, match="stays"):
+            check_certificate(state, V, Decrease(0.0, 2 * scale), rule=rule)
+        with pytest.raises(CertificateNotProven, match="input"):
+            check_certificate(steered, V, Decrease(0.0, 2 * scale), controller=u, rule=rule)
+    # a miss in the last digits is still one of rounding
+    near = LinearSystem([[0.0]], None, long, NONE, c=[scale * (1 + 1e-10)])
+    assert check_certificate(near, V, Decrease(0.0, 2 * scale)).slacks["stays"] < 0

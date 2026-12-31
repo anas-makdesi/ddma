@@ -653,9 +653,19 @@ class RuleResult(NamedTuple):
 
 
 def _row_sizes(H, k, box: Box) -> np.ndarray:
-    """Per row ``h z <= k`` the size of its own numbers, by which its rounding is measured."""
-    ends = np.maximum(np.abs(box.lo), np.abs(box.hi))
-    return np.maximum(np.abs(k), np.abs(H) @ np.where(np.isfinite(ends), ends, 0.0))
+    """Per row ``h z <= k`` the size of its own numbers, by which its rounding is measured: the
+    largest sum of the ``|h_i z_i|`` where the row is reached, ``h z = k``, in the box. For one side
+    of a box that is ``|k|``. Numbers farther away count only with the last digits of a float: a
+    side at -1e9 would otherwise hide a miss of 1 at the side 1.
+
+    [elementary] With the positive terms adding up to P and the negative ones to -N,
+    P - N = k and P + N = abs(k) + 2 min(P, N)."""
+    lo, hi = (np.where(np.isfinite(e), e, 0.0) for e in (box.lo, box.hi))
+    a, b = np.abs(H) * np.where(H > 0, lo, -hi), np.abs(H) * np.where(H > 0, hi, -lo)
+    up, down = np.maximum(b, 0.0).sum(axis=1), np.maximum(-a, 0.0).sum(axis=1)
+    both = np.minimum(up - np.maximum(k, 0.0), down - np.maximum(-k, 0.0))
+    far = np.maximum(np.abs(k), np.abs(H) @ np.maximum(np.abs(lo), np.abs(hi)))
+    return np.minimum(np.maximum(np.abs(k) + 2 * np.maximum(both, 0.0), 1e-5 * far), far)
 
 
 def _decrease_size(p: CertificateProblem, offsets=0.0) -> np.ndarray:
