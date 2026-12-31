@@ -77,6 +77,8 @@ SOURCES = (
 )
 #: what a listed pattern may still contribute, relative to the first ones
 REST = 1e-17
+#: added to the error for rounding, relative to the size of what is summed
+ROUNDING = 1e-13
 #: most patterns that are listed
 MAX_PATTERNS = 100_000
 
@@ -216,12 +218,24 @@ class ReactionRod(_SignatureMixin):
         return int(np.floor(np.sqrt(max(self.reaction, 0) / self.diffusivity)
                             * self.length / np.pi + 1e-12))  # fmt: skip
 
-    def _steady(self, count: int) -> np.ndarray:
-        """(count, m): the size at which an input held at 1 balances each pattern."""
-        lam = self.rates(count)
-        if np.any(np.abs(lam) <= 1e-9 * (1 + abs(self.reaction))):
-            raise ValueError("a pattern that neither grows nor shrinks is not handled")
-        return self.shapes(self.actuators, count).T * np.array(self.strengths) / -lam[:, None]
+    def _push(self, count: int) -> np.ndarray:
+        """(count, m): how fast an input held at 1 feeds each pattern."""
+        return self.shapes(self.actuators, count).T * np.array(self.strengths)
+
+    def _held(self, count: int, times) -> np.ndarray:
+        """(count, times): :math:`(e^{\\lambda_k s} - 1) / \\lambda_k`, what a push of 1
+        that is held for the time s has added; s itself for a pattern that neither grows nor shrinks."""
+        lam, s = self.rates(count)[:, None], np.ravel(np.asarray(times, float))
+        still = lam == 0
+        return np.where(still, s, np.expm1(lam * s) / np.where(still, 1.0, lam))
+
+    def _steady(self, first: int, count: int) -> np.ndarray:
+        """(count - first, m): the size at which an input held at 1 balances each pattern after
+        the ``first`` ones. These must shrink."""
+        lam = self.rates(count)[first:]
+        if np.any(lam >= 0):
+            raise ValueError("only a pattern that shrinks settles")
+        return self._push(count)[first:] / -lam[:, None]
 
     def gain(self) -> np.ndarray:
         """(points, m): the sum :math:`\\sum_k \\varphi_k(z)\\, \\varphi_k(z_i) \\beta_i /
@@ -242,6 +256,30 @@ class ReactionRod(_SignatureMixin):
                     g = g / (-2 * om * e(-2 * om * L))
                 out[i, j] = s * g / self.diffusivity
         return out
+
+    def _gain_after(self, first: int) -> tuple:
+        """``(G, cut)``: the sum :math:`G = \\sum_{k > first} \\varphi_k(z) g_k` over patterns that
+        shrink, (points, m), and a bound of what is cut from it, for inputs in the box.
+
+        :meth:`gain` minus the first patterns would lose all digits when one of these has a rate
+        near 0. So for :math:`\\alpha > 0` with :math:`\\mu_k = b (k \\pi / L)^2` the sum of
+        :math:`1 / (\\mu_k - \\alpha) = 1 / \\mu_k + \\alpha / (\\mu_k (\\mu_k - \\alpha))` is
+        used: the first part without reaction in closed form, the second as a series."""
+        n = int(first)
+        if self.reaction <= 0:
+            return self.gain() - self.shapes(self.points, n) @ self._steady(0, n), 0.0
+        K = max(20_000, 4 * n)
+        k = np.arange(1, K + 1)
+        mu = self.diffusivity * (k * np.pi / self.length) ** 2
+        z, a = np.array(self.points)[:, None], np.array(self.actuators)[None, :]
+        still = np.minimum(z, a) * (self.length - np.maximum(z, a)) / self.length
+        still = still * np.array(self.strengths) / self.diffusivity
+        V, push = self.shapes(self.points, K), self._push(K)
+        out = still - (V[:, :n] / mu[:n]) @ push[:n]
+        out = out + (V[:, n:] * (self.reaction / mu[n:] / -self.rates(K)[n:])) @ push[n:]
+        # mu_k - alpha >= (3/4) mu_k for k > K >= 4n when alpha < mu_{n+1}
+        c = self.diffusivity * (np.pi / self.length) ** 2
+        return out, self._reach() * self.reaction / (0.75 * c**2) / (3 * float(K) ** 3)
 
     def _count(self, time: float) -> int:
         """How many patterns matter after ``time``."""
@@ -264,7 +302,7 @@ class ReactionRod(_SignatureMixin):
         if n < self.growing:
             raise ValueError(f"{self.growing} patterns do not shrink: keep at least these")
         K = max(self._count(self.period), n + 2)
-        lam, g, V = self.rates(K), self._steady(K), self.shapes(self.points, K)
+        lam, g, V = self.rates(K), self._steady(n, K), self.shapes(self.points, K)
         U = self.input_space
         size = np.abs(g) @ np.maximum(np.abs(U.lo), np.abs(U.hi)) * (1 + 1e-9)
         first = -self.rates(K + 1)[-1]
@@ -281,10 +319,10 @@ class ReactionRod(_SignatureMixin):
 
         return PatternExpansion(
             decay=np.exp(lam[n:] * self.period),
-            steady=g[n:],
+            steady=g,
             values=V[:, n:],
-            size=size[n:],
-            gain=self.gain() - V[:, :n] @ g[:n],
+            size=size,
+            gain=self._gain_after(n)[0],
             rest=rest,
         )
 
@@ -302,12 +340,16 @@ class ReactionRod(_SignatureMixin):
 
     def pattern_sizes(self, x: ReactionState, count: int) -> np.ndarray:
         """The sizes of the first ``count`` patterns."""
-        f, g = np.exp(self.rates(count) * self.period), self._steady(count)
+        f, b = np.exp(self.rates(count) * self.period), self._period_push(count)
         a = np.zeros(int(count))
         a[: len(x.start)] = x.start[: int(count)]
         for u in x.inputs:
-            a = f * a + (1 - f) * (g @ np.array(u))
+            a = f * a + b @ np.array(u)
         return a
+
+    def _period_push(self, count: int) -> np.ndarray:
+        """(count, m): what an input held at 1 for one period adds to each pattern."""
+        return self._held(count, self.period) * self._push(count)
 
     def pattern_state(self, x: ReactionState, patterns: int, memory: int) -> np.ndarray:
         """What a small system knows: the measured sizes of the first ``patterns`` patterns and
@@ -333,28 +375,47 @@ class ReactionRod(_SignatureMixin):
 
     def outputs(self, x: ReactionState, parts) -> np.ndarray:
         """(steps, parts, points): the temperatures in each period of the run ``x``, at the
-        fractions ``parts`` in (0, 1] of the period. All patterns are counted."""
+        fractions ``parts`` in (0, 1] of the period. All patterns of ``x`` are counted; a
+        ``start_error`` is not."""
         s = np.ravel(np.asarray(parts, float))
         if not np.all((s > 0) & (s <= 1)):
             raise ValueError("parts must lie in (0, 1]")
-        K = max(self._count(self.period * s.min()), len(x.start))
-        V, G = self.shapes(self.points, K), self.gain()
-        E = np.exp(np.outer(self.rates(K), s * self.period))
-        left = self._left(x, K)
-        return np.array([(V * r) @ E + (G @ np.array(u))[:, None]
-                         for r, u in zip(left, x.inputs)]).transpose(0, 2, 1)  # fmt: skip
+        self._has_run(x)
+        r = self._run_parts(x, s * self.period)
+        q, V, G, g, E = (r[key] for key in ("q", "V", "G", "g", "E"))
+        out = []
+        for a, u in zip(self._sizes(x, len(E)), np.array(x.inputs)):
+            y = (V[:, :q] * a[:q]) @ E[:q] + (V[:, q:] * (a[q:] - g @ u)) @ E[q:]
+            out.append(y + np.einsum("pis,i->ps", r["held"], u) + (G @ u)[:, None])
+        return np.array(out).transpose(0, 2, 1)
 
-    def _left(self, x: ReactionState, K: int) -> np.ndarray:
-        """(steps, K): what separates each pattern from its balance when a period begins."""
-        f, g = np.exp(self.rates(K) * self.period), self._steady(K)
+    @staticmethod
+    def _has_run(x: ReactionState) -> None:
+        if not x.steps:
+            raise ValueError("this state has no period behind it: apply an input first")
+
+    def _sizes(self, x: ReactionState, K: int) -> list:
+        """The sizes of the first ``K`` patterns when each period begins."""
+        f, b = np.exp(self.rates(K) * self.period), self._period_push(K)
         a = np.zeros(K)
         a[: len(x.start)] = x.start
-        out = []
-        for u in x.inputs:
-            r = a - g @ np.array(u)
-            out.append(r)
-            a = g @ np.array(u) + f * r
-        return np.array(out).reshape(-1, K)
+        out = [a]
+        for u in x.inputs[:-1]:
+            out.append(f * out[-1] + b @ np.array(u))
+        return out
+
+    def _run_parts(self, x: ReactionState, times: np.ndarray) -> dict:
+        """What :meth:`outputs` and :meth:`between` share. The first ``q`` patterns, which grow or
+        shrink slowly, are written with what a push has added; the others with their balance."""
+        q = self.growing + 1
+        K = max(self._count(times[times > 0].min()), len(x.start), q + 1)
+        V, push = self.shapes(self.points, K), self._push(K)
+        held = self._held(q, times)
+        return {
+            "q": q, "V": V, "push": push, "lam": self.rates(K), "g": self._steady(q, K),
+            "E": np.exp(np.outer(self.rates(K), times)), "G": self._gain_after(q)[0],
+            "held": np.einsum("pk,ki,ks->pis", V[:, :q], push[:q], held),
+        }  # fmt: skip
 
     def between(self, x: ReactionState, parts: int = 64) -> tuple:
         """``(lowest, highest)``, each (steps, points): bounds of the temperature at *every* time
@@ -366,30 +427,33 @@ class ReactionRod(_SignatureMixin):
         point. So on a piece of the period it lies between its two end values. The rest is a sum of
         :math:`e^{\\lambda s}`, each of which differs on a piece of length :math:`\\delta` from the
         straight line between its ends by at most :math:`(\\lambda \\delta)^2 / 8` times its largest
-        value there. A period is cut into ``parts`` pieces. Rounding errors are not bounded."""
+        value there. A period is cut into ``parts`` pieces.
+        The whole start must be
+        known: a ``start_error`` is not added. Rounding errors are not bounded."""
         P, h = int(parts), self.period
         if P < 1:
             raise ValueError("parts must be at least 1")
-        K = max(self._count(h / P), len(x.start))
-        lam, V, G, g = self.rates(K), self.shapes(self.points, K), self.gain(), self._steady(K)
-        E = np.exp(np.outer(lam, np.arange(P + 1) / P * h))
-        bend = np.maximum(E[:, :-1], E[:, 1:]) * np.minimum(1.0, (lam[:, None] * h / P) ** 2 / 8)
+        self._has_run(x)
+        r = self._run_parts(x, np.arange(P + 1) / P * h)
+        q, V, G, g, E, lam = (r[key] for key in ("q", "V", "G", "g", "E", "lam"))
+        # the largest second derivative on a piece, for a pattern whose slope at 0 is 1
+        top = np.maximum(E[:, :-1], E[:, 1:])
+        bend = top * np.abs(lam)[:, None] * (h / P) ** 2 / 8
+        # exp(lam s) itself also stays between 0 and its largest value
+        bend[q:] = np.minimum(bend[q:], top[q:] / np.abs(lam[q:, None]))
         # (points, inputs, P + 1): the step responses for a strength of either sign
-        S = G[:, :, None] - np.einsum("pk,ki,ks->pis", V, g, E)
+        S = r["held"] + G[:, :, None] - np.einsum("pk,ki,ks->pis", V[:, q:], g, E[q:])
         S[:, :, 0] = 0.0
-        a = np.zeros(K)
-        a[: len(x.start)] = x.start
         before, low, high = np.zeros(len(self.actuators)), [], []
-        for u in x.inputs:
-            u = np.array(u)
-            r = a - g @ before
-            y, gap = (V * r) @ E + (G @ before)[:, None], np.abs(V * r) @ bend
+        for a, u in zip(self._sizes(x, len(lam)), np.array(x.inputs)):
+            y = (V[:, :q] * a[:q]) @ E[:q] + (V[:, q:] * (a[q:] - g @ before)) @ E[q:]
+            y = y + np.einsum("pis,i->ps", r["held"], before) + (G @ before)[:, None]
+            gap = np.abs(V * (lam * a + r["push"] @ before)) @ bend
             jump = S * (u - before)[None, :, None]
             lo, hi = (pick(jump[..., :-1], jump[..., 1:]).sum(axis=1)
                       for pick in (np.minimum, np.maximum))  # fmt: skip
             low.append((np.minimum(y[:, :-1], y[:, 1:]) - gap + lo).min(axis=1))
             high.append((np.maximum(y[:, :-1], y[:, 1:]) + gap + hi).max(axis=1))
-            a = g @ u + E[:, -1] * (a - g @ u)
             before = u
         return np.array(low), np.array(high)
 
@@ -428,10 +492,10 @@ class KeptPatterns:
             raise ValueError("keep at least the start_patterns; memory must be 0 or more")
         E = equation.fast_patterns(n)
         m, d = len(equation.actuators), n + N * len(equation.actuators)
-        f, g = np.exp(equation.rates(n) * equation.period), equation._steady(n)
+        f = np.exp(equation.rates(n) * equation.period)
         A, B = np.zeros((d, d)), np.zeros((d, m))
         A[:n, :n] = np.diag(f)
-        B[:n] = (1 - f[:, None]) * g
+        B[:n] = equation._period_push(n)
         if N:
             A[n + m :, n:-m] = np.eye((N - 1) * m)
             B[n : n + m] = np.eye(m)
@@ -448,6 +512,11 @@ class KeptPatterns:
             input_space=U, C=C, output_space=equation.output_space, initial=Box(-first, first),
             time=equation.time, name=f"{equation.name}: {n} patterns, last {N} inputs",
         )  # fmt: skip
+        error = _errors(E, 0, N) + equation.start_error
+        if N:
+            error = error + equation._gain_after(n)[1]
+        # room for rounding, relative to the largest temperature that the inputs can cause
+        error = error + ROUNDING * (np.abs(E.values) @ E.size + E.rest(0))
         assumptions = (
             Assumption("equation", "the equation, its constants and the period are exact, there is "
                        "no disturbance, and the start lies in the stated set"),
@@ -457,7 +526,7 @@ class KeptPatterns:
                        "rounding errors are not bounded", certified=False),
         )  # fmt: skip
         return SmallSystem(
-            equation, system, n, N, _errors(E, 0, N) + equation.start_error, self,
+            equation, system, n, N, error, self,
             assumptions=assumptions, sources=SOURCES, results=("R-0403", "R-0263"),
             note="the kept patterns are exact; of the others only what is left of inputs older "
             "than the memory differs (R-0403, elementary)",
@@ -498,6 +567,8 @@ def propose_inputs(
     level set. ``room``: distance to all limits."""
     import cvxpy as cp
 
+    if not 1 <= slow <= small.patterns:
+        raise ValueError("slow must lie between 1 and the number of kept patterns")
     s, N = small.system, int(steps)
     A, B, C, U = s.A, s.B, s.C, s.input_space
     x = np.asarray(x, float)

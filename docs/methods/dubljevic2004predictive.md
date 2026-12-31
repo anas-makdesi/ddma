@@ -20,15 +20,18 @@ The profile is a sum of patterns $\sin(kz)$ that do not mix. The first one grows
 
 Predictive control with the two slowest patterns, in three versions:
 
-| the limit is read from | equations | lowest temperature, 50 patterns | the equation itself |
-|---|---|---|---|
-| the two slow patterns | 40-41 | −0.0643 | −0.0651 |
-| all 50 patterns | 42-43 | −0.0350 | −0.0357 |
-| the slow ones, and the present fast ones without new inputs | 44-45 | −0.0343 | −0.0347 |
+| the limit is read from | equations | end of the plan | lowest temperature, 50 patterns | the equation itself |
+|---|---|---|---|---|
+| the two slow patterns | 40-41 | slow patterns at 0 | −0.0643 | −0.0651 |
+| the two slow patterns | 40-41 | free | −0.0413 | −0.0420 |
+| all 50 patterns | 42-43 | slow patterns at 0 | −0.0350 | −0.0358 |
+| all 50 patterns | 42-43 | free | −0.0350 | −0.0357 |
+| the slow ones, and the present fast ones without new inputs | 44-45 | slow patterns at 0 | −0.0843 | −0.0843 |
+| the slow ones, and the present fast ones without new inputs | 44-45 | free | −0.0343 | −0.0347 |
 
 The first version breaks the limit, as in the source's Fig. 2, because the actuators are close to the point and act on many fast patterns at once. The last column counts all patterns and all times. There the second version, too, misses the limit by a little: 50 patterns are not the whole rod.
 
-The third version depends on the end of the plan. The source ends the plan of the first version with both slow patterns at 0 and does not say what it does in the others. With this end the third version reaches −0.084 in our runs, and often finds no plan.
+The third version depends on the end of the plan. The source ends the plan of the first version with both slow patterns at 0 and does not say what it does in the others. With this end the third version fails in our runs, and often finds no plan.
 
 ## What ddma adds
 
@@ -86,13 +89,13 @@ x = rod.step(x, u)
 ## Limits
 
 - The equation is linear and exact, and the profile is measured. There is no disturbance.
-- Actuators act at points; the source lets their width go to 0.
+- Actuators act at points; the source uses a small width and does not give it.
 - Limits hold at chosen points, not at every point of the rod.
 - A plan of 60 steps with 44 states takes about 0.1 s, its check about 1 s.
 
 ## Not reproduced
 
-The source gives no holding time, no numbers for its curves and no scale for its time axes, so its figures can't be compared point by point. We hold inputs for 0.001. Its actuator profile, $1/\mu$ on an interval of length $2\mu$, has the integral 2, which is used here. With the integral 1 the first version still breaks the limit (−0.062), and the others never come near it.
+The source gives no holding time, no numbers for its curves and no scale for its time axes, so its figures can't be compared point by point. We hold inputs for 0.001. Its actuator profile, $1/\mu$ on an interval of length $2\mu$, has the integral 2, which is used here. With the integral 1 and plans that end with the slow patterns at 0, the lowest temperatures of the equation are −0.062, −0.0353 and −0.083, much like above. With a free end no version comes near the limit (−0.006).
 
 ## Related work
 

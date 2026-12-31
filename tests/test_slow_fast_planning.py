@@ -51,8 +51,6 @@ def test_rates_and_growing_patterns():
     assert rod(reaction=9.5).growing == 3
     with pytest.raises(ValueError, match="do not shrink"):
         rod(reaction=9.5).fast_patterns(2)
-    with pytest.raises(ValueError, match="neither grows nor shrinks"):
-        rod(reaction=4.0).fast_patterns(3)
 
 
 @pytest.mark.parametrize("reaction", [1.66, 0.0, -3.0, 9.5])
@@ -215,3 +213,48 @@ BAD = [
 def test_bad_rods_are_refused(bad):
     with pytest.raises(ValueError):
         rod(**bad)
+
+
+def test_a_pattern_that_almost_neither_grows_nor_shrinks():
+    """Near a rate of 0 the balance of a pattern is huge; nothing may be computed through it."""
+
+    def lowest(reaction, steps=20):
+        R = ReactionRod(1, reaction, np.pi, 0.05, (1.0,), (4,), (1.156,), Box([-10], [10]))
+        small, x = small_system(R, patterns=5, memory=4), ReactionState((0.05, 0.001))
+        for _ in range(steps):
+            x = R.step(x, [10.0])
+        y = R.output_map(x)[0]
+        assert abs((small.system.C @ small.state(x))[0] - y) <= small.error < 2e-4
+        lo, hi = R.between(x)
+        assert lo[-1, 0] - 1e-9 <= y <= hi[-1, 0] + 1e-9
+        return y, x, R
+
+    y0, x, R = lowest(1.0)  # rate exactly 0: the first pattern adds up its pushes
+    push = np.sqrt(2 / np.pi) * np.sin(1.0) * 4 * 10
+    assert np.isclose(R.pattern_sizes(x, 1)[0], 0.05 + push * 1.0, rtol=1e-12)
+    for d in (4e-8, -4e-8, 2e-7, 1e-9, -1e-12):
+        assert abs(lowest(1 + d)[0] - y0) < 30 * abs(d) + 1e-9
+
+
+@pytest.mark.parametrize("reaction", [1.66, 9.5, 30.0])
+def test_the_gain_of_the_fast_patterns(reaction):
+    """The form without huge numbers equals the closed form minus the first patterns."""
+    R = rod(reaction=reaction)
+    n = R.growing + 1
+    lam = R.rates(n)
+    slow = (R.shapes(R.points, n) / -lam) @ (R.shapes(R.actuators, n).T * np.array(R.strengths))
+    G, cut = R._gain_after(n)
+    assert np.allclose(G, R.gain() - slow, atol=1e-10)
+    assert 0 < cut < 1e-9
+
+
+def test_slow_must_be_kept_patterns():
+    R = rod(start_patterns=1)
+    small = small_system(R, patterns=1, memory=2)
+    with pytest.raises(ValueError, match="slow must lie"):
+        propose_inputs(small, small.state(ReactionState((0.1,))), 3, -1, 1)
+
+
+def test_a_state_without_a_period():
+    with pytest.raises(ValueError, match="no period"):
+        rod().between(ReactionState((0.1, 0.0)))

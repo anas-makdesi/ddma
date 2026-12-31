@@ -79,7 +79,7 @@ def controllers():
     }
     runs = {}
     cases = [(limits, end) for limits in names for end in ("zero", None)]
-    for integral, chosen in ((2.0, cases), (1.0, cases[::2])):
+    for integral, chosen in ((2.0, cases), (1.0, cases)):
         rod = example(integral)
         for limits, end in chosen:
             x, seen, failed = paper_run(rod, limits, end)
