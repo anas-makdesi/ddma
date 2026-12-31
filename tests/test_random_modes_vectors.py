@@ -224,6 +224,45 @@ def test_many_modes_with_uncertain_chances():
     np.testing.assert_allclose([low, high], 1.0, atol=1e-3)
 
 
+def test_a_chance_that_is_almost_known():
+    """In the first mode action 0 stays for certain and action 1 leaves with a chance between 0 and
+    5e-13. A helpful adversary leaves in the end, so the upper number is 1, not 0."""
+    lo, hi = np.zeros((2, 2, 2)), np.zeros((2, 2, 2))
+    lo[0, 0, 0] = hi[0, 0, 0] = hi[0, 1, 0] = 1.0
+    lo[0, 1, 0], hi[0, 1, 1] = 1 - 5e-13, 5e-13
+    lo[1, :, 1] = hi[1, :, 1] = 1.0
+    system = JumpSystem([_line(), _line()], IntervalTransitions.from_dense(lo, hi))
+    a = random_mode_abstraction(system, lambda s: vector_input_abstraction(s, CELLS))
+    second = a.relation.witness.lift(np.ones(4, bool), [1])
+    b = core.probability_bounds(a, None, target=second)
+    np.testing.assert_allclose(b.at(system.state(0, [0.5])), [0.0, 1.0], atol=1e-9)
+
+
+def test_seven_modes_known_up_to_rounding():
+    n = 7
+    p = np.full((n, 1, n), 1 / n)
+    system = JumpSystem([_line()] * n, IntervalTransitions.from_dense(p, p + 1e-15))
+    a = random_mode_abstraction(system, lambda s: vector_input_abstraction(s, CELLS))
+    assert _model(a).product == "factored"
+    core.probability_bounds(a, None, target=core.Box([1.1], [1.9]))
+
+
+def test_large_questions_are_asked_in_blocks(monkeypatch):
+    """The means do not depend on how many rows are asked at once."""
+    _, free, _ = _pair("repair, hot, reset")
+    model, rng = _model(free), np.random.default_rng(2)
+    V, every = rng.random(model.n_states), np.arange(model.n_states)
+    inputs = np.column_stack([np.zeros(every.size), U.sample(rng, every.size)])
+    whole = model.input_mean(V, every, inputs)
+    sizes, bounds = [], type(model.parts[0]).bounds
+    monkeypatch.setattr("ddma.core.random_modes._CHUNK", 4 * model.S)
+    monkeypatch.setattr(
+        type(model.parts[0]), "bounds", lambda s, q, u: (sizes.append(len(q)), bounds(s, q, u))[1]
+    )
+    np.testing.assert_array_equal(model.input_mean(V, every, inputs), whole)
+    assert max(sizes) <= 4
+
+
 def test_refusals():
     parts = [vector_input_abstraction(_mode(z), GRID).abstract.stochastic_model() for z in range(2)]
     ones = np.full((2, 1, 1, 1, 2), 0.5)

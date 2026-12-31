@@ -997,7 +997,7 @@ class ModeVectorTransitions(StochasticModel):
         if on.shape != (self.M, self.B) or not on.any(axis=1).all():
             raise ValueError("every mode needs an enabled switching action")
         self.actions = on
-        uncertain = np.any((self._hi - self._lo)[on] > _ROUNDING)
+        uncertain = not np.array_equal(self._lo[on], self._hi[on])  # also by rounding only
         if product == "shared" and self.M > _MAX_LISTED and uncertain:
             raise ValueError(
                 f"'shared' lists the corners of the chances, for at most {_MAX_LISTED} modes when "
@@ -1045,10 +1045,7 @@ class ModeVectorTransitions(StochasticModel):
         chances, with the values :math:`\\sum_{z'} t(z') V(z', \\cdot)` for each corner
         :math:`t`."""
         for at, i in _groups(z, lo, hi):
-            corners = _corners(lo[i], hi[i])
-            if not corners:
-                raise ValueError("the bounds of the chances leave no distribution")
-            yield at, [t @ W for t in corners]
+            yield at, [t @ W for t in _exact_corners(lo[i], hi[i])]
 
     def _means(self, V, z, b, s, rows, highest: bool) -> np.ndarray:
         """The extreme mean of ``V`` per entry, where ``rows(model, entries)`` gives the bounds of
@@ -1058,8 +1055,14 @@ class ModeVectorTransitions(StochasticModel):
         lo, hi = self._chances(z, b, s)
         worst, out = np.maximum if highest else np.minimum, np.empty(z.size)
         inner = np.empty((z.size, self.M))
-        for m in np.unique(z):
-            at = np.flatnonzero(z == m)
+        step = max(1, _CHUNK // self.S)  # not all rows at once as a dense table
+        blocks = [
+            (m, block)
+            for m in np.unique(z)
+            for at in [np.flatnonzero(z == m)]
+            for block in np.split(at, range(step, at.size, step))
+        ]
+        for m, at in blocks:
             own = rows(self.parts[m], at)
             if self.product == "factored":
                 for to in range(self.M):
@@ -1575,7 +1578,7 @@ def random_mode_abstraction(
         if any(isinstance(m, StochasticTransitions) for m in (*models, *after.values())):
             raise ValueError("either all modes and resets have input vectors or none")
         if asked is None:  # one search serves all chances, so "shared" is cheap here
-            listed = system.n_modes <= _MAX_LISTED or np.all((hi - lo)[on] <= _ROUNDING)
+            listed = system.n_modes <= _MAX_LISTED or np.array_equal(lo[on], hi[on])
             product = "shared" if listed and not given else "factored"
         model = ModeVectorTransitions(models, (lo, hi), product, actions=on, resets=after)
         interface = SameInput()

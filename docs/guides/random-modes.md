@@ -121,9 +121,7 @@ def with_repair(z, b, x, u):
 has_action = [[True, False], [True, True]]  # rows: modes, columns: actions
 repair = core.ModeChances(2, with_repair, monotone=True, n_inputs=2, enabled=has_action)
 system = core.JumpSystem([room(3.0), room(0.0)], repair, modes=("works", "broken"))
-free = core.random_mode_abstraction(
-    system, lambda mode: core.vector_input_abstraction(mode, grid)
-)
+free = core.random_mode_abstraction(system, lambda mode: core.vector_input_abstraction(mode, grid))
 cool = core.probability_bounds(free, None, target=core.Box([20], [24]), safe=core.Box([15], [35]))
 cool.at(system.state("works", [34.0]))  # 0.892, 0.983
 ```
