@@ -108,6 +108,7 @@ guides/measurements
 guides/noisy-readings
 guides/families
 guides/growing-data
+guides/changing-systems
 guides/games
 guides/monitor
 guides/performance

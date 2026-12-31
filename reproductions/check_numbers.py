@@ -304,6 +304,7 @@ CHECKS = {
     "tcns2018_zamani_network": (["reproductions/tcns2018_zamani_network.py"], "quick"),
     "adhs2021_yang": (["reproductions/adhs2021_yang.py"], "quick"),
     "late_readings_car": (["examples/late_readings_car.py"], "quick"),
+    "changing_system": (["examples/changing_system.py"], "quick"),
     "short_delay_car": (["examples/short_delay_car.py"], "quick"),
     "short_delay_cruise": (["examples/short_delay_cruise.py"], "full"),
     "hscc2021_gleizer": (["reproductions/hscc2021_gleizer.py"], "quick"),

@@ -263,8 +263,9 @@ class GrowthComponent:
     def _use_cpp(self) -> bool:
         return self.backend != "numpy" and _core is not None
 
-    def _local_update(self, Z, y, block=None):
-        """Min/max-scatter the per-cell cone bounds of the points into loc_upper/lower."""
+    def _local_update(self, Z, y, block=None, extra=0.0):
+        """Min/max-scatter the per-cell cone bounds of the points into loc_upper/lower.
+        ``extra`` (blocks only): how much looser the points are on both sides."""
         P = self.partition
         if block is None and self._use_cpp:
             lo, up = _core.growth_local(
@@ -285,8 +286,8 @@ class GrowthComponent:
         if Z.shape[0] == 0:
             return
         terms = [self._axis_terms(Z[:, j], j, first[j], last[j]) for j in range(n)]
-        base_u = y + self.theta
-        base_l = y - self.theta
+        base_u = y + (self.theta + extra)
+        base_l = y - (self.theta + extra)
         if self.local == "cell":
             tu = base_u + sum(terms[j][0][np.arange(len(y)), cells[:, j]] for j in range(n))
             tl = base_l + sum(terms[j][1][np.arange(len(y)), cells[:, j]] for j in range(n))
@@ -546,11 +547,12 @@ class GrowthComponent:
         self.lower[...] = lower
 
     # -------------------------------------------------------------- local update
-    def update_local(self, Z, y, window):
+    def update_local(self, Z, y, window, extra=None):
         """Windowed update (Section 3.2, Prop. 13): each new point tightens the vertex
         values of the cells within ``window`` cells of its own cell (per axis), and only
         those cells are recomputed. Sound, cheaper than :meth:`update`, and never
-        tighter than it."""
+        tighter than it. ``extra`` (one number per point): how much further the value may have
+        moved up or down since it was measured (R-0248)."""
         Z = np.atleast_2d(np.asarray(Z, float))
         y = np.asarray(y, float).ravel()
         P = self.partition
@@ -559,7 +561,9 @@ class GrowthComponent:
         K = np.array(P.shape)
         cells = self._cells(Z)
         changed = []
-        for z, yk, c in zip(Z, y, cells):
+        extra = np.zeros(y.size) if extra is None else np.asarray(extra, float)
+        for z, yk, c, e in zip(Z, y, cells, extra):
+            theta = self.theta + e
             first = np.maximum(c - w, 0)
             last = np.minimum(c + w, K - 1)
             changed.append((first, last))
@@ -567,9 +571,9 @@ class GrowthComponent:
             V = np.stack(np.meshgrid(*axes, indexing="ij"), axis=-1)
             plo, phi = self._phi(V - z)
             sl = tuple(slice(first[j], last[j] + 2) for j in range(n))
-            np.minimum(self.v_upper[sl], yk + self.theta + phi, out=self.v_upper[sl])
-            np.maximum(self.v_lower[sl], yk - self.theta + plo, out=self.v_lower[sl])
+            np.minimum(self.v_upper[sl], yk + theta + phi, out=self.v_upper[sl])
+            np.maximum(self.v_lower[sl], yk - theta + plo, out=self.v_lower[sl])
             if self.local is not None:
-                self._local_update(z[None], np.array([yk]), (first, last))
+                self._local_update(z[None], np.array([yk]), (first, last), e)
             self._finalize((first, last))
         return changed

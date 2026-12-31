@@ -162,6 +162,7 @@ own symbol is given in the last column.
 | $x \in X \subseteq \mathbb{R}^{n_x}$, $x^+$ | state, successor state | TAC 2024 | `x`, `X`; dimension `n` |
 | $u \in U \subseteq \mathbb{R}^{n_u}$ | control input | TAC 2024 | `u`, `U`; dimension `p` or `m` |
 | $w \in W \subseteq \mathbb{R}^{n_w}$, $W = [\underline{w}, \overline{w}]$ | disturbance (process noise), bounded | TAC 2024 | `w_lo`, `w_hi` (before M1.6: `d_lo`, `d_hi`) |
+| $\rho_i(s, t) = \lvert C_i(t) - C_i(s) \rvert$ | limit on how much output $i$ of the one-step map $f$ can differ between the dates $s$ and $t$ of a system that changes; not to be confused with a metric $\rho(y, y')$ | ddma (R-0248); constant offset limits: Bujarbaruah et al. 2019 | {class}`~ddma.core.ChangeLimit`, `change`; dates: `times`; period: `valid_dates` |
 | $x^+ \in f(x, u) + g(x, u) + W$ | ddma's current system class | thesis, Ch. 4 | |
 | $x^+ = f(x, u, w)$ | general discrete-time system (non-additive disturbance) | Saoud et al. 2026 (Eq. 1, with $d$) | {class}`~ddma.core.DiscreteTimeSystem` (`dynamics`, `step`) |
 | $f$, $g$ | unknown part, known part | thesis | `g`, `g_bounds` |

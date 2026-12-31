@@ -26,6 +26,7 @@ form of the start condition, mixed chains report no relation, and the class name
 one place in this package.
 """
 
+from .bound.change import ChangeLimit, ValidDates
 from .bound.data import TransitionData, as_transition_arrays
 from .bound.dynamics import (
     BoxDynamics,
@@ -1165,6 +1166,8 @@ __all__ = [
     "StaticMap",
     "System",
     "TransitionData",
+    "ChangeLimit",
+    "ValidDates",
     "DataResponse",
     "DataBasis",
     "UpdateVerdict",

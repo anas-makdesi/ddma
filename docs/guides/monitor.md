@@ -121,4 +121,5 @@ A violation of the assumptions can break the specification within the very step 
 
 - **Single changes only.** The diagnosis gives the smallest change of *one* assumption; the smallest combination would be an LP over all violating pairs.
 - **Trust in order.** When two points conflict, the earlier one is trusted. A bad point that arrives before any data in its region is trusted until a later contradiction, and that later point is then quarantined instead.
+- **Systems that change.** Without a limit on the change the monitor takes the system as fixed: a true but newer measurement can look wrong and is set aside. Give `change=` and the dates `times=` ({doc}`changing-systems`); then the point with the later date is trusted.
 - **Pruning in many dimensions.** The grid has about K / 128 cells (at most 8,192); with many inputs each input gets few cells, and pruning skips less.
