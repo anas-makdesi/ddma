@@ -2,6 +2,7 @@
 
 import importlib.util
 from dataclasses import replace
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
@@ -161,6 +162,35 @@ def test_last_date_against_the_limit_itself():
             assert np.all((now < room) | (now == 0))
             later = limit.between(since, last + 1e-5, m)[0]
             assert np.any((later >= room - 1e-5) & (later > 0))
+
+
+def test_a_change_equal_to_the_room_is_not_covered():
+    """In decimal numbers the change equals the room at the date named here, but in floating point
+    it can come out smaller: 3 * 0.3 < 0.9 and 0.7 + 0.1 < 0.8. The end lies before it."""
+    assert 3 * 0.3 < 0.9 and 0.7 + 0.1 < 0.8
+    assert 2.999999 < ChangeLimit(0.3).last_date(0, 0.9) < 3
+    assert 1.999999 < ChangeLimit(0, jumps=[(1, 0.7), (2, 0.1)]).last_date(0, 0.8) < 2
+    rng = np.random.default_rng(0)
+    for _ in range(2000):
+        rate, k, start = (int(v) for v in rng.integers([1, 1, -500], [1000, 200, 20000]))
+        every = int(rng.choice([1, 10, 100]))  # hundredths
+        # the change after k steps is rate / 1000 * k * every / 100: exactly the room
+        room = float(Fraction(rate * k * every, 100_000))
+        first, step = start / 100, every / 100
+        last = ChangeLimit(rate / 1000).last_date(first, room)
+        assert ValidDates(first, last).steps(every=step) == k
+        assert Fraction(last) < Fraction(start + k * every, 100)
+        jumps = [(first + (j + 1) * step, rate / 1000) for j in range(k)]
+        assert (
+            ChangeLimit(0, jumps).last_date(first, float(Fraction(rate * k, 1000))) < jumps[-1][0]
+        )
+
+
+def test_verdict_when_the_change_equals_the_room():
+    """Room 0.9, at most 0.3 more per step: proven for the steps 0, 1, 2, not for step 3."""
+    g = with_end_date(claim(), 0.9, 0.3, since=0)
+    assert g.valid_dates().steps() == 3
+    assert list(g.valid_dates().contains([0, 1, 2, 3])) == [True, True, True, False]
 
 
 def test_steps_of_a_period():
@@ -351,7 +381,7 @@ def test_dates_of_a_chain_with_an_end_date():
 
 def test_an_open_end_is_not_printed_as_covered():
     g = with_end_date(claim(), 1.0, 0.1, since=0)
-    assert g.valid_dates().last < 10 and "until 9.99999999999999" in g.describe()
+    assert g.valid_dates().last < 10 and "until 9.99999999" in g.describe()
     assert "until 10" not in g.describe()
 
 
