@@ -241,13 +241,15 @@ class ChangeLimit:
         The answer lies a little earlier than the exact end (by about 1e-12 of the time): a change
         that uses up the room exactly is never counted as smaller because of rounding. Without
         this, jumps of 0.7 and 0.1 would leave something of the room 0.8, because 0.7 + 0.1 < 0.8
-        in floating point."""
+        in floating point. Calculate later dates as start + k * step: a clock that adds up many
+        small steps can lag by more than this."""
         room, since = np.atleast_1d(np.asarray(room, float)), float(since)
         if not np.isfinite(since):
             raise ValueError("since must be a finite date")
         if room.ndim != 1 or np.any(np.isnan(room)) or np.any(room < 0):
             raise ValueError("room must hold one number >= 0 per output")
-        room = room * (1 - 1e-12)  # far more than the rounding below
+        # more than the rounding below, which grows with the number of jumps added up
+        room = room * (1 - 1e-12 - (len(self.jumps) + 8) * 2.0**-52)
         m = room.size
         self.outputs(m)
         rate = np.broadcast_to(self.rate, (m,))
@@ -273,7 +275,9 @@ class ChangeLimit:
             dates = 2 * rate * np.spacing(max(abs(t), abs(since)))  # the dates are rounded too
             return bool(np.all((change + dates < room) | (change + dates == 0)))
 
-        t, back = max(np.nextafter(end, -np.inf), since), np.spacing(max(abs(end), abs(since)))
+        back = np.spacing(max(abs(end), abs(since)))
+        # 3 * 0.3 < 0.9: a step counted from ``since`` must not land before a jump at 0.9
+        t = max(end - 1e-12 * (end - since) - 4 * back, since)
         while t > since and not fits(t):  # rounding
             t, back = max(end - back, since), 2 * back
         return float(t)

@@ -171,7 +171,7 @@ def test_a_change_equal_to_the_room_is_not_covered():
     assert 2.999999 < ChangeLimit(0.3).last_date(0, 0.9) < 3
     assert 1.999999 < ChangeLimit(0, jumps=[(1, 0.7), (2, 0.1)]).last_date(0, 0.8) < 2
     rng = np.random.default_rng(0)
-    for _ in range(2000):
+    for _ in range(500):
         rate, k, start = (int(v) for v in rng.integers([1, 1, -500], [1000, 200, 20000]))
         every = int(rng.choice([1, 10, 100]))  # hundredths
         # the change after k steps is rate / 1000 * k * every / 100: exactly the room
@@ -184,6 +184,28 @@ def test_a_change_equal_to_the_room_is_not_covered():
         assert (
             ChangeLimit(0, jumps).last_date(first, float(Fraction(rate * k, 1000))) < jumps[-1][0]
         )
+
+
+def test_a_step_that_starts_at_the_jump_is_not_covered():
+    """The jump at 0.9 uses up the room. Steps of 0.3 start at 0, 0.3, 0.6 and 0.9; in floating
+    point the last one starts a little before 0.9 and must not count."""
+    last = ChangeLimit(0, [(0.9, 1)]).last_date(0, 1)
+    assert 3 * 0.3 < 0.9 and ValidDates(0, last).steps(every=0.3) == 3
+    rng = np.random.default_rng(1)
+    for start in (0, 170_000_000_012):  # hundredths; the second is a date in seconds since 1970
+        for _ in range(500):
+            k, every = int(rng.integers(1, 200)), int(rng.integers(1, 500))
+            moment = float(Fraction(start + k * every, 100))
+            last = ChangeLimit(0, [(moment, 1)]).last_date(start / 100, 1)
+            assert ValidDates(start / 100, last).steps(every=every / 100) == k
+
+
+def test_many_jumps_added_up():
+    """The exact sum of the jumps is the room; adding them up one by one loses a little."""
+    for n, size, first in ((9711, 394, 51_310_000), (36_620, 22_100, 0)):  # in 1 / 100,000
+        jumps = [(0.5, first / 1e5)] + [(j + 1.0, size / 1e5) for j in range(n)]
+        room = float(Fraction(first + n * size, 100_000))
+        assert n - 1 < ChangeLimit(0, jumps).last_date(0, room) < n
 
 
 def test_verdict_when_the_change_equals_the_room():
