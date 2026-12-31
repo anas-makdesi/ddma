@@ -235,6 +235,7 @@ from .guarantees import (
     ReachSetInclusion,
     RelationHolds,
     SatisfiedForMostStates,
+    SatisfiedForSteps,
     SatisfiedOnNewRun,
     SatisfiedWithProbability,
     SettlesAt,
@@ -337,6 +338,21 @@ from .noise_check import (
 )
 from .observation import Observation, seen_by
 from .partitions import BoxCells, FinitePointPartition, Partition
+from .plans import (
+    NoSafePlan,
+    PlanEnd,
+    PlanExists,
+    PlanningController,
+    PlanningStep,
+    PlanNotProven,
+    PlanStep,
+    ProvenPlan,
+    SafeEnd,
+    SetPlan,
+    check_plan,
+    plan_rules,
+    register_plan_rule,
+)
 from .polynomial_system import PolynomialFeedback, PolynomialFunction, PolynomialSystem
 from .polytope import Polytope, as_polytope
 from .probability_errors import (
@@ -662,6 +678,20 @@ __all__ = [
     "register_certificate_rule",
     "SettlesAt",
     "SettlesIn",
+    "SatisfiedForSteps",
+    "NoSafePlan",
+    "SetPlan",
+    "PlanEnd",
+    "PlanExists",
+    "PlanNotProven",
+    "PlanStep",
+    "PlanningController",
+    "PlanningStep",
+    "ProvenPlan",
+    "SafeEnd",
+    "check_plan",
+    "plan_rules",
+    "register_plan_rule",
     "Decrease",
     "barrier_decrease",
     "run_bound",

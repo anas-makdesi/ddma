@@ -95,6 +95,7 @@ guides/comparison
 guides/composition
 guides/hybrid
 guides/certificates
+guides/planning
 guides/constants
 guides/implicit
 guides/data
