@@ -244,10 +244,7 @@ class MultiLayerAbstraction:
                 blo, bhi = c - r, c + r
                 ok &= np.all(blo >= self.domain_lo, axis=1) & np.all(bhi <= self.domain_hi, axis=1)
                 if self._avoid_sat is not None:
-                    lo0, w0 = self._grid(0)
-                    _, f0, l0 = _index_boxes(
-                        blo, bhi, lo0, w0, self.shapes[0], self.domain_lo, self.domain_hi
-                    )
+                    f0, l0 = self.layers[0].closed_cells(blo, bhi)
                     ok &= _box_count(self._avoid_sat, f0, l0) == 0
         return c, ok
 
@@ -264,7 +261,6 @@ class MultiLayerAbstraction:
         if cells.size == 0:
             return 0
         t0 = time.perf_counter()
-        lo, widths = self._grid(k)
         step = max(1, _CHUNK // self.n_inputs)
         for s in range(0, cells.size, step):
             q = cells[s : s + step]
@@ -272,7 +268,7 @@ class MultiLayerAbstraction:
                 c, ok = self._flow(k, q, p, check=True)
                 r = self._radii[k][p][-1]
                 en, f, g = _index_boxes(
-                    c - r, c + r, lo, widths, self.shapes[k], self.domain_lo, self.domain_hi
+                    self.layers[k], c - r, c + r, self.domain_lo, self.domain_hi
                 )
                 self.enabled[k][q, p] = en & ok
                 self.first[k][q, p] = f
@@ -316,7 +312,7 @@ class MultiLayerAbstraction:
             t0 = time.perf_counter()
             top = self.n_layers - 1
             cells = np.arange(self.layers[top].n_cells)
-            lo, widths = self._grid(top)
+            widths = self._grid(top)[1]
             r0 = widths / 2 * (1 + _MARGIN)
             F = np.zeros((cells.size, self.n_inputs, self.n), np.intp)
             G = np.zeros_like(F)
@@ -325,9 +321,7 @@ class MultiLayerAbstraction:
                 r = r0
                 for _ in range(self.duration(k)):
                     r = np.asarray(self.growth_bound(r, self.inputs[p]), float)
-                _, F[:, p], G[:, p] = _index_boxes(
-                    c - r, c + r, lo, widths, self.shapes[top], -np.inf, np.inf
-                )
+                F[:, p], G[:, p] = self.layers[top].closed_cells(c - r, c + r)
             self._aux[k] = (F, G)
             self.time_abstraction += time.perf_counter() - t0
         return self._aux[k]

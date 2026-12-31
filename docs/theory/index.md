@@ -196,6 +196,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0328](R-0328.md) | a nonlinear system settles at a point: the slopes between 0 and a box prove $V^+ \le \kappa V$ also at 0, for quadratic $V$ and linear feedback; a second function brings runs from farther away [connecting steps elementary] | published, connecting steps elementary; Serry et al. 2025 (`serry2025safe`), Props. 12, 14; Giesl and Hafstein 2014 (`giesl2014computation`), Thm. 2.10; Li, Hafstein and Kellett 2015 (`li2015computation`), Thm. 2.8 | {func}`~ddma.core.check_certificate` (rule `"slopes"`), {class}`~ddma.core.SettlesAt`, {mod}`ddma.methods.lyapunov_functions` |
 | [R-0331](R-0331.md) | one certificate per part of a network, joined by contracts; larger ellipsoids from what was proven before; why a small-gain condition is stronger than safety | published, connecting steps elementary; Saoud, Girard and Fribourg 2018 (`saoud2018composition`), Thm. 2; Chen et al. 2021 (`chen2021safety`), Thm. 2; Jagtap, Swikir and Zamani 2020 (`jagtap2020compositional`) | {mod}`ddma.methods.network_certificates` |
 | [R-0334](R-0334.md) | barrier functions with one value per cell for random systems; the grid method on the same cells is never worse | published, connecting steps elementary; Mazouz et al. 2026 (`mazouz2026piecewise`), Thm. 1, Thm. 2, Alg. 1; Laurenti and Lahijanian 2026 (`laurenti2026unifying`), Lemma 1 | {mod}`ddma.methods.piecewise_barriers` |
+| [R-0346](R-0346.md) | predictive control with a proof: a plan is a chain of sets with a safe end; the rest of a proven plan is one, so a failed solver does no harm; safe starts are the states from which a plan exists | published, connecting steps elementary; Wabersich and Zeilinger 2021 (`wabersich2021predictive`), Sec. 4.1, Alg. 1; Heinlein, Subramanian and Lucia 2025 (`heinlein2025robust`), Thm. 2 | {func}`~ddma.core.check_plan`, {class}`~ddma.core.PlanningController`, {class}`~ddma.core.PlanExists` |
 
 ## New results (statements kept private until published)
 
@@ -437,4 +438,5 @@ R-0325
 R-0328
 R-0331
 R-0334
+R-0346
 ```

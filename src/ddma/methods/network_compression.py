@@ -37,7 +37,7 @@ import numpy as np
 from ..core.finite import _bad_in_boxes, _summed_area
 from ..core.guarantees import Citation
 from .neural_network import NeuralNetwork, fit_network
-from .symbolic import GridAbstraction, _index_boxes, _index_boxes_edges
+from .symbolic import GridAbstraction, _index_boxes
 
 __all__ = [
     "AbstractionBoxes",
@@ -87,10 +87,6 @@ class _Pairs:
         self.domain = (grid.lo, grid.hi) if domain is None else domain
         self._corner_lo = [np.asarray(e[:-1], float) for e in grid.edges]
         self._corner_hi = [np.asarray(e[1:], float) for e in grid.edges]
-        try:
-            self._lattice = grid.lattice()
-        except (ValueError, AttributeError):
-            self._lattice = None
 
     @property
     def n_pairs(self) -> int:
@@ -121,10 +117,7 @@ class _Pairs:
     def cells_met(self, blo, bhi):
         """``(inside, first, last)``: whether each box lies in the domain, and the index box
         of the closed cells it meets, clipped to the grid."""
-        if self._lattice is not None:
-            lo_g, w = self._lattice
-            return _index_boxes(blo, bhi, lo_g, w, self.shape, *self.domain)
-        return _index_boxes_edges(blo, bhi, self.grid.edges, *self.domain)
+        return _index_boxes(self.grid, blo, bhi, *self.domain)
 
     def chunks(self):
         """All pairs in blocks: ``(flat, q, p)``."""

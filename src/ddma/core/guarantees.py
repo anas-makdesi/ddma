@@ -45,6 +45,7 @@ __all__ = [
     "RelationHolds",
     "ChainTransfer",
     "SpecificationSatisfied",
+    "SatisfiedForSteps",
     "SatisfiedForMostStates",
     "SatisfiedOnNewRun",
     "SettlesAt",
@@ -335,6 +336,24 @@ class SpecificationSatisfied:
         it. "Reached and known" (:data:`REACHED_AND_KNOWN`) includes "reached", not the other
         way round."""
         return goal == self.specification or goal in _ALSO.get(self.specification, ())
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
+
+
+@dataclass(frozen=True, eq=False)
+class SatisfiedForSteps:
+    """Every run of the closed loop from the states the result names satisfies ``specification``
+    during its first ``steps`` steps. Nothing is said about later steps (R-0346)."""
+
+    specification: str
+    steps: int
+    kind: str = field(default="satisfied_for_steps", init=False)
+
+    def __post_init__(self):
+        if not self.steps >= 0:
+            raise ValueError("steps must be >= 0")
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""
