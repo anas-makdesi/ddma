@@ -48,6 +48,7 @@ from ..core import (
     BallWitness,
     Box,
     Citation,
+    Coupling,
     Decrease,
     DiscreteTime,
     Distance,
@@ -453,11 +454,15 @@ def compose(functions, neighbours, *, rounding=0.0, lam=1.0, chi=2.0, scaling="s
     n = len(functions)
     if isinstance(neighbours, Network):
         net = neighbours
+        net.require_plain("the function of a network from those of its parts")
         if not net.own_inputs:
             raise ValueError("every part must receive its own inputs only")
         neighbours = net.neighbours
-        if not isinstance(net.disturbance_coupling, LinearCoupling):  # wiring unknown: all others
-            neighbours = tuple(tuple(j for j in b if j != i) for i, b in enumerate(neighbours))
+        if not isinstance(net.disturbance_coupling, LinearCoupling | Coupling):
+            raise ValueError(
+                "the disturbance coupling is a plain function, so a part may read itself: say what "
+                "it reads with ddma.core.Coupling(function, reads)"
+            )
     if len(neighbours) != n:
         raise ValueError("neighbours needs one list per part")
     r = np.broadcast_to(np.asarray(rounding, float), (n,))
@@ -533,6 +538,7 @@ def network_parts(net, J_lo, J_hi) -> tuple:
         raise TypeError("needs a ddma.core.Network (ddma.core.split_system takes a system apart)")
     if not (has(net.system, PointDynamics) and isinstance(net.system.time, DiscreteTime)):
         raise TypeError("needs a network in discrete time without random parts")
+    net.require_plain("a model per part")
     if net.input_index is None:
         raise ValueError("the network does not say which part decides which input (input_index)")
     J = np.maximum(np.abs(np.asarray(J_lo, float)), np.abs(np.asarray(J_hi, float))) != 0

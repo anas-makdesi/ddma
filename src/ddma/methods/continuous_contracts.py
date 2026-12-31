@@ -550,6 +550,7 @@ def check_network_contracts(
     """
     if not isinstance(net.system.time, ContinuousTime):
         raise TypeError("a continuous-time network is needed; ddma.core.check_contracts covers DT")
+    net.require_plain("the check of contracts in continuous time")
     if initial not in ("network", "invariant"):
         raise ValueError('initial must be "network" or "invariant"')
     for g in (net.input_coupling, net.disturbance_coupling):
