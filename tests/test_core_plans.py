@@ -77,8 +77,9 @@ def test_numbers_that_are_exact_need_no_allowance():
     assert not proven.guarantee.conditional() and proven.guarantee.overall_confidence() == 1
     assert proven.slacks[0]["next"] == 0 and proven.slacks[1]["next"] == 0
     assert proven.slacks[1]["safe"] == 0.5
-    by_boxes = check_plan(s, plan, SAFE, kept(s, 0.5), rule="boxes", tol=0)
-    assert by_boxes.slacks[0]["next"] == 0
+    # the boxes add a bound of their own rounding, so a tight side misses by a hair
+    by_boxes = check_plan(s, plan, SAFE, kept(s, 0.5), rule="boxes")
+    assert -1e-12 < by_boxes.slacks[0]["next"] < 0 and by_boxes.guarantee.conditional()
 
 
 def test_without_an_end_only_the_steps_of_the_plan_are_claimed():
@@ -178,7 +179,7 @@ def test_unions_go_part_by_part():
     s = LinearSystem([[1.0]], [[1.0]], Box([-9], [9]), Box([-1], [1]))
     start, safe = Box([-1.5], [2.0]), UnionSet([Box([-9], [-1]), Box([1], [9])])
     parts = UnionSet([Box([-1.5], [-1]), Box([1], [2])])
-    away = UnionSet([Box([-2.5], [-2]), Box([2], [3])])
+    away = UnionSet([Box([-2.51], [-1.9]), Box([1.9], [3.1])])
     split = PieceInputs([[-9], [0]], [[0], [9]], [[-1], [1]], [[-1], [1]])
     proven = check_plan(s, SetPlan([parts, away], [split]), safe, tol=0)
     assert proven.used == ("boxes",)
@@ -420,3 +421,118 @@ def test_the_confidence_of_the_end_is_kept():
     plan = controller.step([14.0]).plan
     assert plan.guarantee.overall_confidence() == pytest.approx(0.95)
     assert plan.to_dict()["used"] == ["linear"] * N
+
+
+# ------------------------------------------------------ faults found by the independent review
+
+
+def plain(w=0.1, X=100.0, U=4.0):
+    """x+ = x + u + w, and the end |x| <= 1 with u = -x."""
+    s = LinearSystem([[1.0]], [[1.0]], Box([-X], [X]), Box([-U], [U]), E=[[1.0]],
+                     disturbance=Box([-w], [w]))  # fmt: skip
+    V = MaxAffine.distance([0.0])
+    return s, check_certificate(s, V, barrier_decrease(1.0), AffineFeedback([[-1.0]], [0.0]))
+
+
+def test_the_first_set_must_really_contain_the_state():
+    """|x| <= 0.5 with tiny rows: Polytope.contains says yes to 9.95 by its fixed tolerance."""
+    s, end = plain()
+    tiny = Polytope([[1e-10], [-1e-10]], [0.5e-10, 0.5e-10])
+    assert tiny.contains([9.95])
+    c = PlanningController(
+        s, lambda x: SetPlan([tiny, Box([-0.7], [0.7])], [[0.0]]), end, Box([-10], [10])
+    )
+    assert not c.starts.contains([9.95]) and c.starts.contains([0.4])
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        AffineFeedback([[1.0], [0.0]], [0.0, 0.0]),
+        [1.0, 1.0],
+        AffineFeedback([[0.1, 0.0]]),
+        AffineFeedback([[0.1]], [1.0], [[7.0]]),
+        PieceInputs([[-4.0]], [[4.0]], [[0.0, 0.0]], [[0.0, 0.0]]),
+        [np.nan, 0.0],
+    ],
+)
+def test_an_input_rule_of_the_wrong_size_is_refused(rule):
+    s, _ = plain()
+    with pytest.raises(ValueError):
+        check_plan(s, SetPlan([Box([-4], [4]), Box([-9], [9])], [rule]))
+
+
+def test_boxes_do_not_overrule_an_exact_no():
+    M = 1e16  # x+ = x - M + u from M with u = 1 is 1, but M + 1 is M in floats
+    s = LinearSystem([[1.0]], [[1.0]], Box([-np.inf], [np.inf]), Box([-4], [4]), c=[-M])
+    plan = SetPlan([Box([M], [M]), Box([-0.5], [0.5])], [[1.0]])
+    for rule in (None, "linear", "boxes"):
+        with pytest.raises(PlanNotProven):
+            check_plan(s, plan, rule=rule)
+
+
+def test_a_far_limit_does_not_widen_the_near_one():
+    s, end = plain(X=1e9, U=1e9)
+    wide = Box([-1e9], [1.0])
+    with pytest.raises(PlanNotProven):  # 0 + 1.8 + 0.1 = 1.9 > 1
+        check_plan(s, SetPlan([Box([0], [0]), wide], [[1.8]]), wide, None)
+
+
+def test_an_end_without_an_input_is_refused_at_once():
+    s = LinearSystem([[0.5]], [[1.0]], Box([-np.inf], [np.inf]), Box([0.0], [np.inf]))
+    end = check_certificate(s, MaxAffine([[-1.0]], [0.0]), barrier_decrease(0.0))
+    with pytest.raises(TypeError, match="no controller"):
+        PlanningController(s, crash, end, Box([0.0], [np.inf]))
+
+
+class Fixed:
+    """An input rule of the user, which can be changed."""
+
+    def __init__(self, u):
+        self.u = u
+
+    def answer(self, x, v=None):
+        return np.array([self.u])
+
+    def bounds(self, x_lo, x_hi, v_lo, v_hi):
+        u = np.full((len(x_lo), 1), self.u)
+        return u, u
+
+
+def test_a_rule_changed_later_does_not_reach_the_proven_plan():
+    s, _ = plain()
+    rule = Fixed(0.5)
+    proven = check_plan(s, SetPlan([Box([0], [0]), Box([0], [1])], [rule]))
+    rule.u = 4.0
+    assert proven.used == ("boxes",) and proven.answer([0.0])[0] == 0.5
+
+
+def test_the_allowance_of_the_check_is_also_that_of_the_run():
+    s = LinearSystem([[0.5]], [[1.0]], Box([-100], [100]), Box([0], [9]), E=[[1.0]],
+                     disturbance=Box([-0.5], [0.5]))  # fmt: skip
+    sets = [Box([12], [12]), Box([10.5], [11.49]), Box([10], [12])]
+    plans = iter([SetPlan(sets, [[5.0], [5.5]])])
+    c = PlanningController(s, lambda x: next(plans, None), kept(s, 0.5), SAFE, tol=1e-3)
+    c.act([12.0])
+    assert c.step([11.5]).source == "old"
+
+
+def test_rounded_sets_are_named_for_inputs_and_controllers():
+    s = LinearSystem([[1.0]], [[1.0]], Box([-9], [9]), Zonotope([0.0], [[1.0, 0.5]]))
+    g = check_plan(s, SetPlan([Box([0], [0]), Box([0], [2])], [[1.0]])).guarantee
+    assert [a.name for a in g.assumptions] == ["rounded_set"]
+    s, end = plain()
+
+    def planner(x):
+        return SetPlan([Box(x, x), Zonotope([0.0], [[0.9]])], [-x])
+
+    assert PlanningController(s, planner, end).starts.contains([0.5])
+    assert not PlanningController(s, planner, end, tol=0).starts.contains([0.5])
+
+
+def test_a_rule_that_stops_is_no_crash():
+    s = Doubling()
+    s.state_space = Box([0], [np.inf])
+    with pytest.raises(PlanNotProven, match="bounded sets") as e:
+        check_plan(s, SetPlan([Box([0], [np.inf]), Box([0], [np.inf])], [[0.0]]))
+    assert e.value.step == 0

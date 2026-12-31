@@ -11,7 +11,13 @@ What comes after the plan? $[10, 12]$ is never left with the rule $u = 11 - 0.8\
 ```python
 import numpy as np
 from ddma.core import (
-    AffineFeedback, Box, LinearSystem, MaxAffine, SetPlan, barrier_decrease, check_certificate,
+    AffineFeedback,
+    Box,
+    LinearSystem,
+    MaxAffine,
+    SetPlan,
+    barrier_decrease,
+    check_certificate,
     check_plan,
 )
 

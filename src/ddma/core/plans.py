@@ -34,6 +34,7 @@ box that can be kept); the induction over the steps is [elementary, R-0346].
 
 from __future__ import annotations
 
+import copy
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
@@ -56,7 +57,7 @@ from .certificates import (
     _hull,
     _outside,
     _place,
-    _row_sizes,
+    _rows_hold,
     _rows_of,
     _w_rows,
 )
@@ -116,14 +117,19 @@ def _members(S) -> tuple:
     return tuple(S.members) if isinstance(S, UnionSet) else (S,)
 
 
-def _near(S, x) -> bool:
-    """Whether ``x`` lies in ``S``, up to a rounding error of a row."""
+def _holds(S, x) -> bool:
+    """Whether ``x`` lies in ``S`` as the proof reads it: by its rows, in exact arithmetic. (The
+    ``contains`` of a polytope or a zonotope errs towards True.)"""
+    return any(bool(_rows_hold(*_rows_of(_hrep(M)), x)[0]) for M in _members(S))
+
+
+def _near(S, x, tol: float, size: float) -> bool:
+    """Whether ``x`` lies in ``S`` up to ``tol`` times the size of the numbers in each row;
+    ``size``: of the numbers from which ``x`` was computed."""
     for M in _members(S):
-        try:
-            inside = as_polytope(M).contains(x)
-        except TypeError:
-            inside = M.contains(x)
-        if bool(inside):
+        H, k = _rows_of(_by_rows(M))
+        room = tol * (np.abs(k) + np.abs(H) @ (np.abs(x) + size))
+        if np.all(H @ x <= k + room):
             return True
     return False
 
@@ -139,8 +145,8 @@ class SetPlan:
     them. ``rules``: :math:`N` rules; rule :math:`k` gives the input at a state of :math:`X_k`. A
     vector stands for a fixed input; otherwise an :class:`~ddma.core.AffineFeedback`, a
     :class:`~ddma.core.PieceInputs` (another input in each box), or any object with ``answer(x)``
-    and ``bounds(x_lo, x_hi, v_lo, v_hi)``. A plan is only a proposal: :func:`check_plan` proves
-    it."""
+    and ``bounds(x_lo, x_hi, v_lo, v_hi)``, of which the plan keeps a copy. A plan is only a
+    proposal: :func:`check_plan` proves it."""
 
     sets: Sequence
     rules: Sequence = ()
@@ -156,6 +162,8 @@ class SetPlan:
             if not hasattr(r, "answer"):
                 u = np.asarray(r, float).reshape(-1)
                 r = AffineFeedback(np.zeros((len(u), n)), u) if len(u) else _NoInput()
+            elif not isinstance(r, (AffineFeedback, PieceInputs, _NoInput)):
+                r = copy.deepcopy(r)  # a later change must not reach a plan that was proven
             rules.append(r)
         object.__setattr__(self, "sets", sets)
         object.__setattr__(self, "rules", tuple(rules))
@@ -208,8 +216,8 @@ class PlanStep:
     """What a rule of :func:`register_plan_rule` has to prove: for every state in ``before`` and
     every disturbance, the input of ``rule`` is one that ``system`` has (condition ``"input"``),
     and the next state lies in ``after`` (condition ``"next"``). ``before`` lies in the state set;
-    that is checked separately. ``tol``: allowance for rounding, relative to the size of each
-    row."""
+    that is checked separately. ``tol``: allowance for rounding, relative to the right side of
+    each row."""
 
     system: Any
     before: Any
@@ -220,11 +228,13 @@ class PlanStep:
 
 class StepResult(NamedTuple):
     """What a rule returns: a proven lower bound of the slack per condition, whether each condition
-    holds up to the allowance for rounding, and a sentence for the guarantee."""
+    holds up to the allowance for rounding, a sentence for the guarantee, and whether the rule is
+    exact: then its "no" is final, and no other rule is tried."""
 
     slacks: dict
     proven: bool
     note: str = ""
+    exact: bool = False
 
 
 _RULES: dict[str, tuple] = {}
@@ -233,7 +243,8 @@ _RULES: dict[str, tuple] = {}
 def register_plan_rule(name: str, applies: Callable, prove: Callable) -> str:
     """Add a rule to :func:`check_plan` (open list, tried in order of registration).
     ``applies(step)`` says whether it takes a :class:`PlanStep`; ``prove(step, **options)`` returns
-    ``(slacks, proven, note)``, where a slack must be a proven lower bound. Returns ``name``."""
+    ``(slacks, proven, note, exact)`` (:class:`StepResult`), where a slack must be a proven
+    lower bound. Returns ``name``."""
     if not name or name in _RULES:
         raise ValueError(f"a rule needs a new name, not {name!r}")
     _RULES[name] = (applies, prove)
@@ -265,12 +276,21 @@ def _target_rows(T) -> tuple:
     """The rows of all members of ``T``, and the size of their numbers."""
     H, k, size = [], [], []
     for M in _members(T):
-        P = _by_rows(M)
-        a, b = _rows_of(P)
+        a, b = _rows_of(_by_rows(M))
         H.append(a)
         k.append(b)
-        size.append(_row_sizes(a, b, P.box_hull()))
+        # its own right side only: a far limit on the other side must not widen this one
+        size.append(np.abs(b))
     return np.vstack(H), np.concatenate(k), np.concatenate(size)
+
+
+def _tops(H, lo, hi) -> np.ndarray:
+    """Per box (row of ``lo``, ``hi``) and row of ``H`` a bound of :math:`h^\\top z`: exact for the
+    sides of a box, else with the rounding of the sum added."""
+    top = hi @ np.maximum(H, 0).T + lo @ np.minimum(H, 0).T
+    plain = (np.count_nonzero(H, axis=1) == 1) & np.all((H == 0) | (np.abs(H) == 1), axis=1)
+    size = np.maximum(np.abs(lo), np.abs(hi)) @ np.abs(H).T
+    return top + np.where(plain, 0.0, 4e-15 * (H.shape[1] + 4) * size)
 
 
 def _inside(S, T, tol: float) -> tuple:
@@ -332,7 +352,6 @@ def _linear_rule(step: PlanStep) -> StepResult:
     H, k, size = _target_rows(step.after)
     m = step.system.n_u
     H_u, k_u = _rows_of(as_polytope(step.system.input_space)) if m else (np.zeros((0, 0)), k[:0])
-    size_u = _row_sizes(H_u, k_u, _hull(step.system.input_space)) if m else k_u
     slacks, proven = {"next": math.inf, "input": math.inf}, True
     for S in _members(step.before):
         top, top_u = _linear_tops(step, S, H, H_u)
@@ -340,9 +359,8 @@ def _linear_rule(step: PlanStep) -> StepResult:
         room = k_u - top_u
         slacks["next"] = min(slacks["next"], nxt)
         slacks["input"] = min(slacks["input"], float(np.min(room, initial=math.inf)))
-        allowed = step.tol * np.where(np.isfinite(size_u), size_u, 0.0)
-        proven = proven and ok and bool(np.all(room >= -allowed))
-    return StepResult(slacks, proven, "linear programs whose bounds are evaluated exactly")
+        proven = proven and ok and bool(np.all(room >= -step.tol * np.abs(k_u)))
+    return StepResult(slacks, proven, "linear programs whose bounds are evaluated exactly", True)
 
 
 # ------------------------------------------------------------------------------------------ boxes
@@ -390,9 +408,33 @@ def _input_slack(U, u_lo, u_hi, tol: float) -> tuple:
     if not u_lo.shape[1]:
         return np.full(len(u_lo), np.inf), np.ones(len(u_lo), bool)
     H, k = _rows_of(as_polytope(U))
-    s = k - (0.5 * (u_lo + u_hi) @ H.T + 0.5 * (u_hi - u_lo) @ np.abs(H).T)
-    size = _row_sizes(H, k, _hull(U))
-    return np.min(s, axis=1, initial=np.inf), np.all(s >= -tol * size, axis=1)
+    s = k - _tops(H, u_lo, u_hi)
+    return np.min(s, axis=1, initial=np.inf), np.all(s >= -tol * np.abs(k), axis=1)
+
+
+def _step_boxes(step: PlanStep, system, lo, hi, inputs) -> tuple:
+    """``(n_lo, n_hi, u_lo, u_hi)``: boxes of successors and inputs of the state boxes. The rounding
+    of a linear system and of an affine rule is added; that of other models is not known here."""
+    none, F = np.zeros((1, 0)), step.rule
+    x = np.maximum(np.abs(lo), np.abs(hi))
+    u_lo, u_hi = F.bounds(lo, hi, none, none) if inputs is None else inputs
+    u_lo, u_hi = np.asarray(u_lo, float), np.asarray(u_hi, float)
+    m = step.system.input_space.dim
+    if u_lo.shape != (len(lo), m) or u_hi.shape != (len(lo), m):
+        raise ValueError(f"the bounds of an input rule must have {m} columns")
+    u = np.maximum(np.abs(u_lo), np.abs(u_hi))
+    if isinstance(F, AffineFeedback) and np.any(F.K):
+        u = np.maximum(u, x @ np.abs(F.K).T + np.abs(F.k0))
+        more = 4e-15 * (x.shape[1] + 4) * u
+        u_lo, u_hi = u_lo - more, u_hi + more
+    n_lo, n_hi = (np.asarray(a, float) for a in system.successor_box(lo, hi, u_lo, u_hi))
+    if isinstance(system, LinearSystem):
+        size = x @ np.abs(system.A).T + u @ np.abs(system.B).T + np.abs(system.c)
+        if system.n_w:
+            size = size + np.maximum(*map(np.abs, system._w_box())) @ np.abs(system.E).T
+        more = 4e-15 * (system.n_x + system.n_u + system.n_w + 4) * size
+        n_lo, n_hi = n_lo - more, n_hi + more
+    return n_lo, n_hi, u_lo, u_hi
 
 
 def _box_rule(step: PlanStep, max_boxes: int = 20_000) -> StepResult:
@@ -405,16 +447,14 @@ def _box_rule(step: PlanStep, max_boxes: int = 20_000) -> StepResult:
     H, k, size = _target_rows(step.after)
     width, seen = np.max(hi - lo, axis=0), 0
     least = {"next": math.inf, "input": math.inf}
-    none = np.zeros((1, 0))
     proven = True
 
     def holds(lo, hi, inputs):
         """Per box the slacks of both conditions, and whether both hold."""
-        u_lo, u_hi = step.rule.bounds(lo, hi, none, none) if inputs is None else inputs
-        n_lo, n_hi = (np.asarray(a, float) for a in system.successor_box(lo, hi, u_lo, u_hi))
+        n_lo, n_hi, u_lo, u_hi = _step_boxes(step, system, lo, hi, inputs)
         good = np.all(np.isfinite(n_lo) & np.isfinite(n_hi) & (n_lo <= n_hi), axis=1)
         a, b = (np.where(good[:, None], e, 0.0) for e in (n_lo, n_hi))
-        room = k - (0.5 * (a + b) @ H.T + 0.5 * (b - a) @ np.abs(H).T)
+        room = k - _tops(H, a, b)
         fits = [_best_member(r, size, step.after, step.tol) for r in room]
         nxt = np.where(good, [f[0] for f in fits], -np.inf)
         s_u, ok_u = _input_slack(step.system.input_space, u_lo, u_hi, step.tol)
@@ -455,7 +495,8 @@ def _box_rule(step: PlanStep, max_boxes: int = 20_000) -> StepResult:
         if len(lo):
             lo, hi = _halve(lo, hi, width)
             which = np.concatenate([which, which])
-    note = f"{seen} boxes, with the successor boxes of the model; rounding is not directed"
+    counted = "counted" if isinstance(system, LinearSystem) else "not directed"
+    note = f"{seen} boxes, with the successor boxes of the model; rounding is {counted}"
     return StepResult(least, proven, note)
 
 
@@ -477,9 +518,7 @@ def _next_box(step: PlanStep, k: int) -> Box:
     elif _boxes_apply(step):
         rows, inputs = _pieces(step)
         a, b = (np.array([r[j] for r in rows], float) for j in (1, 2))
-        none = np.zeros((1, 0))
-        u_lo, u_hi = step.rule.bounds(a, b, none, none) if inputs is None else inputs
-        a, b = _outer_system(step.system).successor_box(a, b, u_lo, u_hi)
+        a, b = _step_boxes(step, _outer_system(step.system), a, b, inputs)[:2]
         lo, hi = np.min(a, axis=0), np.max(b, axis=0)
         more = 1e-14 * (1 + np.maximum(np.abs(lo), np.abs(hi)))
         lo, hi = lo - more, hi + more
@@ -526,6 +565,8 @@ class SafeEnd:
         the set; :meth:`~ddma.core.Certificate.safety`)."""
         if self.certificate.problem.system is not system:
             raise ValueError("the certificate of the end is about another system record")
+        if self.certificate.problem.controller is None:
+            self._any_input()  # raises now rather than at the end of the plan
         proofs = []
         for M in _members(S):
             refused = None
@@ -549,7 +590,7 @@ class SafeEnd:
         """Whether :math:`V(x) \\le \\ell`, up to a rounding error."""
         c, x = self.certificate, np.asarray(x, float).reshape(-1)
         level = c.problem.numbers.level if self.level is None else float(self.level)
-        room = TOL * (1 + abs(level) + float(np.max(np.abs(x), initial=0.0)))
+        room = max(TOL, c.problem.tol) * (1 + abs(level) + float(np.max(np.abs(x), initial=0.0)))
         return bool(c.contains(x, level + room))
 
     def answer(self, x) -> np.ndarray:
@@ -558,7 +599,10 @@ class SafeEnd:
         p = self.certificate.problem
         if p.controller is not None:
             return np.asarray(p.controller.answer(np.asarray(x, float).reshape(-1)), float)
-        U = p.system.input_space
+        return self._any_input()
+
+    def _any_input(self) -> np.ndarray:
+        U = self.certificate.problem.system.input_space
         if isinstance(U, FiniteSet):
             return np.array(U.points[0], float)
         if not U.dim:
@@ -601,18 +645,23 @@ class ProvenPlan:
     slacks: tuple
     used: tuple
     guarantee: Guarantee
+    tol: float = TOL
 
     @property
     def steps(self) -> int:
         """The number of steps :math:`N` before the end."""
         return self.plan.steps
 
-    def contains(self, x, k: int = 0) -> bool:
-        """Whether ``x`` is where the proof expects the state after ``k`` steps: in :math:`X_k`, or
-        later in the set of the safe end. A miss by a rounding error counts as inside."""
+    def contains(self, x, k: int = 0, size: float = 0.0) -> bool:
+        """Whether ``x`` is where the proof expects the state after ``k`` steps: in :math:`X_0`
+        exactly, in :math:`X_k` or later in the set of the safe end up to a rounding error, or up
+        to the ``tol`` of the check. ``size``: the largest number from which ``x`` was computed, by
+        which a rounding error is measured."""
         x = np.asarray(x, float).reshape(-1)
+        if k == 0:
+            return _holds(self.plan.sets[0], x)
         if k <= self.steps:
-            return _near(self.plan.sets[k], x)
+            return _near(self.plan.sets[k], x, max(TOL, self.tol), float(size))
         return self.end is not None and bool(self.end.contains(x))
 
     def answer(self, x, k: int = 0) -> np.ndarray:
@@ -696,10 +745,11 @@ def check_plan(
     :class:`PlanEnd`: :math:`X_N` lies in its set. With an end the plan is safe for ever, without
     one for :math:`N` steps. In a union, each part must go into *one* part of the next union.
 
-    ``rule``: a name of :func:`plan_rules`; default every rule that applies, until one succeeds.
-    ``tol``: a condition may miss by ``tol`` times the size of its own numbers, and the guarantee
-    then says so with an assumption that is not certified. A library that leaves a little room, say
-    1e-6, avoids this. ``options`` go to the rule (``max_boxes`` for ``"boxes"``)."""
+    ``rule``: a name of :func:`plan_rules`; default every rule that applies, until one succeeds or
+    an exact one refuses. ``tol``: a condition may miss by ``tol`` times its right side (a limit at
+    0 has no allowance), and the guarantee then says so with an assumption that is not certified. A
+    library that leaves a little room, say 1e-6, avoids this. ``options`` go to the
+    rule (``max_boxes`` for ``"boxes"``)."""
     _check_system(system)
     if rule is not None and rule not in _RULES:
         raise KeyError(f"unknown rule {rule!r}; known: {plan_rules()}")
@@ -709,6 +759,8 @@ def check_plan(
     X = system.state_space
     if plan.sets[0].dim != X.dim:
         raise ValueError(f"the plan has {plan.sets[0].dim} coordinates, the state {X.dim}")
+    for k, r in enumerate(plan.rules):
+        _check_rule(system, plan.sets[k], r, k)
     slacks, miss = [], {}
 
     def note_miss(k, found):
@@ -752,7 +804,8 @@ def check_plan(
     known = dict.fromkeys(f"rule {a!r}: {b}" for a, b in zip(used, notes))
     guarantee = Guarantee(
         claim,
-        assumptions=_rounding(miss) + _rounded_sets([*plan.sets[1:], X, safe]),
+        assumptions=_rounding(miss)
+        + _rounded_sets([*plan.sets[1:], X, safe, system.input_space]),
         sources=_SOURCES,
         results=(RESULT,),
         depends_on=depends,
@@ -762,7 +815,24 @@ def check_plan(
             "with the state measured exactly", *known,
         ]),
     )  # fmt: skip
-    return ProvenPlan(plan, system, safe, end, tuple(slacks), tuple(used), guarantee)
+    return ProvenPlan(plan, system, safe, end, tuple(slacks), tuple(used), guarantee, tol)
+
+
+def _check_rule(system, S, r, k: int) -> None:
+    """The input rule fits the system and gives an input."""
+    n, m = system.state_space.dim, system.input_space.dim
+    fits = True
+    if isinstance(r, AffineFeedback):
+        fits = r.K.shape == (m, n) and not r.L.shape[1]
+    elif isinstance(r, PieceInputs):
+        fits = r.lo.shape[1] == n and r.u_lo.shape[1] == m
+    if fits:
+        hull = _hull(_members(S)[0])
+        x = np.clip(np.zeros(n), hull.lo, hull.hi)
+        u = np.asarray(r.answer(x), float)
+        fits = u.shape == (m,) and bool(np.all(np.isfinite(u)))
+    if not fits:
+        raise ValueError(f"rule {k} of the plan must give {m} inputs from {n} states")
 
 
 def _prove_step(step: PlanStep, k: int, rule: str | None, options: dict) -> tuple:
@@ -780,10 +850,15 @@ def _prove_step(step: PlanStep, k: int, rule: str | None, options: dict) -> tupl
         except PlanNotProven as e:
             worst = worst or PlanNotProven(f"step {k}: {e}", k)
             continue
+        except (ValueError, RuntimeError) as e:  # the rule cannot do it, or its solver gave up
+            worst = worst or PlanNotProven(f"step {k}: the rule {name!r} stopped: {e}", k)
+            continue
         if result.proven:
             return name, result
         what = ", ".join(f"{c} (slack {v:.3g})" for c, v in result.slacks.items() if v < 0)
         worst = worst or PlanNotProven(f"step {k} is not proven: {what}", k, result.slacks)
+        if result.exact:
+            break
     raise worst
 
 
@@ -835,6 +910,7 @@ class PlanningController:
         """Forget the old plan."""
         self._plan: ProvenPlan | None = None
         self._k = 0
+        self._size = 0.0
 
     def propose(self, x) -> tuple:
         """``(plan, why)``: a new proven plan from ``x``, or None and the reason. Does not change
@@ -853,12 +929,14 @@ class PlanningController:
         if not isinstance(plan, SetPlan):
             return None, f"the planner returned a {type(plan).__name__}, not a SetPlan"
         try:
-            if plan.sets[0].dim != x.size or not bool(plan.sets[0].contains(x)):
+            if plan.sets[0].dim != x.size or not _holds(plan.sets[0], x):
                 return None, "the first set of the plan does not contain the state"
             proven = check_plan(
                 self.system, plan, self.safe, self.end, tol=self.tol, **self.options
             )
             proven.answer(x)
+            if not self.tol and _rounded_sets(plan.sets[1:]):
+                return None, "tol is 0, and the plan has sets that are read with rounding"
         except PlanNotProven as e:
             return None, f"the plan was not proven: {e}"
         except Exception as e:  # noqa: BLE001
@@ -870,7 +948,7 @@ class PlanningController:
         there is neither a new proven plan nor an old one that covers ``x``."""
         x = np.array(x, float).reshape(-1)
         finite = bool(np.all(np.isfinite(x)))
-        covered = self._plan is not None and finite and self._plan.contains(x, self._k)
+        covered = self._plan is not None and finite and self._plan.contains(x, self._k, self._size)
         unexpected = self._plan is not None and not covered
         new, why = self.propose(x)
         if new is not None:
@@ -885,6 +963,7 @@ class PlanningController:
         source = "new" if new is not None else "old" if k < plan.steps else "end"
         out = PlanningStep(plan.answer(x, k), source, k, plan, why, unexpected)
         self._k += 1
+        self._size = float(np.max(np.abs(np.r_[x, out.input])))
         return out
 
     def act(self, x) -> np.ndarray:
@@ -903,7 +982,8 @@ class PlanningController:
         allowed = _rounding({"any condition of a plan": self.tol}) if self.tol else ()
         return Guarantee(
             SpecificationSatisfied("safety"),
-            assumptions=allowed,
+            assumptions=allowed
+            + _rounded_sets([self.system.state_space, self.system.input_space, self.safe]),
             sources=_SOURCES,
             results=(RESULT,),
             depends_on=(*_models(self.system), self._end_proof),
