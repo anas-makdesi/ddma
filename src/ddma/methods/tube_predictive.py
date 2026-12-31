@@ -31,7 +31,6 @@ with one *nominal* model :math:`[\\bar A\\ \\bar B]` and puts everything else in
 
 from __future__ import annotations
 
-import contextlib
 import itertools
 import math
 from dataclasses import dataclass, replace
@@ -52,6 +51,7 @@ from ..core import (
     LinearSystem,
     MatrixZonotope,
     MaxAffine,
+    NoSafePlan,
     PlanningController,
     Polytope,
     SetPlan,
@@ -664,7 +664,7 @@ class TubeController:
         self._inner.reset()
         self._states = self._inputs = self._new = None
         self._k, self._at_end, self._time = 0, False, 0
-        self._wrong = False
+        self._wrong = self._only_end = False
         self._bounds = []  # (time, cost left or None at the end, distance): see settles
 
     def _rest(self) -> tuple | None:
@@ -674,18 +674,9 @@ class TubeController:
         return self._states[self._k :], self._inputs[self._k :]
 
     def _propose(self, x):
-        if self._states is not None or not self._wrong:
-            return self._propose_plan(x)
-        # after a state outside the tube there is no old plan; the end rule is proven for every
-        # state of the end set, so it is the way out when no plan is found
-        with contextlib.suppress(ValueError):
-            found = self._propose_plan(x)
-            if found is not None:
-                return found
-        self._new = (x - self.design.corners.mean(axis=0))[None], np.zeros((0, 0))
-        return SetPlan((Box(x, x),), ())
-
-    def _propose_plan(self, x):
+        if self._only_end:  # proven if x lies in the end set
+            self._new = (x - self.design.corners.mean(axis=0))[None], np.zeros((0, 0))
+            return SetPlan((Box(x, x),), ())
         d, rest = self.design, self._rest()
         self._new = None
         if self._at_end:
@@ -720,7 +711,18 @@ class TubeController:
         if unexpected:  # what was planned no longer counts, so nobody may fall back on it
             self._wrong, self._states, self._at_end = True, None, False
             self._inner.reset()
-        out = self._inner.step(x)
+        try:
+            out = self._inner.step(x)
+        except NoSafePlan:
+            # after a state outside the tube there is no old plan, but the end rule is proven for
+            # every state of the end set, so it is the way out when no plan is found
+            if not self._wrong:
+                raise
+            self._only_end = True
+            try:
+                out = self._inner.step(x)
+            finally:
+                self._only_end = False
         if out.source == "new":
             self._states, self._inputs, self._k = *self._new, 0
             self._at_end = len(self._inputs) == 0
@@ -868,7 +870,10 @@ class SafeStarts:
     def contains(self, x):
         """Whether the state is in the hull (one state, or a boolean per row)."""
         x = np.asarray(x, float)
-        inside = np.all(np.atleast_2d(x) @ self.hull.H.T <= self.hull.k, axis=1)
+        H, rows = self.hull.H, np.atleast_2d(x)
+        # column by column, so that a state gets the same answer alone and among others
+        side = sum(rows[:, [j]] * H[:, j] for j in range(H.shape[1]))
+        inside = np.all(side <= self.hull.k, axis=1)
         return bool(inside[0]) if x.ndim == 1 else inside
 
     @cached_property

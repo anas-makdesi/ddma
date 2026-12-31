@@ -300,6 +300,18 @@ def test_the_end_rule_after_a_wrong_state():
         c.settles(0.05)
 
 
+def test_the_end_rule_when_the_planner_breaks(monkeypatch):
+    def broken(self, x):
+        raise RuntimeError("no licence")
+
+    c = TubeController(line())
+    c.step([0.0])
+    monkeypatch.setattr(TubeDesign, "plan", broken)
+    assert c.step([0.9]).source == "end"
+    with pytest.raises(NoSafePlan):
+        c.step([1.9])
+
+
 def test_no_input_beyond_the_limits_after_a_wrong_state():
     """States of size 1 and inputs of size 1e9: the tolerance of the inputs is none of the state."""
     M = known([[1.5, 1e-9]])

@@ -17,4 +17,4 @@ what does not hold
 ddma, Example 1 (data, noise and limits of the paper)
   proven tube: half-widths (0.124, 0.118); printed S: (0.252, 0.233)
   run of 20 steps from (-5, -2): in the tube and the limits: True; the end rule takes over at step 7; proven near the set-point (0.1 in the norm of P) from step 8
-  with the paper's larger set of models: the tube has the half-widths [0.5382, 0.5338] in the state and [0.6434] in the input; the limits leave no room for it around the set-point
+  with the paper's larger set of models: the tube has the half-widths [0.5383, 0.5339] in the state and [0.6435] in the input; the limits leave no room for it around the set-point
