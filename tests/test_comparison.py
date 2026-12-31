@@ -150,6 +150,9 @@ KNOWN_EMPTY = {
     # entries 0.06 to 0.22), so the one-step boxes leave the safe set; with the model known
     # (ddma.interval_reachability.dt_mixed_monotone) 98 % is certified
     ("ddma.matrix_zonotope.lti.safety", "dc_motor_pola"),
+    # Farjadnia et al. 2024: the current must stay above 0.05 and the tube needs 0.12 on each side,
+    # so the plan must rest at 0.17 or more; the largest input holds 0.168
+    ("ddma.tube_predictive.safety", "dc_motor_pola"),
     # the jet engine of Lavaei and Frazzoli 2023 moves less than half a cell per step, and
     # two trajectories approach each other too slowly (or not at all): the fitted relation is
     # about as wide as the state set. The data methods need more than the quick 2,000 points
@@ -171,6 +174,7 @@ KNOWN_EMPTY = {
     ),
     # a plain linear feedback (R-0352): a step moves the state by less than a cell of the quick
     # grid, and nothing is left; the best controller of the same grid keeps 0.187
+    ("ddma.given_controller.measured_safety", "jet_engine_lavaei"),
     ("ddma.given_controller.safety", "jet_engine_lavaei"),
     # Mathiesen et al. 2025: the proven error of the quick network (32 x 32, 3000 iterations)
     # is added to the disturbance; 0.33 m on the distance (acc2d_l4dc) and 0.6 to 0.9 on the
@@ -265,12 +269,17 @@ OK_RUNS = {
     "ddma.invariant_ellipsoids.safety": 3,
     # one ellipsoid per part (R-0331): double_integrators_ghasemi declares its parts and inputs
     "ddma.network_certificates.safety": 1,
+    # one box cut into pieces with one input each (R-0394): entries in discrete time with slope
+    # bounds and box inputs whose equations run on CasADi symbols
+    "ddma.monotone_mpc.kept_box": 10,
     # one tanh network with a linear feedback (R-0337): acc2d_l4dc, dc_motor_lavaei,
     # jet_engine_lavaei, both lotka_volterra_2d
     "ddma.neural_certificates.safety": 5,
     # yardstick, a linear feedback with limits on the common grid (R-0352): bounded safe boxes
     # with Jacobian bounds and a feedback from the slopes in the middle
     "ddma.given_controller.safety": 10,
+    # the same yardstick from the shared transitions (R-0260), on the same entries
+    "ddma.given_controller.measured_safety": 10,
     # one ellipsoid from noisy data (R-0316): polynomial_samari, lorenz_tac
     "ddma.polynomial_certificates.safety": 2,
     # one ellipsoid from single steps and slope limits (R-0319): dc_motor_lavaei,
@@ -430,6 +439,8 @@ OK_RUNS = {
     "ddma.matrix_zonotope.lti": 2,
     "ddma.matrix_zonotope.lti.safety": 4,
     "ddma.matrix_zonotope.lti.constrained.safety": 4,
+    # Farjadnia et al. 2024: those with two or three states
+    "ddma.tube_predictive.safety": 3,
     # Luetzow et al. 2026: the same four safety entries, no noise bound used
     "ddma.conformance.lti.safety": 4,
     # Lavaei and Frazzoli 2023: bounded safety entries without disturbance and with Jacobian

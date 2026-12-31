@@ -1,0 +1,30 @@
+1. no notice: W1 = [], W2 = []
+1. notice 1: W1 = ['s1'], W2 = ['s2']
+   printed: empty without notice; W1 = {s1}, W2 = {s2} with notice 1
+2. grade unknown: empty (printed: empty)
+   notice 1, stay 2: [31.9500, 32.0000], [31.9500, 32.0000], [31.9500, 32.0000] (printed: all of X)
+   present grade known, notice 0, stay 1: [31.9500, 32.0000], [31.9500, 32.0000], [31.9500, 32.0000]
+3. car 1, curvature unknown: 91.30 % of the safe set
+   notice 1, stay 2: 4 rounds (printed 4); modes 1 to 3: 93.45, 93.85, 93.99 %
+   notice 2, stay 2: 4 rounds (printed 4); modes 1 to 3: 93.45, 93.85, 93.99 %
+   notice 1, stay 1: 6 rounds (printed 5); modes 1 to 3: 93.36, 93.51, 93.57 %
+   notice 5, stay 5: 3 rounds (printed 3); modes 1 to 3: 93.46, 93.95, 94.07 %
+   notice 1, stay 5: 3 rounds; modes 1 to 3: 93.46, 93.95, 94.07 %
+   notice 0, stay 2: 4 rounds; modes 1 to 3: 93.45, 93.85, 93.99 %
+   notice 0, stay 1: 6 rounds; modes 1 to 3: 93.36, 93.51, 93.57 %
+   mode 2: unknown in (1, 2) in (2, 2): True
+   mode 2: unknown in (1, 1) in (1, 5): True
+   (5, 5) equal to (1, 5) in modes 1 to 5, up to 1e-5: [True, True, True, True, True]
+3. car 2, curvature unknown: 91.73 % of the safe set
+   notice 1, stay 2: 4 rounds (printed 4); modes 1 to 3: 93.81, 94.24, 94.41 %
+   notice 2, stay 2: 4 rounds (printed 4); modes 1 to 3: 93.81, 94.24, 94.41 %
+   notice 1, stay 1: 6 rounds (printed 5); modes 1 to 3: 93.73, 93.95, 94.05 %
+   notice 5, stay 5: 3 rounds (printed 3); modes 1 to 3: 93.81, 94.32, 94.47 %
+   notice 1, stay 5: 3 rounds; modes 1 to 3: 93.81, 94.32, 94.47 %
+   notice 0, stay 2: 4 rounds; modes 1 to 3: 93.80, 94.24, 94.40 %
+   notice 0, stay 1: 6 rounds; modes 1 to 3: 93.73, 93.95, 94.05 %
+   mode 2: unknown in (1, 2) in (2, 2): True
+   mode 2: unknown in (1, 1) in (1, 5): True
+   (5, 5) equal to (1, 5) in modes 1 to 5, up to 1e-5: [True, True, True, True, True]
+4. printed Algorithm 2, no notice: W1 = ['A'], although A leads to B in mode 1
+   with the safe set in line 9: W1 = []
