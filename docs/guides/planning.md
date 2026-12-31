@@ -111,7 +111,9 @@ nothing = Box(np.zeros(0), np.zeros(0))  # no input
 def room(heater, door):  # x+ = x + (at least the heater) - (0 to door)
     noise = Box([-door], [1.0])
     everywhere = Box([-np.inf], [np.inf])
-    return LinearSystem([[1.0]], None, everywhere, nothing, c=[heater], E=[[1.0]], disturbance=noise)
+    return LinearSystem(
+        [[1.0]], None, everywhere, nothing, c=[heater], E=[[1.0]], disturbance=noise
+    )
 
 
 least = [0.9 - 0.01 * k for k in range(40)]
@@ -152,8 +154,12 @@ def me(least):  # the other car changes the gap by least to 1.4
 
 start, steer = Box([5.1, 1.0], [5.1, 1.0]), [[0.7]] * 3
 announced = SystemSchedule([me(1.0)] * 3, after=me(-1.4))
-[round(float(S.lo[0]), 6) for S in SetPlan.forward(announced, start, steer).sets]  # 5.1, 6.1, 7.1, 8.1
-[round(float(S.lo[0]), 6) for S in SetPlan.forward(me(-1.4), start, steer).sets]  # 5.1, 3.7, 2.3, 0.9
+[
+    round(float(S.lo[0]), 6) for S in SetPlan.forward(announced, start, steer).sets
+]  # 5.1, 6.1, 7.1, 8.1
+[
+    round(float(S.lo[0]), 6) for S in SetPlan.forward(me(-1.4), start, steer).sets
+]  # 5.1, 3.7, 2.3, 0.9
 ```
 
 With the announcement the gap is at least 5.1 m during these three steps, and I am in my lane at the end of them. There the gap does not matter any more, so the lane is the safe end:
