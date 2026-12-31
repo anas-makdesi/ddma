@@ -46,6 +46,7 @@ __all__ = [
     "ChainTransfer",
     "SpecificationSatisfied",
     "SatisfiedForSteps",
+    "NeverBlocked",
     "SatisfiedWithPromises",
     "SatisfiedForMostStates",
     "SatisfiedOnNewRun",
@@ -129,6 +130,7 @@ NEW_RESULTS = frozenset(
         "R-0326",
         "R-0327",
         "R-0340",
+        "R-0400",
     }
 )  # fmt: skip
 
@@ -377,6 +379,26 @@ class SatisfiedWithPromises:
     promised_by: tuple
     limits: Mapping = field(default_factory=dict)
     kind: str = field(default="satisfied_with_promises", init=False)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
+
+
+@dataclass(frozen=True, eq=False)
+class NeverBlocked:
+    """From the states the result names (R-0400): the closed loop of ``player`` satisfies
+    ``specification`` if the players in ``promised_by`` keep their promises. At every step of every
+    run in which no promise is broken for good yet, all others **together** still have a way to
+    keep all of these promises, although ``player`` goes on with its controller and whatever the
+    disturbance does. All players stay within their ``limits`` (player -> ``(lowest, highest)``
+    inputs). Nothing is said about whether the others want to keep their promises."""
+
+    specification: str
+    player: str
+    promised_by: tuple
+    limits: Mapping = field(default_factory=dict)
+    kind: str = field(default="never_blocked", init=False)
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""

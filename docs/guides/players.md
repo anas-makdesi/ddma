@@ -111,10 +111,46 @@ With a limit of 2 m and the promise "open again and again", the first number is 
 
 What to do when a promise can't be proven: use a finer grid for the other car (the grids may differ), a stricter limit for yourself, or a weaker promise.
 
+## A controller that never blocks
+
+The check above is strict: the promise must be possible against *everything* I may do. With a limit of 2 m nothing is proven, although a driver who does not squeeze blocks nobody. {func}`~ddma.synthesis.without_blocking.win_without_blocking` looks for such a controller itself. It reaches the goal if the promise is kept, and at every moment of every run the others still have a way to keep it, **against this controller** and every disturbance.
+
+It needs a second model of the same grid, with my input and an example of what the other car may do. The first model says what can happen *whatever* the other does. The second one makes sure that the way left open for the others is a real one.
+
+```python
+from ddma.synthesis.without_blocking import win_without_blocking
+
+wild = Players(road, {"me": [0, 1], "other": [2]})  # now I may squeeze by 2 m per step
+own = [[a, t] for a in (-2, 0) for t in (0.025, 1.325, 3.975)]
+mine_wild = build_box_abstraction(
+    wild.box_image("me", image), X, own, (50, 80), assume_invariant=True, system=wild.view("me")
+)
+together = build_box_abstraction(
+    lambda lo, hi, u: image(lo, hi, u, u),
+    X,
+    [[*u, v] for u in own for v in (-1.4, 0.0, 1.4)],
+    (50, 80),
+    assume_invariant=True,
+    system=road,
+)
+friendly = win_without_blocking(
+    wild, "me", mine_wild, together, merge, {"other": stays_open}, sets, always=no_crash
+)
+print(friendly.winning_cells()[on_ramp].mean())  # 0.986
+u, way, memory = friendly.decide(friendly.start, [5.1, 0.5])
+```
+
+It wins from 98.6 % of the starts on the ramp, as many as with the limit of 1 m. In the state (5.1 m, 0.5 m) it does not squeeze (`u[0]` is 0), and `way` is the push 1.4 with which the other car would open the gap: 5.1 + 1.4 = 6.5 m. For the promise "open again and again" it wins from 12.1 % of the starts only: the gap may close at any time, and I must never be caught between the lanes.
+
+- The way for the others is one plan for all of them together. With three players, one of the others alone may not be able to keep its promise.
+- Goals and promises may ask for sets to be visited again and again and may forbid things for ever. Other conditions are refused.
+- `contains(x)` False means *not proven*: the grid may be too coarse, or the examples of the others too few.
+- The method and its limits: {doc}`/methods/majumdar2019environmentally`.
+
 ## Limits
 
 - Every player measures the whole state exactly, and time runs in steps. Sample a continuous-time system first.
 - Promises are about states, not about inputs.
-- The check is strict: it asks that the promise can be kept against *everything* you may do within your limits, not only against the controller you use. A controller that squeezes once and then stops is not recognised as harmless.
+- The check is strict: it asks that the promise can be kept against *everything* you may do within your limits, not only against the controller you use. For a controller that is harmless itself, see the section above.
 - More than two players work the same way: every promise is checked against all others together.
 - Python only.

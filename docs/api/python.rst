@@ -1815,6 +1815,30 @@ My goal, given the promises of others (``ddma.synthesis.players``)
 .. autoclass:: ddma.synthesis.players.PromisesAnswer
    :members: contains, goal_if_promised, can_keep, proven_cells, keepable_cells, blocked_cells, hollow_cells, can_always_keep, in_words
 
+My goal, without ever blocking the others (``ddma.synthesis.without_blocking``)
+-------------------------------------------------------------------------------
+
+See :doc:`../methods/majumdar2019environmentally`.
+
+.. automodule:: ddma.synthesis.without_blocking
+   :no-members:
+
+.. autofunction:: ddma.synthesis.without_blocking.win_without_blocking
+.. autoclass:: ddma.synthesis.without_blocking.FriendlyController
+   :members: start, contains, winning_cells, decide
+
+The same for finite games:
+
+.. automodule:: ddma.synthesis.friendly_games
+   :no-members:
+
+.. autofunction:: ddma.synthesis.friendly_games.solve_gr1
+.. autoclass:: ddma.synthesis.friendly_games.GR1Solution
+   :members: avoided, choose
+.. autofunction:: ddma.synthesis.friendly_games.turn_based_game
+.. autoclass:: ddma.synthesis.friendly_games.WitnessGame
+   :members: witness_node, back, moves_into, witnesses_into
+
 Is there an accepting run? (``ddma.synthesis.emptiness``)
 ---------------------------------------------------------
 
@@ -4039,6 +4063,7 @@ Several players, each deciding some of the inputs (see :doc:`../guides/players`)
 .. autofunction:: ddma.core.goal_given_promises
 .. autoclass:: ddma.core.PromisedGoal
 .. autoclass:: ddma.core.SatisfiedWithPromises
+.. autoclass:: ddma.core.NeverBlocked
 
 Contracts between the parts of a network (see :doc:`../guides/composition`):
 

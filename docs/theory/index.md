@@ -276,6 +276,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0326 | the number of samples for the mean of a function that is linear in its coefficients, when the features are longer than 1 | new, unproven outside ddma (2026-12-28); elementary | {doc}`../methods/wu2026pac` |
 | R-0327 | when no set is kept by the samples, for a system with a drift that keeps the length of the state | new, unproven outside ddma (2026-12-28); elementary | {doc}`../methods/wu2026pac` |
 | R-0340 | a grid model in the middle of a chain of random systems: it shows the centre of each cell, the size of the cells counts in the gap, and a run that leaves the grid counts as failed. Points of cells and sums of errors published (Lavaei et al. 2020, Sec. 6.1, Prop. 3.6) | new as a whole, reviewed (2026-12-31); elementary | {func}`~ddma.core.relation_distance`, {func}`~ddma.core.random_distance`, {func}`~ddma.core.gap_chances`, {func}`~ddma.core.chain_distances` |
+| R-0400 | a controller for a real system that reaches its goal if the others keep their promises, and that never makes it impossible for them: at every step they still have a way, whatever the disturbance does. Two models of one grid, one of them with an input of the others. For finite games published (Majumdar, Piterman and Schmuck 2019, Thm. 3) | new (2026-12-31), reviewed; not found in two rounds of search | {func}`~ddma.synthesis.without_blocking.win_without_blocking` |
 
 ## Retired IDs
 

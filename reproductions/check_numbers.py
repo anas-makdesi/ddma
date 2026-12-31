@@ -253,6 +253,7 @@ CHECKS = {
     "jdea2014_giesl": (["reproductions/jdea2014_giesl.py"], "quick"),
     "arxiv2025_serry": (["reproductions/arxiv2025_serry.py"], "quick"),
     "arxiv2016_bobiti": (["reproductions/arxiv2016_bobiti.py"], "quick"),
+    "tacas2019_majumdar": (["reproductions/tacas2019_majumdar.py"], "quick"),
     "automatica2026_rickard": (["reproductions/automatica2026_rickard.py"], "full"),
     "arxiv2024_aminzadeh": (["reproductions/arxiv2024_aminzadeh.py"], "quick"),
     "arxiv2026_basu": (["reproductions/arxiv2026_basu.py"], "quick"),
