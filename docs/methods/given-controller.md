@@ -56,7 +56,7 @@ A pendulum held upright, $\theta^+ = \theta + \tau \omega$, $\omega^+ = \omega +
 
 "Survives" is what is left after 300 steps with some chosen and random pushes, from 4,000 random starts. The true share is at most about that. The best controller reads angle and speed; the H-infinity one reads the angle only, so its lower number is in part the price of the missing reading. System and numbers are ddma's own illustration.
 
-**In the comparison.** On the quick grids (at most 24 cells per axis) an ordinary linear feedback with limits is proven safe from as many starts as the best controller of the grid (`ddma.interval_reachability.dt_mixed_monotone`) on 8 of the 10 entries where it runs. These entries, on these grids, do not tell grid methods apart. The other two are the Lorenz system (40 % against 49 %) and the jet engine (0 % against 19 %).
+**In the comparison.** On the quick grids (at most 24 cells per axis) an ordinary linear feedback with limits is proven safe from as many starts as the best controller of the grid (`ddma.interval_reachability.dt_mixed_monotone`) on 8 of the 10 entries where it runs. These entries, on these grids, do not tell grid methods apart. The other two are the Lorenz system (40 % against 49 %) and the jet engine (0 % against 19 %). The jet engine moves by less than a cell in one step, so the grid cannot see that the feedback brings it back; in simulation about 91 % of the starts stay safe.
 
 ## Limits
 
