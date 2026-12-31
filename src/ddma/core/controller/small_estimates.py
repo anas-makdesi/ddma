@@ -348,7 +348,7 @@ class RunningEstimate:
 def _alone(V, r):
     """A gain with which the readings alone give the slow patterns, or None when they can't."""
     p, n = V.shape
-    if n == 0 or np.linalg.matrix_rank(V) < n:
+    if n == 0 or p < n or np.linalg.matrix_rank(V) < n:  # older NumPy: no rank without rows
         return None
     if n == 1:  # the one sensor that shows the pattern best
         with np.errstate(divide="ignore"):
