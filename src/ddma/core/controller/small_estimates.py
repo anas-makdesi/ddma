@@ -208,11 +208,11 @@ class SeenSmallSystem:
 
     def read(self, x, noise=None) -> np.ndarray:
         """What the sensors show in the state ``x`` of the equation (for simulation)."""
-        if not self.points:
-            return np.zeros(0)
         e = np.zeros(len(self.points)) if noise is None else np.ravel(np.asarray(noise, float))
         if e.shape != self.reading_error.shape or np.any(np.abs(e) > self.reading_error):
             raise ValueError("noise must hold one error per sensor, within its limit")
+        if not self.points:
+            return np.zeros(0)
         return self.small.equation.profile_at(x, self.points) + e
 
     def _slow_reading(self, y, v):
@@ -412,7 +412,11 @@ def see_small_system(
     if points:
         values, value_errors = small.outputs_at(points)
     F, B, V = T.A[:n, :n], T.B[:n], values[:, :n]
-    W = np.zeros(n) if T.disturbance is None else T._w_box()[1]
+    starts = T.initial
+    room = starts._room
+    # what disturbs the slow patterns, and room for the rounding errors of the estimate
+    tiny = 1e-13 * (starts.size + (0.0 if starts.push is None else starts.push))
+    W = (np.zeros(n) if T.disturbance is None else T._w_box()[1]) + (1 - np.diag(F)) * tiny
     r = noise + value_errors
     out = np.abs(T.C[:, :n])
     if gain is None:
@@ -426,18 +430,19 @@ def see_small_system(
     else:
         L = np.broadcast_to(np.asarray(gain, float), (n, len(points)))
         estimator = LinearEstimator(F, B, V, L, W, r)
-    starts = T.initial
-    room = starts._room
     alone = _alone(V, r)
-    still = bool(np.all(estimator.error <= 1e-6 * room))  # nearly nothing disturbs the equation
+    # nearly nothing disturbs the equation
+    still = np.max(out @ estimator.error) <= max(1e-6 * np.max(out @ room), 10 * np.max(out @ tiny))
     waits = gain is None and alone is not None and not np.any(estimator.gain)
     if error is None and (still or waits):
         # the smallest error is only approached: take what is known at the start
         known = [room]
-        if alone is not None and np.any(r):
-            known.append(np.abs(alone) @ r)
-        error = min(known, key=lambda v: float(np.max(out @ v)))
-        error = np.maximum(error, estimator.error) * (1 + 1e-9)
+        if alone is not None:  # the second part is 0 up to rounding
+            known.append(np.abs(alone) @ r + np.abs(np.eye(n) - alone @ V) @ room)
+        error, least = min(known, key=lambda v: float(np.max(out @ v))), estimator.error
+        if np.any(estimator.gain):  # the patterns mix: only a multiple surely stays
+            error = least * max(1.0, float(np.max(error / least)))
+        error = np.maximum(error, least) * (1 + 3e-9)
     if error is not None:
         estimator = LinearEstimator(F, B, V, estimator.gain, W, r, error=error)
     eps = estimator.sensor.error_hi
