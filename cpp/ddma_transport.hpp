@@ -151,6 +151,7 @@ inline void mean_transport(const std::int64_t* ptr, const std::int64_t* idx, con
     });
   }
   constexpr double eps = std::numeric_limits<double>::epsilon();
+  constexpr double tiny = std::numeric_limits<double>::min();
   for_pairs(n, 16 * work, [&](std::ptrdiff_t a, std::ptrdiff_t b) {
     std::vector<Targets> own;
     std::vector<const Targets*> T;
@@ -206,7 +207,10 @@ inline void mean_transport(const std::int64_t* ptr, const std::int64_t* idx, con
           p.mean += p.mass[e] * (T[e]->value[p.target[e]] - about);
           p.size += p.mass[e] * (std::fabs(T[e]->value[p.target[e]] - about) +
                                  std::max(mu, 0.0) * T[e]->cost[p.target[e]]);
-          p.value += p.mass[e] * h[e];
+          const double term = p.mass[e] * h[e];
+          p.value += term;
+          // a gain too small for a double counts as the smallest normal number, not as 0
+          if (relative && p.mass[e] > 0.0 && h[e] < 0.0 && term > -tiny) p.value -= tiny;
         }
       };
       // g at a price a little above mu, minus the rounding of the plan `p` for mu

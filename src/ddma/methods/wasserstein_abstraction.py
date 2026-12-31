@@ -405,7 +405,10 @@ class TransportTransitions(StochasticTransitions):
                 if left > 0:
                     mass[best[0]] += left
                 size = float(mass @ (np.abs(v) + (mu or 0.0) * c))
-                total = float(mass @ (v + (mu or 0.0) * c))
+                h = v + (mu or 0.0) * c
+                # a gain too small for a double counts as the smallest normal number, not as 0
+                lost = (mass > 0) & (h < 0) & (mass * h > -np.finfo(float).tiny)
+                total = float(mass @ h) - np.count_nonzero(lost) * np.finfo(float).tiny
                 return float(mass @ c), float(mass @ v), mass, s, size, total
 
             low, share = plan(0.0), 1.0

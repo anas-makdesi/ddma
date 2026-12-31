@@ -534,3 +534,19 @@ def test_large_moves_that_only_just_pay_do_not_hide_a_tiny_gain(backend, scale, 
     assert mean == pytest.approx(leak * scale / 20, rel=1e-6, abs=0)
     assert mean >= leak * scale / 20 * (1 - 1e-9)
     assert model.excess(V, V[[0]], np.array([0]))[0] == pytest.approx(mean, rel=1e-6, abs=0)
+
+
+@pytest.mark.parametrize("backend", ["numpy", "cpp"])
+def test_a_gain_too_small_for_a_double_is_not_zero(backend):
+    """A way out of probability 1e-200 to a value of 1e-150: their product is 0 as a float."""
+    low, up = np.zeros((2, 10, 1, 10))
+    q = np.arange(10)
+    low[q, 0, q] = up[q, 0, q] = 1
+    low[4, 0, 4], up[4, 0, 7] = 0, 1e-200
+    lo = np.arange(9.0)[:, None]
+    model = TransportTransitions(
+        IntervalTransitions.from_dense(low, up), lo, lo + 1, [0], [9], 1, 0
+    )
+    V = np.where(q == 7, 1e-150, 0.0)
+    (_, over) = model._highest_about(V, np.zeros(2), np.array([4, 5]), backend)
+    assert over[0] > 0 and over[1] == 0

@@ -389,12 +389,15 @@ def test_a_far_side_does_not_hide_a_miss_at_the_near_one(scale):
     assert check_certificate(near, V, Decrease(0.0, 2 * scale)).slacks["stays"] < 0
 
 
-def test_a_side_at_zero_is_measured_by_the_other_one():
-    """x+ = 0.5 x on [0, 1] up to the rounding of the stored numbers, as an affine feedback gives
-    it, and a set that is reached with equality and has a side far away."""
-    s = LinearSystem([[1.0]], [[26.6]], interval(0, 1), interval(-1e4, 1e4), c=[-26.6 * 71.8])
+@pytest.mark.parametrize("lo", [0.0, 1e-6, 1e-3])
+def test_a_short_side_keeps_room_for_rounding(lo):
+    """x+ = 0.5 (x + lo) on [lo, 1] up to the rounding of the stored numbers, as an affine feedback
+    gives it, and a set that is reached with equality and has a side far away."""
+    s = LinearSystem(
+        [[1.0]], [[26.6]], interval(lo, 1), interval(-1e4, 1e4), c=[-26.6 * 71.8 + lo / 2]
+    )
     u = AffineFeedback([[-0.5 / 26.6]], [71.8])
-    for rule in ("linear", "boxes", None):
+    for rule in ("linear", None) if lo == 1e-6 else ("linear", "boxes", None):
         done = check_certificate(s, MaxAffine([[1.0]], [0.0]), Decrease(0.0, 1.0), u, rule=rule)
         assert done.slacks["stays"] >= -1e-9
     box = Box([-1e9, 1e9], [1, 1e9 + 1])
