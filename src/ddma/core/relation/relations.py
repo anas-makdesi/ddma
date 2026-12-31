@@ -1597,8 +1597,13 @@ def _check_feedback_refinement(concrete, abstract, relation: Relation) -> None:
     if isinstance(w, CellMembership):
         X1 = concrete.state_space
         covers_set = getattr(w.partition, "covers_set", None)
-        if covers_set is not None and covers_set(X1):
-            return
+        if covers_set is not None:
+            if covers_set(X1):
+                return
+            raise RelationError(
+                "the cell relation is not strict, or this cannot be decided: the cells do not "
+                "cover the concrete state space, factor by factor"
+            )
         lo, hi = getattr(X1, "lo", None), getattr(X1, "hi", None)
         p_lo, p_hi = getattr(w.partition, "lo", None), getattr(w.partition, "hi", None)
         if lo is None or hi is None or p_lo is None or p_hi is None:

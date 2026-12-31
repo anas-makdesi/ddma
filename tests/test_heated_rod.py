@@ -8,6 +8,7 @@ import pytest
 
 import ddma
 from ddma.core import (
+    Abstraction,
     Box,
     DiscreteTimeSystem,
     FinitePointPartition,
@@ -17,6 +18,7 @@ from ddma.core import (
     PatternExpansion,
     ProductPartition,
     ProductSet,
+    RelationError,
     RodState,
     SlowPatterns,
     SmallSystem,
@@ -127,6 +129,30 @@ def test_states_of_the_rod():
 def test_wrong_rods(change, words):
     with pytest.raises(ValueError, match=words):
         _rod(**change)
+
+
+def test_rounding_at_the_ends_of_the_range():
+    """States and inputs exactly at the end of the range are allowed, and no cell loses an input:
+    the set of states is never left."""
+    for hi in 10 + np.arange(1, 41) / 10:
+        rod = _rod(temperatures=(10, hi), inputs=[10, hi], diffusivity=0.2)
+        for t in (10, hi):
+            assert rod.state_space.contains(rod.profile(t))
+            assert rod.state_space.contains(rod.at_rest(t, 1))
+        assert product_grid(small_system(rod, memory=1).system, 20).enabled.all()
+    with pytest.raises(ValueError):
+        rod.profile(hi + 1e-6)
+
+
+def test_a_rod_of_a_subclass_stays_one():
+    class Faster(HeatedRod):
+        def pattern_sizes(self, x, count):
+            return 2 * super().pattern_sizes(x, count)
+
+    rod = Faster(1.0, 0.1, 1.0, (15, 25), [15, 25])
+    s = small_system(rod, memory=1)
+    x = rod.at_rest(25, 1)
+    assert type(s.equation) is Faster and s.state(x)[0] == rod.pattern_state(x, 1, 1)[0]
 
 
 def test_wrong_states_and_steps():
@@ -257,6 +283,9 @@ def test_product_grid_by_hand():
                 assert g.X.index_of(T.step(x, u))[0] in g.successor_cells(g.X.index_of(x)[0], p)
     A = g.as_abstraction()
     assert A.concrete.state_space == T.state_space
+    inner = LinearSystem([[0.5, 0], [0, 1]], [[0.0], [1.0]], Box([-1, 5], [1, 7]), T.input_space)
+    with pytest.raises(RelationError, match="do not cover"):  # 6 is in no cell
+        Abstraction(inner, A.abstract, A.relation, A.guarantees, A.method)
     with pytest.raises(ValueError, match="the cells were made for"):
         g.as_abstraction(_mixed([[0.5, 0], [0, 1]], values=(5.0, 8.0)))
 

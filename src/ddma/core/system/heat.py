@@ -32,7 +32,7 @@ Rounding errors are not bounded. The class design is new (no published source). 
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -47,6 +47,9 @@ __all__ = ["HeatedRod", "PatternExpansion", "RodProfiles", "RodState"]
 MAX_PATTERNS = 200_000
 #: what the patterns that are not listed may still contribute, relative to the largest size
 REST = 1e-17
+#: largest size of a pattern of a profile with values up to 1: 4 / pi, and a little more, so that
+#: rounding does not put a state with exactly this size outside
+SIZE = 4 / np.pi * (1 + 1e-9)
 
 
 @dataclass(frozen=True, eq=False)
@@ -132,8 +135,9 @@ class RodProfiles:
 
     A start is a profile with values in ``[-half_range, half_range]``, or any other one whose
     patterns are not larger than such a profile can make them: :math:`|c_k| \\le 4 d / \\pi` for all
-    :math:`k`, with :math:`d` the half range. This larger set is never left, whatever the inputs
-    (:meth:`HeatedRod.patterns`), so ``steps = 0`` gives all states of the rod.
+    :math:`k`, with :math:`d` the half range (a relative 1e-9 more, against rounding). This larger
+    set is never left, whatever the inputs (:meth:`HeatedRod.patterns`), so ``steps = 0`` gives all
+    states of the rod.
 
     The set holds more profiles than a :class:`RodState` can describe (its starts are constant on
     pieces). :meth:`contains` answers for a :class:`RodState`, from the way it came about; it says
@@ -151,7 +155,7 @@ class RodProfiles:
         if not all(self.inputs.contains([u]) for u in x.inputs):
             return False
         d, p = self.half_range, x.start
-        if np.all(np.abs(p) <= d):
+        if np.all(np.abs(p) <= d * (1 + 1e-9)):
             return True
         # |c_k| <= 2 / mu_k (|p_1| + sum of the jumps), which is below 4 d / pi for large k
         jumps = abs(p[0]) + np.abs(np.diff(p)).sum()
@@ -160,7 +164,7 @@ class RodProfiles:
             return False
         blocks = range(0, int(count), 1000)
         return all(
-            np.all(np.abs(_sizes(p, np.arange(a, min(a + 1000, int(count))))) <= 4 * d / np.pi)
+            np.all(np.abs(_sizes(p, np.arange(a, min(a + 1000, int(count))))) <= SIZE * d)
             for a in blocks
         )
 
@@ -274,7 +278,8 @@ class HeatedRod(_SignatureMixin):
     @property
     def half_range(self) -> float:
         """The largest distance :math:`d` from the middle: 5 for 15 to 25 degrees."""
-        return (self.temperatures[1] - self.temperatures[0]) / 2
+        lo, hi = self.temperatures
+        return max(hi - self.middle, self.middle - lo)
 
     def degrees(self, y):
         """Temperatures for values measured from the middle (inputs, outputs)."""
@@ -289,7 +294,8 @@ class HeatedRod(_SignatureMixin):
         """The state with these temperatures in degrees on equal pieces of the rod, heated end
         first (one number: the same temperature everywhere)."""
         x = RodState(self.from_middle(temperatures))
-        if np.any(np.abs(x.start) > self.half_range):
+        given, (lo, hi) = np.asarray(temperatures, float), self.temperatures
+        if np.any(given < lo) or np.any(given > hi):
             raise ValueError(f"a start profile must lie in the range {self.temperatures}")
         return x
 
@@ -375,15 +381,15 @@ class HeatedRod(_SignatureMixin):
         """The rod as a :class:`PatternExpansion`, with at least ``at_least`` listed patterns.
 
         Sizes: a profile in the range has :math:`|c_k| = 2 |\\int_0^1 y \\sin(\\mu_k z)\\,dz| \\le
-        2 d \\cdot \\tfrac{2}{\\pi} = 4 d / \\pi =: s_k`, because :math:`|\\sin(\\mu_k z)|` has the
+        2 d \\cdot \\tfrac{2}{\\pi} = 4 d / \\pi`, because :math:`|\\sin(\\mu_k z)|` has the
         mean :math:`2 / \\pi` on :math:`[0, 1]`. The bound stays true, since
         :math:`c_k^+` lies between :math:`c_k` and :math:`\\tfrac{2}{\\mu_k} u`, and
         :math:`\\tfrac{2}{\\mu_k} |u| \\le \\tfrac{4}{\\pi} d` [elementary]. Held at 1, the heated
-        end brings every point to 1."""
+        end brings every point to 1. ``size`` is a relative 1e-9 larger, against rounding."""
         K = max(self._modes[0].size, int(at_least))
         k = np.arange(K)
         mu, d = _mu(k), self.half_range
-        size = 4 * d / np.pi
+        size = SIZE * d
         return PatternExpansion(
             decay=np.exp(-self._q * (2 * k + 1.0) ** 2),
             steady=(2 / mu)[:, None],
@@ -395,10 +401,7 @@ class HeatedRod(_SignatureMixin):
 
     def warmed_up(self, steps: int) -> HeatedRod:
         """The same rod with ``steps`` periods before the first state."""
-        return HeatedRod(
-            self.length, self.diffusivity, self.period, self.temperatures, self.inputs,
-            self.points, steps, self.name,
-        )  # fmt: skip
+        return replace(self, warm_up=steps)
 
     def pattern_state(self, x: RodState, patterns: int, memory: int) -> np.ndarray:
         """What a small system knows of the state: the sizes of its slowest ``patterns`` patterns
