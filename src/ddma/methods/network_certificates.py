@@ -295,6 +295,7 @@ class NetworkCertificate:
 def _checked(net) -> None:
     if not isinstance(net, Network):
         raise TypeError("needs a ddma.core.Network (split_system takes one large system apart)")
+    net.require_plain("one function per part")
     if not isinstance(net.disturbance_coupling, LinearCoupling):
         raise TypeError("the parts must read each other through a LinearCoupling")
     if int(net.sizes["n_v"]) and not net.own_inputs:

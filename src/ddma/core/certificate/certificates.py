@@ -1676,8 +1676,8 @@ class Certificate:
         p = self.problem
         one = np.eye(p.n)[:1]
         box = p.domain_box
-        poly = as_polynomial_function(self.V)
-        if poly is not None and not isinstance(self.V, Quadratic):
+        poly = None if isinstance(self.V, Quadratic) else as_polynomial_function(self.V)
+        if poly is not None:
             x = np.clip(np.zeros(p.n), box.lo, box.hi)
             if p.domain.contains(x, tol=0) and poly.exact(x) <= Fraction(level):
                 return

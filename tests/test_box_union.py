@@ -237,12 +237,27 @@ def test_a_given_controller_is_checked_and_must_cover_the_set():
         check_certificate(s, V, BARRIER, wrong)
     assert np.allclose(e.value.counterexample["successor"][0], 62.7)
     part = PieceInputs(V.lo[:2], V.hi[:2], [[2.0], [1.0]], [[2.0], [1.0]])
-    with pytest.raises(CertificateNotProven, match="single state box"):
+    with pytest.raises(CertificateNotProven, match="not shown to cover the set"):
         check_certificate(s, V, BARRIER, part)
     outside = PieceInputs(V.lo, V.hi, [[2.0], [1.0], [1.5]], [[2.0], [1.0], [1.5]])
     with pytest.raises(CertificateNotProven) as e:
         check_certificate(s, V, BARRIER, outside)
     assert "input" in str(e.value)
+
+
+def test_boxes_of_the_controller_cover_the_set_together():
+    """x+ = 2x + u + w, |w| <= 0.5: [-1, 1] is one box of V, each quarter has an input."""
+    s = LinearSystem([[2.0]], [[1.0]], Box([-8], [8]), Box([-4], [4]), E=[[1.0]],
+                     disturbance=Box([-0.5], [0.5]))  # fmt: skip
+    edge = np.linspace(-1, 1, 5)[:, None]
+    quarters = PieceInputs(edge[:-1], edge[1:], -(edge[:-1] + edge[1:]), -(edge[:-1] + edge[1:]))
+    c = check_certificate(s, BoxUnion([[-1.0]], [[1.0]]), BARRIER, quarters)
+    assert c.contains([1.0]) and not c.contains([1.01])
+    three = PieceInputs(edge[:-2], edge[1:-1], *[-(edge[:-2] + edge[1:-1])] * 2)
+    with pytest.raises(CertificateNotProven, match="not shown to cover the set"):
+        check_certificate(s, BoxUnion([[-1.0]], [[1.0]]), BARRIER, three)
+    with pytest.raises(CertificateNotProven, match="not shown to cover the set"):
+        check_certificate(s, BoxUnion([[2.0]], [[3.0]]), BARRIER, quarters)
 
 
 def test_a_box_of_inputs_per_piece():

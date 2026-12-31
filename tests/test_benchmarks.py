@@ -108,6 +108,7 @@ def test_registry():
         "random_linear_lahijanian",
         "random_switched_jackson",
         "random_switched_lahijanian",
+        "reactor_cascade_1",
         "road_girard",
         "rooms3_swikir",
         "scalar_map_tac",
