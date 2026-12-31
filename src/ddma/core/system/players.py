@@ -196,11 +196,13 @@ class Players:
         *all* players, by default the ``successor_box`` of the system. One such function serves
         the views of all players."""
         own, rest, others = self._split(player)
+        known = None
         if image is None:
+            known = getattr(getattr(self.system, "model", None), "guarantee", None)
             image = getattr(self.system, "successor_box", None)
             if image is None:
                 raise ValueError("the system has no successor_box: give image=")
-        return _ViewImage(image, own, rest, others)
+        return _ViewImage(image, own, rest, others, known)
 
     def to_dict(self) -> dict:
         """Plain-data form."""

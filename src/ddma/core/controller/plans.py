@@ -604,16 +604,20 @@ class SafeEnd:
         again for ``system``, with the same controller. Assumptions and history of the function are
         kept. Raises
         :class:`~ddma.core.CertificateNotProven` when that fails. (``SomeInput`` looks for an input
-        that fits the other system.) A proof is kept, a failure is not."""
+        that fits the other system.) A proof is kept, a failure is not. The guarantee of a learned
+        model is exchanged for the one of the other model; anything else that the certificate was
+        given to rest on stays, also what it says about dates and confidence."""
         p = self.certificate.problem
         if p.system is system:
             return self
-        if id(system) not in self._others:
+        kept = self._others.get(id(system))
+        if kept is None or kept[0] is not system:  # a copy of this record brings ids of others
             c = SomeInput() if isinstance(p.controller, SomeInput) else p.controller
             known = self.certificate.evidence
-            # what is known about the model of the old system says nothing about this one
-            about_v = tuple(g for g in known.depends_on if g.claim.kind != "model_containment")
-            given = {"tol": p.tol, "evidence": replace(known, depends_on=about_v), **self.options}
+            # the learned model of the old system says nothing about this one
+            old = [g.to_dict() for g in _models(p.system)]
+            rest = tuple(g for g in known.depends_on if g.to_dict() not in old)
+            given = {"tol": p.tol, "evidence": replace(known, depends_on=rest), **self.options}
             try:
                 found = check_certificate(system, p.V, p.decrease, c, **given)
             except (CertificateNotProven, TypeError, ValueError) as e:
@@ -709,6 +713,7 @@ class SafeEnd:
             "type": "safe_end",
             "certificate": self.certificate.to_dict(),
             "level": self.level,
+            **({"options": {k: repr(v) for k, v in self.options.items()}} if self.options else {}),
         }
 
 
@@ -1196,13 +1201,16 @@ class PlanningController:
         date of this step."""
         x = np.array(x, float).reshape(-1)
         finite = bool(np.all(np.isfinite(x)))
+        if self._plan is not None and self._place() < 0:  # step_number was set back
+            self._plan = None
+        k = 0 if self._plan is None else self._place()
         over = self._plan is not None and self._over()
         inside = self._plan is not None and not over and finite
-        covered = inside and self._plan.contains(x, self._k, self._size)
+        covered = inside and self._plan.contains(x, k, self._size)
         unexpected = self._plan is not None and not over and not covered
         new, why = self.propose(x)
         if new is not None:
-            self._plan, self._k = new, 0
+            self._plan, k = new, 0
         elif not covered:
             first = "there is no old plan" if self._plan is None else (
                 f"the old plan is proven {self._plan.guarantee.valid_dates().describe()} only"
@@ -1211,20 +1219,25 @@ class PlanningController:
                 "limit of the disturbance is wrong"
             )  # fmt: skip
             self.step_number += 1
-            if _changes(self.system):  # the sets of the old plan belong to other steps from now on
-                self._plan = None
             raise NoSafePlan(f"{why}; {first}")
-        plan, k = self._plan, self._k
+        plan = self._plan
         source = "new" if new is not None else "old" if k < plan.steps else "end"
         out = PlanningStep(plan.answer(x, k), source, k, plan, why, unexpected)
-        self._k += 1
+        self._k = k + 1
         self.step_number += 1
         self._size = float(np.max(np.abs(np.r_[x, out.input])))
         return out
 
+    def _place(self) -> int:
+        """The step of the old plan that is due now. The sets of a plan for one fixed system hold
+        at any time, so there only the steps that were made count."""
+        p = self._plan
+        return self.step_number - p.first_step if _changes(p.system) else self._k
+
     def _over(self) -> bool:
-        """Whether the dates for which the old plan is proven have passed."""
-        s = self._plan.system
+        """Whether the dates for which the old plan is proven have passed (without a schedule there
+        is no clock)."""
+        s = self._plan.system if _changes(self._plan.system) else self.system
         if not _changes(s):
             return False
         return not self._plan.guarantee.valid_dates().contains(s.date(self.step_number))

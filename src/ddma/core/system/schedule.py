@@ -93,9 +93,16 @@ class SystemSchedule:
                 raise ValueError("the systems must have the same numbers of states and of inputs")
             if _step_time(s) != _step_time(a):
                 raise ValueError("the steps of the systems must take the same time")
-        object.__setattr__(self, "_valid", {id(s): _valid_dates(s) for s in every})
+        self._note_periods()
         for t in range(self.first, self.end + (self.after is not None)):
             self.at(t)  # raises when the model does not hold at this date
+
+    def _note_periods(self) -> None:
+        object.__setattr__(self, "_valid", {id(s): _valid_dates(s) for s in self.systems})
+
+    def __setstate__(self, state) -> None:
+        self.__dict__.update(state)
+        self._note_periods()  # the systems of a copy have other ids
 
     @property
     def end(self) -> int:

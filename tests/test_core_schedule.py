@@ -1,8 +1,11 @@
 """Another system at each step: plans, the safe end and planning again (R-0382)."""
 
+import copy
 import math
+import pickle
 import re
 from dataclasses import replace
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
@@ -583,3 +586,136 @@ def test_a_new_run_starts_at_a_known_step():
         c.reset()
     c.reset(12)
     assert c.step_number == 12
+
+
+# ---------- faults found by the check of the repairs, and rounding at the border ----------
+
+
+def drifting(drifts, X=3.0, push=0.0):
+    """x+ = x + u + c_t, |x| <= X, |u| <= 9; without a drift from the end of the list on."""
+
+    def one(c, w):
+        return LinearSystem([[1.0]], [[1.0]], Box([-X], [X]), Box([-9], [9]), c=[c],
+                            E=[[1.0]], disturbance=Box([-w], [w]))  # fmt: skip
+
+    return SystemSchedule([one(c, 0.0) for c in drifts], after=one(0.0, push))
+
+
+def drift_run():
+    s = drifting([3.0, 0.0, -3.0])
+    inside = Box([-0.5], [0.5])
+    rules = [PieceInputs([[-0.5]], [[0.5]], [[u]], [[u]]) for u in (-3.0, 0.0, 3.0)]
+    c = PlanningController(
+        s, lambda x, t: SetPlan([inside] * 4, rules) if t == 0 else None, lazy_end(s.after)
+    )
+    assert c.act([0.2]) == [-3.0]
+    return c
+
+
+def test_the_old_plan_follows_the_number_of_the_step():
+    c = drift_run()
+    c.step_number = 2  # step 1 was left out
+    r = c.step([0.2])
+    assert (r.k, r.input) == (2, [3.0])
+    c.step_number = -1
+    assert c.step_number == -1
+    with pytest.raises((NoSafePlan, ValueError)):
+        c.step([0.2])
+
+
+def test_a_bad_measurement_does_not_shift_the_old_plan():
+    for later in ("schedule", "fixed"):
+        c = drift_run()
+        if later == "fixed":
+            wide = drifting([], push=3.0).after
+            half = check_certificate(
+                wide,
+                MaxAffine.distance([0.0]),
+                barrier_decrease(3.0),
+                AffineFeedback([[-1.0]], [0.0]),
+            )
+            c.update(wide, half)
+        with pytest.raises(NoSafePlan):
+            c.act([np.nan])
+        r = c.step([-0.2])
+        assert (r.source, r.k, r.input) == ("old", 2, [3.0])
+
+
+def test_a_plan_for_a_fixed_system_stops_at_its_dates_too():
+    class Until(SafeEnd):
+        def enter(self, S, system, safe=None):
+            return replace(super().enter(S, system, safe), dates=ddma.core.ValidDates(0, 5))
+
+    s = lazy()
+    end = Until(lazy_end(s))
+    c = PlanningController(s, lambda x: SetPlan([Box([-1], [1])], []), end)
+    c.act([0.5])
+    c.planner = lambda x, t: None
+    c.update(SystemSchedule(after=s), end)
+    for _ in range(5):
+        c.act([0.5])
+    with pytest.raises(NoSafePlan, match="until 5 only"):
+        c.act([0.5])
+
+
+def test_a_copy_of_a_schedule_works():
+    s = SystemSchedule([dated_heater(0, 2)], after=lazy(X=(15, 25)))
+    for twin in (copy.deepcopy(MINUTES), pickle.loads(pickle.dumps(MINUTES))):
+        assert twin.at(3).c == MINUTES.at(3).c and twin.last_date == np.inf
+    twin = copy.deepcopy(s)
+    assert twin.at(0) is twin.steps[0] and twin.last_date == np.inf
+
+
+def test_the_end_keeps_what_was_given_about_the_model():
+    known = ddma.core.Guarantee(
+        ddma.core.ModelContainment(), confidence=0.9, dates=ddma.core.ValidDates(0, 3)
+    )
+    end = lazy_end(lazy(), evidence=ddma.core.Evidence(depends_on=(known,)))
+    g = check_plan(SystemSchedule(after=lazy(0.25)), SetPlan([Box([-1], [1])], []), None, end)
+    assert g.guarantee.overall_confidence() == 0.9 and g.guarantee.valid_dates().last == 3
+
+
+def test_a_limit_touched_exactly_at_each_step():
+    """Decimal numbers whose sums are not exact in the computer: a limit that is only touched is
+    proven, and with ``tol=0`` nothing is proven that is false in exact arithmetic."""
+    rng, F = np.random.default_rng(1), Fraction
+    proven = false = 0
+    for _ in range(150):
+        lo, hi = sorted(F(int(i), 10) for i in rng.integers(-30, 31, 2))
+        steps, sets = [], [(float(lo), float(hi))]
+        for _ in range(3):
+            a, w, u = (F(int(i), 10) for i in rng.integers([1, 0, -20], [12, 9, 21]))
+            lo, hi = a * lo + u - w, a * hi + u + w
+            steps.append((float(a), float(w), float(u)))
+            sets.append((float(lo), float(hi)))
+        every = [
+            LinearSystem([[a]], [[1.0]], Box([-1e3], [1e3]), Box([u], [u]), E=[[1.0]],
+                         disturbance=Box([-w], [w]))
+            for a, w, u in steps
+        ]  # fmt: skip
+        plan = SetPlan(
+            [Box([p], [q]) for p, q in sets],
+            [PieceInputs([[p]], [[q]], [[u]], [[u]])
+             for (p, q), (_, _, u) in zip(sets, steps, strict=False)],
+        )  # fmt: skip
+        s, last = SystemSchedule(every), Box([sets[-1][0]], [sets[-1][1]])
+        if not all(p and q for p, q in sets):
+            continue  # a limit at 0 has no allowance: it is refused or proven exactly
+        assert check_plan(s, plan)  # touched
+        true = all(
+            F(a) * F(p) + F(u) - F(w) >= F(p2) and F(a) * F(q) + F(u) + F(w) <= F(q2)
+            for (a, w, u), (p, q), (p2, q2) in zip(steps, sets, sets[1:], strict=False)
+        )
+        fixed = SetPlan(plan.sets, [AffineFeedback([[0.0]], [u]) for _, _, u in steps])
+        for rule, same in (("linear", fixed), ("boxes", plan)):
+            try:
+                check_plan(s, same, tol=0, rule=rule)
+            except PlanNotProven:
+                continue
+            proven += 1
+            false += not true
+        less = SetPlan([*plan.sets[:-1], Box(last.lo, last.hi - 1e-6)], plan.rules)
+        if last.hi[0] - last.lo[0] > 1e-5:
+            with pytest.raises(PlanNotProven):
+                check_plan(s, less)
+    assert false == 0 and proven
