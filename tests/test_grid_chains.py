@@ -80,10 +80,14 @@ def test_an_end_of_the_model_stops_the_count():
     assert d.values[0, 0] == pytest.approx(1 - 0.99**5)
     d = core.random_distance(stays, small, "inf", 5, core.GapAbove(0.0), start=(0, 0))
     assert d.values[0, 0] == pytest.approx(0.0, abs=1e-12) and d.until == ENDS
-    # a state without an enabled input ends the run too, and the model may not come back
+    # a state without an enabled input ends the run too, one step later: its output still counts
     stuck = shown([[[0.99, 0.01]], [[0.0, 0.0]]], [0, 0])
     d = core.random_distance(stuck, stays, "inf", 5, core.GapAbove(0.0), start=(0, 0))
-    assert d.values[0, 0] == pytest.approx(1 - 0.99**5)
+    assert d.values[0, 0] == pytest.approx(1 - 0.99**4) and d.values.shape == (2, 1)
+    # a model is at distance 0 from itself, also when its runs end
+    for steps in (1, 3):
+        d = core.random_distance(stuck, stuck, "inf", steps, core.GapAbove(0.0))
+        assert np.diag(d.values) == pytest.approx([0.0, 0.0], abs=1e-12)
 
 
 def test_room_grid_model_small_model():
@@ -229,6 +233,12 @@ def test_counted_ends_give_no_average():
     for cost in (core.LargestGap(), core.SumOfGaps()):
         with pytest.raises(ValueError, match="no gap for it"):
             core.convert_distance(d2, cost, largest=1.0)
+    # ends counted in the first step stay in the number, whatever the second step does
+    stop = core.random_distance(still, still, "inf", 1, core.GapAbove(0), start=(0, 0), ends="stop")
+    g = core.chain_distances(d2, stop.guarantee(0, 0))
+    assert g.claim.value == pytest.approx(0.5)
+    with pytest.raises(ValueError, match="no gap for it"):
+        core.convert_distance(g, core.LargestGap(), largest=1.0)
     shared = core.GapChances((0.0,), (0.5,), 1, True, between=d2.claim.between)
     with pytest.raises(ValueError, match="no gap for it"):
         shared.average_bound(1.0)
@@ -256,5 +266,8 @@ def test_the_last_output_of_the_model_counts():
         assert d.values[0, 0] == pytest.approx(value)
     with pytest.raises(ValueError, match="start"):
         core.random_distance(real, model, "inf", 1, core.GapAbove(1), start=(0, 2))
+    nothing = core.FunctionMetric(lambda a, b: np.full(len(np.atleast_2d(a)), np.nan))
+    with pytest.raises(ValueError, match="table of numbers"):
+        core.random_distance(real, real, nothing, 1, core.GapAbove(0))
     with pytest.raises(ValueError, match="infinite"):
         core.random_distance(real, shown([[[1.0]]], [np.inf]), "inf", 1)

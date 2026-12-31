@@ -204,7 +204,13 @@ def _chain(first: Guarantee, second: Guarantee) -> Guarantee:
     direction = "both_ways" if both else "one_way"
     counts = p1.counts_ends and (not c1.until or (c1.until == _STUCK and p2.counts_ends))
     pair = ComparedSystems(
-        p1.concrete, p2.abstract, (p1.start[0], p2.start[1]), gap, p1.every_law, counts
+        p1.concrete,
+        p2.abstract,
+        (p1.start[0], p2.start[1]),
+        gap,
+        p1.every_law,
+        counts,
+        p1.ends_in_number,
     )
     if isinstance(c1, GapChances) or isinstance(c2, GapChances):
         t1, t2 = _table(c1), _table(c2)
@@ -323,7 +329,7 @@ def convert_distance(distance: Guarantee, cost, *, largest: float | None = None)
     else:
         note = "between the largest gap and the sum of the gaps"
         if old is not None:
-            if claim.between is not None and claim.between.counts_ends:
+            if claim.between is not None and claim.between.ends_in_number:
                 raise ValueError(_NO_AVERAGE)
             if largest is None:
                 raise ValueError("give largest: a number that no gap can exceed")

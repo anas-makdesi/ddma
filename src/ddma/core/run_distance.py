@@ -253,8 +253,10 @@ class ComparedSystems:
     - ``every_law``: ``concrete`` is a system record with sets of laws, and the distance holds
       for every law in them.
     - ``counts_ends``: ``concrete`` has states without an enabled input or without an output, and
-      a run in which it reaches one before the run of ``abstract`` is over counts as a run with a
-      gap above every limit (``R-0340``, item 2)."""
+      a run that is over (after its last output) before the run of ``abstract`` is counts as a run
+      with a gap above every limit (``R-0340``, item 2).
+    - ``ends_in_number``: runs of ``concrete`` that ended early are part of the number in this way,
+      also if a later step of a chain does not count its own; such a chance gives no average."""
 
     concrete: Any
     abstract: Any
@@ -262,6 +264,7 @@ class ComparedSystems:
     gap: Any = None
     every_law: bool = False
     counts_ends: bool = False
+    ends_in_number: bool = False
 
 
 @dataclass(frozen=True, eq=False)
@@ -276,8 +279,8 @@ class RandomDistance:
       controller needs. ``"both_ways"``: the larger of this number and the one with the two
       systems exchanged.
     - ``proof``: how the bound was obtained, in words.
-    - ``until``: when the run ends early, in words. Nothing is claimed from the step on at which
-      this happens, so its chance has to be bounded separately. Empty: it never happens.
+    - ``until``: when the run ends early, in words. Nothing is claimed after its last output,
+      so its chance has to be bounded separately. Empty: it never happens.
     - ``between``: the :class:`ComparedSystems`, or None when they are not known."""
 
     cost: RunCost
@@ -360,7 +363,7 @@ class GapChances:
                 "each chance has its own best way of running the systems together, so adding them "
                 "up can give too little; use shared=True or the cost LargestGap"
             )
-        if self.between is not None and self.between.counts_ends:
+        if self.between is not None and self.between.ends_in_number:
             raise ValueError(_NO_AVERAGE)
         e = np.asarray(self.epsilons)
         if not (np.isfinite(largest) and largest >= 0):
@@ -827,13 +830,16 @@ class _Game:
     @classmethod
     def of(cls, concrete, abstract, gap, over_c=None, over_a=None):
         """``over_c``, ``over_a``: where a run stays after its end, per state at which it ends;
-        a number past the last state of ``abstract`` is one more state."""
+        a number past the last state is one more state."""
         over_c, over_a = over_c or {}, over_a or {}
         models = _models(concrete)
         masks = [np.asarray(m.enabled_mask, bool) for m in models]
         if any(m.shape != masks[0].shape or np.any(m != masks[0]) for m in masks):
             raise ValueError("all concrete models need the same states and enabled inputs")
-        shape = (models[0].n_states, max([abstract.n_states, *(q + 1 for q in over_a)]))
+        shape = tuple(
+            max([m.n_states, *(q + 1 for q in over)])
+            for m, over in ((models[0], over_c), (abstract, over_a))
+        )
         if gap.shape != shape:
             raise ValueError(f"gap must have the shape {shape}: concrete, then abstract states")
         inputs_c = [np.flatnonzero(row) for row in masks[0]]
@@ -841,7 +847,7 @@ class _Game:
         inputs_a += [np.zeros(0, int)] * (shape[1] - abstract.n_states)
         laws_a, laws = _laws(abstract), {}
         _stay(laws_a, inputs_a, over_a)
-        enabled = inputs_c
+        enabled = inputs_c + [np.zeros(0, int)] * (shape[0] - models[0].n_states)
         for m in models:
             inputs_c, one = list(enabled), _laws(m)
             _stay(one, inputs_c, over_c)
@@ -1000,6 +1006,20 @@ def _state_outputs(system) -> tuple:
     return Y, silent, ~silent & ~np.asarray(model.enabled_mask, bool).any(axis=1)
 
 
+def _check_gaps(gap) -> None:
+    if gap.ndim != 2 or np.any(np.isnan(gap)) or np.any(gap < 0):
+        raise ValueError("gap must be a table of numbers >= 0")
+
+
+def _after(silent, stuck) -> dict:
+    """Where a run is after each state at which it ends: a silent state stays, a last output is
+    followed by one more state, which stays."""
+    over = {int(q): int(q) for q in np.flatnonzero(silent)}
+    if stuck.any():
+        over |= {int(q): len(stuck) for q in (*np.flatnonzero(stuck), len(stuck))}
+    return over
+
+
 def _stay(laws: dict, inputs: list, ended: dict) -> None:
     """Every state ``q`` of ``ended`` goes to ``ended[q]`` under one input."""
     for q, to in ended.items():
@@ -1011,15 +1031,14 @@ def _stay(laws: dict, inputs: list, ended: dict) -> None:
 
 def _prepare(concrete, abstract, gap, horizon, ends="count"):
     """``(game, table of gaps, horizon, the compared systems, until)``. For system records the
-    table can have one more column: where a run of ``abstract`` is after its last output."""
+    table can have one more row and column: where a run is after its last output."""
     horizon = _check_horizon(horizon, none_ok=False)
     if ends not in ("count", "stop"):
         raise ValueError("ends must be 'count' or 'stop'")
     records = [isinstance(s, FiniteStochasticSystem) for s in (concrete, abstract)]
     if not any(records):
         gap = np.asarray(gap, float)
-        if gap.ndim != 2 or np.any(np.isnan(gap)) or np.any(gap < 0):
-            raise ValueError("gap must be a table of numbers >= 0")
+        _check_gaps(gap)
         pair = ComparedSystems(_models(concrete), abstract, gap=gap)
         return _Game.of(concrete, abstract, gap), gap, horizon, pair, ""
     if not all(records):
@@ -1036,29 +1055,32 @@ def _prepare(concrete, abstract, gap, horizon, ends="count"):
                     f"the model {s.name} shows the numbers of its states, which have no distance; "
                     "for a grid model use relation_distance(..., points=...).claim.between.abstract"
                 )
-    (Yc, *end_c), (Ya, silent, stuck) = _state_outputs(concrete), _state_outputs(abstract)
-    end_c = end_c[0] | end_c[1]
-    nc, na = len(Yc), len(Ya)
-    table = np.zeros((nc, na + stuck.any()))  # 0: once the model has ended, nothing counts
-    see = np.flatnonzero(~silent)  # the last output of the model still counts
-    if see.size and not end_c.all():
-        table[np.ix_(~end_c, see)] = output_gaps(Yc[~end_c], Ya[see], metric)
-    counts = ends == "count" and bool(end_c.any())
+    (Yc, silent_c, stuck_c), (Ya, silent_a, stuck_a) = map(_state_outputs, (concrete, abstract))
+    over_c, over_a = _after(silent_c, stuck_c), _after(silent_a, stuck_a)
+    nc, na = len(Yc) + stuck_c.any(), len(Ya) + stuck_a.any()
+    table = np.zeros((nc, na))  # 0: nothing counts after the last output of the model
+    see_c, see_a = np.flatnonzero(~silent_c), np.flatnonzero(~silent_a)
+    if see_c.size and see_a.size:
+        table[np.ix_(see_c, see_a)] = output_gaps(Yc[see_c], Ya[see_a], metric)
+    counts = ends == "count" and bool(over_c)
     if counts:
-        table[np.ix_(end_c, see)] = np.inf
-    until = _STUCK if silent.any() or stuck.any() else ""
-    if ends == "stop" and end_c.any():
+        table[np.ix_(np.setdiff1d(np.arange(nc), see_c), see_a)] = np.inf
+    _check_gaps(table)
+    until = _STUCK if over_a else ""
+    if ends == "stop" and over_c:
         until = _EITHER
-    over = {int(q): int(q) for q in np.flatnonzero(silent)}
-    if stuck.any():
-        over |= {int(q): na for q in (*np.flatnonzero(stuck), na)}
     models = concrete.stochastic_transitions(), abstract.stochastic_transitions()
-    game = _Game.of(*models, table, {int(q): int(q) for q in np.flatnonzero(end_c)}, over)
-    pair = ComparedSystems(concrete, abstract, gap=metric, every_law=True, counts_ends=counts)
+    game = _Game.of(*models, table, over_c, over_a)
+    pair = ComparedSystems(
+        concrete, abstract, gap=metric, every_law=True, counts_ends=counts, ends_in_number=counts
+    )
     return game, table, horizon, pair, until
 
 
 def _n_states(system) -> int:
+    """The number of states of a record, of a model or of the first of a list of models."""
+    if isinstance(system, (list, tuple)):
+        system = system[0]
     return getattr(system, "model", system).n_states
 
 
@@ -1159,8 +1181,8 @@ def random_distance(
       model that shows points (:func:`relation_distance` with ``points``).
     - ``ends`` (system records only): what happens at a state without an enabled input or without
       an output, such as the outside of a grid (``R-0340``, item 2). Once ``abstract`` is in such a
-      state, nothing counts any more after its last output (``until`` says so). If ``concrete``
-      reaches one before,
+      state, nothing counts any more after its last output (``until`` says so). If the run of
+      ``concrete`` is over before,
       ``"count"`` takes the run for one with a gap above every limit, which needs a cost that is
       a chance; ``"stop"`` stops counting there too. With ``"stop"`` the answers may steer
       ``concrete`` into such a state to make the number small, and the chance of
@@ -1179,7 +1201,7 @@ def random_distance(
     cost = LargestGap() if cost is None else cost
     if between.counts_ends and type(cost) not in (GapAbove, Mismatch):
         raise ValueError(_NO_AVERAGE)
-    states = (gap.shape[0], _n_states(abstract))
+    states = (_n_states(concrete), _n_states(abstract))
     mask = _start_mask(start, gap.shape, states)
     tracker = cost.tracker(gap)
     reached, used = game.reached(tracker, mask, horizon, max_programs)
@@ -1192,7 +1214,7 @@ def random_distance(
         other, e, _ = _solve(back, turned, mask.T, reached_back)
         values, error = np.maximum(values, other.T), max(error, e)
     direction = "both_ways" if both_ways else "one_way"
-    values = values[:, : states[1]]
+    values = values[: states[0], : states[1]]
     return FiniteDistance(values, float(error), cost, horizon, direction, between, until)
 
 
@@ -1241,7 +1263,7 @@ def gap_chances(
     (:meth:`GapChances.average_bound`), but each may be larger than its smallest value. The other
     arguments are those of :func:`random_distance`."""
     game, gap, horizon, pair, until = _prepare(concrete, abstract, gap, horizon, ends)
-    mask = _start_mask(start, gap.shape, (gap.shape[0], _n_states(abstract)))
+    mask = _start_mask(start, gap.shape, (_n_states(concrete), _n_states(abstract)))
     if start is None:
         raise ValueError("give one start (concrete state, abstract state)")
     if epsilons is None:
