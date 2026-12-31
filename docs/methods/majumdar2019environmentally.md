@@ -69,13 +69,14 @@ The statement for real systems was not found in two rounds of search (papers tha
 | 3 x 10 | 61* (34*) | 5912 (1401) | 2541 (1307) |
 | 3 x 20 | 121* (64*) | 39397 (5799) | 10481 (5732) |
 | 25 x 2 | 638* (94*) | 3095 (2144) | **3259 (no result)** |
+| 63 x 2 | 3431* (397*) | 18580 (14259) | **19580 (no result)** |
 
 The main points come out: the usual controller always blocks, the other one never does, and it is larger and about ten times slower to compute.
 
 ## Known issues
 
-- **The heuristic wins where the source reports no result.** Sec. 6 says that it finds a controller only if the maze is not wider than 3 cells. With the printed fixed point and $b = a$ it wins at widths 5, 7, 9 and 25, and the controller blocks nobody. The authors' program may pair goals and promises in another way, or leave out the added guarantees; neither the pairing nor the program is published.
-- **"Jump over the robot".** The source changes the maze so that the promise can't be made impossible: the obstacle may take 2 steps and jump over the robot. In our reading this is not enough, because the robot can stand on the corner that the obstacle has to visit, and the usual controller still blocks (3 x 2, 3 x 10, 25 x 2). It is enough if the obstacle may also stop on the robot's cell.
+- **The heuristic wins where the source reports no result.** Sec. 6 says that it finds a controller only if the maze is not wider than 3 cells. With the printed fixed point and $b = a$ it wins at widths 5, 7, 9, 25 and 63, and the controller blocks nobody. The authors' program may pair goals and promises in another way, or leave out the added guarantees; neither the pairing nor the program is published.
+- **"Jump over the robot".** The source changes the maze so that the promise can't be made impossible: the obstacle may take 2 steps and jump over the robot. In our reading this is not enough, because the robot can stand on the corner that the obstacle has to visit, and the usual controller still blocks (in all five sizes of Table 1). It is enough if the obstacle may also stop on the robot's cell.
 
 ## Not reproduced
 
