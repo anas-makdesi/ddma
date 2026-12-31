@@ -683,3 +683,24 @@ def test_an_infinite_slope_of_one_bound_does_not_hide_the_others():
             left, mean = left - take, mean + take * value
         r = ci.expected_reward(up, reward, 1)
         assert mean.max() - 1e-9 <= r.upper[2] - reward[2] <= mean.max() + 1e-5
+
+
+def test_a_tiny_leak_of_a_mixture_decides():
+    """The bound of the model behind the drawn inputs counts (F-1080, F-1186): in one of its parts
+    a run leaves to the goal with probability 1e-17 per step, so in the end it does."""
+    from ddma.methods.product_form import MixtureTransitions
+
+    def part(p):
+        lower, upper = np.zeros((2, 3, 1, 3))
+        lower[[1, 2], 0, [1, 2]] = upper[[1, 2], 0, [1, 2]] = 1
+        lower[0, 0, 0], upper[0, 0, 0], upper[0, 0, 1] = 1 - p, 1, p
+        return IntervalTransitions.from_dense(lower, upper)
+
+    model = MixtureTransitions([part(0.0), part(1e-14)], [0, 0], [1, 1])
+    mixed = ci.MixedInputs(model, [[1.0]])
+    V = np.array([0.5, 1, 0])
+    pairs = np.arange(3)
+    assert mixed.excess(V, V, pairs)[0] > 0 and mixed.excess(V, V, pairs)[1] == 0
+    np.testing.assert_allclose(mixed.excess(V, V, pairs), model.excess(V, V, pairs), rtol=1e-12)
+    goal = np.array([False, True, False])
+    assert mixed.reach_avoid_probability(goal, horizon=None).upper[0] == pytest.approx(1)

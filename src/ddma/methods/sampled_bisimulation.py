@@ -319,9 +319,9 @@ class _Samples:
 
 
 def _linprog(cost, A, b, bounds):
-    from scipy.optimize import linprog
+    from ..numerics._linprog import linprog_twice
 
-    r = linprog(cost, A_ub=A, b_ub=b, bounds=bounds, method="highs")
+    r = linprog_twice(cost, A_ub=A, b_ub=b, bounds=bounds)
     if r.status == 2:
         return None
     if r.status != 0:

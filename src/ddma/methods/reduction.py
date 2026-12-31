@@ -158,14 +158,14 @@ class BoxImage:
 
     def contains(self, x, tol: float = 1e-9):
         """Whether ``x`` (or each row) is :math:`G x_0` for some :math:`x_0` in the box."""
-        from scipy.optimize import linprog
+        from ..numerics._linprog import linprog_twice
 
         X = np.atleast_2d(np.asarray(x, dtype=float))
         out = []
         for row in X:
-            res = linprog(
+            res = linprog_twice(
                 np.zeros(self.G.shape[1]), A_eq=self.G, b_eq=row,
-                bounds=list(zip(self.box.lo, self.box.hi)), method="highs",
+                bounds=list(zip(self.box.lo, self.box.hi)),
             )  # fmt: skip
             out.append(bool(res.status == 0 and np.allclose(self.G @ res.x, row, atol=tol)))
         return out[0] if np.ndim(x) == 1 else np.array(out)

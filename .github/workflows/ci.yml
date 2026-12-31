@@ -35,6 +35,7 @@ jobs:
   python:
     needs: changes
     runs-on: ubuntu-latest
+    timeout-minutes: 90  # 15 to 45 are normal; a stalled run ends with its log
     strategy:
       fail-fast: false
       matrix:

@@ -189,11 +189,11 @@ class _Regression:
 
     def bound(self, v, lo, hi, crude, room) -> Fraction:
         """At least the largest :math:`v \\theta` (``v``: fractions)."""
-        from scipy.optimize import linprog
+        from ..numerics._linprog import linprog_twice
 
         cost = np.array([float(a / u) for a, u in zip(v, self.unit)])
         sides = np.vstack([self.H, -self.H])
-        r = linprog(-cost, A_ub=sides, b_ub=room, bounds=(None, None), method="highs")
+        r = linprog_twice(-cost, A_ub=sides, b_ub=room, bounds=(None, None))
         if r.status == 2:
             raise ValueError(
                 "the solver found no coefficients that explain the data: a monomial is missing or "

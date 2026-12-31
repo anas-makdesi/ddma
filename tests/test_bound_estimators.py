@@ -320,3 +320,17 @@ def test_all_pairs_keep_the_statement_of_a_matching():
     assert g.claim.parameters["condition"] == "z != z'"
     given = be.max_slope_lipschitz(Z, R, 0.01, pairs=(np.arange(5), np.arange(5, 10)))
     assert given.as_guarantee() is None
+
+
+@pytest.mark.parametrize("unit", [1e-6, 1e-8])
+def test_jacobian_box_does_not_depend_on_the_unit_of_the_output(unit):
+    """The solver may miss a row by 1e-7: outputs of size 1e-6 gave a box that did not explain
+    the data (F-1073, F-1187)."""
+    rng = np.random.default_rng(0)
+    Z = rng.uniform(-1, 1, (200, 2))
+    Y = np.sin(Z) @ [[1.0], [0.5]]
+    pairs = be.matching_pairs(200, np.random.default_rng(1))
+    one = be.estimate_jacobian_box(Z, Y, 1e-3, pairs)
+    tiny = be.estimate_jacobian_box(Z, unit * Y, unit * 1e-3, pairs)
+    np.testing.assert_allclose(tiny.J_lo / unit, one.J_lo, rtol=1e-9)
+    np.testing.assert_allclose(tiny.J_hi / unit, one.J_hi, rtol=1e-9)

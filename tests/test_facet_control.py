@@ -244,3 +244,21 @@ def test_suffix_cells_with_a_common_point_are_flagged():
     K = control_strategy(T, aut)
     assert K.runs and K.zeno_unexcluded
     assert K.guarantee.status == "new_unproven" and "share a point" in K.guarantee.note
+
+
+@pytest.mark.parametrize("unit", [1e-8, 1e-9])
+def test_transitions_do_not_depend_on_the_unit_of_time(unit):
+    """The solver may miss a row by 1e-7: with velocities of size 1e-9 it found moves that no
+    input makes (F-1073, F-1187)."""
+    for seed in range(12):
+        rng = np.random.default_rng(seed)
+        A, B, b = rng.normal(size=(2, 2)), rng.normal(size=(2, 2)), rng.normal(size=2)
+        box, found = Box([-1, -1], [1, 1]), []
+        for s in (1.0, unit):
+            S = AffinePolytopeSystem(s * A, s * B, s * b, box, box)
+            found.append(generator_transition_system(S, np.eye(2), [0.0, 0.0]))
+        one, tiny = found
+        assert tiny.edges == one.edges
+        np.testing.assert_array_equal(tiny.self_loop, one.self_loop)
+        for key, f in tiny.feedback.items():
+            assert f.margin > 0 and one.feedback[key].margin > 0
