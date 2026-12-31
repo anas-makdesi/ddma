@@ -233,8 +233,51 @@ def test_step_takes_points_of_its_own_disturbance_set(heater, points):
     if heater:
         assert rod.disturbance.support.contains([0.5])
     none = see_small_system(small_system(_rod(heater_error=0), memory=2)).as_abstraction().concrete
+    with pytest.raises(ValueError, match="one error per sensor"):  # not two values of the heater
+        see_small_system(small_system(_rod(), memory=2)).as_abstraction().concrete.step(
+            (x, z), [5.0], (0.5, -0.5)
+        )
     with pytest.raises(ValueError, match="no disturbance"):
         none.step((x, z), [5.0], [0.1])
+
+
+def test_limits_touched_exactly():
+    """Errors near the rounding errors: the proven error still holds, with the worst heater and the
+    worst readings, and estimates that start at once do so."""
+    for heater, noise, memory in ((0.0, 0.0, 25), (1e-12, 0.0, 25), (0.5, 0.1, 2)):
+        rod = _rod(heater_error=heater)
+        small = small_system(rod, memory=memory)
+        assert small.error >= 1e-13 * 5
+        for sign in (-1, 1):
+            seen = see_small_system(small, [1.0], noise)
+            x = rod.profile(20 + 5 * sign)
+            for k in range(memory):
+                x = rod.step(x, 5.0 * (-1) ** k, [sign * heater] if heater else None)
+            est = seen.start(x.inputs[::-1][:memory], seen.read(x, [sign * noise]))
+            assert est.ready
+            for k in range(30):
+                u = 5.0 * (-1) ** (k // 3)
+                x = rod.step(x, u, [sign * heater] if heater else None)
+                est.observe([u], seen.read(x, [sign * noise]))
+                assert abs(seen.small.state(x)[0] - est.state[0]) <= seen.slow_error[0]
+                assert abs(rod.output_map(x) - seen.system.C @ est.state)[0] <= seen.error
+                y = small.system.C @ seen.small.state(x)[: small.system.n_x]
+                assert abs(rod.output_map(x) - y)[0] <= small.error
+
+
+def test_a_gain_that_mixes_patterns_without_a_heater_error():
+    small = small_system(_rod(heater_error=0.0), patterns=2, memory=6)
+    seen = see_small_system(small, [1.0], 0.0, gain=[[0.2], [-0.3]])
+    past = [5.0] * 6
+    assert seen.start(past, [0.0]).ready and np.all(np.isfinite(seen.slow_error))
+
+
+def test_several_patterns_ready_with_the_first_reading():
+    rod = _rod(heater_error=1e-12, period=3.0)
+    small = small_system(rod, patterns=3, memory=6)
+    seen = see_small_system(small, [0.48, 0.32, 0.29], 0.0)
+    x = rod.at_rest(25, 6)
+    assert seen.start([5.0] * 6, seen.read(x)).ready
 
 
 def test_chain_from_thermometers_to_a_grid():

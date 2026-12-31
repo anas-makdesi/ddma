@@ -287,7 +287,7 @@ class SlowPatterns:
         """The shortest memory for ``precision``; the error falls with every further input, up to
         the part that comes from cutting the sums and the part of a disturbance, which no memory
         changes."""
-        n, pushed = self.patterns, 0.0
+        n, pushed = int(self.patterns), 0.0
         if E.pushed is not None:  # costly, so found once
             pushed = np.asarray(E.pushed(n), float)
             if np.max(pushed) > self.precision:
@@ -403,12 +403,14 @@ def _responses(E, n: int, N: int) -> list:
 def _errors(E, n: int, N: int, pushed=None) -> np.ndarray:
     """Per output: the patterns that are left after N periods, those that are not listed, and what
     is cut from :math:`h_1, \\dots, h_N`; then what a disturbance adds through the patterns from
-    ``n`` on (``pushed``, when it is known already)."""
+    ``n`` on (``pushed``, when it is known already); last, room for the rounding errors of the
+    outputs, 1e-13 of the largest pattern, so that a tiny error is not exceeded by them."""
     left = np.abs(E.values[:, n:]) @ (E.size[n:] * E.decay[n:] ** N)
     old = left + E.rest(N) + sum(E.rest(max(j - 1, 1)) for j in range(1, N + 1))
     if pushed is None:
         pushed = 0.0 if E.pushed is None else np.asarray(E.pushed(n), float)
-    return old + pushed
+    largest = np.max(E.size) + (0.0 if E.push is None else np.max(E.push))
+    return old + pushed + 1e-13 * largest
 
 
 _RULES: dict[type, Callable] = {}
