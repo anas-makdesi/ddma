@@ -8,8 +8,8 @@ the same cells.
 2. x+ = 0.5 x + noise in the plane, without obstacles: 64, 225 and 900 cells of Table 1.
 3. The same with the two printed obstacles, on cells whose edges fit the obstacles. The paper prints
    0.494 (900 cells) to 0.938 (24,336 cells). The set-up as printed gives more, already with 532
-   cells; simulated runs agree with ddma. The paper's cells are not printed, so its rows are not
-   repeated one by one.
+   fitted cells; simulated runs agree with ddma. The paper's cells are not printed, so its rows are
+   not repeated one by one.
 
 Not repeated: the gradient method (its step sizes are not printed), more than 900 cells, run times,
 the learned pendulum (network not printed), the unicycle and the two quadrotors (controller gains
@@ -40,18 +40,13 @@ def model(slope, grid):
     return core.interval_abstraction(system, grid, ONE)
 
 
-def both(a, safe, inner):
-    """``(best V, limit for V, grid lower, grid upper)`` from the cells that touch the inside of
-    ``inner``, a slightly smaller set of first states: cells that only share an edge with it do
-    not count, as in the papers."""
-    v = find_barrier(a, safe, inner, STEPS)
+def both(a, safe, first):
+    """``(best V, limit for V, grid lower, grid upper)``, the worst over the cells that meet the
+    closed set ``first``; a cell that only shares an edge with it counts."""
+    v = find_barrier(a, safe, first, STEPS)
     g = a.abstract.stochastic_transitions().safety_probability(v.safe, STEPS)
-    at = core.random_abstraction._masks(a, inner)[1]
-    return v.probability(STEPS, inner), 1 - v.limit, g.lower[at].min(), g.upper[at].min()
-
-
-def shrink(S, by=1e-9):
-    return core.Box(S.lo + by, S.hi - by)
+    at = core.random_abstraction._masks(a, first)[1]
+    return v.probability(STEPS, first), 1 - v.limit, g.lower[at].min(), g.upper[at].min()
 
 
 def fitted_edges(lo, hi, marks, width):
@@ -63,10 +58,11 @@ def fitted_edges(lo, hi, marks, width):
 
 
 def obstacle_cells(width):
-    """Cells that fit the obstacles and the first states."""
+    """Cells that fit the obstacles, and the first states with a margin of 0.001, so that no other
+    cell shares an edge with them."""
     return ddma.RectangularPartition([
-        fitted_edges(-1, 0.5, [-0.8, -0.6, -0.57, -0.53], width),
-        fitted_edges(-0.5, 0.5, [-0.2, 0.0, -0.17, -0.13, 0.28, 0.32], width),
+        fitted_edges(-1, 0.5, [-0.801, -0.599, -0.57, -0.53], width),
+        fitted_edges(-0.5, 0.5, [-0.201, 0.001, -0.17, -0.13, 0.28, 0.32], width),
     ])  # fmt: skip
 
 
@@ -95,19 +91,19 @@ def main():
     interval, first = core.Box([-1], [1]), core.Box([-0.25], [0.25])
     for n in (20, 100):
         r = both(model(1.0, ddma.RectangularPartition.uniform([-1], [1], [n])), interval,
-                 shrink(first))  # fmt: skip
+                 first)  # fmt: skip
         print(f"  {n:4d} cells                        {r[0]:.4f}   {r[2]:.4f}, {r[3]:.4f}")
         out[f"walk {n}"] = [round(x, 4) for x in r]
     print("2. plane without obstacles          best V   grid from below, above   printed")
     for n, printed in ((8, 0.992), (15, 0.998), (30, 0.999)):
         grid = ddma.RectangularPartition.uniform(PLANE.lo, PLANE.hi, [n, n])
-        r = both(model(0.5, grid), PLANE, shrink(FIRST))
+        r = both(model(0.5, grid), PLANE, FIRST)
         print(f"  {n * n:4d} cells                        {r[0]:.4f}   {r[2]:.4f}, {r[3]:.4f}"
               f"           {printed}")  # fmt: skip
         out[f"plane {n * n}"] = [round(x, 4) for x in r]
     print("3. plane with two obstacles         best V   grid from below, above   printed")
     grid = obstacle_cells(0.06)
-    r = both(model(0.5, grid), obstacle_mask(grid), shrink(FIRST))
+    r = both(model(0.5, grid), obstacle_mask(grid), FIRST)
     print(f"  {grid.n_cells:4d} cells                        {r[0]:.4f}   {r[2]:.4f}, {r[3]:.4f}"
           "           at most 0.938")  # fmt: skip
     out["obstacles"] = [round(x, 4) for x in r]

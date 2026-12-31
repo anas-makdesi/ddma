@@ -213,7 +213,7 @@ Two rooms warm each other: $x_1^+ = 0.5\,x_1 + 0.25\,x_2 + d_1$ with $|d_1| \le 
 
 ## Random noise: a function that bounds a chance
 
-If the noise can be arbitrarily large, no set is never left. Then $V$ bounds a chance. Give two safe cells the values 0 (middle) and 0.25 (edge) and every unsafe state the value 1. If the mean of $V$ grows by at most 0.025 per step, then from the middle at most $10 \cdot 0.025 = 25\,\%$ of the runs become unsafe in ten steps ([R-0334](../theory/R-0334.md)). {func}`~ddma.methods.piecewise_barriers.find_barrier` finds the best values for the cells of a grid, {func}`~ddma.methods.piecewise_barriers.check_barrier` proves any values. On the same cells the grid method {func}`~ddma.core.probability_bounds` is never worse and often much better, see {doc}`../methods/mazouz2026piecewise`.
+If noise that is added to the state can be arbitrarily large, every bounded set is left at some time. Then $V$ bounds a chance. Give two safe cells the values 0 (middle) and 0.25 (edge) and every unsafe state the value 1. If the mean of $V$ grows by at most 0.025 per step, then from the middle at most $10 \cdot 0.025 = 25\,\%$ of the runs become unsafe in ten steps ([R-0334](../theory/R-0334.md)). {func}`~ddma.methods.piecewise_barriers.find_barrier` finds the best values for the cells of a grid, {func}`~ddma.methods.piecewise_barriers.check_barrier` proves any values. On the same cells the grid method {func}`~ddma.core.probability_bounds` is never worse and often much better, see {doc}`../methods/mazouz2026piecewise`.
 
 ## Relations and safe cells are certificates too
 

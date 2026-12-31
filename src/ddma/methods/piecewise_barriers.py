@@ -194,8 +194,8 @@ def find_barrier(
     Each round solves a linear program in :math:`(b, \\eta, c)` with the distributions seen so far.
     Its value is a lower limit of the best :math:`\\eta + c N`. Then every pair of cell and input
     gives its worst distribution for the new :math:`b`. The search stops when the checked bound is
-    within ``tol`` of the limit, or after ``rounds``; the best checked function is returned, so an
-    early stop is safe.
+    within ``tol`` of the limit, when no row is missing any more, or after ``rounds``. The best
+    checked function is returned, so an early stop is safe; ``limit`` shows how much is left.
 
     ``safe``, ``inputs``: as in :func:`check_barrier`. ``start``: a set, or a mask over the abstract
     states. The program is dense in the number of cells, which limits it to a few thousand."""
@@ -223,14 +223,15 @@ def find_barrier(
         return float(barrier.values[first].max()) + N * barrier.drift
 
     def rows(b, which):
-        """The worst distributions for ``b`` as rows of ``sum_j p_j b_j - b_i - c <= -p_unsafe``."""
+        """The worst distributions for ``b`` as rows of ``sum_j p_j b_j - b_i - c <= -p_unsafe``,
+        times ``N``: the solver's tolerance per row is then one for the bound and not for ``c``."""
         ptr, idx, prob = model.extreme(b, True, pairs[which])
         P = csr_matrix((prob, idx, ptr), shape=(which.size, model.n_states))
         own = csr_matrix(
             (np.ones(which.size), (np.arange(which.size), column[cell[which]])), (which.size, n)
         )
         ends = csr_matrix(np.tile([0.0, -1.0], (which.size, 1)))
-        return hstack([P[:, free] - own, ends]).tocsr(), -(P @ (~S).astype(float))
+        return N * hstack([P[:, free] - own, ends]).tocsr(), -N * (P @ (~S).astype(float))
 
     begin = column[np.flatnonzero(first)]
     k = begin.size
@@ -240,13 +241,15 @@ def find_barrier(
     A, bound = [onto], [np.zeros(k)]
     b, limit, low = best.values, 0.0, value(best)
     more = np.arange(pairs.size)
+    # below the 0.1 tol at which a row is added, so no row is added twice
+    exact = {"primal_feasibility_tolerance": float(np.clip(0.01 * tol, 1e-10, 1e-7))}
     for _ in range(int(rounds)):
         new, right = rows(b, more)
         A.append(new)
         bound.append(right)
         found = linprog(
             np.r_[np.zeros(n), 1.0, N], A_ub=vstack(A), b_ub=np.concatenate(bound),
-            bounds=[(0, 1)] * (n + 1) + [(0, None)], method="highs",
+            bounds=[(0, 1)] * (n + 1) + [(0, None)], method="highs", options=exact,
         )  # fmt: skip
         if found.x is None:
             break

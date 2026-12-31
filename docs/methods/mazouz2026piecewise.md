@@ -1,6 +1,6 @@
 # Barrier functions with one value per cell (Mazouz, Mathiesen, Laurenti and Lahijanian 2026)
 
-**Source:** `mazouz2026piecewise` (Automatica 189, 113020, 2026; read as arXiv:2404.16986v3), Thm. 1, Thm. 2, Alg. 1 to 3; `laurenti2026unifying` (IEEE TAC; read as arXiv:2310.01802v3), Remark 4 and Table I, the comparison with grids.
+**Source:** `mazouz2026piecewise` (Automatica 189, 113020, 2026; read as arXiv:2404.16986v3), Thm. 1, Thm. 2, Alg. 1 to 3; `laurenti2026unifying` (IEEE TAC; read as arXiv:2310.01802v3), Lemma 1 and Table I, the comparison with grids.
 Theory register [R-0334](../theory/R-0334.md).
 **Code:** {mod}`ddma.methods.piecewise_barriers`; reproduction `reproductions/automatica2026_mazouz.py`; tests `tests/test_piecewise_barriers.py`.
 
@@ -50,15 +50,15 @@ With several inputs, `inputs=` names one input per cell (a controller). Without 
 
 ## Comparison with the grid method
 
-{func}`~ddma.core.probability_bounds` uses the same cells and goes through the steps one by one. It is **never worse** ([R-0334](../theory/R-0334.md), item 3), and it needs no optimisation. Ten steps:
+{func}`~ddma.core.probability_bounds` uses the same cells and goes through the steps one by one. For the same inputs it is **never worse** ([R-0334](../theory/R-0334.md), item 3), and it needs no optimisation. With several inputs the two calls answer different questions: `find_barrier` without `inputs=` covers *every* controller, the lower number of `probability_bounds` only the controller that it returns. The examples here have no input. Ten steps:
 
 | example | cells | best $V$ | grid method | true chance |
 |---|---|---|---|---|
 | $x^+ = x + \varsigma$ on $[-1, 1]$ | 20 | 0.355 | 0.756 | 0.988 (printed) |
 | the same | 100 | 0.782 | 0.975 | 0.988 (printed) |
 | $x^+ = 0.5\,x + \varsigma$ in the plane | 64 | 0.9938 | 0.9959 | |
-| the same | 900 | 0.9994 | 0.9996 | |
-| the same with two obstacles | 532 | 0.9918 | 0.9919 | 0.9924 (simulated, worst corner) |
+| the same | 900 | 0.9994 | 0.9995 | |
+| the same with two obstacles | 532 | 0.9917 | 0.9919 | 0.9924 (simulated, worst corner) |
 
 The gap is large when the danger grows at different speed in different places: one number $c$ must cover the fastest growth, and it is paid in every step. It is small when runs settle quickly. So for a grid that is there anyway, use the grid method. $V$ is useful when one small table shall speak about every number of steps, or when somebody else must check the result: one pass over the cells is enough. Functions that need no grid, such as polynomials, are another matter.
 
@@ -69,7 +69,7 @@ The gap is large when the danger grows at different speed in different places: o
 
 ## Known issues
 
-- **The numbers with two obstacles do not follow from the printed set-up.** The paper prints 0.494 (900 cells) to 0.938 (24,336 cells) for the best function. With the printed system, noise, first states and obstacles, 532 cells that fit the obstacles already give 0.992, the grid method proves 0.992, and simulated runs from the worst corner are safe in 99.24 %. The printed numbers are valid lower bounds, but they can't be the best values on fine grids. The cells and how obstacles are treated are not printed; the three arXiv versions agree in the set-up. The published journal version was not read.
+- **With two obstacles the printed numbers for fine grids are not the best values of the printed set-up.** The paper prints 0.938 for the best function with 24,336 cells. A uniform grid with that many cells and the printed rule (every cell that overlaps an obstacle is unsafe) gives at least 0.988, in a separate check that is not part of the script. 532 cells that fit the obstacles give 0.991, the grid method on them too, and simulated runs from the corner (-0.8, -0.2) are safe in 99.24 %. The printed numbers are valid lower bounds. Its rows for coarse grids (0.494 with 900 cells) can't be judged: they depend strongly on the cells, which are not printed. On uniform grids we get 0.95 with 900 cells and 0 with 1,444, where one cell touches both an obstacle and the first states. The three arXiv versions agree in the set-up. The published journal version was not read.
 - The paper calls the set of allowed distributions a simplex; it is a polytope. Nothing depends on it.
 - Not reproduced: the gradient method, more than 900 cells, run times, the learned pendulum, the unicycle and the quadrotors, see {doc}`../about/follow-ups` and the reproduction page.
 - The choice of inputs together with $V$ (`mazouz2025piecewise`) is not built.

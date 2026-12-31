@@ -198,3 +198,11 @@ def test_value_at_a_state_and_plain_form():
     v = check_barrier(two_cells(), [0.0, 0.25, 1.0], BOTH)
     assert v([-0.5]) == 0 and v([0.5]) == 0.25 and v([7.0]) == 1
     assert v.to_dict()["values"] == [0.0, 0.25, 1.0]
+
+
+def test_search_reaches_its_tolerance_for_many_steps():
+    model = walk(60, slope=0.9)
+    first = core.Box([-0.25], [0.25])
+    for steps in (40, 1000, 10000):
+        V = find_barrier(model, core.Box([-1], [1]), first, steps)
+        assert V._largest(first) + steps * V.drift - V.limit <= 1e-6
