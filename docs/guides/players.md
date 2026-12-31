@@ -111,10 +111,12 @@ With a limit of 2 m and the promise "open again and again", the first number is 
 
 What to do when a promise can't be proven: use a finer grid for the other car (the grids may differ), a stricter limit for yourself, or a weaker promise.
 
+For a goal about several players together, such as "never both in the crossing", see {doc}`joint-goals`.
+
 ## Limits
 
 - Every player measures the whole state exactly, and time runs in steps. Sample a continuous-time system first.
-- Promises are about states, not about inputs.
+- Promises are about states, not about inputs. For a plan, an announcement about inputs ("I open the gap by at least 1 m in each of the next three steps") can be used: see [planning](planning.md), section "Another model at each step".
 - The check is strict: it asks that the promise can be kept against *everything* you may do within your limits, not only against the controller you use. A controller that squeezes once and then stops is not recognised as harmless.
 - More than two players work the same way: every promise is checked against all others together.
 - Python only.

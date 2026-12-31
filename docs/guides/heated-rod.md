@@ -28,7 +28,7 @@ What is ignored is what is left of the fast patterns from two periods ago. At th
 
 $$\varepsilon = 6.37 \cdot (0.1085^2 + 0.0021^2 + \dots) = 0.075 .$$
 
-With three inputs the error is 0.0081. `small_system(rod, precision=0.01)` finds the shortest memory by itself. The proof is short and elementary (R-0263 in the [register](../theory/index.md)). `points=` chooses other places on the rod; the bound 0.075 holds at every point.
+With three inputs the error is 0.0081. `small_system(rod, precision=0.01)` finds the shortest memory by itself. The proofs are short and elementary (R-0263, and R-0388 and R-0389 for the next sections, in the [register](../theory/index.md)). `points=` chooses other places on the rod; the bound 0.075 holds at every point.
 
 ## From the small system to a controller
 
@@ -67,11 +67,46 @@ class MyRule:
 # register_small_system_rule(MyEquation, MyRule)
 ```
 
+## A heater that is wrong, and few thermometers
+
+`heater_error=0.5` says that the heated end may be up to 0.5 degrees hotter or colder than its input, and that this error may change at any time.
+
+```python
+from ddma.core import see_small_system
+
+rod = HeatedRod(1.0, 0.1, 1.0, (15, 25), inputs=range(15, 26), heater_error=0.5)
+small = small_system(rod, memory=2)
+round(small.error, 3)  # 0.212 = 0.075 + 0.137
+```
+
+*By hand.* The error moves the slowest pattern by at most $0.2784 \cdot 0.5 = 0.139$ per period. This is now an unknown disturbance of the small system. Through the fast patterns it adds at most $(\frac4\pi - 1) \cdot 0.5 = 0.137$ at the far end, over all periods together. This is added to the error.
+
+Nobody sees the size $a$ of the slowest pattern. Without a thermometer only the inputs are known, and the errors of the heater add up to $0.139 / (1 - 0.7813) = 0.637$. A thermometer at the far end that is wrong by up to 0.1 shows $a$ up to $0.1 + 0.075 + 0.137 = 0.312$:
+
+```python
+blind = see_small_system(small)
+seen = see_small_system(small, points=[1.0], reading_error=0.1)
+blind.slow_error, seen.slow_error  # 0.637 and 0.312
+```
+
+`seen.system` is an ordinary linear system for what the controller knows: the estimate and the last inputs. `seen.as_abstraction()` relates the rod *together with its estimator* to it, so `product_grid`, `compose` and `ddma.safety` work as before. During a run, `estimate = seen.start(past_inputs, reading)` and `estimate.observe(u, reading)` keep the estimate; the guarantee counts from the moment at which `estimate.ready` is true.
+
+How far from 20 degrees can the far end get (inputs 15, 16, ..., 25; 200 intervals for the estimate; `examples/seen_rod.py`)?
+
+| what the controller uses | error of $a$ | proven range | ready |
+|---|---:|---:|---|
+| the whole profile | 0 | 20 ± 0.580 | at once |
+| no thermometer (`error=0.65`) | 0.650 | 20 ± 0.938 | after up to 23 periods |
+| the thermometer for the start only (`gain=0`) | 0.637 | 20 ± 0.925 | at once |
+| the thermometer at every step | 0.312 | 20 ± 1.760 | at once |
+
+The last row has the best estimate and the worst range. An estimate that follows every reading also jumps with every reading error, here by up to 0.694 per period, and the grid must be ready for every jump. In this rod the start fades by itself, so the thermometer helps most at the start. `gain=` sets how much a reading corrects the estimate. When the heater error is small, the default gain is 0, and the default error is then what one reading leaves open, so the estimate is ready with its first reading. A smaller `error=` is possible after a longer wait.
+
 ## What is assumed
 
-- The equation and its constants are exactly true, and nothing unknown pushes the rod.
+- The equation and its constants are exactly true. Of unknown disturbances only the error of the heater is built in, and its limit must be true.
 - The last inputs are known. A rod with an unknown past has to be driven for `memory` periods first.
-- The size of the slowest pattern is known: it needs the whole profile. How to get it from a few thermometers is not built yet.
+- The size of the slowest pattern is known from the whole profile, or estimated from thermometers whose largest error is true. Every reading must arrive.
 - The range holds at the sampling instants.
 - Rounding errors are not bounded.
 

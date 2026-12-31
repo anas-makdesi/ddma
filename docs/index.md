@@ -98,6 +98,7 @@ guides/heated-rod
 guides/certificates
 guides/planning
 guides/players
+guides/joint-goals
 guides/constants
 guides/implicit
 guides/data
