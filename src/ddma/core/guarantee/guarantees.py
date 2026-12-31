@@ -112,6 +112,7 @@ NEW_RESULTS = frozenset(
         "R-0242",
         "R-0243",
         "R-0244",
+        "R-0248",
         "R-0257",
         "R-0275",
         "R-0276",
@@ -716,6 +717,9 @@ class Guarantee:
     - ``data``: the data this step rests on and how it responds to more data (a
       :class:`~ddma.core.DataBasis`, CR-11), or None when the step rests on no recorded
       data; :func:`~ddma.core.after_update` reads it.
+    - ``dates``: the dates for which this step holds (a :class:`~ddma.core.ValidDates`), for a
+      system that changes while it runs; None: no end. A result built on it ends with it: read
+      :meth:`valid_dates` of the result, which looks at the whole chain.
 
     Assumptions and guarantees shared along a chain are counted once (by identity) by
     :meth:`all_assumptions` and :meth:`overall_confidence`.
@@ -732,6 +736,7 @@ class Guarantee:
     time_scope: Any = None
     constant_scope: Any = None
     data: Any = None
+    dates: Any = None
 
     def __post_init__(self):
         object.__setattr__(self, "results", _results(self.results))
@@ -785,9 +790,20 @@ class Guarantee:
         beta += sum(1.0 - a.confidence for a in self.all_assumptions())
         return max(0.0, 1.0 - beta)
 
+    def valid_dates(self):
+        """The dates for which the result holds (:class:`~ddma.core.ValidDates`): those that
+        every step of the chain allows. None: no step names an end, the system is taken as one
+        that does not change."""
+        out = None
+        for g in self.chain():
+            if g.dates is not None:
+                out = g.dates if out is None else out.intersect(g.dates)
+        return out
+
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity); ``depends_on`` is given recursively."""
         oc = self.overall_confidence()
+        dates = self.valid_dates()
         return {
             "type": "guarantee",
             "claim": self.claim.to_dict() if hasattr(self.claim, "to_dict") else _plain(self.claim),
@@ -807,11 +823,12 @@ class Guarantee:
                 else {"constant_scope": self.constant_scope.to_dict()}
             ),
             **({} if self.data is None else {"data": self.data.to_dict()}),
+            **({} if dates is None else {"valid_dates": dates.to_dict()}),
         }
 
     def describe(self) -> str:
         """One line: claim, confidence or 'conditional', status, sources, register IDs, and
-        the time scope and constant scope when set."""
+        the time scope, the constant scope and the dates for which it holds when set."""
         oc = self.overall_confidence()
         conf = "conditional" if oc is None else f"confidence {oc:g}"
         src = "; ".join(str(s) for s in self.sources) or "no source"
@@ -821,4 +838,7 @@ class Guarantee:
             when += f" {self.constant_scope.describe()}"
         if self.data is not None:
             when += f" {self.data.describe()}"
+        dates = self.valid_dates()
+        if dates is not None:
+            when += f", {dates.describe()}"
         return f"{self.claim.kind} ({conf}; {self.status}; {src}{ids}){when}"

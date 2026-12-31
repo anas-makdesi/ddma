@@ -47,6 +47,7 @@ from .._deprecation import (
     removed_keywords,
     renamed_keywords,
 )
+from ..core.bound.change import ChangeLimit, ValidDates, as_dates
 from ..core.bound.data import TransitionData, as_transition_arrays
 from ..core.bound.sampling import ANY_TRUE_TRANSITIONS, ANY_TRUE_TRANSITIONS_READ, TooFewSamples
 from ..core.finite_model.rectangular import RectangularPartition
@@ -98,7 +99,20 @@ class BoundedDerivativeModel:
     successors are readings :math:`\\hat x = x + v`, :math:`v \\in V`, and the model still
     contains the true f + g + W (theory register R-0206; Jin, Khajenejad and Yong 2022,
     Thm. 1). Works with all five methods.
+
+    **A system that changes while it runs** (``change``, ``times`` and ``valid_dates`` of
+    :meth:`from_data`): every transition has a date, a :class:`~ddma.core.ChangeLimit` says how much
+    f can differ between two dates, and the model contains f + g + W at every date of the period
+    ``valid_dates``. A measurement counts with a margin, the largest change that is possible between
+    its date and any date of the period. The guarantee, and everything built on it, holds for that
+    period only (new, R-0248). The derivative bounds must hold at every date of the period, W and
+    g also at the date of every measurement. Works with all five methods and with ``v_error``.
     """
+
+    #: limit on the change of f (:class:`~ddma.core.ChangeLimit`), None for a fixed system
+    change = None
+    #: dates for which the model holds (:class:`~ddma.core.ValidDates`), None for a fixed system
+    valid_dates = None
 
     #: error box ``(lo, hi)`` of the state readings the model learns from, None for exact states
     v_error = None
@@ -152,11 +166,13 @@ class BoundedDerivativeModel:
         self._gm = affine_bounds(Am, Bm)
         self._gp = affine_bounds(Ap, Bp)
 
-    def _record(self, X, U, Xn) -> None:
-        """Add the fingerprints of transitions the model has just learnt (as a set)."""
+    def _record(self, X, U, Xn, times=None) -> None:
+        """Add the fingerprints of transitions the model has just learnt (as a set); with a
+        limit on the change the date is part of a transition."""
         from ..core.bound.updates import fingerprint_rows
 
-        fp = fingerprint_rows(np.hstack([X, U, Xn]))
+        rows = [X, U, Xn] if self.change is None else [X, U, Xn, times[:, None]]
+        fp = fingerprint_rows(np.hstack(rows))
         seen = getattr(self, "_seen", None)
         self._seen = np.unique(fp) if seen is None else np.union1d(seen, fp)
 
@@ -171,7 +187,9 @@ class BoundedDerivativeModel:
         from ..core.bound.updates import DataBasis
 
         seen = getattr(self, "_seen", None)
-        return None if seen is None else DataBasis(seen, "tightens")
+        if seen is None:
+            return None
+        return DataBasis(seen, "tightens", dated=self.change is not None)
 
     @property
     def m(self) -> int:
@@ -214,6 +232,9 @@ class BoundedDerivativeModel:
         method: str = "two_matrix",
         local: Optional[str] = None,
         v_error=None,
+        times=None,
+        change=None,
+        valid_dates=None,
     ) -> BoundedDerivativeModel:
         """Learn the model from transitions (x_k, u_k, x'_k).
 
@@ -231,7 +252,18 @@ class BoundedDerivativeModel:
         a :class:`ddma.core.Box`; the inputs are exact. ``w_lo``, ``w_hi`` stay the bounds of
         the disturbance alone. The derivative bounds must hold between the true points, so also
         where a true state lies outside the partition.
+        ``times``, ``change``, ``valid_dates``: for a system that changes (class docstring). The
+        date of every transition (K,), the limit on the change (a :class:`~ddma.core.ChangeLimit`,
+        or a number or array: largest change of x' per unit of time) and the period
+        ``(first, last)`` for which the model shall hold. Without a limit, or with the limit 0, the
+        system is a fixed one: dates and period are then not used and the model holds without end.
         """
+        change = ChangeLimit.of(change)
+        if change is not None and (times is None or valid_dates is None):
+            raise ValueError(
+                "a limit on the change needs the date of every transition (times) and the period "
+                "for which the model shall hold (valid_dates=(first, last))"
+            )
         if local is not None and method not in ("growth", "lin_growth"):
             raise ValueError("local is available for method='growth' or 'lin_growth'")
         if method not in METHODS:
@@ -300,14 +332,40 @@ class BoundedDerivativeModel:
             components,
         )
         model.v_error = error_bounds(v_error, n_x, "v_error")
-        model.update(X, U, Xnext)
+        if change is not None:
+            change.outputs(n_x)
+            if not isinstance(valid_dates, ValidDates):
+                valid_dates = ValidDates(*valid_dates)
+            if valid_dates.empty or not np.all(np.isfinite([valid_dates.first, valid_dates.last])):
+                raise ValueError("valid_dates must be finite, with first <= last")
+            model.change, model.valid_dates = change, valid_dates
+        model.update(X, U, Xnext, times=times)
         return model
+
+    def _drift(self, times, K):
+        """``(dates, margin)`` of ``K`` transitions: the margin (K, n_x) is how much f can have
+        changed between the date and any date of :attr:`valid_dates` (R-0248). Both None for a
+        fixed system."""
+        if self.change is None:
+            return None, None
+        if times is None:
+            raise ValueError("the model has a limit on the change: give the dates (times)")
+        times = as_dates(times, K)
+        return times, self.change.over(times, self.valid_dates, self.n_x)
 
     def _transformed(self, X, U, Xn):
         gx = np.zeros_like(Xn) if self.g is None else self.g(X, U)
         y_minus = Xn - (gx + X @ self.Am.T + U @ self.Bm.T)
         y_plus = (gx + X @ self.Ap.T + U @ self.Bp.T) - Xn
         return np.hstack([X, U]), y_minus, y_plus
+
+    def _dated_data(self, X, U, Xn, margin):
+        """Exact transitions of another date as points for one-sided bounds (R-0248), in the
+        form of :meth:`_sided_data`: the value is ``margin`` higher for upper bounds and lower
+        for lower bounds."""
+        Z, R = self._component_data(X, U, Xn)
+        up, lo = R + margin, R - margin
+        return [(Z, up[:, i], Z, lo[:, i]) for i in range(self.n_x)]
 
     def _sided_data(self, X, U, Xn):
         """The readings as exact points for one-sided bounds (R-0206): per output i the
@@ -329,9 +387,18 @@ class BoundedDerivativeModel:
             out.append((Z_up, r_up[:, i] + delta.sum(), Z_lo, r_lo[:, i] - delta.sum()))
         return out
 
-    def _update_readings(self, X, U, Xn):
-        """:meth:`update` with states read with the error ``v_error``."""
-        sides = self._sided_data(X, U, Xn)
+    def _update_sides(self, X, U, Xn, margin):
+        """:meth:`update` with states read with the error ``v_error``, or measured at another
+        date (``margin`` of :meth:`_drift`), or both."""
+        if self.v_error is None:
+            sides = self._dated_data(X, U, Xn, margin)
+        else:
+            sides = self._sided_data(X, U, Xn)
+            if margin is not None:
+                sides = [
+                    (Zu, ru + margin[:, i], Zl, rl - margin[:, i])
+                    for i, (Zu, ru, Zl, rl) in enumerate(sides)
+                ]
         if self.components is not None:
             for (f, comp), (Z_up, r_up, Z_lo, r_lo) in zip(self.components, sides):
                 comp.update_sides(Z_up[:, f], r_up, Z_lo[:, f], r_lo)
@@ -373,7 +440,7 @@ class BoundedDerivativeModel:
         gx = np.zeros_like(Xn) if self.g is None else self.g(X, U)
         return np.hstack([X, U]), Xn - gx
 
-    def update(self, X, U=None, Xnext=None) -> BoundedDerivativeModel:
+    def update(self, X, U=None, Xnext=None, times=None) -> BoundedDerivativeModel:
         """Add a batch of transitions (in place; maps are intersected).
 
         The map of the union of two data sets is the intersection of their maps: TAC 2024,
@@ -387,7 +454,8 @@ class BoundedDerivativeModel:
 
         ``X`` may also be a :class:`ddma.core.TransitionData` (``U``, ``Xnext`` left out). Its
         reading error, if any, must lie in the model's ``v_error``. Plain arrays are taken as
-        read with ``v_error``.
+        read with ``v_error``. ``times``: the dates of the transitions, needed (here or in the
+        data record) when the model has a limit on the change; the period of the model stays.
         """
         data, exact = X, self.v_error is None
         X, U, Xnext = as_transition_arrays(
@@ -395,18 +463,20 @@ class BoundedDerivativeModel:
         )
         if isinstance(data, TransitionData):
             self._check_error(data)
+            times = data.times if times is None else times
         X = np.atleast_2d(np.asarray(X, float))
         U = np.atleast_2d(np.asarray(U, float))
         Xn = np.atleast_2d(np.asarray(Xnext, float))
-        if not exact:
-            self._update_readings(X, U, Xn)
-            self._record(X, U, Xn)
+        times, margin = self._drift(times, X.shape[0])
+        if not exact or (margin is not None and np.any(margin)):
+            self._update_sides(X, U, Xn, margin)
+            self._record(X, U, Xn, times)
             return self
         if self.components is not None:
             Z, Y = self._component_data(X, U, Xn)
             for i, (f, comp) in enumerate(self.components):
                 comp.update(Z[:, f], Y[:, i])
-            self._record(X, U, Xn)
+            self._record(X, U, Xn, times)
             return self
         Z, ym, yp = self._transformed(X, U, Xn)
         # f- and f+ are non-decreasing in every coordinate; where both derivative bounds
@@ -445,16 +515,16 @@ class BoundedDerivativeModel:
             sp = new_p if sp is None else sp.intersect_(new_p)
             del new_p
             self.groups[k] = (feats, outs, sm, sp)
-        self._record(X, U, Xn)
+        self._record(X, U, Xn, times)
         return self
 
-    def update_local(self, X, U, Xnext, window) -> BoundedDerivativeModel:
+    def update_local(self, X, U, Xnext, window, times=None) -> BoundedDerivativeModel:
         """Windowed update for "growth" / "lin_growth" (thesis Section 3.2, Prop. 13).
 
         Each transition tightens the model only on the cells within ``window`` cells of
         its own cell (an int, or one int per coordinate of the output's features). Meant
         for online use, one or a few points at a time. Sound; not as tight as
-        :meth:`update`, which spreads each point over the whole grid.
+        :meth:`update`, which spreads each point over the whole grid. ``times``: as there.
         """
         if self.method not in ("growth", "lin_growth"):
             raise ValueError("update_local is available for method='growth' or 'lin_growth'")
@@ -465,12 +535,14 @@ class BoundedDerivativeModel:
         X = np.atleast_2d(np.asarray(X, float))
         U = np.atleast_2d(np.asarray(U, float))
         Xn = np.atleast_2d(np.asarray(Xnext, float))
+        times, margin = self._drift(times, X.shape[0])
         Z, Y = self._component_data(X, U, Xn)
         for i, (f, comp) in enumerate(self.components):
+            extra = None if margin is None else margin[:, i]
             w = window if np.ndim(window) == 0 else np.asarray(window)[f]
-            for first, last in comp.update_local(Z[:, f], Y[:, i], w):
+            for first, last in comp.update_local(Z[:, f], Y[:, i], w, extra):
                 self.changed_boxes.append((f, first, last))
-        self._record(X, U, Xn)
+        self._record(X, U, Xn, times)
         return self
 
     def f_bounds_at(self, joint_idx):

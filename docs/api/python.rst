@@ -2993,6 +2993,15 @@ Sets, time and uncertainty:
       from_trajectories, runs, extend, since, transform, to_dict, from_dict
 .. autofunction:: ddma.core.as_transition_arrays
 
+Measurements of a system that changes while it runs (see :doc:`../guides/changing-systems`):
+
+.. automodule:: ddma.core.bound.change
+   :no-members:
+.. autoclass:: ddma.core.ChangeLimit
+   :members:
+.. autoclass:: ddma.core.ValidDates
+   :members:
+
 How the data were drawn (core change 9; see :doc:`../guides/data`):
 
 .. automodule:: ddma.core.bound.sampling

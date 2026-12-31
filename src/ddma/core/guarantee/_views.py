@@ -85,9 +85,26 @@ def _reading_assumption(model) -> tuple:
     )
 
 
+def _change_assumption(model) -> tuple:
+    """The assumption on how much a system that changes can differ between two dates (R-0248),
+    or () for a model of a fixed system."""
+    change = getattr(model, "change", None)
+    if change is None:
+        return ()
+    return (
+        Assumption(
+            "change_limit",
+            "f at two dates s and t differs by at most rho(s, t) at every measured state and "
+            f"input: {change.describe()}; the slope bounds hold at every date of the "
+            "period, W and g also at the date of every measurement",
+            parameters={"change": change, "valid_dates": model.valid_dates},
+        ),
+    )
+
+
 def default_model_assumptions(model) -> tuple:
     """The given assumptions a model was built with (origin ``"given"``)."""
-    return _exact_data_assumptions(model) + _reading_assumption(model)
+    return _exact_data_assumptions(model) + _reading_assumption(model) + _change_assumption(model)
 
 
 def _exact_data_assumptions(model) -> tuple:
@@ -172,6 +189,11 @@ READING_ERROR_SOURCE = Citation(
     "jin2022datadriven", "Thm. 1, eqs. (3), (11): states and values read with an error"
 )
 
+#: old measurements of a changing system count with a margin (linear systems; R-0248)
+CHANGE_SOURCE = Citation(
+    "bujarbaruah2019adaptive", "Assumption 1, eq. (6): a margin that grows with the age of the data"
+)
+
 #: note on a result applied in flipped coordinates (theory register R-0019)
 SIGN_FLIPS = (
     "sign pattern other than +1: the source's result is applied after the change of "
@@ -204,7 +226,7 @@ def model_guarantee(model) -> Guarantee:
     if recs is None:
         assumptions = default_model_assumptions(model)
     else:
-        assumptions = tuple(recs) + _reading_assumption(model)
+        assumptions = tuple(recs) + _reading_assumption(model) + _change_assumption(model)
     basis = getattr(model, "data_basis", None)
     ids = model_results(model) if recs is None else ()
     sources = (model_source(model),)
@@ -213,6 +235,10 @@ def model_guarantee(model) -> Guarantee:
         if "v_error" in errors:  # the source needs slope bounds; monotone maps: R-0206 alone
             sources += (READING_ERROR_SOURCE,)
         ids += ("R-0206",)
+    dates = getattr(model, "valid_dates", None)
+    if dates is not None:
+        sources += (CHANGE_SOURCE,)
+        ids += ("R-0248",)
     if _flipped(getattr(model, "signs", None)):
         return Guarantee(
             ModelContainment(),
@@ -228,6 +254,7 @@ def model_guarantee(model) -> Guarantee:
         sources=sources,
         results=ids,
         data=basis,
+        dates=dates,
     )
 
 
