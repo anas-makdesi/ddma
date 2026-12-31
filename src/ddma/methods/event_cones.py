@@ -50,8 +50,8 @@ from math import ceil, factorial, floor
 
 import numpy as np
 
-from ..core.exponential import linear_flow, rounding_margin
-from ..core.guarantees import Assumption, Citation, Guarantee, RelationHolds
+from ..core.guarantee.guarantees import Assumption, Citation, Guarantee, RelationHolds
+from ..core.system.exponential import linear_flow, rounding_margin
 from ..synthesis.mean_cycle import largest_mean_cycle, smallest_mean_cycle
 from .event_triggered_traffic import NonzeroStates, _symmetric, relative_error_trigger
 
@@ -553,7 +553,7 @@ class _Intervals:
         self.lower, self.upper = lower, upper
 
     def __call__(self, q):
-        from ..core.sets import Box
+        from ..core.geometry.sets import Box
 
         q = int(np.asarray(q).reshape(-1)[0])
         return Box([self.lower[q]], [self.upper[q]])
@@ -617,8 +617,8 @@ class ConeModel:
         ``lower.min()`` and at most ``upper.max()``, so its time domain is an
         :class:`~ddma.core.EventTime` although the source has no shortest and no longest wait."""
         from ..core import DiscreteTimeSystem
-        from ..core.sets import Box, FiniteSet
-        from ..core.timedomain import EventTime
+        from ..core.geometry.sets import Box, FiniteSet
+        from ..core.system.timedomain import EventTime
 
         lo, hi = float(self.lower.min()), float(self.upper.max())
         # by upper[s] the event of a state in cone s has come, so no first event is passed over
@@ -643,9 +643,9 @@ class ConeModel:
         interval of the cone (Lemma 1 and Thm. 3 of the source; stated here with sets as outputs,
         which says more than one error :attr:`precision` for all cones)."""
         from ..core import Abstraction, Method
-        from ..core.relations import OutputInclusion, Relation
-        from ..core.sets import BoxSubsets
-        from ..core.systems import FiniteTransitionSystem
+        from ..core.geometry.sets import BoxSubsets
+        from ..core.relation.relations import OutputInclusion, Relation
+        from ..core.system.systems import FiniteTransitionSystem
 
         concrete = self.as_system()
         abstract = FiniteTransitionSystem(

@@ -1,4 +1,4 @@
-"""Relations that hold for most states of a cell (ddma.core.coverage, R-0097)."""
+"""Relations that hold for most states of a cell (ddma.core.relation.coverage, R-0097)."""
 
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ def test_kind_is_partial_and_transfers_no_answer_for_every_state():
     assert k.partial and not k.stochastic and k.compose is None and k.refine is None
     assert k.transfers == {"abstract": {"control_most_states"}, "concrete": frozenset()}
     assert "control_most_states" in core.registered_transfers()
-    entry = [e for e in core.relations.builtin_table()["kinds"] if e["key"] == PAC][0]
+    entry = [e for e in core.relation.relations.builtin_table()["kinds"] if e["key"] == PAC][0]
     assert k.to_dict() == entry
     assert [q for q, v in core.relation_kinds().items() if v.partial] == [PAC, RUNS]
     for t in ("control", "verification", "negative"):

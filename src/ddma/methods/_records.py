@@ -31,7 +31,7 @@ class RecordsData:
 
     def _record_rows(self, Z, R) -> None:
         """Add the fingerprints of the rows ``[Z, R]`` just learnt."""
-        from ..core.updates import fingerprint_rows
+        from ..core.bound.updates import fingerprint_rows
 
         Z = np.atleast_2d(np.asarray(Z, float))
         R = np.asarray(R, float)
@@ -63,7 +63,7 @@ class RecordsData:
         :func:`ddma.core.after_update`. None when the model has not recorded its data (one
         built directly from bounds, or pickled before ddma recorded them): its results
         are then recomputed after new data."""
-        from ..core.updates import DataBasis
+        from ..core.bound.updates import DataBasis
 
         seen = self._seen
         if seen is None:

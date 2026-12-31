@@ -25,7 +25,7 @@ from ..core import (
     SystemFromSamples,
     TransitionData,
 )
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .polynomial_certificates_recipe import ROUNDING, _state_box
 
 #: default number of transitions used (options["sc_data"])

@@ -37,15 +37,20 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..core.box_union import BoxUnion, PieceInputs
+from ..core.bound.dynamics import PointDynamics
 from ..core.capability import has
-from ..core.certificates import Certificate, CertificateNotProven, SomeInput, check_certificate
-from ..core.decrease import barrier_decrease
-from ..core.dynamics import PointDynamics
-from ..core.guarantees import Assumption, Citation, Guarantee, ModelContainment
-from ..core.sets import Box, FiniteSet
-from ..core.systems import DataDrivenSystem
-from ..core.timedomain import DiscreteTime
+from ..core.certificate.box_union import BoxUnion, PieceInputs
+from ..core.certificate.certificates import (
+    Certificate,
+    CertificateNotProven,
+    SomeInput,
+    check_certificate,
+)
+from ..core.certificate.decrease import barrier_decrease
+from ..core.geometry.sets import Box, FiniteSet
+from ..core.guarantee.guarantees import Assumption, Citation, Guarantee, ModelContainment
+from ..core.system.systems import DataDrivenSystem
+from ..core.system.timedomain import DiscreteTime
 from .invariance import BoxEnvelope, MonotoneEnvelope, max_min_cones, maximal_points
 
 __all__ = [

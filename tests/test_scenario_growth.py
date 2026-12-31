@@ -8,7 +8,7 @@ import pytest
 pytest.importorskip("scipy")
 
 from ddma.core import FiniteDynamics, has  # noqa: E402
-from ddma.core.rectangular import RectangularPartition  # noqa: E402
+from ddma.core.finite_model.rectangular import RectangularPartition  # noqa: E402
 from ddma.methods.scenario_growth import (  # noqa: E402
     FlowLipschitz,
     ball_radius_for_probability,

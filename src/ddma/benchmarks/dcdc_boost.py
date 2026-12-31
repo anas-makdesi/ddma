@@ -30,9 +30,9 @@ entry.
 
 import numpy as np
 
-from ..core.modes import SwitchedSystem
-from ..core.statespace import ContinuousTimeSystem, LinearSystem
-from ..core.timedomain import ContinuousTime
+from ..core.system.modes import SwitchedSystem
+from ..core.system.statespace import ContinuousTimeSystem, LinearSystem
+from ..core.system.timedomain import ContinuousTime
 from ._record import Benchmark, Box, FiniteSet, Source, Specification
 
 XC, XL, RC, RL, R0, VS = 70.0, 3.0, 0.005, 0.05, 1.0, 1.0

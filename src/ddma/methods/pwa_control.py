@@ -84,9 +84,9 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..core import Box, Citation, Guarantee
-from ..core.automata import Acceptance, Automaton
-from ..core.guarantees import Assumption, SpecificationSatisfied
-from ..core.polytope import Polytope, as_polytope
+from ..core.geometry.polytope import Polytope, as_polytope
+from ..core.goal.automata import Acceptance, Automaton
+from ..core.guarantee.guarantees import Assumption, SpecificationSatisfied
 from ..synthesis.games import Arena, GameSolution, solve_emerson_lei
 
 __all__ = [
@@ -361,10 +361,10 @@ class PWAControlAbstraction:
         (`belta2017formal`); reading it as an alternating simulation
         (`tabuada2009verification`, Def. 4.19) is elementary. Nothing is recomputed."""
         from ..core import Abstraction, IndexSet, Method
-        from ..core.finite import ExplicitTransitions
-        from ..core.guarantees import RelationHolds
-        from ..core.relations import Equal, Relation
-        from ..core.systems import FiniteTransitionSystem, with_output
+        from ..core.finite_model.finite import ExplicitTransitions
+        from ..core.guarantee.guarantees import RelationHolds
+        from ..core.relation.relations import Equal, Relation
+        from ..core.system.systems import FiniteTransitionSystem, with_output
 
         sysm = self.system
         if system is None:

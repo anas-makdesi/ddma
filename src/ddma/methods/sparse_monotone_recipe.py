@@ -36,7 +36,7 @@ from ..catalogue._knowledge import knowledge
 from ..catalogue._records import concrete_of
 from ..comparison._core import register
 from ..core import Citation
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 
 SAOUD = "saoud2026complete"
 IVANOVA = "ivanova2022lazy"

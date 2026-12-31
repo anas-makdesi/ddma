@@ -13,7 +13,7 @@ Two entries, both maps :math:`F : [-\\pi, \\pi]^2 \\rightrightarrows \\mathbb{R}
 
 import numpy as np
 
-from ..core.maps import SetValuedMap
+from ..core.system.maps import SetValuedMap
 from ._record import Benchmark, Box, Source, Specification
 
 LO, HI, W_BOUND = -np.pi, np.pi, 0.1

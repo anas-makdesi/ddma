@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from ddma import core
-from ddma.core.rectangular import RectangularPartition
+from ddma.core.finite_model.rectangular import RectangularPartition
 from ddma.methods import verified_input_sets as vis
 
 A, B = np.array([[1.0, 1.0], [0.0, 1.0]]), np.array([[0.5], [1.0]])

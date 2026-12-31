@@ -31,10 +31,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..core.automata import Automaton
-from ..core.finite import _bad_in_boxes, _summed_area
-from ..core.finite_stochastic import StochasticTransitions
-from ..core.labels import CellLabels
+from ..core.finite_model.finite import _bad_in_boxes, _summed_area
+from ..core.finite_model.finite_stochastic import StochasticTransitions
+from ..core.goal.automata import Automaton
+from ..core.goal.labels import CellLabels
 from .omega import letter_moves
 from .stochastic import _checked_goal
 

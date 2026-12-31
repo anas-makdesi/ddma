@@ -72,7 +72,7 @@ from typing import Mapping
 import numpy as np
 
 from ..core import Citation, Guarantee
-from ..core.guarantees import Assumption, SpecificationSatisfied
+from ..core.guarantee.guarantees import Assumption, SpecificationSatisfied
 
 __all__ = [
     "REST",
@@ -547,7 +547,7 @@ class BisimulationQuotient:
         """The quotient as a :class:`ddma.core.ExplicitTransitions`: states and inputs are
         the classes; input :math:`p` is enabled at :math:`q` iff :math:`q \\to p`, and leads
         to :math:`p`."""
-        from ..core.finite import ExplicitTransitions
+        from ..core.finite_model.finite import ExplicitTransitions
 
         Q = self.n_classes
         enabled = self.post.copy()
@@ -561,7 +561,7 @@ class BisimulationQuotient:
         """Exact labels of the classes by the observation names
         (:class:`ddma.core.CellLabels`; each class lies inside one observation set and
         outside the others)."""
-        from ..core.labels import CellLabels
+        from ..core.goal.labels import CellLabels
 
         inside = np.zeros((self.n_classes, len(self.names)), bool)
         inside[np.arange(self.n_classes), self.class_obs] = True
@@ -617,7 +617,7 @@ class BisimulationQuotient:
         return self._guarantee(self.relation())
 
     def _guarantee(self, relation) -> Guarantee:
-        from ..core.guarantees import RelationHolds
+        from ..core.guarantee.guarantees import RelationHolds
 
         return Guarantee(
             RelationHolds(relation),
@@ -636,7 +636,7 @@ class BisimulationQuotient:
         deterministic: `tabuada2009verification` Def. 4.24 and Sec. 8.3, text after the
         proof of Thm. 8.10, and Example 8.13), outputs equal (the observation index), witness
         :class:`ClassMembership`, interface :class:`ClassInputs`."""
-        from ..core.relations import Equal, Relation
+        from ..core.relation.relations import Equal, Relation
 
         return Relation(
             "alternating_simulation",
@@ -654,8 +654,8 @@ class BisimulationQuotient:
         transition system (outputs: the class's observation index), related by
         :meth:`relation`."""
         from ..core import Abstraction, Box, IndexSet, Method
-        from ..core.statespace import LinearSystem
-        from ..core.systems import FiniteTransitionSystem, with_output
+        from ..core.system.statespace import LinearSystem
+        from ..core.system.systems import FiniteTransitionSystem, with_output
 
         n, m = self.flat.n_x, self.flat.n_u
         if system is None:

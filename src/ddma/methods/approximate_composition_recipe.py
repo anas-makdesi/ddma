@@ -19,7 +19,7 @@ from ..catalogue._records import concrete_of
 from ..comparison._core import register
 from ..comparison._store import Codec, register_codec
 from ..core import Assumption, Box, Citation, finest_parts, split_system
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .approximate_composition import MSSM19, SJZG21, CellComponent, NetworkGame, from_bounds
 from .small_gain_recipe import _sizes, network_applies
 

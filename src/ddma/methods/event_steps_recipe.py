@@ -33,9 +33,9 @@ from ..catalogue._knowledge import knowledge
 from ..catalogue._reach import _avoid_boxes, _cells_inside, _cells_meeting, reach_grid
 from ..comparison._core import register
 from ..core import Citation, FiniteSet
-from ..core.builders import Scope
-from ..core.events import ChangeTrigger, EventRule, event_system
-from ..core.relations import RelationError
+from ..core.guarantee.builders import Scope
+from ..core.relation.relations import RelationError
+from ..core.system.events import ChangeTrigger, EventRule, event_system
 from .durations_recipe import COST_SOURCE, _held, _needs_durations
 from .grid_reach import FRR_SOURCE
 
@@ -221,8 +221,8 @@ def _concrete(view, rule, points):
     ``rule``, run with the entry's base step (None: not in the registry)."""
     from ..benchmarks import get
     from ..core import is_continuous_time
-    from ..core.statespace import ContinuousTimeSystem
-    from ..core.timedomain import SampledFrom
+    from ..core.system.statespace import ContinuousTimeSystem
+    from ..core.system.timedomain import SampledFrom
 
     try:
         ct = get(view.id).system

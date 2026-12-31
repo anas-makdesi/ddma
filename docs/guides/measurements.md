@@ -2,7 +2,7 @@
 
 By default a ddma controller reads the exact state. Real controllers read sensors: a
 distance with an error of a few centimetres, and some quantities not at all.
-{mod}`ddma.core.measurement` builds abstractions and controllers for that case. For the math
+{mod}`ddma.core.controller.measurement` builds abstractions and controllers for that case. For the math
 see [R-0075](../theory/R-0075.md); for the method page see
 [Liu and Ozay 2016](../methods/liu2016finite.md).
 
@@ -31,7 +31,7 @@ u = mc(reading)  # one allowed input for the reading
 mc.guarantee  # SpecificationSatisfied("safety"), R-0075
 ```
 
-`oracle` is any successor oracle on states ({mod}`ddma.core.oracles`). The examples use
+`oracle` is any successor oracle on states ({mod}`ddma.core.bound.oracles`). The examples use
 {class}`ddma.methods.interval_reachability.MonotoneReachability`.
 
 ## One record for what the controller sees
@@ -83,7 +83,7 @@ The two corrections are independent. `examples/sensor_error_room.py` uses both.
 
 ## Controllers that remember their readings
 
-{mod}`ddma.core.knowledge` gives the controller a memory: a *knowledge box*, the box of
+{mod}`ddma.core.controller.knowledge` gives the controller a memory: a *knowledge box*, the box of
 states consistent with every reading so far (idea of Majumdar, Ozay and Schmuck 2020; the
 math is [R-0076](../theory/R-0076.md), the method page is
 [Majumdar, Ozay and Schmuck 2020](../methods/majumdar2020abstraction.md)).

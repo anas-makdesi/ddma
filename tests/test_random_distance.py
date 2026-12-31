@@ -6,7 +6,11 @@ import pytest
 from scipy.optimize import linprog
 
 from ddma import core
-from ddma.core.finite_stochastic import IntervalTransitions, MarkovTransitions, SetValuedTransitions
+from ddma.core.finite_model.finite_stochastic import (
+    IntervalTransitions,
+    MarkovTransitions,
+    SetValuedTransitions,
+)
 
 COSTS = {
     "above": lambda gaps: float(max(gaps) > 1.0),
@@ -479,7 +483,7 @@ def test_own_cost():
 
 
 def test_solver_in_blocks(monkeypatch):
-    from ddma.core import run_distance as module
+    from ddma.core.relation import run_distance as module
 
     rng = np.random.default_rng(1)
     A, B = (MarkovTransitions.from_dense(rng.dirichlet(np.ones(4), (4, 2))) for _ in "ab")
@@ -515,7 +519,7 @@ def test_the_unit_of_the_gap_does_not_matter(unit):
 
 
 def test_too_large_problems_are_refused_at_once(monkeypatch):
-    from ddma.core import run_distance as module
+    from ddma.core.relation import run_distance as module
 
     monkeypatch.setattr(module, "_solve_block", None)  # nothing may be solved
     A, B = _pair(np.random.default_rng(2), 100)

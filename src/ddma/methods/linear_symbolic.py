@@ -95,11 +95,11 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..core import Box, Citation, Guarantee
-from ..core.exponential import linear_flow, matrix_exponential
-from ..core.finite import FiniteTransitions, IndexBoxTransitions
-from ..core.goals import Goal, ask_carry_over
-from ..core.guarantees import Assumption, RelationHolds, SpecificationSatisfied
-from ..core.relations import BallWitness, Distance, InputPoints, Precision, Relation
+from ..core.finite_model.finite import FiniteTransitions, IndexBoxTransitions
+from ..core.guarantee.guarantees import Assumption, RelationHolds, SpecificationSatisfied
+from ..core.relation.goals import Goal, ask_carry_over
+from ..core.relation.relations import BallWitness, Distance, InputPoints, Precision, Relation
+from ..core.system.exponential import linear_flow, matrix_exponential
 
 __all__ = [
     "LinearSymbolicModel",
@@ -347,7 +347,7 @@ class LinearSymbolicModel:
         :attr:`guarantee` (R-0043). Raises ValueError for a model with several input pieces
         per period (the concrete input is then a sequence, not an input of ``system``).
         Nothing is recomputed."""
-        from ..core._views import lattice_as_abstraction
+        from ..core.guarantee._views import lattice_as_abstraction
 
         if self.pieces != 1:
             raise ValueError(

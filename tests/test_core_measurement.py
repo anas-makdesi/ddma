@@ -1,4 +1,5 @@
-"""Tests of ddma.core.measurement (CR-6: controllers that read the state with an error)."""
+"""Tests of ddma.core.controller.measurement (CR-6: controllers that read the state with an
+error)."""
 
 import numpy as np
 import pytest
@@ -14,7 +15,7 @@ from ddma.core import (
     cells_meeting,
     label_readings,
 )
-from ddma.core.oracles import build_oracle_abstraction
+from ddma.core.bound.oracles import build_oracle_abstraction
 
 X1 = Box([0.0], [10.0])
 U1 = np.array([[-1.0], [0.0], [1.0]])

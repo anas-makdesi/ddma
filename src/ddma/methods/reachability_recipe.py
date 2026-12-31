@@ -15,7 +15,7 @@ from ..core import (
     NoRecord,
     ReachSetInclusion,
 )
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .reachability import OutputRange, linear_output_range
 
 # ----------------------------------------------------------------------------- methods

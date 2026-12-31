@@ -53,15 +53,15 @@ from typing import Any, Callable, Optional
 
 import numpy as np
 
-from ..core.finite import (
+from ..core.finite_model.finite import (
     DeterministicTransitions,
     ExplicitTransitions,
     FiniteTransitions,
     _mask,
     as_finite,
 )
-from ..core.goals import ask_carry_over
-from ..core.guarantees import Assumption, Citation, Guarantee, SpecificationSatisfied
+from ..core.guarantee.guarantees import Assumption, Citation, Guarantee, SpecificationSatisfied
+from ..core.relation.goals import ask_carry_over
 from ..synthesis.controllers import _cells_of, generalized_buchi, reach_avoid, safety
 
 __all__ = [

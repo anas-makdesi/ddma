@@ -14,8 +14,8 @@ from ..catalogue import Complexity, ComplexityStep, NotApplicable, Outcome
 from ..catalogue._helpers import _needs, _summary
 from ..comparison._core import register
 from ..core import Box, Citation
-from ..core.builders import Scope
-from ..core.statespace import LinearSystem
+from ..core.guarantee.builders import Scope
+from ..core.system.statespace import LinearSystem
 from .monotone_barrier import learn_barrier
 from .monotone_hierarchy import SOURCE, HierarchicalModel, linear_output, track
 

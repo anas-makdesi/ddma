@@ -19,8 +19,8 @@ from ddma.core import (
     read_hoa,
     steps_within,
 )
-from ddma.core._timed_contracts import compatible
-from ddma.core.promises import Region, _from_regions
+from ddma.core.network._timed_contracts import compatible
+from ddma.core.network.promises import Region, _from_regions
 
 
 def I(a, b=None):  # noqa: E743 - an interval

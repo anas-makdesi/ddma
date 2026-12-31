@@ -10,10 +10,10 @@ import pytest
 pytest.importorskip("scipy")
 
 from ddma.core import Box, ContinuousTime, read_hoa  # noqa: E402
-from ddma.core.automata import Acceptance, Automaton, Edge  # noqa: E402
-from ddma.core.ltl import parse_ltl  # noqa: E402
-from ddma.core.polytope import Polytope, arrangement_cells  # noqa: E402
-from ddma.core.statespace import LinearSystem  # noqa: E402
+from ddma.core.geometry.polytope import Polytope, arrangement_cells  # noqa: E402
+from ddma.core.goal.automata import Acceptance, Automaton, Edge  # noqa: E402
+from ddma.core.goal.ltl import parse_ltl  # noqa: E402
+from ddma.core.system.statespace import LinearSystem  # noqa: E402
 from ddma.methods.facet_control import (  # noqa: E402
     AffinePolytopeSystem,
     FacetController,

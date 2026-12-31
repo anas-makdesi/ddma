@@ -84,7 +84,7 @@ def test_example_by_hand():
 def test_search_equals_dual_program(n, slope, steps):
     a = walk(n, slope)
     v = find_barrier(a, SAFE, START, steps)
-    start = core.random_abstraction._masks(a, START)[1]
+    start = core.finite_model.random_abstraction._masks(a, START)[1]
     want = dual_program(a.abstract.stochastic_transitions(), v.safe, start, steps)
     assert v.limit == pytest.approx(min(want, 1.0), abs=1e-6)
     assert 1 - v.probability(steps, START) == pytest.approx(min(want, 1.0), abs=3e-6)

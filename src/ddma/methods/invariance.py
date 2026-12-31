@@ -53,7 +53,7 @@ from typing import Optional
 import numpy as np
 
 from .._deprecation import renamed_keywords
-from ..core.invariant_sets import InvariantSet, invariant_set
+from ..core.certificate.invariant_sets import InvariantSet, invariant_set
 
 _DEBUG = False
 
@@ -204,7 +204,7 @@ class MonotoneEnvelope:
         """What the envelope is worth (roadmap M1.1): a :class:`ddma.core.Guarantee` with
         claim ``SpecificationSatisfied("safety")`` (IFAC 2026, Thm. 1 with Prop. 3); new,
         unproven (R-0022) with a sign other than +1."""
-        from ..core._views import monotone_envelope_guarantee
+        from ..core.guarantee._views import monotone_envelope_guarantee
 
         return monotone_envelope_guarantee(self)
 
@@ -451,7 +451,7 @@ class BoxEnvelope:
         """What the envelope is worth (roadmap M1.1): a :class:`ddma.core.Guarantee` with
         claim ``SpecificationSatisfied("safety")``; new, unproven (R-0018) when ``disturbed``
         (the source has no disturbance)."""
-        from ..core._views import box_envelope_guarantee
+        from ..core.guarantee._views import box_envelope_guarantee
 
         return box_envelope_guarantee(self)
 

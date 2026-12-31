@@ -43,22 +43,27 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..core.abstractions import Abstraction
+from ..core.bound.dynamics import BoxDynamics, PointDynamics
 from ..core.capability import has
-from ..core.dynamics import BoxDynamics, PointDynamics
-from ..core.guarantees import Citation, Guarantee
-from ..core.noise import BoxProbability, coordinate_range
-from ..core.random_abstraction import (
+from ..core.finite_model.random_abstraction import (
     CellOrOutside,
     ProbabilityBounds,
     _is_model_of,
     _masks,
     probability_bounds,
 )
-from ..core.rectangular import RectangularPartition
-from ..core.stochastic import LandingProbability, LandingRange, LandingRanges, StochasticSystem
-from ..core.stochastic import _boxes as _target_boxes
-from ..core.timedomain import DiscreteTime
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.guarantee.abstractions import Abstraction
+from ..core.guarantee.guarantees import Citation, Guarantee
+from ..core.system.noise import BoxProbability, coordinate_range
+from ..core.system.stochastic import (
+    LandingProbability,
+    LandingRange,
+    LandingRanges,
+    StochasticSystem,
+)
+from ..core.system.stochastic import _boxes as _target_boxes
+from ..core.system.timedomain import DiscreteTime
 
 __all__ = [
     "ClusterBounds",

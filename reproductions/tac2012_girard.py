@@ -30,7 +30,7 @@ import sys
 import numpy as np
 
 from ddma.core import Box, ContinuousTimeSystem
-from ddma.core.polytope import Polytope
+from ddma.core.geometry.polytope import Polytope
 from ddma.methods.simplex_control import grid_triangulation, synthesize
 
 TABLE_1 = {  # (alpha, N): whether (0, 0) is in the domain

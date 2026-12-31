@@ -30,7 +30,7 @@ import ddma
 from ddma import RectangularPartition
 from ddma.benchmarks import circular_rooms
 from ddma.core import Box
-from ddma.core.finite import IndexBoxTransitions
+from ddma.core.finite_model.finite import IndexBoxTransitions
 from ddma.methods.overlapping import Decomposition, MixedMonotoneImage, overlapping_abstraction
 
 CASE1 = Box([17, 19, 20, 20], [22, 22, 23, 22])

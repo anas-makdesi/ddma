@@ -30,9 +30,9 @@ over a period; the sampled entry holds it constant, a subset.
 
 import numpy as np
 
-from ..core.sets import Box
-from ..core.statespace import LinearSystem
-from ..core.timedomain import ContinuousTime, DiscreteTime, SampledFrom
+from ..core.geometry.sets import Box
+from ..core.system.statespace import LinearSystem
+from ..core.system.timedomain import ContinuousTime, DiscreteTime, SampledFrom
 from ._record import Benchmark, Source, Specification
 
 R, L, KB, KM, KF, J = 2.0, 0.5, 0.1, 0.1, 0.2, 0.4

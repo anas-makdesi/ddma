@@ -69,10 +69,10 @@ from ..core import (
     StochasticModel,
     StochasticTransitions,
 )
-from ..core.finite import ExplicitTransitions
-from ..core.input_vectors import numbered_intervals
-from ..core.sets import fixed_coordinates
-from ..core.unlimited import product_above
+from ..core.finite_model.finite import ExplicitTransitions
+from ..core.finite_model.input_vectors import numbered_intervals
+from ..core.geometry.sets import fixed_coordinates
+from ..core.goal.unlimited import product_above
 from .pwa_control import EuclideanBall
 
 __all__ = [

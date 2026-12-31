@@ -54,10 +54,16 @@ from typing import Any, Callable
 
 import numpy as np
 
-from ..core.guarantees import Assumption, Citation, Guarantee, RelationHolds, SpecificationSatisfied
-from ..core.partitions import FinitePointPartition
-from ..core.rectangular import RectangularPartition
-from ..core.timedomain import DiscreteTime
+from ..core.finite_model.partitions import FinitePointPartition
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.guarantee.guarantees import (
+    Assumption,
+    Citation,
+    Guarantee,
+    RelationHolds,
+    SpecificationSatisfied,
+)
+from ..core.system.timedomain import DiscreteTime
 from ..synthesis.controllers import Controller, safety
 from .symbolic import GridAbstraction
 
@@ -354,7 +360,7 @@ class GrowthBoundAbstraction(GridAbstraction):
         """The feedback refinement relation R = {(x, q) : x in X_q} from the sampled system
         to the abstraction (concrete system on the left; abstract input p answered by the
         input point u_p); one object per abstraction (do not reassign ``X`` or ``U``)."""
-        from ..core.relations import CellInputs, CellMembership, Relation
+        from ..core.relation.relations import CellInputs, CellMembership, Relation
 
         # a feedback refinement relation has no output condition (Reissig et al. 2017,
         # Def. V.2; relation_kinds.json)
@@ -673,7 +679,7 @@ def build_growth_bound_abstraction(
 def _fingerprinting(samples, fps, U):
     """Pass the tuples of :func:`growth_bound_samples` through, adding the fingerprints of
     the drawn transitions ``(point, input, successor)`` to ``fps`` (CR-11)."""
-    from ..core.updates import fingerprint_rows
+    from ..core.bound.updates import fingerprint_rows
 
     for t in samples:
         _q, pts, _c, p, succ, _cs = t
@@ -698,7 +704,7 @@ def sampled_data_basis(abstraction, note: str):
     (fingerprints in ``abstraction._data_fp``), with response ``"changes"``: a matrix fitted
     to the draws is not a map that only shrinks with more draws, so the abstraction is
     recomputed after new data. None when the draws were not recorded."""
-    from ..core.updates import DataBasis
+    from ..core.bound.updates import DataBasis
 
     fp = getattr(abstraction, "_data_fp", None)
     if fp is None:

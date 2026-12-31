@@ -14,7 +14,7 @@ Two problems: stay in :math:`[-0.5, 0.5]^2`; and from :math:`[-1, -0.6] \\times 
 
 import numpy as np
 
-from ..core.statespace import DiscreteTimeSystem
+from ..core.system.statespace import DiscreteTimeSystem
 from ._record import Benchmark, Box, Source, Specification
 
 TAU = 0.2

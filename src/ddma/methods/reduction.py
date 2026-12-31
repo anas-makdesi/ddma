@@ -51,12 +51,17 @@ from typing import Any
 import numpy as np
 import scipy.linalg as la
 
-from ..core.abstractions import Abstraction, Method
-from ..core.guarantees import Assumption, Citation, ErrorBound, Guarantee, RelationHolds
-from ..core.relations import Distance, Precision, Relation, SameInput
-from ..core.sets import Box
-from ..core.statespace import LinearSystem, _FeedthroughOutput, _LinearOutput, identity_output
-from ..core.timedomain import is_continuous_time
+from ..core.geometry.sets import Box
+from ..core.guarantee.abstractions import Abstraction, Method
+from ..core.guarantee.guarantees import Assumption, Citation, ErrorBound, Guarantee, RelationHolds
+from ..core.relation.relations import Distance, Precision, Relation, SameInput
+from ..core.system.statespace import (
+    LinearSystem,
+    _FeedthroughOutput,
+    _LinearOutput,
+    identity_output,
+)
+from ..core.system.timedomain import is_continuous_time
 
 __all__ = [
     "BalancedTruncation",

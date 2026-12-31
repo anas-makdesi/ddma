@@ -29,13 +29,13 @@ probability, and the finite model with these intervals is solved by
 ```python
 import numpy as np
 from ddma import core
-from ddma.core.noise import SampledNoise
+from ddma.core.system.noise import SampledNoise
 from ddma.methods.target_point_abstraction import target_point_abstraction
 
 rng = np.random.default_rng(0)
 nominal = core.LinearSystem([[0.9]], [[1.0]], core.Box([-1], [1]), core.Box([-1], [1]))
 system = core.StochasticSystem.from_nominal(nominal, SampledNoise(rng.laplace(0, 0.05, (2000, 1))))
-X = core.rectangular.RectangularPartition.uniform([-1], [1], [20])
+X = core.finite_model.rectangular.RectangularPartition.uniform([-1], [1], [20])
 a = target_point_abstraction(system, X, alpha=0.05, pilot=500)
 stay = np.append(np.ones(20, bool), False)  # every cell, not the outside
 core.probability_bounds(a, 10, safe=stay).at([0.0])

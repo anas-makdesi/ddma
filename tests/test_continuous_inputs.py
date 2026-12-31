@@ -353,7 +353,7 @@ def test_mixed_inputs_on_a_real_system():
     """R-0136, item 6: a system with two inputs, each drawn with probability at least 0.2."""
     nominal = core.LinearSystem([[0.9]], [[1.0]], Box([-1], [1]), Box([-0.3], [0.3]))
     system = core.StochasticSystem.from_nominal(nominal, core.GaussianNoise(0.0, [[0.04]]))
-    X = core.rectangular.RectangularPartition.uniform([-1], [1], [20])
+    X = core.finite_model.rectangular.RectangularPartition.uniform([-1], [1], [20])
     U = core.FinitePointPartition([[-0.3], [0.3]])
     model = core.interval_abstraction(system, X, U).abstract.stochastic_transitions()
     weights = Polytope.from_vertices([[0.2, 0.8], [0.8, 0.2]])

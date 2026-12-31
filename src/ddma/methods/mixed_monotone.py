@@ -50,7 +50,7 @@ from collections.abc import Callable, Sequence
 import numpy as np
 
 from ..core import Assumption, Citation, Guarantee, SpecificationSatisfied
-from ..core.sets import widen
+from ..core.geometry.sets import widen
 from ..synthesis.controllers import Controller, safety
 
 __all__ = [
@@ -122,7 +122,7 @@ class DecompositionFunction:
       citation of the construction of ``d`` (default: Defs. 2-3).
     """
 
-    #: relative margin against rounding on every box (:func:`ddma.core.sets.widen`)
+    #: relative margin against rounding on every box (:func:`ddma.core.geometry.sets.widen`)
     margin = _MARGIN
 
     def __init__(

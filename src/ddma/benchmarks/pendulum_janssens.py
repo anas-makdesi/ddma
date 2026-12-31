@@ -38,8 +38,8 @@ the worst-case time from the source's initial states).
 
 import numpy as np
 
-from ..core.sets import Box, FiniteSet
-from ..core.statespace import ContinuousTimeSystem
+from ..core.geometry.sets import Box, FiniteSet
+from ..core.system.statespace import ContinuousTimeSystem
 from ._record import Benchmark, Source, Specification
 
 G = 9.81

@@ -30,7 +30,7 @@ from ..catalogue._knowledge import knowledge
 from ..catalogue._records import grid_record, map_record
 from ..comparison._core import register
 from ..core import Citation
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .jacobian_image_recipe import _CellImage, _map_applies, _safety_applies
 
 SOURCES = [
@@ -257,7 +257,7 @@ def _applies(b):
     version="2",
 )
 def _neural_safety(view, ctx, activation="relu"):
-    from ..core.oracles import build_oracle_abstraction
+    from ..core.bound.oracles import build_oracle_abstraction
     from .mixed_monotone import safety_controller
 
     k = knowledge(view)

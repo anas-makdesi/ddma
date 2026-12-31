@@ -28,8 +28,8 @@ from math import ceil, e, pi, sqrt
 
 import numpy as np
 
-from ..core.noise import GaussianNoise, Normal1D
-from ..core.rectangular import RectangularPartition
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.system.noise import GaussianNoise, Normal1D
 from .product_form import ProductTransitions, _grid_states, _slice_rows, _with_outside
 
 __all__ = ["NetworkSafety", "network_safety", "out_weights", "slices_needed"]

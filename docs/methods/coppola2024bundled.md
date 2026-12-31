@@ -28,13 +28,13 @@ probabilities of the bundle.
 ```python
 import numpy as np
 from ddma import core
-from ddma.core.noise import SampledNoise
+from ddma.core.system.noise import SampledNoise
 from ddma.methods.target_bundle_abstraction import target_bundle_abstraction
 
 rng = np.random.default_rng(0)
 nominal = core.LinearSystem([[1.0]], [[-1.0]], core.Box([-5], [5]), core.Box([0], [1]))
 system = core.StochasticSystem.from_nominal(nominal, SampledNoise(rng.normal(0, 0.2, (2000, 1))))
-X = core.rectangular.RectangularPartition.uniform([-5], [5], [10])
+X = core.finite_model.rectangular.RectangularPartition.uniform([-5], [5], [10])
 a = target_bundle_abstraction(system, X, alpha=0.05, pilot=500)  # pairs of adjacent cells
 goal = np.arange(11) < 5  # the cells below 0; the last entry is the outside
 core.probability_bounds(a, 10, target=goal, avoid=np.arange(11) == 10).at([2.5])

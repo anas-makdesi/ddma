@@ -23,8 +23,8 @@ from fractions import Fraction
 import numpy as np
 
 from ddma.core import Box
-from ddma.core.exponential import matrix_exponential
-from ddma.core.statespace import DiscreteTimeSystem, LinearSystem
+from ddma.core.system.exponential import matrix_exponential
+from ddma.core.system.statespace import DiscreteTimeSystem, LinearSystem
 from ddma.methods.multiresolution_bisimulation import (
     Mesh,
     MeshTooCoarse,

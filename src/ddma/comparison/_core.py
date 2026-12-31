@@ -50,7 +50,7 @@ from ..catalogue._entry import (  # noqa: F401 (re-exported by ddma.comparison)
     ValueSet,
 )
 from ..catalogue._registry import get_method, methods, unregister
-from ..core.sampling import SampleLimitExceeded, SampleMeter, TooFewSamples
+from ..core.bound.sampling import SampleLimitExceeded, SampleMeter, TooFewSamples
 
 
 # The records keep their mappings read-only (MappingProxyType), which pickle cannot copy by
@@ -295,7 +295,7 @@ class Context:
     def transitions(self, n: int | None = None):
         """:meth:`data` as a :class:`ddma.core.TransitionData` with its :attr:`sampling`
         record (the same arrays)."""
-        from ..core.data import TransitionData
+        from ..core.bound.data import TransitionData
 
         X, U, Xn = self.data(n)
         return TransitionData(X, U, Xn, sampling=self.sampling)
@@ -1101,7 +1101,7 @@ def _run_method_body(method: MethodEntry, context: Context, raise_errors: bool):
             raise TypeError(f"{method.name} returned {type(out).__name__}, not Outcome")
         record = None
         if out.record is not None:
-            from ..core.builders import summarize_record
+            from ..core.guarantee.builders import summarize_record
 
             try:  # a record that fails to build must not lose the computed run
                 if callable(out.record):

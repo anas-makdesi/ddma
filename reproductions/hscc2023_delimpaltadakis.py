@@ -28,7 +28,7 @@ from common import RESULTS
 
 from ddma import core
 from ddma.core import Box, IntervalTransitions, Polytope, ProductSet
-from ddma.core.rectangular import RectangularPartition
+from ddma.core.finite_model.rectangular import RectangularPartition
 from ddma.methods.continuous_inputs import (
     MixedInputs,
     QuadraticBounds,

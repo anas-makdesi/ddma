@@ -48,8 +48,8 @@ from ..core import (
     barrier_decrease,
     check_certificate,
 )
-from ..core.expression_check import _step
-from ..core.timedomain import is_discrete_time
+from ..core.certificate.expression_check import _step
+from ..core.system.timedomain import is_discrete_time
 from ..numerics.inequalities import prove_nonpositive
 from ..numerics.taylor import EnclosureError, TaylorModel
 

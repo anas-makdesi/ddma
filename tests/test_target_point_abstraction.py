@@ -12,7 +12,7 @@ import pytest
 
 import ddma
 from ddma import core
-from ddma.core.noise import GaussianNoise, SampledNoise, UniformNoise
+from ddma.core.system.noise import GaussianNoise, SampledNoise, UniformNoise
 from ddma.methods.target_point_abstraction import (
     SharedRowTransitions,
     group_steps,
@@ -589,7 +589,7 @@ def test_edges_that_drift_away_from_an_even_grid():
     # every width is even up to 4e-11, but in the middle the edges are off by 8e-9 cells
     width = 1 + 4e-11 * np.where(np.arange(400) < 200, -1.0, 1.0)
     edges = np.concatenate([[0.0], np.cumsum(width)])
-    X = core.rectangular.RectangularPartition([edges])
+    X = core.finite_model.rectangular.RectangularPartition([edges])
     system = core.StochasticSystem.from_nominal(
         core.LinearSystem([[0.0]], [[1.0]], core.Box([0], [401]), core.Box([-1e3], [1e3])),
         SampledNoise(np.full((2000, 1), 199.5 - 3e-9)),
@@ -605,6 +605,6 @@ def test_numbers_that_overflow_are_refused():
         core.LinearSystem([[1e200]], [[1.0]], core.Box([0], [3e200]), core.Box([-1], [1])),
         SampledNoise(np.zeros((50, 1))),
     )
-    X = core.rectangular.RectangularPartition([1e200 * np.arange(4.0)])
+    X = core.finite_model.rectangular.RectangularPartition([1e200 * np.arange(4.0)])
     with pytest.raises(ValueError, match="too large"):
         target_point_abstraction(system, X, alpha=0.05)

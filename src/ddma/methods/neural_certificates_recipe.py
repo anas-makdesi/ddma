@@ -20,8 +20,8 @@ from ..catalogue import Complexity, ComplexityStep, NotApplicable, Outcome
 from ..catalogue._helpers import _needs, _summary
 from ..comparison._core import register
 from ..core import CertificateNotProven, Citation
-from ..core.builders import Scope
-from ..core.expression_check import runs_on_models
+from ..core.certificate.expression_check import runs_on_models
+from ..core.guarantee.builders import Scope
 from .invariant_ellipsoids_recipe import _state_box
 
 #: most states: the number of boxes of the proof grows with a power of it

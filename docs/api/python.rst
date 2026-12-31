@@ -263,20 +263,20 @@ IntervalMDP.jl (Julia) as an outside solver; see :doc:`../methods/intervalmdp`.
    :members: mask
 .. autofunction:: ddma.tools.probabilistic.from_interval_model
 
-Interval reachability and successor oracles (``ddma.methods.interval_reachability``, ``ddma.core.oracles``)
------------------------------------------------------------------------------------------------------------
+Interval reachability and successor oracles (``ddma.methods.interval_reachability``, ``ddma.core.bound.oracles``)
+-----------------------------------------------------------------------------------------------------------------
 
 Methods of Meyer, Devonport and Arcak (TIRA, HSCC 2019; book 2021) as successor oracles, and
 the grid abstraction built from any oracle; see :doc:`../methods/meyer2021interval`.
 
-.. automodule:: ddma.core.oracles
+.. automodule:: ddma.core.bound.oracles
    :no-members:
 
-.. autoclass:: ddma.core.oracles.SuccessorOracle
-.. autofunction:: ddma.core.oracles.oracle_guarantee
-.. autofunction:: ddma.core.oracles.build_oracle_abstraction
-.. autoclass:: ddma.core.oracles.SetOracle
-.. autofunction:: ddma.core.oracles.refine_with_sets
+.. autoclass:: ddma.core.bound.oracles.SuccessorOracle
+.. autofunction:: ddma.core.bound.oracles.oracle_guarantee
+.. autofunction:: ddma.core.bound.oracles.build_oracle_abstraction
+.. autoclass:: ddma.core.bound.oracles.SetOracle
+.. autofunction:: ddma.core.bound.oracles.refine_with_sets
 
 .. automodule:: ddma.methods.interval_reachability
    :no-members:
@@ -1059,7 +1059,7 @@ One finite model from an abstraction of each mode (Rickard et al. 2023; R-0135);
 .. autoclass:: ddma.methods.jump_abstraction.JumpTransitions
    :members: mean, to_intervals, n_transitions, support
 
-The system record and the general part are in :mod:`ddma.core.random_modes`.
+The system record and the general part are in :mod:`ddma.core.finite_model.random_modes`.
 
 One probability interval per coordinate (``ddma.methods.product_form``)
 -----------------------------------------------------------------------
@@ -2956,22 +2956,22 @@ Sets, time and uncertainty:
 .. autoclass:: ddma.core.Polytope
    :members:
 .. autofunction:: ddma.core.as_polytope
-.. autofunction:: ddma.core.polytope.arrangement_cells
+.. autofunction:: ddma.core.geometry.polytope.arrangement_cells
 .. autoclass:: ddma.core.ConstrainedZonotope
    :members:
 .. autofunction:: ddma.core.as_constrained_zonotope
-.. autofunction:: ddma.core.constrained_zonotope.factor_bounds
-.. automodule:: ddma.core.zonotope_reduction
+.. autofunction:: ddma.core.geometry.constrained_zonotope.factor_bounds
+.. automodule:: ddma.core.geometry.zonotope_reduction
    :no-members:
-.. autodata:: ddma.core.zonotope_reduction.ZONOTOPE_REDUCTION_METHODS
+.. autodata:: ddma.core.geometry.zonotope_reduction.ZONOTOPE_REDUCTION_METHODS
    :no-value:
 .. autofunction:: ddma.core.register_zonotope_reduction
 .. autofunction:: ddma.core.reduce_zonotope
 .. autofunction:: ddma.core.reduce_constrained_zonotope
 .. autofunction:: ddma.core.eliminate_constraints
-.. autofunction:: ddma.core.zonotope_reduction.rescale_constrained_zonotope
-.. autofunction:: ddma.core.zonotope_reduction.factor_intervals
-.. autofunction:: ddma.core.zonotope_reduction.reduce_generators
+.. autofunction:: ddma.core.geometry.zonotope_reduction.rescale_constrained_zonotope
+.. autofunction:: ddma.core.geometry.zonotope_reduction.factor_intervals
+.. autofunction:: ddma.core.geometry.zonotope_reduction.reduce_generators
 .. autofunction:: ddma.core.zonotope_volume
 .. autoclass:: ddma.core.ConstrainedMatrixZonotope
    :members:
@@ -2995,7 +2995,7 @@ Sets, time and uncertainty:
 
 How the data were drawn (core change 9; see :doc:`../guides/data`):
 
-.. automodule:: ddma.core.sampling
+.. automodule:: ddma.core.bound.sampling
 .. autoclass:: ddma.core.Sampling
    :members:
 .. autoclass:: ddma.core.SamplingScheme
@@ -3042,28 +3042,28 @@ How the data were drawn (core change 9; see :doc:`../guides/data`):
 
 Guarantees between sampling instants by the speed margin (R-0065; see :doc:`../guides/time`):
 
-.. automodule:: ddma.core.intersample
+.. automodule:: ddma.core.guarantee.intersample
    :no-members:
-.. autoclass:: ddma.core.intersample.SpeedMargin
+.. autoclass:: ddma.core.guarantee.intersample.SpeedMargin
    :members:
-.. autofunction:: ddma.core.intersample.speed_margin
-.. autofunction:: ddma.core.intersample.speed_bound
-.. autofunction:: ddma.core.intersample.register_speed_bound
-.. autofunction:: ddma.core.intersample.speed_bound_rules
-.. autofunction:: ddma.core.intersample.grow
-.. autofunction:: ddma.core.intersample.erode
-.. autofunction:: ddma.core.intersample.walls
+.. autofunction:: ddma.core.guarantee.intersample.speed_margin
+.. autofunction:: ddma.core.guarantee.intersample.speed_bound
+.. autofunction:: ddma.core.guarantee.intersample.register_speed_bound
+.. autofunction:: ddma.core.guarantee.intersample.speed_bound_rules
+.. autofunction:: ddma.core.guarantee.intersample.grow
+.. autofunction:: ddma.core.guarantee.intersample.erode
+.. autofunction:: ddma.core.guarantee.intersample.walls
 
 Specifications (roadmap MS.1; see :doc:`../guides/specifications`):
 
-.. automodule:: ddma.core.ltl
+.. automodule:: ddma.core.goal.ltl
    :no-members:
 
 .. autoclass:: ddma.core.Formula
    :members:
 .. autofunction:: ddma.core.parse_ltl
 
-.. automodule:: ddma.core.automata
+.. automodule:: ddma.core.goal.automata
    :no-members:
 
 .. autoclass:: ddma.core.Automaton
@@ -3073,7 +3073,7 @@ Specifications (roadmap MS.1; see :doc:`../guides/specifications`):
    :members:
 .. autofunction:: ddma.core.read_hoa
 
-.. automodule:: ddma.core.labels
+.. automodule:: ddma.core.goal.labels
    :no-members:
 
 .. autofunction:: ddma.core.label_cells
@@ -3083,7 +3083,7 @@ Specifications (roadmap MS.1; see :doc:`../guides/specifications`):
 .. autoclass:: ddma.core.BoxTests
 .. autofunction:: ddma.core.box_tests
 
-.. automodule:: ddma.core.specifications
+.. automodule:: ddma.core.goal.specifications
    :no-members:
 
 .. autoclass:: ddma.core.TemporalSpecification
@@ -3091,13 +3091,13 @@ Specifications (roadmap MS.1; see :doc:`../guides/specifications`):
 
 Which goals carry over to the real system (roadmap MS.3; see :doc:`../getting-started/concepts`):
 
-.. automodule:: ddma.core.goals
+.. automodule:: ddma.core.relation.goals
    :no-members:
 
 .. autofunction:: ddma.core.carry_over
 .. autofunction:: ddma.core.require_carry_over
 .. autofunction:: ddma.core.ask_carry_over
-.. autodata:: ddma.core.relations.PROBABILITY_ERRORS
+.. autodata:: ddma.core.relation.relations.PROBABILITY_ERRORS
    :no-value:
 .. autoclass:: ddma.core.Goal
    :members:
@@ -3113,7 +3113,7 @@ Which goals carry over to the real system (roadmap MS.3; see :doc:`../getting-st
 
 Goals with deadlines, and the harder goal for the model when the real system may be late:
 
-.. automodule:: ddma.core.timed_goals
+.. automodule:: ddma.core.goal.timed_goals
    :no-members:
 
 .. autoclass:: ddma.core.TimedFormula
@@ -3193,7 +3193,7 @@ Temporal logic on finite stochastic models (roadmap M4.3; see :doc:`../guides/st
 
 Partitions (roadmap M1.3):
 
-.. automodule:: ddma.core.partitions
+.. automodule:: ddma.core.finite_model.partitions
    :no-members:
 .. autoclass:: ddma.core.Partition
    :members: n_cells, index_of, cell, cells_meeting
@@ -3204,7 +3204,7 @@ Partitions (roadmap M1.3):
 
 Partitions at several resolutions (roadmap M3.2):
 
-.. automodule:: ddma.core.multiresolution
+.. automodule:: ddma.core.finite_model.multiresolution
    :no-members:
 .. autoclass:: ddma.core.AdaptiveBoxPartition
    :members: from_box, split, n_cells, ndim, depth, root_of, covers, contains, index_of, cell, cell_boxes, cells_meeting, same_as, to_dict
@@ -3229,7 +3229,7 @@ Systems:
 
 Finite transition systems (the one contract all synthesis reads, core change 1):
 
-.. automodule:: ddma.core.finite
+.. automodule:: ddma.core.finite_model.finite
    :no-members:
 .. autoclass:: ddma.core.FiniteTransitions
    :members: n_states, n_inputs, enabled_mask, enabled, successors, rows, n_transitions, all_in, all_in_row, all_in_rows, all_in_among, pre, reverse_rows, validate, safety, reach_avoid, reach_avoid_rounds, reach_avoid_progress, progress_set, check_progress, capabilities
@@ -3244,7 +3244,7 @@ Finite transition systems (the one contract all synthesis reads, core change 1):
 
 Finite stochastic models (wave 6; see :doc:`../guides/stochastic`):
 
-.. automodule:: ddma.core.finite_stochastic
+.. automodule:: ddma.core.finite_model.finite_stochastic
    :no-members:
 .. autoclass:: ddma.core.StochasticModel
    :members: n_states, input_set, can_act, best_input, highest_mean, input_mean, safety_probability, reach_avoid_probability
@@ -3263,7 +3263,7 @@ Finite stochastic models (wave 6; see :doc:`../guides/stochastic`):
 
 Finite random models seen through noisy readings (see :doc:`../guides/noisy-readings`):
 
-.. automodule:: ddma.core.readings
+.. automodule:: ddma.core.controller.readings
    :no-members:
 .. autoclass:: ddma.core.ReadingModel
    :members: n_states, n_inputs, n_readings, one_law
@@ -3284,7 +3284,7 @@ Finite random models seen through noisy readings (see :doc:`../guides/noisy-read
 
 Real systems seen through noisy readings:
 
-.. automodule:: ddma.core.sensors
+.. automodule:: ddma.core.controller.sensors
    :no-members:
 .. autoclass:: ddma.core.NoisySensor
    :members: linear, n_y, law, read, box_probability, box_range, reading_box, consistent_box, unmeasured, describe, to_dict
@@ -3305,7 +3305,7 @@ Real systems seen through noisy readings:
 
 Controllers that act on the estimate of a Kalman filter (:doc:`../methods/badings2023correct`):
 
-.. automodule:: ddma.core.gaussian_filter
+.. automodule:: ddma.core.controller.gaussian_filter
    :no-members:
 .. autoclass:: ddma.core.GaussianFilter
    :members: n_x, step, late_steps, predict, update, mean_system, read, to_dict
@@ -3313,7 +3313,7 @@ Controllers that act on the estimate of a Kalman filter (:doc:`../methods/bading
    :members: spread
 .. autoclass:: ddma.core.LateSteps
 
-.. automodule:: ddma.core.gaussian_boxes
+.. automodule:: ddma.core.system.gaussian_boxes
    :no-members:
 .. autofunction:: ddma.core.pair_below
 .. autoclass:: ddma.core.GridLanding
@@ -3329,18 +3329,18 @@ Controllers that act on the estimate of a Kalman filter (:doc:`../methods/bading
 .. autoclass:: ddma.methods.kalman_abstraction.KalmanController
    :members: start, decide, inputs, update, simulate, endless
 
-.. automodule:: ddma.core.unlimited
+.. automodule:: ddma.core.goal.unlimited
    :no-members:
-.. autofunction:: ddma.core.unlimited.lowest_reach
-.. autofunction:: ddma.core.unlimited.highest_reach
+.. autofunction:: ddma.core.goal.unlimited.lowest_reach
+.. autofunction:: ddma.core.goal.unlimited.highest_reach
 
-.. automodule:: ddma.core.unlimited_inputs
+.. automodule:: ddma.core.goal.unlimited_inputs
    :no-members:
 
 What a finite random model proves about a random system (wave 6; see
 :doc:`../guides/random-guarantees`):
 
-.. automodule:: ddma.core.random_abstraction
+.. automodule:: ddma.core.finite_model.random_abstraction
    :no-members:
 .. autoclass:: ddma.core.FiniteStochasticSystem
    :members: stochastic_model, stochastic_transitions, enabled, capabilities, to_dict
@@ -3358,14 +3358,14 @@ What a finite random model proves about a random system (wave 6; see
    :members: contains, first_abstract_state, next_abstract_state
 .. autoclass:: ddma.core.RememberingPolicy
    :members: start, choose, update, closed_loop, model_state
-.. automodule:: ddma.core.input_vectors
+.. automodule:: ddma.core.finite_model.input_vectors
    :no-members:
 .. autofunction:: ddma.core.vector_input_abstraction
-.. autoclass:: ddma.core.input_vectors.InputPieces
+.. autoclass:: ddma.core.finite_model.input_vectors.InputPieces
    :members: start, halves, size, can_split, point, hull, common
 .. autoclass:: ddma.core.VectorInputTransitions
    :members: bounds, best_input, highest_mean, input_mean, numbered, input_pieces, looked, input_set
-.. automodule:: ddma.core.random_modes
+.. automodule:: ddma.core.finite_model.random_modes
    :no-members:
 .. autofunction:: ddma.core.random_mode_abstraction
 .. autoclass:: ddma.core.JumpSystem
@@ -3380,7 +3380,7 @@ What a finite random model proves about a random system (wave 6; see
    :members: abstract_state, lift, set_masks, next_law
 .. autoclass:: ddma.core.JumpInputs
    :members: concrete_inputs
-.. automodule:: ddma.core.run_distance
+.. automodule:: ddma.core.relation.run_distance
    :no-members:
 .. autofunction:: ddma.core.random_distance
 .. autofunction:: ddma.core.gap_chances
@@ -3400,25 +3400,25 @@ What a finite random model proves about a random system (wave 6; see
 .. autoclass:: ddma.core.Mismatch
 .. autoclass:: ddma.core.LargestGap
 .. autoclass:: ddma.core.SumOfGaps
-.. automodule:: ddma.core.gaussian_distance
+.. automodule:: ddma.core.relation.gaussian_distance
    :no-members:
 .. autoclass:: ddma.core.GaussianPair
    :members: chance, average_largest, average_sum, average_squares, distance, chances, input_exit, until, noise_covariance, controller
 .. autoclass:: ddma.core.CoupledRun
    :members: input, observe
 .. autofunction:: ddma.core.certificate_chance
-.. automodule:: ddma.core.distance_chains
+.. automodule:: ddma.core.relation.distance_chains
    :no-members:
 .. autofunction:: ddma.core.chain_distances
 .. autofunction:: ddma.core.convert_distance
 .. autoclass:: ddma.core.ChainedRun
    :members: input, observe, left_inputs, model_state
-.. automodule:: ddma.core.goal_transfer
+.. automodule:: ddma.core.relation.goal_transfer
    :no-members:
 .. autofunction:: ddma.core.carry_probability
 .. autofunction:: ddma.core.carry_cost
 .. autoclass:: ddma.core.AverageCostBound
-.. automodule:: ddma.core.probability_errors
+.. automodule:: ddma.core.relation.probability_errors
    :no-members:
 .. autofunction:: ddma.core.markov_abstraction
 .. autofunction:: ddma.core.smallest_delta
@@ -3699,7 +3699,7 @@ Progress facts (core change CR-2):
 
 Costs and proven cost bounds (core change CR-5; :doc:`../methods/reissig2019optimal`):
 
-.. automodule:: ddma.core.costs
+.. automodule:: ddma.core.goal.costs
    :no-members:
 .. autoclass:: ddma.core.CostProblem
    :members: reach_avoid, minimum_time, run_cost
@@ -3714,11 +3714,11 @@ Costs and proven cost bounds (core change CR-5; :doc:`../methods/reissig2019opti
 
 Expected cost with input vectors, and for the real system (:doc:`../theory/R-0289`):
 
-.. automodule:: ddma.core.input_costs
+.. automodule:: ddma.core.goal.input_costs
    :no-members:
 .. autoclass:: ddma.core.InputCosts
    :members: quadratic
-.. autofunction:: ddma.core.input_costs.solve_input_costs
+.. autofunction:: ddma.core.goal.input_costs.solve_input_costs
 .. autoclass:: ddma.core.QuadraticCost
    :members: state_range
 .. autofunction:: ddma.core.expected_cost_bounds
@@ -3735,7 +3735,7 @@ Expected cost with input vectors, and for the real system (:doc:`../theory/R-028
 
 System in, record out (the contract of every method builder, core change 2):
 
-.. automodule:: ddma.core.builders
+.. automodule:: ddma.core.guarantee.builders
    :no-members:
 .. autofunction:: ddma.core.as_system
 .. autoclass:: ddma.core.Scope
@@ -3753,7 +3753,7 @@ System in, record out (the contract of every method builder, core change 2):
 
 State-space systems (roadmap M1.5):
 
-.. automodule:: ddma.core.statespace
+.. automodule:: ddma.core.system.statespace
    :no-members:
 .. autoclass:: ddma.core.DiscreteTimeSystem
    :members: step, simulate, sample_transitions
@@ -3765,7 +3765,7 @@ State-space systems (roadmap M1.5):
 
 Random systems (wave 6; see :doc:`../guides/random-systems`):
 
-.. automodule:: ddma.core.stochastic
+.. automodule:: ddma.core.system.stochastic
    :no-members:
 .. autoclass:: ddma.core.StochasticSystem
    :members: from_nominal, with_disturbance, step, sample_step, simulate, sample_transitions, landing_probability, landing_range, estimate_landing, capabilities, to_dict
@@ -3776,7 +3776,7 @@ Random systems (wave 6; see :doc:`../guides/random-systems`):
 .. autoclass:: ddma.core.StochasticDynamics
 .. autoclass:: ddma.core.LandingProbability
 .. autoclass:: ddma.core.LandingRanges
-.. automodule:: ddma.core.noise
+.. automodule:: ddma.core.system.noise
    :no-members:
 .. autoclass:: ddma.core.IndependentNoise
    :members: support, sample, box_probability, box_range
@@ -3796,16 +3796,16 @@ Random systems (wave 6; see :doc:`../guides/random-systems`):
 
 Matrix exponentials (every one in ddma is computed here):
 
-.. automodule:: ddma.core.exponential
+.. automodule:: ddma.core.system.exponential
    :no-members:
 .. autofunction:: ddma.core.linear_flow
 .. autofunction:: ddma.core.matrix_exponential
-.. autofunction:: ddma.core.exponential.rounding_margin
+.. autofunction:: ddma.core.system.exponential.rounding_margin
 .. autoclass:: ddma.core.ExponentialOutOfRange
 
 Random systems in continuous time (wave 6; see :doc:`../guides/random-continuous-time`):
 
-.. automodule:: ddma.core.stochastic_ct
+.. automodule:: ddma.core.system.stochastic_ct
    :no-members:
 .. autoclass:: ddma.core.JumpDiffusionSystem
    :members: drift_at, diffusion_at, generator, simulate, discretize, capabilities, to_dict
@@ -3819,7 +3819,7 @@ Random systems in continuous time (wave 6; see :doc:`../guides/random-continuous
    :members: gradient, hessian, bounds
 .. autoclass:: ddma.core.Generator
 .. autofunction:: ddma.core.joint_system
-.. automodule:: ddma.core.supermartingale
+.. automodule:: ddma.core.certificate.supermartingale
    :no-members:
 .. autoclass:: ddma.core.DriftCondition
    :members: start, decrease, mean, exceedance, output_moment, output_exceedance, largest_output, average_output
@@ -3832,14 +3832,14 @@ Random systems in continuous time (wave 6; see :doc:`../guides/random-continuous
 .. autofunction:: ddma.core.check_drift
 .. autoclass:: ddma.core.DriftCheck
    :members: refuted
-.. automodule:: ddma.core.moments
+.. automodule:: ddma.core.relation.moments
    :no-members:
 .. autoclass:: ddma.core.MomentDistance
    :members: distance, matches
 .. autoclass:: ddma.core.MomentBall
    :members: distance, contains
 .. autofunction:: ddma.core.moment_tail
-.. automodule:: ddma.core.energy
+.. automodule:: ddma.core.relation.energy
    :no-members:
 .. autoclass:: ddma.core.EnergyBound
    :members: input_matrix, same_input_gain, start_cost, total, peak, then
@@ -3849,7 +3849,7 @@ Random systems in continuous time (wave 6; see :doc:`../guides/random-continuous
 
 Modes, switched systems and networks (core change 3; see :doc:`../guides/composition`):
 
-.. automodule:: ddma.core.modes
+.. automodule:: ddma.core.system.modes
    :no-members:
 .. autoclass:: ddma.core.Modes
    :members: index, name, to_dict
@@ -3858,7 +3858,7 @@ Modes, switched systems and networks (core change 3; see :doc:`../guides/composi
 .. autoclass:: ddma.core.HeldInput
 .. autoclass:: ddma.core.PiecewiseSystem
    :members: region_of, step, rhs, mode_system, capabilities, to_dict
-.. automodule:: ddma.core.interconnection
+.. automodule:: ddma.core.network.interconnection
    :no-members:
 .. autofunction:: ddma.core.interconnect
 .. autofunction:: ddma.core.split_system
@@ -3870,13 +3870,13 @@ Modes, switched systems and networks (core change 3; see :doc:`../guides/composi
 
 Certificate functions of one system or of two (see :doc:`../guides/certificates`):
 
-.. automodule:: ddma.core.decrease
+.. automodule:: ddma.core.certificate.decrease
    :no-members:
 .. autoclass:: ddma.core.Decrease
    :members: steps, decreases, offset, at_input, next, keeps, limit, bound, largest, settling_time, chance, to_dict
 .. autofunction:: ddma.core.barrier_decrease
 .. autofunction:: ddma.core.run_bound
-.. automodule:: ddma.core.certificates
+.. automodule:: ddma.core.certificate.certificates
    :no-members:
 .. autofunction:: ddma.core.check_certificate
 .. autoclass:: ddma.core.Certificate
@@ -3895,11 +3895,11 @@ Certificate functions of one system or of two (see :doc:`../guides/certificates`
 .. autoclass:: ddma.core.SomeInput
    :members: answer
 .. autoclass:: ddma.core.RuleResult
-.. automodule:: ddma.core.matrix_check
+.. automodule:: ddma.core.certificate.matrix_check
    :no-members:
-.. autofunction:: ddma.core.matrix_check.largest_on_ellipsoid
-.. autofunction:: ddma.core.matrix_check.largest_quadratic
-.. automodule:: ddma.core.ellipsoid
+.. autofunction:: ddma.core.certificate.matrix_check.largest_on_ellipsoid
+.. autofunction:: ddma.core.certificate.matrix_check.largest_quadratic
+.. automodule:: ddma.core.geometry.ellipsoid
    :no-members:
 .. autoclass:: ddma.core.PolynomialSystem
    :members: of, from_linear, possible, successor_box
@@ -3929,8 +3929,8 @@ Certificate functions of one system or of two (see :doc:`../guides/certificates`
    :members: disturbance_box, guarantee, to_dict
 .. autoclass:: ddma.core.PolynomialFeedback
    :members: answer, bounds
-.. autofunction:: ddma.core.sum_of_squares.lower_bound
-.. autoclass:: ddma.core.sum_of_squares.SumOfSquares
+.. autofunction:: ddma.core.certificate.sum_of_squares.lower_bound
+.. autoclass:: ddma.core.certificate.sum_of_squares.SumOfSquares
    :members: verify
 .. autoclass:: ddma.core.Ellipsoid
    :members: ball, dim, contains, support, box_hull, sample, to_dict
@@ -3943,14 +3943,14 @@ Certificate functions of one system or of two (see :doc:`../guides/certificates`
 
 Sets made of boxes, and controllers given box by box:
 
-.. automodule:: ddma.core.box_union
+.. automodule:: ddma.core.certificate.box_union
    :no-members:
 
 .. autoclass:: ddma.core.BoxUnion
    :members: lower_set, dim, n_pieces, bounds, pieces, largest_on, to_dict
 .. autoclass:: ddma.core.PieceInputs
    :members: pieces_at, answer, nearest, to_dict
-.. automodule:: ddma.core.invariant_sets
+.. automodule:: ddma.core.certificate.invariant_sets
    :no-members:
 .. autofunction:: ddma.core.invariant_set
 .. autoclass:: ddma.core.InvariantSet
@@ -3960,7 +3960,7 @@ Sets made of boxes, and controllers given box by box:
 
 Plans with a proof, and planning again at every step (see :doc:`../guides/planning`):
 
-.. automodule:: ddma.core.plans
+.. automodule:: ddma.core.controller.plans
    :no-members:
 .. autoclass:: ddma.core.SetPlan
    :members: forward, steps, rest, to_dict
@@ -3985,7 +3985,7 @@ Plans with a proof, and planning again at every step (see :doc:`../guides/planni
 
 Contracts between the parts of a network (see :doc:`../guides/composition`):
 
-.. automodule:: ddma.core.contracts
+.. automodule:: ddma.core.network.contracts
    :no-members:
 .. autoclass:: ddma.core.Contract
    :members: to_dict
@@ -3998,13 +3998,13 @@ Contracts between the parts of a network (see :doc:`../guides/composition`):
    :members: contradicts
 .. automodule:: ddma.core.joint_probability
    :no-members:
-.. autofunction:: ddma.core.joint_probability.joint_probability
-.. autofunction:: ddma.core.joint_probability.share_probability
+.. autofunction:: ddma.core.network.joint_probability.joint_probability
+.. autofunction:: ddma.core.network.joint_probability.share_probability
 
 Hybrid systems: modes in the state, guards, resets, steps of fixed length (see
 :doc:`../guides/hybrid`):
 
-.. automodule:: ddma.core.hybrid
+.. automodule:: ddma.core.system.hybrid
    :no-members:
 .. autoclass:: ddma.core.AffineReset
    :members: assign, box_image, open_image, to_dict
@@ -4026,7 +4026,7 @@ Hybrid systems: modes in the state, guards, resets, steps of fixed length (see
 .. autofunction:: ddma.core.register_jump_chooser
 .. autofunction:: ddma.core.register_step_rule
 .. autofunction:: ddma.core.step_rules
-.. automodule:: ddma.core.hybrid_finite
+.. automodule:: ddma.core.finite_model.hybrid_finite
    :no-members:
 .. autoclass:: ddma.core.ModeFlowBounds
    :members: flow_box, assumptions
@@ -4045,7 +4045,7 @@ Hybrid systems: modes in the state, guards, resets, steps of fixed length (see
 
 Static set-valued maps (roadmap M1.5):
 
-.. automodule:: ddma.core.maps
+.. automodule:: ddma.core.system.maps
    :no-members:
 .. autoclass:: ddma.core.SetValuedMap
    :members: evaluate, sample_pairs, to_dict
@@ -4056,7 +4056,7 @@ Static set-valued maps (roadmap M1.5):
 
 Model contract (roadmap M1.2):
 
-.. automodule:: ddma.core.dynamics
+.. automodule:: ddma.core.bound.dynamics
    :no-members:
 .. autoclass:: ddma.core.PointDynamics
    :members: step
@@ -4112,7 +4112,7 @@ Relations:
 
 Distances and precision values (core change "general distance"):
 
-.. automodule:: ddma.core.metrics
+.. automodule:: ddma.core.relation.metrics
 .. autoclass:: ddma.core.Metric
 .. autoclass:: ddma.core.NormMetric
 .. autoclass:: ddma.core.WeightedNorm
@@ -4130,7 +4130,7 @@ Distances and precision values (core change "general distance"):
 
 Coordinate frames and order cones (core change "frames and order cones"):
 
-.. automodule:: ddma.core.frames
+.. automodule:: ddma.core.geometry.frames
 .. autoclass:: ddma.core.Frame
    :members: identity, linear, signs, from_maps, forward, inverse, jacobian, inverse_enclosure, compose, transfers, results, box_image, jacobian_bounds, pullback, precision_factor, transform_data, is_affine, bijective, has_inverse
 .. autoclass:: ddma.core.FrameCell
@@ -4139,21 +4139,21 @@ Coordinate frames and order cones (core change "frames and order cones"):
    :members: n_cells, covers, index_of, cell, frame_boxes, hull_boxes, cells_meeting, nonempty, cell_tests
 .. autofunction:: ddma.core.cell_set_tests
 .. autofunction:: ddma.core.induced_norm
-.. automodule:: ddma.core.cones
+.. automodule:: ddma.core.geometry.cones
 .. autoclass:: ddma.core.OrderCone
    :members: standard, orthant, simplicial, from_generators, polyhedral, general, is_lattice, contains, leq, inf, sup, interval, frame
 .. autofunction:: ddma.core.maps_cone
 
 Controllers that read the state with an error (core requirement 1, CR-6):
 
-.. automodule:: ddma.core.observation
+.. automodule:: ddma.core.controller.observation
    :no-members:
 .. autoclass:: ddma.core.Observation
    :members: of, exact, lossy, without, sensor_for, possible_states, possible_readings, chances, read, caveat, describe, to_dict
 .. autofunction:: ddma.core.seen_by
 .. autodata:: ddma.core.REACHED_AND_KNOWN
 
-.. automodule:: ddma.core.measurement
+.. automodule:: ddma.core.controller.measurement
 .. autoclass:: ddma.core.Measurement
 .. autoclass:: ddma.core.BoxMeasurement
    :members: n_y, error_lo, error_hi, unmeasured, consistent_box, reading_box, box_range, reading_space, read, describe
@@ -4170,11 +4170,11 @@ Controllers that read the state with an error (core requirement 1, CR-6):
 
 Controllers that remember their readings (core requirement 1, CR-6, step 2):
 
-.. automodule:: ddma.core.losses
+.. automodule:: ddma.core.controller.losses
 .. autoclass:: ddma.core.ReadingLosses
    :members: n_states, most_in_a_row, none, in_a_row, in_window, draw, allows, to_dict
 
-.. automodule:: ddma.core.knowledge
+.. automodule:: ddma.core.controller.knowledge
 .. autofunction:: ddma.core.build_knowledge_abstraction
 .. autoclass:: ddma.core.KnowledgeAbstraction
    :members: n_states, n_inputs, enabled, finite_transitions, boxes, inside, meeting, reading_cell, update, update_lost, relation, guarantee, method_parameters
@@ -4183,7 +4183,7 @@ Controllers that remember their readings (core requirement 1, CR-6, step 2):
 
 Controllers that act on an estimate of the state:
 
-.. automodule:: ddma.core.estimators
+.. automodule:: ddma.core.controller.estimators
    :no-members:
 .. autoclass:: ddma.core.Estimator
    :members: start, update, fitting, describe, to_dict
@@ -4203,7 +4203,7 @@ Controllers that act on an estimate of the state:
 
 Symmetries (core requirement 11, CR-10):
 
-.. automodule:: ddma.core.symmetry
+.. automodule:: ddma.core.system.symmetry
 .. autoclass:: ddma.core.Symmetry
    :members: act_state, act_input, act_disturbance, state_jacobian, image_box, representative, aligned, disturbance_cover, check_on_samples, assumption
 .. autoclass:: ddma.core.TranslationSymmetry
@@ -4215,7 +4215,7 @@ Symmetries (core requirement 11, CR-10):
 
 Steps of different length (core requirement 3, CR-7; :doc:`../methods/janssens2025agile`):
 
-.. automodule:: ddma.core.durations
+.. automodule:: ddma.core.system.durations
    :no-members:
 .. autoclass:: ddma.core.Durations
    :members: require_built, describe, to_dict
@@ -4237,7 +4237,7 @@ Steps of different length (core requirement 3, CR-7; :doc:`../methods/janssens20
 
 Steps whose length the system decides (core part 11a; :doc:`../guides/time`):
 
-.. automodule:: ddma.core.events
+.. automodule:: ddma.core.system.events
    :no-members:
 .. autoclass:: ddma.core.EventRule
    :members: time, checks, describe, assumption
@@ -4279,7 +4279,7 @@ Steps that end on the lines of a grid (:doc:`../methods/ding2023synthesis`):
 
 Families of abstractions, answers yes / no / undecided, refine step (core requirement 9, CR-8):
 
-.. automodule:: ddma.core.answers
+.. automodule:: ddma.core.goal.answers
 .. autoclass:: ddma.core.Answers
    :members: at, on, counts, undecided, counted, combine, guarantees, to_dict, describe
 .. autoclass:: ddma.core.AnswerPiece
@@ -4288,7 +4288,7 @@ Families of abstractions, answers yes / no / undecided, refine step (core requir
 .. autofunction:: ddma.core.answer_finite
 .. autofunction:: ddma.core.held_system
 .. autoclass:: ddma.core.NoController
-.. automodule:: ddma.core.families
+.. automodule:: ddma.core.finite_model.families
 .. autoclass:: ddma.core.FamilyMember
    :members: gives, answers
 .. autoclass:: ddma.core.AbstractionFamily
@@ -4305,14 +4305,14 @@ Families of abstractions, answers yes / no / undecided, refine step (core requir
 
 Systems with a step counter:
 
-.. automodule:: ddma.core.stepcount
+.. automodule:: ddma.core.system.stepcount
 .. autoclass:: ddma.core.StepCounted
    :members: output, step
 .. autofunction:: ddma.core.with_step_counter
 
 Systems with a clock, and distances that forgive small delays:
 
-.. automodule:: ddma.core.delays
+.. automodule:: ddma.core.relation.delays
    :no-members:
 
 .. autoclass:: ddma.core.Clocked
@@ -4379,7 +4379,7 @@ Abstractions:
 Controller refinement and the relation falsifier (M1.1b):
 
 .. autofunction:: ddma.core.refine
-.. automodule:: ddma.core.coverage
+.. automodule:: ddma.core.relation.coverage
 .. autoclass:: ddma.core.MostStates
 .. autofunction:: ddma.core.success_probability
 .. autofunction:: ddma.core.most_states_guarantee
@@ -4391,7 +4391,7 @@ Controller refinement and the relation falsifier (M1.1b):
 .. autoclass:: ddma.core.TrackingController
    :members: start, contains, choose, update, closed_loop
 .. autofunction:: ddma.core.check_relation
-.. autoclass:: ddma.core.falsify.Game
+.. autoclass:: ddma.core.relation.falsify.Game
    :members: relation, functional, related, related_next, violate
 .. autoclass:: ddma.core.FalsificationReport
    :members: refuted, describe

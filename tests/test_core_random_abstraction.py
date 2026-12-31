@@ -414,7 +414,7 @@ def test_exact_state_and_single_valued_witness_are_needed(built):
     with pytest.raises(core.RelationError, match="measurement noise"):
         core.interval_abstraction(noisy, GRID, INPUTS)
     with pytest.raises(core.RelationError, match="one abstract state"):
-        _with_model(built, built.abstract.model, witness=core.relations.BoxMembership(1))
+        _with_model(built, built.abstract.model, witness=core.relation.relations.BoxMembership(1))
 
 
 def test_every_controller_needs_every_input_in_every_real_cell():

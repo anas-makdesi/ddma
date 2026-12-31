@@ -30,10 +30,10 @@ import os
 
 import numpy as np
 
-from ..core.exponential import linear_flow
-from ..core.sets import Box
-from ..core.statespace import LinearSystem
-from ..core.timedomain import ContinuousTime, DiscreteTime, SampledFrom
+from ..core.geometry.sets import Box
+from ..core.system.exponential import linear_flow
+from ..core.system.statespace import LinearSystem
+from ..core.system.timedomain import ContinuousTime, DiscreteTime, SampledFrom
 from ._record import Benchmark, Source, Specification, register_spec_kind
 
 OUTPUT_SAFETY = register_spec_kind(
@@ -59,7 +59,7 @@ def load(name: str):
 
 def zoh(A, B, tau: float):
     """Exact zero-order-hold discretisation :math:`(e^{A\\tau}, \\int_0^\\tau e^{As} ds\\, B)`,
-    by :func:`~ddma.core.exponential.linear_flow`."""
+    by :func:`~ddma.core.system.exponential.linear_flow`."""
     Ad, _, Bd = linear_flow(A, tau, c=B)
     return Ad, Bd
 

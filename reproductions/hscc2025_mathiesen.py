@@ -53,8 +53,8 @@ from ddma.core import (
     StochasticSystem,
     interval_abstraction,
 )
-from ddma.core.partitions import FinitePointPartition
-from ddma.core.rectangular import RectangularPartition
+from ddma.core.finite_model.partitions import FinitePointPartition
+from ddma.core.finite_model.rectangular import RectangularPartition
 from ddma.methods.product_form import (
     MarginalRows,
     MixtureSystem,

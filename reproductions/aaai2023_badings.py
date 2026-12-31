@@ -39,8 +39,8 @@ import itertools
 import numpy as np
 
 from ddma.core import Box, probability_bounds
-from ddma.core.noise import SampledNoise
-from ddma.core.rectangular import RectangularPartition
+from ddma.core.finite_model.rectangular import RectangularPartition
+from ddma.core.system.noise import SampledNoise
 from ddma.methods.target_set_abstraction import target_set_abstraction, uncertain_linear_system
 
 N, BETA = 20_000, 1e-8  # samples; level of an interval

@@ -1,4 +1,5 @@
-"""Hybrid systems with steps of fixed length (ddma.core.hybrid, ddma.core.hybrid_finite)."""
+"""Hybrid systems with steps of fixed length (ddma.core.system.hybrid,
+ddma.core.finite_model.hybrid_finite)."""
 
 import numpy as np
 import pytest
@@ -21,7 +22,7 @@ from ddma.core import (
     build_hybrid_abstraction,
     time_scope,
 )
-from ddma.core.statespace import DiscreteTimeSystem, LinearSystem
+from ddma.core.system.statespace import DiscreteTimeSystem, LinearSystem
 
 OFF, ON = 0, 1
 INF = np.inf
@@ -328,7 +329,7 @@ def test_switched_system_both_ways(chosen_by):
 
 def test_dcdc_grid_both_ways():
     from ddma.benchmarks import dcdc_boost as dc
-    from ddma.core.oracles import build_oracle_abstraction
+    from ddma.core.bound.oracles import build_oracle_abstraction
 
     sw = dc.switched_system()
     X = Box([1.15, 5.45], [1.55, 5.85])
@@ -348,7 +349,7 @@ def test_dcdc_grid_both_ways():
         def box_image(self, lo, hi, u):
             c, r = 0.5 * (lo + hi) - x, 0.5 * (hi - lo)
             y, s = c @ self.A.T + self.b, r @ np.abs(self.A).T
-            return ddma.core.sets.widen(y - s, y + s, 1e-12)
+            return ddma.core.geometry.sets.widen(y - s, y + s, 1e-12)
 
         def assumption(self):
             return ddma.core.Assumption("mode_step")
@@ -505,7 +506,7 @@ def test_affine_reset():
 
 
 def test_covered():
-    from ddma.core.hybrid_finite import _covered
+    from ddma.core.finite_model.hybrid_finite import _covered
 
     a, b = np.array([0.0, 0.0]), np.array([2.0, 1.0])
     left, right = Box([0, 0], [1, 1]), Box([1, 0], [2, 1])
@@ -638,7 +639,7 @@ def test_oracle_period_and_tube_are_accounted_for():
         margin = 1e-2
 
         def box_image(self, lo, hi, u):
-            return ddma.core.sets.widen(lo, hi, self.margin)
+            return ddma.core.geometry.sets.widen(lo, hi, self.margin)
 
     A = build_hybrid_abstraction(S, grid, flows=OracleFlow(Wide(), lambda lo, hi, u: (lo, hi)))
     assert A.transitions.enabled_mask.all() and A.guarantee.conditional()
@@ -681,7 +682,7 @@ def test_dimensions_are_checked():
 
 
 def test_old_grid_builder_refuses_unbounded_cells():
-    from ddma.core.oracles import build_oracle_abstraction
+    from ddma.core.bound.oracles import build_oracle_abstraction
 
     class One:
         name, sources = "one", ()

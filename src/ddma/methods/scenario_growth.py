@@ -62,10 +62,10 @@ from typing import Any, Callable
 
 import numpy as np
 
-from ..core.guarantees import Assumption, Citation, Guarantee, RelationHolds
-from ..core.partitions import FinitePointPartition
-from ..core.rectangular import RectangularPartition
-from ..core.timedomain import DiscreteTime
+from ..core.finite_model.partitions import FinitePointPartition
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.guarantee.guarantees import Assumption, Citation, Guarantee, RelationHolds
+from ..core.system.timedomain import DiscreteTime
 from .symbolic import GridAbstraction
 
 __all__ = [
@@ -640,7 +640,7 @@ class ScenarioGrowthAbstraction(GridAbstraction):
         to the abstraction (concrete system on the left; abstract input p answered by the
         input point u_p; no output condition, Reissig et al. 2017, Def. V.2); one object per
         abstraction."""
-        from ..core.relations import CellInputs, CellMembership, Relation
+        from ..core.relation.relations import CellInputs, CellMembership, Relation
 
         return Relation(
             "feedback_refinement",
@@ -754,7 +754,7 @@ def build_scenario_abstraction(
     if domain is not None:  # a reach box must also lie in the grid, else its cells are unknown
         d_lo = np.maximum(np.asarray(domain[0], float), lo_all)
         d_hi = np.minimum(np.asarray(domain[1], float), hi_all)
-    from ..core.updates import fingerprint_rows
+    from ..core.bound.updates import fingerprint_rows
     from .growth_bound import _transition_rows, _union_fp
 
     zero = np.zeros((1, n))

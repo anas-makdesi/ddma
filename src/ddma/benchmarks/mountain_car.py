@@ -27,8 +27,8 @@ state is seen after them. The goal is :math:`p \\ge 0.5`, within 250 steps of th
 
 import numpy as np
 
-from ..core.sets import Box
-from ..core.statespace import DiscreteTimeSystem
+from ..core.geometry.sets import Box
+from ..core.system.statespace import DiscreteTimeSystem
 from ._record import Benchmark, Source, Specification
 
 X = Box([-1.2, -0.07], [0.6, 0.07])

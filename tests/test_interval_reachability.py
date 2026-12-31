@@ -1,4 +1,4 @@
-"""ddma.interval_reachability and ddma.core.oracles: interval reachability methods of TIRA
+"""ddma.interval_reachability and ddma.core.bound.oracles: interval reachability methods of TIRA
 (Meyer, Devonport, Arcak 2019; book 2021) as successor oracles."""
 
 import importlib
@@ -11,7 +11,7 @@ import pytest
 pytest.importorskip("scipy")
 
 from ddma.core import Box  # noqa: E402
-from ddma.core.oracles import SuccessorOracle, build_oracle_abstraction  # noqa: E402
+from ddma.core.bound.oracles import SuccessorOracle, build_oracle_abstraction  # noqa: E402
 from ddma.methods.interval_reachability import (  # noqa: E402
     GrowthBoundReachability,
     JacobianBounds,

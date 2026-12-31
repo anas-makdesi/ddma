@@ -31,8 +31,8 @@ The sampled system is the exact solution (:func:`flow`).
 
 import numpy as np
 
-from ..core.sets import Box, FiniteSet, UnionSet
-from ..core.statespace import ContinuousTimeSystem
+from ..core.geometry.sets import Box, FiniteSet, UnionSet
+from ..core.system.statespace import ContinuousTimeSystem
 from ._record import Benchmark, Source, Specification
 
 X = Box([0.0, 0.0, -np.pi], [10.0, 6.5, np.pi])

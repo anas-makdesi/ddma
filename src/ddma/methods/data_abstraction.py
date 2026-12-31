@@ -24,8 +24,8 @@ from typing import Callable, Optional
 
 import numpy as np
 
-from ..core.data import _known_part, as_transition_arrays
-from ..core.rectangular import RectangularPartition
+from ..core.bound.data import _known_part, as_transition_arrays
+from ..core.finite_model.rectangular import RectangularPartition
 from .partitioned import PartitionedSimulatingMap, _core
 from .symbolic import GridAbstraction
 
@@ -125,7 +125,7 @@ class SymbolicAbstraction(GridAbstraction):
         :func:`affine_bounds` for affine g. None means g = 0.
         ``sim_map`` may instead be a model with a ``successor_bounds`` method (e.g.
         :class:`ddma.BoundedDerivativeModel`), which already includes g.
-        Model contract (roadmap M1.2, :mod:`ddma.core.dynamics`): ``sim_map`` may also be
+        Model contract (roadmap M1.2, :mod:`ddma.core.bound.dynamics`): ``sim_map`` may also be
         any :class:`ddma.core.BoxDynamics` (a ``successor_box(x_lo, x_hi, u_lo, u_hi)``
         method whose boxes contain every successor, g included; then g_bounds and
         features must be None) or any :class:`ddma.core.IntervalMap` of f + D (a
@@ -211,7 +211,7 @@ class SymbolicAbstraction(GridAbstraction):
         # with box cells whose cells are points, the degenerate boxes [u, u] (M1 review D6;
         # FinitePointPartition is one)
         from ..core.capability import has as _has
-        from ..core.partitions import BoxCells, Partition
+        from ..core.finite_model.partitions import BoxCells, Partition
 
         self._grid_inputs = isinstance(self.U, RectangularPartition)
         if not self._grid_inputs:
@@ -232,8 +232,8 @@ class SymbolicAbstraction(GridAbstraction):
         # model contract (roadmap M1.2): a model with successor_box (BoxDynamics) or a map
         # with box_bounds (IntervalMap) takes the generic path, with no grid of its own
         self._box_dyn = None
+        from ..core.bound.dynamics import BoxDynamics, IntervalMap, VectorField
         from ..core.capability import has
-        from ..core.dynamics import BoxDynamics, IntervalMap, VectorField
 
         if has(sim_map, VectorField) and not has(sim_map, BoxDynamics):
             raise TypeError(
@@ -243,7 +243,7 @@ class SymbolicAbstraction(GridAbstraction):
         if has(sim_map, BoxDynamics) or (
             has(sim_map, IntervalMap) and not hasattr(sim_map, "partition")
         ):
-            from ..core.dynamics import as_box_dynamics
+            from ..core.bound.dynamics import as_box_dynamics
 
             full = features is not None and list(features) == list(range(n + nu))
             self._box_dyn = as_box_dynamics(sim_map, g_bounds, None if full else features)
@@ -402,7 +402,7 @@ class SymbolicAbstraction(GridAbstraction):
         disturbance bounds). ``model_guarantee``: the model's guarantee (default
         ``sim_map.guarantee``). Nothing is recomputed.
         """
-        from ..core._views import symbolic_as_abstraction
+        from ..core.guarantee._views import symbolic_as_abstraction
 
         return symbolic_as_abstraction(self, system, model_guarantee)
 

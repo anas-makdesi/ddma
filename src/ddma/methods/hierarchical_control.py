@@ -66,13 +66,13 @@ from typing import Any
 
 import numpy as np
 
-from ..core.abstractions import Abstraction, Method
-from ..core.decrease import Decrease
-from ..core.guarantees import Assumption, Citation, ErrorBound, Guarantee, RelationHolds
-from ..core.relations import Distance, Precision, Relation
-from ..core.sets import Box
-from ..core.statespace import LinearSystem
-from ..core.timedomain import is_continuous_time
+from ..core.certificate.decrease import Decrease
+from ..core.geometry.sets import Box
+from ..core.guarantee.abstractions import Abstraction, Method
+from ..core.guarantee.guarantees import Assumption, Citation, ErrorBound, Guarantee, RelationHolds
+from ..core.relation.relations import Distance, Precision, Relation
+from ..core.system.statespace import LinearSystem
+from ..core.system.timedomain import is_continuous_time
 from ..numerics.certificates import (
     TOL,
     CertificateError,

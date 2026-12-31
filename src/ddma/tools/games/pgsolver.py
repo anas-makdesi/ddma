@@ -38,7 +38,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ...core.automata import Acceptance
+from ...core.goal.automata import Acceptance
 from ...synthesis.games import Arena, zielonka_tree
 
 __all__ = [
@@ -160,7 +160,7 @@ def random_parity_game(n: int, n_prio: int, deg: tuple[int, int] = (2, 5), seed:
     Acceptance)``:
     the arena puts the colour of the source's priority on every out-edge, with the HOA
     condition "parity max even"."""
-    from ...core.automata import _parity_condition
+    from ...core.goal.automata import _parity_condition
 
     if deg[0] < 1 or deg[1] < deg[0]:
         raise ValueError("deg must satisfy 1 <= deg[0] <= deg[1]")

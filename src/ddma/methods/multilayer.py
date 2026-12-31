@@ -40,8 +40,8 @@ from collections.abc import Callable
 import numpy as np
 
 from ..core import Assumption, Citation, Guarantee, RelationHolds, SpecificationSatisfied
-from ..core.multiresolution import PartitionHierarchy
-from ..core.relations import CellInputs, CellMembership, Relation
+from ..core.finite_model.multiresolution import PartitionHierarchy
+from ..core.relation.relations import CellInputs, CellMembership, Relation
 from .grid_reach import sampled_scope
 from .symbolic import FRR_SOURCE, _index_boxes
 
@@ -375,9 +375,9 @@ class MultiLayerAbstraction:
         enabling box ``domain``, whose input set contains the input points. Raises ValueError
         when its state space is not that box."""
         from ..core import Abstraction, Method
-        from ..core.finite import IndexBoxTransitions
-        from ..core.relations import InputPoints
-        from ..core.systems import FiniteTransitionSystem
+        from ..core.finite_model.finite import IndexBoxTransitions
+        from ..core.relation.relations import InputPoints
+        from ..core.system.systems import FiniteTransitionSystem
 
         X1 = system.state_space
         lo, hi = getattr(X1, "lo", None), getattr(X1, "hi", None)
@@ -451,8 +451,8 @@ class MultiLayerAbstraction:
         ``safe`` (layer-0 cells of the safe set) is given and the avoid mask contains every
         layer-0 cell outside it; otherwise they are about :data:`ENDS_ONLY` and never count
         for the base system."""
-        from ..core.answers import held_system
-        from ..core.families import AbstractionFamily, FamilyMember
+        from ..core.finite_model.families import AbstractionFamily, FamilyMember
+        from ..core.goal.answers import held_system
 
         recs = None if system is None else self.as_abstraction(system)
         every_step = (
@@ -702,7 +702,7 @@ class MultiLayerController:
         :math:`x = 1` in :math:`[0.5, 2]`, the base system cannot) [elementary]. Refused
         when :meth:`verify` fails or the guarantee is not established (``select="coarsest"``
         for reach-avoid, literature erratum 89)."""
-        from ..core.answers import YES, AnswerPiece, Answers
+        from ..core.goal.answers import YES, AnswerPiece, Answers
 
         g = self.guarantee
         if g.status == "new_unproven" or not self.verify():
@@ -740,8 +740,8 @@ class MultiLayerController:
         union of the layers' domains, not in its own), so the joint guarantee
         (:attr:`guarantee`, [hsu2018multilayered] Cor. 1, [hsu2018lazy] Thms. 1-4) replaces
         theirs. Refused for reach-avoid with ``select="coarsest"`` (erratum 89)."""
-        from ..core.answers import held_system
-        from ..core.families import FamilyController
+        from ..core.finite_model.families import FamilyController
+        from ..core.goal.answers import held_system
 
         if self.spec == "safety":
             switching = "any"
@@ -882,8 +882,8 @@ def refine_multilayer(grid, n_layers: int, build: Callable, specification: str, 
     enabling box in every round (checked; ValueError otherwise) [elementary]. That the
     given step, growth bound and inputs belong to that system is the record's unchecked
     assumption ``matching_inputs``, as for a single run."""
-    from ..core.families import refine_until_decided
-    from ..core.rectangular import RectangularPartition
+    from ..core.finite_model.families import refine_until_decided
+    from ..core.finite_model.rectangular import RectangularPartition
 
     if specification not in ("safety", "reach_avoid"):
         raise ValueError("specification must be 'safety' or 'reach_avoid'")

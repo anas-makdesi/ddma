@@ -1,4 +1,5 @@
-"""Inexact, late and lost readings (ddma.methods.late_readings, ddma.core.losses; R-0266)."""
+"""Inexact, late and lost readings (ddma.methods.late_readings, ddma.core.controller.losses;
+R-0266)."""
 
 import functools
 import itertools

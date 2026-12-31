@@ -2,10 +2,10 @@
 
 Each tool computes a set containing every successor of a box of states over one period
 :math:`\\tau` with the input held; ddma takes the box hull and uses it as a
-:class:`ddma.core.oracles.SuccessorOracle`, so :func:`ddma.core.oracles.build_oracle_abstraction`
-turns it into a grid abstraction related to the concrete system by a feedback refinement
-relation ([reissig2017feedback], Def. V.2), and ``as_abstraction(system)`` gives the core
-:class:`ddma.core.Abstraction` record.
+:class:`ddma.core.bound.oracles.SuccessorOracle`, so
+:func:`ddma.core.bound.oracles.build_oracle_abstraction` turns it into a grid abstraction related to
+the concrete system by a feedback refinement relation ([reissig2017feedback], Def. V.2), and
+``as_abstraction(system)`` gives the core :class:`ddma.core.Abstraction` record.
 
 - :class:`CORAOracle`: CORA (MATLAB) ``nonlinearSys`` reach; needs MATLAB, the MATLAB Engine
   for Python, the Symbolic Math Toolbox and CORA.

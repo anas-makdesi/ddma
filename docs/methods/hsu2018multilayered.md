@@ -13,7 +13,7 @@ growth-bound abstraction of [Reissig et al. 2017](reissig2017.md). Theory regist
 {class}`ddma.core.PartitionHierarchy`; comparison methods `ddma.multilayer.lazy_reach`
 (task `reach_avoid`, model track) and `ddma.multilayer.lazy_safety` (task `invariant_set`); reproduction `reproductions/hscc2018_hsu.py`; tests
 `tests/test_multilayer.py` and `tests/test_lazy_vs_finite_contract.py` (with one layer the
-controllers equal the shared finite contract's fixed points, {mod}`ddma.core.finite`; with
+controllers equal the shared finite contract's fixed points, {mod}`ddma.core.finite_model.finite`; with
 several layers the domain contains them, and LazyReach and EagerReach agree layer by layer).
 
 Catalogue entry #26 of the abstraction-methods plan, wave 4 (partitions and resolution).

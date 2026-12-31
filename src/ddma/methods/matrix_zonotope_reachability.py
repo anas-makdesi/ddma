@@ -46,7 +46,7 @@ Two reading notes (both on the review queue, F-184 and F-188):
   them numerically in the reproduction and does not rely on them.
 
 The one-step map is also offered as a successor oracle
-(:class:`MatrixZonotopeOracle`, :mod:`ddma.core.oracles`), the form in which the comparison
+(:class:`MatrixZonotopeOracle`, :mod:`ddma.core.bound.oracles`), the form in which the comparison
 harness turns it into a grid abstraction.
 """
 
@@ -665,7 +665,7 @@ def reachable_sets(
 
 
 class MatrixZonotopeOracle:
-    """The one-step map of Alg. 1 as a successor oracle (:mod:`ddma.core.oracles`): the box
+    """The one-step map of Alg. 1 as a successor oracle (:mod:`ddma.core.bound.oracles`): the box
     image of a cell :math:`[\\underline x, \\overline x]` under the input point :math:`u` is
     the interval hull of the Prop. 2 enclosure of :math:`\\mathcal{M}_\\Sigma (\\langle c,
     \\mathrm{diag}(r) \\rangle \\times
@@ -784,7 +784,7 @@ def _oracle_assumption(models, W, name: str, theorem: str, results=("R-0088",)) 
 
 class ConstrainedMatrixZonotopeOracle:
     """The one-step map of Alg. 2 (or Alg. 3) as a successor oracle
-    (:mod:`ddma.core.oracles`): a box that contains :math:`\\{X (x, u) + w : X \\in
+    (:mod:`ddma.core.bound.oracles`): a box that contains :math:`\\{X (x, u) + w : X \\in
     \\mathcal{N}, |x - c| \\le r, w \\in \\mathcal{Z}_w\\}`, hence every successor of the cell
     (Thm. 2 with N = 1 and :math:`\\mathcal{X}_0` the cell, R-0088; the box is R-0093).
 

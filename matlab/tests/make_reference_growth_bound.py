@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 from scipy.linalg import expm
 
-from ddma.core.rectangular import RectangularPartition
+from ddma.core.finite_model.rectangular import RectangularPartition
 from ddma.methods.growth_bound import (
     LipschitzBounds,
     bias_term,

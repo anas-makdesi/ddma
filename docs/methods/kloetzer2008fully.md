@@ -9,7 +9,7 @@ Thms. 1-3, Cors. 1-2, Props. 1-2, eqs. (1)-(11), Figs. 1-4. Thm. 1 is Thm. 4.7 w
 {func}`~ddma.methods.facet_control.generator_transition_system`,
 {func}`~ddma.methods.facet_control.find_runs`,
 {class}`~ddma.methods.facet_control.FacetController`); core helpers
-{func}`ddma.core.polytope.arrangement_cells` and {meth}`ddma.core.Polytope.triangulation`;
+{func}`ddma.core.geometry.polytope.arrangement_cells` and {meth}`ddma.core.Polytope.triangulation`;
 reproduction `reproductions/tac2008_kloetzer.py`; tests `tests/test_facet_control.py`.
 
 Catalogue entry #24 of the abstraction-methods plan, wave 5 (polytopes), roadmap M3.5. It is
@@ -45,7 +45,7 @@ operator is left out.
   every $c_i^\top x + d_i$ has a fixed strict sign; each is a full-dimensional sub-polytope
   of $P$, labelled with the propositions true in it. ddma splits $P$ one hyperplane at a
   time, as the source's implementation does (Sec. VII), with
-  {func}`~ddma.core.polytope.arrangement_cells`.
+  {func}`~ddma.core.geometry.polytope.arrangement_cells`.
 - **Self-loop** at a cell (Cor. 2 of Thm. 2): inputs $u_j \in U$ at its vertices $v_j$ with
   $n_i^\top(A v_j + B u_j + b) < 0$ for every facet $i \in W_j$ at $v_j$ (outward unit
   normals $n_i$). Then the affine interpolation of the $u_j$ keeps the interior invariant.

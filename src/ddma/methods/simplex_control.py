@@ -58,7 +58,7 @@ from ..core import (
     VectorField,
     has,
 )
-from ..core.polytope import Polytope, as_polytope
+from ..core.geometry.polytope import Polytope, as_polytope
 
 __all__ = [
     "AffineCell",

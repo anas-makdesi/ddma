@@ -46,7 +46,7 @@ from ..comparison._tasks import safe_box
 from ..core import (
     Citation,
 )
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .grid_reach import FRR_SOURCE, REACH_SOURCE, GridReachController
 
 COMPLEXITY = {

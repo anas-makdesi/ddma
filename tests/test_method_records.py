@@ -1,4 +1,4 @@
-"""System in, record out (core change 2): ddma.core.builders."""
+"""System in, record out (core change 2): ddma.core.guarantee.builders."""
 
 import numpy as np
 import pytest
@@ -109,7 +109,7 @@ def test_no_record_kinds_are_an_open_list():
     try:
         assert NoRecord("test_kind_only", "r").describe() == "no record (test_kind_only): r"
     finally:
-        from ddma.core import builders
+        from ddma.core.guarantee import builders
 
         builders._NO_RECORD_KINDS.pop("test_kind_only")
 

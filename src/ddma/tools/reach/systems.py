@@ -33,7 +33,7 @@ def known_expression(f):
 
 
 def _field_for(system, field):
-    from ...core.timedomain import is_continuous_time
+    from ...core.system.timedomain import is_continuous_time
 
     if not is_continuous_time(getattr(system, "time", None)):
         raise ValueError("needs a continuous-time system record (ContinuousTimeSystem)")
@@ -92,11 +92,11 @@ def abstraction_from_system(
     system, tool: str, tau: float, X, inputs, cells, *, field=None, cells_may_leave_X=False, **kw
 ):
     """Grid abstraction of the time-``tau`` sampled ``system`` from the tool's oracle
-    (:func:`ddma.core.oracles.build_oracle_abstraction`), related to the sampled system
+    (:func:`ddma.core.bound.oracles.build_oracle_abstraction`), related to the sampled system
     ``system.discretize(tau)`` by a feedback refinement relation;
     ``.as_abstraction()`` gives the core :class:`ddma.core.Abstraction` record. The
     oracle is in ``.oracle``."""
-    from ...core.oracles import build_oracle_abstraction
+    from ...core.bound.oracles import build_oracle_abstraction
 
     if tool.lower() == "juliareach":  # discretize holds w constant over each period
         kw.setdefault("constant_disturbance", True)

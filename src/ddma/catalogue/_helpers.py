@@ -441,7 +441,7 @@ class LowerClosure:
         """``SpecificationSatisfied("safety")`` for the lower closure: new, unproven
         (R-0025), resting on the guarantee of C for the projected system and on the
         monotonicity of the system in the order."""
-        from ..core.guarantees import Assumption, Guarantee, SpecificationSatisfied
+        from ..core.guarantee.guarantees import Assumption, Guarantee, SpecificationSatisfied
 
         mono = Assumption(
             "monotone",

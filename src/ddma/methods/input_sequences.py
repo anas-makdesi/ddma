@@ -61,10 +61,10 @@ from typing import Callable, Sequence
 import numpy as np
 
 from ..core import Box, Citation, Guarantee
-from ..core.finite import DeterministicTransitions
-from ..core.goals import ask_carry_over
-from ..core.guarantees import Assumption, RelationHolds, SpecificationSatisfied
-from ..core.relations import BallWitness, Distance, InputPoints, Precision, Relation
+from ..core.finite_model.finite import DeterministicTransitions
+from ..core.guarantee.guarantees import Assumption, RelationHolds, SpecificationSatisfied
+from ..core.relation.goals import ask_carry_over
+from ..core.relation.relations import BallWitness, Distance, InputPoints, Precision, Relation
 from .switched_symbolic import (
     CommonReachController,
     CommonSafetyController,
@@ -282,7 +282,7 @@ class SequenceModel:
         The state set of ``system`` must hold every point :math:`q_w`; the points are where the
         modes lead and may lie outside a safe box (ValueError)."""
         from ..core import SwitchedSystem
-        from ..core._views import lattice_as_abstraction
+        from ..core.guarantee._views import lattice_as_abstraction
 
         if isinstance(system, SwitchedSystem) and mode_inputs is None:
             if system.modes.n != self.n_modes:

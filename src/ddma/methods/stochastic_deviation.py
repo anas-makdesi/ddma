@@ -49,11 +49,11 @@ from functools import cached_property
 import numpy as np
 
 from ..core import Box, Citation, Guarantee, LinearJumpDiffusion
-from ..core.builders import Scope
-from ..core.guarantees import Assumption, _claim_dict
-from ..core.stochastic_ct import Generator
-from ..core.supermartingale import LargestOutput
-from ..core.timedomain import TimeScope, register_time_scope
+from ..core.certificate.supermartingale import LargestOutput
+from ..core.guarantee.builders import Scope
+from ..core.guarantee.guarantees import Assumption, _claim_dict
+from ..core.system.stochastic_ct import Generator
+from ..core.system.timedomain import TimeScope, register_time_scope
 from .incremental_stability import _sym, interval_vertices
 from .moment_symbolic import _affine_noise, _balance, _linear_step, _rounding, _top_above
 
@@ -886,7 +886,7 @@ def plan_probability(plan, level: float, *, substeps: int = 50) -> float:
 
 def _noise_free(plan, substeps: int, allowed: float) -> np.ndarray:
     """The run without noise under a plan, at the same number of times in each period."""
-    from ..core.statespace import rk4_step
+    from ..core.system.statespace import rk4_step
 
     if substeps < 1:
         raise ValueError("substeps must be at least 1")

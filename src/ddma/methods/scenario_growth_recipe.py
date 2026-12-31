@@ -12,7 +12,7 @@ from ..comparison._core import register
 from ..core import (
     Citation,
 )
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .grid_reach import FRR_SOURCE, REACH_SOURCE, GridReachController
 
 # ----------------------------------------------------------------------------- Kazemi

@@ -260,7 +260,7 @@ def test_harness_matches_mixed_monotone_on_sign_stable_entries():
 def test_cells_may_leave_X():
     """A centred grid sticks out of X: accepted with cells_may_leave_X, pairs leaving X
     disabled; refused without it."""
-    from ddma.core.sets import boxes_inside
+    from ddma.core.geometry.sets import boxes_inside
     from ddma.methods.symbolic import build_box_abstraction, grid_partition
 
     X = Box([0.0, 0.0], [1.0, 1.0])

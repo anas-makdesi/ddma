@@ -31,7 +31,7 @@ from ddma.methods.sampled_product import TransitionCounts
 
 rng = np.random.default_rng(0)
 A = np.array([[0.5, 0.2], [0.0, 0.5]])  # used to make data and as the bound on the slopes
-X = core.rectangular.RectangularPartition.uniform([-2, -2], [2, 2], [10, 10])
+X = core.finite_model.rectangular.RectangularPartition.uniform([-2, -2], [2, 2], [10, 10])
 U = core.FinitePointPartition([[-0.5], [0.5]])
 x, u = rng.uniform(-2, 2, (300_000, 2)), U.points[rng.integers(0, 2, 300_000)]
 x_next = x @ A.T + 0.3 * u + rng.uniform(-0.3, 0.3, x.shape)

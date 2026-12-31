@@ -2,7 +2,7 @@
 
 **Source:** `devonport2021symbolic` (CDC 2021), read in full in arXiv:2104.13901 on 2026-12-22;
 numbers of theorems and sections are those of that version.
-**Code:** {mod}`ddma.methods.pac_abstraction`, relation and guarantees {mod}`ddma.core.coverage`;
+**Code:** {mod}`ddma.methods.pac_abstraction`, relation and guarantees {mod}`ddma.core.relation.coverage`;
 reproduction `reproductions/cdc2021_devonport.py` (roadmap M2.18, wave 7).
 **Theory:** {doc}`R-0097 </theory/R-0097>`.
 

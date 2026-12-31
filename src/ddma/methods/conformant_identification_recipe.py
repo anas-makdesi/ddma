@@ -18,7 +18,7 @@ from ..catalogue._knowledge import knowledge
 from ..catalogue._records import grid_record
 from ..comparison._core import register
 from ..core import INDEPENDENT_DRAWS, Citation
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .conformant_identification import CONFID, REACHSET, identify_step
 
 #: default number of transitions (options["conformance_data"])
@@ -85,7 +85,7 @@ def _applies(view):
     version="2",
 )  # fmt: skip
 def _lti_safety(view, ctx):
-    from ..core.oracles import build_oracle_abstraction
+    from ..core.bound.oracles import build_oracle_abstraction
     from .mixed_monotone import safety_controller
 
     options = ctx.budget.options

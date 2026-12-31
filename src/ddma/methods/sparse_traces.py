@@ -22,12 +22,12 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..core.finite_stochastic import IntervalTransitions
-from ..core.ltl import Formula, parse_ltl
-from ..core.noise import coordinate_range
-from ..core.rectangular import RectangularPartition
-from ..core.sets import Box, FiniteSet
-from ..core.stochastic import StochasticSystem
+from ..core.finite_model.finite_stochastic import IntervalTransitions
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.geometry.sets import Box, FiniteSet
+from ..core.goal.ltl import Formula, parse_ltl
+from ..core.system.noise import coordinate_range
+from ..core.system.stochastic import StochasticSystem
 from ..synthesis.finite_traces import prefix_automaton, prefix_probability
 from .formula_refinement import aligned_masks
 

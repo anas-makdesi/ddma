@@ -238,7 +238,7 @@ def bounded_derivative_abstraction(
     :func:`ddma.methods.growth_bound.growth_bound_sampling`), kept as ``sampling``."""
     from .. import BoundedDerivativeModel, RectangularPartition
     from ..core import FinitePointPartition
-    from ..core.relations import CellInputs, CellMembership, Relation
+    from ..core.relation.relations import CellInputs, CellMembership, Relation
 
     inputs = np.asarray(inputs, float)
     n, m = Xp.ndim, inputs.shape[1]

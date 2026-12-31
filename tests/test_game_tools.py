@@ -110,7 +110,7 @@ def test_parity_translation_keeps_winning_regions(name):
 
 
 def test_parity_condition_translation():
-    from ddma.core.automata import _parity_condition
+    from ddma.core.goal.automata import _parity_condition
 
     rng = np.random.default_rng(3)
     for _ in range(15):

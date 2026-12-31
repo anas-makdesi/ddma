@@ -9,7 +9,7 @@ is used. The price is what the result means: with confidence :math:`1 - \\beta` 
 samples, for every pair the successor of a state drawn uniformly from the cell lies in one of
 the recorded cells with probability at least :math:`1 - \\zeta`. The relation is the
 ``pac_alternating_simulation`` of ddma (Def. 4 of the source), with a
-:class:`ddma.core.MostStates` coverage; :mod:`ddma.core.coverage` says what a controller
+:class:`ddma.core.MostStates` coverage; :mod:`ddma.core.relation.coverage` says what a controller
 found on it is worth.
 
 Sample sizes (:func:`pac_sample_size`), :math:`n_x` cells, :math:`n_u` inputs,
@@ -255,7 +255,7 @@ class PacAbstraction(GridAbstraction):
         (Euclidean distance at most :attr:`precision`), and the abstract input ``p`` is the
         input point :math:`u_p`. On ``periodic`` axes a state is first reduced into the grid's
         box. One object per abstraction."""
-        from ..core.relations import CellInputs, Relation
+        from ..core.relation.relations import CellInputs, Relation
         from .symbolic import _cell_witness, _periodic_axes
 
         return Relation(
@@ -324,7 +324,7 @@ class PacAbstraction(GridAbstraction):
     def finite_system(self):
         """The abstraction as a :class:`ddma.core.FiniteTransitionSystem` whose outputs are
         the cell centres, points of the system's output set (the source's :math:`H_2`)."""
-        from ..core.systems import FiniteTransitionSystem, PointOutput
+        from ..core.system.systems import FiniteTransitionSystem, PointOutput
 
         lo, hi = self.X.cell_boxes(np.arange(self.n_states))
         return FiniteTransitionSystem(

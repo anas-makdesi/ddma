@@ -9,7 +9,7 @@ import pytest
 from scipy.optimize import linprog
 
 from ddma.core import Box, ContinuousTimeSystem, HybridTime, LinearSystem
-from ddma.core.polytope import Polytope
+from ddma.core.geometry.polytope import Polytope
 from ddma.methods.simplex_control import (
     AffineCell,
     DerivativeBounds,

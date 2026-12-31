@@ -23,5 +23,5 @@
   and, with the answers yes, no and undecided, on abstractions.
 
 All read finite abstractions only through the finite transition-system contract
-(:mod:`ddma.core.finite`).
+(:mod:`ddma.core.finite_model.finite`).
 """

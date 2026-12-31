@@ -26,8 +26,8 @@ import argparse
 
 import numpy as np
 
-from ddma.core.partitions import FinitePointPartition
-from ddma.core.rectangular import RectangularPartition
+from ddma.core.finite_model.partitions import FinitePointPartition
+from ddma.core.finite_model.rectangular import RectangularPartition
 from ddma.methods.sampled_product import TransitionCounts
 
 X = RectangularPartition.uniform([-21, -10.5], [21, 10.5], [51, 51])

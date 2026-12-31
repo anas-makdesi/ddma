@@ -5,8 +5,8 @@ A run on a sampled continuous-time entry certifies the specification at the samp
 instants only. With ``Budget.options["between_samples"] = "speed_margin"`` the harness
 derives a second entry (its runs are reported under ``"<id>.all_times"``) whose
 specification is strengthened by the speed margin :math:`m_j = v_j\\tau/2`
-(:func:`ddma.core.intersample.speed_margin`, R-0065, after Liu 2021, FORMATS, Prop. 3): the
-avoid sets grown by :math:`m`, the safe sets eroded by :math:`m`, targets unchanged, and,
+(:func:`ddma.core.guarantee.intersample.speed_margin`, R-0065, after Liu 2021, FORMATS, Prop. 3):
+the avoid sets grown by :math:`m`, the safe sets eroded by :math:`m`, targets unchanged, and,
 for an entry that must stay in a set at all times (:func:`register_stay_in`, e.g. the outer
 walls of the vehicle maze), the slabs of the state set within :math:`m` of its faces avoided
 too. A result on the derived entry, at the sampling instants, holds at all times on the
@@ -54,7 +54,7 @@ def register_stay_in(benchmark_id: str, region) -> None:
     all times (a wall the specification does not list, e.g. the outer walls of the vehicle
     maze). Used by the checks between sampling instants only: at the sampling instants the
     harness's tasks already fail a state that leaves the state set."""
-    from ..core.sets import Box
+    from ..core.geometry.sets import Box
 
     if not isinstance(region, Box):
         raise TypeError("region must be a Box")
@@ -93,7 +93,7 @@ def _ltl_roles(text: str) -> dict[str, str] | str:
     ``!a U p`` is refused: with p kept, the state that reaches p may lie within the margin
     of a, and the trajectory may cross a in the half period before (Liu 2021 strengthens p
     too, which ddma does not)."""
-    from ..core.ltl import parse_ltl
+    from ..core.goal.ltl import parse_ltl
 
     f = parse_ltl(text)
     conj, stack = [], [f]
@@ -148,8 +148,8 @@ def speed_margin_entry(original, sampled):
     """The ``"speed_margin"`` check (:func:`register_between_samples`): the derived entry,
     or why the check does not apply."""
     from ..core import DiscreteTime
-    from ..core.intersample import erode, grow, speed_margin, walls
-    from ..core.sets import Box, EmptySet, UnionSet
+    from ..core.geometry.sets import Box, EmptySet, UnionSet
+    from ..core.guarantee.intersample import erode, grow, speed_margin, walls
 
     t = getattr(sampled.system, "time", None)
     link = getattr(t, "sampled_from", None) if isinstance(t, DiscreteTime) else None
@@ -257,7 +257,7 @@ def scope_between(summary, benchmark):
     (new) among its results, so the summary reads "new, unproven"; unchanged for other
     entries."""
     from ..core import Guarantee, SpecificationSatisfied, TimeScope, time_scope
-    from ..core.intersample import SPEED_MARGIN_RESULT, SPEED_MARGIN_SOURCES
+    from ..core.guarantee.intersample import SPEED_MARGIN_RESULT, SPEED_MARGIN_SOURCES
 
     info = benchmark.setup.get("between_samples")
     if summary is None or info is None or summary.claim == "none":

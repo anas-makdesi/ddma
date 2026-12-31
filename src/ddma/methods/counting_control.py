@@ -63,15 +63,15 @@ from fractions import Fraction
 import numpy as np
 
 from ..core import Box
-from ..core.finite import DeterministicTransitions, as_finite
-from ..core.guarantees import (
+from ..core.finite_model.finite import DeterministicTransitions, as_finite
+from ..core.guarantee.guarantees import (
     Assumption,
     Citation,
     Guarantee,
     RelationHolds,
     SpecificationSatisfied,
 )
-from ..core.relations import BallWitness, Distance, InputPoints, Precision, Relation
+from ..core.relation.relations import BallWitness, Distance, InputPoints, Precision, Relation
 
 __all__ = [
     "deviation_bound",
@@ -309,7 +309,7 @@ class PopulationModel:
         :attr:`guarantee`. ``inputs`` (|P|, k): the concrete input behind each input number
         (default: the numbers). Nothing is recomputed. The state box of ``system`` must
         contain all centres; they can lie up to ``eta / 2`` beyond a face of the domain."""
-        from ..core._views import lattice_as_abstraction
+        from ..core.guarantee._views import lattice_as_abstraction
 
         u = np.arange(self.n_inputs, dtype=float)[:, None] if inputs is None else inputs
         return lattice_as_abstraction(

@@ -2,7 +2,7 @@
 
 **Source:** `majumdar2020abstraction` (HSCC 2020), read in arXiv:2002.02687 on 2026-12-15:
 Def. 3.1, Thm. 3.2, Def. 3.3, Cor. 3.4, Alg. 1, Prop. 4.1, Alg. 2, Thm. 4.6, Ex. 5.1.
-**Code:** {mod}`ddma.core.knowledge`, with {func}`~ddma.core.build_knowledge_abstraction`,
+**Code:** {mod}`ddma.core.controller.knowledge`, with {func}`~ddma.core.build_knowledge_abstraction`,
 {class}`~ddma.core.KnowledgeAbstraction` and {class}`~ddma.core.KnowledgeController`.
 Theory register: [R-0076](../theory/R-0076.md). Reproduction:
 `reproductions/hscc2020_majumdar.py`. Example: `examples/knowledge_cruise.py`.
@@ -112,7 +112,7 @@ set outward by up to a cell on each side; with 90 x 90 x 30 cells that left no w
   Ex. 5.2 (triangular outputs) and the unbounded system $\Sigma_3$ are not reproduced; see
   `docs/REPRODUCTION.md`.
 - Other knowledge families: unions of boxes, zonotopes, and the window of the last $l$
-  readings ({mod}`ddma.core.behaviours`).
+  readings ({mod}`ddma.core.relation.behaviours`).
 - Belief distributions (wave 6). Late and lost readings are built: [Yang and Ozay 2021](yang2021missing.md).
 - Half-open knowledge boxes (the faces of Ex. 5.1).
 - MATLAB parity: not yet.

@@ -20,7 +20,7 @@ of the state space onto itself that leaves the dynamics unchanged. Math and sour
 
 ```python
 from ddma.core import SymmetricOracle, TranslationSymmetry
-from ddma.core.oracles import build_oracle_abstraction
+from ddma.core.bound.oracles import build_oracle_abstraction
 
 shift = TranslationSymmetry(3, axes=(0, 1), step=cell_width[:2], anchor=X.lo[:2])
 # F(x, u, w): step map, or vector field with continuous=True (w None without disturbance)

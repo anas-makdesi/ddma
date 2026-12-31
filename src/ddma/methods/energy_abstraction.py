@@ -53,7 +53,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..core.energy import EnergyBound
+from ..core.relation.energy import EnergyBound
 from ..numerics.certificates import CertificateError
 from .energy_similarity import _fractions, _positive_definite
 
@@ -148,7 +148,7 @@ def _with_outputs(system):
 def _joint(concrete, abstract, bound: EnergyBound, interface: EnergyInterface):
     """The matrices of the source's eq. (7) for x = (x_c, x_a), after the systems, the bound and
     the shapes were checked (:class:`~ddma.core.RelationError`, ValueError)."""
-    from ..core.energy import _check_abstraction
+    from ..core.relation.energy import _check_abstraction
 
     _check_abstraction(concrete, abstract, _record(bound, interface))
     k = bound.external
@@ -313,7 +313,7 @@ class EnergyAbstraction:
         ``d_a``, and ``energies`` with ``gap`` (estimated by the trapezoidal rule), ``total``,
         the right-hand side of the bound, and ``peak``, its bound on the gap at every instant.
         Raises ValueError when :math:`L^\\top L \\preceq \\rho I` fails."""
-        from ..core.exponential import matrix_exponential
+        from ..core.system.exponential import matrix_exponential
 
         j = _joint(self.concrete, self.abstract, self.bound, self.interface)
         nc, na, k, qc, ma = j["sizes"]
@@ -648,8 +648,8 @@ def _refuse(concrete, abstract, bound) -> None:
     """The core's checks of the two systems, before the search."""
     from dataclasses import replace
 
-    from ..core.energy import _check_abstraction
-    from ..core.statespace import LinearSystem
+    from ..core.relation.energy import _check_abstraction
+    from ..core.system.statespace import LinearSystem
 
     n = sum(s.n_x for s in (concrete, abstract) if isinstance(s, LinearSystem))
     any_storage = replace(bound, storage=np.eye(max(n, 1)))

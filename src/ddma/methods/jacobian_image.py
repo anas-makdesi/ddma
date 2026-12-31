@@ -77,7 +77,7 @@ from collections.abc import Callable
 import numpy as np
 
 from ..core import Assumption, Citation, Guarantee, ModelContainment
-from ..core.sets import widen
+from ..core.geometry.sets import widen
 
 try:  # the compiled kernel is optional
     from .. import _core
@@ -173,7 +173,7 @@ class JacobianBoundImage:
     X times the input points or boxes).
     """
 
-    #: relative margin against rounding on every box (:func:`ddma.core.sets.widen`)
+    #: relative margin against rounding on every box (:func:`ddma.core.geometry.sets.widen`)
     margin = _MARGIN
 
     def __init__(

@@ -35,9 +35,9 @@ from ..core import (
     RelationHolds,
     is_discrete_time,
 )
-from ..core.decrease import Decrease
-from ..core.relations import Distance, Precision, Relation
-from ..core.statespace import _FeedthroughOutput, _LinearOutput, identity_output
+from ..core.certificate.decrease import Decrease
+from ..core.relation.relations import Distance, Precision, Relation
+from ..core.system.statespace import _FeedthroughOutput, _LinearOutput, identity_output
 from .approximate_bisimulation import LevelSetWitness, _common_output_space
 from .hierarchical_control import LinearInterface
 
@@ -70,7 +70,7 @@ def _bounded_box(S, name: str) -> Box:
 
 
 def linear_output(system) -> bool:
-    """Whether the outputs of a :class:`~ddma.core.statespace.LinearSystem` are those of its
+    """Whether the outputs of a :class:`~ddma.core.system.statespace.LinearSystem` are those of its
     matrices C and D."""
     own = system.output_map
     return (

@@ -21,7 +21,7 @@ from ..comparison._core import register
 from ..comparison._reduced_control import TASK, reading_error
 from ..comparison._verification import horizon_steps
 from ..core import Box, NoRecord
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .measured_control import LIU_OZAY, MAJUMDAR, REISSIG_VI
 from .reduced_control import state_range
 

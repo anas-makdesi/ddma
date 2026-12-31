@@ -12,8 +12,8 @@ from ddma.core import (
     check_relation,
     probability_bounds,
 )
-from ddma.core.partitions import FinitePointPartition
-from ddma.core.rectangular import RectangularPartition
+from ddma.core.finite_model.partitions import FinitePointPartition
+from ddma.core.finite_model.rectangular import RectangularPartition
 from ddma.methods.sampled_product import TransitionCounts
 
 pytest.importorskip("scipy")

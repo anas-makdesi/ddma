@@ -40,16 +40,16 @@ from typing import Protocol, runtime_checkable
 
 import numpy as np
 
-from ..core.finite import (
+from ..core.controller.observation import seen_by
+from ..core.finite_model.finite import (
     ExplicitTransitions,
     FiniteTransitions,
     IndexBoxTransitions,
     _mask,
     as_finite,
 )
-from ..core.guarantees import Assumption, Citation
-from ..core.observation import seen_by
-from ..core.sets import unwiden, widen
+from ..core.geometry.sets import unwiden, widen
+from ..core.guarantee.guarantees import Assumption, Citation
 from .interval_reachability import (
     CT_MONO,
     CT_MONO_TIRA,

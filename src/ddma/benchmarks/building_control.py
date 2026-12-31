@@ -43,9 +43,9 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..core.sets import Box
-from ..core.statespace import LinearSystem
-from ..core.timedomain import DiscreteTime
+from ..core.geometry.sets import Box
+from ..core.system.statespace import LinearSystem
+from ..core.system.timedomain import DiscreteTime
 from ._record import Benchmark, Source, Specification, register_spec_kind
 
 OUTPUT_SAFETY_CONTROL = register_spec_kind(

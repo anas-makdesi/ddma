@@ -23,8 +23,8 @@ from __future__ import annotations
 import numpy as np
 
 from ddma.core import Box, ContinuousTime, ContinuousTimeSystem, LinearCoupling, LinearSystem
-from ddma.core.exponential import matrix_exponential
-from ddma.core.interconnection import interconnect
+from ddma.core.network.interconnection import interconnect
+from ddma.core.system.exponential import matrix_exponential
 from ddma.methods.continuous_contracts import (
     InvarianceContract,
     check_network_contracts,

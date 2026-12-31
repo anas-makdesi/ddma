@@ -39,10 +39,10 @@ from collections.abc import Mapping
 
 import numpy as np
 
-from ..core.automata import Acceptance, Automaton, Edge
-from ..core.finite_stochastic import StochasticTransitions
-from ..core.labels import CellLabels
-from ..core.ltl import Formula, parse_ltl
+from ..core.finite_model.finite_stochastic import StochasticTransitions
+from ..core.goal.automata import Acceptance, Automaton, Edge
+from ..core.goal.labels import CellLabels
+from ..core.goal.ltl import Formula, parse_ltl
 from .omega import _check_automaton, letter_moves
 from .stochastic import AutomatonProbability
 

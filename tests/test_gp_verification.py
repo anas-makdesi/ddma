@@ -11,7 +11,7 @@ pytest.importorskip("scipy")
 
 from ddma import RectangularPartition  # noqa: E402
 from ddma.core import Assumption, Box  # noqa: E402
-from ddma.core.oracles import build_oracle_abstraction  # noqa: E402
+from ddma.core.bound.oracles import build_oracle_abstraction  # noqa: E402
 from ddma.methods.gp_verification import (  # noqa: E402
     LearnedMap,
     confidence_levels,

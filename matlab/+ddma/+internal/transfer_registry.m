@@ -1,7 +1,7 @@
 function out = transfer_registry(action, name, meaning)
 %TRANSFER_REGISTRY Registered kinds of answer that transfer from the abstract to the
 %   concrete system (internal): ('all') or ('add', name, meaning). Python
-%   ddma.core.relations.transfers / register_transfer.
+%   ddma.core.relation.relations.transfers / register_transfer.
 persistent T
 if isempty(T)
     T = struct('control', 'an abstract controller refines to a concrete one', ...

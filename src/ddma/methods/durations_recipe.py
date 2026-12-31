@@ -34,7 +34,7 @@ from ..catalogue._reach import (
 )
 from ..comparison._core import register
 from ..core import Citation
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .grid_reach import FRR_SOURCE
 
 DURATION_SOURCE = Citation("janssens2025agile", "Thm. 1 (FRR with durations), Sec. IV-B")
@@ -316,7 +316,7 @@ def _record(abst, view, base):
         if link is None or link.scheme != "exact":
             import dataclasses
 
-            from ..core.timedomain import SampledFrom
+            from ..core.system.timedomain import SampledFrom
 
             how = "the entry's base step repeated with the input held" + (
                 f" ({link.method})" if link is not None and link.method else ""

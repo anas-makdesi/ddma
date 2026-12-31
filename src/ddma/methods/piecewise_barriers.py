@@ -37,14 +37,19 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..core.abstractions import Abstraction
-from ..core.certificates import CertificateNotProven
-from ..core.decrease import run_bound
-from ..core.finite_stochastic import StochasticTransitions
-from ..core.goals import Goal, ask_carry_over
-from ..core.guarantees import Citation, Guarantee, SatisfiedWithProbability
-from ..core.random_abstraction import KIND, CellOrOutside, FiniteStochasticDynamics, _masks
-from ..core.timedomain import time_scope
+from ..core.certificate.certificates import CertificateNotProven
+from ..core.certificate.decrease import run_bound
+from ..core.finite_model.finite_stochastic import StochasticTransitions
+from ..core.finite_model.random_abstraction import (
+    KIND,
+    CellOrOutside,
+    FiniteStochasticDynamics,
+    _masks,
+)
+from ..core.guarantee.abstractions import Abstraction
+from ..core.guarantee.guarantees import Citation, Guarantee, SatisfiedWithProbability
+from ..core.relation.goals import Goal, ask_carry_over
+from ..core.system.timedomain import time_scope
 
 __all__ = ["PiecewiseBarrier", "check_barrier", "find_barrier"]
 

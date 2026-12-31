@@ -6,9 +6,9 @@ import numpy as np
 import pytest
 
 from ddma import ClippedGrid, core
-from ddma.core.finite import _use_cpp
-from ddma.core.noise import GaussianNoise, SampledNoise, UniformNoise
-from ddma.core.rectangular import RectangularPartition
+from ddma.core.finite_model.finite import _use_cpp
+from ddma.core.finite_model.rectangular import RectangularPartition
+from ddma.core.system.noise import GaussianNoise, SampledNoise, UniformNoise
 from ddma.methods import guided_abstraction as ga
 from ddma.numerics.interval import natural_bounds
 
@@ -460,7 +460,7 @@ def test_states_on_edges_follow_the_model():
 
 
 def test_clipped_grid_is_refused():
-    grid = core.rectangular.ClippedGrid.centred(core.Box([0], [4]), [5])
+    grid = core.finite_model.rectangular.ClippedGrid.centred(core.Box([0], [4]), [5])
     with pytest.raises(ValueError, match="border"):
         ga.full_tube(grid, [[1.0]])
 

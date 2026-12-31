@@ -12,7 +12,7 @@ from ddma.core import (
     RelativeErrorTrigger,
     event_system,
 )
-from ddma.core.falsify import check_relation
+from ddma.core.relation.falsify import check_relation
 from ddma.methods import event_cones as ec
 from ddma.methods.event_cones import HeldLinearLoop, cone_model, faces_cover, planar_cover
 from ddma.methods.timed_automata import TimedAutomaton, TimedEdge, check

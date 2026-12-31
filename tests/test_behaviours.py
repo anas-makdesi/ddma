@@ -25,8 +25,8 @@ from ddma.core import (
     live_states,
     signal_distance,
 )
-from ddma.core.guarantees import Citation
-from ddma.core.sets import FiniteSet
+from ddma.core.geometry.sets import FiniteSet
+from ddma.core.guarantee.guarantees import Citation
 
 SWIPE, IDLE, QUARTER = 0, 1, 2
 SILENCE, DING, DONG = 0.0, 1.0, 2.0

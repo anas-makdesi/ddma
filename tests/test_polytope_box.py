@@ -21,11 +21,11 @@ from ddma.core import (
     Uncertainty,
     UnionSet,
 )
-from ddma.core import _lp_bounds as lp_bounds
-from ddma.core import polytope as polytope_module
-from ddma.core.frames import FramePartition, _add_up
-from ddma.core.sets import fixed_coordinates
-from ddma.core.supermartingale import _corners
+from ddma.core.certificate.supermartingale import _corners
+from ddma.core.geometry import _lp_bounds as lp_bounds
+from ddma.core.geometry import polytope as polytope_module
+from ddma.core.geometry.frames import FramePartition, _add_up
+from ddma.core.geometry.sets import fixed_coordinates
 
 pytest.importorskip("scipy")
 

@@ -68,13 +68,13 @@ from typing import Callable, Optional
 
 import numpy as np
 
-from ..core.answers import NO, YES, AnswerConflict, AnswerPiece, Answers, answer_finite
-from ..core.families import AbstractionFamily, FamilyMember
-from ..core.finite import ExplicitTransitions, IndexBoxTransitions, SafetyResult
-from ..core.goals import Goal, ask_carry_over
-from ..core.guarantees import Assumption, Citation, Guarantee, NoController, RelationHolds
-from ..core.rectangular import RectangularPartition
-from ..core.relations import CornerOrder, OrderedInputPoints, OrderedOutputs, Relation
+from ..core.finite_model.families import AbstractionFamily, FamilyMember
+from ..core.finite_model.finite import ExplicitTransitions, IndexBoxTransitions, SafetyResult
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.goal.answers import NO, YES, AnswerConflict, AnswerPiece, Answers, answer_finite
+from ..core.guarantee.guarantees import Assumption, Citation, Guarantee, NoController, RelationHolds
+from ..core.relation.goals import Goal, ask_carry_over
+from ..core.relation.relations import CornerOrder, OrderedInputPoints, OrderedOutputs, Relation
 
 __all__ = [
     "MonotoneMap",
@@ -418,8 +418,8 @@ class SparseAbstraction:
         when the record is built (:func:`ddma.core.relation_kind` ``check``). Refused for a
         lower abstraction built with ``inflate`` (not related to ``system``)."""
         from ..core import Abstraction, Method
-        from ..core.sets import same_set
-        from ..core.systems import FiniteTransitionSystem, PointOutput
+        from ..core.geometry.sets import same_set
+        from ..core.system.systems import FiniteTransitionSystem, PointOutput
 
         self._no_answers_allowed()
         if not same_set(system.state_space, self.partition.down_box()):
@@ -739,7 +739,7 @@ class SparsePair:
         the domain, but the lazy solver's box-abstraction record reads it, so it is required
         to keep that record right. A cell that is both yes and
         no raises :class:`~ddma.core.AnswerConflict`."""
-        from ..core.guarantees import SpecificationSatisfied
+        from ..core.guarantee.guarantees import SpecificationSatisfied
         from .lazy_monotone import LazyMonotoneSafety, MonotoneCornerModel
 
         if self.inflate is not None:

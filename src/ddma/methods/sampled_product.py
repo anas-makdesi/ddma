@@ -39,15 +39,15 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..core.abstractions import Abstraction, Method
 from ..core.capability import has
-from ..core.guarantees import Citation, Guarantee, RelationHolds
-from ..core.noise import beta_quantile_above, beta_quantile_below
-from ..core.partitions import FinitePointPartition
-from ..core.random_abstraction import KIND, _check_inputs, _record
-from ..core.rectangular import RectangularPartition
-from ..core.relations import Precision
-from ..core.stochastic import StochasticDynamics
+from ..core.finite_model.partitions import FinitePointPartition
+from ..core.finite_model.random_abstraction import KIND, _check_inputs, _record
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.guarantee.abstractions import Abstraction, Method
+from ..core.guarantee.guarantees import Citation, Guarantee, RelationHolds
+from ..core.relation.relations import Precision
+from ..core.system.noise import beta_quantile_above, beta_quantile_below
+from ..core.system.stochastic import StochasticDynamics
 from .product_form import ProductTransitions, _grid_states, _with_outside
 from .target_point_abstraction import SharedRowTransitions
 

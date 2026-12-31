@@ -6,7 +6,7 @@ import pytest
 from scipy.special import ndtr
 
 from ddma import core
-from ddma.core.gaussian_distance import CoupledRun
+from ddma.core.relation.gaussian_distance import CoupledRun
 from ddma.methods.hierarchical_control import LinearInterface
 from ddma.methods.linear_gaussian_reduction import LinearGaussianSystem
 

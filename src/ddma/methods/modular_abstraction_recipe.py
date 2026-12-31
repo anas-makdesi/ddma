@@ -23,8 +23,8 @@ from ..catalogue._records import concrete_of
 from ..comparison._core import register
 from ..comparison._store import Codec, register_codec
 from ..core import Assumption, Citation
-from ..core.builders import Scope
-from ..core.rectangular import RectangularPartition
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.guarantee.builders import Scope
 from .jacobian_image_recipe import _reach_applies, _safety_applies
 
 _KIM = Citation("kim2018abstractions", "Defs. 4 to 7, Algs. 1 and 2, Thms. 2 and 3")

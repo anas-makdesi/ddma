@@ -14,8 +14,8 @@ on:
     paths:
       - "src/ddma/synthesis/games.py"
       - "src/ddma/synthesis/omega.py"
-      - "src/ddma/core/automata.py"
-      - "src/ddma/core/labels.py"
+      - "src/ddma/core/goal/automata.py"
+      - "src/ddma/core/goal/labels.py"
       - "src/ddma/methods/mixed_monotone.py"
       - "src/ddma/methods/symbolic.py"
       - "src/ddma/benchmarks/data/automata/**"

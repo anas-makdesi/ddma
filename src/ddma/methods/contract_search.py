@@ -47,13 +47,13 @@ from typing import Any
 import numpy as np
 
 from ..core import Assumption, Citation, Guarantee
-from ..core.guarantees import SpecificationSatisfied
-from ..core.interconnection import LinearCoupling, Network
-from ..core.products import ProductSet
-from ..core.sets import Box
-from ..core.statespace import LinearSystem, _LinearOutput, identity_output
-from ..core.timedomain import DiscreteTime, Uncertainty
-from ..core.zonotope import Zonotope
+from ..core.geometry.products import ProductSet
+from ..core.geometry.sets import Box
+from ..core.geometry.zonotope import Zonotope
+from ..core.guarantee.guarantees import SpecificationSatisfied
+from ..core.network.interconnection import LinearCoupling, Network
+from ..core.system.statespace import LinearSystem, _LinearOutput, identity_output
+from ..core.system.timedomain import DiscreteTime, Uncertainty
 
 __all__ = [
     "ContractSearchResult",

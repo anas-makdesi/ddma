@@ -39,7 +39,7 @@ from pathlib import Path
 import numpy as np
 
 from ddma.core import Box, read_hoa
-from ddma.core.polytope import Polytope
+from ddma.core.geometry.polytope import Polytope
 from ddma.methods.facet_control import (
     AffinePolytopeSystem,
     FacetController,
@@ -93,8 +93,8 @@ def q(cells) -> str:
 
 
 def main():
-    from ddma.core.ltl import parse_ltl
-    from ddma.core.polytope import arrangement_cells
+    from ddma.core.geometry.polytope import arrangement_cells
+    from ddma.core.goal.ltl import parse_ltl
 
     S = system()
     n_printed = len(arrangement_cells(S.P, np.vstack([C[:9], C_PRINTED_10]), D)[0])

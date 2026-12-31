@@ -61,7 +61,7 @@ dev = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-"ddma.core" = ["relation_kinds.json"]
+"ddma.core.relation" = ["relation_kinds.json"]
 "ddma.benchmarks" = ["data/*.npz", "data/LICENSE-SLICOT", "data/LICENSE-ReachabilityModels", "data/automata/*.hoa"]
 "ddma.tools.reach" = ["julia/*.jl", "julia/Project.toml", "matlab/*.m"]
 "ddma.tools.abstraction" = ["scots_cpp/*.cc"]

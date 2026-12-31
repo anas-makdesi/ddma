@@ -48,30 +48,30 @@ from math import fsum
 
 import numpy as np
 
-from ..core.abstractions import Abstraction, Method
 from ..core.capability import has
-from ..core.finite import ExplicitTransitions
-from ..core.finite_stochastic import (
+from ..core.finite_model.finite import ExplicitTransitions
+from ..core.finite_model.finite_stochastic import (
     FREE_MASS_TOLERANCE,
     SUM_TOLERANCE,
     IntervalTransitions,
     StochasticTransitions,
 )
-from ..core.guarantees import Citation, Guarantee, RelationHolds
-from ..core.noise import (
+from ..core.finite_model.random_abstraction import KIND, CellOrOutside, FiniteStochasticSystem
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.geometry.sets import Box, FiniteSet, IndexSet
+from ..core.guarantee.abstractions import Abstraction, Method
+from ..core.guarantee.guarantees import Citation, Guarantee, RelationHolds
+from ..core.relation.relations import Equal, Precision, Relation
+from ..core.system.noise import (
     BoxProbability,
     BoxProbabilityRange,
     GaussianNoise,
     SampledNoise,
     clopper_pearson,
 )
-from ..core.random_abstraction import KIND, CellOrOutside, FiniteStochasticSystem
-from ..core.rectangular import RectangularPartition
-from ..core.relations import Equal, Precision, Relation
-from ..core.sets import Box, FiniteSet, IndexSet
-from ..core.statespace import LinearSystem
-from ..core.stochastic import StochasticSystem
-from ..core.systems import identity_output, with_output
+from ..core.system.statespace import LinearSystem
+from ..core.system.stochastic import StochasticSystem
+from ..core.system.systems import identity_output, with_output
 
 __all__ = [
     "SharedRowTransitions",

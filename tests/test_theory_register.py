@@ -27,7 +27,7 @@ from ddma import (
 )
 from ddma import comparison as cmp
 from ddma.core import Box, LinearSystem, refine
-from ddma.core.guarantees import NEW_RESULTS, RESULT_ID
+from ddma.core.guarantee.guarantees import NEW_RESULTS, RESULT_ID
 
 ROOT = Path(__file__).resolve().parents[1]
 ID = re.compile(r"R-\d{4}")

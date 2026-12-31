@@ -31,7 +31,7 @@ at once. ddma offers this model too, but keeping the mode and allowing every jum
 ```python
 import numpy as np
 from ddma import core
-from ddma.core.noise import SampledNoise
+from ddma.core.system.noise import SampledNoise
 from ddma.methods.jump_abstraction import JumpSystem, jump_target_abstraction
 
 rng = np.random.default_rng(0)
@@ -46,7 +46,7 @@ jumps = core.IntervalTransitions.from_dense(  # mode, action, next mode
     [[[0.85, 0.05]], [[0.2, 0.6]]], [[[0.95, 0.15]], [[0.4, 0.8]]]
 )
 system = JumpSystem(modes, jumps, modes=["calm", "windy"])
-grid = core.rectangular.RectangularPartition.uniform([-5], [5], [10])
+grid = core.finite_model.rectangular.RectangularPartition.uniform([-5], [5], [10])
 a = jump_target_abstraction(system, grid, alpha=0.05, pilot=500)
 w = a.relation.witness
 goal, inside = w.lift(np.arange(10) == 5), w.lift(np.ones(10, bool))

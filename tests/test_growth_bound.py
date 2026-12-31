@@ -6,7 +6,7 @@ import pytest
 pytest.importorskip("scipy")
 
 from ddma.core import FiniteDynamics, has  # noqa: E402
-from ddma.core.rectangular import RectangularPartition  # noqa: E402
+from ddma.core.finite_model.rectangular import RectangularPartition  # noqa: E402
 from ddma.methods.growth_bound import (  # noqa: E402
     LipschitzBounds,
     bias_term,

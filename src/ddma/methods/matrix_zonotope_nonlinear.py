@@ -25,7 +25,7 @@ on its degree), and the coefficients :math:`\\Theta_{tr}` are unknown. The linea
   \\mathcal{M}^p_\\Sigma\\, h(\\mathrm{int}(\\hat{\\mathcal{R}}^p_k), \\mathrm{int}(\\mathcal{U}_k))
   + \\mathcal{Z}_w` with interval hulls and interval arithmetic for the monomials;
 - :class:`PolynomialOracle`: the one-step map as a successor oracle
-  (:mod:`ddma.core.oracles`), the form in which the comparison harness turns it into a grid
+  (:mod:`ddma.core.bound.oracles`), the form in which the comparison harness turns it into a grid
   abstraction, optionally sharpened by the mean value form of interval analysis
   (not in the source).
 
@@ -450,7 +450,7 @@ _CHUNK = 10_000_000
 
 
 class PolynomialOracle:
-    """The one-step map of Alg. 5 as a successor oracle (:mod:`ddma.core.oracles`): the box
+    """The one-step map of Alg. 5 as a successor oracle (:mod:`ddma.core.bound.oracles`): the box
     image of a cell under an input point :math:`u` is the interval hull of the
     zonotope that encloses :math:`\\mathcal{M}^p_\\Sigma h(\\text{cell} \\times \\{u\\}) +
     \\mathcal{Z}_w` by Prop. 2 (Thm. 4 with N = 1 and :math:`\\mathcal{X}_0` the cell, R-0092

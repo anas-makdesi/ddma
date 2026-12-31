@@ -27,7 +27,7 @@ from ddma.core import (
     check_relation,
     rk4_step,
 )
-from ddma.core.sets import Box
+from ddma.core.geometry.sets import Box
 
 REF = Path(__file__).resolve().parents[1] / "matlab" / "tests" / "reference_statespace.json"
 

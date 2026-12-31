@@ -29,7 +29,7 @@ from ..catalogue._reach import (
 from ..catalogue._records import concrete_of
 from ..comparison._core import register
 from ..core import Box, Citation
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .grid_reach import FRR_SOURCE
 
 ML_SOURCE = Citation("hsu2018lazy", "Sec. 2.3, Algs. 2-4, Thm. 4 (LazyReach_m)")
@@ -114,7 +114,7 @@ COMPLEXITY = Complexity(
 )
 def _ml_reach(view, ctx):
     from ..core import Assumption, Box
-    from ..core.multiresolution import PartitionHierarchy
+    from ..core.finite_model.multiresolution import PartitionHierarchy
     from .multilayer import MultiLayerAbstraction, multilayer_reach_avoid
     from .symbolic import flow_bound_growth
 
@@ -289,7 +289,7 @@ def _beta(view):
     complexity=COMPLEXITY,
 )
 def _ml_safety(view, ctx):
-    from ..core.multiresolution import PartitionHierarchy
+    from ..core.finite_model.multiresolution import PartitionHierarchy
     from .multilayer import MultiLayerAbstraction, multilayer_safety
 
     S = view.spec.sets["safe"]

@@ -54,10 +54,10 @@ from ..core import (
     RelationHolds,
     SpecificationSatisfied,
 )
-from ..core.goals import ask_carry_over
-from ..core.rectangular import RectangularPartition
-from ..core.relations import InputPoints
-from ..core.systems import FiniteTransitionSystem
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.relation.goals import ask_carry_over
+from ..core.relation.relations import InputPoints
+from ..core.system.systems import FiniteTransitionSystem
 from ..numerics.gaussian_process import GaussianProcess
 from ..numerics.taylor import TaylorModel, taylor_variables
 

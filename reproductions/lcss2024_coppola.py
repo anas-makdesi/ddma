@@ -27,8 +27,8 @@ Run:  python reproductions/lcss2024_coppola.py      (about 20 s)
 import numpy as np
 
 from ddma.core import Box, LinearSystem, StochasticSystem, probability_bounds
-from ddma.core.noise import GaussianNoise, SampledNoise
-from ddma.core.rectangular import RectangularPartition
+from ddma.core.finite_model.rectangular import RectangularPartition
+from ddma.core.system.noise import GaussianNoise, SampledNoise
 from ddma.methods.target_bundle_abstraction import cell_blocks, target_bundle_abstraction
 from ddma.methods.target_point_abstraction import (
     SharedRowTransitions,

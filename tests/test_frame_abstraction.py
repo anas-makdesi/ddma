@@ -5,7 +5,7 @@ import pytest
 
 import ddma
 from ddma.core import Box
-from ddma.core.frames import Frame
+from ddma.core.geometry.frames import Frame
 from ddma.methods.frame_abstraction import FrameSymbolicAbstraction
 
 A = np.array([[0.5, 0.3], [0.3, -0.1]])  # R-0056 Sec. 2.4: monotone for no orthant
@@ -199,7 +199,7 @@ def test_thermal_cone_is_checked():
     for the states and the inputs; the entry is monotone for no orthant."""
     from ddma import benchmarks
     from ddma.catalogue._knowledge import flips, knowledge
-    from ddma.core.cones import maps_cone
+    from ddma.core.geometry.cones import maps_cone
 
     b = benchmarks.get("thermal_two_zone")
     k = knowledge(b)
@@ -251,7 +251,7 @@ def test_review_fixes_knowledge_and_applies():
         register_knowledge,
         unregister_knowledge,
     )
-    from ddma.core.cones import OrderCone
+    from ddma.core.geometry.cones import OrderCone
 
     g = OrderCone.general(lambda v: np.all(v >= 0, axis=-1), 2, name="mine")
     assert "name='mine'" in repr(Knowledge(state_order=g))

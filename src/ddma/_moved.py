@@ -44,8 +44,8 @@ MOVED: dict[str, str] = {
     "ddma.msm": "ddma.methods.msm",
     "ddma.multilayer": "ddma.methods.multilayer",
     "ddma.omega_synthesis": "ddma.synthesis.omega",
-    "ddma.oracles": "ddma.core.oracles",
-    "ddma.partition": "ddma.core.rectangular",
+    "ddma.oracles": "ddma.core.bound.oracles",
+    "ddma.partition": "ddma.core.finite_model.rectangular",
     "ddma.partitioned": "ddma.methods.partitioned",
     "ddma.pwa_control": "ddma.methods.pwa_control",
     "ddma.reach_tools": "ddma.tools.reach",
@@ -81,6 +81,140 @@ MOVED_RECIPES: dict[str, str] = {
     "ddma.comparison._verification_tools": "ddma.tools.reach.tube_recipe",
 }
 MOVED.update(MOVED_RECIPES)
+
+#: the core sorted into folders (2026-12-31): folder -> the modules that moved into it
+_CORE: dict[str, tuple[str, ...]] = {
+    "geometry": (
+        "_exact_matrices",
+        "_lp_bounds",
+        "_outward",
+        "cones",
+        "constrained_zonotope",
+        "ellipsoid",
+        "frames",
+        "matrix_zonotope",
+        "polytope",
+        "products",
+        "sets",
+        "zonotope",
+        "zonotope_reduction",
+    ),
+    "system": (
+        "constants",
+        "descriptor",
+        "durations",
+        "events",
+        "exponential",
+        "gaussian_boxes",
+        "hybrid",
+        "maps",
+        "modes",
+        "noise",
+        "polynomial_system",
+        "semiexplicit",
+        "statespace",
+        "stepcount",
+        "stochastic",
+        "stochastic_ct",
+        "symmetry",
+        "systems",
+        "timedomain",
+    ),
+    "bound": (
+        "data",
+        "dynamics",
+        "oracles",
+        "sampling",
+        "updates",
+    ),
+    "finite_model": (
+        "factored",
+        "families",
+        "finite",
+        "finite_stochastic",
+        "hybrid_finite",
+        "input_vectors",
+        "multiresolution",
+        "partitions",
+        "random_abstraction",
+        "random_modes",
+        "rectangular",
+    ),
+    "relation": (
+        "behaviours",
+        "coverage",
+        "delays",
+        "distance_chains",
+        "energy",
+        "falsify",
+        "gaussian_distance",
+        "goal_transfer",
+        "goals",
+        "metrics",
+        "moments",
+        "probability_errors",
+        "relations",
+        "run_distance",
+    ),
+    "certificate": (
+        "box_union",
+        "certificates",
+        "decrease",
+        "expression_check",
+        "invariant_sets",
+        "matrix_check",
+        "noise_check",
+        "polynomial_check",
+        "sample_check",
+        "slope_check",
+        "sum_of_squares",
+        "supermartingale",
+        "whole_runs",
+    ),
+    "goal": (
+        "answers",
+        "automata",
+        "costs",
+        "input_costs",
+        "labels",
+        "ltl",
+        "progress",
+        "specifications",
+        "timed_goals",
+        "unlimited",
+        "unlimited_inputs",
+    ),
+    "controller": (
+        "estimators",
+        "gaussian_filter",
+        "knowledge",
+        "losses",
+        "measurement",
+        "observation",
+        "plans",
+        "readings",
+        "refinement",
+        "sensors",
+    ),
+    "guarantee": (
+        "_views",
+        "abstractions",
+        "builders",
+        "guarantees",
+        "intersample",
+    ),
+    "network": (
+        "_timed_contracts",
+        "contracts",
+        "interconnection",
+        "joint_probability",
+        "promises",
+    ),
+}
+#: old module -> new module, for the modules of ddma.core
+MOVED_CORE: dict[str, str] = {
+    f"ddma.core.{m}": f"ddma.core.{folder}.{m}" for folder, ms in _CORE.items() for m in ms
+}
 
 #: part 3, modules that were split: old module -> {new module: names moved there} (the
 #: classes and functions; constants are not pickled by reference)
@@ -228,7 +362,8 @@ MOVED_NAMES: dict[str, str] = {
     for name in names
 }
 
-_OLD_OF_NEW = {new: old for old, new in MOVED.items()}
+# a module that moved twice is written with its oldest path, as in the keys of stored runs
+_OLD_OF_NEW = {new: old for table in (MOVED_CORE, MOVED) for old, new in table.items()}
 _NEW = re.compile(
     r"(?<![\w.])("
     + "|".join(re.escape(n) for n in sorted(_OLD_OF_NEW, key=len, reverse=True))
@@ -247,6 +382,8 @@ def new_module(module: str) -> str:
     current paths, is returned unchanged."""
     if module in MOVED:
         return MOVED[module]
+    if module in MOVED_CORE:
+        return MOVED_CORE[module]
     for old in _PACKAGES:
         if module.startswith(old + "."):
             return MOVED[old] + module[len(old) :]

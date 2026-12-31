@@ -1,4 +1,4 @@
-"""Plans with a proof and planning again (ddma.core.plans, R-0346)."""
+"""Plans with a proof and planning again (ddma.core.controller.plans, R-0346)."""
 
 from fractions import Fraction as Fr
 
@@ -33,7 +33,7 @@ from ddma.core import (
     plan_rules,
     register_plan_rule,
 )
-from ddma.core import plans as plans_module
+from ddma.core.controller import plans as plans_module
 
 SAFE = Box([10.0], [np.inf])
 

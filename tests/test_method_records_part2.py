@@ -25,7 +25,7 @@ from ddma.core import (
     UnknownSystem,
     summarize_record,
 )
-from ddma.core._views import lattice_as_abstraction
+from ddma.core.guarantee._views import lattice_as_abstraction
 
 
 def _record(method, entry):

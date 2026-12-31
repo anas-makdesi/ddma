@@ -45,7 +45,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..core.rectangular import RectangularPartition
+from ..core.finite_model.rectangular import RectangularPartition
 from ..numerics._signs import normalize_signs
 from .msm import _as_bounds, _as_data
 from .partitioned import PartitionedSimulatingMap

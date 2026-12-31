@@ -26,7 +26,7 @@ from ddma.core import (
     falsify_contracts,
     interconnect,
 )
-from ddma.core.statespace import DiscreteTimeSystem
+from ddma.core.system.statespace import DiscreteTimeSystem
 from ddma.methods.promise_control import control_part
 
 SAFE, GOAL, N = Box([17.0], [23.0]), Box([21.0], [22.0]), 40

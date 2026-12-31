@@ -39,7 +39,7 @@ from ddma.benchmarks.latent_examples import (  # noqa: E402
     rotation_observation,
 )
 from ddma.core import Box, DiscreteTimeSystem  # noqa: E402
-from ddma.core.rectangular import RectangularPartition  # noqa: E402
+from ddma.core.finite_model.rectangular import RectangularPartition  # noqa: E402
 from ddma.methods.latent_abstraction import (  # noqa: E402
     encoder_image,
     inclusion_transitions,

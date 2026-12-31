@@ -15,10 +15,10 @@ a grid lays it over the region.
 
 import numpy as np
 
-from ..core.noise import GaussianNoise
-from ..core.sets import Box
-from ..core.statespace import LinearSystem
-from ..core.stochastic import StochasticSystem
+from ..core.geometry.sets import Box
+from ..core.system.noise import GaussianNoise
+from ..core.system.statespace import LinearSystem
+from ..core.system.stochastic import StochasticSystem
 from ._record import Benchmark, Source, Specification
 from .random_linear import PROBABILISTIC
 

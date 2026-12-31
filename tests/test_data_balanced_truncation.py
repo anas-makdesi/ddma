@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 
 from ddma.core import Box, FiniteSet
-from ddma.core.statespace import LinearSystem
-from ddma.core.timedomain import ContinuousTime
+from ddma.core.system.statespace import LinearSystem
+from ddma.core.system.timedomain import ContinuousTime
 from ddma.numerics.certificates import CertificateError
 
 pytest.importorskip("cvxpy")

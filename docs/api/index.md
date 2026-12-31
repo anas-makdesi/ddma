@@ -24,3 +24,19 @@ methods added since December 2026 are in Python only so far.
 | `ddma.monitor`, `ddma.plotting`, `ddma.threads` | the assumption monitor, figures, thread settings |
 
 The most used classes are also importable from `ddma` itself.
+
+The files of `ddma.core` lie in one folder per part. The public names are imported from
+`ddma.core`, wherever their file is.
+
+| Folder of `ddma.core` | Holds |
+| --- | --- |
+| `system` | the real system: its equation, noise and clock |
+| `bound` | bounds on the next state, from an equation or from data |
+| `finite_model` | cells, and finite models with sets or probabilities as next states |
+| `relation` | relations between two systems, distances, and which goals a relation keeps |
+| `certificate` | sets that are never left, each with a proof |
+| `goal` | goals, and the solvers that are part of the core |
+| `controller` | controllers, what they see, and controller refinement |
+| `guarantee` | guarantees, and the records that hold model, relation and guarantee together |
+| `network` | networks and the contracts between their parts |
+| `geometry` | sets and exact computations with them, used by all the others |

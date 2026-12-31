@@ -43,26 +43,26 @@ from typing import Any
 
 import numpy as np
 
-from ..core.abstractions import Abstraction, Method
-from ..core.exponential import ExponentialOutOfRange, linear_flow
-from ..core.guarantees import Citation, Guarantee, RelationHolds, ValueBounds
-from ..core.multiresolution import AdaptiveBoxPartition
-from ..core.noise import GaussianNoise, _upper_tail
-from ..core.polytope import as_polytope
-from ..core.products import ProductSet
-from ..core.random_abstraction import (
+from ..core.finite_model.multiresolution import AdaptiveBoxPartition
+from ..core.finite_model.random_abstraction import (
     KIND,
     FiniteStochasticSystem,
     RefinedPolicy,
     probability_bounds,
 )
-from ..core.rectangular import RectangularPartition
-from ..core.relations import Equal, InputPoints, Precision, Relation
-from ..core.sets import FiniteSet, IndexSet
-from ..core.stochastic import StochasticDynamics
-from ..core.stochastic_ct import LinearJumpDiffusion
-from ..core.systems import _SignatureMixin, with_output
-from ..core.timedomain import DiscreteTime
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.geometry.polytope import as_polytope
+from ..core.geometry.products import ProductSet
+from ..core.geometry.sets import FiniteSet, IndexSet
+from ..core.guarantee.abstractions import Abstraction, Method
+from ..core.guarantee.guarantees import Citation, Guarantee, RelationHolds, ValueBounds
+from ..core.relation.relations import Equal, InputPoints, Precision, Relation
+from ..core.system.exponential import ExponentialOutOfRange, linear_flow
+from ..core.system.noise import GaussianNoise, _upper_tail
+from ..core.system.stochastic import StochasticDynamics
+from ..core.system.stochastic_ct import LinearJumpDiffusion
+from ..core.system.systems import _SignatureMixin, with_output
+from ..core.system.timedomain import DiscreteTime
 from .target_point_abstraction import SharedRowTransitions
 
 __all__ = [

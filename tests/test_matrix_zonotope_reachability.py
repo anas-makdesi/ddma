@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from ddma.core import Box, ConstrainedMatrixZonotope, ConstrainedZonotope, MatrixZonotope, Zonotope
-from ddma.core.data import TransitionData
+from ddma.core.bound.data import TransitionData
 from ddma.methods.matrix_zonotope_reachability import (
     ConstrainedMatrixZonotopeOracle,
     MatrixZonotopeOracle,
@@ -446,7 +446,7 @@ def test_constrained_oracle_bounds(which):
     # models at the ends of random directions of the constrained set, and the true one
     Z = N.as_constrained_zonotope()
     models = [np.hstack([A2, B2])]
-    from ddma.core.constrained_zonotope import _linprog
+    from ddma.core.geometry.constrained_zonotope import _linprog
 
     for d in rng.normal(size=(12, Z.dim)):
         _, beta, _ = _linprog(-(d @ Z.generators), A_eq=Z.A, b_eq=Z.b)

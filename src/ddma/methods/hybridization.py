@@ -47,9 +47,9 @@ from ..core import (
     ModelContainment,
     ReachSetInclusion,
 )
-from ..core.polytope import Polytope
-from ..core.rectangular import RectangularPartition
-from ..core.timedomain import TimeScope
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.geometry.polytope import Polytope
+from ..core.system.timedomain import TimeScope
 from .inclusion_tube import inclusion_tube
 from .neural_abstraction import _MARGIN, TaylorBounds, _bounds_or_split
 from .neural_network import LinearBounds, _boxes

@@ -17,9 +17,9 @@ from typing import Callable, Optional
 
 import numpy as np
 
-from ..core.costs import CostResult, FiniteCosts, optimal_stopping
-from ..core.durations import step_durations
-from ..core.goals import ask_carry_over
+from ..core.goal.costs import CostResult, FiniteCosts, optimal_stopping
+from ..core.relation.goals import ask_carry_over
+from ..core.system.durations import step_durations
 from .controllers import Controller, _cells_of, _finite
 
 __all__ = [
@@ -178,7 +178,7 @@ class CostController(Controller):
     def guarantee(self):
         """:class:`ddma.core.CostBound` (upper) for this controller, depending on the
         guarantee of the abstraction's relation (R-0067, R-0068)."""
-        from ..core._views import cost_controller_guarantee
+        from ..core.guarantee._views import cost_controller_guarantee
 
         self._concrete("guarantee")
         return cost_controller_guarantee(self)

@@ -25,7 +25,7 @@ from ..catalogue._knowledge import knowledge
 from ..catalogue._records import grid_record
 from ..comparison._core import register
 from ..core import Citation
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .jacobian_image_recipe import _image, _reach_applies, _safety_applies
 
 SOURCES = [

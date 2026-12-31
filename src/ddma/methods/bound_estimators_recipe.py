@@ -44,7 +44,7 @@ from ..catalogue._reach import (
 from ..catalogue._records import grid_record
 from ..comparison._core import register
 from ..core import INDEPENDENT_DRAWS, Citation, Guarantee, ModelContainment
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .bounded_derivatives_recipe import BD_COMPLEXITY, _bd_run, data_and_subcells
 from .grid_reach import FRR_SOURCE, REACH_SOURCE, GridReachController, ModelGridAbstraction
 
@@ -176,7 +176,7 @@ def cell_cone_abstraction(X, Xp, inputs, samples, J_lo, J_hi, w):
     ``samples``: :func:`ddma.methods.growth_bound.growth_bound_samples` tuples (cell q, points,
     centre, input p, successors, centre successor)."""
     from ..core import FinitePointPartition
-    from ..core.relations import CellInputs, CellMembership, Relation
+    from ..core.relation.relations import CellInputs, CellMembership, Relation
 
     n = Xp.ndim
     Jl, Jh = np.asarray(J_lo, float)[:, :n], np.asarray(J_hi, float)[:, :n]

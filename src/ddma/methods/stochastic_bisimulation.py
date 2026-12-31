@@ -43,12 +43,12 @@ from typing import Any
 
 import numpy as np
 
-from ..core.abstractions import Abstraction, Method
-from ..core.guarantees import Assumption, Citation, Guarantee, RelationHolds
-from ..core.relations import Distance, Precision, Relation
-from ..core.sets import Box
-from ..core.stochastic_ct import LinearJump, LinearJumpDiffusion, joint_system
-from ..core.supermartingale import DriftCondition, quadratic_condition
+from ..core.certificate.supermartingale import DriftCondition, quadratic_condition
+from ..core.geometry.sets import Box
+from ..core.guarantee.abstractions import Abstraction, Method
+from ..core.guarantee.guarantees import Assumption, Citation, Guarantee, RelationHolds
+from ..core.relation.relations import Distance, Precision, Relation
+from ..core.system.stochastic_ct import LinearJump, LinearJumpDiffusion, joint_system
 from ..numerics.certificates import CertificateError, sdp_available
 from .approximate_bisimulation import LevelSetWitness, _common_output_space
 

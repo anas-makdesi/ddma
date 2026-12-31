@@ -11,7 +11,7 @@ pytest.importorskip("scipy")
 
 from scipy.optimize import linprog  # noqa: E402
 
-from ddma.core.oracles import build_oracle_abstraction  # noqa: E402
+from ddma.core.bound.oracles import build_oracle_abstraction  # noqa: E402
 from ddma.methods import conformant_identification as ci  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "reproductions"))

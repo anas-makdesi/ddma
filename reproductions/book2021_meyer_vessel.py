@@ -1,7 +1,7 @@
 """Meyer, Devonport and Arcak, "Interval Reachability Analysis" (SpringerBriefs 2021,
 [meyer2021interval]), Sec. 10.2: reach-avoid control of a marine vessel through a finite
 abstraction built with continuous-time mixed monotonicity (book Prop. 4.1), recomputed with
-``ddma.methods.interval_reachability`` and ``ddma.core.oracles``.
+``ddma.methods.interval_reachability`` and ``ddma.core.bound.oracles``.
 
 Kinematic model (10.4): x1' = u1 cos x3 - u2 sin x3 + p1, x2' = u1 sin x3 + u2 cos x3 + p2,
 x3' = u3 + p3 on X = [0, 10] x [0, 6.5] x [-pi, pi]; U = [0, 0.18] x [-0.05, 0.05] x
@@ -38,7 +38,7 @@ import time
 import numpy as np
 
 from ddma.core import Box, SymmetricOracle, TranslationSymmetry
-from ddma.core.oracles import build_oracle_abstraction
+from ddma.core.bound.oracles import build_oracle_abstraction
 from ddma.methods.interval_reachability import JacobianBounds, MixedMonotoneReachability, ode_flow
 from ddma.numerics.interval import Interval
 from ddma.synthesis.controllers import reach_avoid

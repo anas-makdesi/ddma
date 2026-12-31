@@ -18,7 +18,7 @@ choice): distance 4 and :math:`\\lambda = 0.1`, so :math:`A_{ij} = 0.02 \\begin{
 
 import numpy as np
 
-from ..core.statespace import LinearSystem
+from ..core.system.statespace import LinearSystem
 from ._record import Benchmark, Box, Source, Specification
 
 #: Case Study 3, 2020: own matrices, generators of X, bound of u, half width of d
@@ -74,7 +74,7 @@ def _wired(parts, near, D):
 def coupled_at(points, lam: float, paper=None):
     """Case Study 3 with the parts at the given ``points`` (N, 2) of the plane, as a
     :class:`~ddma.core.Network`; ``lam`` and ``paper`` as in :func:`random_network`."""
-    from ..core.zonotope import Zonotope
+    from ..core.geometry.zonotope import Zonotope
 
     paper = PAPER_2020 if paper is None else paper
     P = np.asarray(points, float)
@@ -129,7 +129,7 @@ def time_varying(horizon: int = 14, reading: str = "figure"):
     """Case Study 2 (2020): three coupled parts whose state sets change with time
     (:func:`half_widths`). A tuple of ``horizon + 1`` :class:`~ddma.core.Network`, one per
     instant."""
-    from ..core.zonotope import Zonotope
+    from ..core.geometry.zonotope import Zonotope
 
     A, B, C = [[1.0, 1.1], [0.0, 1.0]], [[0.0], [0.1]], 0.002 * np.ones((2, 2))
     U, D = Box([-10.0], [10.0]), Box([-0.4, -0.4], [0.4, 0.4])

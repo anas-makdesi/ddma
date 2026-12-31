@@ -31,7 +31,7 @@ online rule may pick $-0.8$ to save effort or $-1.2$ to hurry.
 ```python
 import numpy as np
 from ddma import core
-from ddma.core.rectangular import RectangularPartition
+from ddma.core.finite_model.rectangular import RectangularPartition
 from ddma.methods.verified_input_sets import (
     InputBoxes,
     PredictiveSelector,

@@ -10,8 +10,8 @@ import pytest
 pytest.importorskip("scipy")
 
 from ddma.core import Box, IntervalMap  # noqa: E402
-from ddma.core.oracles import SuccessorOracle  # noqa: E402
-from ddma.core.polytope import Polytope  # noqa: E402
+from ddma.core.bound.oracles import SuccessorOracle  # noqa: E402
+from ddma.core.geometry.polytope import Polytope  # noqa: E402
 from ddma.methods.inclusion_tube import TubeFailure, inclusion_tube  # noqa: E402
 from ddma.methods.neural_abstraction import (  # noqa: E402
     NeuralAbstraction,

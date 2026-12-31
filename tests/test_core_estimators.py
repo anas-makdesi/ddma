@@ -1,5 +1,5 @@
-"""Tests for ddma.core.estimators: estimates that stay right, and controllers that plan with
-them."""
+"""Tests for ddma.core.controller.estimators: estimates that stay right, and controllers that plan
+with them."""
 
 import dataclasses
 import sys
@@ -25,7 +25,7 @@ from ddma.core import (
     build_measured_abstraction,
     cells_inside,
 )
-from ddma.core.finite import as_finite
+from ddma.core.finite_model.finite import as_finite
 from ddma.methods.interval_reachability import MonotoneReachability
 from ddma.methods.late_readings import NetworkDelays, late_safety
 

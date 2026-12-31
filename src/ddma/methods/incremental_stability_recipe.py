@@ -31,7 +31,7 @@ from ..catalogue._knowledge import knowledge
 from ..catalogue._records import concrete_of
 from ..comparison._core import register
 from ..core import Box, Citation
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 
 _CERTS: dict = {}
 MAX_N_X = 4

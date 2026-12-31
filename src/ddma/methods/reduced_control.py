@@ -55,7 +55,7 @@ from typing import Any
 import numpy as np
 
 from ..core import Box, Citation, ErrorBound, Guarantee, LinearSystem, SpecificationSatisfied
-from ..core.timedomain import DiscreteTime
+from ..core.system.timedomain import DiscreteTime
 
 __all__ = [
     "ROUND",
@@ -602,8 +602,8 @@ class ReducedControlResult:
 
         The controller's own guarantee (:attr:`guarantee`: no measurement after step 0 for
         R-0036, the input constraint for R-0038) rests on R-0036 / R-0038, Theorem 1, and is
-        not implied by the two relations alone (see :mod:`ddma.core.stepcount`). Not available
-        for the full-state route (no reduced model; it has its own grid record).
+        not implied by the two relations alone (see :mod:`ddma.core.system.stepcount`). Not
+        available for the full-state route (no reduced model; it has its own grid record).
 
         The two steps share the reduced model with the same output :math:`\\hat C \\hat x +`
         ``y_offset``; step 1 adds the step counter and the start set :math:`M X_0 + m`, so
@@ -708,7 +708,7 @@ def reduction_record(result):
         with_output,
         with_step_counter,
     )
-    from ..core.abstractions import Abstraction
+    from ..core.guarantee.abstractions import Abstraction
 
     model, info = result.model, result.info
     X0 = _box(info["X0"], model.plant.A.shape[0], "X0")

@@ -20,7 +20,7 @@ from ..catalogue import Complexity, ComplexityStep, Outcome
 from ..catalogue._helpers import _summary
 from ..comparison._core import register
 from ..core import Citation
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .switched_symbolic_recipe import MAX_POINTS, _applies_ct, _ct_modes
 
 

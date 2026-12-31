@@ -26,7 +26,7 @@ from ..catalogue._records import concrete_of
 from ..comparison._core import register
 from ..comparison._store import Codec, register_codec
 from ..core import Box, Citation
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .jacobian_image_recipe import _reach_applies, _safety_applies
 
 _CALBERT = Citation("calbert2024memoryless", "Defs. 7 and 8, Sec. IV")
@@ -117,7 +117,7 @@ def _encode(c, level):
 def _decode(arrays, meta):
     """The controller without its transitions (they are not stored at level ``"set"``) and
     so without a guarantee."""
-    from ..core.rectangular import RectangularPartition
+    from ..core.finite_model.rectangular import RectangularPartition
     from .memoryless_concretization import BoxCover, CellFeedbacks, MemorylessController
 
     X = Box(arrays["X_lo"], arrays["X_hi"])

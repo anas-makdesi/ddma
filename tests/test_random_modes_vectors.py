@@ -255,7 +255,7 @@ def test_large_questions_are_asked_in_blocks(monkeypatch):
     inputs = np.column_stack([np.zeros(every.size), U.sample(rng, every.size)])
     whole = model.input_mean(V, every, inputs)
     sizes, bounds = [], type(model.parts[0]).bounds
-    monkeypatch.setattr("ddma.core.random_modes._CHUNK", 4 * model.S)
+    monkeypatch.setattr("ddma.core.finite_model.random_modes._CHUNK", 4 * model.S)
     monkeypatch.setattr(
         type(model.parts[0]), "bounds", lambda s, q, u: (sizes.append(len(q)), bounds(s, q, u))[1]
     )

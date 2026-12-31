@@ -45,7 +45,7 @@ from ddma.core import (
     build_estimate_abstraction,
     cells_inside,
 )
-from ddma.core.finite import as_finite
+from ddma.core.finite_model.finite import as_finite
 from ddma.methods.attractivity_contracts import _Round
 
 M, F0, F1, F2, G, TAU = 1370.0, 51.0, 1.2567, 0.4342, 9.82, 0.5

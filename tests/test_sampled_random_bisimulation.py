@@ -9,7 +9,7 @@ import pytest
 
 from ddma import benchmarks, core
 from ddma.core import Box, GaussianNoise, SampledNoise, StochasticSystem, UniformNoise
-from ddma.core.statespace import DiscreteTimeSystem
+from ddma.core.system.statespace import DiscreteTimeSystem
 from ddma.methods import sampled_random_bisimulation as srb
 from ddma.methods.sampled_bisimulation import source_lipschitz_nonlinear, source_sample_size
 

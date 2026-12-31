@@ -58,7 +58,7 @@ counterexample; the journal version could not be compared).
 import numpy as np
 
 from ddma.core import Box, ContinuousTime, LinearCoupling, LinearSystem
-from ddma.core.interconnection import interconnect
+from ddma.core.network.interconnection import interconnect
 from ddma.methods.continuous_contracts import InvarianceContract, check_network_contracts
 
 room = LinearSystem(  # x' = -x + 0.5 w_1 + w_2: a neighbour and a disturbance

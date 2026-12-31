@@ -19,7 +19,7 @@ are known up to a set (its Assumption A) or not at all (its Assumption B).
   mode;
 - :class:`JumpTransitions`: the form of the combined model.
 
-The general part lives in :mod:`ddma.core.random_modes`: the system record
+The general part lives in :mod:`ddma.core.finite_model.random_modes`: the system record
 :class:`~ddma.core.JumpSystem`, chances that depend on the state, resets, and
 :func:`~ddma.core.random_mode_abstraction` for every other method.
 
@@ -48,20 +48,20 @@ from dataclasses import replace
 
 import numpy as np
 
-from ..core.abstractions import Abstraction, Method
 from ..core.capability import has
-from ..core.guarantees import Citation
-from ..core.noise import BoxProbability, BoxProbabilityRange
-from ..core.random_abstraction import KIND
-from ..core.random_modes import (
+from ..core.finite_model.random_abstraction import KIND
+from ..core.finite_model.random_modes import (
     JumpInputs,
     JumpSystem,
     ModeAndCell,
     ModeTransitions,
     _checked_parts,
 )
-from ..core.random_modes import _record as _core_record
-from ..core.rectangular import RectangularPartition
+from ..core.finite_model.random_modes import _record as _core_record
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.guarantee.abstractions import Abstraction, Method
+from ..core.guarantee.guarantees import Citation
+from ..core.system.noise import BoxProbability, BoxProbabilityRange
 from .target_point_abstraction import SharedRowTransitions, target_point_abstraction
 
 __all__ = [

@@ -15,8 +15,8 @@ from math import pi, sqrt
 import numpy as np
 
 from ddma.core import Box, DiscreteTimeSystem, FiniteSet, GaussianNoise, StochasticSystem
-from ddma.core.partitions import FinitePointPartition
-from ddma.core.rectangular import RectangularPartition
+from ddma.core.finite_model.partitions import FinitePointPartition
+from ddma.core.finite_model.rectangular import RectangularPartition
 from ddma.methods.bayesian_network import network_safety, slices_needed
 from ddma.methods.product_form import product_abstraction
 

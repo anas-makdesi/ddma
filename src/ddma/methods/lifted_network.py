@@ -41,18 +41,18 @@ from typing import Any
 import numpy as np
 from scipy.linalg import block_diag
 
-from ..core.abstractions import Abstraction, Method
-from ..core.factored import FactoredTransitions
-from ..core.finite_stochastic import MarkovTransitions
-from ..core.guarantees import Assumption, Citation, Guarantee, RelationHolds
-from ..core.interconnection import LinearCoupling, Network, interconnect
-from ..core.noise import GaussianNoise
-from ..core.random_abstraction import CellOrOutside, FiniteStochasticSystem
-from ..core.rectangular import RectangularPartition
-from ..core.relations import Distance, Precision, Relation
-from ..core.sets import Box
-from ..core.statespace import DiscreteTimeSystem
-from ..core.stochastic import StochasticSystem
+from ..core.finite_model.factored import FactoredTransitions
+from ..core.finite_model.finite_stochastic import MarkovTransitions
+from ..core.finite_model.random_abstraction import CellOrOutside, FiniteStochasticSystem
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.geometry.sets import Box
+from ..core.guarantee.abstractions import Abstraction, Method
+from ..core.guarantee.guarantees import Assumption, Citation, Guarantee, RelationHolds
+from ..core.network.interconnection import LinearCoupling, Network, interconnect
+from ..core.relation.relations import Distance, Precision, Relation
+from ..core.system.noise import GaussianNoise
+from ..core.system.statespace import DiscreteTimeSystem
+from ..core.system.stochastic import StochasticSystem
 
 __all__ = [
     "NetworkInterface",
@@ -704,9 +704,10 @@ class NetworkRelation:
           outside (lower bounds stay valid). In the form ``"product"`` this is done for each part,
           so it moves less;
         - ``form``: how the finite network is kept. ``"full"``: a table with one row per state and
-          joint input. ``"product"``: one small table per part (:mod:`ddma.core.factored`,
-          ``R-0227``), the same probabilities, for networks of about four or five parts; goals
-          need a time limit. ``"auto"``: the full table if it respects ``max_entries``;
+          joint input. ``"product"``: one small table per part
+          (:mod:`ddma.core.finite_model.factored`, ``R-0227``), the same probabilities, for networks
+          of about four or five parts; goals need a time limit. ``"auto"``: the full table if it
+          respects ``max_entries``;
         - ``max_entries``: ValueError when the form would need more numbers. Both have the
           product of the numbers of cells as states, and a goal needs one number per state."""
         if form not in ("auto", "full", "product"):

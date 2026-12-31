@@ -21,8 +21,8 @@ from ddma.core import (
     failure_bound,
     noise_samples_needed,
 )
-from ddma.core.noise_check import _bernstein_in_noise
-from ddma.core.sum_of_squares import solver_available
+from ddma.core.certificate.noise_check import _bernstein_in_noise
+from ddma.core.certificate.sum_of_squares import solver_available
 from ddma.methods.noise_certificates import find_barrier, find_safe_set, scenario_steps_bound
 from ddma.numerics.polynomials import polynomial_variables
 
@@ -311,10 +311,12 @@ def test_huge_and_neighbouring_samples():
 
 
 def test_without_cvxpy(monkeypatch):
-    from ddma.core import noise_check
+    from ddma.core.certificate import noise_check
 
     monkeypatch.setattr(noise_check, "solver_available", lambda: False)
-    monkeypatch.setattr("ddma.core.polynomial_check.solver_available", lambda: False, raising=False)
+    monkeypatch.setattr(
+        "ddma.core.certificate.polynomial_check.solver_available", lambda: False, raising=False
+    )
     s = check_with_noise_samples(line(), square(), 1.0, [[0.1], [0.2], [0.8]], beta=0.1)
     assert s.failed == 1
     s = check_with_noise_samples(linear(), Quadratic([[1.0]]), 1.0, [[0.1], [0.2]], beta=0.1)

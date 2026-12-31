@@ -35,7 +35,7 @@ cells there that the bounds meet at a time at which the step can end.
 
 :func:`build_line_abstraction` builds the model, :func:`reach_and_stay` solves the source's two
 games (Algorithms 1 and 2). The steps themselves, with an interval of durations, are those of
-R-0275 (:mod:`ddma.core.events`): :class:`LineTrigger` is the condition, so
+R-0275 (:mod:`ddma.core.system.events`): :class:`LineTrigger` is the condition, so
 :func:`ddma.core.event_steps` computes the same steps from any bounds on the flow (more slowly).
 """
 
@@ -47,11 +47,11 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from ..core import Assumption, Citation, Guarantee, SpecificationSatisfied
-from ..core.events import EVENT_RESULT, EventRule, StepView, event_system
-from ..core.finite import ExplicitTransitions
-from ..core.guarantees import CostBound
-from ..core.sets import Box
-from ..core.timedomain import TimeScope
+from ..core.finite_model.finite import ExplicitTransitions
+from ..core.geometry.sets import Box
+from ..core.guarantee.guarantees import CostBound
+from ..core.system.events import EVENT_RESULT, EventRule, StepView, event_system
+from ..core.system.timedomain import TimeScope
 
 __all__ = [
     "LineAbstraction",
@@ -172,7 +172,7 @@ def line_system(system, axis: int, step: float, shortest: float, longest: float,
     """The discrete-time system of :func:`ddma.core.event_system` whose steps end by
     :class:`LineTrigger`: inputs :math:`(u, k)`. ``system``: a continuous-time record with vector
     field ``f(x, u, w)``. ``kw``: as in :func:`~ddma.core.event_system`."""
-    from ..core.statespace import ContinuousTimeSystem
+    from ..core.system.statespace import ContinuousTimeSystem
 
     U = system.input_space
     if hasattr(U, "points"):
@@ -697,7 +697,7 @@ def reach_and_stay(
 def _worst_time(model, stay, winning, ok):
     """The least worst-case time to ``stay`` (`reissig2019symbolic`, Algorithm 1, with the
     longest duration of each step as its cost)."""
-    from ..core.costs import FiniteCosts, optimal_stopping
+    from ..core.goal.costs import FiniteCosts, optimal_stopping
 
     longest = np.where(np.isfinite(model.longest), model.longest, np.inf)
     longest[~ok] = np.inf

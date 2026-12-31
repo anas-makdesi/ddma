@@ -49,8 +49,8 @@ from ..core import (
     SystemPair,
     check_certificate,
 )
-from ..core._exact_matrices import Dyadic
-from ..core.polytope import as_polytope
+from ..core.geometry._exact_matrices import Dyadic
+from ..core.geometry.polytope import as_polytope
 
 __all__ = [
     "EllipsoidCertificate",

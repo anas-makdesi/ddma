@@ -8,7 +8,11 @@ import pytest
 
 from ddma import reach_avoid
 from ddma.core import PlanarRigidSymmetry, SymmetricOracle
-from ddma.core.finite import FiniteTransitions, IndexBoxTransitions, OnDemandTransitions
+from ddma.core.finite_model.finite import (
+    FiniteTransitions,
+    IndexBoxTransitions,
+    OnDemandTransitions,
+)
 from ddma.methods.merged_symmetry import (
     MergedCells,
     OffsetBoxTransitions,
@@ -282,7 +286,7 @@ class Car:
 
 def test_merge_symmetric_cells_on_a_car():
     from ddma.core import Box
-    from ddma.core.oracles import build_oracle_abstraction
+    from ddma.core.bound.oracles import build_oracle_abstraction
 
     u = np.array([(v, w) for v in (0.6, -0.6) for w in (0.0, 0.5, -0.5)])
     oracle = SymmetricOracle(Car(), PlanarRigidSymmetry(3))

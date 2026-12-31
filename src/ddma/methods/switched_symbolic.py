@@ -110,11 +110,10 @@ from typing import Callable, Sequence
 import numpy as np
 
 from ..core import Box, Citation, Guarantee
-from ..core.exponential import linear_flow
-from ..core.finite import DeterministicTransitions
-from ..core.goals import ask_carry_over
-from ..core.guarantees import Assumption, RelationHolds, SpecificationSatisfied
-from ..core.relations import (
+from ..core.finite_model.finite import DeterministicTransitions
+from ..core.guarantee.guarantees import Assumption, RelationHolds, SpecificationSatisfied
+from ..core.relation.goals import ask_carry_over
+from ..core.relation.relations import (
     BallWitness,
     Distance,
     InputPoints,
@@ -122,6 +121,7 @@ from ..core.relations import (
     Relation,
     StateInputPoints,
 )
+from ..core.system.exponential import linear_flow
 from .incremental_stability import (
     MAX_VERTICES,
     IncrementalCertificate,
@@ -546,7 +546,7 @@ class SwitchedSymbolicModel:
         to the column of mode numbers :math:`0, \\dots, m - 1` (mode ``p`` of the model is
         the system's mode ``p``)."""
         from ..core import SwitchedSystem
-        from ..core._views import lattice_as_abstraction
+        from ..core.guarantee._views import lattice_as_abstraction
 
         if isinstance(system, SwitchedSystem) and mode_inputs is None:
             _as_switched(system)

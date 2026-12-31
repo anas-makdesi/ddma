@@ -27,7 +27,7 @@ from ddma.core import (
     is_discrete_time,
     is_static_map,
 )
-from ddma.core.abstractions import Method
+from ddma.core.guarantee.abstractions import Method
 
 
 # --------------------------------------------------------------------- D3: open time domains

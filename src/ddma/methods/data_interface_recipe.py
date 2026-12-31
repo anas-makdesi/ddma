@@ -22,7 +22,7 @@ from ..catalogue._knowledge import knowledge
 from ..catalogue._records import concrete_of
 from ..comparison._core import register
 from ..core import ANY_TRUE_TRANSITIONS, Citation
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .data_interface import CANCEL, SOURCE
 
 MAX_N_X = 3

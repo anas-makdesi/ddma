@@ -24,7 +24,7 @@ from ddma.core import (
     Zonotope,
     check_certificate,
 )
-from ddma.core._outward import outward
+from ddma.core.geometry._outward import outward
 
 NONE = Box([], [])
 RULES = ("matrix", "boxes", None)

@@ -31,7 +31,7 @@ for. The sets are cells of a Voronoi diagram, made larger until $f$ maps each se
 ```python
 import numpy as np
 from ddma.core import Box
-from ddma.core.statespace import LinearSystem
+from ddma.core.system.statespace import LinearSystem
 from ddma.methods.multiresolution_bisimulation import multiresolution_bisimulation
 
 system = LinearSystem(
@@ -46,7 +46,7 @@ m.run([0.9, -0.7], 5)  # the states of the model along the run from (0.9, -0.7)
 m.avoids(Box([0.7, 0.7], [1, 1]), start=Box([-0.3, -0.3], [0.3, 0.3]))  # True: proven
 ```
 
-Write the step map of a {class}`~ddma.core.statespace.DiscreteTimeSystem` with `+`, `-`, `*`, whole powers and
+Write the step map of a {class}`~ddma.core.system.statespace.DiscreteTimeSystem` with `+`, `-`, `*`, whole powers and
 {func}`~ddma.methods.multiresolution_bisimulation.piecewise`, so that the solver can read it.
 
 ## Guarantee

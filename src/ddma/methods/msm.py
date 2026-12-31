@@ -87,7 +87,7 @@ class MinimalSimulatingMap(RecordsData):
     def guarantee(self):
         """What the model is worth: a :class:`ddma.core.Guarantee` with claim
         ``ModelContainment``, its assumptions and its source (roadmap M1.1)."""
-        from ..core._views import model_guarantee
+        from ..core.guarantee._views import model_guarantee
 
         return model_guarantee(self)
 
@@ -105,7 +105,7 @@ class MinimalSimulatingMap(RecordsData):
         key = (id(self.Z), id(self.R))
         cached = self.__dict__.get("_seen_cache")
         if cached is None or cached[0] != key:
-            from ..core.updates import fingerprint_rows
+            from ..core.bound.updates import fingerprint_rows
 
             cached = (key, np.unique(fingerprint_rows(np.hstack([self.Z, self.R]))))
             self.__dict__["_seen_cache"] = cached

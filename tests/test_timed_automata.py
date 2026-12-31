@@ -21,7 +21,7 @@ from ddma.core import (
     parse_ltl,
     relation_kind,
 )
-from ddma.core.automata import Acceptance, read_hoa
+from ddma.core.goal.automata import Acceptance, read_hoa
 from ddma.methods.timed_automata import (
     ClockConstraint,
     Region,

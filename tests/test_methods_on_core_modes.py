@@ -14,8 +14,8 @@ from ddma.core import (
     SwitchedSystem,
     compose,
 )
-from ddma.core.statespace import DiscreteTimeSystem
-from ddma.core.timedomain import DiscreteTime
+from ddma.core.system.statespace import DiscreteTimeSystem
+from ddma.core.system.timedomain import DiscreteTime
 
 
 def _dt(a, b=0.0):

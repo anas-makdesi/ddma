@@ -8,7 +8,15 @@ import subprocess
 import sys
 
 import ddma
-from ddma._moved import MOVED, MOVED_NAMES, MOVED_RECIPES, new_location, new_module, old_paths
+from ddma._moved import (
+    MOVED,
+    MOVED_CORE,
+    MOVED_NAMES,
+    MOVED_RECIPES,
+    new_location,
+    new_module,
+    old_paths,
+)
 
 #: the only top-level modules and packages (private ones start with "_")
 TOP_LEVEL = {
@@ -29,6 +37,49 @@ TOP_LEVEL = {
 def test_top_level_shows_the_structure():
     public = {m.name for m in pkgutil.iter_modules(ddma.__path__) if not m.name.startswith("_")}
     assert public == TOP_LEVEL
+
+
+#: the folders of ddma.core, one per part, and the only modules beside them
+CORE_FOLDERS = {
+    "bound",
+    "certificate",
+    "controller",
+    "finite_model",
+    "geometry",
+    "goal",
+    "guarantee",
+    "network",
+    "relation",
+    "system",
+}
+
+
+def test_the_files_of_the_core_lie_in_folders():
+    found = list(pkgutil.iter_modules(ddma.core.__path__))
+    assert {m.name for m in found if m.ispkg} == CORE_FOLDERS
+    assert {m.name for m in found if not m.ispkg} == {"capability"}
+
+
+def test_core_modules_exist_at_their_new_place():
+    twice = {"ddma.core.rectangular": "ddma.partition", "ddma.core.oracles": "ddma.oracles"}
+    for old, new in MOVED_CORE.items():
+        importlib.import_module(new)
+        assert new_module(old) == new
+        # keys of stored runs: the path before the first move
+        assert old_paths(new) == twice.get(old, old)
+
+
+def test_stored_pickles_of_the_flat_core_load():
+    from ddma import RectangularPartition
+    from ddma.comparison._store import _load_pickle, _stable_repr
+    from ddma.core import Box
+
+    for cls, old in ((Box, b"ddma.core.sets"), (RectangularPartition, b"ddma.core.rectangular")):
+        data = pickle.dumps(cls, protocol=0)
+        assert cls.__module__.encode() in data
+        assert _load_pickle(io.BytesIO(data.replace(cls.__module__.encode(), old))) is cls
+    assert "ddma.core.sets.Box" in _stable_repr(Box)
+    assert "ddma.partition.RectangularPartition" in _stable_repr(RectangularPartition)
 
 
 def test_every_moved_module_exists_at_its_new_place():

@@ -15,7 +15,7 @@ from ddma.core import (
     progress_from_increment_bound,
     read_hoa,
 )
-from ddma.core.labels import CellLabels
+from ddma.core.goal.labels import CellLabels
 from ddma.methods.symbolic import build_box_abstraction
 from ddma.synthesis.games import solve_emerson_lei
 from ddma.synthesis.omega import product_game, synthesize_omega

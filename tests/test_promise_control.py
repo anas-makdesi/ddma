@@ -17,8 +17,8 @@ from ddma.core import (
     falsify_contracts,
     interconnect,
 )
-from ddma.core.finite import IndexBoxTransitions, as_finite
-from ddma.core.promises import Region, _from_regions
+from ddma.core.finite_model.finite import IndexBoxTransitions, as_finite
+from ddma.core.network.promises import Region, _from_regions
 from ddma.methods.attractivity_contracts import _Round, _successors, attractivity_contracts
 from ddma.methods.promise_control import PartAbstractions, cell_moves, control_part
 

@@ -64,20 +64,25 @@ from ..core import (
     SpecificationSatisfied,
     register_relation_kind,
 )
-from ..core.falsify import Counterexample, _concrete_inputs, _point, _requires_exact_finite
-from ..core.finite import ExplicitTransitions, FiniteTransitions, IndexBoxTransitions, as_finite
-from ..core.goals import ask_carry_over
-from ..core.guarantees import ClosedLoopSimulated
-from ..core.rectangular import RectangularPartition
-from ..core.refinement import RefinedController, _as_abstract_controller
-from ..core.relations import (
+from ..core.controller.refinement import RefinedController, _as_abstract_controller
+from ..core.finite_model.finite import (
+    ExplicitTransitions,
+    FiniteTransitions,
+    IndexBoxTransitions,
+    as_finite,
+)
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.geometry.sets import IndexSet
+from ..core.guarantee.guarantees import ClosedLoopSimulated
+from ..core.relation.falsify import Counterexample, _concrete_inputs, _point, _requires_exact_finite
+from ..core.relation.goals import ask_carry_over
+from ..core.relation.relations import (
     CellMembership,
     Player,
     _generic_check,
     _one_input,
     functional_image,
 )
-from ..core.sets import IndexSet
 from .grid_reach import sampled_scope
 from .jacobian_image import CONE_SOURCE, VERTEX_SOURCE, JacobianBoundImage
 

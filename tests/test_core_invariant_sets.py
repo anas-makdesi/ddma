@@ -26,7 +26,7 @@ from ddma.core import (
     check_certificate,
     invariant_set,
 )
-from ddma.core.systems import with_output
+from ddma.core.system.systems import with_output
 
 ABS = MaxAffine.distance([0.0])
 

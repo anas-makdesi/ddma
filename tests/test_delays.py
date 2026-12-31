@@ -151,7 +151,7 @@ def test_moves_of_the_late_gate_are_matched_and_the_deadline_holds():
 
 
 def test_close_single_moves_do_not_give_close_runs():
-    tol, t = TimeTolerance(late=0.1), [core.delays._sum(*[d] * 10) for d in (1.1, 1.0)]
+    tol, t = TimeTolerance(late=0.1), [core.relation.delays._sum(*[d] * 10) for d in (1.1, 1.0)]
     assert tol.allows(1.1, 1.0) and not tol.allows(*t)
 
 
@@ -171,7 +171,7 @@ def test_relation_checks():
     with pytest.raises(ValueError, match="one clock"):
         TimedOutputs(TimedOutputs(core.Equal()))
     d = a.to_dict()["relation"]["precision"]["epsilon"]
-    assert core.metrics.value_from_dict(d) == a.relation.precision.epsilon
+    assert core.relation.metrics.value_from_dict(d) == a.relation.precision.epsilon
     assert d["time"] == {"type": "time_tolerance", "early": 0.0, "late": 0.3}
 
 
@@ -182,12 +182,14 @@ def test_chain_adds_limits_and_errors():
             core.Precision(TimedError(eps, tol)), core.Identity(),
         )  # fmt: skip
 
-    match, p = core.relations._composed_precision(rel(0.1, LATE), rel(0.2, TimeTolerance(0.1, 0.1)))
+    match, p = core.relation.relations._composed_precision(
+        rel(0.1, LATE), rel(0.2, TimeTolerance(0.1, 0.1))
+    )
     assert match == TimedOutputs(core.Distance())
     assert p.epsilon.value == pytest.approx(0.3)
     assert p.epsilon.time == TimeTolerance(0.1, 0.4)
     mixed = replace(rel(0.1, LATE), output_match=core.Distance(), precision=core.Precision(0.1))
-    assert core.relations._composed_precision(rel(0.1, LATE), mixed) is None
+    assert core.relation.relations._composed_precision(rel(0.1, LATE), mixed) is None
 
 
 # ------------------------------------------------------------------------ harder goals

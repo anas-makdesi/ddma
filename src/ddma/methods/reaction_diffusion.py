@@ -37,10 +37,10 @@ from typing import Callable
 import numpy as np
 
 from ..core import Box, Citation, FiniteSet, Guarantee
-from ..core.abstractions import Abstraction, Method
-from ..core.guarantees import Assumption, ErrorBound, RelationHolds
-from ..core.relations import Distance, Precision, Relation, SameInput
-from ..core.statespace import ContinuousTimeSystem
+from ..core.guarantee.abstractions import Abstraction, Method
+from ..core.guarantee.guarantees import Assumption, ErrorBound, RelationHolds
+from ..core.relation.relations import Distance, Precision, Relation, SameInput
+from ..core.system.statespace import ContinuousTimeSystem
 
 __all__ = [
     "Reaction",

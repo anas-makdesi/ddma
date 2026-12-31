@@ -41,7 +41,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..core import Citation, Guarantee
-from ..core.guarantees import Assumption
+from ..core.guarantee.guarantees import Assumption
 from ..synthesis.ctl_star import CTLStarFormula, check_ctl_star, parse_ctl_star
 from .bisimulation_learning import (
     BUDGETS,
@@ -215,8 +215,9 @@ class BranchingBisimulation(ClassifiedStates):
         )
 
     def finite_transitions(self):
-        """The quotient as :class:`ddma.core.finite.ExplicitTransitions` with one input."""
-        from ..core.finite import ExplicitTransitions
+        """The quotient as :class:`ddma.core.finite_model.finite.ExplicitTransitions` with one
+        input."""
+        from ..core.finite_model.finite import ExplicitTransitions
 
         ptr = np.cumsum([0, *(len(v) for v in self.successor)])
         idx = np.array([d for v in self.successor for d in v], np.intp)

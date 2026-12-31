@@ -14,7 +14,7 @@ import ddma
 from ddma import RectangularPartition
 from ddma.benchmarks import circular_rooms
 from ddma.core import Box
-from ddma.core.finite import IndexBoxTransitions
+from ddma.core.finite_model.finite import IndexBoxTransitions
 from ddma.methods import overlapping as ov
 from ddma.methods.overlapping import (
     Decomposition,

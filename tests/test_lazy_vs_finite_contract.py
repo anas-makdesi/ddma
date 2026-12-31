@@ -1,5 +1,6 @@
 """The two methods that keep their papers' lazy algorithms give the controllers of the shared
-finite-transition contract (:mod:`ddma.core.finite`) wherever the papers claim equality.
+finite-transition contract (:mod:`ddma.core.finite_model.finite`) wherever the papers claim
+equality.
 
 Ivanova, Saoud and Girard 2022 (``ivanova2022lazy``), :mod:`ddma.methods.lazy_monotone`:
 
@@ -55,7 +56,7 @@ from test_lazy_monotone import A as A_LIN
 from test_multilayer import _integrator, _reach_problem
 
 from ddma.core import PartitionHierarchy
-from ddma.core.finite import DeterministicTransitions, IndexBoxTransitions
+from ddma.core.finite_model.finite import DeterministicTransitions, IndexBoxTransitions
 from ddma.methods.lazy_monotone import LazyMonotoneSafety, MonotoneCornerModel
 from ddma.methods.multilayer import (
     MultiLayerAbstraction,

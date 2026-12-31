@@ -40,12 +40,12 @@ from typing import Optional
 
 import numpy as np
 
-from ..core.cones import OrderCone
-from ..core.data import as_transition_arrays
-from ..core.frames import Frame, FramePartition, cell_set_tests
-from ..core.partitions import FinitePointPartition
-from ..core.rectangular import RectangularPartition
-from ..core.sets import Box, FiniteSet
+from ..core.bound.data import as_transition_arrays
+from ..core.finite_model.partitions import FinitePointPartition
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.geometry.cones import OrderCone
+from ..core.geometry.frames import Frame, FramePartition, cell_set_tests
+from ..core.geometry.sets import Box, FiniteSet
 from .data_abstraction import SymbolicAbstraction
 from .partitioned import PartitionedSimulatingMap
 from .symbolic import GridAbstraction
@@ -58,7 +58,7 @@ THESIS = "makdesi2023thesis"
 
 def _as_set(X):
     """The state set: a :class:`Box` or a bounded :class:`Polytope` (a pair is a box)."""
-    from ..core.polytope import Polytope
+    from ..core.geometry.polytope import Polytope
 
     if isinstance(X, (Box, Polytope)):
         return X
@@ -67,7 +67,7 @@ def _as_set(X):
 
 
 def _as_polytope(S):
-    from ..core.polytope import Polytope
+    from ..core.geometry.polytope import Polytope
 
     return S if isinstance(S, Polytope) else Polytope.from_box(S)
 
@@ -307,7 +307,7 @@ class FrameSymbolicAbstraction(GridAbstraction):
         """Alternating simulation of the true system by the abstraction on the cut frame
         cells: thesis Thm. 3 / TAC 2024 Thm. 3 in the frame, with R-0056 Lemma A (cut cells)
         and Lemma B (corners outside :math:`MX`); new (R-0056), so ``new_unproven``."""
-        from ..core.guarantees import Assumption, Citation, Guarantee, RelationHolds
+        from ..core.guarantee.guarantees import Assumption, Citation, Guarantee, RelationHolds
 
         flipped = self.input_signs is not None and bool(np.any(self.input_signs < 0))
         inputs_text = (
@@ -352,7 +352,7 @@ class FrameSymbolicAbstraction(GridAbstraction):
     def relation(self):
         """:math:`R = \\{(x, q) : x \\in X,\\ Mx + b \\in B_q\\}` (alternating simulation,
         abstract side the finite system; input cells answered by any input in the cell)."""
-        from ..core.relations import CellInputs, CellMembership, Equal, Relation, SameInput
+        from ..core.relation.relations import CellInputs, CellMembership, Equal, Relation, SameInput
 
         interface = SameInput() if self.autonomous else CellInputs(self.U)
         return Relation(
@@ -369,11 +369,11 @@ class FrameSymbolicAbstraction(GridAbstraction):
         :class:`ddma.core.UnknownSystem` unless ``system`` is given) to this finite
         abstraction, with :attr:`relation` and :attr:`guarantee`."""
         from ..core import DiscreteTime, Method, UnknownSystem
-        from ..core.abstractions import Abstraction
-        from ..core.relations import CellMembership
-        from ..core.sets import IndexSet
-        from ..core.systems import with_output
-        from ..core.timedomain import Uncertainty
+        from ..core.geometry.sets import IndexSet
+        from ..core.guarantee.abstractions import Abstraction
+        from ..core.relation.relations import CellMembership
+        from ..core.system.systems import with_output
+        from ..core.system.timedomain import Uncertainty
 
         if system is None:
             U = FiniteSet(np.zeros((1, 1))) if self.autonomous else Box(self.U.lo, self.U.hi)

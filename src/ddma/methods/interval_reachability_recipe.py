@@ -28,7 +28,7 @@ from ..catalogue._knowledge import knowledge
 from ..catalogue._records import grid_record
 from ..comparison._core import register
 from ..core import Citation
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 
 BOOK = "meyer2021interval"
 TIRA = "meyer2019tira"
@@ -98,7 +98,7 @@ DT_COMPLEXITY = Complexity(
     version="2",
 )
 def _dt_mixed_monotone(view, ctx):
-    from ..core.oracles import build_oracle_abstraction
+    from ..core.bound.oracles import build_oracle_abstraction
     from .interval_reachability import JacobianBounds, MixedMonotoneReachability
     from .mixed_monotone import safety_controller
 
@@ -261,7 +261,7 @@ def _run_ct(view, ctx, local: bool):
         is_clipped,
         reach_grid,
     )
-    from ..core.oracles import build_oracle_abstraction
+    from ..core.bound.oracles import build_oracle_abstraction
     from ..synthesis.controllers import reach_avoid
     from .grid_reach import FlowBoundController
     from .interval_reachability import JacobianBounds, MixedMonotoneReachability

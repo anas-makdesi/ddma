@@ -39,10 +39,10 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..core import Assumption, Citation, Guarantee
-from ..core.finite import ExplicitTransitions
-from ..core.finite_stochastic import IntervalTransitions
-from ..core.guarantees import SpecificationSatisfied
-from ..core.random_abstraction import _grid
+from ..core.finite_model.finite import ExplicitTransitions
+from ..core.finite_model.finite_stochastic import IntervalTransitions
+from ..core.finite_model.random_abstraction import _grid
+from ..core.guarantee.guarantees import SpecificationSatisfied
 from ..synthesis.pctl import FormulaCheck, check_formula
 from ._aligned import cells_in_box, face_slack
 
@@ -61,7 +61,7 @@ INSIDE = "inside"  # the proposition "in the box of the grid"
 
 class LearnedMap:
     """The map :math:`x^+ = f(x, a)` with every coordinate learned by a process, as a successor
-    oracle (:func:`ddma.core.oracles.build_oracle_abstraction`).
+    oracle (:func:`ddma.core.bound.oracles.build_oracle_abstraction`).
 
     ``processes``: one list per action with one process per coordinate
     (:class:`~ddma.numerics.gp_confidence.ConfidentGaussianProcess`, or
@@ -263,7 +263,7 @@ def learned_transitions(learned, partition) -> LearnedTransitions:
     if getattr(learned, "joint", False):
         raise ValueError(
             "a map of (x, u) has no numbered actions; use "
-            "ddma.core.oracles.build_oracle_abstraction"
+            "ddma.core.bound.oracles.build_oracle_abstraction"
         )
     K, m = X.n_cells, int(learned.n_actions)
     lo, hi = X.cell_boxes(np.arange(K))

@@ -5,64 +5,77 @@ interface spec of 6 Dec 2026. The definitions these records carry are on the Con
 (Definitions), each with its source; the record design itself is new. :func:`refine` turns an
 abstract controller into a concrete one through the relation, and :func:`check_relation` tries
 to refute a claimed relation by sampling (M1.1b). The model contract (M1.2,
-:mod:`ddma.core.dynamics`) lets any set-valued model reach the symbolic abstraction, and the
-partition protocol (M1.3, :mod:`ddma.core.partitions`) lets it take a finite input set, and
-:class:`TransitionData` (M1.4, :mod:`ddma.core.data`) holds the transitions methods learn
-from, and :class:`Sampling` (core change 9, :mod:`ddma.core.sampling`) how they were drawn.
-The state-space classes (M1.5, :mod:`ddma.core.statespace`) are systems known from a
+:mod:`ddma.core.bound.dynamics`) lets any set-valued model reach the symbolic abstraction, and the
+partition protocol (M1.3, :mod:`ddma.core.finite_model.partitions`) lets it take a finite input set,
+and :class:`TransitionData` (M1.4, :mod:`ddma.core.bound.data`) holds the transitions methods learn
+from, and :class:`Sampling` (core change 9, :mod:`ddma.core.bound.sampling`) how they were drawn.
+The state-space classes (M1.5, :mod:`ddma.core.system.statespace`) are systems known from a
 model: they produce data and are abstracted by the same code. Today's grid pipeline is the
 first instance:
 :meth:`ddma.SymbolicAbstraction.as_abstraction` gives the chain :math:`T_{symb} \\preceq_{AS}
 T_{data} \\preceq_{AS} T_{sys}` of thesis Thm. 3, and every model, controller and envelope has a
 ``guarantee``.
 
+The files lie in one folder per part: ``geometry`` (sets, underneath everything), ``system``
+(the real system), ``bound`` (bounds on its next state), ``finite_model``, ``relation``,
+``certificate``, ``goal``, ``controller``, ``guarantee`` and ``network``. Import the public names
+from ``ddma.core``; the folders say where the code is, not what is public.
+
 Provisional (awaiting Anas): one record for all results (relation optional), the initial-state
 form of the start condition, mixed chains report no relation, and the class names. Each is
 one place in this package.
 """
 
-from ._views import estimated_bounds_assumptions
-from .abstractions import Abstraction, ChainError, Method, compose
-from .answers import (
-    ANSWER_NAMES,
-    NO,
-    UNDECIDED,
-    YES,
-    AnswerConflict,
-    AnswerPiece,
-    Answers,
-    answer_finite,
-    held_system,
+from .bound.data import TransitionData, as_transition_arrays
+from .bound.dynamics import (
+    BoxDynamics,
+    FiniteDynamics,
+    IntervalMap,
+    MapDynamics,
+    PointDynamics,
+    SetDynamics,
+    VectorField,
+    as_box_dynamics,
+    box_successors,
 )
-from .automata import Acceptance, Automaton, Edge, read_hoa
-from .behaviours import (
-    AdmitResult,
-    HistoryAbstraction,
-    InclusionResult,
-    Signal,
-    SymbolOutput,
-    admits,
-    as_behaviour_inclusion,
-    behaviour_inclusion,
-    history_abstraction,
-    live_states,
-    signal_distance,
+from .bound.sampling import (
+    ANY_TRUE_TRANSITIONS,
+    ANY_TRUE_TRANSITIONS_READ,
+    INDEPENDENT_DRAWS,
+    DataNeeds,
+    ImageLaw,
+    PerCellLaw,
+    ProductLaw,
+    SampleLimitExceeded,
+    SampleMeter,
+    Sampling,
+    SamplingScheme,
+    SetLaw,
+    TooFewSamples,
+    UnknownConstants,
+    register_sampling_scheme,
+    require,
+    sampling_schemes,
 )
-from .box_union import BoxUnion, PieceInputs
-from .builders import (
-    NoRecord,
-    RecordSummary,
-    Scope,
-    as_system,
-    is_system,
-    no_record_kinds,
-    record_of,
-    register_no_record_kind,
-    restrict,
-    summarize_record,
+from .bound.updates import (
+    VERDICT_STATES,
+    DataBasis,
+    DataResponse,
+    UpdateResult,
+    UpdateVerdict,
+    after_update,
+    data_basis,
+    data_responses,
+    register_data_response,
+    row_fingerprints,
+    update_controller,
+    update_reach_avoid,
+    update_safety,
+    with_data,
 )
 from .capability import capabilities, has, register_capability, registered_capabilities
-from .certificates import (
+from .certificate.box_union import BoxUnion, PieceInputs
+from .certificate.certificates import (
     AffineFeedback,
     Certificate,
     CertificateNotProven,
@@ -78,70 +91,37 @@ from .certificates import (
     check_certificate,
     register_certificate_rule,
 )
-from .cones import CONE_KINDS, OrderCone, maps_cone
-from .constants import (
-    ConsistentConstants,
-    ConstantPieces,
-    ConstantScope,
-    ParametricSystem,
-    consistent_constants,
-    constant_scopes,
-    for_each_piece,
-    register_constant_scope,
-    split_box,
+from .certificate.decrease import Decrease, barrier_decrease, run_bound
+from .certificate.expression_check import ExpressionFeedback, ExpressionFunction
+from .certificate.invariant_sets import CellSet, InvariantSet, invariant_set
+from .certificate.noise_check import (
+    SeldomLeft,
+    check_with_noise_samples,
+    failure_bound,
+    noise_samples_needed,
 )
-from .constrained_zonotope import ConstrainedZonotope, as_constrained_zonotope
-from .contracts import (
-    Contract,
-    ContractCheck,
-    ContractReport,
-    ContractsKept,
-    KeptEstimate,
-    check_compatibility,
-    check_component,
-    check_contracts,
-    estimate_contracts,
-    falsify_contracts,
+from .certificate.sample_check import SystemFromSamples
+from .certificate.slope_check import SystemWithSlopes
+from .certificate.supermartingale import (
+    DriftCheck,
+    DriftCondition,
+    LargestOutput,
+    OutputMoment,
+    check_drift,
+    exceedance_bound,
+    mean_bound,
+    output_gain,
+    quadratic_condition,
 )
-from .costs import (
-    CostProblem,
-    CostResult,
-    ExpectedCostResult,
-    FiniteCosts,
-    expected_cost,
-    optimal_stopping,
-    value_iteration,
+from .certificate.whole_runs import (
+    RunCount,
+    RunGoal,
+    as_runs,
+    compression_bound,
+    count_bound,
+    count_runs,
 )
-from .coverage import MostStates, most_states_guarantee, success_probability
-from .data import TransitionData, as_transition_arrays
-from .decrease import Decrease, barrier_decrease, run_bound
-from .delays import Clocked, TimedError, TimedOutputs, TimeTolerance, with_clock
-from .descriptor import LinearDescriptorSystem, consistent_subspace
-from .distance_chains import ChainedRun, chain_distances, convert_distance
-from .durations import (
-    Durations,
-    StackedTransitions,
-    duration_choosers,
-    input_durations,
-    keep_clear,
-    register_duration_chooser,
-    step_durations,
-    with_durations,
-)
-from .dynamics import (
-    BoxDynamics,
-    FiniteDynamics,
-    IntervalMap,
-    MapDynamics,
-    PointDynamics,
-    SetDynamics,
-    VectorField,
-    as_box_dynamics,
-    box_successors,
-)
-from .ellipsoid import Ellipsoid
-from .energy import EnergyBound, EnergyDistance, signal_energy
-from .estimators import (
+from .controller.estimators import (
     BoundedErrorEstimator,
     EstimateSensor,
     EstimatingController,
@@ -151,24 +131,52 @@ from .estimators import (
     LinearEstimator,
     build_estimate_abstraction,
 )
-from .events import (
-    AnyMoment,
-    ChangeTrigger,
-    EventRule,
-    EventSteps,
-    OracleTubes,
-    RelativeErrorTrigger,
-    SetTrigger,
-    StepTrigger,
-    StepView,
-    event_steps,
-    event_system,
+from .controller.gaussian_filter import FilterStep, GaussianFilter, LateSteps
+from .controller.knowledge import (
+    KnowledgeAbstraction,
+    KnowledgeController,
+    build_knowledge_abstraction,
 )
-from .exponential import ExponentialOutOfRange, linear_flow, matrix_exponential
-from .expression_check import ExpressionFeedback, ExpressionFunction
-from .factored import FactoredTransitions
-from .falsify import Counterexample, FalsificationReport, check_relation
-from .families import (
+from .controller.losses import ReadingLosses
+from .controller.measurement import (
+    BoxMeasurement,
+    MeasuredController,
+    MeasuredOracle,
+    Measurement,
+    ReadingConsistency,
+    build_measured_abstraction,
+    cells_inside,
+    cells_meeting,
+    label_readings,
+)
+from .controller.observation import Observation, seen_by
+from .controller.plans import (
+    NoSafePlan,
+    PlanEnd,
+    PlanExists,
+    PlanningController,
+    PlanningStep,
+    PlanNotProven,
+    PlanStep,
+    ProvenPlan,
+    SafeEnd,
+    SetPlan,
+    check_plan,
+    plan_rules,
+    register_plan_rule,
+)
+from .controller.readings import IntervalReadings, Plan, PlanTransitions, ReadingModel, Readings
+from .controller.refinement import (
+    AbstractController,
+    RefinedController,
+    TrackingController,
+    refinable_kinds,
+    refine,
+    tracking_controller,
+)
+from .controller.sensors import NoisySensor, SensedAbstraction, reading_ranges, sensed_abstraction
+from .finite_model.factored import FactoredTransitions
+from .finite_model.families import (
     AbstractionFamily,
     FamilyController,
     FamilyMember,
@@ -179,7 +187,7 @@ from .families import (
     split_grid,
     split_near_decided,
 )
-from .finite import (
+from .finite_model.finite import (
     DeterministicTransitions,
     ExplicitTransitions,
     FiniteTransitions,
@@ -190,7 +198,7 @@ from .finite import (
     SafetyResult,
     as_finite,
 )
-from .finite_stochastic import (
+from .finite_model.finite_stochastic import (
     BestInput,
     IntervalTransitions,
     MarkovTransitions,
@@ -199,7 +207,52 @@ from .finite_stochastic import (
     StochasticModel,
     StochasticTransitions,
 )
-from .frames import (
+from .finite_model.hybrid_finite import (
+    HybridAbstraction,
+    JumpInputPoints,
+    ModeCellMembership,
+    ModeFlowBounds,
+    ModeFlowBox,
+    OracleFlow,
+    RateFlow,
+    build_hybrid_abstraction,
+)
+from .finite_model.input_vectors import VectorInputTransitions, vector_input_abstraction
+from .finite_model.multiresolution import (
+    AdaptiveBoxPartition,
+    BoxPartition,
+    PartitionHierarchy,
+    adjacent_cells,
+    boxes_to_cells,
+    cell_overlaps,
+    refinement_map,
+)
+from .finite_model.partitions import BoxCells, FinitePointPartition, Partition
+from .finite_model.random_abstraction import (
+    CellOrOutside,
+    CoupledWitness,
+    FiniteStochasticDynamics,
+    FiniteStochasticModel,
+    FiniteStochasticSystem,
+    ProbabilityBounds,
+    RefinedPolicy,
+    RememberingPolicy,
+    interval_abstraction,
+    probability_bounds,
+)
+from .finite_model.random_modes import (
+    JumpInputs,
+    JumpSystem,
+    ModeAndCell,
+    ModeChances,
+    ModeTransitions,
+    ModeVectorTransitions,
+    random_mode_abstraction,
+)
+from .geometry.cones import CONE_KINDS, OrderCone, maps_cone
+from .geometry.constrained_zonotope import ConstrainedZonotope, as_constrained_zonotope
+from .geometry.ellipsoid import Ellipsoid
+from .geometry.frames import (
     BIJECTIVE_KINDS,
     FRAME_KINDS,
     Frame,
@@ -208,25 +261,81 @@ from .frames import (
     cell_set_tests,
     induced_norm,
 )
-from .gaussian_boxes import GridLanding, pair_below, set_probability_bounds
-from .gaussian_distance import CoupledRun, GaussianPair, certificate_chance
-from .gaussian_filter import FilterStep, GaussianFilter, LateSteps
-from .goal_transfer import AverageCostBound, carry_cost, carry_probability
-from .goals import (
-    CarryOver,
-    Goal,
-    GoalFeature,
-    GoalRefused,
-    ask_carry_over,
-    carry_over,
-    cell_controller_guarantee,
-    goal_features,
-    goal_needs,
-    register_goal_feature,
-    require_carry_over,
-    tree_goal_needs,
+from .geometry.matrix_zonotope import ConstrainedMatrixZonotope, MatrixZonotope
+from .geometry.polytope import Polytope, as_polytope
+from .geometry.products import ProductSet, product
+from .geometry.sets import (
+    Box,
+    BoxBounded,
+    BoxSubsets,
+    EmptySet,
+    Enumerable,
+    Euclidean,
+    FiniteSet,
+    IndexSet,
+    IntervalPairs,
+    Sampleable,
+    SetLike,
+    SupportFunction,
+    UnionSet,
 )
-from .guarantees import (
+from .geometry.zonotope import MeetsBoxes, Zonotope
+from .geometry.zonotope_reduction import (
+    ZONOTOPE_REDUCTION_METHODS,
+    eliminate_constraints,
+    reduce_constrained_zonotope,
+    reduce_zonotope,
+    register_zonotope_reduction,
+    zonotope_volume,
+)
+from .goal.answers import (
+    ANSWER_NAMES,
+    NO,
+    UNDECIDED,
+    YES,
+    AnswerConflict,
+    AnswerPiece,
+    Answers,
+    answer_finite,
+    held_system,
+)
+from .goal.automata import Acceptance, Automaton, Edge, read_hoa
+from .goal.costs import (
+    CostProblem,
+    CostResult,
+    ExpectedCostResult,
+    FiniteCosts,
+    expected_cost,
+    optimal_stopping,
+    value_iteration,
+)
+from .goal.input_costs import CostBounds, InputCosts, QuadraticCost, expected_cost_bounds
+from .goal.labels import BoxTests, CellLabels, box_tests, label_balls, label_cells
+from .goal.ltl import Formula, parse_ltl
+from .goal.progress import (
+    ProgressFact,
+    affine_increment_bound,
+    declare_progress,
+    progress_assumptions,
+    progress_from_increment_bound,
+)
+from .goal.specifications import TemporalSpecification
+from .goal.timed_goals import DeadlineTooShort, TimedFormula, always, eventually, release, until
+from .guarantee._views import estimated_bounds_assumptions
+from .guarantee.abstractions import Abstraction, ChainError, Method, compose
+from .guarantee.builders import (
+    NoRecord,
+    RecordSummary,
+    Scope,
+    as_system,
+    is_system,
+    no_record_kinds,
+    record_of,
+    register_no_record_kind,
+    restrict,
+    summarize_record,
+)
+from .guarantee.guarantees import (
     REACHED_AND_KNOWN,
     Assumption,
     ChainTransfer,
@@ -254,57 +363,62 @@ from .guarantees import (
     SpecificationSatisfied,
     ValueBounds,
 )
-from .hybrid import (
-    AffineReset,
-    HybridInputs,
-    HybridStep,
-    HybridSystem,
-    HybridTime,
-    ModeJump,
-    ModeRegions,
-    StepRule,
-    jump_choosers,
-    register_jump_chooser,
-    register_step_rule,
-    step_rules,
+from .network.contracts import (
+    Contract,
+    ContractCheck,
+    ContractReport,
+    ContractsKept,
+    KeptEstimate,
+    check_compatibility,
+    check_component,
+    check_contracts,
+    estimate_contracts,
+    falsify_contracts,
 )
-from .hybrid_finite import (
-    HybridAbstraction,
-    JumpInputPoints,
-    ModeCellMembership,
-    ModeFlowBounds,
-    ModeFlowBox,
-    OracleFlow,
-    RateFlow,
-    build_hybrid_abstraction,
+from .network.interconnection import (
+    LinearCoupling,
+    Network,
+    finest_parts,
+    interconnect,
+    split_system,
 )
-from .input_costs import CostBounds, InputCosts, QuadraticCost, expected_cost_bounds
-from .input_vectors import VectorInputTransitions, vector_input_abstraction
-from .interconnection import LinearCoupling, Network, finest_parts, interconnect, split_system
-from .invariant_sets import CellSet, InvariantSet, invariant_set
-from .joint_probability import joint_probability, share_probability
-from .knowledge import (
-    KnowledgeAbstraction,
-    KnowledgeController,
-    build_knowledge_abstraction,
+from .network.joint_probability import joint_probability, share_probability
+from .network.promises import Promise, steps_within
+from .relation.behaviours import (
+    AdmitResult,
+    HistoryAbstraction,
+    InclusionResult,
+    Signal,
+    SymbolOutput,
+    admits,
+    as_behaviour_inclusion,
+    behaviour_inclusion,
+    history_abstraction,
+    live_states,
+    signal_distance,
 )
-from .labels import BoxTests, CellLabels, box_tests, label_balls, label_cells
-from .losses import ReadingLosses
-from .ltl import Formula, parse_ltl
-from .maps import ModelMap, SetValuedMap, UnknownMap
-from .matrix_zonotope import ConstrainedMatrixZonotope, MatrixZonotope
-from .measurement import (
-    BoxMeasurement,
-    MeasuredController,
-    MeasuredOracle,
-    Measurement,
-    ReadingConsistency,
-    build_measured_abstraction,
-    cells_inside,
-    cells_meeting,
-    label_readings,
+from .relation.coverage import MostStates, most_states_guarantee, success_probability
+from .relation.delays import Clocked, TimedError, TimedOutputs, TimeTolerance, with_clock
+from .relation.distance_chains import ChainedRun, chain_distances, convert_distance
+from .relation.energy import EnergyBound, EnergyDistance, signal_energy
+from .relation.falsify import Counterexample, FalsificationReport, check_relation
+from .relation.gaussian_distance import CoupledRun, GaussianPair, certificate_chance
+from .relation.goal_transfer import AverageCostBound, carry_cost, carry_probability
+from .relation.goals import (
+    CarryOver,
+    Goal,
+    GoalFeature,
+    GoalRefused,
+    ask_carry_over,
+    carry_over,
+    cell_controller_guarantee,
+    goal_features,
+    goal_needs,
+    register_goal_feature,
+    require_carry_over,
+    tree_goal_needs,
 )
-from .metrics import (
+from .relation.metrics import (
     DiscreteMetric,
     ErrorRange,
     FunctionMetric,
@@ -318,55 +432,8 @@ from .metrics import (
     metric,
     metric_from_dict,
 )
-from .modes import HeldInput, Modes, PiecewiseSystem, SwitchedSystem
-from .moments import MomentBall, MomentDistance, moment_tail
-from .multiresolution import (
-    AdaptiveBoxPartition,
-    BoxPartition,
-    PartitionHierarchy,
-    adjacent_cells,
-    boxes_to_cells,
-    cell_overlaps,
-    refinement_map,
-)
-from .noise import (
-    BoxProbability,
-    BoxProbabilityRange,
-    GaussianNoise,
-    IndependentNoise,
-    NoiseLaw,
-    Normal1D,
-    SampledNoise,
-    Uniform1D,
-    UniformNoise,
-    clopper_pearson,
-)
-from .noise_check import (
-    SeldomLeft,
-    check_with_noise_samples,
-    failure_bound,
-    noise_samples_needed,
-)
-from .observation import Observation, seen_by
-from .partitions import BoxCells, FinitePointPartition, Partition
-from .plans import (
-    NoSafePlan,
-    PlanEnd,
-    PlanExists,
-    PlanningController,
-    PlanningStep,
-    PlanNotProven,
-    PlanStep,
-    ProvenPlan,
-    SafeEnd,
-    SetPlan,
-    check_plan,
-    plan_rules,
-    register_plan_rule,
-)
-from .polynomial_system import PolynomialFeedback, PolynomialFunction, PolynomialSystem
-from .polytope import Polytope, as_polytope
-from .probability_errors import (
+from .relation.moments import MomentBall, MomentDistance, moment_tail
+from .relation.probability_errors import (
     bounded_noise_guarantee,
     density_slope,
     largest_coupling,
@@ -376,46 +443,7 @@ from .probability_errors import (
     total_variation_bound,
     with_bounded_noise,
 )
-from .products import ProductSet, product
-from .progress import (
-    ProgressFact,
-    affine_increment_bound,
-    declare_progress,
-    progress_assumptions,
-    progress_from_increment_bound,
-)
-from .promises import Promise, steps_within
-from .random_abstraction import (
-    CellOrOutside,
-    CoupledWitness,
-    FiniteStochasticDynamics,
-    FiniteStochasticModel,
-    FiniteStochasticSystem,
-    ProbabilityBounds,
-    RefinedPolicy,
-    RememberingPolicy,
-    interval_abstraction,
-    probability_bounds,
-)
-from .random_modes import (
-    JumpInputs,
-    JumpSystem,
-    ModeAndCell,
-    ModeChances,
-    ModeTransitions,
-    ModeVectorTransitions,
-    random_mode_abstraction,
-)
-from .readings import IntervalReadings, Plan, PlanTransitions, ReadingModel, Readings
-from .refinement import (
-    AbstractController,
-    RefinedController,
-    TrackingController,
-    refinable_kinds,
-    refine,
-    tracking_controller,
-)
-from .relations import (
+from .relation.relations import (
     CHAIN_REQUIREMENTS,
     PROBABILITY_ERRORS,
     AtStep,
@@ -458,7 +486,7 @@ from .relations import (
     relation_kind,
     relation_kinds,
 )
-from .run_distance import (
+from .relation.run_distance import (
     ComparedSystems,
     CostTracker,
     FiniteDistance,
@@ -475,48 +503,76 @@ from .run_distance import (
     register_distance_reader,
     relation_distance,
 )
-from .sample_check import SystemFromSamples
-from .sampling import (
-    ANY_TRUE_TRANSITIONS,
-    ANY_TRUE_TRANSITIONS_READ,
-    INDEPENDENT_DRAWS,
-    DataNeeds,
-    ImageLaw,
-    PerCellLaw,
-    ProductLaw,
-    SampleLimitExceeded,
-    SampleMeter,
-    Sampling,
-    SamplingScheme,
-    SetLaw,
-    TooFewSamples,
-    UnknownConstants,
-    register_sampling_scheme,
-    require,
-    sampling_schemes,
+from .system.constants import (
+    ConsistentConstants,
+    ConstantPieces,
+    ConstantScope,
+    ParametricSystem,
+    consistent_constants,
+    constant_scopes,
+    for_each_piece,
+    register_constant_scope,
+    split_box,
 )
-from .semiexplicit import NotIndexOneError, SemiExplicitSystem, unique_algebraic_solution
-from .sensors import NoisySensor, SensedAbstraction, reading_ranges, sensed_abstraction
-from .sets import (
-    Box,
-    BoxBounded,
-    BoxSubsets,
-    EmptySet,
-    Enumerable,
-    Euclidean,
-    FiniteSet,
-    IndexSet,
-    IntervalPairs,
-    Sampleable,
-    SetLike,
-    SupportFunction,
-    UnionSet,
+from .system.descriptor import LinearDescriptorSystem, consistent_subspace
+from .system.durations import (
+    Durations,
+    StackedTransitions,
+    duration_choosers,
+    input_durations,
+    keep_clear,
+    register_duration_chooser,
+    step_durations,
+    with_durations,
 )
-from .slope_check import SystemWithSlopes
-from .specifications import TemporalSpecification
-from .statespace import ContinuousTimeSystem, DiscreteTimeSystem, LinearSystem, rk4_step
-from .stepcount import StepCounted, with_step_counter
-from .stochastic import (
+from .system.events import (
+    AnyMoment,
+    ChangeTrigger,
+    EventRule,
+    EventSteps,
+    OracleTubes,
+    RelativeErrorTrigger,
+    SetTrigger,
+    StepTrigger,
+    StepView,
+    event_steps,
+    event_system,
+)
+from .system.exponential import ExponentialOutOfRange, linear_flow, matrix_exponential
+from .system.gaussian_boxes import GridLanding, pair_below, set_probability_bounds
+from .system.hybrid import (
+    AffineReset,
+    HybridInputs,
+    HybridStep,
+    HybridSystem,
+    HybridTime,
+    ModeJump,
+    ModeRegions,
+    StepRule,
+    jump_choosers,
+    register_jump_chooser,
+    register_step_rule,
+    step_rules,
+)
+from .system.maps import ModelMap, SetValuedMap, UnknownMap
+from .system.modes import HeldInput, Modes, PiecewiseSystem, SwitchedSystem
+from .system.noise import (
+    BoxProbability,
+    BoxProbabilityRange,
+    GaussianNoise,
+    IndependentNoise,
+    NoiseLaw,
+    Normal1D,
+    SampledNoise,
+    Uniform1D,
+    UniformNoise,
+    clopper_pearson,
+)
+from .system.polynomial_system import PolynomialFeedback, PolynomialFunction, PolynomialSystem
+from .system.semiexplicit import NotIndexOneError, SemiExplicitSystem, unique_algebraic_solution
+from .system.statespace import ContinuousTimeSystem, DiscreteTimeSystem, LinearSystem, rk4_step
+from .system.stepcount import StepCounted, with_step_counter
+from .system.stochastic import (
     AffineNoise,
     LandingEstimate,
     LandingProbability,
@@ -526,7 +582,7 @@ from .stochastic import (
     StochasticDynamics,
     StochasticSystem,
 )
-from .stochastic_ct import (
+from .system.stochastic_ct import (
     Generator,
     Jump,
     JumpDiffusionSystem,
@@ -535,25 +591,14 @@ from .stochastic_ct import (
     Quadratic,
     joint_system,
 )
-from .supermartingale import (
-    DriftCheck,
-    DriftCondition,
-    LargestOutput,
-    OutputMoment,
-    check_drift,
-    exceedance_bound,
-    mean_bound,
-    output_gain,
-    quadratic_condition,
-)
-from .symmetry import (
+from .system.symmetry import (
     LinearSymmetry,
     PlanarRigidSymmetry,
     SymmetricOracle,
     Symmetry,
     TranslationSymmetry,
 )
-from .systems import (
+from .system.systems import (
     DataDrivenSystem,
     FiniteTransitionSystem,
     GridFiniteSystem,
@@ -563,8 +608,7 @@ from .systems import (
     UnknownSystem,
     with_output,
 )
-from .timed_goals import DeadlineTooShort, TimedFormula, always, eventually, release, until
-from .timedomain import (
+from .system.timedomain import (
     ContinuousTime,
     DiscreteTime,
     EventTime,
@@ -582,39 +626,6 @@ from .timedomain import (
     register_time_scope,
     time_scope,
     time_scopes,
-)
-from .updates import (
-    VERDICT_STATES,
-    DataBasis,
-    DataResponse,
-    UpdateResult,
-    UpdateVerdict,
-    after_update,
-    data_basis,
-    data_responses,
-    register_data_response,
-    row_fingerprints,
-    update_controller,
-    update_reach_avoid,
-    update_safety,
-    with_data,
-)
-from .whole_runs import (
-    RunCount,
-    RunGoal,
-    as_runs,
-    compression_bound,
-    count_bound,
-    count_runs,
-)
-from .zonotope import MeetsBoxes, Zonotope
-from .zonotope_reduction import (
-    ZONOTOPE_REDUCTION_METHODS,
-    eliminate_constraints,
-    reduce_constrained_zonotope,
-    reduce_zonotope,
-    register_zonotope_reduction,
-    zonotope_volume,
 )
 
 __all__ = [
@@ -1221,7 +1232,7 @@ __all__ = [
 
 def __getattr__(name):
     if name == "FiniteSystem":  # deprecated alias (M1 review D6)
-        from .systems import GridFiniteSystem, _warn_finite_system
+        from .system.systems import GridFiniteSystem, _warn_finite_system
 
         _warn_finite_system(3)
         return GridFiniteSystem

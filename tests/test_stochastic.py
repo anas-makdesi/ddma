@@ -32,7 +32,7 @@ from ddma.core import (
     is_discrete_time,
     with_step_counter,
 )
-from ddma.core.abstractions import _same_signature
+from ddma.core.guarantee.abstractions import _same_signature
 
 scipy_stats = pytest.importorskip("scipy.stats")
 

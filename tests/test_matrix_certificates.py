@@ -19,10 +19,10 @@ from ddma.core import (
     barrier_decrease,
     certificate_rules,
     check_certificate,
-    matrix_check,
     register_certificate_rule,
 )
-from ddma.core._exact_matrices import (
+from ddma.core.certificate import matrix_check
+from ddma.core.geometry._exact_matrices import (
     Dyadic,
     _eliminate,
     combine,
@@ -321,7 +321,7 @@ def test_elimination_against_numpy():
 def test_least_diagonal():
     """Two columns with the angle 60 degrees, X = [1 0.5; 0.5 1]: 1.5 each. Three in a plane at
     120 degrees, X = 1.5 I - 0.5 (ones): the largest eigenvalue is 1.5, row sums give 2."""
-    from ddma.core.matrix_check import _least_diagonal
+    from ddma.core.certificate.matrix_check import _least_diagonal
 
     Z = np.array([[1.0, 0.5], [0.0, math.sqrt(0.75)]])
     assert _least_diagonal(Z, [0, 1, 2]) == pytest.approx([1.5, 1.5])

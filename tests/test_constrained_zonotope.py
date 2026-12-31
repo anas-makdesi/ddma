@@ -207,7 +207,7 @@ def test_emptiness_needs_a_proof(monkeypatch):
         assert E.is_empty() and E.factor_bounds() is None
         assert not E.meets_boxes([[-np.inf] * 2], [[np.inf] * 2])[0]
     # no proof, no "empty"
-    import ddma.core.constrained_zonotope as module
+    import ddma.core.geometry.constrained_zonotope as module
 
     monkeypatch.setattr(module, "_separating_row", lambda *a: None)
     assert not ConstrainedZonotope([0], [[1]], [[1]], [3.0]).is_empty()
@@ -270,7 +270,7 @@ def test_membership_needs_the_best_row():
 
 def test_membership_when_the_solver_fails(monkeypatch):
     """No proof, no "no"."""
-    import ddma.core.constrained_zonotope as module
+    import ddma.core.geometry.constrained_zonotope as module
 
     Z = ConstrainedZonotope([0.0], [[1.0]])
     assert not Z.contains([2.0])
@@ -459,7 +459,7 @@ def test_box_hull_of_a_point_like_set():
 def test_box_hull_is_a_bound_whatever_the_solver_says(monkeypatch):
     import scipy.optimize
 
-    import ddma.core.constrained_zonotope as cz
+    import ddma.core.geometry.constrained_zonotope as cz
 
     Z = random_cz(np.random.default_rng(2), 2, 5, 2)
     exact = Z.box_hull()

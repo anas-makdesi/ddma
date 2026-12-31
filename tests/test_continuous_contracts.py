@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from ddma.core import Box, ContinuousTime, ContinuousTimeSystem, LinearCoupling, LinearSystem
-from ddma.core.interconnection import interconnect
+from ddma.core.network.interconnection import interconnect
 from ddma.methods.continuous_contracts import (
     InvarianceContract,
     check_invariant_box,

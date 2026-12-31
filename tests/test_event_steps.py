@@ -37,8 +37,8 @@ from ddma.core import (
     time_scope,
     with_clock,
 )
-from ddma.core.intersample import register_speed_bound
-from ddma.core.oracles import build_oracle_abstraction
+from ddma.core.bound.oracles import build_oracle_abstraction
+from ddma.core.guarantee.intersample import register_speed_bound
 from ddma.methods.durations import stack_durations
 from ddma.methods.event_steps import EventGridAbstraction, build_event_abstraction
 from ddma.methods.interval_reachability import MonotoneReachability

@@ -1,4 +1,4 @@
-"""The matrix exponential, the covariance and the drift (ddma.core.exponential)."""
+"""The matrix exponential, the covariance and the drift (ddma.core.system.exponential)."""
 
 import re
 from math import lgamma

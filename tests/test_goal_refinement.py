@@ -11,7 +11,7 @@ from test_stochastic_synthesis import CONDITIONS, on_labels, random_model
 import ddma
 from ddma import core
 from ddma.benchmarks import bistable_switch as switch
-from ddma.core.unlimited import highest_reach
+from ddma.core.goal.unlimited import highest_reach
 from ddma.methods.goal_refinement import _halve, _path_mass, answer_goal, split_scores
 from ddma.synthesis import stochastic
 from ddma.synthesis.stochastic import automaton_probability, extreme_runs

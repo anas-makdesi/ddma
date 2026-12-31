@@ -57,10 +57,10 @@ from typing import Any
 import numpy as np
 
 from ..core import Box
-from ..core.goals import ask_carry_over
-from ..core.guarantees import Assumption, Citation, Guarantee, RelationHolds
-from ..core.relations import BallWitness, Distance, Precision, Relation
-from ..core.sets import FiniteSet
+from ..core.geometry.sets import FiniteSet
+from ..core.guarantee.guarantees import Assumption, Citation, Guarantee, RelationHolds
+from ..core.relation.goals import ask_carry_over
+from ..core.relation.relations import BallWitness, Distance, Precision, Relation
 from .incremental_stability import (
     IncrementalCertificate,
     SafetyController,
@@ -635,7 +635,7 @@ class InterfaceModel(SymbolicModel):
         :attr:`guarantee`. ``system`` must be the recorded system; this is not checked. Default: an
         :class:`~ddma.core.UnknownSystem` on the model's domain with its input set."""
         from ..core import UnknownSystem
-        from ..core._views import lattice_as_abstraction
+        from ..core.guarantee._views import lattice_as_abstraction
 
         if system is None:
             if self.input_set is None:
@@ -828,7 +828,7 @@ class InterfaceSafetyController(SafetyController):
     @property
     def guarantee(self) -> Guarantee:
         """Safety from every state in :meth:`contains`, depending on the model's guarantee."""
-        from ..core.guarantees import SpecificationSatisfied
+        from ..core.guarantee.guarantees import SpecificationSatisfied
 
         return Guarantee(
             SpecificationSatisfied("safety"),

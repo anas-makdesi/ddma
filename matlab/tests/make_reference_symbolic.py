@@ -23,7 +23,7 @@ INPUTS = np.array([[0.0, 0.0], [0.3, 0.0], [0.0, -0.3]])
 
 def flow_matrices():
     """P = e^{A tau}, G = int_0^tau e^{A s} ds (numpy only)."""
-    from ddma.core.exponential import linear_flow
+    from ddma.core.system.exponential import linear_flow
 
     P, _, G = linear_flow(A, TAU, c=np.eye(2))
     return P, G

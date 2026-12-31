@@ -21,11 +21,11 @@ Majumdar, Mallik, Schmuck and Soudjani [majumdar2024symbolic], Sec. 6, add the i
 
 import numpy as np
 
-from ..core.automata import read_hoa
-from ..core.noise import GaussianNoise
-from ..core.sets import Box, FiniteSet
-from ..core.statespace import DiscreteTimeSystem
-from ..core.stochastic import StochasticSystem
+from ..core.geometry.sets import Box, FiniteSet
+from ..core.goal.automata import read_hoa
+from ..core.system.noise import GaussianNoise
+from ..core.system.statespace import DiscreteTimeSystem
+from ..core.system.stochastic import StochasticSystem
 from ._record import Benchmark, Source, Specification
 from .random_linear import PROBABILISTIC
 

@@ -17,7 +17,7 @@ through ddma's file protocol inside MATLAB's licensed `run-command`, script
 
 CORA and JuliaReach compute sets that contain the reachable set of a continuous-time system
 from a set of initial states. ddma uses them as **successor oracles** (the protocol of
-{mod}`ddma.core.oracles`, introduced with [interval reachability](meyer2021interval.md)): for a
+{mod}`ddma.core.bound.oracles`, introduced with [interval reachability](meyer2021interval.md)): for a
 cell $[\underline x, \overline x]$ and an input point $u$ held over one period $\tau$, the
 tool's set at the time point $\tau$ is replaced by its box hull. CORA's default in ddma is
 conservative linearization (`alg = "lin"`) with time step $\tau/10$, 4 Taylor terms,
@@ -60,7 +60,7 @@ Which disturbance signals a box covers depends on the tool:
 
 ## Abstraction and relation
 
-As for every oracle ({func}`ddma.core.oracles.build_oracle_abstraction`): on a grid of closed
+As for every oracle ({func}`ddma.core.bound.oracles.build_oracle_abstraction`): on a grid of closed
 cells $q$ and input points $p$, the successors of $(q, p)$ are the cells that meet the
 oracle's box; a pair whose box leaves $X$ is disabled. If the box contains $x(\tau)$ for all
 $x(0) \in q$ and the covered disturbances, "$x$ lies in $q$" is a feedback refinement

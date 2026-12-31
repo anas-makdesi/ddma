@@ -1,4 +1,4 @@
-"""Order reduction of zonotopes and constrained zonotopes (ddma.core.zonotope_reduction).
+"""Order reduction of zonotopes and constrained zonotopes (ddma.core.geometry.zonotope_reduction).
 
 Soundness (the reduced set contains the original) is checked through support functions in
 random directions; for constrained zonotopes also against the H-polytope of the original.
@@ -27,7 +27,7 @@ from ddma.core import (
     register_zonotope_reduction,
     zonotope_volume,
 )
-from ddma.core.zonotope_reduction import factor_intervals, rescale_constrained_zonotope
+from ddma.core.geometry.zonotope_reduction import factor_intervals, rescale_constrained_zonotope
 
 pytest.importorskip("scipy")
 
@@ -476,7 +476,7 @@ def test_elimination_of_an_almost_point_stays_small(seed):
 
 def test_rounding_does_not_choose_the_pivot():
     """Entries that are equal up to rounding: the first one is the pivot, in both orders."""
-    from ddma.core.zonotope_reduction import _rref
+    from ddma.core.geometry.zonotope_reduction import _rref
 
     A = np.array([[0.5, 1.0, -1.0, 0.3], [0.2, 0.7, 0.4, 0.7]])
     b = np.array([0.1, -0.2])

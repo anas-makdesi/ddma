@@ -38,10 +38,10 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..core.behaviours import Signal, SymbolOutput
-from ..core.finite_stochastic import MarkovTransitions
-from ..core.random_abstraction import FiniteStochasticSystem
-from ..core.sets import FiniteSet
+from ..core.finite_model.finite_stochastic import MarkovTransitions
+from ..core.finite_model.random_abstraction import FiniteStochasticSystem
+from ..core.geometry.sets import FiniteSet
+from ..core.relation.behaviours import Signal, SymbolOutput
 
 __all__ = [
     "BehaviourDistance",

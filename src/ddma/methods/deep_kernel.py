@@ -40,7 +40,7 @@ from collections.abc import Sequence
 import numpy as np
 
 from ..core import Box, DiscreteTimeSystem, FiniteSet, GaussianNoise, StochasticSystem
-from ..core.guarantees import Assumption, Citation
+from ..core.guarantee.guarantees import Assumption, Citation
 from ..numerics.gaussian_process import GaussianProcess
 
 __all__ = [

@@ -22,7 +22,7 @@ from ddma.core import (
     ReadingModel,
     SetValuedTransitions,
 )
-from ddma.core.finite_stochastic import ShiftedTransitions
+from ddma.core.finite_model.finite_stochastic import ShiftedTransitions
 from ddma.synthesis.noisy_readings import _undominated, reach_avoid_plan, safety_plan
 
 A, B, OUT, LOST = range(4)

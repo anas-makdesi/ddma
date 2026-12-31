@@ -32,7 +32,7 @@ import sys
 import numpy as np
 
 from ddma.core import Box, ParametricSystem, UnknownConstants, consistent_constants, for_each_piece
-from ddma.core.sets import widen
+from ddma.core.geometry.sets import widen
 from ddma.methods.mixed_monotone import safety_controller
 from ddma.methods.symbolic import build_box_abstraction
 

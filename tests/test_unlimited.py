@@ -1,4 +1,4 @@
-"""Finite stochastic models without a time limit (ddma.core.unlimited, R-0095)."""
+"""Finite stochastic models without a time limit (ddma.core.goal.unlimited, R-0095)."""
 
 import itertools
 from fractions import Fraction
@@ -15,7 +15,7 @@ from ddma.core import (
     StochasticTransitions,
     as_finite,
 )
-from ddma.core import unlimited as module
+from ddma.core.goal import unlimited as module
 
 
 def intervals(moves, n, m=1):

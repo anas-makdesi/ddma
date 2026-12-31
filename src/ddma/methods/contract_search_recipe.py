@@ -20,7 +20,7 @@ from ..catalogue._helpers import _needs, _summary
 from ..catalogue._knowledge import knowledge
 from ..comparison._core import register
 from ..core import Box, Citation, LinearSystem, split_system
-from ..core.builders import NoRecord, Scope
+from ..core.guarantee.builders import NoRecord, Scope
 from .contract_search import LONG, SOURCE, LinearNetwork, find_contracts
 
 #: the settings tried; ``k`` is given as a multiple of the largest state dimension of a part

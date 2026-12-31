@@ -27,9 +27,9 @@ from ..catalogue._reach import _avoid_boxes
 from ..catalogue._records import concrete_of
 from ..comparison._core import register
 from ..core import Box, Citation, SwitchedSystem, is_discrete_time
-from ..core.builders import Scope
-from ..core.exponential import ExponentialOutOfRange
-from ..core.sets import FiniteSet
+from ..core.geometry.sets import FiniteSet
+from ..core.guarantee.builders import Scope
+from ..core.system.exponential import ExponentialOutOfRange
 
 MAX_N_X = 4
 MAX_POINTS = 2_000_000

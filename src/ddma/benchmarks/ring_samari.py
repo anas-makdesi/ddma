@@ -15,7 +15,7 @@ number).
 
 import numpy as np
 
-from ..core.statespace import DiscreteTimeSystem
+from ..core.system.statespace import DiscreteTimeSystem
 from ._record import Benchmark, Box, Source, Specification
 
 N_RING = 10

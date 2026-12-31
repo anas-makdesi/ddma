@@ -30,7 +30,8 @@ from collections.abc import Callable, Sequence
 import numpy as np
 
 from ..core import Assumption, Guarantee, SpecificationSatisfied
-from ..core.durations import (
+from ..core.finite_model.finite import ExplicitTransitions, as_finite
+from ..core.system.durations import (
     DURATION_SOURCE,
     MOVE_MARGIN_RESULT,
     STACK_RESULT,
@@ -38,7 +39,6 @@ from ..core.durations import (
     StackedTransitions,
     keep_clear,
 )
-from ..core.finite import ExplicitTransitions, as_finite
 from .symbolic import FRR_SOURCE, GridAbstraction
 
 __all__ = [
@@ -83,7 +83,7 @@ class DurationGridAbstraction(GridAbstraction):
         (`janssens2025agile`, Thm. 1; R-0073), given the assumptions of every part (one
         growth bound or box image per duration). With :func:`clear_between_instants` the
         time scope says that results also hold between the chosen instants (R-0074, new)."""
-        from ..core.timedomain import SampledFrom, TimeScope
+        from ..core.system.timedomain import SampledFrom, TimeScope
 
         g0 = super().guarantee
         link = getattr(getattr(self.concrete, "time", None), "sampled_from", None)
@@ -187,7 +187,7 @@ def stack_durations(
     (``result.parts``).
     """
     from .. import FinitePointPartition
-    from ..core.relations import CellInputs, Relation
+    from ..core.relation.relations import CellInputs, Relation
 
     parts = list(parts)
     if isinstance(durations, Durations):  # its values are sorted: parts in that order
@@ -320,7 +320,7 @@ def build_duration_abstraction(
 def _cells_meeting(abst, S) -> np.ndarray:
     """Cells of ``abst`` (closed boxes) that meet the set ``S`` (a box, a union of boxes or
     an empty set)."""
-    from ..core.sets import Box, EmptySet, UnionSet
+    from ..core.geometry.sets import Box, EmptySet, UnionSet
 
     if isinstance(S, EmptySet):
         return np.zeros(abst.n_states, bool)
@@ -339,7 +339,7 @@ def _cells_meeting(abst, S) -> np.ndarray:
 
 def _boxes(S) -> list:
     """The boxes of a box or union of boxes (empty for None or an empty set)."""
-    from ..core.sets import Box
+    from ..core.geometry.sets import Box
 
     if S is None:
         return []
@@ -358,7 +358,7 @@ def clear_between_instants(continuous_system, X, avoid, *, stay_in=None):
     Prop. 3, and R-0065, with each step's own length: R-0074, new).
 
     - ``continuous_system``: the continuous-time record (its speed bound,
-      :func:`ddma.core.intersample.speed_bound`, must be known);
+      :func:`ddma.core.guarantee.intersample.speed_bound`, must be known);
     - ``X``: a box of states that contains the grid's domain (where the steps start;
       checked);
     - ``avoid``: a box or union of boxes; ``stay_in``: a box (optional). On a grid with
@@ -368,13 +368,13 @@ def clear_between_instants(continuous_system, X, avoid, *, stay_in=None):
       input set is their box for a smaller margin.
 
     The rule raises ``ValueError`` when no finite speed bound is known. It keeps the margins
-    it used (``keep.margins``, duration -> :class:`ddma.core.intersample.SpeedMargin`), and
-    :func:`build_duration_abstraction` calls ``keep.finish(result)``, which records in the
+    it used (``keep.margins``, duration -> :class:`ddma.core.guarantee.intersample.SpeedMargin`),
+    and :func:`build_duration_abstraction` calls ``keep.finish(result)``, which records in the
     result's guarantee that results hold between the chosen instants
     (:attr:`DurationGridAbstraction.between_samples`).
     """
-    from ..core.intersample import grow, speed_margin, walls
-    from ..core.sets import Box
+    from ..core.geometry.sets import Box
+    from ..core.guarantee.intersample import grow, speed_margin, walls
 
     margins = {}
 
@@ -412,7 +412,7 @@ def clear_between_instants(continuous_system, X, avoid, *, stay_in=None):
 
 def _between_guarantee(margins) -> Guarantee:
     """The guarantee "results also hold between the chosen instants" (R-0074, new)."""
-    from ..core.intersample import SPEED_MARGIN_RESULT, SPEED_MARGIN_SOURCES
+    from ..core.guarantee.intersample import SPEED_MARGIN_RESULT, SPEED_MARGIN_SOURCES
 
     parts = "; ".join(f"tau = {t:g}: {m.describe()}" for t, m in sorted(margins.items()))
     return Guarantee(

@@ -13,7 +13,7 @@ import pytest
 
 from ddma import core
 from ddma.comparison import codecs
-from ddma.core.rectangular import ClippedGrid, RectangularPartition
+from ddma.core.finite_model.rectangular import ClippedGrid, RectangularPartition
 from ddma.methods import memoryless_concretization as mc
 from ddma.methods.jacobian_image import JacobianBoundImage, build_jacobian_bound_abstraction
 

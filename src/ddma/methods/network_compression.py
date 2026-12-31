@@ -34,8 +34,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..core.finite import _bad_in_boxes, _summed_area
-from ..core.guarantees import Citation
+from ..core.finite_model.finite import _bad_in_boxes, _summed_area
+from ..core.guarantee.guarantees import Citation
 from .neural_network import NeuralNetwork, fit_network
 from .symbolic import GridAbstraction, _index_boxes
 
@@ -131,7 +131,7 @@ class _Pairs:
 
 
 class OracleBoxes(_Pairs):
-    """The boxes of a successor oracle (:class:`ddma.core.oracles.SuccessorOracle`):
+    """The boxes of a successor oracle (:class:`ddma.core.bound.oracles.SuccessorOracle`):
     ``oracle.box_image`` of each cell and input point. They vary smoothly with the pair,
     which makes them easier to learn than cell indices, and none is stored. This is the
     data of the authors' code (centre and radius of the reachable set), where the paper's
@@ -624,7 +624,7 @@ class CompressedAbstraction(GridAbstraction):
 
     def successor_cells(self, q: int, p: int) -> np.ndarray:
         """Flat indices of the successor cells of ``(q, p)``, sorted."""
-        from ..core.finite import as_finite
+        from ..core.finite_model.finite import as_finite
 
         if not self.lazy:
             return super().successor_cells(q, p)

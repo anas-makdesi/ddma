@@ -47,9 +47,9 @@ from .._deprecation import (
     removed_keywords,
     renamed_keywords,
 )
-from ..core.data import TransitionData, as_transition_arrays
-from ..core.rectangular import RectangularPartition
-from ..core.sampling import ANY_TRUE_TRANSITIONS, ANY_TRUE_TRANSITIONS_READ, TooFewSamples
+from ..core.bound.data import TransitionData, as_transition_arrays
+from ..core.bound.sampling import ANY_TRUE_TRANSITIONS, ANY_TRUE_TRANSITIONS_READ, TooFewSamples
+from ..core.finite_model.rectangular import RectangularPartition
 from ..numerics._reading_error import error_bounds, shifted_points, slope_shift
 from ._bd_components import GrowthComponent, SignMatrixComponent
 from .data_abstraction import affine_bounds
@@ -115,7 +115,7 @@ class BoundedDerivativeModel:
     def guarantee(self):
         """What the model is worth: a :class:`ddma.core.Guarantee` with claim
         ``ModelContainment``, its assumptions and its source (roadmap M1.1)."""
-        from ..core._views import model_guarantee
+        from ..core.guarantee._views import model_guarantee
 
         return model_guarantee(self)
 
@@ -154,7 +154,7 @@ class BoundedDerivativeModel:
 
     def _record(self, X, U, Xn) -> None:
         """Add the fingerprints of transitions the model has just learnt (as a set)."""
-        from ..core.updates import fingerprint_rows
+        from ..core.bound.updates import fingerprint_rows
 
         fp = fingerprint_rows(np.hstack([X, U, Xn]))
         seen = getattr(self, "_seen", None)
@@ -168,7 +168,7 @@ class BoundedDerivativeModel:
         :attr:`guarantee` and :func:`ddma.core.after_update`. None for a model that has
         not recorded its data (one pickled before ddma recorded them): its results are
         then recomputed after new data."""
-        from ..core.updates import DataBasis
+        from ..core.bound.updates import DataBasis
 
         seen = getattr(self, "_seen", None)
         return None if seen is None else DataBasis(seen, "tightens")

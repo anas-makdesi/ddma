@@ -54,8 +54,8 @@ import numpy as np
 import scipy.linalg
 
 from ..core import Citation, Guarantee
-from ..core.exponential import linear_flow
-from ..core.guarantees import Assumption, RelationHolds
+from ..core.guarantee.guarantees import Assumption, RelationHolds
+from ..core.system.exponential import linear_flow
 from ..synthesis.mean_cycle import largest_mean_cycle, smallest_mean_cycle, smallest_mean_cycles
 
 __all__ = [
@@ -301,13 +301,13 @@ class SublevelSet:
 
 
 def _no_input():
-    from ..core.sets import FiniteSet
+    from ..core.geometry.sets import FiniteSet
 
     return FiniteSet([[0.0]])
 
 
 def _counts(loop):
-    from ..core.sets import FiniteSet
+    from ..core.geometry.sets import FiniteSet
 
     return FiniteSet(np.arange(1, loop.max_checks + 1, dtype=float).reshape(-1, 1))
 
@@ -786,7 +786,7 @@ class _StringModel:
 
     def _record(self, concrete, outputs, relation, guarantee, name, parameters):
         from ..core import Abstraction, Method
-        from ..core.systems import FiniteTransitionSystem, PointOutput
+        from ..core.system.systems import FiniteTransitionSystem, PointOutput
 
         abstract = FiniteTransitionSystem(
             self.finite_transitions(), output_space=concrete.output_space,
@@ -800,7 +800,7 @@ class _StringModel:
         return Abstraction(concrete, abstract, relation, (guarantee,), method)
 
     def _relation(self, two_sided: bool = False):
-        from ..core.relations import Equal, Relation
+        from ..core.relation.relations import Equal, Relation
 
         return Relation("simulation", "concrete", Equal(), witness=StringMembership(self),
                         two_sided=two_sided)  # fmt: skip
@@ -1232,7 +1232,7 @@ class MixedTrafficModel(_StringModel):
         """The samples of the mixed controller on :math:`\\{V \\le V_0\\}` as a
         :class:`ddma.core.DiscreteTimeSystem`; the output is the time to the next sample."""
         from ..core import DiscreteTimeSystem
-        from ..core.sets import FiniteSet
+        from ..core.geometry.sets import FiniteSet
 
         h, kbar = self.loop.h, self.loop.max_checks
 

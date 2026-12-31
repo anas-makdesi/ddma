@@ -12,8 +12,8 @@ import pytest
 
 import ddma
 from ddma import core
-from ddma.core.finite_stochastic import IntervalTransitions
-from ddma.core.noise import GaussianNoise, SampledNoise
+from ddma.core.finite_model.finite_stochastic import IntervalTransitions
+from ddma.core.system.noise import GaussianNoise, SampledNoise
 from ddma.methods import sampled_target_abstraction as sta
 from ddma.methods.sampled_target_abstraction import (
     reachable_targets,
@@ -388,7 +388,7 @@ def test_a_state_with_much_larger_numbers(parts):
     system = _system(f=lambda x, u, w=None: np.stack([0 * x[:, 0] + 1e9 + 0.5, x[:, 0] - 1e9], 1))
     slopes = np.array([[0.0, 0], [1, 0]])
     for shift in np.random.default_rng(0).uniform(-0.3, 0.3, 5) / parts:
-        X = core.rectangular.RectangularPartition([1e9 + grid, grid + shift])
+        X = core.finite_model.rectangular.RectangularPartition([1e9 + grid, grid + shift])
         reach = reachable_targets(system, X, slopes, inputs=[[0.0, 0.0]], states=1, max_scale=3)
         lo, hi = reach.boxes()
         assert reach.scale.size
@@ -407,7 +407,7 @@ def test_a_cell_cut_into_many_pieces():
 
     system = _system(f=f, box=core.Box([0, 0], [1, 1]))
     small = np.linspace(-0.51, 0.51, 2) / parts
-    X = core.rectangular.RectangularPartition([[x0, x0 + 1], small])
+    X = core.finite_model.rectangular.RectangularPartition([[x0, x0 + 1], small])
     inputs = np.zeros((parts, 2))
     inputs[:, 0] = x0 + (np.arange(parts) + 0.5) / parts - x0
     slopes = np.array([[0.0, 0], [1, 0]])

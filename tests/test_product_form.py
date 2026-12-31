@@ -16,10 +16,10 @@ from ddma.core import (
     interval_abstraction,
     probability_bounds,
 )
-from ddma.core.finite_stochastic import StochasticTransitions
-from ddma.core.noise import coordinate_range
-from ddma.core.partitions import FinitePointPartition
-from ddma.core.rectangular import RectangularPartition
+from ddma.core.finite_model.finite_stochastic import StochasticTransitions
+from ddma.core.finite_model.partitions import FinitePointPartition
+from ddma.core.finite_model.rectangular import RectangularPartition
+from ddma.core.system.noise import coordinate_range
 from ddma.methods.product_form import (
     MarginalRows,
     MixtureSystem,

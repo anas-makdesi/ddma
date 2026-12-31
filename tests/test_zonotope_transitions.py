@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 
 from ddma.core import Box, MeetsBoxes, Zonotope, has
-from ddma.core.oracles import SetOracle, build_oracle_abstraction, refine_with_sets
+from ddma.core.bound.oracles import SetOracle, build_oracle_abstraction, refine_with_sets
 from ddma.synthesis.controllers import reach_avoid, safety, safety_horizon
 
 scipy = pytest.importorskip("scipy")

@@ -64,9 +64,9 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..core import Box, Citation, Guarantee, Network
-from ..core.finite import DeterministicTransitions
-from ..core.guarantees import Assumption, RelationHolds, SpecificationSatisfied
-from ..core.relations import BallWitness, Distance, InputPoints, Precision, Relation
+from ..core.finite_model.finite import DeterministicTransitions
+from ..core.guarantee.guarantees import Assumption, RelationHolds, SpecificationSatisfied
+from ..core.relation.relations import BallWitness, Distance, InputPoints, Precision, Relation
 from .sampled_bisimulation import (
     SampledSafetyController,
     _cell_index,
@@ -346,8 +346,8 @@ class AgentModel:
 
     def as_abstraction(self, system):
         """The record view for one agent; ``system`` is the agent with the coupling signal as
-        its disturbance (:func:`ddma.core._views.lattice_as_abstraction`)."""
-        from ..core._views import lattice_as_abstraction
+        its disturbance (:func:`ddma.core.guarantee._views.lattice_as_abstraction`)."""
+        from ..core.guarantee._views import lattice_as_abstraction
 
         return lattice_as_abstraction(
             self, system, points=self.points, inputs=self.inputs, name="ddma.sampled_network",
@@ -655,7 +655,7 @@ class NetworkModel:
         """The record of a small network (at most ``max_states`` states times inputs of the product;
         agents with one state each). ``system``: the network, without inputs from outside other
         than the agents' inputs."""
-        from ..core._views import lattice_as_abstraction
+        from ..core.guarantee._views import lattice_as_abstraction
 
         pts, U, succ, eps = self._product(max_states)
         return lattice_as_abstraction(

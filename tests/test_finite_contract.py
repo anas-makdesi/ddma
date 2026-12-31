@@ -1,4 +1,4 @@
-"""The shared finite contract (ddma.core.finite): every form gives the same sets as the
+"""The shared finite contract (ddma.core.finite_model.finite): every form gives the same sets as the
 explicit table and the textbook fixed points, and the synthesis functions read it."""
 
 import numpy as np

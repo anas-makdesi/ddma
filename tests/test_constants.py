@@ -1,4 +1,4 @@
-"""Unknown constants versus disturbances (CR-4): ddma.core.constants."""
+"""Unknown constants versus disturbances (CR-4): ddma.core.system.constants."""
 
 import numpy as np
 import pytest
@@ -17,7 +17,7 @@ from ddma.core import (
     register_constant_scope,
     split_box,
 )
-from ddma.core.timedomain import ContinuousTime
+from ddma.core.system.timedomain import ContinuousTime
 
 T0, F0, F1, F2 = 0.7, 51.0, 1.2567, 0.4342
 X = Box([-50.0, 0.0], [-5.0, 30.0])

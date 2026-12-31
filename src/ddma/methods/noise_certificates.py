@@ -26,12 +26,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..core.certificates import CertificateNotProven
-from ..core.noise import SampledNoise
-from ..core.noise_check import SeldomLeft, _exact_sides, check_with_noise_samples
-from ..core.polynomial_check import set_sides
-from ..core.polynomial_system import PolynomialFunction, PolynomialSystem
-from ..core.sum_of_squares import _run, monomials_up_to, solver_available
+from ..core.certificate.certificates import CertificateNotProven
+from ..core.certificate.noise_check import SeldomLeft, _exact_sides, check_with_noise_samples
+from ..core.certificate.polynomial_check import set_sides
+from ..core.certificate.sum_of_squares import _run, monomials_up_to, solver_available
+from ..core.system.noise import SampledNoise
+from ..core.system.polynomial_system import PolynomialFunction, PolynomialSystem
 from ..numerics.polynomials import Polynomial, as_polynomial, polynomial_variables
 from .polynomial_certificates import _Condition, _unit_sides
 from .scenario_growth import binomial_tail

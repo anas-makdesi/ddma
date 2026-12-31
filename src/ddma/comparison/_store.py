@@ -230,7 +230,7 @@ class GridWinningSet:
         n = len(self.shape)
         self._boxes = None
         if "cell_lo" in self.arrays:  # cells of any size and place: no edges
-            from ..core.multiresolution import BoxPartition
+            from ..core.finite_model.multiresolution import BoxPartition
 
             self._boxes = BoxPartition(self.arrays["cell_lo"], self.arrays["cell_hi"])
             self.edges = None

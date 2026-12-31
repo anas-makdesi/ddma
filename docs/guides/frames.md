@@ -47,7 +47,7 @@ The requirement list of the cones study (R-0051, Sec. 9) maps onto these pieces 
    induced norm of $M^{-1}$ (exact for the usual norm pairs, an upper bound otherwise; see
    {func}`~ddma.core.induced_norm`). Other frames have no general factor.
 6. **Finite contract at index level.** Already true since core change 1
-   ({mod}`ddma.core.finite`): the contract sees only cell numbers, so a grid in any frame
+   ({mod}`ddma.core.finite_model.finite`): the contract sees only cell numbers, so a grid in any frame
    numbers its cells as the grid does.
 7. **Data transform with the frame.** `Frame.transform_data(data)` evaluates only the forward
    maps and records the frame in the sampling record
@@ -88,7 +88,7 @@ All [elementary] unless a source is named.
 ## Labelling cells in a frame
 
 A cell carries the literal "a" only if it lies in the set $A$, and "!a" only if it is disjoint
-from $A$, as for grids ({mod}`ddma.core.labels`). In a frame:
+from $A$, as for grids ({mod}`ddma.core.goal.labels`). In a frame:
 
 - identity and scaled permutation frames: the cells are boxes, and the usual box tests apply;
 - invertible affine frames with a box or polytope $A$: "inside" compares the support function
@@ -118,7 +118,7 @@ monotone abstraction ([makdesi2024datadriven] Thm. 1-3; [makdesi2023thesis] Thm.
 system that is monotone for a simplicial cone $\{x : Mx \ge 0\}$ instead of the orthant:
 
 ```python
-from ddma.core.frames import Frame
+from ddma.core.geometry.frames import Frame
 from ddma.methods.frame_abstraction import FrameSymbolicAbstraction
 
 frame = Frame.linear(M)  # xi = M x

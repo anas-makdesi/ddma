@@ -12,7 +12,7 @@ propositions are open half-spaces :math:`[[\\pi_i]] = \\{x : c_i^\\top x + d_i <
 
 **Generator transition system** :math:`T_g` (Def. 6, :func:`generator_transition_system`).
 States are the full-dimensional cells cut out of :math:`P` by the hyperplanes
-:math:`c_i^\\top x + d_i = 0` (Sec. IV-B; :func:`ddma.core.polytope.arrangement_cells`); a
+:math:`c_i^\\top x + d_i = 0` (Sec. IV-B; :func:`ddma.core.geometry.polytope.arrangement_cells`); a
 cell is labelled with the propositions true inside it. A cell has a self-loop when a
 continuous feedback makes its interior invariant (Cor. 2 of Thm. 2), and an edge to a cell
 with which it shares a facet when a continuous feedback drives every state of it out through
@@ -80,10 +80,10 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..core import Citation, Guarantee
-from ..core.automata import Automaton
-from ..core.builders import _NO_RECORD_KINDS, register_no_record_kind
-from ..core.guarantees import Assumption, SpecificationSatisfied
-from ..core.polytope import arrangement_cells, as_polytope
+from ..core.geometry.polytope import arrangement_cells, as_polytope
+from ..core.goal.automata import Automaton
+from ..core.guarantee.builders import _NO_RECORD_KINDS, register_no_record_kind
+from ..core.guarantee.guarantees import Assumption, SpecificationSatisfied
 
 __all__ = [
     "AffinePolytopeSystem",
@@ -144,7 +144,7 @@ class AffinePolytopeSystem:
         """From a continuous-time :class:`ddma.core.LinearSystem` with a polytope (or box)
         state space and input space and no disturbance input."""
         from ..core import ContinuousTime
-        from ..core.statespace import LinearSystem
+        from ..core.system.statespace import LinearSystem
 
         if not isinstance(system, LinearSystem) or not isinstance(system.time, ContinuousTime):
             raise TypeError("needs a continuous-time ddma.core.LinearSystem")
@@ -155,7 +155,7 @@ class AffinePolytopeSystem:
     def to_system(self, name: str = ""):
         """The system as a continuous-time :class:`ddma.core.LinearSystem`."""
         from ..core import ContinuousTime
-        from ..core.statespace import LinearSystem
+        from ..core.system.statespace import LinearSystem
 
         return LinearSystem(
             A=self.A, B=self.B, c=self.b, state_space=self.P, input_space=self.U,
@@ -348,7 +348,7 @@ class GeneratorTransitionSystem:
     def cells_with(self, formula) -> list[int]:
         """The cells whose label satisfies the Boolean ``formula`` (a
         :class:`ddma.core.Formula` or text) over the proposition names."""
-        from ..core.ltl import parse_ltl
+        from ..core.goal.ltl import parse_ltl
 
         f = parse_ltl(formula) if isinstance(formula, str) else formula
         return [g for g in range(self.n_cells) if f.evaluate(self.label(g))]
@@ -359,8 +359,8 @@ def generator_transition_system(system, C, d, names=None) -> GeneratorTransition
     :class:`AffinePolytopeSystem` or a continuous-time :class:`ddma.core.LinearSystem`) and
     the propositions :math:`c_i^\\top x + d_i < 0` (rows of ``C``, entries of ``d``).
 
-    Cells: :func:`ddma.core.polytope.arrangement_cells`. Shared facets: the neighbour across
-    a facet has the signs of the cell with those of the propositions whose hyperplane
+    Cells: :func:`ddma.core.geometry.polytope.arrangement_cells`. Shared facets: the neighbour
+    across a facet has the signs of the cell with those of the propositions whose hyperplane
     contains the facet flipped (no neighbour when the facet lies on the boundary of
     :math:`P`). Self-loops and edges: the margin LPs of Cors. 1-2 (module docstring), with
     the vertex inputs of Sec. VI kept in ``feedback``."""

@@ -867,7 +867,7 @@ also gives the existence condition $\beta(\varepsilon, \tau) + \mu + \eta/2 < \v
 its symbolic model (Pola and Tabuada 2009, Thm. 4.7, Eq. 4.12).
 
 **Any distance, error ranges and step-indexed precision** (core change "general distance",
-`ddma.core.metrics`). The definitions above use the metric only through condition 2,
+`ddma.core.relation.metrics`). The definitions above use the metric only through condition 2,
 $\rho(H_c(x_c), H_a(x_a)) \le \varepsilon$, so ddma lets $\rho$ be any distance object and
 records with it whether it is symmetric, separates points and satisfies the triangle
 inequality: the definitions read unchanged for a pseudometric (a quadratic norm with a singular
@@ -1070,7 +1070,7 @@ gate closes before the train arrives" speaks of an order of events, which the re
 "The gate closes within 5 minutes" speaks of a duration, which it does not. So the first goal
 carries over and the second does not.
 
-ddma decides this in two steps ({mod}`ddma.core.goals`): a goal **needs** some features
+ddma decides this in two steps ({mod}`ddma.core.relation.goals`): a goal **needs** some features
 ({func}`~ddma.core.goal_needs`), and the table of relation kinds says which features each kind
 **keeps**. {func}`~ddma.core.carry_over` compares the two and answers yes, with the conditions and
 the margin, or no, with the reasons. "No" means that no result is known by which the goal
@@ -1125,7 +1125,7 @@ bool(answer), answer.reasons  # False, and why
 *Random systems.* Between random systems a goal does not carry over for certain. What carries over
 is a bound on its probability: if a controller of the abstraction meets the goal with probability
 at least $p$, the real system meets it with probability at least $p - e$. How large the error $e$
-is depends on the relation (`CarryOver.error`, {data}`~ddma.core.relations.PROBABILITY_ERRORS`):
+is depends on the relation (`CarryOver.error`, {data}`~ddma.core.relation.relations.PROBABILITY_ERRORS`):
 
 | relation | error $e$ | source |
 |---|---|---|
@@ -1175,7 +1175,7 @@ others see the state. See [R-0303](../theory/R-0303.md).
 The model says that the gate is closed at 5.0 s; the real gate is closed at 5.1 s. Compared at the
 same moment, say 5.05 s, one is closed and the other is not. Compared **move by move**, they do the
 same thing and the real one is 0.1 s late. ddma can compare in this second way
-({mod}`ddma.core.delays`): both systems get a clock ({func}`~ddma.core.with_clock`), the time
+({mod}`ddma.core.relation.delays`): both systems get a clock ({func}`~ddma.core.with_clock`), the time
 becomes a part of the output, and two states may be related only if
 
 $$

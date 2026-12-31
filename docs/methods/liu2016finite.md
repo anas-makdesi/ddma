@@ -3,7 +3,7 @@
 **Sources:** `liu2016finite` (Nonlinear Analysis: Hybrid Systems 22, 2016), read in a copy
 of the accepted manuscript on 2026-12-15: Def. 3.1, Thm. 4.1, Thm. 4.2, Sec. 6.
 `reissig2017feedback` (IEEE TAC 62(4), 2017), Sec. VI-B: Thm. VI.4, Cor. VI.5, Example VI.6.
-**Code:** {mod}`ddma.core.measurement`, with {func}`~ddma.core.build_measured_abstraction`,
+**Code:** {mod}`ddma.core.controller.measurement`, with {func}`~ddma.core.build_measured_abstraction`,
 {class}`~ddma.core.BoxMeasurement` and {class}`~ddma.core.MeasuredController`; delays:
 {mod}`ddma.methods.short_delays`. Theory
 register: [R-0075](../theory/R-0075.md), [R-0267](../theory/R-0267.md) (delays). Reproductions:
@@ -119,7 +119,7 @@ Until now every delay counted as a full period: 59.5 %.
 claim `SpecificationSatisfied`. From every state whose first reading falls in a winning
 cell, the loop that reads with errors keeps the specification. The claim holds at
 the sampling instants and is published (R-0075). Between samples, see
-{mod}`ddma.core.intersample`.
+{mod}`ddma.core.guarantee.intersample`.
 
 ## Complexity
 

@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from ddma import core
-from ddma.core.noise import GaussianNoise
+from ddma.core.system.noise import GaussianNoise
 from ddma.methods.policy_training import PolicyOptions, train_policy
 
 ONE = core.Box([-1], [1])

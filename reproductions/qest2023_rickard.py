@@ -35,8 +35,8 @@ from ddma.core import (
     StochasticSystem,
     probability_bounds,
 )
-from ddma.core.noise import GaussianNoise, SampledNoise
-from ddma.core.rectangular import RectangularPartition
+from ddma.core.finite_model.rectangular import RectangularPartition
+from ddma.core.system.noise import GaussianNoise, SampledNoise
 from ddma.methods.jump_abstraction import (
     JumpSystem,
     jump_target_abstraction,

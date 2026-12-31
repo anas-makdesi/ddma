@@ -7,7 +7,7 @@ import pytest
 
 import ddma
 from ddma import core
-from ddma.core.input_vectors import lowest_mean
+from ddma.core.finite_model.input_vectors import lowest_mean
 
 GRID = ddma.RectangularPartition.uniform([-2.0], [2.0], [20])
 SAFE = core.Box([-1.0], [1.0])
@@ -167,8 +167,10 @@ def test_answers_do_not_depend_on_what_was_asked_before(monkeypatch):
     one = core.vector_input_abstraction(system, GRID).abstract.model
     first = [one.best_input(v, states) for v in V]
     again = [one.best_input(v, states) for v in V]
-    monkeypatch.setattr("ddma.core.input_vectors._REMEMBERED", 500)  # hardly any memory
-    monkeypatch.setattr("ddma.core.input_vectors._CHUNK", 100)
+    monkeypatch.setattr(
+        "ddma.core.finite_model.input_vectors._REMEMBERED", 500
+    )  # hardly any memory
+    monkeypatch.setattr("ddma.core.finite_model.input_vectors._CHUNK", 100)
     other = core.vector_input_abstraction(system, GRID).abstract.model
     for v, a, b in zip(V, first, again):
         c = other.best_input(v, states)

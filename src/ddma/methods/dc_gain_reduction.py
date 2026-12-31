@@ -48,9 +48,9 @@ from ..core import (
     RelationHolds,
     SameInput,
 )
-from ..core.statespace import ContinuousTimeSystem, DiscreteTimeSystem, rk4_step
-from ..core.systems import identity_output
-from ..core.timedomain import is_continuous_time
+from ..core.system.statespace import ContinuousTimeSystem, DiscreteTimeSystem, rk4_step
+from ..core.system.systems import identity_output
+from ..core.system.timedomain import is_continuous_time
 
 __all__ = [
     "SteadyStates",

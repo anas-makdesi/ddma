@@ -19,7 +19,7 @@ from ..catalogue._helpers import _needs, _summary, input_points
 from ..catalogue._knowledge import knowledge
 from ..comparison._core import register
 from ..core import Citation
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 
 MAX_N_X = 3
 
@@ -98,7 +98,7 @@ def _run(view, ctx, sampling):
     def rec():
         system = concrete_of(view)
         if system is None:
-            from ..core.systems import UnknownSystem
+            from ..core.system.systems import UnknownSystem
 
             time = view.time if view.time is not None else DiscreteTime()
             try:

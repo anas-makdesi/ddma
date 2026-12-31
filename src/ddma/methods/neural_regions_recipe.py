@@ -33,7 +33,7 @@ from ..catalogue._knowledge import knowledge
 from ..catalogue._records import grid_record, map_record
 from ..comparison._core import register
 from ..core import Citation
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 from .jacobian_image_recipe import _CellImage, _map_applies
 from .neural_abstraction_recipe import _applies, _Boxes, _train
 
@@ -214,7 +214,7 @@ def _regions_map(view, ctx, hidden=(32,), activation="relu", pieces=None):
     version="2",
 )
 def _regions_safety(view, ctx, hidden=(8,), activation="relu", pieces=None):
-    from ..core.oracles import build_oracle_abstraction
+    from ..core.bound.oracles import build_oracle_abstraction
     from .mixed_monotone import safety_controller
 
     k = knowledge(view)

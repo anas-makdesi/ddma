@@ -22,7 +22,7 @@ from ddma.core import (
     time_scope,
     with_durations,
 )
-from ddma.core.timedomain import ContinuousTime
+from ddma.core.system.timedomain import ContinuousTime
 from ddma.methods.durations import (
     DurationGridAbstraction,
     build_duration_abstraction,

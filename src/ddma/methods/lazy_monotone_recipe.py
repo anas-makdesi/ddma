@@ -26,7 +26,7 @@ from ..catalogue._helpers import (
 from ..catalogue._knowledge import knowledge
 from ..comparison._core import register
 from ..core import Citation
-from ..core.builders import Scope
+from ..core.guarantee.builders import Scope
 
 IVANOVA = "ivanova2022lazy"
 

@@ -29,9 +29,9 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..core.abstractions import Abstraction
-from ..core.multiresolution import AdaptiveBoxPartition
-from ..core.random_abstraction import interval_abstraction
+from ..core.finite_model.multiresolution import AdaptiveBoxPartition
+from ..core.finite_model.random_abstraction import interval_abstraction
+from ..core.guarantee.abstractions import Abstraction
 from ..synthesis.pctl import (
     FormulaCheck,
     FormulaSynthesis,

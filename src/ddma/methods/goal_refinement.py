@@ -55,8 +55,8 @@ from ..core import (
     interval_abstraction,
     refinement_map,
 )
-from ..core.automata import Automaton
-from ..core.builders import Scope
+from ..core.goal.automata import Automaton
+from ..core.guarantee.builders import Scope
 from ..synthesis.random_goals import AutomatonBounds, _state_labels, automaton_bounds
 from ..synthesis.stochastic import extreme_runs
 

@@ -52,8 +52,8 @@ from ddma.core import (
     has,
     refine,
 )
-from ddma.core.guarantees import Citation
-from ddma.core.relations import _generic_check
+from ddma.core.guarantee.guarantees import Citation
+from ddma.core.relation.relations import _generic_check
 
 
 @pytest.fixture(autouse=True)
@@ -61,7 +61,7 @@ def _clean_registries():
     """Every registry these tests extend is restored afterwards."""
     from ddma.benchmarks import _record
     from ddma.core import capability as capabilities
-    from ddma.core import relations
+    from ddma.core.relation import relations
 
     saved = (
         dict(relations._REGISTRY),
@@ -345,7 +345,7 @@ def test_cell_membership_on_any_partition():
     wl = CellMembership(L)
     assert wl.abstract_state([2.0]) == 1 and not wl.contains([1.0], 0)
     assert wl.to_dict()["shape"] == [2]
-    assert core.relations.functional_image(wl, [1.0]) is None
+    assert core.relation.relations.functional_image(wl, [1.0]) is None
     with pytest.raises(ValueError, match="dimension"):
         wl.contains([1.0, 2.0], 0)
     assert core.CellInputs(L).to_dict()["shape"] == [2]
@@ -521,7 +521,7 @@ def test_linear_model_keeps_its_disturbance_in_t_sys():
 
 def test_unused_names_still_importable():
     # names other modules may import keep working
-    assert ddma.core.refinement.REFINABLE_KINDS == (
+    assert ddma.core.controller.refinement.REFINABLE_KINDS == (
         "alternating_simulation",
         "feedback_refinement",
     )

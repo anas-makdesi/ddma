@@ -13,7 +13,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
 
-from ..core.guarantees import Citation
+from ..core.guarantee.guarantees import Citation
 
 __all__ = [
     "ACCESS",
@@ -182,7 +182,7 @@ class GuaranteeSummary:
     probability: float = 1.0
 
     def __post_init__(self):
-        from ..core.guarantees import _results
+        from ..core.guarantee.guarantees import _results
 
         object.__setattr__(self, "results", _results(self.results))
         if self.relation_left not in (None, "abstract", "concrete"):

@@ -32,9 +32,9 @@ gives no sampling period and no concrete input bound: :math:`\\tau = 0.05` and
 
 import numpy as np
 
-from ..core.sets import UnionSet
-from ..core.statespace import LinearSystem
-from ..core.timedomain import ContinuousTime
+from ..core.geometry.sets import UnionSet
+from ..core.system.statespace import LinearSystem
+from ..core.system.timedomain import ContinuousTime
 from ._record import Benchmark, Box, FiniteSet, Source, Specification
 
 N_NODES = 9
@@ -98,7 +98,7 @@ def network(name: str = "consensus network (three groups)"):
     output :math:`y_{2i} = x_i`), coupled by :math:`w = M y_2` with :math:`M = -L`. Its
     ``system.rhs`` equals the entry's :math:`-Lx + u` (states and inputs unconstrained;
     the network's output is the stacked :math:`y_2 = x`, the entry's is :math:`y = Cx`)."""
-    from ..core.interconnection import LinearCoupling, interconnect
+    from ..core.network.interconnection import LinearCoupling, interconnect
 
     comps = []
     for i, d in enumerate(subsystems()):

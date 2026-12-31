@@ -12,7 +12,7 @@ from ddma import benchmarks
 from ddma.benchmarks import sirs_epidemic as se
 from ddma.comparison import Budget, compare, knowledge, sampled_entry
 from ddma.core import Box, EventRule, RateFlow, event_steps
-from ddma.core.relations import RelationError
+from ddma.core.relation.relations import RelationError
 from ddma.methods.event_lines import (
     LineTrigger,
     build_line_abstraction,

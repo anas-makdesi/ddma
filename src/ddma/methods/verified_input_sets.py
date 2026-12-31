@@ -41,15 +41,15 @@ from typing import Any
 import numpy as np
 
 from ..core.capability import has
-from ..core.finite_stochastic import IntervalTransitions
-from ..core.guarantees import Citation, Guarantee, ValueBounds
-from ..core.labels import box_tests
-from ..core.noise import BoxProbability, coordinate_least, coordinate_range
-from ..core.rectangular import RectangularPartition
-from ..core.sets import Box
-from ..core.statespace import _checked
-from ..core.stochastic import StochasticSystem
-from ..core.unlimited import lowest_reach
+from ..core.finite_model.finite_stochastic import IntervalTransitions
+from ..core.finite_model.rectangular import RectangularPartition
+from ..core.geometry.sets import Box
+from ..core.goal.labels import box_tests
+from ..core.goal.unlimited import lowest_reach
+from ..core.guarantee.guarantees import Citation, Guarantee, ValueBounds
+from ..core.system.noise import BoxProbability, coordinate_least, coordinate_range
+from ..core.system.statespace import _checked
+from ..core.system.stochastic import StochasticSystem
 
 __all__ = [
     "InputBoxes",
