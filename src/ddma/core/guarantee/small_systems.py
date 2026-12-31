@@ -434,7 +434,8 @@ class LastInputs:
                 Assumption(
                     "equation",
                     "the equation, its constants and the period are exact, and there is no "
-                    "disturbance",
+                    "disturbance; a travel time within a relative 1e-12 of a whole number of "
+                    "periods is that number",
                 ),
                 Assumption(
                     "known_inputs",

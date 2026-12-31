@@ -39,7 +39,7 @@ ddma does not round this away. In every period of 25 s the outlet shows
 
 At the sampling instants it is always the one from five periods ago. So the small system has five states (32 lists), and its error at the instants is again 0. What happens between the instants depends on the goal.
 
-**One point: nothing to do.** Every value that a point shows between two instants is also its value at one of these two instants. "The outlet stays below 50 degrees" at all instants means at all times.
+**One point: nothing to do.** Once the last choices have filled the pipe, every value that a point shows between two instants is also its value at one of these two instants. "The outlet stays below 50 degrees" at all instants means at all times.
 
 **Several points together: look at the later moments too.** Take a tap at 50 m and one at the outlet, and the goal "exactly one of them is hot".
 
@@ -59,7 +59,9 @@ both = pipe.seen_at([50, 110, 40, 100])  # the taps now, and the taps 10 s later
 small_system(both).system.C.shape  # (4, 5)
 ```
 
-A goal about these four outputs covers the whole period here, because the taps change only at the instants (50 m is exactly two periods away) and 10 s after them. In general each point has its own moment. The script `examples/pipe.py` computes the table and checks it with pieces of 1 m that move every second: with the controller for the instants, the goal is true at all instants but only in 80 % of the seconds.
+A goal about these four outputs covers the whole period here, because the taps change only at the instants (50 m is exactly two periods away) and 10 s after them. In general each point has its own moment. And if a tap is so near the inlet that a point would lie at 0 or before it, look from the next instant instead: 10 s after an instant is 15 s before the next one, so taps at 10 m and 50 m need the points 25 m and 65 m (describe the pipe longer if necessary; what lies behind a tap does not change it).
+
+The script `examples/pipe.py` computes the table and checks it with pieces of 1 m that move every second: with the controller for the instants, the goal is true at all instants but only in 80 % of the seconds.
 
 ## What is assumed
 
@@ -68,6 +70,6 @@ A goal about these four outputs covers the whole period here, because the taps c
 - The guarantee speaks of the sampling instants; the two rules above say what this means in between.
 - When the travel time is exactly a whole number of periods, the new water arrives exactly at the instant and counts as arrived. If the water is a little slower than stated, a reading at the instant still shows the choice before it. An uncertain speed is not built in yet.
 
-Whole numbers are recognised from the numbers as you write them: 0.3 m at 0.1 m/s are exactly 3 s. For a number such as one third write `Fraction(1, 3)`.
+Whole numbers are recognised from the numbers as you write them: 0.3 m at 0.1 m/s are exactly 3 s. Computed numbers have small rounding errors, so a travel time within a relative $10^{-12}$ of a whole number of periods counts as whole. If you give all numbers as `Fraction`, nothing is rounded.
 
-The proofs are short and elementary ([R-0391](../theory/R-0391.md)); that a flow is a delay is textbook material (Karafyllis and Krstic 2014, `karafyllis2014relation`, Theorem 3.1). This is Python only, and not in the [comparison](comparison.md): no benchmark there has infinitely many states.
+The proofs are short and elementary ([R-0391](../theory/R-0391.md)); that a flow is a delay is textbook material (Karafyllis and Krstic 2014, `karafyllis2014relation`, Theorem 3.1). This is Python only, and not in the [comparison](comparison.md): no benchmark there has a whole profile as its state.

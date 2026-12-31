@@ -100,6 +100,32 @@ def test_a_later_moment_is_an_earlier_point():
         np.testing.assert_array_equal(pipe.profile_at(x, [50 - t, 110 - t]), later[[49, 109]])
 
 
+def test_a_point_nearer_than_the_moment_is_seen_from_the_next_instant():
+    """Taps at 10 and 50 m, choices that alternate: one tap is hot at every instant, but from 10 s
+    on both show the same. The points 25 and 65 at the next instant tell."""
+    inputs = [15, 60] * 4
+    now = _pipe(65, points=[10, 50, 25, 65])
+    x = RodState([15.0], inputs[:4])
+    assert now.output_map(x).tolist()[:2] == [60, 60 - 45]
+    later = now.output_map(now.step(x, inputs[4]))[2:]
+    np.testing.assert_array_equal(later, _moved(np.zeros(65), inputs, 110)[[9, 49]])
+    assert later[0] == later[1]
+    with pytest.raises(ValueError, match="points must lie"):
+        now.seen_at([10 - 10, 50 - 10])
+
+
+def test_a_limit_at_the_instants_needs_a_pipe_that_has_run():
+    """9 degrees between 90 and 100 m of a pipe of 110 m: never at the outlet at an instant."""
+    pipe, start = _pipe(110), np.zeros(110)
+    start[90:100] = 9
+    inputs = [15] * 6
+    x = pipe.profile(start)
+    for _ in range(5):
+        assert pipe.output_map(x)[0] in (0, 15)
+        x = pipe.step(x, 15)
+    assert _moved(start, inputs, 15)[109] == 9
+
+
 def test_travel_times_are_exact():
     def way(length, speed, period=1):
         p = PipeFlow(length, speed, period, [0, 1])
@@ -108,7 +134,16 @@ def test_travel_times_are_exact():
     assert way(100, 1, 25) == (4, 4) and way(110, 1, 25) == (Fraction(22, 5), 5)
     assert way(0.3, 0.1) == (3, 3) and way(0.7, 0.1) == (7, 7) and way(2.1, 0.3) == (7, 7)
     assert way(1, Fraction(1, 3)) == (3, 3)
-    assert way(1, 1 / 3) == (Fraction(10**16, 3333333333333333), 4)  # a little slower than 1/3
+    assert way(1, 1 / 3) == (3, 3) and way(3 * 0.1, 0.1) == (3, 3)  # rounding errors only
+    tiny = Fraction(1, 10**15)
+    assert way(3 + tiny, 1.0) == (3, 3)  # a float among them
+    assert way(3 + tiny, Fraction(1), Fraction(1)) == (3 + tiny, 4)  # all exact: taken as given
+    ten = PipeFlow(1, 0.1, 1, [0, 1], points=np.linspace(0.1, 1, 10))
+    assert ten.delays == tuple(range(1, 11))
+    assert PipeFlow(0.8, 1, 0.7, [0, 1], points=[0.8 - 0.1]).delays == (1,)
+    x = RodState(np.arange(10.0))
+    np.testing.assert_array_equal(ten.output_map(x), x.start)
+    np.testing.assert_array_equal(ten.output_map(ten.step(x, 1)), [1, *range(9)])
     assert way(100.0001, 1, 25)[1] == 5 and way(1, 1, 25)[1] == 1
     assert _pipe(110, points=[25, 26, 110]).delays == (1, 2, 5)
 

@@ -26,17 +26,22 @@ At the sampling instant :math:`k \\tau` it is thus the choice from :math:`N` per
 110 m needs :math:`N = 5`: the instants show the choice from five periods ago, and 10 s later the
 one from four periods ago arrives. Two consequences (R-0391, elementary):
 
-- *One point:* between two instants a point shows only values that it also has at one of these two
-  instants. A limit that holds at every instant holds at every time.
+- *One point:* once the pipe has run for :math:`N` periods, a point shows between two instants only
+  values that it also has at one of these two instants. A limit that holds at every instant from
+  then on holds at every time.
 - *Several points together:* this is not true for a goal such as "never both hot", because the
   points change at different moments of the period. What the points show :math:`s` later in the
-  period, the points :math:`x - v s` show at the instant. So add those points (:meth:`seen_at`).
+  period, the points :math:`x - v s` show at the instant. So add those points (:meth:`seen_at`). If
+  one of them would lie at the inlet or before it, add the points :math:`x + v (\\tau - s)`
+  instead, all of them: they show it at the next instant (describe a longer pipe if needed).
 
-**Exact numbers.** Whether a travel time is a whole number of periods is decided with the numbers
-as they are written: 0.3 m at 0.1 m/s are 3 s, although 0.3 / 0.1 is below 3 in floating point. Give
-a :class:`~fractions.Fraction` for a number such as 1/3. When the way takes exactly :math:`N`
-periods, the new temperature arrives exactly at the sampling instant and counts as arrived; water
-that is only a little slower than stated would show the choice before it.
+**Whole numbers.** Whether a travel time is a whole number of periods is decided with the numbers
+as they are written: 0.3 m at 0.1 m/s are 3 s, although 0.3 / 0.1 is below 3 in floating point. A
+number that was computed, such as 3 * 0.1 or 1/3, carries a rounding error, so a travel time within
+a relative 1e-12 of a whole number of periods counts as that number. With a
+:class:`~fractions.Fraction` for length (or point), speed and period nothing is rounded. When the
+way takes exactly :math:`N` periods, the new temperature arrives exactly at the sampling instant and
+counts as arrived; water that is only a little slower than stated would show the choice before it.
 
 The class design is new (no published source). Python only.
 """
@@ -58,9 +63,22 @@ from .timedomain import DiscreteTime
 __all__ = ["PipeFlow", "PipeProfiles"]
 
 
+#: a travel time this close (relative) to a whole number of periods counts as whole
+ROUNDING = Fraction(1, 10**12)
+
+
 def _exact(v) -> Fraction:
     """The number as it is written: 0.1 is one tenth, not the binary number next to it."""
     return Fraction(v) if isinstance(v, (int, Fraction)) else Fraction(repr(float(v)))
+
+
+def _whole(q: Fraction, *given) -> Fraction:
+    """``q``, or the whole number next to it when ``q`` was made from a float and is only a
+    rounding error away."""
+    if all(isinstance(v, (int, Fraction)) for v in given):
+        return q
+    n = round(q)
+    return Fraction(n) if n and abs(q - n) <= n * ROUNDING else q
 
 
 @dataclass(frozen=True, eq=False)
@@ -176,11 +194,14 @@ class PipeFlow(_SignatureMixin):
 
     # -- travel times -------------------------------------------------------------------
     def travel_periods(self, point=None) -> Fraction:
-        """The time from the inlet to ``point`` (default: the outlet) in periods, exactly:
-        :math:`x / (v \\tau)`. 22/5 for 110 m at 1 m/s and 25 s: four periods and 0.4 of one."""
+        """The time from the inlet to ``point`` (default: the outlet) in periods,
+        :math:`x / (v \\tau)`: 22/5 for 110 m at 1 m/s and 25 s, four periods and 0.4 of one. Exact,
+        except that it is a whole number when only a rounding error is missing (module
+        docstring)."""
         x = self.length if point is None else point
         self._check_points((x,))
-        return _exact(x) / (_exact(self.speed) * _exact(self.period))
+        way = _exact(x) / (_exact(self.speed) * _exact(self.period))
+        return _whole(way, x, self.speed, self.period)
 
     @property
     def delays(self) -> tuple:
@@ -213,7 +234,7 @@ class PipeFlow(_SignatureMixin):
 
     def profile_at(self, x: RodState, points) -> np.ndarray:
         """The temperatures of the state at any ``points`` in :math:`(0, L]`: an input that has
-        travelled there, or a piece of the start that has moved on. No rounding."""
+        travelled there, or a piece of the start that has moved on."""
         points = (points,) if np.isscalar(points) else tuple(points)
         out = []
         for z in points:
@@ -222,8 +243,9 @@ class PipeFlow(_SignatureMixin):
                 out.append(x.inputs[-ceil(periods)])
                 continue
             moved = x.steps * _exact(self.speed) * _exact(self.period)
-            piece = ceil((_exact(z) - moved) * x.start.size / _exact(self.length)) - 1
-            out.append(x.start[piece])
+            at = (_exact(z) - moved) * x.start.size / _exact(self.length)
+            at = _whole(at, z, self.length, self.speed, self.period)
+            out.append(x.start[min(ceil(at), x.start.size) - 1])
         return np.array(out, float)
 
     def seen_at(self, points) -> PipeFlow:
