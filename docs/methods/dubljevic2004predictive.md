@@ -1,6 +1,6 @@
 # Predictive control of heat-like equations with limits (Dubljevic et al. 2004)
 
-**Source:** `dubljevic2004predictive` (ACC 2004, 254-260; read in full on 2026-12-31 through a web reader, from the open copy of the conference proceedings), Eqs. 13-45. The journal version (IJRNC 16, 2006, 749-772, [doi](https://doi.org/10.1002/rnc.1097)) could be read by its abstract only.
+**Source:** `dubljevic2004predictive` (ACC 2004, 254-260; read in full on 2026-12-31 through a web reader, from the open copy of the conference proceedings), Eqs. 13-45. The journal version (`dubljevic2006predictive`) could be read by its abstract only.
 Theory register [R-0403](../theory/R-0403.md) and [R-0346](../theory/R-0346.md).
 **Code:** {mod}`ddma.methods.slow_fast_planning` ({class}`~ddma.methods.slow_fast_planning.ReactionRod`, {class}`~ddma.methods.slow_fast_planning.KeptPatterns`,
 {func}`~ddma.methods.slow_fast_planning.propose_inputs`, {class}`~ddma.methods.slow_fast_planning.LimitPlanner`); reproduction `reproductions/acc2004_dubljevic.py`; tests `tests/test_slow_fast_planning.py`.
@@ -100,7 +100,7 @@ The source gives no holding time, no numbers for its curves and no scale for its
 ## Related work
 
 - Dubljevic et al. 2005 ([Computers and Chemical Engineering 29](https://doi.org/10.1016/j.compchemeng.2005.05.008)) use the same idea for a nonlinear reaction. Not built: ddma has no proven error for it.
-- El-Kebir et al. 2023 ([doi](https://doi.org/10.1016/j.ifacol.2023.10.105)) tighten output limits of nonlinear equations by an error of the linear, discretized model (read by abstract).
-- For large systems with finitely many states: Löhning et al. 2014 ([doi](https://doi.org/10.1016/j.jprocont.2014.07.006), title and references only), [Lorenzetti et al. 2022](https://arxiv.org/abs/2012.03384), [Köhler et al. 2026](https://arxiv.org/abs/2511.03002).
+- El-Kebir et al. 2023 (`elkebir2023robustly`) tighten output limits of nonlinear equations by an error of the linear, discretized model (read by abstract).
+- For large systems with finitely many states: Löhning et al. 2014 (`lohning2014model`, title and references only), Lorenzetti et al. 2022 (`lorenzetti2022linear`), Köhler et al. 2026 (`kohler2026robust`, by abstract).
 
 Searched on 2026-12-31: the papers that cite the 2006 version (OpenAlex, titles), later papers of the authors, and six web searches. No correction of the source was found. Limits narrowed by a proven error are a known idea, so nothing here is claimed to be new.

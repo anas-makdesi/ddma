@@ -168,6 +168,7 @@ def build_oracle_abstraction(
         successor_sets=successor_sets,
         margin=getattr(oracle, "margin", 0.0),
     )
+    abst.rests_on = tuple(getattr(oracle, "rests_on", ()))
     if store is not None:
         refine_with_sets(abst, store)
         abst.how += "; successor cells: those that also meet the oracle's sets"
