@@ -28,7 +28,16 @@ from typing import Any
 
 import numpy as np
 
-from ..core import Assumption, Box, DiscreteTimeSystem, Guarantee, Uncertainty, UnknownSystem, has
+from ..core import (
+    Assumption,
+    Box,
+    DiscreteTimeSystem,
+    Guarantee,
+    Uncertainty,
+    UnknownSystem,
+    has,
+    is_discrete_time,
+)
 from ..core.bound.dynamics import BoxDynamics
 from ..core.finite_model.rectangular import RectangularPartition
 from ..core.geometry.sets import widen
@@ -60,6 +69,15 @@ def is_model(system) -> bool:
         or (callable(getattr(system, "bounds_at", None)) and hasattr(system, "partition"))
         or has(system, BoxDynamics)
     )
+
+
+def _within(box: Box, space) -> Box:
+    """``box`` cut to a box ``space`` (None: nothing is known, no cut)."""
+    if space is None:
+        return box
+    if not hasattr(space, "lo"):
+        raise ValueError("the system needs boxes of states and inputs")
+    return Box(np.maximum(box.lo, space.lo), np.minimum(box.hi, space.hi))
 
 
 def _pieces(edges, lo, hi):
@@ -112,6 +130,12 @@ class MeasuredLoop:
         if n is None:
             n = c.n_y
         n = int(n)
+        if getattr(m, "measurement_noise", None) is not None:
+            raise ValueError("the system has readings with an error: only exact ones are covered")
+        if hasattr(m, "time") and not is_discrete_time(m):
+            raise TypeError(
+                "needs a system in discrete time, one step per action of the controller"
+            )
         if P is None:
             U = Box(*c.limits)
         else:
@@ -122,6 +146,11 @@ class MeasuredLoop:
                 )
             U = Box(P.lo[n:], P.hi[n:])
         X = Box(np.full(n, -np.inf), np.full(n, np.inf)) if P is None else Box(P.lo[:n], P.hi[:n])
+        # a record of a system says itself which states and inputs it has
+        U, X = (
+            _within(U, getattr(m, "input_space", None)),
+            _within(X, getattr(m, "state_space", None)),
+        )
         limits = self.slopes
         if limits is None:
             limits = getattr(m, "slope_limits", None)
@@ -225,6 +254,12 @@ class MeasuredLoop:
         n = self.n_x
         P = getattr(self.model, "partition", None)
         if P is None:
+            X = self.system.state_space
+            if np.any(lo < X.lo) or np.any(hi > X.hi):
+                raise ValueError(
+                    f"the cells must lie inside the states of the system, {X.lo.tolist()} to "
+                    f"{X.hi.tolist()}"
+                )
             u = commands(np.arange(len(lo)), lo, hi)
             return tuple(np.asarray(v, float) for v in self.model.successor_box(lo, hi, *u))
         if np.any(lo < P.lo[:n]) or np.any(hi > P.hi[:n]):
@@ -310,22 +345,23 @@ class MeasuredLoop:
         if self.slopes is None and getattr(self.model, "g_bounds", None) is not None:
             rest = self.model.g_bounds(x_lo, x_hi, *commands(np.arange(len(lo)), x_lo, x_hi))
         a, b = self.from_corner(lo, hi, J, command, rest)
-        room = self._rounding(x_lo, x_hi)
+        room = self._rounding(x_lo, x_hi, *commands(np.arange(len(lo)), x_lo, x_hi))
+        low, high = low - room, high + room
         if u is None:  # the rounding of the command at the corner
             room = room + loop._rounding(lo, hi)[:, :n]
         return np.maximum(low, a - room), np.minimum(high, b + room)
 
-    def _rounding(self, x_lo, x_hi) -> np.ndarray:
+    def _rounding(self, x_lo, x_hi, u_lo, u_hi) -> np.ndarray:
         """What the rounding of the products of slopes and states can change. It counts when the
         next state is a small difference of large numbers."""
-        P, n = getattr(self.model, "partition", None), self.n_x
-        U = self.system.input_space
-        u_lo, u_hi = (np.broadcast_to(v, (len(x_lo), v.size)) for v in (U.lo, U.hi))
+        P = getattr(self.model, "partition", None)
         J = self._loop._on(np.hstack([x_lo, u_lo]), np.hstack([x_hi, u_hi]))
         J = np.maximum(np.abs(J[0]), np.abs(J[1]))
-        ends = (x_lo, x_hi) if P is None else (P.lo[:n], P.hi[:n])  # the data come from all of it
-        x = np.maximum(np.abs(ends[0]), np.abs(ends[1])) * np.ones_like(x_lo)
-        size = np.hstack([x, np.maximum(np.abs(u_lo), np.abs(u_hi))])
+        if P is None:
+            z_lo, z_hi = np.hstack([x_lo, u_lo]), np.hstack([x_hi, u_hi])
+        else:  # the data come from all of the grid
+            z_lo, z_hi = (np.broadcast_to(z, (len(x_lo), P.ndim)) for z in (P.lo, P.hi))
+        size = np.maximum(np.abs(z_lo), np.abs(z_hi))
         return 4 * _ROUNDING * (J.shape[2] + 2) * np.einsum("kij,kj->ki", J, size)
 
 

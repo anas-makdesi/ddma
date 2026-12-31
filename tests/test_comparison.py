@@ -171,6 +171,7 @@ KNOWN_EMPTY = {
     ),
     # a plain linear feedback (R-0352): a step moves the state by less than a cell of the quick
     # grid, and nothing is left; the best controller of the same grid keeps 0.187
+    ("ddma.given_controller.measured_safety", "jet_engine_lavaei"),
     ("ddma.given_controller.safety", "jet_engine_lavaei"),
     # Mathiesen et al. 2025: the proven error of the quick network (32 x 32, 3000 iterations)
     # is added to the disturbance; 0.33 m on the distance (acc2d_l4dc) and 0.6 to 0.9 on the

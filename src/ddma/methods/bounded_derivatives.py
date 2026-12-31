@@ -609,6 +609,8 @@ class BoundedDerivativeModel:
         than about its cell. ``known=False``: without g. ``output``: this output only, (k,)."""
         x, u = np.atleast_2d(np.asarray(x, float)), np.atleast_2d(np.asarray(u, float))
         Z = np.hstack([x, u])
+        if not np.all(self.partition.contains(Z)):
+            raise ValueError("some points lie outside the partitioned box")
         some = range(self.n_x) if output is None else [output]
         if self.method in ("growth", "lin_growth"):
             ends = [self.components[i][1].point_bounds(Z[:, self.components[i][0]]) for i in some]

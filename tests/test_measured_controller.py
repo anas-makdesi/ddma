@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from ddma import BoundedDerivativeModel, PartitionedSimulatingMap, RectangularPartition
-from ddma.core import Box, ChangeLimit, LinearSystem
+from ddma.core import Box, ChangeLimit, ContinuousTime, DataDrivenSystem, LinearSystem, Uncertainty
 from ddma.methods.given_controller import FinishedController, check_controller, pid_controller
 from ddma.methods.measured_controller import MeasuredImage, MeasuredLoop, _pieces, is_model
 
@@ -95,7 +95,7 @@ def test_corner_rule_is_tighter_than_joined_cells():
     both = loop.image(lo, hi)
     object.__setattr__(loop, "uses_slopes", False)
     joined = loop.image(lo, hi)
-    assert np.all(both[0] >= joined[0]) and np.all(both[1] <= joined[1])
+    assert np.all(both[0] >= joined[0] - 1e-12) and np.all(both[1] <= joined[1] + 1e-12)
     assert np.mean(both[1] - both[0]) < 0.8 * np.mean(joined[1] - joined[0])
 
 
@@ -232,4 +232,53 @@ def test_rounding_far_from_the_origin(shift):
         for k in range(300):
             true = Q(a) * (Q(x[k, 0]) - Q(x[k, 1])) + Q(b) * Q(u[k, 0])
             missed += not Q(lo[k, 0]) <= true <= Q(hi[k, 0])
+        # whole cells: the extremes are at the corners
+        a_lo, a_hi = P.project([0, 1]).cell_boxes(np.arange(16))
+        lo, hi = MeasuredImage(loop, free=True).box_image(a_lo, a_hi, np.ones((16, 1)))
+        for k in range(16):
+            low = Q(a) * (Q(a_lo[k, 0]) - Q(a_hi[k, 1])) + Q(b)
+            high = Q(a) * (Q(a_hi[k, 0]) - Q(a_lo[k, 1])) + Q(b)
+            missed += not (Q(lo[k, 0]) <= low and high <= Q(hi[k, 0]))
     assert missed == 0
+
+
+class Line:
+    """Bounds of x+ = 1.2 x + u without a grid."""
+
+    def successor_box(self, x_lo, x_hi, u_lo, u_hi):
+        return 1.2 * x_lo + u_lo, 1.2 * x_hi + u_hi
+
+
+def test_a_record_says_which_states_inputs_and_readings_it_has():
+    X = Box([-6.0], [6.0])
+    fits = DataDrivenSystem(X, Box([-1.0], [1.0]), model=Line())
+    assert check_controller(fits, CUT, X, [60]).share > 0
+    with pytest.raises(ValueError, match="limits"):
+        check_controller(DataDrivenSystem(X, Box([-0.2], [0.2]), model=Line()), CUT, X, [60])
+    with pytest.raises(ValueError, match="inside the states"):
+        small = DataDrivenSystem(Box([-1.0], [1.0]), Box([-1.0], [1.0]), model=Line())
+        check_controller(small, CUT, X, [60])
+    noise = Uncertainty(support=Box([-0.5], [0.5]))
+    with pytest.raises(ValueError, match="readings"):
+        noisy = DataDrivenSystem(X, X, model=Line(), measurement_noise=noise)
+        check_controller(noisy, CUT, X, [60])
+    with pytest.raises(TypeError, match="discrete time"):
+        check_controller(DataDrivenSystem(X, X, model=Line(), time=ContinuousTime()), CUT, X, [60])
+
+
+def test_a_controller_without_limits_and_a_model_without_a_grid():
+    class Two:
+        def successor_box(self, x_lo, x_hi, u_lo, u_hi):
+            row = lambda x, u: np.stack([0.5 * x[:, 0] + 0.1 * x[:, 1], 0.2 * x[:, 1] + u[:, 0]], 1)  # noqa: E731
+            return row(x_lo, u_lo), row(x_hi, u_hi)
+
+    J = [[0.5, 0.1, 0.0], [0.0, 0.2, 1.0]]
+    soft, X = FinishedController([[0.0, -0.1]]), Box([-1.0, -1.0], [1.0, 1.0])
+    found = check_controller(Two(), soft, X, [10, 10], slopes=(J, J), inputs=None)
+    assert found.share == 1.0
+
+
+@pytest.mark.parametrize("method", METHODS)
+def test_no_point_bounds_outside_the_grid(method):
+    with pytest.raises(ValueError, match="outside"):
+        line(method=method).point_bounds([[8.0]], [[0.0]])
