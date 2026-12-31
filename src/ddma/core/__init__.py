@@ -388,6 +388,7 @@ from .network.contracts import (
     falsify_contracts,
 )
 from .network.interconnection import (
+    Coupling,
     LinearCoupling,
     Network,
     finest_parts,
@@ -614,6 +615,7 @@ from .system.symmetry import (
 )
 from .system.systems import (
     DataDrivenSystem,
+    DirectOutput,
     FiniteTransitionSystem,
     GridFiniteSystem,
     PointOutput,
@@ -916,6 +918,7 @@ __all__ = [
     "cell_set_tests",
     "induced_norm",
     "maps_cone",
+    "Coupling",
     "LinearCoupling",
     "Modes",
     "Network",
@@ -1086,6 +1089,7 @@ __all__ = [
     "GridFiniteSystem",
     "FiniteTransitionSystem",
     "PointOutput",
+    "DirectOutput",
     "ScaledOutput",
     "FunctionalWitness",
     "Guarantee",

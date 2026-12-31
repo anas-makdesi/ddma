@@ -276,7 +276,7 @@ class LinearDescriptorSystem(_PointSystem):
             if self.output_space is self.state_space and not identity_out:
                 object.__setattr__(self, "output_space", None)
         if self.output_map is None and not identity_out:
-            out = _FeedthroughOutput() if np.any(D) else _LinearOutput(C)
+            out = _FeedthroughOutput(C, D) if np.any(D) else _LinearOutput(C)
             object.__setattr__(self, "output_map", out)
         object.__setattr__(self, "_linear_out", not identity_out)
         given_y = self.output_space
@@ -303,10 +303,10 @@ class LinearDescriptorSystem(_PointSystem):
     def output(self, x, u=None):
         """:math:`y = C x + D u` (``u`` required when :math:`D \\neq 0`), or the given
         output map."""
-        if not self._linear_out:
-            return self.output_map(x)
-        if not isinstance(self.output_map, (_LinearOutput, _FeedthroughOutput)):
-            return self.output_map(x)
+        if not self._linear_out or not isinstance(
+            self.output_map, (_LinearOutput, _FeedthroughOutput)
+        ):
+            return super().output(x, u)
         y = np.asarray(x, dtype=float) @ self.C.T
         if np.any(self.D):
             if u is None:

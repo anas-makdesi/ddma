@@ -3909,9 +3909,14 @@ Modes, switched systems and networks (core change 3; see :doc:`../guides/composi
 .. autofunction:: ddma.core.split_system
 .. autofunction:: ddma.core.finest_parts
 .. autoclass:: ddma.core.Network
-   :members: split, join, part, neighbours, own_inputs, component_inputs, check_contracts, to_dict
+   :members: split, join, part, neighbours, own_inputs, component_inputs, linear_system, require_plain, check_contracts, to_dict
 .. autoclass:: ddma.core.LinearCoupling
    :members: bind, to_dict
+.. autoclass:: ddma.core.Coupling
+   :members: bind, to_dict
+.. autoclass:: ddma.core.DirectOutput
+.. automodule:: ddma.core.network.instants
+   :members: evaluation_order
 
 Certificate functions of one system or of two (see :doc:`../guides/certificates`):
 

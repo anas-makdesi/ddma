@@ -346,6 +346,7 @@ def _require_dt(net) -> None:
             "continuous time use ddma.methods.continuous_contracts (Saoud, Girard and Fribourg "
             "2021)"
         )
+    net.require_plain("the check of contracts")
 
 
 def _own_inputs(comp) -> Box:

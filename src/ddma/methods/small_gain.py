@@ -533,6 +533,7 @@ def network_parts(net, J_lo, J_hi) -> tuple:
         raise TypeError("needs a ddma.core.Network (ddma.core.split_system takes a system apart)")
     if not (has(net.system, PointDynamics) and isinstance(net.system.time, DiscreteTime)):
         raise TypeError("needs a network in discrete time without random parts")
+    net.require_plain("a model per part")
     if net.input_index is None:
         raise ValueError("the network does not say which part decides which input (input_index)")
     J = np.maximum(np.abs(np.asarray(J_lo, float)), np.abs(np.asarray(J_hi, float))) != 0

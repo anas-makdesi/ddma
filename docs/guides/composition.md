@@ -71,8 +71,8 @@ al. 2012 as this record, with the same steps.
 ### Networks
 
 Components have point dynamics $x_i^+ = f_i(x_i, u_i, w_i)$ (or vector fields) and numeric
-inputs, and must be Moore: the output is $y_i = H_i(x_i)$ (a `LinearSystem` with
-$D \neq 0$ and a `SwitchedSystem`, whose input is a pair, are refused). Two static couplings give the inputs
+inputs. The output is $y_i = H_i(x_i)$, or $y_i = h_i(x_i, u_i)$ for a controller that reacts at once
+(next section). A `SwitchedSystem`, whose input is a pair, is refused. Two static couplings give the inputs
 from the outputs and the external signals, the control input $u_e \in U_e$ and the
 disturbance $w_e \in W_e$ (in code `v` and `d`):
 
@@ -96,7 +96,7 @@ Eq. (1.20)), with disturbances as labels. `reads="state"` lets couplings read st
 state synchronisation that Tabuada's relation allows (p. 20). ddma does not check that a
 coupling value lies in the component's input set, which Tabuada's transitions require.
 
-Because every component is Moore, no wiring has a delay-free loop: Reissig et al. 2017,
+When every output is $H_i(x_i)$ (the component is Moore), no wiring has a delay-free loop: Reissig et al. 2017,
 Def. III.3 require one system of a closed loop to be Moore for this reason, and add a
 non-blocking condition (Z) that ddma's point systems meet because their successors are
 never empty. `Network.system` is an ordinary system record, so every method that takes a
@@ -110,6 +110,52 @@ The test `test_network_agrees_with_zamani_arcak_interconnection` checks that the
 network with $w = M [h_{21}(x_1); \dots; h_{2N}(x_N)]$ (component outputs $H_i = h_{2i}$,
 their internal input carried on ddma's $w$) is the system that
 `ddma.methods.compositional.interconnect` builds from Zamani and Arcak 2018, Def. 4.1.
+
+### Finished controllers in a network
+
+**A controller that reacts at once.** A tank holds $x$ too much water, and a pump changes it: $\dot x = u$. A PI controller looks at the tank once per second and adds up what it saw:
+
+$$
+u = -(0.5\, x + 0.1\, I), \qquad I^+ = I + x.
+$$
+
+The command $u$ contains the reading $x$ of the same instant, so it is no function of the controller's memory $I$ alone. ddma writes such an output as $y = h(x, u)$: a `LinearSystem` with $D \neq 0$, or any system with a {class}`~ddma.core.DirectOutput`.
+
+**A controller that acts at fixed times.** The tank moves all the time, the controller acts once per second and its command is held in between. From $x = 1$, $I = 0$: the first command is $-0.5$, so after one second $x = 0.5$ and $I = 1$. The next command is $-(0.25 + 0.1) = -0.35$, so then $x = 0.15$ and $I = 1.5$.
+
+```python
+import numpy as np
+from ddma.core import Box, ContinuousTime, LinearCoupling, LinearSystem, interconnect
+from ddma.methods.given_controller import FinishedController
+
+line, nothing = Box([-np.inf], [np.inf]), Box([], [])
+tank = LinearSystem([[0.0]], [[1.0]], line, line, time=ContinuousTime())
+pi = FinishedController(D=[[-0.5]], A=[[1.0]], B=[[1.0]], C=[[-0.1]])
+net = interconnect(
+    [tank, pi.as_system(period=1.0)],
+    names=["tank", "PI"],
+    input_coupling=LinearCoupling(F_y=[[0, 1], [1, 0]]),  # each reads the other
+    input_space=nothing,
+)
+net.system.step([1.0, 0.0], None)  # (0.5, 1)
+net.system.step([0.5, 1.0], None)  # (0.15, 1.5)
+net.linear_system().A  # [[0.5, -0.1], [1, 1]]
+```
+
+{meth}`FinishedController.as_system <ddma.methods.given_controller.FinishedController.as_system>` makes a part out of a PID or a state-space controller, with its limits.
+
+What the network says ([R-0376](../theory/R-0376.md)):
+
+- **It speaks at the instants of the controllers** $t = k\tau$, not between them. Between two instants the continuous-time parts keep acting on each other. The external input and the disturbance are held over a period, as in every sampled system of ddma ({doc}`time`).
+- **The step is exact** (a matrix exponential) when the continuous-time parts and the couplings are linear. Otherwise Runge-Kutta steps approximate it, without a bound on the error, and guarantees say so.
+- All controllers next to continuous-time parts need the same period.
+- {meth}`Network.linear_system <ddma.core.Network.linear_system>` gives a network of linear parts as one `LinearSystem`, which more methods can read. A controller with limits is not linear.
+
+**Loops at the same instant are refused.** Suppose the pump also shook the sensor, so that the tank shows $x + 0.3\, u$. Then the reading needs the command, and the command needs the reading, both now. ddma names the parts of such a loop and stops. Three ways out: put a delay of one step into the loop, if the real parts have one; write the two parts as one system; or, if a link that ddma assumes does not exist, say so. ddma knows the links of linear parts and linear couplings. For your own functions it assumes that everything depends on everything; `depends` of `DirectOutput` and `reads` of {class}`~ddma.core.Coupling` say what is missing. When such a claim gives outputs that do not fit the inputs, the step stops with an error.
+
+Two parts may read each other at the same instant through different channels, as long as no output needs itself.
+
+**Methods that look at one part at a time**, such as contracts, refuse a network in which a part reacts at once. In discrete time, join each controller with what it controls first, and show only the output that the others read: `interconnect([room, pi], outputs=["room"], ...).linear_system()` is one part. Do not do this with parts that act on each other in continuous time: a joined pair counts as sampled, and its output would be held between the instants for the neighbour, which the real one does not do. Wire all of them in one network. `interconnect` refuses a sampled system next to a continuous-time part, but not next to another sampled system.
 
 ### One system taken apart
 
@@ -395,7 +441,8 @@ A controller that sees a neighbour can promise more. `sees={"room 1": ["room 2"]
 | families of abstractions, symmetries (requirements 9, 11) | unaffected: a family is a tuple of records, a symmetry is a change of coordinates of one component | |
 | one abstraction for a network, from small ones that model overlapping sets of states | built for safety outside the core, in {mod}`ddma.methods.overlapping` | Meyer, Girard and Witrant 2018 (`meyer2018compositional`), [R-0158](../theory/R-0158.md) |
 | relations between products (product of feedback refinement relations, product precision under a chosen product metric) | a combination rule per relation kind, with source or proof | to be found; the product metric is part of the space (requirement 13) |
-| mixed time domains in one network | refused today; needs the sampling link (core change "data and sampling") | |
+| mixed time domains in one network | built for one common period (section on finished controllers); controllers with different periods are refused | [R-0376](../theory/R-0376.md) |
+| loops at the same instant that have exactly one solution | refused; a proof of the one solution (for linear parts an invertible matrix) would have to come first | |
 
 ## Pitfalls
 
