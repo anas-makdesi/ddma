@@ -97,6 +97,7 @@ guides/hybrid
 guides/heated-rod
 guides/certificates
 guides/planning
+guides/players
 guides/constants
 guides/implicit
 guides/data
