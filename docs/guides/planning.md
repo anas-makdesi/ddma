@@ -96,6 +96,71 @@ controller.starts.contains([[9.9], [14.0], [20.0], [60.0]])  # False, True, True
 
 "True" is a proof. "False" only says that this planner found no plan: a longer plan, or another rule, may still work.
 
+## Another model at each step
+
+A heater gets weaker, or another car announces what it will do in the next three steps. Then every step of the plan has its own model. A {class}`~ddma.core.SystemSchedule` is a list with one system per step, and one system, `after`, that holds from then on.
+
+A room must stay at 19 °C. The heater adds at least 0.9 degrees in the first minute, 0.89 in the second, and never less than 0.5. A door takes up to 0.7 per minute and is closed after 40 minutes. With the worst heater in every minute, 8 degrees are lost. With a model per minute, 0.2 degrees are left over at the end:
+
+```python
+from ddma.core import SystemSchedule
+
+nothing = Box(np.zeros(0), np.zeros(0))  # no input
+
+
+def room(heater, door):  # x+ = x + (at least the heater) - (0 to door)
+    noise = Box([-door], [1.0])
+    everywhere = Box([-np.inf], [np.inf])
+    return LinearSystem([[1.0]], None, everywhere, nothing, c=[heater], E=[[1.0]], disturbance=noise)
+
+
+least = [0.9 - 0.01 * k for k in range(40)]
+closed = room(0.5, 0.0)
+minutes = SystemSchedule([room(h, 0.7) for h in least], after=closed)
+
+warm = Box([19], [np.inf])
+stays_warm = check_certificate(closed, MaxAffine([[-1.0]], [19.0]), barrier_decrease(0.0))
+low = 19 + np.r_[0, np.cumsum(np.array(least) - 0.7 - 1e-9)]  # 19, 19.2, ..., 21.1, ..., 19.2
+chain = SetPlan([Box([a], [np.inf]) for a in low], [[]] * 40)
+check_plan(minutes, chain, warm, stays_warm).guarantee.claim  # safety, for ever
+```
+
+- **The number of the step counts.** `check_plan(..., first_step=5)` checks a plan that starts at step 5. The same sets can be right at step 0 and wrong at step 5.
+- **The end must be kept by the system of every step after the plan,** not only by the last one. ddma proves the certificate again for each of them. Here the end holds only once the door is closed, so a plan that stops after 39 minutes is refused. The planner must look at least that far ahead.
+- **Without `after`,** nothing is known about later steps, and only the steps of the plan are claimed.
+- **The controller** calls the planner with the state and the number of the step: `planner(x, t)`. `controller.starts` are the safe starts at the present step; they can grow or shrink with time.
+- **New measurements during the run:** `controller.update(schedule)` takes sharper models for the steps to come. The old plan stays in use until there is a new one, because the old models are still true. If they turned out to be wrong, use `keep_plan=False`.
+
+For **another car's announcement**, build one {class}`~ddma.core.Players` per step, with the limits that the other car announced for this step:
+
+```python
+from ddma.core import Players
+
+road = LinearSystem(
+    np.eye(2),
+    [[0.0, 1.0], [1.0, 0.0]],  # gap + (other car), side + (me)
+    Box([-np.inf, 0], [np.inf, 4]),
+    Box([-0.7, -1.4], [0.7, 1.4]),
+)
+
+
+def me(least):  # the other car changes the gap by least to 1.4
+    limits = {"other": Box([least], [1.4])}
+    return Players(road, {"me": [0], "other": [1]}, limits).view("me")
+
+
+start, steer = Box([5.1, 1.0], [5.1, 1.0]), [[0.7]] * 3
+announced = SystemSchedule([me(1.0)] * 3, after=me(-1.4))
+[round(float(S.lo[0]), 6) for S in SetPlan.forward(announced, start, steer).sets]  # 5.1, 6.1, 7.1, 8.1
+[round(float(S.lo[0]), 6) for S in SetPlan.forward(me(-1.4), start, steer).sets]  # 5.1, 3.7, 2.3, 0.9
+```
+
+With the announcement the gap is never below 5.1 m, and I can change lanes. The proof holds as long as the other car does what it announced; the guarantee lists this as the assumption "schedule".
+
+For **models learned from dated measurements** ([changing systems](changing-systems.md)), build one model per step with `valid_dates=(t, t)` and use `DataDrivenSystem(X, U, model=model.on_boxes())`. A model is refused for a step outside of its period. The argument `dates=(d, p)` of the schedule says that step $t$ starts at the date $d + p\,t$.
+
+The statements, and what is not proven, are in [R-0382](../theory/R-0382.md).
+
 ## How a step is proven
 
 | rule | system and input rule | sets | result |
@@ -107,4 +172,4 @@ controller.starts.contains([[9.9], [14.0], [20.0], [60.0]])  # False, True, True
 
 ## Not yet
 
-Sensor errors, random disturbances with a probability, a proof that the state *arrives* somewhere, continuous time between the steps, and planning methods from the literature: ddma has no planner of its own.
+A safe set that differs from step to step, sensor errors, random disturbances with a probability, a proof that the state *arrives* somewhere, continuous time between the steps, and planning methods from the literature: ddma has no planner of its own.

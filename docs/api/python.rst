@@ -31,6 +31,9 @@ Models of systems with bounded derivatives
 
 .. autoclass:: BoundedDerivativeModel
 
+.. autoclass:: ddma.methods.bounded_derivatives.DerivativeBoxes
+   :members: successor_box, guarantee
+
 .. autoclass:: GrowthMap
    :inherited-members:
 
@@ -4016,9 +4019,9 @@ Plans with a proof, and planning again at every step (see :doc:`../guides/planni
 .. autoclass:: ddma.core.PlanEnd
    :members: enter, contains, answer
 .. autoclass:: ddma.core.SafeEnd
-   :members: enter, contains, answer
+   :members: enter, on, contains, answer
 .. autoclass:: ddma.core.PlanningController
-   :members: propose, step, act, reset, starts, guarantee
+   :members: propose, step, act, reset, update, starts, guarantee
 .. autoclass:: ddma.core.PlanningStep
 .. autoexception:: ddma.core.NoSafePlan
 .. autoclass:: ddma.core.PlanExists
@@ -4027,6 +4030,13 @@ Plans with a proof, and planning again at every step (see :doc:`../guides/planni
 .. autofunction:: ddma.core.register_plan_rule
 .. autofunction:: ddma.core.plan_rules
 .. autoclass:: ddma.core.SatisfiedForSteps
+
+Another system at each step (see :doc:`../guides/planning`):
+
+.. automodule:: ddma.core.system.schedule
+   :no-members:
+.. autoclass:: ddma.core.SystemSchedule
+   :members: at, date, end, from_step, last_date, systems, to_dict
 
 Several players, each deciding some of the inputs (see :doc:`../guides/players`):
 

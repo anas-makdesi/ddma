@@ -61,6 +61,7 @@ METHODS = ("two_matrix", "all_matrix", "lin_mono", "growth", "lin_growth")
 __all__ = [
     "METHODS",
     "BoundedDerivativeModel",
+    "DerivativeBoxes",
     "estimate_derivative_bounds",
     "scenario_confidence",
 ]
@@ -591,6 +592,54 @@ class BoundedDerivativeModel:
         lo, hi = self.partition.cell_bounds(idx)
         n = self.n_x
         return self.successor_bounds(idx, lo[:, :n], hi[:, :n], lo[:, n:], hi[:, n:])
+
+    def on_boxes(self, max_cells: int = 100_000) -> DerivativeBoxes:
+        """The same model for boxes of any place and size, as plans need it
+        (:func:`ddma.core.check_plan`): give it to a :class:`~ddma.core.DataDrivenSystem` as its
+        ``model``."""
+        return DerivativeBoxes(self, max_cells)
+
+
+class DerivativeBoxes:
+    """A :class:`BoundedDerivativeModel` that answers for any pair of boxes and not only for cells
+    (:class:`~ddma.core.BoxDynamics`): the box is cut along the cells, and the result is a box
+    around the answers of the parts [elementary]. Outside of the partition nothing is known, and the
+    answer is unbounded. ``max_cells``: a box pair that meets more cells is refused.
+
+    The part inside a cell is used by the method ``"two_matrix"`` only; the other methods give one
+    answer per cell, so there small boxes need small cells."""
+
+    def __init__(self, model: BoundedDerivativeModel, max_cells: int = 100_000):
+        self.model, self.max_cells = model, int(max_cells)
+
+    @property
+    def guarantee(self):
+        """The guarantee of the model, with its dates."""
+        return self.model.guarantee
+
+    def successor_box(self, x_lo, x_hi, u_lo, u_hi) -> tuple:
+        """Rows ``(lo, hi)`` that contain f + g + W over the box pairs."""
+        x_lo, x_hi, u_lo, u_hi = (
+            np.atleast_2d(np.asarray(a, float)) for a in (x_lo, x_hi, u_lo, u_hi)
+        )
+        z_lo, z_hi = np.hstack([x_lo, u_lo]), np.hstack([x_hi, u_hi])
+        if np.any(z_lo > z_hi):
+            raise ValueError("a box must have lo <= hi")
+        P, n = self.model.partition, self.model.n_x
+        lo, hi = np.full((len(z_lo), n), -np.inf), np.full((len(z_lo), n), np.inf)
+        for r in np.flatnonzero(np.all((z_lo >= P.lo) & (z_hi <= P.hi), axis=1)):
+            first, last = (np.ravel(a) for a in P.box_to_cells(z_lo[r : r + 1], z_hi[r : r + 1]))
+            if np.prod(last - first + 1.0) > self.max_cells:
+                raise ValueError(f"the box meets more than {self.max_cells} cells")
+            axes = [np.arange(a, b + 1) for a, b in zip(first, last)]
+            idx = np.stack(np.meshgrid(*axes, indexing="ij"), axis=-1).reshape(-1, len(axes))
+            c_lo, c_hi = P.cell_bounds(idx)
+            c_lo, c_hi = np.maximum(c_lo, z_lo[r]), np.minimum(c_hi, z_hi[r])
+            a, b = self.model.successor_bounds(
+                idx, c_lo[:, :n], c_hi[:, :n], c_lo[:, n:], c_hi[:, n:]
+            )
+            lo[r], hi[r] = np.min(a, axis=0), np.max(b, axis=0)
+        return lo, hi
 
 
 _W_CHUNK = 1_000_000  # step-2 pairs evaluated at once

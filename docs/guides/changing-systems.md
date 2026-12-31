@@ -57,7 +57,7 @@ What the end means:
 - For a goal that must be *reached*, compare the number of steps the controller needs (`controller.value`) with the period. A target that is reached later is not proven.
 - New data (`model.update(..., times=...)`, {func}`~ddma.core.update_safety`) make the model sharper but never move the end. For a later period build a new model from all the data.
 - The derivative bounds must hold at every date of the period, $W$ and the known part $g$ also at the date of every measurement.
-- One model for a long period uses the worst date of the whole period. Plans with a different model for each date are not built yet.
+- One model for a long period uses the worst date of the whole period. A plan can use a model per date instead: give {func}`~ddma.core.check_plan` a {class}`~ddma.core.SystemSchedule` with `model.on_boxes()` for each step ([planning](planning.md), section "Another model at each step").
 
 With the limit 0, or without one, the system is a fixed one. Dates and period are then not used, the result has no end, and every number is as before.
 

@@ -202,6 +202,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0349](R-0349.md) | the largest error of a linear observer, entry by entry, and its estimate as a reading with an error [elementary] | elementary; Apaza-Perez et al. 2021 (`apazaperez2021symbolic`), Thm. 3; Mickelin, Ozay and Murray 2014 (`mickelin2014synthesis`), Defs. 3 to 5; Reissig, Weber and Rungger 2017 (TAC), Sec. VI-B | {class}`~ddma.core.LinearEstimator`, {class}`~ddma.core.BoundedErrorEstimator`, {func}`~ddma.core.build_estimate_abstraction` |
 | [R-0352](R-0352.md) | a finished controller with limits and memory, checked on a grid: slopes of the loop with cut-offs, safe starts with the first memory, and why the best controller of the grid is no limit [elementary] | published method, elementary steps; Reissig, Weber and Rungger 2017 (TAC), Thm. VI.3; Meyer, Devonport and Arcak 2021, Prop. 4.2 | {func}`~ddma.methods.given_controller.check_controller` |
 | [R-0355](R-0355.md) | several players: my goal holds if the others keep their promises, and each of them can keep its promise alone, whatever the rest do; when my controller blocks a promise [elementary] | elementary; Chatterjee, Henzinger and Jobstmann 2008 (`chatterjee2008environment`), Sec. 3; Anand et al. 2023 (`anand2023computing`), Def. 3; Reissig, Weber and Rungger 2017 (TAC), Thm. VI.3 | {class}`~ddma.core.Players`, {func}`~ddma.core.goal_given_promises`, {func}`~ddma.synthesis.players.win_with_promises` |
+| [R-0382](R-0382.md) | plans when every step has its own model or disturbance set: the safe end must be kept by every later system; the rest of a plan stays a plan; plans from an older, still true description stay proven [elementary] | published for linear systems with a changing offset, general form elementary; Bujarbaruah et al. 2019 (`bujarbaruah2019adaptive`), Thm. 1 | {class}`~ddma.core.SystemSchedule`, {func}`~ddma.core.check_plan`, {class}`~ddma.core.PlanningController` |
 
 ## New results (statements kept private until published)
 
@@ -452,4 +453,5 @@ R-0346
 R-0349
 R-0352
 R-0355
+R-0382
 ```

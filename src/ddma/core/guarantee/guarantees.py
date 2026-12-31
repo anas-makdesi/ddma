@@ -741,6 +741,9 @@ class Guarantee:
     - ``dates``: the dates for which this step holds (a :class:`~ddma.core.ValidDates`), for a
       system that changes while it runs; None: no end. A result built on it ends with it: read
       :meth:`valid_dates` of the result, which looks at the whole chain.
+    - ``dates_final``: True when the steps it depends on are used one after the other, each only
+      at a date for which it holds (a plan with another model per step), and this was checked.
+      Then ``dates`` alone counts for this step, not the dates that all of them share.
 
     Assumptions and guarantees shared along a chain are counted once (by identity) by
     :meth:`all_assumptions` and :meth:`overall_confidence`.
@@ -758,6 +761,7 @@ class Guarantee:
     constant_scope: Any = None
     data: Any = None
     dates: Any = None
+    dates_final: bool = False
 
     def __post_init__(self):
         object.__setattr__(self, "results", _results(self.results))
@@ -813,12 +817,15 @@ class Guarantee:
 
     def valid_dates(self):
         """The dates for which the result holds (:class:`~ddma.core.ValidDates`): those that
-        every step of the chain allows. None: no step names an end, the system is taken as one
-        that does not change."""
-        out = None
-        for g in self.chain():
-            if g.dates is not None:
-                out = g.dates if out is None else out.intersect(g.dates)
+        every step of the chain allows (see ``dates_final``). None: no step names an end, the
+        system is taken as one that does not change."""
+        out = self.dates
+        if self.dates_final:
+            return out
+        for g in self.depends_on:
+            d = g.valid_dates()
+            if d is not None:
+                out = d if out is None else out.intersect(d)
         return out
 
     def to_dict(self) -> dict:
