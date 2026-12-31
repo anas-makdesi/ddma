@@ -103,8 +103,8 @@ def _applies(view):
                 "safe starts",
                 "O(N (n_x + n_u)^3) per step of the solver and per direction",
                 Citation("farjadnia2024robust", "problem (12)"),
-                "derived for ddma: one convex program with N (n_x + n_u) unknowns per direction, solved "
-                "step by step in time; 16 directions with two states",
+                "derived for ddma: one convex program with N (n_x + n_u) unknowns per "
+                "direction, solved step by step in time; 16 directions with two states",
             ),
         )
     ),
