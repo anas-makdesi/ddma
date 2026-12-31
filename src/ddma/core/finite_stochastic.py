@@ -315,6 +315,10 @@ class StochasticModel:
         """(|Q|,) bool: the states with an enabled input (default: all)."""
         return np.ones(self.n_states, bool)
 
+    def inputs_at(self, q: int):
+        """The inputs that are enabled in the state ``q``, which can act (default: all)."""
+        return self.input_set
+
     def best_input(self, V, states, near=None, backend: str = "auto") -> BestInput:
         """For each state :math:`q` in ``states`` (increasing, each with an enabled input), an
         input :math:`a` with a large lowest mean :math:`\\min_{\\gamma \\in \\Gamma(q, a)}

@@ -29,15 +29,15 @@ The chances are bounded over each cell, as the intervals of `dinnocenzo2008appro
 they are not multiplied with the landing probabilities.
 
 **Limits.** The model has :math:`M` times as many states as that of one mode. All modes have the
-same dimension and the same cells. Goals without a time limit are
-solved for numbered inputs (``R-0300``)."""
+same dimension and the same cells, and with input vectors the same box of inputs."""
 
 from __future__ import annotations
 
+import copy
 import itertools
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from functools import lru_cache
+from functools import lru_cache, partial
 from typing import Any
 
 import numpy as np
@@ -59,7 +59,7 @@ from .finite_stochastic import (
     _weight_table,
 )
 from .guarantees import Assumption, Citation, Guarantee, RelationHolds
-from .input_vectors import numbered_intervals
+from .input_vectors import _CHUNK, _Pieces, lowest_mean, search_pieces
 from .labels import box_tests
 from .modes import Modes
 from .polytope import Polytope
@@ -949,33 +949,73 @@ class ModeTransitions(StochasticTransitions):
 class ModeVectorTransitions(StochasticModel):
     """The finite model of a system with random modes whose inputs are vectors :math:`(b, u)`: a
     number :math:`b` of a switching action and an input vector :math:`u` of the models ``parts``,
-    one per mode (such as :class:`~ddma.core.VectorInputTransitions`). The states are numbered as in
-    :class:`ModeTransitions`, and the distributions are those of its ``"shared"`` product.
+    one :class:`~ddma.core.VectorInputTransitions` per mode, all with the same box of inputs. States
+    are numbered as in :class:`ModeTransitions`, and the sets of distributions for a given input are
+    those of its ``product``, ``"shared"`` or ``"factored"``.
 
-    ``chances``: bounds ``(lo, hi)`` that broadcast to (M, actions, S, 1, M); every action must be
-    enabled in every mode. For uncertain chances the best input is searched at every corner of their
-    set, and the best one found is taken at its worst corner; ``limit`` says what may have been
-    missed (``R-0284``, item 4). Goals with a time limit only."""
+    - ``chances``: bounds ``(lo, hi)`` that broadcast to (M, actions, S, 1, M);
+    - ``actions``: (M, actions) bool, which switching actions each mode has (default: all);
+    - ``resets``: ``{(z, z'): model}`` of the steps with a reset; needs ``"factored"``.
 
-    def __init__(self, parts: Sequence, chances):
-        self.parts = tuple(parts)
-        self.M, self.S = len(self.parts), self.parts[0].n_states
+    The best :math:`u` is searched for all next modes and all chances together: one number per piece
+    of the box says what the worst chances and the worst landing leave for any input in it
+    (``R-0343``)."""
+
+    def __init__(
+        self, parts: Sequence, chances, product: str = "shared", *, actions=None,
+        resets: Mapping | None = None,
+    ):  # fmt: skip
+        parts, resets = tuple(parts), dict(resets or {})
+        if product not in ModeTransitions.PRODUCTS:
+            raise ValueError(f"product must be one of {ModeTransitions.PRODUCTS}")
+        if resets and product == "shared":
+            raise ValueError("with resets the landing depends on the next mode: use 'factored'")
+        every = (*parts, *resets.values())
+        if not all(hasattr(p, "on_pieces") for p in every):
+            raise TypeError(
+                "every mode needs a model that bounds its probabilities over pieces of the box of "
+                "inputs, such as VectorInputTransitions"
+            )
+        self.M, self.S, self.product = len(parts), parts[0].n_states, product
         self._lo, self._hi = (np.asarray(c, float) for c in chances)
         self.B = self._lo.shape[1]
-        if any(p.n_states != self.S for p in self.parts):
+        if any(p.n_states != self.S for p in every):
             raise ValueError("needs one model per mode, all with the same states")
-        boxes = [p.input_set for p in self.parts]
-        if not all(type(u) is Box and _equal_sets(boxes[0], u) for u in boxes):
+        U = parts[0].input_set
+        if not all(type(p.input_set) is Box and _equal_sets(U, p.input_set) for p in every):
             raise ValueError("all modes need the same box of inputs")
-        if self._lo.shape[3] != 1:
-            raise ValueError("the bounds of the chances must hold for every input vector")
-        if self.M > _MAX_LISTED and np.any(self._hi - self._lo > _ROUNDING):
-            raise ValueError(f"uncertain chances are possible for at most {_MAX_LISTED} modes")
-        U = boxes[0]
-        if self.B == 1:
-            self._inputs = Box(np.append(0.0, U.lo), np.append(0.0, U.hi))
-        else:
-            self._inputs = ProductSet((_numbers_set(self.B), U), ("b", "u"))
+        whole = (self.M, self.B, self.S, 1, self.M)
+        if self._lo.shape != self._hi.shape or any(
+            n not in ((1, full) if i == 2 else (full,))
+            for i, (n, full) in enumerate(zip(self._lo.shape, whole))
+        ):
+            raise ValueError(
+                "chances must have the shape (M, actions, S or 1, 1, M): their bounds must hold "
+                "for every input vector"
+            )
+        on = np.ones((self.M, self.B), bool) if actions is None else np.asarray(actions, bool)
+        if on.shape != (self.M, self.B) or not on.any(axis=1).all():
+            raise ValueError("every mode needs an enabled switching action")
+        self.actions = on
+        uncertain = np.any((self._hi - self._lo)[on] > _ROUNDING)
+        if product == "shared" and self.M > _MAX_LISTED and uncertain:
+            raise ValueError(
+                f"'shared' lists the corners of the chances, for at most {_MAX_LISTED} modes when "
+                "these are uncertain: use 'factored'"
+            )
+        # one set of pieces for all models, so that one search serves them together
+        pieces = _Pieces(U, np.max([p.grid for p in every], axis=0))
+        self.parts = tuple(p.on_pieces(pieces) for p in parts)
+        self.resets = {pair: p.on_pieces(pieces) for pair, p in resets.items()}
+        self._pieces = pieces
+        self._inputs = self._with_actions(np.arange(self.B))
+
+    def _with_actions(self, numbers):
+        U = self.parts[0].input_set
+        if len(numbers) == 1:
+            b = float(numbers[0])
+            return Box(np.append(b, U.lo), np.append(b, U.hi))
+        return ProductSet((FiniteSet(np.asarray(numbers, float)[:, None]), U), ("b", "u"))
 
     @property
     def n_states(self) -> int:
@@ -984,97 +1024,173 @@ class ModeVectorTransitions(StochasticModel):
 
     @property
     def input_set(self):
-        """The vectors :math:`(b, u)`."""
+        """The vectors :math:`(b, u)`, with all switching actions; see :meth:`inputs_at`."""
         return self._inputs
 
+    def inputs_at(self, q: int):
+        """The vectors :math:`(b, u)` with the switching actions of the mode of state ``q``."""
+        return self._with_actions(np.flatnonzero(self.actions[int(q) // self.S]))
+
+    def landing(self, z: int, to: int):
+        """The model that gives the next cell in a step from mode ``z`` to mode ``to``."""
+        return self.resets.get((z, to), self.parts[z])
+
+    # -------------------------------------------------------------- means
     def _chances(self, z, b, s) -> tuple:
         at = z, b, s * (self._lo.shape[2] > 1), 0
         return self._lo[at], self._hi[at]
 
-    def _asks(self, V, states, b):
-        """Per group of the ``states`` with equal chances under the actions ``b``: the entries, the
-        model of the mode, the states in it, and the values :math:`\\sum_{z'} t(z') V(z', \\cdot)`
-        at the corners :math:`t`."""
-        W = V.reshape(self.M, self.S)
-        z, s = np.divmod(np.asarray(states, np.int64), self.S)
-        lo, hi = self._chances(z, b, s)
+    def _corner_values(self, W, z, lo, hi):
+        """For ``"shared"``: ``(entries, values)`` per group of entries with the same mode and
+        chances, with the values :math:`\\sum_{z'} t(z') V(z', \\cdot)` for each corner
+        :math:`t`."""
         for at, i in _groups(z, lo, hi):
             corners = _corners(lo[i], hi[i])
             if not corners:
                 raise ValueError("the bounds of the chances leave no distribution")
-            yield at, self.parts[z[i]], s[at], [t @ W for t in corners]
+            yield at, [t @ W for t in corners]
 
-    def best_input(self, V, states, near=None, backend: str = "auto") -> BestInput:
-        """The best :math:`(b, u)` found, what it guarantees, and a bound for all of them."""
+    def _means(self, V, z, b, s, rows, highest: bool) -> np.ndarray:
+        """The extreme mean of ``V`` per entry, where ``rows(model, entries)`` gives the bounds of
+        the landing probabilities (``R-0343``, item 1). It grows with the lower and falls with the
+        upper bounds for the lowest mean, and the other way round for the highest."""
+        W, sign = V.reshape(self.M, self.S), -1.0 if highest else 1.0
+        lo, hi = self._chances(z, b, s)
+        worst, out = np.maximum if highest else np.minimum, np.empty(z.size)
+        inner = np.empty((z.size, self.M))
+        for m in np.unique(z):
+            at = np.flatnonzero(z == m)
+            own = rows(self.parts[m], at)
+            if self.product == "factored":
+                for to in range(self.M):
+                    reset = self.resets.get((m, to))
+                    bounds = own if reset is None else rows(reset, at)
+                    inner[at, to] = sign * lowest_mean(sign * W[to], *bounds)
+                continue
+            for k, values in self._corner_values(W, z[at], lo[at], hi[at]):
+                bounds = own[0][k], own[1][k]
+                means = [sign * lowest_mean(sign * v, *bounds) for v in values]
+                out[at[k]] = worst.reduce(means)
+        return _weight_mean(inner, lo, hi, highest) if self.product == "factored" else out
+
+    def _range(self, V, z, b, s) -> tuple:
+        """``(top, spread)`` per entry: no mean is larger than ``top``, and an input can change a
+        mean by ``spread`` at most."""
+        W = V.reshape(self.M, self.S)
+        lo, hi = self._chances(z, b, s)
+        if self.product == "factored":
+            top = np.where(hi > 0, W.max(axis=1), -np.inf).max(axis=1)
+            return top, top - np.where(hi > 0, W.min(axis=1), np.inf).min(axis=1)
+        top, spread = np.empty((2, z.size))
+        for at, values in self._corner_values(W, z, lo, hi):
+            top[at] = max(v.max() for v in values)
+            spread[at] = max(np.ptp(v) for v in values)
+        return top, spread
+
+    def _search(self, V, states, near, highest: bool) -> tuple:
+        """``(inputs, mean, limit)`` per state, as for one mode."""
         V, states = self._values(V), np.asarray(states, np.int64)
         near = None if near is None else np.asarray(near, float)[:, 1:]
-        k, m = states.size, self.parts[0].input_set.dim
-        inputs, mean = np.zeros((k, 1 + m)), np.full(k, -np.inf)
-        limit = np.full(k, -np.inf)
+        k, U = states.size, self.parts[0]
+        inputs = np.zeros((k, 1 + U.input_set.dim))
+        mean, limit = np.full(k, -np.inf), np.full(k, -np.inf)
+        zs, ss = np.divmod(states, self.S)
+        tol, budget = (np.array([getattr(p, a) for p in self.parts])[zs] for a in ("tol", "budget"))
         for b in range(self.B):
-            for at, part, s, values in self._asks(V, states, np.full(k, b)):
-                start = None if near is None else near[at]
-                found = [part.best_input(v, s, start, backend) for v in values]
-                limit[at] = np.maximum(limit[at], np.min([f.limit for f in found], axis=0))
-                for f in found:
-                    got = [part.input_mean(v, s, f.inputs, False, backend) for v in values]
-                    got = np.min(got, axis=0)
-                    better = got > mean[at]
-                    mean[at[better]] = got[better]
-                    inputs[at[better], 0], inputs[at[better], 1:] = b, f.inputs[better]
-        return BestInput(inputs, mean, np.maximum(limit, mean))
+            at = np.flatnonzero(self.actions[zs, b])
+            if not at.size:
+                continue
+            z, s, action = zs[at], ss[at], np.full(at.size, b)
+            u = U._start(None if near is None else near[at], at.size)
+
+            def ask(kind, row, piece, z=z, s=s):
+                def rows(model, i):
+                    return model.piece_bounds(kind, s[row[i]], piece[i])
+
+                return self._means(V, z[row], np.full(row.size, b), s[row], rows, highest)  # noqa: B023
+
+            best = self._means(V, z, action, s, lambda m, i: m.bounds(s[i], u[i]), highest)  # noqa: B023
+            top, spread = self._range(V, z, action, s)
+            bound, looked = search_pieces(
+                self._pieces, u, best,
+                partial(ask, "range" if highest else "per_input"), partial(ask, "point"),
+                top=top, room=tol[at] * spread, fixed=(s == self.S - 1) | (spread == 0),
+                budget=budget[at], chunk=max(1, _CHUNK // self.S),
+            )  # fmt: skip
+            limit[at] = np.maximum(limit[at], bound)
+            better = best > mean[at]
+            mean[at[better]] = best[better]
+            inputs[at[better], 0], inputs[at[better], 1:] = b, u[better]
+        return inputs, mean, np.maximum(limit, mean)
+
+    # -------------------------------------------------------------- the solvers' questions
+    def best_input(self, V, states, near=None, backend: str = "auto") -> BestInput:
+        """The best :math:`(b, u)` found, what it guarantees, and a bound for all of them."""
+        return BestInput(*self._search(V, states, near, False))
 
     def highest_mean(self, V, states, near=None, backend: str = "auto") -> np.ndarray:
         """A number that no input, chance and landing law exceeds."""
-        V, states = self._values(V), np.asarray(states, np.int64)
-        near = None if near is None else np.asarray(near, float)[:, 1:]
-        out = np.full(states.size, -np.inf)
-        for b in range(self.B):
-            for at, part, s, values in self._asks(V, states, np.full(states.size, b)):
-                start = None if near is None else near[at]
-                for v in values:
-                    out[at] = np.maximum(out[at], part.highest_mean(v, s, start, backend))
-        return out
+        return self._search(V, states, near, True)[2]
 
-    def _actions(self, inputs) -> np.ndarray:
-        b = inputs[:, 0]
+    def high_input(self, V, states) -> np.ndarray:
+        """The best input found by the search of :meth:`highest_mean`."""
+        return self._search(V, states, None, True)[0]
+
+    def _split(self, states, inputs) -> tuple:
+        """``(z, b, s, u)`` of states and input vectors, checked."""
+        states, inputs = np.asarray(states, np.int64), np.asarray(inputs, float)
+        inputs = inputs.reshape(states.size, 1 + self.parts[0].input_set.dim)
+        z, s = np.divmod(states, self.S)
+        b, u = inputs[:, 0], inputs[:, 1:]
         if not np.all((b == np.round(b)) & (b >= 0) & (b < self.B)):
             raise ValueError("an input does not start with the number of a switching action")
-        return b.astype(np.int64)
+        b = b.astype(np.int64)
+        if not self.actions[z, b].all():
+            raise ValueError("a switching action is not enabled in the mode of its state")
+        if u.size and not np.all(self.parts[0].input_set.contains(u)):
+            raise ValueError("an input is not in the input set")
+        return z, b, s, u
 
     def input_mean(
         self, V, states, inputs, highest: bool = False, backend: str = "auto"
     ) -> np.ndarray:
         """The lowest (``highest``: the highest) mean under given inputs :math:`(b, u)`."""
-        V, inputs = self._values(V), np.atleast_2d(np.asarray(inputs, float))
-        out, worst = np.empty(len(inputs)), np.maximum if highest else np.minimum
-        for at, part, s, values in self._asks(V, states, self._actions(inputs)):
-            u = inputs[at, 1:]
-            out[at] = worst.reduce([part.input_mean(v, s, u, highest, backend) for v in values])
-        return out
-
-    def numbered(self, states, inputs) -> IntervalTransitions:
-        """An interval model that contains the one with these inputs only: the bounds of the chances
-        and of the landing are multiplied. For checks of single pairs."""
-
-        def rows(q, a):
-            z, s = np.divmod(q, self.S)
-            t = self._chances(z, self._actions(a), s)
-            out = np.empty((2, q.size, self.M, self.S))
-            for m in np.unique(z):
-                at = z == m
-                for side, g in enumerate(self.parts[m].bounds(s[at], a[at, 1:])):
-                    out[side, at] = t[side][at][:, :, None] * g[:, None, :]
-            return out.reshape(2, q.size, -1)
-
-        inputs = np.atleast_2d(np.asarray(inputs, float))
-        return numbered_intervals(self.n_states, np.asarray(states, np.int64), inputs, rows)
-
-    def _unlimited(self, goal, free, policy, safety: bool, upper: bool):
-        raise NotImplementedError(
-            "random modes with input vectors are solved for goals with a time limit only; "
-            "use numbered inputs"
+        z, b, s, u = self._split(states, inputs)
+        return self._means(
+            self._values(V), z, b, s, lambda model, i: model.bounds(s[i], u[i]), highest
         )
+
+    # -------------------------------------------------------------- goals without a time limit
+    def numbered(self, states, inputs) -> ModeTransitions:
+        """The model with these inputs only, numbered per state in the order given: the same product
+        of chances and landing, so nothing is lost (``R-0343``, item 3)."""
+        z, b, s, u = self._split(states, inputs)
+        slot, count = np.zeros(z.size, np.int64), np.zeros(self.n_states, np.int64)
+        for i, q in enumerate(z * self.S + s):
+            slot[i], count[q] = count[q], count[q] + 1
+        bounds = np.zeros((2, self.M, 1, self.S, max(int(count.max()), 1), self.M))
+        bounds[:, z, 0, s, slot] = self._chances(z, b, s)
+        mine = [np.flatnonzero(z == m) for m in range(self.M)]
+        return ModeTransitions(
+            None,
+            [part.numbered(s[at], u[at]) for part, at in zip(self.parts, mine)],
+            self.product,
+            chances=tuple(bounds),
+            actions=np.ones((self.M, 1), bool),
+            resets={p: m.numbered(s[mine[p[0]]], u[mine[p[0]]]) for p, m in self.resets.items()},
+        )
+
+    def sharper(self) -> ModeVectorTransitions:
+        """The same model with the more accurate searches of its parts."""
+        other = copy.copy(self)
+        other.parts = tuple(p.sharper() for p in self.parts)
+        return other
+
+    def tidy_inputs(self, inputs) -> np.ndarray:
+        """As :meth:`ddma.core.VectorInputTransitions.tidy_inputs` for :math:`u`."""
+        inputs = np.array(inputs, float)
+        inputs[:, 1:] = self.parts[0].tidy_inputs(inputs[:, 1:])
+        return inputs
 
 
 # ------------------------------------------------------------------ witness and interface
@@ -1257,6 +1373,8 @@ def _checked_parts(system, parts, resets=None) -> tuple:
             raise ValueError("an abstraction was built for another input set than its mode has")
     for (z, _), part in given.items():
         a, b = (p.relation.interface for p in (part, parts[z]))
+        if isinstance(a, SameInput) and isinstance(b, SameInput):
+            continue  # one input vector for both; the model compares the boxes
         if not (
             isinstance(a, CellInputs)
             and isinstance(b, CellInputs)
@@ -1402,7 +1520,8 @@ def random_mode_abstraction(
       or input vectors, or all have that of :func:`~ddma.core.markov_abstraction`;
     - ``product``: how jump and landing are put together, see :class:`ModeTransitions`. Default:
       ``"shared"`` when there are no resets and the chances are the same everywhere, else
-      ``"factored"``, which is faster then and may be a little looser. ``"intervals"`` writes out
+      ``"factored"``, which is faster then and may be a little looser. With input vectors:
+      ``"shared"`` unless there are resets. ``"intervals"`` writes out
       one interval per next state (:meth:`ModeTransitions.to_intervals`): the loosest, for small
       models.
 
@@ -1450,15 +1569,16 @@ def random_mode_abstraction(
         delta = _chain_error(lo, hi, middle, on, deltas)
         lo = hi = middle
     if vectors:
-        if given or not on.all() or asked not in (None, "shared"):
-            raise ValueError(
-                "input vectors need modes without resets, all actions enabled in every mode, and "
-                "product='shared'"
-            )
-        if any(isinstance(m, StochasticTransitions) for m in models):
-            raise ValueError("either all modes have input vectors or none")
-        product = "shared"
-        model, interface = ModeVectorTransitions(models, (lo, hi)), SameInput()
+        if asked == "intervals":
+            raise ValueError("input vectors need product='shared' or 'factored'")
+        after = {k: p.abstract.stochastic_model() for k, p in given.items()}
+        if any(isinstance(m, StochasticTransitions) for m in (*models, *after.values())):
+            raise ValueError("either all modes and resets have input vectors or none")
+        if asked is None:  # one search serves all chances, so "shared" is cheap here
+            listed = system.n_modes <= _MAX_LISTED or np.all((hi - lo)[on] <= _ROUNDING)
+            product = "shared" if listed and not given else "factored"
+        model = ModeVectorTransitions(models, (lo, hi), product, actions=on, resets=after)
+        interface = SameInput()
     else:
         kept = "factored" if product == "intervals" else product
         model = ModeTransitions(
@@ -1476,6 +1596,7 @@ def random_mode_abstraction(
         },
     )
     results = (_RESULT, "R-0096") if kind == KIND else (_CHAIN, _RESULT, "R-0096")
+    results = (*results, "R-0343") if vectors else results
     return _record(
         system, X, model, interface, True, every, f"{product} product; ", method,
         kind=kind, delta=delta, results=results,

@@ -69,7 +69,7 @@ system for this step as a reset: `resets={("works", "broken"): other_system}`.
 The second argument of {func}`~ddma.core.random_mode_abstraction` is a function that abstracts one mode. These work, and are tested with random modes:
 
 - {func}`~ddma.core.interval_abstraction`, also on {class}`~ddma.core.AdaptiveBoxPartition` and with noise from samples;
-- {func}`~ddma.core.vector_input_abstraction` (inputs from a box; no resets) and {func}`~ddma.core.markov_abstraction` (known chances only);
+- {func}`~ddma.core.vector_input_abstraction` (inputs from a box) and {func}`~ddma.core.markov_abstraction` (known chances only);
 - {func}`~ddma.methods.product_form.product_abstraction`, {func}`~ddma.methods.polytopic_abstraction.polytopic_abstraction`,
   {func}`~ddma.methods.polytopic_abstraction.set_valued_abstraction`, {func}`~ddma.methods.wasserstein_abstraction.wasserstein_abstraction`;
 - {func}`~ddma.methods.target_point_abstraction.target_point_abstraction`,
@@ -106,11 +106,40 @@ cool.at(system.state("works", [34.0]))  # 0.610, 0.842
 From 34 degrees with a working fan the controller brings the room to between 20 and 24 degrees, at some time and without ever passing 35 degrees, with probability at least 0.610. One
 thousand simulated runs gave 0.746. With `product="intervals"`, which multiplies the bounds of chance and landing, the number is 0.446. With 240 cells instead of 60 it is 0.721 (0.685 with multiplied intervals).
 
+## A repair, and inputs from a whole interval
+
+The fan of the first example, but now a broken fan can be repaired. The switching action 1 is "repair now". It exists only in the mode "broken", and after it the fan is still broken with chance 0.2 instead of 0.7. The speed of
+the fan may be any number between 0 and 1 ([R-0343](../theory/R-0343.md)).
+
+```python
+def with_repair(z, b, x, u):
+    broken = 0.01 + 0.005 * (x[:, 0] - 20) if z == 0 else np.full(len(x), [0.7, 0.2][b])
+    broken = np.clip(broken, 0, 1)
+    return np.column_stack([1 - broken, broken])
+
+
+has_action = [[True, False], [True, True]]  # rows: modes, columns: actions
+repair = core.ModeChances(2, with_repair, monotone=True, n_inputs=2, enabled=has_action)
+system = core.JumpSystem([room(3.0), room(0.0)], repair, modes=("works", "broken"))
+free = core.random_mode_abstraction(
+    system, lambda mode: core.vector_input_abstraction(mode, grid)
+)
+cool = core.probability_bounds(free, None, target=core.Box([20], [24]), safe=core.Box([15], [35]))
+cool.at(system.state("works", [34.0]))  # 0.892, 0.983
+```
+
+With the repair the room is cooled down from 34 degrees with probability at least 0.892; without it the number was 0.610. If a fan that breaks also warms the room by one degree in that step, add the reset
+`resets={("works", "broken"): warmer}`, where `warmer` is the same room with `c=[6.0]`. The number is then 0.803, and 0.887 of 1000 simulated runs succeeded.
+
+A speed between 0 and 1 pays off when the room must stay in a range. From 23 degrees with a working fan it stays between 21 and 26 degrees for 5 steps with probability at least 0.927, with a fan that is only on or off
+(inputs 0 and 1) with at least 0.868.
+
 ## Limits
 
+- Input vectors: every mode needs the same box of inputs, and temporal goals and costs are not covered yet.
 - The finite model has as many copies of the grid as there are modes. All modes have the same dimension and the same cells.
 - `product="shared"` is a little sharper when the chances depend on the state, and slower: it asks one question per cell. In the example above it changes nothing.
 - Goals without a time limit need a finite model that says which states a run can stay in for ever.
-  {func}`~ddma.methods.target_bundle_abstraction.target_bundle_abstraction` has none, and the other two target methods need `pilot` samples. Input vectors work with a time limit only.
+  {func}`~ddma.methods.target_bundle_abstraction.target_bundle_abstraction` has none, and the other two target methods need `pilot` samples.
 - Refinement loops ({func}`~ddma.methods.goal_refinement.answer_goal`), relations with a distance $\varepsilon > 0$, and random modes in continuous time
   are not covered yet.
