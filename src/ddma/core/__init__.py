@@ -176,6 +176,13 @@ from .controller.refinement import (
     tracking_controller,
 )
 from .controller.sensors import NoisySensor, SensedAbstraction, reading_ranges, sensed_abstraction
+from .controller.small_estimates import (
+    EstimatedEquation,
+    EstimatedStates,
+    RunningEstimate,
+    SeenSmallSystem,
+    see_small_system,
+)
 from .finite_model.factored import FactoredTransitions
 from .finite_model.families import (
     AbstractionFamily,
@@ -647,6 +654,11 @@ __all__ = [
     "SlowPatterns",
     "SmallStarts",
     "SmallSystem",
+    "EstimatedEquation",
+    "EstimatedStates",
+    "RunningEstimate",
+    "SeenSmallSystem",
+    "see_small_system",
     "SmallSystemRule",
     "register_small_system_rule",
     "small_system",

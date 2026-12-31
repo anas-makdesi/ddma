@@ -276,6 +276,8 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0326 | the number of samples for the mean of a function that is linear in its coefficients, when the features are longer than 1 | new, unproven outside ddma (2026-12-28); elementary | {doc}`../methods/wu2026pac` |
 | R-0327 | when no set is kept by the samples, for a system with a drift that keeps the length of the state | new, unproven outside ddma (2026-12-28); elementary | {doc}`../methods/wu2026pac` |
 | R-0340 | a grid model in the middle of a chain of random systems: it shows the centre of each cell, the size of the cells counts in the gap, and a run that leaves the grid counts as failed. Points of cells and sums of errors published (Lavaei et al. 2020, Sec. 6.1, Prop. 3.6) | new as a whole, reviewed (2026-12-31); elementary | {func}`~ddma.core.relation_distance`, {func}`~ddma.core.random_distance`, {func}`~ddma.core.gap_chances`, {func}`~ddma.core.chain_distances` |
+| R-0388 | the small system of R-0263 when the heater is wrong by up to a known limit: a disturbance on the slow patterns, a larger error, an approximate alternating simulation | elementary, reviewed (2026-12-31); not found published in this form | {class}`~ddma.core.HeatedRod` (`heater_error`), {class}`~ddma.core.SlowPatterns` |
+| R-0389 | the slow patterns estimated from few sensors: the equation with its estimator is related to a linear system for the estimate; the best gain for one pattern. The estimator and the grid on it are published (`apazaperez2021symbolic`, `mickelin2014synthesis`) | elementary, reviewed (2026-12-31); not found published for such equations | {func}`~ddma.core.see_small_system` |
 
 ## Retired IDs
 

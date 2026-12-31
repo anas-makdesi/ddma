@@ -4064,9 +4064,9 @@ Equations with infinitely many states, and small systems for them (see
 .. automodule:: ddma.core.system.heat
    :no-members:
 .. autoclass:: ddma.core.HeatedRod
-   :members: middle, half_range, degrees, from_middle, profile, at_rest, capabilities, step, output_map, profile_at, pattern_sizes, patterns, warmed_up, pattern_state, to_dict
+   :members: middle, half_range, degrees, from_middle, profile, at_rest, capabilities, step, output_map, profile_at, pattern_sizes, patterns, seen_at, warmed_up, pattern_state, to_dict
 .. autoclass:: ddma.core.RodState
-   :members: steps
+   :members: steps, heater
 .. autoclass:: ddma.core.RodProfiles
    :members: contains, to_dict
 .. autoclass:: ddma.core.PatternExpansion
@@ -4075,15 +4075,26 @@ Equations with infinitely many states, and small systems for them (see
    :no-members:
 .. autofunction:: ddma.core.small_system
 .. autoclass:: ddma.core.SmallSystem
-   :members: error, state, as_abstraction
+   :members: error, state, outputs_at, as_abstraction
 .. autoclass:: ddma.core.SmallSystemRule
    :members: reduce
 .. autoclass:: ddma.core.SlowPatterns
-   :members: reduce
+   :members: reduce, outputs
 .. autoclass:: ddma.core.SmallStarts
    :members: dim, contains, sample, to_dict
 .. autofunction:: ddma.core.register_small_system_rule
 .. autofunction:: ddma.core.small_system_rules
+.. automodule:: ddma.core.controller.small_estimates
+   :no-members:
+.. autofunction:: ddma.core.see_small_system
+.. autoclass:: ddma.core.SeenSmallSystem
+   :members: slow_error, error, read, update, start, as_abstraction
+.. autoclass:: ddma.core.RunningEstimate
+   :members: ready, observe
+.. autoclass:: ddma.core.EstimatedEquation
+   :members: capabilities, step, output_map, to_dict
+.. autoclass:: ddma.core.EstimatedStates
+   :members: contains, to_dict
 
 Hybrid systems: modes in the state, guards, resets, steps of fixed length (see
 :doc:`../guides/hybrid`):
