@@ -72,6 +72,7 @@ from ..core import (
 from ..core.finite import ExplicitTransitions
 from ..core.input_vectors import numbered_intervals
 from ..core.sets import fixed_coordinates
+from ..core.unlimited import product_above
 from .pwa_control import EuclideanBall
 
 __all__ = [
@@ -1032,6 +1033,16 @@ class MixedInputs(StochasticTransitions):
         size = np.diff(ptr)
         count = np.bincount(row, size, pairs.size).astype(np.int64)
         return np.concatenate([[0], np.cumsum(count)]), idx, prob * np.repeat(weight, size)
+
+    def excess(self, V, centre, pairs) -> np.ndarray:
+        """See :meth:`ddma.core.StochasticTransitions.excess`: the mean of the bounds that
+        ``model`` gives for the inputs that can be drawn, rounded upwards."""
+        V, pairs = self._values(V), self._pairs(pairs)
+        row, weight, k = self._parts(pairs)
+        part = self.model.excess(V, np.asarray(centre, float)[row], k)
+        total = np.bincount(row, product_above(weight, part), pairs.size)
+        size = np.bincount(row, weight * np.abs(part), pairs.size)
+        return total + (self.model.n_inputs + 5) * np.finfo(float).eps * size
 
     def confined(self, label, pairs=None):
         """A pair can when every input that can be drawn can."""

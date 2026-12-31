@@ -112,6 +112,7 @@ constexpr double kDropped = 1e-9;    // a rest of free mass up to this is read a
 // One nominal distribution with the best target for every state it uses.
 struct Plan {
   double cost, mean;
+  double size;  // mean of |value| + mu * cost, for `relative`
   std::vector<double> mass;
   std::vector<std::size_t> target;
 };
@@ -122,13 +123,16 @@ struct Plan {
 // Lowest mean of V per pair. reach_ptr/reach_idx (or null): the states each pair may move mass
 // to, which include its nominal successors. With `prob` and `state` (or null; 2 * row length per pair, starting at 2 * start[i]) also a
 // distribution that attains it.
+// The search ends when a new plan gains less than 1e-15 of max(1, value), or with `relative` less than
+// 1e-15 of the sizes of its terms: then a gain of 1e-17 counts when V is 0 where the mass stays.
 inline void mean_transport(const std::int64_t* ptr, const std::int64_t* idx, const double* lower,
                            const double* upper, const double* free, const BoxCosts& c,
                            double budget, const double* V,
                            const std::int64_t* by_value, const std::int64_t* reach_ptr,
                            const std::int64_t* reach_idx, const std::int64_t* pairs,
                            std::ptrdiff_t n, std::ptrdiff_t work, double* out,
-                           const std::int64_t* start, double* prob, std::int64_t* state) {
+                           const std::int64_t* start, double* prob, std::int64_t* state,
+                           bool relative = false) {
   const std::ptrdiff_t N = c.K + 1;
   std::vector<Targets> shared;
   if (!reach_ptr) {  // the targets of a state are the same for every pair
@@ -190,10 +194,12 @@ inline void mean_transport(const std::int64_t* ptr, const std::int64_t* idx, con
           left -= take;
         }
         if (left > 0.0) p.mass[order[0]] += left;
-        p.cost = p.mean = 0.0;
+        p.cost = p.mean = p.size = 0.0;
         for (std::int64_t e = 0; e < m; ++e) {
           p.cost += p.mass[e] * T[e]->cost[p.target[e]];
           p.mean += p.mass[e] * T[e]->value[p.target[e]];
+          p.size += p.mass[e] * (std::fabs(T[e]->value[p.target[e]]) +
+                                 std::max(mu, 0.0) * T[e]->cost[p.target[e]]);
         }
       };
       double share = 0.0;  // of `low` in the mix that uses the budget exactly
@@ -214,7 +220,8 @@ inline void mean_transport(const std::int64_t* ptr, const std::int64_t* idx, con
             const double value = next.mean + mu * next.cost;
             bound = std::max(bound, value - mu * budget);
             const double chord = high.mean + mu * high.cost;
-            if (!(value < chord - 1e-15 * (std::fabs(chord) + 1.0))) break;
+            const double size = relative ? next.size : std::fabs(chord) + 1.0;
+            if (!(value < chord - 1e-15 * size)) break;
             if (next.cost > budget) {
               if (next.cost >= low.cost) break;
               std::swap(low, next);

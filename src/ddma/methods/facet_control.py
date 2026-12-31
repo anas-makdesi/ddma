@@ -225,11 +225,18 @@ def _vertex_lp(sysm, V, H, inc, exit_i, direction, scale):
     """Margin LP and input choice for one cell (see the module docstring). ``H`` (K, n):
     unit outward normals; ``inc`` (K, M) incidences; ``exit_i``: facet index or None.
     ``direction`` (M, m): cost vector per vertex for the second LP. Returns
-    ``(u_vertices, margin)`` or ``None`` when the strict inequalities are infeasible."""
+    ``(u_vertices, margin)`` or ``None`` when the strict inequalities are infeasible.
+
+    The solver may miss a row by 1e-7 whatever the units, so tiny velocities are scaled, and the
+    margin that is returned is computed from the inputs."""
     from scipy.optimize import linprog
 
     M, m = V.shape[0], sysm.n_u
+    B, unit = sysm.B, 1.0
     F = V @ sysm.A.T + sysm.b  # drift at the vertices
+    top = float(np.abs(F).max() + np.abs(sysm.U.vertices() @ B.T).max())
+    if 0 < top < 1e-3:
+        F, B, unit, scale = F / top, B / top, top, 1.0
     rows, rhs = [], []
     nv = M * m + 1  # u_1..u_M, then t
     for j in range(M):
@@ -237,16 +244,17 @@ def _vertex_lp(sysm, V, H, inc, exit_i, direction, scale):
             if exit_i is not None and i == exit_i:
                 continue
             r = np.zeros(nv)  # n_i^T (F_j + B u_j) + t <= 0
-            r[j * m : (j + 1) * m] = H[i] @ sysm.B
+            r[j * m : (j + 1) * m] = H[i] @ B
             r[-1] = 1.0
             rows.append(r)
             rhs.append(-H[i] @ F[j])
         if exit_i is not None:
             r = np.zeros(nv)  # -n_1^T (F_j + B u_j) + t <= 0
-            r[j * m : (j + 1) * m] = -H[exit_i] @ sysm.B
+            r[j * m : (j + 1) * m] = -H[exit_i] @ B
             r[-1] = 1.0
             rows.append(r)
             rhs.append(H[exit_i] @ F[j])
+    n_dyn = len(rows)
     G, g = sysm.U.H, sysm.U.k
     for j in range(M):
         for gi, gk in zip(G, g):
@@ -271,8 +279,11 @@ def _vertex_lp(sysm, V, H, inc, exit_i, direction, scale):
     c2 = np.append(-np.asarray(direction, float).reshape(-1), 0.0)
     bounds2 = [(None, None)] * (M * m) + [(t / 2, scale)]
     res2 = linprog(c2, A_ub=A_ub, b_ub=b_ub, bounds=bounds2, method="highs")
-    x = res2.x if res2.status == 0 else res.x
-    return x[:-1].reshape(M, m), float(x[-1])
+    for x in (res2.x if res2.status == 0 else res.x, res.x):
+        margin = float((b_ub[:n_dyn] - A_ub[:n_dyn, :-1] @ x[:-1]).min(initial=scale))
+        if margin > tol:
+            return x[:-1].reshape(M, m), min(float(x[-1]), margin) * unit
+    return None
 
 
 # ----------------------------------------------------------------------------- T_g

@@ -74,6 +74,8 @@ from ..core.relations import CellInputs, Equal, Precision, Relation
 from ..core.sets import Box, IndexSet
 from ..core.stochastic import StochasticSystem
 from ..core.systems import with_output
+from ..core.unlimited import centred_excess
+from ..numerics._linprog import linprog_twice
 
 try:  # optional compiled kernel
     from .. import _core
@@ -320,8 +322,9 @@ class TransportTransitions(StochasticTransitions):
         return self.nominal.enabled_mask
 
     # ------------------------------------------------------------------ lowest mean
-    def _plans(self, V, pairs, backend, plans: bool):
-        """``(mean, ptr, idx, prob)`` for the lowest mean; the last three only with ``plans``."""
+    def _plans(self, V, pairs, backend, plans: bool, relative: bool = False):
+        """``(mean, ptr, idx, prob)`` for the lowest mean; the last three only with ``plans``.
+        ``relative``: the search ends relative to the size of its terms, not to 1."""
         order = np.argsort(V, kind="stable")
         reach = self._allowed or (np.zeros(0, np.int64),) * 2
         size = 2 * (self._table[0][pairs + 1] - self._table[0][pairs])
@@ -336,9 +339,10 @@ class TransportTransitions(StochasticTransitions):
                 *reach,
                 pairs,
                 plans,
+                relative,
             )
         else:
-            mean, prob, state = self._plans_numpy(V, order, pairs)
+            mean, prob, state = self._plans_numpy(V, order, pairs, relative)
         return mean, np.concatenate([[0], np.cumsum(size)]), state, prob
 
     def _targets(self, j, V, order, allowed):
@@ -360,7 +364,7 @@ class TransportTransitions(StochasticTransitions):
         cost, value, start, state = (np.array(a) for a in zip(*hull, strict=True))
         return cost, value, start, state
 
-    def _plans_numpy(self, V, order, pairs):
+    def _plans_numpy(self, V, order, pairs, relative: bool = False):
         """The algorithm of ``cpp/ddma_transport.hpp``, in the same order of operations."""
         ptr, idx, lower, upper = self._table
         shared, mean, prob, state = {}, np.zeros(pairs.size), [], []
@@ -397,7 +401,8 @@ class TransportTransitions(StochasticTransitions):
                     left -= take
                 if left > 0:
                     mass[best[0]] += left
-                return float(mass @ c), float(mass @ v), mass, s
+                size = float(mass @ (np.abs(v) + (mu or 0.0) * c))
+                return float(mass @ c), float(mass @ v), mass, s, size
 
             low, share = plan(0.0), 1.0
             high, mean[i] = low, low[1]
@@ -405,7 +410,7 @@ class TransportTransitions(StochasticTransitions):
                 high, share = plan(None), 0.0
                 mean[i] = high[1]
                 if self.budget > 0:
-                    mean[i], low, high = self._search(plan, low, high)
+                    mean[i], low, high = self._search(plan, low, high, relative)
                     share = (self.budget - high[0]) / (low[0] - high[0])
                     mean[i] = min(mean[i], high[1] + share * (low[1] - high[1]))
             prob += [share * low[2], (1 - share) * high[2]]
@@ -414,7 +419,7 @@ class TransportTransitions(StochasticTransitions):
             return mean, np.zeros(0), np.zeros(0, np.int64)
         return mean, np.concatenate(prob), np.concatenate(state).astype(np.int64)
 
-    def _search(self, plan, low, high):
+    def _search(self, plan, low, high, relative: bool = False):
         """The largest dual value, and the cheapest plans on both sides of the budget."""
         bound = low[1]
         for _ in range(_ROUNDS):
@@ -425,7 +430,7 @@ class TransportTransitions(StochasticTransitions):
             value = new[1] + mu * new[0]
             bound = max(bound, value - mu * self.budget)
             chord = high[1] + mu * high[0]
-            if not value < chord - 1e-15 * (abs(chord) + 1):
+            if not value < chord - 1e-15 * (new[4] if relative else abs(chord) + 1):
                 break
             if new[0] > self.budget:
                 if new[0] >= low[0]:
@@ -447,12 +452,56 @@ class TransportTransitions(StochasticTransitions):
         return self._plans(V, pairs, backend, False)[0]
 
     def extreme(self, V, highest: bool = False, pairs=None, backend: str = "auto"):
-        """A mix of two plans that uses the budget exactly, or one plan that costs less."""
+        """A mix of two plans that uses the budget exactly, or one plan that costs less.
+
+        The plans are chosen by sums of a value and a price, and in such a sum near 0.5 a move of
+        probability 1e-17 is lost. So a pair whose highest mean is close to the value of its own
+        state is asked again with ``V`` minus that value (``R-0300``, item 4)."""
         V, pairs = self._values(V), self._pairs(pairs)
-        mean, *rows = self._plans(-V if highest else V, pairs, backend, True)
+        if highest:
+            return self._highest_about(V, V[pairs // self.n_inputs], pairs, backend)
+        mean, *rows = self._plans(V, pairs, backend, True)
+        self._check_ended(mean)
+        return tuple(rows)
+
+    @staticmethod
+    def _check_ended(mean):
         if np.isnan(mean).any():  # pragma: no cover - the search ends by itself
             raise RuntimeError("the search for the worst distribution did not end")
-        return tuple(rows)
+
+    def _highest_about(self, V, centre, pairs, backend: str = "auto"):
+        """:meth:`extreme` for the highest mean, relative to ``centre`` where that is close."""
+        mean, ptr, idx, prob = self._plans(-V, pairs, backend, True)
+        self._check_ended(mean)
+        top = max(np.abs(V).max(initial=0.0), np.abs(centre).max(initial=0.0))
+        # where no value is above the centre, staying below it needs no second look
+        near = np.flatnonzero((np.abs(mean + centre) <= 1e-7 * top) & (centre < V.max(initial=0.0)))
+        for c in np.unique(centre[near]):
+            at = near[centre[near] == c]
+            again, _, state, p = self._plans(c - V, pairs[at], backend, True, True)
+            self._check_ended(again)
+            e = _take(ptr, at)[1]
+            idx[e], prob[e] = state, p
+        return ptr, idx, prob
+
+    def _extreme_about(self, V, centre, highest: bool, pairs):
+        if centre is None or not highest:
+            return self.extreme(V, highest, pairs)
+        return self._highest_about(self._values(V), np.asarray(centre, float), self._pairs(pairs))
+
+    def excess(self, V, centre, pairs) -> np.ndarray:
+        """See :meth:`ddma.core.StochasticTransitions.excess`. The bound also covers the rounding of
+        the prices: a move is only made when its price is at most what it gains."""
+        V, pairs, centre = self._values(V), self._pairs(pairs), np.asarray(centre, float)
+        ptr, idx, prob = self._highest_about(V, centre, pairs)
+        out = centred_excess((ptr, idx, prob), V, centre)
+        own, e = _take(self._table[0], pairs)
+        size = np.diff(own)
+        gap = np.abs(V[self._table[1][e]] - centre[_rows_of(own)])  # of where the mass comes from
+        place = np.arange(idx.size) - np.repeat(ptr[:-1], 2 * size)
+        place = np.repeat(own[:-1], 2 * size) + place % np.maximum(np.repeat(size, 2 * size), 1)
+        lost = np.bincount(_rows_of(ptr), prob * gap[place], minlength=pairs.size)
+        return out + (2 * size + 5) * np.finfo(float).eps * lost
 
     # ------------------------------------------------------------------ what is possible
     def _label_costs(self, label, want, pairs, backend: str = "auto") -> np.ndarray:
@@ -542,7 +591,6 @@ class TransportTransitions(StochasticTransitions):
 
     def _contains(self, pair: int, gamma, tol: float) -> bool:
         """The cheapest way to obtain ``gamma`` from the nominal set, a linear program."""
-        from scipy.optimize import linprog
         from scipy.sparse import coo_matrix
 
         ptr, idx, lower, upper = self._table
@@ -561,9 +609,7 @@ class TransportTransitions(StochasticTransitions):
         from scipy.sparse import vstack
 
         room = np.concatenate([upper[at] + tol, tol - lower[at]])
-        result = linprog(
-            cost.ravel(), vstack([gives, -gives]), room, takes, gamma[to], method="highs"
-        )
+        result = linprog_twice(cost.ravel(), vstack([gives, -gives]), room, takes, gamma[to])
         if result.status == 2:  # the nominal probabilities cannot add up to gamma's total
             return False
         if result.status != 0:
