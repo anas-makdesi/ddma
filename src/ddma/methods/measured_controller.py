@@ -31,8 +31,10 @@ import numpy as np
 from ..core import (
     Assumption,
     Box,
+    DataDrivenSystem,
     DiscreteTimeSystem,
     Guarantee,
+    TimeDomain,
     Uncertainty,
     UnknownSystem,
     has,
@@ -65,7 +67,8 @@ def is_model(system) -> bool:
     if callable(getattr(system, "step", None)):
         return False
     return (
-        callable(getattr(system, "successor_bounds", None))
+        isinstance(system, DataDrivenSystem)
+        or callable(getattr(system, "successor_bounds", None))
         or (callable(getattr(system, "bounds_at", None)) and hasattr(system, "partition"))
         or has(system, BoxDynamics)
     )
@@ -78,6 +81,12 @@ def _within(box: Box, space) -> Box:
     if not hasattr(space, "lo"):
         raise ValueError("the system needs boxes of states and inputs")
     return Box(np.maximum(box.lo, space.lo), np.minimum(box.hi, space.hi))
+
+
+def _finite(a) -> np.ndarray:
+    """Sizes of the entries, 0 for those without a bound."""
+    a = np.abs(np.asarray(a, float))
+    return np.where(np.isfinite(a), a, 0.0)
 
 
 def _pieces(edges, lo, hi):
@@ -132,7 +141,12 @@ class MeasuredLoop:
         n = int(n)
         if getattr(m, "measurement_noise", None) is not None:
             raise ValueError("the system has readings with an error: only exact ones are covered")
-        if hasattr(m, "time") and not is_discrete_time(m):
+        if P is None and not has(m, BoxDynamics):  # a record around a model with a grid
+            raise TypeError(
+                "this record of a system can't bound its next state on a box; give the model "
+                "in it itself"
+            )
+        if isinstance(getattr(m, "time", None), TimeDomain) and not is_discrete_time(m):
             raise TypeError(
                 "needs a system in discrete time, one step per action of the controller"
             )
@@ -225,7 +239,8 @@ class MeasuredLoop:
     @property
     def guarantee(self) -> Guarantee | None:
         """What the model is worth, None when it does not say."""
-        return getattr(self.model, "guarantee", None)
+        inner = getattr(self.model, "model", None)  # of a record of a system
+        return getattr(self.model, "guarantee", None) or getattr(inner, "guarantee", None)
 
     # ---------------------------------------------------------------- the two bounds
 
@@ -253,20 +268,16 @@ class MeasuredLoop:
         the boxes ``rows``."""
         n = self.n_x
         P = getattr(self.model, "partition", None)
+        X = self.system.state_space
+        if len(lo) and (np.any(lo < X.lo) or np.any(hi > X.hi)):
+            raise ValueError(
+                f"the cells, {lo.min(axis=0).tolist()} to {hi.max(axis=0).tolist()}, must lie "
+                f"inside the states of the model, {X.lo.tolist()} to {X.hi.tolist()}: outside of "
+                "them nothing is known"
+            )
         if P is None:
-            X = self.system.state_space
-            if np.any(lo < X.lo) or np.any(hi > X.hi):
-                raise ValueError(
-                    f"the cells must lie inside the states of the system, {X.lo.tolist()} to "
-                    f"{X.hi.tolist()}"
-                )
             u = commands(np.arange(len(lo)), lo, hi)
             return tuple(np.asarray(v, float) for v in self.model.successor_box(lo, hi, *u))
-        if np.any(lo < P.lo[:n]) or np.any(hi > P.hi[:n]):
-            raise ValueError(
-                f"the cells must lie inside the box of the model, {P.lo[:n].tolist()} to "
-                f"{P.hi[:n].tolist()}: outside of it nothing is known"
-            )
         low, high = np.full((len(lo), n), np.inf), np.full((len(lo), n), -np.inf)
         U_lo, U_hi = P.lo[n:], P.hi[n:]
         for rows, cell, a, b in _pieces(P.edges[:n], lo, hi):
@@ -334,7 +345,15 @@ class MeasuredLoop:
             def command(z):
                 return u
 
+        # All of the room for rounding is added here. The builder of the finite model takes the
+        # margin of the oracle back at the border of the grid; without this room a run that touches
+        # the border could be called safe although it misses it by a rounding error, which grows.
         low, high = self.joined(x_lo, x_hi, commands)
+        ends = commands(np.arange(len(lo)), x_lo, x_hi)
+        room = 4 * _ROUNDING * np.maximum(_finite(low), _finite(high))
+        if self.uses_slopes:
+            room = room + self._rounding(x_lo, x_hi, *ends)
+        low, high = low - room, high + room
         if not self.uses_slopes:
             return low, high
         if u is None:
@@ -344,24 +363,24 @@ class MeasuredLoop:
             J = tuple(v[:, :, :n] for v in loop._on(np.hstack([lo, u]), np.hstack([hi, u])))
         rest = None
         if self.slopes is None and getattr(self.model, "g_bounds", None) is not None:
-            rest = self.model.g_bounds(x_lo, x_hi, *commands(np.arange(len(lo)), x_lo, x_hi))
+            rest = self.model.g_bounds(x_lo, x_hi, *ends)
+            room = room + 4 * _ROUNDING * np.maximum(_finite(rest[0]), _finite(rest[1]))
         a, b = self.from_corner(lo, hi, J, command, rest)
-        room = self._rounding(x_lo, x_hi, *commands(np.arange(len(lo)), x_lo, x_hi))
-        # the oracle widens by its margin, and more would count neighbours that a box only touches
-        low = low - np.maximum(0, room - 0.9 * MARGIN * (1 + np.abs(low)))
-        high = high + np.maximum(0, room - 0.9 * MARGIN * (1 + np.abs(high)))
         if u is None:  # the rounding of the command at the corner
             room = room + loop._rounding(lo, hi)[:, :n]
-        a = a - np.maximum(0, room - 0.9 * MARGIN * (1 + np.abs(a)))
-        b = b + np.maximum(0, room - 0.9 * MARGIN * (1 + np.abs(b)))
-        return np.maximum(low, a), np.minimum(high, b)
+        a, b = a - room, b + room
+        # a slope without a limit gives no bound from the corner on its side
+        return np.fmax(low, a), np.fmin(high, b)
 
     def _rounding(self, x_lo, x_hi, u_lo, u_hi) -> np.ndarray:
         """What the rounding of the products of slopes and states can change. It counts when the
-        next state is a small difference of large numbers."""
+        next state is a small difference of large numbers. Slopes without a limit count as 0: what
+        they multiply has no bound anyway."""
         P = getattr(self.model, "partition", None)
         J = self._loop._on(np.hstack([x_lo, u_lo]), np.hstack([x_hi, u_hi]))
-        J = np.maximum(np.abs(J[0]), np.abs(J[1]))
+        if not all(np.all(np.isfinite(v[:, :, self.n_x :])) for v in J):
+            raise ValueError("the slopes in the inputs need finite limits")
+        J = np.maximum(_finite(J[0]), _finite(J[1]))
         if P is None:
             z_lo, z_hi = np.hstack([x_lo, u_lo]), np.hstack([x_hi, u_hi])
         else:  # the data come from all of the grid
@@ -399,6 +418,8 @@ class MeasuredImage:
             return a, b
         n = self.loop.n_x
         c, d = self.memory.box_image(lo, hi)
+        room = self.loop._loop._rounding(lo, hi)  # as for x; the limits of the memory are exact
+        c, d = np.maximum(c - room, self.memory.cut[0]), np.minimum(d + room, self.memory.cut[1])
         return np.hstack([a, c[:, n:]]), np.hstack([b, d[:, n:]])
 
     def assumption(self) -> Assumption:

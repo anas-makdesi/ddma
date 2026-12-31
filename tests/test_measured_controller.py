@@ -187,7 +187,7 @@ def test_wrong_input_is_refused():
         check_controller(m, FinishedController([[-1.0]], limits=2.0), X)
     with pytest.raises(ValueError, match="readings"):
         check_controller(m, pid_controller(1, 0, 1, tau=0.1, limits=1, rate=True), X)
-    with pytest.raises(ValueError, match="inside"):
+    with pytest.raises(ValueError, match="inside the states"):
         check_controller(m, CUT, Box([-7.0], [6.0]), [10])
     with pytest.raises(TypeError, match="measurements only"):
         check_controller(m, CUT, X).loop.step([[0.0]])
@@ -282,3 +282,51 @@ def test_a_controller_without_limits_and_a_model_without_a_grid():
 def test_no_point_bounds_outside_the_grid(method):
     with pytest.raises(ValueError, match="outside"):
         line(method=method).point_bounds([[8.0]], [[0.0]])
+
+
+@pytest.mark.parametrize("a, half", [(1.1, 10.0), (1.6, 0.5), (1.3, 1.0), (2.0, 0.3)])
+def test_a_run_on_the_exact_edge_of_the_safe_set(a, half):
+    """x+ = a x + u with a limit that just holds x = half, up to rounding: only a run that stays
+    in exact arithmetic may be called safe from there."""
+    from fractions import Fraction as Q
+
+    z = [[0.0]]
+    limit = round((a - 1) * half, 6)
+    P = RectangularPartition.uniform([-half, -limit], [half, limit], [20, 4])
+    m = BoundedDerivativeModel.from_data(
+        z, z, z, P, [[a]], [[a]], [[1.0]], [[1.0]], 0.0, 0.0, method="growth"
+    )
+    pull = FinishedController([[-a]], limits=limit)
+    found = check_controller(m, pull, Box([-half], [half]), inputs=None)
+    assert found.share > 0.8
+    x, stays = Q(half), True
+    for _ in range(300):
+        x = Q(a) * x + max(Q(-limit), min(Q(limit), -Q(a) * x))
+        stays &= abs(x) <= Q(half)
+    assert stays or not found.contains([[half]])[0]
+
+
+def test_slopes_without_a_limit_do_no_harm():
+    X = Box([-6.0], [6.0])
+    plain = check_controller(Line(), CUT, X, [120], inputs=None)
+    half = check_controller(
+        Line(), CUT, X, [120], inputs=None, slopes=([[0.0, 1.0]], [[np.inf, 1.0]])
+    )
+    assert plain.share == half.share > 0.7
+    with pytest.raises(ValueError, match="inputs need finite"):
+        check_controller(Line(), CUT, X, [120], slopes=([[0.0, 1.0]], [[2.0, np.inf]]))
+
+
+def test_a_record_passes_on_the_guarantee_of_its_model():
+    class Known(Line):
+        guarantee = line(change=ChangeLimit(rate=0.001), times=np.zeros(400), valid_dates=(0, 5))
+        guarantee = guarantee.guarantee
+        time = None
+
+    X = Box([-6.0], [6.0])
+    record = DataDrivenSystem(X, Box([-1.0], [1.0]), model=Known())
+    for model in (Known(), record):
+        dates = check_controller(model, CUT, X, [60], inputs=None).guarantee.valid_dates()
+        assert (dates.first, dates.last) == (0.0, 5.0)
+    with pytest.raises(TypeError, match="itself"):
+        check_controller(DataDrivenSystem(X, X, model=line()), CUT, X, [60])

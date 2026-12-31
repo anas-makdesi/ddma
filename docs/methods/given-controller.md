@@ -85,18 +85,20 @@ The pendulum of above, push up to 0.2, from random states and random inputs (`ex
 
 | controller | slopes | measurements | cells per axis | proven | proven with the equation, same cells |
 |---|---|---|---|---|---|
-| PD, gains 20 and 6 | exact | 20,000 | 200 | 83.4 % | 83.4 % |
-| the same | loose | 20,000 | 200 | 82.6 % | 83.4 % |
-| the same, joined cells only | loose | 20,000 | 200 | 82.3 % | 83.4 % |
-| the same | loose | 2,000 | 200 | 81.9 % | 83.4 % |
-| the same | loose | 2,000 | 20 | 72.0 % | 72.5 % |
-| the same, joined cells only | loose | 2,000 | 20 | 61.0 % | 72.5 % |
-| PID, gains 20, 5 and 6 | exact | 20,000 | 80 | 81.7 % | 81.7 % |
-| the same | loose | 20,000 | 80 | 80.4 % | 81.7 % |
+| PD, gains 20 and 6 | exact | 20,000 | 201 | 83.4 % | 83.4 % |
+| the same | loose | 20,000 | 201 | 82.6 % | 83.4 % |
+| the same, joined cells only | loose | 20,000 | 201 | 82.4 % | 83.4 % |
+| the same | loose | 2,000 | 201 | 82.0 % | 83.4 % |
+| the same | loose | 2,000 | 21 | 70.1 % | 71.4 % |
+| the same, joined cells only | loose | 2,000 | 21 | 60.5 % | 71.4 % |
+| PID, gains 20, 5 and 6 | exact | 20,000 | 81 | 81.5 % | 81.5 % |
+| the same | loose | 20,000 | 81 | 80.7 % | 81.5 % |
 
 Exact limits of the slopes say a lot about this system: apart from the sine and the push they are its equation. The rows with loose limits are the fairer ones.
 
-**In the comparison.** On the quick grids a linear feedback found and checked from the shared measurements is proven safe from at least as many starts as the controller that `ddma.symbolic.bounded_derivatives` finds from the same measurements on 9 of 10 entries, among them the two species (Lotka-Volterra, 48.7 % against 43.7 %). The exception is the Lorenz system (39.6 % against 41.0 %). That method bounds the next state per cell only and chooses among whole input cells.
+**An odd number of cells helps.** A run that only touches the edge of the safe set is not called safe, because a rounding error could put it outside, and such an error can grow. With an even number of cells the speed 0 is an edge between two cells, so for many cells the angle can only just stay within its limit. With 20 cells per axis 67.0 % are proven, with 21 cells 70.1 %.
+
+**In the comparison.** On the quick grids a linear feedback found and checked from the shared measurements is proven safe from at least as many starts as the controller that `ddma.symbolic.bounded_derivatives` finds from the same measurements on 7 of 10 entries. Among them are two species (Lotka-Volterra, 48.7 % against 43.7 %). The feedback proves less on the car that follows another one (88.7 % against 89.5 %), the polynomial system (90.5 % against 91.4 %) and the Lorenz system (39.6 % against 41.0 %). The other method bounds the next state per cell only and chooses among whole input cells.
 
 ## Limits
 

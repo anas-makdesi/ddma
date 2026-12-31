@@ -66,14 +66,14 @@ def main():
     starts = SAFE.sample(np.random.default_rng(1), 4000)
     print("controller, slopes, measurements, cells           proven  with equation  survives")
     cases = (
-        ("PD 20, 6", pd, "exact", 20_000, 200),
-        ("PD 20, 6", pd, "20 % loose, joined only", 20_000, 200),
-        ("PD 20, 6", pd, "20 % loose", 20_000, 200),
-        ("PD 20, 6", pd, "20 % loose", 2_000, 200),
-        ("PD 20, 6", pd, "20 % loose", 2_000, 20),
-        ("PD 20, 6", pd, "20 % loose, joined only", 2_000, 20),
-        ("PID 20, 5, 6", pid, "exact", 20_000, 80),
-        ("PID 20, 5, 6", pid, "20 % loose", 20_000, 80),
+        ("PD 20, 6", pd, "exact", 20_000, 201),
+        ("PD 20, 6", pd, "20 % loose, joined only", 20_000, 201),
+        ("PD 20, 6", pd, "20 % loose", 20_000, 201),
+        ("PD 20, 6", pd, "20 % loose", 2_000, 201),
+        ("PD 20, 6", pd, "20 % loose", 2_000, 21),
+        ("PD 20, 6", pd, "20 % loose, joined only", 2_000, 21),
+        ("PID 20, 5, 6", pid, "exact", 20_000, 81),
+        ("PID 20, 5, 6", pid, "20 % loose", 20_000, 81),
     )
     known, fails = {}, {}
     for label, controller, how, number, cells in cases:
