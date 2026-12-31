@@ -49,7 +49,9 @@ from ..core import (
     check_certificate,
 )
 from ..core.expression_check import _step
+from ..core.timedomain import is_discrete_time
 from ..numerics.inequalities import prove_nonpositive
+from ..numerics.taylor import EnclosureError, TaylorModel
 
 __all__ = [
     "CertificateNetwork",
@@ -218,6 +220,8 @@ def _without_input(system) -> tuple:
         raise ValueError("close the loop first: a system without inputs and disturbances is needed")
     if not isinstance(system.state_space, Box):
         raise TypeError("the state set must be a box")
+    if not is_discrete_time(system):
+        raise TypeError("a system in discrete time is needed")
 
     def f(x):
         none = np.zeros((len(x), 0))
@@ -294,17 +298,33 @@ def check_k_inductive(
             out = np.maximum(out, rows[:, i])
         return out
 
-    def onward(x):  # one step; numbers outside X are kept, so that they do not overflow
-        if leaves and isinstance(x, np.ndarray):
+    def onward(x):  # one step; states outside X are kept, so that they do not overflow. They are
+        # not asked about, or "stays" has been refuted before
+        if isinstance(x, np.ndarray):
             return np.where((outside(x) > 0)[:, None], x, f(x))
         return f(x)
 
     prove("start", V, start)
     more = r + 1e-12 * max(1.0, r)  # strictly above r
     prove("avoid", lambda x: more - V(x), avoid)
+    if not leaves:
+        for j in range(1, k + 1):
+
+            def rows(x, j=j):
+                y = after(x, j, onward)
+                return np.hstack([y - X.hi, X.lo - y])
+
+            prove(f"stays, step {j}", rows, X, V)
     if conditions == "printed":
         prove("one step", lambda x: V(f(x)) - V(x) - eps, X, lambda x: V(x) - r)
-        prove("k steps", lambda x: V(after(x, k)) - V(x), X, V)
+
+        def longer(x):
+            out = V(after(x, k)) - V(x)
+            if isinstance(x, np.ndarray):  # an overflow where V > 0 is not asked about
+                out = np.where(np.isnan(out) & (V(x) > 0), -np.inf, out)
+            return out
+
+        prove("k steps", longer, X, V)
     else:
 
         def way(j):
@@ -312,8 +332,14 @@ def check_k_inductive(
                 out = V(x)
                 if leaves:
                     for _ in range(j):
-                        x = onward(x)
-                        out = np.maximum(out, outside(x))
+                        try:
+                            x = onward(x)
+                            far = outside(x)
+                        except EnclosureError:
+                            break  # fewer conditions, so more states are looked at
+                        if isinstance(far, TaylorModel) and not np.all(np.isfinite(far.range())):
+                            break
+                        out = np.maximum(out, far)
                 return out
 
             return region
@@ -321,14 +347,6 @@ def check_k_inductive(
         for j in range(1, k + 1):
             limit, name = (0.0, "k steps") if j == k else (r, f"on the way, step {j}")
             prove(name, lambda x, j=j, limit=limit: V(after(x, j, onward)) - limit, X, way(j))
-    if not leaves:
-        for j in range(1, k + 1):
-
-            def rows(x, j=j):
-                y = after(x, j)
-                return np.hstack([y - X.hi, X.lo - y])
-
-            prove(f"stays, step {j}", rows, X, V)
     note = f"{pieces} boxes, enclosures by affine functions; rounding is not directed"
     return KInductiveCertificate(
         system, V, k, eps, start, avoid, slacks, bool(leaves), conditions, note
@@ -490,6 +508,8 @@ def find_barrier(
     n_u, n_w = int(getattr(system, "n_u", 0) or 0), int(getattr(system, "n_w", 0) or 0)
 
     def draw(S, count):  # a fifth of the coordinates at the ends
+        if not isinstance(S, Box):
+            return np.asarray(S.sample(rng, count), float)
         u = rng.random((count, S.dim))
         side = rng.random((count, S.dim))
         u = np.where(side < 0.1, 0.0, np.where(side > 0.9, 1.0, u))

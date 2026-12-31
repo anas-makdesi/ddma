@@ -1692,6 +1692,13 @@ class Certificate:
         out = np.asarray(self.problem.domain.contains(X), bool).reshape(-1) & below
         return bool(out[0]) if np.ndim(x) == 1 else out
 
+    def _compared(self, S, level: float, above: bool) -> bool:
+        """Whether :math:`V` is proven to be above (or at most) ``level`` on the box around ``S``,
+        for functions that can decide this better than by a bound of their values."""
+        if not hasattr(self.V, "compared"):
+            return False
+        return self.V.compared(Box(*_finite_box(_hull(outward(S)), "set")), level, above)
+
     def largest_value(self, S) -> float:
         """A bound on :math:`V` over the set ``S`` (exact for :class:`MaxAffine` up to rounding)."""
         S = outward(S)
@@ -1873,6 +1880,8 @@ class Certificate:
         over = {}
         if start is not None:
             over["start"] = self.largest_value(start) - level
+            if over["start"] > 0 and self._compared(start, level, above=False):
+                over["start"] = 0.0
             over["first states"] = self._start_outside_by(start)
             if over["first states"] == math.inf or not (
                 over["start"] <= self.problem.tol * abs(level)
@@ -1887,7 +1896,7 @@ class Certificate:
                 )
         avoid = [avoid] if hasattr(avoid, "contains") else list(avoid)
         for S in avoid:
-            if not self.smallest_value(S) > level:
+            if not (self.smallest_value(S) > level or self._compared(S, level, above=True)):
                 raise CertificateNotProven(f"a set to avoid may have states with V <= {level:g}")
         return self._guarantee(
             SpecificationSatisfied("safety"),

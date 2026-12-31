@@ -12,11 +12,14 @@ from ddma.core import (
     AffineFeedback,
     Box,
     CertificateNotProven,
+    ContinuousTime,
     Decrease,
     DiscreteTimeSystem,
+    Ellipsoid,
     ExpressionFeedback,
     ExpressionFunction,
     LinearSystem,
+    PolynomialSystem,
     SystemPair,
     barrier_decrease,
     check_certificate,
@@ -116,6 +119,12 @@ def test_largest_value():
     assert 2.0 <= top <= 2.01
 
 
+def test_largest_value_of_a_function_that_needs_small_boxes():
+    f = lambda z: np.log(1 + z[:, 0] ** 2 - 0.9 * z[:, 0])  # noqa: E731
+    top = largest_value(f, [0], [2.2])
+    assert np.log(3.86) <= top <= np.log(3.86) + 0.01
+
+
 def test_bad_boxes_are_refused():
     for lo, hi in (([1], [0]), ([0], [np.inf]), ([0, 0], [1])):
         with pytest.raises(ValueError):
@@ -212,9 +221,44 @@ def test_a_pair_of_systems():
         check_certificate(SystemPair(a, b), gap, Decrease(0.5, 0.09), rule="expressions")
 
 
+def test_a_point_outside_the_disturbance_set_is_no_counterexample():
+    disc = Ellipsoid.ball([0.0, 0.0], 1.0)
+    s = DiscreteTimeSystem(
+        lambda x, u, w: 0.5 * x + 0.1 * (w[:, :1] + w[:, 1:]), Box([-3], [3]), NONE,
+        disturbance=disc,
+    )  # fmt: skip
+    V = ExpressionFunction(
+        lambda x: x[:, 0], 1
+    )  # at most 0.5 V + 0.1414 on the disc, 0.2 on the box
+    with pytest.raises(CertificateNotProven, match="says nothing about the sets") as e:
+        check_certificate(s, V, Decrease(0.5, 0.15), rule="expressions")
+    assert e.value.counterexample is None
+    check_certificate(s, V, Decrease(0.5, 0.21), rule="expressions")
+    start, avoid = Box([-0.5], [0.5]), Box([2.5], [3])
+    find_barrier(s, start, avoid, rng=rng(), rounds=10)
+
+
+def test_polynomial_systems():
+    s = PolynomialSystem.of(
+        lambda x, u, w: [0.5 * x[0] + 0.02 * x[0] ** 3 + w[0]], Box([-3], [3]),
+        disturbance=Box([-0.05], [0.05]),
+    )  # fmt: skip
+    c = check_certificate(s, V1, barrier_decrease(1.0))
+    assert c.rule == "expressions"
+
+
+def test_the_comparison_with_a_level_decides_what_a_bound_leaves_open():
+    c = check_certificate(example(), V1, barrier_decrease(1.0))
+    grid = np.linspace(0.9, 1.0, 100001)
+    x = grid[V1(grid[:, None]) < 1][-1]  # V1 is just below 1 there
+    c.safety(start=Box([-x + 1e-5], [x - 1e-5]), avoid=Box([x + 1e-4], [3]))
+    with pytest.raises(CertificateNotProven):
+        c.safety(start=Box([-x], [x + 1e-4]))
+
+
 def test_functions_that_are_not_known_are_named():
     s = DiscreteTimeSystem(lambda x, u, w: np.floor(x), Box([-3], [3]), NONE)
-    with pytest.raises(TypeError, match="NumPy operations"):
+    with pytest.raises(TypeError, match="does not take"):
         check_certificate(s, V1, barrier_decrease(1.0), rule="expressions")
 
 
@@ -336,6 +380,26 @@ def test_a_function_that_only_reaches_the_level_on_the_unsafe_set():
             check_k_inductive(s, V, 2, 0.1, Box([0], [0.2]), Box([0.8], [1]), leaves=leaves)
 
 
+def test_runs_that_overflow_above_zero_do_not_matter():
+    s = DiscreteTimeSystem(lambda x, u, w: 0.5 * x + x**3, Box([-2], [2]), NONE)
+    V = ExpressionFunction(lambda x: np.cos(0.6) - np.cos(x[:, 0]), 1)
+    with np.errstate(all="ignore"):
+        assert np.isnan(V(np.array([[np.inf]])))[0]
+        for conditions, k, leaves in (("needed", 8, False), ("needed", 8, True)):
+            c = check_k_inductive(
+                s, V, k, 0.05, Box([-0.1], [0.1]), Box([1.5], [2]), conditions=conditions,
+                leaves=leaves,
+            )  # fmt: skip
+            assert min(c.slacks.values()) > 0
+
+
+def test_a_vector_field_is_refused():
+    s = LinearSystem([[0.5]], None, Box([-2], [2]), NONE, time=ContinuousTime())
+    V = ExpressionFunction(lambda x: x[:, 0] ** 2 - 1, 1)
+    with pytest.raises(TypeError, match="discrete time"):
+        check_k_inductive(s, V, 1, 0.0, Box([-0.5], [0.5]), Box([1.5], [2]))
+
+
 def test_wrong_questions_are_refused():
     s, _ = pushed(1.0, 0.6)
     with pytest.raises(ValueError, match="close the loop"):
@@ -439,7 +503,13 @@ def test_the_printed_networks_fail_the_last_condition():
         k = paper.SYSTEMS[name]["k"]
         with pytest.raises(CertificateNotProven, match="k steps; it fails at a state"):
             check_k_inductive(
-                paper.true_system(name), V, k, 0.1, *paper.boxes(name), conditions="printed"
+                paper.true_system(name),
+                V,
+                k,
+                0.1,
+                *paper.boxes(name),
+                conditions="printed",
+                leaves=True,
             )
 
 

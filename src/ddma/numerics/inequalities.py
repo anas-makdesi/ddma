@@ -28,7 +28,8 @@ that cancel on the way there are not counted: :math:`(10^8 + x)^2 - 10^{16}` los
 equality is not proven.
 
 The functions must be defined on the whole box. Each piece is tried at its centre, the box also at
-its corners, and a value that is not a number counts as a failure, whatever :math:`h` is; an undefined place between the centres is not noticed.
+its corners. A value that is not a number counts as a failure, whatever :math:`h` is; an undefined
+place between these points is not noticed.
 """
 
 from __future__ import annotations
@@ -97,6 +98,16 @@ def _upper(g: TaylorModel, h: TaylorModel | None) -> tuple:
     return np.where(np.isnan(best), np.inf, best), np.where(np.isfinite(size), size, 0.0)
 
 
+def _never(when, lo, hi) -> bool:
+    """Whether the side condition holds nowhere on this one box."""
+    try:
+        with np.errstate(all="ignore"):
+            h = _models(when, taylor_variables(lo, hi))
+            return bool(_upper(h, h)[0][0, 0] == -np.inf)
+    except EnclosureError:
+        return False
+
+
 def _bound(goals, when, lo, hi, m) -> np.ndarray:
     """Per piece and function a proven slack; ``-inf`` where a function could not be enclosed."""
     try:
@@ -107,7 +118,8 @@ def _bound(goals, when, lo, hi, m) -> np.ndarray:
         return np.where(up == -np.inf, np.inf, -up - ROOM * size)
     except EnclosureError:
         if len(lo) == 1:
-            return np.full((1, m), -np.inf)
+            none = when is not None and _never(when, lo, hi)
+            return np.full((1, m), np.inf if none else -np.inf)
         k = len(lo) // 2
         return np.vstack([_bound(goals, when, lo[s], hi[s], m) for s in (slice(k), slice(k, None))])
 
@@ -205,11 +217,11 @@ def largest_value(f: Callable, lo, hi, *, tol: float = 1e-3, max_pieces: int = 5
         up = -_bound(f, None, lo, hi, 1)[:, 0]
         v = np.asarray(f(0.5 * (lo + hi)), float).reshape(-1)
         best = max(best, float(np.max(v)))
-        if scale is None:
-            z = taylor_variables(lo, hi)
-            low, high = _models(f, z).range()
-            scale = float((high - low)[0, 0])
-        close = up <= best + tol * scale
+        if scale is None and np.all(np.isfinite(up)):
+            down = -_bound(lambda z: -f(z), None, lo, hi, 1)[:, 0]
+            if np.all(np.isfinite(down)):
+                scale = float(np.max(up) + np.max(down))
+        close = up <= best + tol * (scale or 0.0)
         if seen >= max_pieces:
             close[:] = True
         top = max(top, float(np.max(up[close], initial=-math.inf)))

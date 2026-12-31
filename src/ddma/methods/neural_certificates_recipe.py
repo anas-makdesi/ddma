@@ -19,8 +19,9 @@ import numpy as np
 from ..catalogue import Complexity, ComplexityStep, NotApplicable, Outcome
 from ..catalogue._helpers import _needs, _summary
 from ..comparison._core import register
-from ..core import CertificateNotProven, Citation, LinearSystem
+from ..core import CertificateNotProven, Citation
 from ..core.builders import Scope
+from ..core.expression_check import runs_on_models
 from .invariant_ellipsoids_recipe import _state_box
 
 #: most states: the number of boxes of the proof grows with a power of it
@@ -54,28 +55,6 @@ class NetworkController:
         }
 
 
-def _runs_on_models(s, X, U) -> bool:
-    from ..core.expression_check import _step
-    from ..numerics.taylor import EnclosureError, TaylorModel, taylor_variables
-
-    if isinstance(s, LinearSystem):
-        return True
-    if not callable(getattr(s, "dynamics", None)):
-        return False
-    c, d = 0.5 * (X.lo + X.hi), 1e-3 * (X.hi - X.lo)
-    n, m, k = X.dim, U.dim, int(s.n_w or 0)
-    lo = np.concatenate([c - d, U.lo, np.zeros(k)])[None]
-    hi = np.concatenate([c + d, U.lo, np.zeros(k)])[None]
-    try:
-        q = taylor_variables(lo, hi)
-        y = _step(s, q[:, :n], q[:, n : n + m], q[:, n + m :])
-        return isinstance(y, TaylorModel) and y.shape == (1, n)
-    except EnclosureError:
-        return True
-    except (TypeError, ValueError, AttributeError, IndexError):
-        return False
-
-
 def _applies(view):
     why = _needs("safety", "bounded")(view)
     if why:
@@ -87,7 +66,7 @@ def _applies(view):
         return "needs a box safe set and a box input set"
     if s.n_w and (s.disturbance is None or s.disturbance.support is None):
         return "needs a bounded disturbance"
-    if not _runs_on_models(s, _state_box(view), U):
+    if not runs_on_models(s):
         return "needs dynamics written with NumPy operations that Taylor models know"
     return None
 

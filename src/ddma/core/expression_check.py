@@ -39,11 +39,12 @@ from .certificates import (
     _rows_of,
     register_certificate_rule,
 )
+from .polynomial_system import PolynomialSystem
 from .polytope import as_polytope
 from .sets import Box
 from .statespace import LinearSystem
 
-__all__ = ["ExpressionFeedback", "ExpressionFunction"]
+__all__ = ["ExpressionFeedback", "ExpressionFunction", "runs_on_models"]
 
 
 def _flat(y):
@@ -81,6 +82,12 @@ class ExpressionFunction:
     def largest_in(self, box: Box) -> float:
         """A proven upper bound of :math:`V` on ``box``, close to the largest value."""
         return largest_value(self, box.lo, box.hi)
+
+    def compared(self, box: Box, level: float, above: bool) -> bool:
+        """Whether :math:`V` is proven to be above (or else at most) ``level`` on ``box``."""
+        more = level + 1e-12 * max(1.0, abs(level))
+        g = (lambda z: more - self(z)) if above else (lambda z: self(z) - level)
+        return prove_nonpositive(g, box.lo, box.hi, max_pieces=50_000).proven
 
     def to_dict(self) -> dict:
         """Plain-data form (the formula by its own ``to_dict`` or its name)."""
@@ -123,8 +130,64 @@ def _step(s, x, u, w):
         if s.n_u:
             y = y + u @ s.B.T
         return y + w @ s.E.T if s.n_w else y
+    if isinstance(s, PolynomialSystem) and any(isinstance(a, TaylorModel) for a in (x, u, w)):
+        return _polynomial_step(s, np.hstack([a for a in (x, u, w) if a.shape[1]]))
     y = s.dynamics(x, u, w)
     return y.reshape(len(y), 1) if y.ndim == 1 else y
+
+
+def _polynomial_step(s, z):
+    """The maps of a polynomial system at Taylor models."""
+    rows = []
+    for q in s.maps:
+        out = 0.0 * z[:, 0]
+        for e, c in q.terms.items():
+            term = float(c)
+            for i, k in enumerate(e):
+                if k:
+                    term = term * z[:, i] ** k
+            out = out + term
+        rows.append(out.reshape(len(z), 1))
+    return np.hstack(rows)
+
+
+def runs_on_models(s) -> bool:
+    """Whether the dynamics of ``s`` can be called with Taylor models (tried at one small box)."""
+    if isinstance(s, LinearSystem | PolynomialSystem):
+        return True
+    if not callable(getattr(s, "dynamics", None)):
+        return False
+    X = _hull(s.state_space)
+    n, m, k = X.dim, int(getattr(s, "n_u", 0) or 0), int(getattr(s, "n_w", 0) or 0)
+    a = np.where(np.isfinite(X.lo), X.lo, np.minimum(X.hi, 0.0) - 1.0)
+    b = np.where(np.isfinite(X.hi), X.hi, np.maximum(X.lo, 0.0) + 1.0)
+    c, d = np.r_[0.5 * (a + b), np.zeros(m + k)], np.r_[1e-3 * (b - a), np.zeros(m + k)]
+    try:
+        with np.errstate(all="ignore"):
+            q = taylor_variables((c - d)[None], (c + d)[None])
+            y = _step(s, q[:, :n], q[:, n : n + m], q[:, n + m :])
+        return isinstance(y, TaylorModel) and y.shape == (1, n)
+    except EnclosureError:
+        return True
+    except (TypeError, ValueError, AttributeError, IndexError):
+        return False
+
+
+def _possible(p: CertificateProblem, z, v, w) -> bool:
+    """Whether the free input and the disturbances found are in their sets, not only in the boxes
+    around them."""
+    if p.n_free and not np.all(p.free_set.contains(v[None])):
+        return False
+    at, i = 0, p._answering()
+    u = None if i is None else p.controller.answer(z[None], v[None])
+    for j, (s, x) in enumerate(zip(p.systems, p._split(z[None]))):
+        mine = w[None, at : at + int(getattr(s, "n_w", 0) or 0)]
+        if mine.shape[1] and not np.all(s.disturbance.support.contains(mine)):
+            return False
+        if getattr(s, "limits", ()) and not np.all(s.possible(x, u if j == i else v[None], mine)):
+            return False
+        at += mine.shape[1]
+    return True
 
 
 def _applies(p: CertificateProblem) -> bool:
@@ -132,8 +195,7 @@ def _applies(p: CertificateProblem) -> bool:
         return False
     if not (p.controller is None or isinstance(p.controller, AffineFeedback | ExpressionFeedback)):
         return False
-    return all(isinstance(s, LinearSystem) or callable(getattr(s, "dynamics", None))
-               for s in p.systems)  # fmt: skip
+    return all(runs_on_models(s) for s in p.systems)
 
 
 def _rule(p: CertificateProblem, max_boxes: int = 200_000) -> RuleResult:
@@ -214,6 +276,11 @@ def _rule(p: CertificateProblem, max_boxes: int = 200_000) -> RuleResult:
     if proof.point is not None:
         q, name = proof.point, names[proof.failed]
         v, w = q[n : n + m], q[n + m :]
+        if not (whole or np.all(p.domain.contains(q[None, :n]))) or not _possible(p, q[:n], v, w):
+            raise CertificateNotProven(
+                f"not proven: {name}; it fails for an input or a disturbance in the box around "
+                "their sets, which says nothing about the sets"
+            )
         found = {
             "condition": name,
             "state": q[:n],
