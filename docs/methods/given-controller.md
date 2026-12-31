@@ -20,15 +20,21 @@ from ddma.methods.given_controller import check_controller, pid_controller
 
 # position and speed of a cart, one action every 0.1 s, force up to 2, push up to 0.1
 safe = Box([-1, -1], [1, 1])
-cart = LinearSystem([[1, 0.1], [0, 1]], [[0], [0.1]], safe, Box([-2], [2]),
-                    E=[[0], [0.1]], disturbance=Box([-0.1], [0.1]))
+cart = LinearSystem(
+    [[1, 0.1], [0, 1]],
+    [[0], [0.1]],
+    safe,
+    Box([-2], [2]),
+    E=[[0], [0.1]],
+    disturbance=Box([-0.1], [0.1]),
+)
 pd = pid_controller(4, 0, 3, tau=0.1, limits=2, rate=True)  # reads position and speed
 
 found = check_controller(cart, pd, safe, [60, 60])
-found.share           # share of the starts proven safe
-found.best_share      # the same for the best controller found on these cells
+found.share  # share of the starts proven safe
+found.best_share  # the same for the best controller found on these cells
 found.contains([[0.5, 0.0]])
-found.guarantee       # what is proven, and under which assumptions
+found.guarantee  # what is proven, and under which assumptions
 ```
 
 - **PID.** {func}`~ddma.methods.given_controller.pid_controller`. The derivative comes from a measured speed (`rate=True`) or from the differences of the readings behind a filter (`filter_time`). The integral needs limits, or a rule that holds it back while the motor is at its limit (`tracking_time`).
