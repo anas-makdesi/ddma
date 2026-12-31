@@ -25,7 +25,9 @@ controller too.
   controllers and for those of :func:`ddma.safety` and :func:`ddma.reach_avoid`;
 - :func:`abstraction_margins`: :math:`\\eta(q, p, \\Delta(q, p))`, the margin below which the
   whole abstraction stays valid whatever the goal (`aitsi2025symbolic`, Thm. 3.2); never
-  larger (Prop. 9).
+  larger (Prop. 9);
+- :func:`end_date`: until when a finished controller stays proven while the system changes at a
+  limited speed: until the change can have used up the smallest margin (R-0358, new).
 
 Theory: R-0148 (with corrections of Props. 5 and 7 of the source).
 """
@@ -40,16 +42,20 @@ from typing import Optional
 
 import numpy as np
 
+from ..core.bound.change import ChangeLimit, ValidDates
 from ..core.finite_model.finite import FiniteTransitions, _mask
 from ..core.finite_model.rectangular import RectangularPartition
+from ..core.guarantee.end_dates import with_end_date
 from ..core.guarantee.guarantees import Assumption, Citation, Guarantee, SpecificationSatisfied
 
 __all__ = [
     "GOALS",
+    "EndDate",
     "LayeredController",
     "ReachBoxes",
     "RobustnessMargins",
     "abstraction_margins",
+    "end_date",
     "layered_controller",
     "robustness_margins",
 ]
@@ -61,6 +67,12 @@ SOURCE = "aitsi2026specification"
 _THEOREM = {"safety": "Thm. 4", "reachability": "Thm. 5", "persistence": "Thm. 6"}
 _THEOREM["recurrence"] = "Thm. 7"
 _CHUNK = 250_000  # pairs per vectorized step
+_BOXES = Assumption(
+    name="reach_boxes",
+    statement="every box contains the successors of its cell and input for all disturbances of "
+    "the model",
+    certified=False,
+)
 
 
 class ReachBoxes(FiniteTransitions):
@@ -184,7 +196,7 @@ class ReachBoxes(FiniteTransitions):
         return cls(X, np.stack(out_lo, 1), np.stack(out_hi, 1), inputs=inputs, **kwargs)
 
     @classmethod
-    def from_abstraction(cls, abst, *, scale=None) -> ReachBoxes:
+    def from_abstraction(cls, abst, *, scale=None, boxes: str = "cells") -> ReachBoxes:
         """From a :class:`ddma.methods.symbolic.GridAbstraction` or a
         :class:`ddma.SymbolicAbstraction`.
 
@@ -192,7 +204,10 @@ class ReachBoxes(FiniteTransitions):
         growth radii. An abstraction that does not store its boxes is read through its
         successor cells: the box is their hull. That is a larger box, so the margins are
         smaller, but valid (:meth:`on_cells`). (Periodic axes need the real boxes: use
-        :meth:`from_box_image`.)
+        :meth:`from_box_image`.) ``boxes="model"`` asks the model of a
+        :class:`ddma.SymbolicAbstraction` for its boxes again: larger margins, one more
+        evaluation of the model per enabled pair. Without effect where there is no such model,
+        and where the abstraction clips its boxes (``assumption``, ``projection``).
 
         Refused, because a distance on their grid is not a disturbance that may be added to
         the state: other classes (for example grids in a linear frame, or relations that hold
@@ -206,6 +221,8 @@ class ReachBoxes(FiniteTransitions):
                 f"margins of a {type(abst).__name__} are not supported; give the boxes "
                 "themselves to ReachBoxes"
             )
+        if boxes not in ("cells", "model"):
+            raise ValueError('boxes must be "cells" or "model"')
         X = abst.X
         if type(X) is not RectangularPartition:
             raise ValueError("margins need a plain rectangular grid (no clipped cells)")
@@ -235,6 +252,16 @@ class ReachBoxes(FiniteTransitions):
             raise ValueError("the abstraction must hold its successor cells")
         if abst.succ_ptr is not None:
             raise ValueError("abstractions that store only successor lists are not supported")
+        if boxes == "model" and hasattr(abst, "sim_map") and abst._assumption is None:
+            lo = np.zeros((*abst.enabled.shape, X.ndim))
+            hi = lo.copy()
+            q, p = np.nonzero(abst.enabled)
+            for a in range(0, q.size, _CHUNK):
+                i = (q[a : a + _CHUNK], p[a : a + _CHUNK])
+                lo[i], hi[i] = abst._successor_boxes(*i)
+            out = cls(X, lo, hi, abst.enabled, **kw)
+            out.abstraction = abst
+            return out
         first, last = abst.first, abst.last
         if getattr(abst, "parts_first", None) is not None and abst.successor_sets == "union":
             first, last = abst.parts_first, abst.parts_last
@@ -610,6 +637,16 @@ class RobustnessMargins:
     @property
     def guarantee(self) -> Guarantee:
         """The goal is met for every added disturbance below the margin."""
+        added = Assumption(
+            name="added_disturbance",
+            statement="in every step the added disturbance e satisfies |e_j| <= "
+            "eps * scale_j with eps < margin(q(x), u), or e = 0",
+            certified=False,
+        )
+        return self._guarantee((added,), self.controller.goal)
+
+    def _guarantee(self, assumptions, claim: str) -> Guarantee:
+        """The controller meets its goal, on the boxes and under ``assumptions``."""
         goal = self.controller.goal
         rests_on = []
         for a in (self.controller.reach.abstraction, self.controller.source):
@@ -620,21 +657,8 @@ class RobustnessMargins:
                 raise ValueError("the controller's abstraction carries no guarantee")
             rests_on.append((a, g))
         return Guarantee(
-            SpecificationSatisfied(goal),
-            assumptions=(
-                Assumption(
-                    name="reach_boxes",
-                    statement="every box contains the successors of its cell and input for "
-                    "all disturbances of the model",
-                    certified=False,
-                ),
-                Assumption(
-                    name="added_disturbance",
-                    statement="in every step the added disturbance e satisfies |e_j| <= "
-                    "eps * scale_j with eps < margin(q(x), u), or e = 0",
-                    certified=False,
-                ),
-            ),
+            SpecificationSatisfied(claim),
+            assumptions=(_BOXES, *assumptions),
             depends_on=tuple(g for _, g in rests_on),
             sources=(Citation(SOURCE, f"Thm. 2, {_THEOREM[goal]}"),),
             note="the condition is needed only for the inputs the controller uses "
@@ -784,3 +808,111 @@ def abstraction_margins(reach: ReachBoxes) -> np.ndarray:
             with np.errstate(invalid="ignore"):
                 out = np.fmin(out, np.minimum(up, down) / s)
     return np.where(reach._enabled, np.maximum(out - reach._slack, 0.0), 0.0)
+
+
+@dataclass(frozen=True, eq=False)
+class EndDate:
+    """What :func:`end_date` returns.
+
+    - ``guarantee``: the controller's claim with the dates for which it holds
+      (:meth:`~ddma.core.Guarantee.valid_dates`); hand it to :func:`ddma.core.after_update`.
+    - ``controller``: the controller it speaks about. With ``inputs="best"`` it allows fewer
+      inputs than the original.
+    - ``room`` (n,): how much the next state may move per coordinate; the end is the last date at
+      which the change since the proof is smaller.
+    - ``margins``: the margins behind it (None when the system does not change).
+    """
+
+    guarantee: Guarantee
+    controller: object
+    room: Optional[np.ndarray] = None
+    margins: Optional[RobustnessMargins] = field(default=None, repr=False)
+
+    @property
+    def dates(self) -> Optional[ValidDates]:
+        """The dates for which the controller is proven; None: no end."""
+        return self.guarantee.valid_dates()
+
+
+def end_date(controller, change, *, since=None, inputs: str = "all", reach=None) -> EndDate:
+    """Until when a finished controller stays proven while the system changes (R-0358, new,
+    elementary). Nothing is synthesized or measured again.
+
+    The controller has some room left, the smallest margin of :func:`robustness_margins`. The
+    changed system is the old one plus a disturbance that grows with time, so the proof holds as
+    long as the change is smaller than the room. Example: :math:`x^+ = 2x + u + w`,
+    :math:`|w| \\le 0.9`, proven to stay in :math:`|x| \\le 4`. From 4 the input -5 leads to at
+    most 3.9: room 0.1. With a change of at most 0.01 per step the first ten steps are covered.
+
+    - ``controller``: a :class:`ddma.Controller` of :func:`ddma.safety` or
+      :func:`ddma.reach_avoid`, or a :class:`LayeredController` for safety or reachability. A
+      target counts only when it is reached with steps that start before the end.
+    - ``change``: the limit on the change (:class:`~ddma.core.ChangeLimit` or a rate). It is about
+      the whole step, known part and disturbances included, at every state of the grid and every
+      input, not only at measured points. With the limit 0 the guarantee comes back unchanged.
+    - ``since``: the date, or the period ``(first, last)``, for which the proof was made; only
+      for results that do not name their dates.
+    - ``inputs``: ``"all"`` keeps every input the controller allows, ``"best"`` drops those with
+      less room than the best input of the tightest cell, which often gives a later end.
+    - ``reach``: the boxes to measure from (default: those of the controller's abstraction, from
+      its model where it has one, in units in which every coordinate changes equally fast).
+
+    The end is safe, not exact: the controller may work longer. A cell whose successors touch
+    the border of the grid or a cell that is not allowed has no room, and then the result ends
+    where it ended before."""
+    if inputs not in ("all", "best"):
+        raise ValueError('inputs must be "all" or "best"')
+    layered = isinstance(controller, LayeredController)
+    abst = controller.reach if layered else getattr(controller, "abstraction", None)
+    limit = ChangeLimit.of(change)
+    if reach is None:
+        if isinstance(abst, ReachBoxes):
+            reach = abst
+        else:
+            reach = ReachBoxes.from_abstraction(
+                abst, scale=None if limit is None else _speeds(limit, abst.X.ndim), boxes="model"
+            )
+    margins = robustness_margins(reach, controller)
+    c = margins.controller
+    if c.goal not in ("safety", "reachability"):
+        raise ValueError(f"an end date has no meaning for the goal {c.goal!r}")
+    proof = getattr(controller, "guarantee", None) if hasattr(abst, "U") else None
+    known = proof is not None and reach.abstraction is not None
+    if proof is None:
+        if hasattr(abst, "U"):
+            raise ValueError("nothing is proven about this controller")
+        proof = margins._guarantee((), c.goal)
+    if limit is None:
+        return EndDate(proof, controller)
+    used = c.allowed.copy()
+    if c.goal == "reachability":
+        used[c.layer == 1] = False  # in the target: nothing left to prove
+    if inputs == "best":
+        good = margins.margin >= margins.uniform
+        used &= good
+        if c.goal == "reachability":
+            good[c.layer == 1] = True
+        controller = replace(controller, allowed=np.asarray(controller.allowed, bool) & good)
+    if not c.domain.any():
+        raise ValueError("the controller works nowhere")
+    room = (margins.margin[used].min() if used.any() else np.inf) * reach.scale
+    guarantee = with_end_date(
+        proof,
+        room,
+        limit,
+        since=since,
+        sources=(Citation(SOURCE, f"Thm. 2, {_THEOREM[c.goal]}"),),
+        results=("R-0148",),
+        assumptions=() if known or not hasattr(abst, "U") else (_BOXES,),
+    )
+    return EndDate(guarantee, controller, room, margins)
+
+
+def _speeds(limit: ChangeLimit, n: int) -> np.ndarray:
+    """Units per coordinate in which all coordinates change about equally fast (the largest is
+    1): the margin is then not spent on a coordinate that hardly changes."""
+    limit.outputs(n)
+    speed = np.broadcast_to(limit.rate, (n,))
+    if not speed.any():
+        speed = sum(np.broadcast_to(size, (n,)) for _, size in limit.jumps)
+    return np.maximum(speed / speed.max(), 1e-3)

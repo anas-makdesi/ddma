@@ -337,6 +337,7 @@ from .guarantee.builders import (
     restrict,
     summarize_record,
 )
+from .guarantee.end_dates import with_end_date
 from .guarantee.guarantees import (
     REACHED_AND_KNOWN,
     Assumption,
@@ -1175,6 +1176,7 @@ __all__ = [
     "TransitionData",
     "ChangeLimit",
     "ValidDates",
+    "with_end_date",
     "DataResponse",
     "DataBasis",
     "UpdateVerdict",

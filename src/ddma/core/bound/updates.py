@@ -44,6 +44,7 @@ from typing import Any, Optional
 import numpy as np
 
 from ..guarantee.guarantees import Citation, Guarantee
+from .change import ChangeLimit, ValidDates
 from .data import TransitionData
 
 __all__ = [
@@ -356,11 +357,14 @@ class UpdateVerdict:
     - ``reasons``: one line per guarantee of the chain that decided the state.
     - ``added``: distinct transitions in the new data beyond those of the result (largest
       over the chain), None when no guarantee of the chain records its data.
+    - ``valid_dates``: for a system that changes, the dates for which the old result holds
+      (:class:`~ddma.core.ValidDates`): "holds" means until their end. None: no end.
     """
 
     state: str
     reasons: tuple = ()
     added: Optional[int] = None
+    valid_dates: Optional[ValidDates] = None
 
     @property
     def keeps(self) -> bool:
@@ -369,14 +373,25 @@ class UpdateVerdict:
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""
-        return {"state": self.state, "reasons": list(self.reasons), "added": self.added}
+        return {
+            "state": self.state,
+            "reasons": list(self.reasons),
+            "added": self.added,
+            **({} if self.valid_dates is None else {"valid_dates": self.valid_dates.to_dict()}),
+        }
+
+    def recompute(self, *reasons) -> "UpdateVerdict":
+        """The same verdict turned into ``"to_recompute"``, with further reasons."""
+        return replace(self, state="to_recompute", reasons=(*self.reasons, *reasons))
 
 
 def _worst(a: str, b: str) -> str:
     return a if VERDICT_STATES.index(a) >= VERDICT_STATES.index(b) else b
 
 
-def after_update(guarantee: Guarantee, data: TransitionData) -> UpdateVerdict:
+def after_update(
+    guarantee: Guarantee, data: TransitionData, *, change=None, now: Optional[float] = None
+) -> UpdateVerdict:
     """Whether the result of ``guarantee`` survives the data set ``data`` (the old data
     and what arrived since). Rule decided with Anas, 2026-12-16 ("keep and grow where
     proven").
@@ -394,9 +409,19 @@ def after_update(guarantee: Guarantee, data: TransitionData) -> UpdateVerdict:
     The verdict is the worst over the chain. A chain in which no guarantee records its
     data is ``"unchanged"`` when it is deterministic and rests on no estimated assumption
     (a model-based result), and ``"to_recompute"`` otherwise (it rests on data ddma cannot
-    check). A result for a system that changes keeps its dates: ``"holds"`` then means "until the
-    end it already had" (:meth:`~ddma.core.Guarantee.valid_dates`), and new data never move that
-    end; build a model for a later period instead. Bounds that were estimated from data but
+    check).
+
+    **A system that changes.** A result with dates (:meth:`~ddma.core.Guarantee.valid_dates`)
+    holds until the end it already had: the verdict names it (``valid_dates``), new data never
+    move it, and the verdict is ``"to_recompute"`` once ``now`` is later than that end (default:
+    the date of the last transition in ``data``; without any date nobody can tell, which counts
+    as over). ``change``: the limit on the change
+    (:class:`~ddma.core.ChangeLimit` or a rate). With it, a result that names no dates is
+    ``"to_recompute"`` too, because it was proven for a system that never changes; ddma can
+    often give it an end date (:func:`ddma.methods.robustness_margins.end_date`), or a model for
+    a period can be built. With the limit 0 the verdict is the one for a fixed system.
+
+    Bounds that were estimated from data but
     recorded as given are read as given: record them as estimated
     (:func:`~ddma.core.estimated_bounds_assumptions`).
     """
@@ -404,6 +429,31 @@ def after_update(guarantee: Guarantee, data: TransitionData) -> UpdateVerdict:
         raise TypeError("after_update takes a Guarantee")
     if not isinstance(data, TransitionData):
         raise TypeError("data must be a TransitionData")
+    verdict = _data_verdict(guarantee, data)
+    dates = guarantee.valid_dates()
+    if dates is None:
+        if ChangeLimit.of(change) is None:
+            return verdict
+        return verdict.recompute(
+            "the system changes, but the result was proven for a fixed one and names no end: "
+            "give it an end date, or build a model for a period"
+        )
+    verdict = replace(verdict, valid_dates=dates)
+    if now is None and data.times is not None and len(data):
+        now = np.max(data.times)
+    if now is None:
+        return verdict.recompute(
+            f"the result holds {dates.describe()}, and the data have no dates: pass now="
+        )
+    if not np.isfinite(now):
+        raise ValueError("now must be a finite date")
+    if dates.empty or now > dates.last:
+        return verdict.recompute(f"the result holds {dates.describe()}; now it is {now:.12g}")
+    return verdict
+
+
+def _data_verdict(guarantee: Guarantee, data: TransitionData) -> UpdateVerdict:
+    """:func:`after_update` for a system that never changes."""
     seen: dict = {}
 
     def fingerprints(columns, dated):
@@ -558,9 +608,17 @@ def _guarantee_of(controller, abstraction, guarantee):
     return g
 
 
-def _verdict(guarantee: Guarantee, data: TransitionData, new: TransitionData):
+def _verdict(guarantee: Guarantee, data: TransitionData, new: TransitionData, model):
     """Step 3's verdict: the whole data set and :func:`after_update` on it (a chain that
-    records no data is recomputed once new data arrive)."""
+    records no data is recomputed once new data arrive), with the model's limit on the
+    change."""
+    change = getattr(model, "change", None)
+    if len(new) and change is None and guarantee.valid_dates() is not None:
+        raise ValueError(
+            "the result has an end date because the system changes, but the model counts every "
+            "measurement for ever: build a model with a limit on the change (change=, times=, "
+            "valid_dates=) from all the data"
+        )
     whole = data.extend(new) if len(new) else data
     if len(new) and all(g.data is None for g in guarantee.chain()):
         return whole, UpdateVerdict(
@@ -570,7 +628,7 @@ def _verdict(guarantee: Guarantee, data: TransitionData, new: TransitionData):
                 "data only shrink the model",
             ),  # fmt: skip
         )
-    return whole, after_update(guarantee, whole)
+    return whole, after_update(guarantee, whole, change=change)
 
 
 def update_safety(
@@ -611,22 +669,19 @@ def update_safety(
 
     _check_new(data, new, abstraction.sim_map)
     guarantee = _guarantee_of(controller, abstraction, guarantee)
-    whole, verdict = _verdict(guarantee, data, new)
+    whole, verdict = _verdict(guarantee, data, new, abstraction.sim_map)
     before = _enabled(abstraction)
     recomputed = _learn(abstraction, new, window)
     why = _lost_inputs(before, abstraction) if verdict.keeps else ""
     if why:
-        verdict = UpdateVerdict("to_recompute", verdict.reasons + (why,), verdict.added)
+        verdict = verdict.recompute(why)
     old = np.asarray(controller.domain, dtype=bool)
     ctrl, kept = None, False
     if verdict.keeps and old.any():
         try:
             ctrl, kept = safety(abstraction, safe, known_winning=old), True
         except ValueError as err:  # old set not invariant for the new model: recompute
-            verdict = UpdateVerdict(
-                "to_recompute", verdict.reasons + (f"old winning set refused: {err}",),
-                verdict.added,
-            )  # fmt: skip
+            verdict = verdict.recompute(f"old winning set refused: {err}")
     if ctrl is None:
         ctrl = safety(abstraction, safe)
     grown = int(ctrl.domain.sum()) - int(old.sum())
@@ -674,12 +729,12 @@ def update_controller(
     if not callable(synthesize):
         raise TypeError("synthesize must be a callable abstraction -> controller")
     guarantee = _guarantee_of(controller, abstraction, guarantee)
-    whole, verdict = _verdict(guarantee, data, new)
+    whole, verdict = _verdict(guarantee, data, new, abstraction.sim_map)
     before = _enabled(abstraction)
     recomputed = _learn(abstraction, new, window)
     why = _lost_inputs(before, abstraction) if verdict.keeps else ""
     if why:
-        verdict = UpdateVerdict("to_recompute", verdict.reasons + (why,), verdict.added)
+        verdict = verdict.recompute(why)
     ctrl = synthesize(abstraction)
     old = np.asarray(controller.domain, dtype=bool).ravel()
     dom = np.asarray(ctrl.domain, dtype=bool).ravel()
@@ -687,9 +742,7 @@ def update_controller(
     if verdict.keeps:
         why = (compare or _domain_grows)(controller, ctrl)
         if why:
-            verdict = UpdateVerdict(
-                "to_recompute", verdict.reasons + (f"old result not kept: {why}",), verdict.added
-            )
+            verdict = verdict.recompute(f"old result not kept: {why}")
         else:
             kept = True
     return UpdateResult(ctrl, verdict, recomputed, kept, int(dom.sum()) - int(old.sum()), whole)
