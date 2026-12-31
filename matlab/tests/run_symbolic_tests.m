@@ -87,6 +87,10 @@ for i = [2 500 990 999]
     ok = ok && all(D.first(:) <= i - 1) && all(D.last(:) == i - 1);
 end
 nfail = nfail + check(ok, 'cells near the grid lines of a grid far from 0');
+e = [0, 1e-6 + (0:2999) * (1e-6 + 0.9e-9)];  % the drift is several cells at the end
+y = (e(2996) + e(2997)) / 2;
+D = ddma.build_symbolic_abstraction(@(x, u, w) y + 0 * x, {e}, 0, @(r, u) 0);
+nfail = nfail + check(all(D.first(:) <= 2995) && all(D.last(:) >= 2995), 'fine drifting grid');
 if nfail, error('%d symbolic test(s) failed', nfail); end
 fprintf('symbolic tests passed\n');
 end

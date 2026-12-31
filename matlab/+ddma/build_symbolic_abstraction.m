@@ -67,10 +67,13 @@ for p = 1:nP
     g = min(max(floor((bhi - lo_g + tol) ./ widths), 0), shX - 1);
     for j = 1:n  % the rounding of a width adds up along the axis: compare with the edges (F-857)
         e = Xedges{j}(:); k = shX(j);
-        before = f(:, j) > 0 & e(max(f(:, j), 0) + 1) >= blo(:, j) - tol(j);
-        behind = g(:, j) < k - 1 & e(min(g(:, j) + 2, k + 1)) <= bhi(:, j) + tol(j);
-        f(before, j) = f(before, j) - 1;
-        g(behind, j) = g(behind, j) + 1;
+        while true  % usually one round without a change
+            before = f(:, j) > 0 & e(max(f(:, j), 0) + 1) >= blo(:, j) - tol(j);
+            behind = g(:, j) < k - 1 & e(min(g(:, j) + 2, k + 1)) <= bhi(:, j) + tol(j);
+            if ~any(before | behind), break; end
+            f(before, j) = f(before, j) - 1;
+            g(behind, j) = g(behind, j) + 1;
+        end
     end
     first(:, p, :) = reshape(int32(f), [nQ, 1, n]);
     last(:, p, :) = reshape(int32(g), [nQ, 1, n]);
