@@ -114,7 +114,8 @@ class OffsetModel:
     ``system``: a :class:`~ddma.core.LinearSystem` in discrete time with the noise :math:`w` as its
     disturbance (a box, a law with a bounded support such as :class:`~ddma.core.UniformNoise`, or
     none). ``offsets``: the set :math:`\\Omega`, a bounded box or polytope. ``change``: the set
-    :math:`P` of changes per step; ``Box([-0.1], [0])`` is an offset that can only fall.
+    :math:`P` of changes per step, with 0 in it; ``Box([-0.1], [0])`` is an offset that can only
+    fall.
     ``E``: how the offset enters (default the identity)."""
 
     system: LinearSystem
@@ -134,6 +135,9 @@ class OffsetModel:
             P = as_polytope(S)
             if P.is_empty() or not P.is_bounded():
                 raise ValueError(f"the set of {name} must be bounded and not empty")
+        if np.any(_rows(self.change, p)[1] < 0):
+            # else some direction grows in every step, and no offset stays in a bounded set
+            raise ValueError("the offset must be allowed to stay as it is: put 0 into change")
         E.setflags(write=False)
         object.__setattr__(self, "E", E)
         lo, hi = self.noise.lo, self.noise.hi
@@ -359,6 +363,11 @@ class OffsetPlanner:
         off = s.A @ self.x_s + s.B @ self.u_s + s.c - self.x_s
         if np.max(np.abs(off)) > 1e-9 * (1 + np.max(np.abs(np.r_[self.x_s, self.u_s, s.c]))):
             raise ValueError("the system without disturbance does not rest at (x_s, u_s)")
+        for W, name, d in ((self.Q, "Q", n), (self.R, "R", m)):
+            if W.shape != (d, d) or not np.allclose(W, W.T, rtol=1e-12, atol=0):
+                raise ValueError(f"{name} must be a symmetric {d} x {d} matrix")
+            if np.linalg.eigvalsh(W)[0] < -1e-12 * np.max(np.abs(W)):
+                raise ValueError(f"{name} must not have negative eigenvalues")
         self.K, self.P = _regulator(s.A, s.B, self.Q, self.R, K)
         self._last = None
         if risk is not None:
@@ -374,9 +383,14 @@ class OffsetPlanner:
         self.risks = share
         if quantile is not None:
             return np.array([float(quantile(h @ s.E, 1 - a)) for h, a in zip(H, share)])
-        law = getattr(s.disturbance, "support", None)
-        G = H @ s.E
-        if not isinstance(law, UniformNoise) or np.any(np.count_nonzero(G, axis=1) > 1):
+        law = getattr(s.disturbance, "distribution", None)
+        if law is None:
+            law = getattr(s.disturbance, "support", None)
+        W, G = self.model.noise, H @ s.E
+        known = isinstance(law, UniformNoise) and (
+            np.array_equal(law.support.lo, W.lo) and np.array_equal(law.support.hi, W.hi)
+        )
+        if not known or np.any(np.count_nonzero(G, axis=1) > 1):
             raise TypeError(
                 "a risk needs the law of the noise: UniformNoise with limits that each see one "
                 "noise coordinate, or quantile="
@@ -474,7 +488,7 @@ class OffsetPlanner:
                 Y.append(y)
             rules.append(total <= k - ROOM * np.maximum(1.0, np.abs(k)))
             weights.append((Y, row))
-        parts = [np.linalg.cholesky(W).T * d for W, d in
+        parts = [_root(W) * d for W, d in
                  ((self.Q, sx), (self.R, su), (self.P, sx))]  # fmt: skip
         big = max(np.linalg.norm(p) for p in parts)
         xs, us = self.x_s / sx, self.u_s / su
@@ -601,7 +615,8 @@ class OffsetPlanner:
         keeps = self.end.safety(self.safe if self.risk is None else None)
         return Guarantee(
             claim, assumptions=tuple(assumptions),
-            sources=(Citation(SOURCE, "eqs. (6)-(8), (12)-(16), (21)-(24), Props. 1, 3, Thm. 1"),),
+            sources=(Citation(SOURCE, "eqs. (6)-(8), (12)-(16), (21)-(24), Props. 1, 3, Thm. 1, "
+                              "Remark 3"),),
             results=(RESULT,), depends_on=(keeps,), time_scope=time_scope(m.system), note=note,
         )  # fmt: skip
 
@@ -628,6 +643,12 @@ def _sizes(H, k, n: int) -> np.ndarray:
     top = np.abs(upper_bounds(np.vstack([one, -one]), H, k, np.zeros((0, n)), np.zeros(0)))
     top = np.max(np.where(np.isfinite(top), top, 0.0).reshape(2, n), axis=0)
     return np.where(top > 0, top, 1.0)
+
+
+def _root(W) -> np.ndarray:
+    """``L`` with ``L.T @ L = W``, also for a singular ``W``."""
+    size, V = np.linalg.eigh((W + W.T) / 2)
+    return np.sqrt(np.maximum(size, 0))[:, None] * V.T
 
 
 def _regulator(A, B, Q, R, K) -> tuple:
@@ -683,7 +704,9 @@ def _deepest(S: Polytope) -> tuple:
 
     size = np.linalg.norm(S.H, axis=1)
     n = S.dim
-    found = linprog(np.r_[np.zeros(n), -1.0], np.c_[S.H, size], S.k, bounds=(None, None))
+    most = 1 + float(np.max(np.abs(S.k) / size))  # a set without end has balls of any size
+    limits = [(None, None)] * n + [(None, most)]
+    found = linprog(np.r_[np.zeros(n), -1.0], np.c_[S.H, size], S.k, bounds=limits)
     if found.status != 0 or found.x[-1] <= 0:
         raise CertificateNotProven("the end set has no interior")
     return found.x[:n], S.k - S.H @ found.x[:n]
@@ -729,10 +752,12 @@ class OffsetController:
 
     def step(self, x) -> OffsetStep:
         """The input for the measured state ``x``. Raises :class:`~ddma.core.NoSafePlan` when there
-        is no plan at the first step, or after a step that nothing explains."""
+        is no plan at the first step, or after a step that nothing explains. A state that is
+        not finite raises ValueError and starts a new run."""
         s = self.planner.model.system
         x = np.array(x, float).reshape(-1)
         if x.shape != (s.n_x,) or not np.all(np.isfinite(x)):
+            self.reset()  # the next state is not one step after the last one
             raise ValueError(f"the state must be {s.n_x} finite numbers")
         unexpected, old = False, None
         if self._before is not None:
@@ -758,7 +783,8 @@ class OffsetController:
             plan, source = old, "old"
             if old is None or not old.steps:
                 source = "end"
-                if old is None and not self._end.contains(x):
+                H, k = self.planner._end_rows  # without the allowance of SafeEnd.contains
+                if old is None and not np.all(H @ x <= k):
                     self._plan = None
                     raise NoSafePlan(f"{why}, and there is no old one")
         u = plan.v[0] if source != "end" else self._end.answer(x)

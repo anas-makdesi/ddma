@@ -16,6 +16,7 @@ from ddma.core import (
     NoSafePlan,
     Polytope,
     SetPlan,
+    Uncertainty,
     UniformNoise,
     check_plan,
 )
@@ -131,6 +132,9 @@ def test_no_end_set_and_other_refusals():
         OffsetPlanner(line(), x_s=[0.5], u_s=[0.1])
     with pytest.raises(ValueError, match="bounded"):
         line(offsets=(-np.inf, 0.5))
+    with pytest.raises(ValueError, match="stay"):  # it would leave every bounded set
+        line(change=(0.1, 0.2))
+    line(change=(0.0, 0.2))
     with pytest.raises(ValueError, match="risk"):
         OffsetPlanner(line(), risk=1.0)
     with pytest.raises(ValueError, match="fit"):
@@ -283,6 +287,49 @@ def test_a_broken_limit_is_reported_and_the_controller_starts_again():
         control.step([np.nan])
 
 
+def test_the_end_rule_has_no_allowance_at_the_first_step():
+    """x_2+ = 2 x_2 + u + offset + w with |u| <= 1.2 is kept from |x_2| <= 0.6 only. The other
+    state is near a million; a tolerance that grows with it would accept 0.6005, and the run would
+    leave after some steps."""
+    for risk in (None, 0.2):
+        s = LinearSystem(
+            np.diag([0.5, 2.0]), [[0.0], [1.0]], Box([9e5, -10], [1.1e6, 10]),
+            Box([-1.20001], [1.20001]), E=[[0.0], [1.0]], c=[5e5, 0.0],
+            disturbance=UniformNoise([-0.1], [0.1]),
+        )  # fmt: skip
+        m = OffsetModel(s, Box([-0.5], [0.5]), Box([-0.05], [0.05]), [[0.0], [1.0]])
+        p = OffsetPlanner(m, steps=3, K=[[0.0, -2.0]], x_s=[1e6, 0.0], risk=risk)
+        control = OffsetController(p)
+        with pytest.raises(NoSafePlan):
+            control.step([1e6, 0.6005])
+        assert control.step([1e6, 0.5999]).source in ("new", "end")
+
+
+def test_a_lost_measurement_starts_a_new_run():
+    """Two steps must not be read as one: 0.45 after two steps says little about the offset."""
+    control = OffsetController(OffsetPlanner(line(), steps=2, K=[[-1.0]]))
+    u = control.step([0.0]).input[0]
+    with pytest.raises(ValueError, match="finite"):
+        control.step([np.nan])
+    assert ends(control.step([u + 0.45]).known) == pytest.approx([-0.5, 0.5])
+
+
+def test_limits_on_one_side_only():
+    s = LinearSystem([[1.0]], [[1.0]], Box([-np.inf], [1.0]), Box([-np.inf], [np.inf]), E=[[1.0]],
+                     disturbance=Box([-0.1], [0.1]))  # fmt: skip
+    p = OffsetPlanner(OffsetModel(s, Box([-0.5], [0.5]), Box([-0.05], [0.0])), K=[[-0.8]])
+    assert p.plan([1.0]).v[0, 0] <= -0.6 + 1e-9 and p.plan([-50.0]) is not None
+
+
+def test_weights():
+    m = paper.model()
+    p = OffsetPlanner(m, Q=np.diag([1.0, 0.0]), R=[[1.0]], K=paper.gain(2.0))  # only x_1 counts
+    assert p.plan(paper.START) is not None
+    for Q in ([[1.0, 0.5], [0.0, 1.0]], np.diag([1.0, -1.0]), [[1.0]]):
+        with pytest.raises(ValueError, match="Q"):
+            OffsetPlanner(m, Q=Q, K=paper.gain(2.0))
+
+
 def test_the_guarantee():
     g = paper.planner().guarantee
     assert g.claim.kind == "specification_satisfied" and "R-0406" in g.results
@@ -363,6 +410,20 @@ def test_a_risk_needs_the_law_of_the_noise():
         OffsetPlanner(boxed, K=[[-1.0]], risk=0.1)
     known = OffsetPlanner(boxed, K=[[-1.0]], risk=0.1, quantile=lambda a, q: abs(a[0]) * 0.02)
     assert np.allclose(known._last, 0.02)
+
+
+def test_the_law_given_next_to_its_box():
+    s, box = paper.model().system, Box([-0.1] * 2, [0.1] * 2)
+
+    def planner(law):
+        d = Uncertainty(support=box, distribution=law)
+        q = LinearSystem(s.A, s.B, s.state_space, s.input_space, E=np.eye(2), disturbance=d)
+        m = OffsetModel(q, paper.model().offsets, paper.model().change)
+        return OffsetPlanner(m, K=paper.gain(2.0), risk=0.4)
+
+    assert np.allclose(planner(UniformNoise(box))._last, 0.06)
+    with pytest.raises(TypeError, match="law"):  # the law and the box contradict each other
+        planner(UniformNoise([-0.2] * 2, [0.2] * 2))
 
 
 # ----------------------------------------------------------------------------- the paper

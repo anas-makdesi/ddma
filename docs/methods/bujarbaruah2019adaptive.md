@@ -47,7 +47,7 @@ step.input, step.source
 step.known.offsets().box_hull()  # 0.30 to 0.5
 ```
 
-- **An offset in several places:** `E` of the model says how it enters. Limits of offset and change can be boxes or polytopes, also one-sided (a road that only gets steeper).
+- **An offset in several places:** `E` of the model says how it enters. Limits of offset and change can be boxes or polytopes, also one-sided (a road that only gets steeper). A change of 0 must be allowed.
 - **With a risk:** `OffsetPlanner(model, risk=0.1)` lets the state miss its limits with at most this probability at each step. The noise must then be a {class}`~ddma.core.UniformNoise`, or give `quantile`. The input keeps its limits always. A probability per step adds up: at 0.1 per step, a miss within 20 steps is likely if the state stays at the limit.
 - **No end set** ({class}`~ddma.core.CertificateNotProven`): the rule $u = K x$ can't hold the state within the limits for every offset. Another gain `K`, other weights or wider limits can help.
 - **A step that nothing explains** is reported (`step.unexpected`): one of the limits you gave is wrong.
@@ -61,7 +61,7 @@ step.known.offsets().box_hull()  # 0.30 to 0.5
 **The figures can't be repeated from the printed numbers**, and no code of the authors was found. Three checks by hand:
 
 1. *No end set.* The paper takes the gain of the quadratic regulator with $R = 10$, $K = (-0.299, -1.362)$. With the constant offset $(0.5, 0.5)$ and no noise the state then rests where $x = (A + BK) x + (0.5, 0.5)$. The matrix $I - A - BK$ is $\begin{pmatrix} -0.2 & -1.5 \\ 0.299 & 1.062 \end{pmatrix}$ with determinant 0.236, so $x_1 = 0.5\,(1.062 + 1.5) / 0.236 = 5.42$. The limit is 5. So no set within the limits is kept, although the paper's eqs. (16) and (24) ask for one.
-2. *The first step of Fig. 2.* After one step $x_1$ can be $1.2 \cdot (-3.21) + 1.5 \cdot (-0.25) - 0.6 = -4.827$. To stay above $-5$ in the step after that, $x_2$ must be at least $(-5 + 5.792 + 0.6)/1.5 = 0.928$ for every offset. So $-0.325 + u - 0.6 \ge 0.928$ and $u \ge 1.853$. With the first offset 0.49 and noise of at least $-0.1$, $x_2$ is then at least 1.92. The figure shows about 0.15.
+2. *The first step of Fig. 2.* After one step $x_1$ can be $1.2 \cdot (-3.21) + 1.5 \cdot (-0.25) - 0.6 = -4.827$. To stay above $-5$ in the step after that, $x_2$ must be at least $(-5 + 5.792 + 0.6)/1.5 = 0.928$ for every offset. So $-0.325 + u - 0.6 \ge 0.928$ and $u \ge 1.853$. With the first offset 0.49 and noise of at least $-0.1$, $x_2$ is then at least 1.92. The figure shows about 0.15. (Figs. 2 and 3 draw the limit of $x_1$ at about 4.5 in place of the printed 5. With 4.5 the first input would have to be even larger, 2.19.)
 3. *Fig. 5.* It shows costs per step of up to about 420. Within the limits $\lVert x \rVert^2 + 10 u^2$ is at most $25 + 6.25 + 160 = 191.25$.
 
 **ddma on the printed system**, with an end set from the regulator with $R = 2$:
@@ -79,6 +79,7 @@ So the limits hold as Thm. 1 says, and the gain in cost does not show up with th
 
 ## Limits
 
+- Limits on $x$ and on $u$, not on sums of both, which the paper allows.
 - $A$, $B$ and $E$ are known and constant. Only the offset is open.
 - You must know how fast the offset can change. Data can show that the limit is too small, never that it is large enough.
 - The state is measured exactly.
