@@ -62,6 +62,23 @@ def test_read_as_a_distance_until_the_grid_is_left():
     assert max(model.row(k)[outside] for k in rows) == pytest.approx(0.293, abs=1e-3)
 
 
+def test_in_the_middle_of_a_chain():
+    """The finite model shows points already, so it can be the middle of a chain (R-0340). Its
+    outside state raises an error when asked for an output; leaving the grid counts."""
+    a = _hand(F=0.0, n=[8]).as_abstraction(core.FinitePointPartition([[0.0]]))
+    d1, middle = core.relation_distance(a, 1), a.abstract
+    still = core.FiniteStochasticSystem(
+        core.MarkovTransitions.from_dense([[[1.0]]]),
+        output_space=core.Box([-np.inf], [np.inf]),
+        output_map=core.PointOutput([[0.0]]),
+    )
+    d2 = core.random_distance(middle, still, "2", 1, core.GapAbove(1e6))
+    out = [middle.model.row(q)[a.relation.witness.outside] for q in range(8)]
+    assert d2.values[:8, 0] == pytest.approx(out, abs=1e-6)
+    g = core.chain_distances(d1, d2.guarantee(4, 0))
+    assert g.claim.until == "" and g.claim.value == pytest.approx(d1.claim.value + out[4], abs=1e-6)
+
+
 # ------------------------------------------------------------------ the coupling
 
 
